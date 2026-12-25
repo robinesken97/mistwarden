@@ -482,7 +482,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
 
   return (
     <EditorWindow icon={Sparkles} title={initial.id ? 'Edit spell' : 'New spell'} subtitle={initial.id ? initial.name : campaignName} verb={initial.id ? 'Save' : 'Create'}
-      values={draft} canSubmit={draft.name.trim() !== ''} busy={saving} onSubmit={() => void submit()} onClose={onClose}>
+      values={draft} canSubmit={draft.name.trim() !== ''} busy={saving} onSubmit={() => void submit()} error={error} onClose={onClose}>
       <EditorHead>Basics</EditorHead>
       <EditorField label="Name" htmlFor={`${id}-name`}>
         <input id={`${id}-name`} type="text" required autoFocus value={draft.name} onChange={(e) => set('name', e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
@@ -538,8 +538,6 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
 
       <EditorHead>Description</EditorHead>
       <textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={4} className={AREA_BOX} />
-
-      {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
     </EditorWindow>
   );
 }

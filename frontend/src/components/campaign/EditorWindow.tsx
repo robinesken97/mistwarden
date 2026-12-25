@@ -14,7 +14,7 @@ import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
 
-export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, busy, onSubmit, onClose, children }: {
+export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, error, busy, onSubmit, onClose, children }: {
   icon: LucideIcon;
   title: string;
   /** What the window is about: the edited thing, or the campaign a new one goes to. */
@@ -24,6 +24,8 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, b
   /** Everything the form holds: closing asks first once it differs from what the window opened with. */
   values: unknown;
   canSubmit: boolean;
+  /** Why the last save was refused: stays in sight above the footer. */
+  error?: string | null;
   busy: boolean;
   onSubmit: () => void;
   onClose: () => void;
@@ -56,6 +58,7 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, b
           // A first group head brings the whole 28 px under the window's line.
           'has-[>*>.group-head:first-child]:-mt-u16')}>
           <BlockStack>{children}</BlockStack>
+        {error && <p role="alert" className="sticky bottom-0 bg-surface pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
         </form>
       </Modal>
       <ConfirmDialog

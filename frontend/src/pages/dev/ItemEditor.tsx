@@ -10,11 +10,16 @@
 //   /dev/item-editor?shield   Edit Shield: AC bonus +2 (mock 24, 25)
 //   /dev/item-editor?cutlass  New item with the sketch's content (bibliothek, ed-item)
 //   /dev/item-editor?spell    New spell with the sketch's content (bibliothek, ed-spell)
+//   /dev/item-editor?creature    New creature with the sketch's content (bibliothek, ed-creature)
+//   /dev/item-editor?template    New token template with the sketch's content (bibliothek, ed-tpl)
 // Item names are SRD 5.1.
 // ============================================
 
 import { ItemForm } from '@/components/campaign/ItemEditor';
 import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
+import { CreatureForm } from '@/components/campaign/CreatureLibrary';
+import { GameSystem } from '@/types';
+import { TemplateForm } from '@/components/campaign/TokenTemplateLibrary';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import type { ItemSummary } from '@/types/items';
 
@@ -65,6 +70,20 @@ const SPELL: SpellDraft = {
 };
 
 export default function ItemEditorPage() {
+  if (query.has('creature')) {
+    return (
+      <main className="min-h-page bg-canvas">
+        <CreatureForm campaignId="dev" campaignName="Harbour of Glass" gameSystem={GameSystem.FIFTH_EDITION} editingCreature={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+      </main>
+    );
+  }
+  if (query.has('template')) {
+    return (
+      <main className="min-h-page bg-canvas">
+        <TemplateForm campaignId="dev" editingTemplate={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+      </main>
+    );
+  }
   if (query.has('spell')) {
     return (
       <main className="min-h-page bg-canvas">
