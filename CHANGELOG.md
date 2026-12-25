@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a day of travel, roll tables and treasure)
+- **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
+- **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.
+- What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.

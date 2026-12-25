@@ -1,129 +1,93 @@
-// Flow 1: the travel day window (/travel/preview, apply, confirm).
+// Dev only. Flow 1: the travel day (components/campaign/TravelDay.tsx), each state from sample answers of /travel/preview, apply and confirm.
+//   /dev/flows?f=travel&s=   menu, usual, march, check, confirm, and beside the drawing: done, left (someone is left out), hand (effects by hand), refused,
+//                            again (sent before, its answer lost), nocheck (the check was refused)
 import { useState } from 'react';
-import { Footprints } from 'lucide-react';
-import Modal from '@/components/ui/Modal';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import TogglePill from '@/components/ui/TogglePill';
-import DcPart from '@/components/ui/DcPart';
-import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import PassTime from '@/components/campaign/PassTime';
-import { Change, ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
-import { Footer, Num, nothing, ring } from './kit';
+import TravelDay, { newTravelDay, TravelOutcome, type TravelDraft } from '@/components/campaign/TravelDay';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
+import api from '@/services/api';
+import type { TravelApplied, TravelForecast, TravelNumbers, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
+import { nothing } from './kit';
 
-const PEOPLE = [
-  { name: 'Maren', rations: 6 },
-  { name: 'Tovi', rations: 0 },
-  { name: 'Ilsa', rations: 4 },
-  { name: 'Bram', rations: 9 },
+const STATE = new URLSearchParams(window.location.search).get('s') ?? 'usual';
+const PEOPLE = [['maren', 'Maren', 6], ['tovi', 'Tovi', 0], ['ilsa', 'Ilsa', 4], ['bram', 'Bram', 9]] as const;
+const MILES = { fast: 4, normal: 3, slow: 2 };
+
+const numbers = (exhaustionLevel: number, daysWithoutFood = 0): TravelNumbers => ({ exhaustionLevel, needsExhaustion: 0, daysWithoutFood });
+const march = (hour: number): TravelSave => ({ for: 'march', hour, ability: 'con', dc: 2 + hour });
+const thirst: TravelSave = { for: 'water', ability: 'con', dc: 15 };
+const FED = { food: { daysWithoutFood: 0, exhaustionLevels: 0, reason: 'Ate enough' }, water: { save: null, exhaustionLevels: 0, reason: 'Drank enough' } };
+const HALF = { daysWithoutFood: 0.5, exhaustionLevels: 0, reason: 'Within the days without food' };
+const DRY = { save: { ability: 'con' as const, dc: 15 }, exhaustionLevels: 1, reason: 'Half water' };
+const forecast = (id: string, over: Partial<TravelForecast> = {}): TravelForecast => {
+  const [, name, rations] = PEOPLE.find((p) => p[0] === id)!;
+  return { characterId: id, name, status: 'ready', saves: [], ...FED, waterIfMarchFails: null, before: numbers(0), best: numbers(0), worst: numbers(0), reasons: [], rations: [{ name: 'Rations', quantity: rations }], ...over };
+};
+const HARD: TravelForecast[] = [
+  forecast('maren', { saves: [march(9), march(10)], worst: numbers(2) }),
+  forecast('ilsa', { saves: [thirst], food: HALF, water: DRY, before: numbers(1), best: numbers(1, 0.5), worst: numbers(5, 0.5) }),
+  forecast('bram', { saves: [thirst], water: DRY, worst: numbers(3) }),
+  forecast('tovi', { food: { ...HALF, daysWithoutFood: 1.5 }, before: numbers(0, 1), best: numbers(0, 1.5), worst: numbers(0, 1.5) }),
 ];
-const NAMES = PEOPLE.map((p) => p.name);
 
-const traveller = (name: string, parts: ListRow['parts'], from: string, to: string): ListRow => ({ id: name, symbol: ring(name), bare: true, title: name, parts, trailing: <Change from={from} to={to} /> });
+const previewOf = (request: TravelRequest): TravelPreview => {
+  const fast = request.pace === 'fast';
+  const going = (STATE === 'march' || STATE === 'hand' ? HARD : PEOPLE.map(([id]) => forecast(id))).filter((c) => request.characterIds.includes(c.characterId));
+  return {
+    miles: MILES[request.pace] * request.hours * (request.difficultTerrain ? 0.5 : 1),
+    hotWeather: !!request.hotWeather,
+    pace: { name: request.pace, milesPerHour: MILES[request.pace], milesPerDay: MILES[request.pace] * 8, passivePerceptionModifier: fast ? -5 : 0, canUseStealth: request.pace === 'slow', reasons: [] },
+    ...(request.check && { check: { purpose: request.check.purpose, request: null } }),
+    characters: STATE === 'left' ? going.map((c) => (c.characterId === 'tovi' ? { characterId: 'tovi', name: 'Tovi', status: 'dead', reasons: ['Dead: no march, food or water'] } : c)) : going,
+  };
+};
 
-function Window({ state }: { state: 'usual' | 'march' | 'check' }) {
-  const march = state === 'march';
-  const [pace, setPace] = useState<'fast' | 'normal' | 'slow'>(march ? 'fast' : 'normal');
-  const [hours, setHours] = useState(march ? 10 : 8);
-  const [terrain, setTerrain] = useState(false);
-  const [hot, setHot] = useState(false);
-  const [check, setCheck] = useState<'none' | 'navigate' | 'forage'>(state === 'check' ? 'forage' : 'none');
-  const [dc, setDc] = useState(12);
-  const [rollers, setRollers] = useState(['Tovi']);
-  const lead = march
-    ? '40 miles at a fast pace. Passive Perception is 5 lower. Hours 9 and 10 are a forced march.'
-    : '24 miles at a normal pace. Everyone eats and drinks enough, nothing changes.';
-  return (
-    <Modal open onClose={nothing} title="Travel day" icon={Footprints} size="sm" phoneSheet fitContent footer={<Footer primary="Travel" />}>
-      <ListBody lead={lead}>
-        <div className="mt-6">
-          <ChoiceSegments label="Pace" value={pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={setPace} />
-        </div>
-        <div className="mt-3">
-          <SettingsRow label="Hours"><Num label="Hours of travel" value={hours} onChange={setHours} max={24} /></SettingsRow>
-          <div className="flex flex-wrap gap-2 py-3">
-            <TogglePill on={terrain} onToggle={() => setTerrain((v) => !v)}>Difficult terrain</TogglePill>
-            <TogglePill on={hot} onToggle={() => setHot((v) => !v)}>Hot weather</TogglePill>
-          </div>
-          <SettingsRow label="Food and water" hint="What each one gets.">
-            <span className="flex gap-3">
-              <Num label="Pounds of food each" value={march ? 0.5 : 1} onChange={nothing} unit="lb" />
-              <Num label="Gallons of water each" value={march ? 0.5 : 1} onChange={nothing} unit="gal" />
-            </span>
-          </SettingsRow>
-        </div>
-        {march && (
-          <>
-            <ListGroup name="Exhaustion" note="The higher level if the saves fail." rows={[
-              traveller('Maren', [<DcPart save key="a" dc={11} ability="constitution" />, <DcPart save key="b" dc={12} ability="constitution" />], '0', '0 to 2'),
-              traveller('Ilsa', ['Half water', <DcPart save key="w" dc={15} ability="constitution" />], '1', '1 to 5'),
-              traveller('Bram', ['Half water', <DcPart save key="w" dc={15} ability="constitution" />], '0', '0 to 3'),
-            ]} />
-            <ListGroup name="Days without food" rows={[
-              traveller('Tovi', ['Half a pound of food'], '1', '1.5'),
-              traveller('Ilsa', ['Half a pound of food'], '0', '0.5'),
-            ]} />
-          </>
-        )}
-        <div className="mt-3">
-          <ChoiceSegments label="Check" value={check} options={[['none', 'None'], ['navigate', 'Navigate'], ['forage', 'Forage']]} onChange={setCheck} />
-        </div>
-        {check !== 'none' && (
-          <div className="mt-1">
-            <SettingsRow label="Difficulty" hint="WIS (Survival)."><Num label="Check DC" value={dc} onChange={setDc} before="DC" min={1} max={30} /></SettingsRow>
-            <SettingsRow label="Who rolls" stacked>
-              <span className="flex flex-wrap gap-1.5">
-                {NAMES.map((n) => <TogglePill key={n} on={rollers.includes(n)} onToggle={() => setRollers((r) => (r.includes(n) ? r.filter((x) => x !== n) : [...r, n]))}>{n}</TogglePill>)}
-              </span>
-            </SettingsRow>
-          </div>
-        )}
-        <FoldHead title="Travelers" value="all 4">
-          <div>
-            <div className="flex flex-wrap gap-1.5">{NAMES.map((n) => <TogglePill key={n} on onToggle={nothing}>{n}</TogglePill>)}</div>
-            <div className="mt-2">
-              {PEOPLE.map((p) => (
-                <SettingsRow key={p.name} label={p.name} hint={`${p.rations} rations in the pack.`}>
-                  <span className="flex gap-3">
-                    <Num label={`Pounds of food for ${p.name}`} value={1} onChange={nothing} unit="lb" />
-                    <Num label={`Gallons of water for ${p.name}`} value={1} onChange={nothing} unit="gal" />
-                  </span>
-                </SettingsRow>
-              ))}
-            </div>
-          </div>
-        </FoldHead>
-        <FoldHead title="Afterwards" value="time passes">
-          <div>
-            <SettingsRow label="Pass the time" hint={`Effects run down by ${hours} hours.`}><OnOff label="Pass the time" checked onChange={nothing} /></SettingsRow>
-            <SettingsRow label="Tell the table" hint="A line in the log with the miles."><OnOff label="Tell the table" checked onChange={nothing} /></SettingsRow>
-          </div>
-        </FoldHead>
-      </ListBody>
-    </Modal>
-  );
-}
+const REQUEST: TravelRequest = {
+  characterIds: PEOPLE.map(([id]) => id), pace: 'fast', hours: 10,
+  perCharacter: { maren: { pounds: 1, gallons: 1 }, tovi: { pounds: 0.5, gallons: 1 }, ilsa: { pounds: 0.5, gallons: 0.5 }, bram: { pounds: 1, gallons: 0.5 } },
+};
+const status: TravelResult['status'] = STATE === 'done' ? 'applied' : STATE === 'hand' ? 'by-hand' : 'waiting';
+const result = (characterId: string, name: string, over: Partial<TravelResult>): TravelResult => ({ characterId, name, status, reasons: [], ...FED, ...over });
+const APPLIED = (): TravelApplied => ({
+  ...previewOf(REQUEST), dayId: 'day', mode: STATE === 'hand' ? 'manual' : STATE === 'done' ? 'auto' : 'suggest', timePassed: STATE === 'done',
+  characters: STATE === 'hand' ? PEOPLE.map(([id, name]) => ({ characterId: id, name, status, reasons: [] })) : [
+    result('maren', 'Maren', { saves: [{ ...march(9), total: 14, passed: true }, { ...march(10), total: 9, passed: false }], before: numbers(0), after: numbers(1) }),
+    result('ilsa', 'Ilsa', { saves: [{ ...thirst, total: 8, passed: false }], food: HALF, water: DRY, before: numbers(1), after: numbers(3, 0.5) }),
+    result('bram', 'Bram', { saves: [{ ...thirst, total: 17, passed: true }], water: DRY, before: numbers(0), after: numbers(0) }),
+    result('tovi', 'Tovi', { food: HALF, before: numbers(0, 1), after: numbers(0, 1.5) }),
+  ],
+});
 
-function Confirm() {
-  return (
-    <Modal open onClose={nothing} title="Travel day" icon={Footprints} size="sm" phoneSheet fitContent footer={<Footer primary="Apply" />}>
-      <ListBody lead="40 miles travelled. The saves are rolled, nothing is written on the sheets yet.">
-        <ListGroup name="Exhaustion" rows={[
-          traveller('Maren', [<DcPart save key="a" dc={11} ability="constitution" />, '14, passed', <DcPart save key="b" dc={12} ability="constitution" />, '9, failed'], '0', '1'),
-          traveller('Ilsa', ['Half water', <DcPart save key="w" dc={15} ability="constitution" />, '8, failed'], '1', '3'),
-          traveller('Bram', ['Half water', <DcPart save key="w" dc={15} ability="constitution" />, '17, passed'], '0', '0'),
-        ]} />
-        <ListGroup name="Days without food" rows={[
-          traveller('Tovi', ['Half a pound of food'], '1', '1.5'),
-          traveller('Ilsa', ['Half a pound of food'], '0', '0.5'),
-        ]} />
-      </ListBody>
-    </Modal>
-  );
+// Dev only: the API answered from the sample data, so the page needs no server or sign-in.
+Object.assign(api, {
+  getCampaignCharacters: async () => ({ roster: [{ userName: 'Ida', characters: PEOPLE.map(([id, name]) => ({ id, name, gameSystem: 'FIFTH_EDITION' })) }] }),
+  previewTravel: async (_id: string, request: TravelRequest) => (STATE === 'refused' ? Promise.reject({ response: { status: 400, data: { message: 'hours must be a number from 0 to 24' } } }) : previewOf(request)),
+  applyTravel: async () => APPLIED(),
+  confirmTravel: async () => ({ dayId: 'day', characters: APPLIED().characters.map((c) => ({ characterId: c.characterId, name: c.name, status: 'applied', reasons: [] })), timePassed: true }),
+});
+
+const CAMPAIGN = { campaign: { id: 'dev-travel', name: 'Practice', gameSystem: 'FIFTH_EDITION', rules: {}, automation: {} }, viewedMap: null, userRole: 'GM', refreshCampaign: async () => {} } as never;
+const SOCKET = { socket: { emitTimePass: async () => ({ ok: false }), requestCheck: async () => ({ ok: true }) }, connected: true, joinedEpoch: 1 } as never;
+const INITIAL: Record<string, Partial<TravelDraft>> = {
+  march: { pace: 'fast', hours: 10, each: { pounds: 0.5, gallons: 0.5 } },
+  check: { check: 'forage', dc: 12, rollers: ['tovi'] },
+};
+
+function Window({ state }: { state: string }) {
+  const [day, setDay] = useState(() => ({ ...newTravelDay(INITIAL[state]), unsure: state === 'again' }));
+  return <TravelDay day={day} onDay={setDay} onClose={nothing} />;
 }
 
 export default function Travel({ state }: { state: string }) {
-  if (state === 'menu') return <PassTime open rules="2014" onClose={nothing} onTravel={nothing} />;
-  if (state === 'confirm') return <Confirm />;
-  return <Window state={state === 'march' || state === 'check' ? state : 'usual'} />;
+  return (
+    <CampaignContext.Provider value={CAMPAIGN}>
+      <WebSocketContext.Provider value={SOCKET}>
+        {state === 'menu' ? <PassTime open rules={{}} onClose={nothing} />
+          : ['confirm', 'done', 'hand', 'nocheck'].includes(state)
+            ? <TravelOutcome campaignId="dev-travel" applied={APPLIED()} request={REQUEST} preview={previewOf(REQUEST)} after={{ passTime: true, announce: true }} checkRefused={state === 'nocheck' ? 'No answer from the server.' : null} onAsk={async () => null} onUnsure={nothing} onClose={nothing} />
+            : <Window state={state} />}
+      </WebSocketContext.Provider>
+    </CampaignContext.Provider>
+  );
 }

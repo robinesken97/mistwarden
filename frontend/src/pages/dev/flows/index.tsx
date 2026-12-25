@@ -15,7 +15,7 @@ export default function Flows() {
       <div className="min-h-page bg-surface-dark">
         {(params.get('f') ?? 'travel') === 'travel' && <Travel state={state} />}
         {params.get('f') === 'trap' && <Trap state={state} />}
-        {params.get('f') === 'tables' && <Tables state={state} />}
+        {params.get('f') === 'tables' && <Tables />}
         {params.get('f') === 'effects' && <Effects state={state} />}
         {params.get('f') === 'summon' && <Summon state={state} />}
         {params.get('f') === 'escape' && <BreakFree state={state} />}

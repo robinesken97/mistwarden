@@ -209,13 +209,13 @@ export interface ItemFormProps {
   showWeight: boolean;
   /** The second line of a new item's window: where it goes. */
   campaignName?: string;
+  /** The last groups of the form (the drawing of the item's effects). */
+  extra?: ReactNode;
   onSave: (input: ItemInput) => Promise<void>;
   onClose: () => void;
-  /** Groups at the form's end (the drawing of the item's effects). */
-  extra?: ReactNode;
 }
 
-export function ItemForm({ item, from, description, origin, showWeight, campaignName, onSave, onClose, extra }: ItemFormProps) {
+export function ItemForm({ item, from, description, origin, showWeight, campaignName, extra, onSave, onClose }: ItemFormProps) {
   const [draft, setDraft] = useState(() => draftOf(item ?? from ?? null, description));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
