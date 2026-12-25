@@ -39,19 +39,19 @@ beforeEach(() => {
 });
 
 describe('StatBlockCards', () => {
-  it('shows each open block with its square, Pin where two fit, and rolls its lines', () => {
+  it('shows each open block with its ring and name, Pin where two fit, and rolls its lines', () => {
     const onRoll = vi.fn();
     render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />);
     act(() => { useStatBlockCards.getState().open('wolf'); useStatBlockCards.getState().open('skel'); });
 
     const wolf = screen.getByRole('region', { name: 'Wolf stat block' });
-    expect(within(wolf).getByText('Square 12, 4')).toBeInTheDocument();
-    expect(within(wolf).queryByRole('heading', { name: 'Wolf', level: 3 })).toBeInTheDocument();
+    expect(within(wolf).getByRole('heading', { name: 'Wolf' })).toBeInTheDocument();
+    expect(within(wolf).getByRole('tab', { name: 'Block' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(within(wolf).getByRole('button', { name: 'Pin' }));
     expect(within(wolf).getByRole('button', { name: 'Unpin' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(within(wolf).getByRole('button', { name: 'Perception +3' }));
-    fireEvent.click(within(wolf).getByRole('button', { name: 'DEX +5' }));
+    fireEvent.click(within(wolf).getByRole('button', { name: 'DEX save +5' }));
     fireEvent.click(within(wolf).getByRole('button', { name: 'Damage 2d4+2' }));
     expect(onRoll.mock.calls.map(([t, e, p]) => [t.id, e, p])).toEqual([
       ['wolf', '1d20+3', 'Perception Check'],
@@ -107,13 +107,13 @@ describe('StatBlockCards while a prompt waits', () => {
     act(() => { useStatBlockCards.getState().open('wolf'); });
     wait(1);
     const head = () => screen.getByRole('region', { name: 'Wolf stat block' });
-    expect(within(head()).queryByText('Square 12, 4')).toBeNull();
+    expect(within(head()).queryByRole('tab', { name: 'Block' })).toBeNull();
     expect(within(head()).getByRole('img', { name: 'Armor Class 13' })).toBeInTheDocument();
 
     fireEvent.click(within(head()).getByRole('button', { name: 'Show the whole head of Wolf' }));
-    expect(within(head()).getByText('Square 12, 4')).toBeInTheDocument();
+    expect(within(head()).getByRole('tab', { name: 'Block' })).toBeInTheDocument();
     fireEvent.click(within(head()).getByRole('button', { name: 'Close' }));
-    expect(within(head()).queryByText('Square 12, 4')).toBeNull();
+    expect(within(head()).queryByRole('tab', { name: 'Block' })).toBeNull();
 
     fireEvent.click(within(head()).getByRole('button', { name: 'Close' }));
     expect(useStatBlockCards.getState().cards).toEqual([]);
@@ -140,13 +140,13 @@ describe('StatBlockCards while a prompt waits', () => {
   it('folds the open block to its head as a new prompt arrives', () => {
     const view = opened();
     view.rerender(wrapped(cards(['Save', 'Reaction'])));
-    expect(screen.queryByText('Square 12, 4')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Block' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
   });
 
   it('keeps a block somebody types in, its field untouched, and shows the new prompt as a line', () => {
     const view = opened();
-    const field = screen.getByText('Square 12, 4').closest('[data-holds]')!.appendChild(document.createElement('input'));
+    const field = screen.getByRole('tab', { name: 'Block' }).closest('[data-holds]')!.appendChild(document.createElement('input'));
     fireEvent.change(field, { target: { value: '7' } });
     field.focus();
     view.rerender(wrapped(cards(['Save', 'Reaction'])));
@@ -157,7 +157,7 @@ describe('StatBlockCards while a prompt waits', () => {
 
     // A press on a line brings the prompt forward; the block keeps the typed figure's place no longer.
     fireEvent.click(screen.getByRole('button', { name: 'Open: Reaction, Reaction waits. 24 seconds left' }));
-    expect(screen.queryByText('Square 12, 4')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Block' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
   });
 
@@ -166,7 +166,7 @@ describe('StatBlockCards while a prompt waits', () => {
     act(() => { useStatBlockCards.getState().open('wolf'); });
     wait(1);
     wait(0);
-    expect(screen.getByText('Square 12, 4')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Block' })).toBeInTheDocument();
   });
 
   it('stands over the cards in the stack on a phone', () => {

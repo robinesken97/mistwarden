@@ -231,6 +231,8 @@ export interface BottomSheetProps {
   icon?: LucideIcon;
   /** A second line in the head, 12 px of ink under the title; the X stays on the title. */
   subtitle?: string;
+  /** The content draws its own head, with its own X: the title only names the sheet. */
+  ownHead?: boolean;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -243,7 +245,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const modal = height === 'full';
   const rootRef = useSheet(open, modal, onClose);
@@ -392,6 +394,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose
               </div>
             ))}
 
+          {ownHead ? <div className="sr-only">{heading}</div> : (
           <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
             {Icon && <Icon className={cn('size-5 shrink-0 text-brand-ink', subtitle && 'mt-3')} aria-hidden="true" />}
             {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
@@ -412,6 +415,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
+          )}
 
           <div data-sheet-body="" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}

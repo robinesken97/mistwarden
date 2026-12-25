@@ -23,9 +23,11 @@ interface HeadNameProps {
   buttons?: ReactNode;
   /** A stat block: its sketch wraps a long type line beside the rings and buttons, never under them. */
   creature?: boolean;
+  /** A creature's token ring, left of the name and its type line. */
+  leading?: ReactNode;
 }
 
-export default function HeadName({ name, type, pill, rings, buttons, creature }: HeadNameProps) {
+export default function HeadName({ name, type, pill, rings, buttons, creature, leading }: HeadNameProps) {
   const box = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
 
@@ -51,7 +53,7 @@ export default function HeadName({ name, type, pill, rings, buttons, creature }:
   const typed = !!type && type.length > 0;
   // Nothing but the name in the whole head: 16 px of ink above and below it, the owner gives 12 of the upper ones.
   const bare = !typed && !rings && !buttons;
-  return (
+  const head = (
     // Wrapped under the rings, the type line stays 12 px under the name: the rings overhang the name's capitals, 16 px from the top.
     <div ref={box} data-head-name className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-2', wide && !creature ? 'pt-1 pb-[0.15625rem]' : 'min-h-11 content-center', bare && 'only:min-h-0 only:pt-1 only:pb-4')}>
       <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2 self-center">
@@ -81,4 +83,5 @@ export default function HeadName({ name, type, pill, rings, buttons, creature }:
       )}
     </div>
   );
+  return leading ? <div className="flex items-center gap-3">{leading}<div className="min-w-0 flex-1">{head}</div></div> : head;
 }

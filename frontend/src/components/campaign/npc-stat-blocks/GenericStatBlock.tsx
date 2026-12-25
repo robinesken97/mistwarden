@@ -8,6 +8,7 @@
 import type { NpcStatBlock } from '@/types';
 import { abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
+import { xpText } from '@/utils/sheetMechanics';
 
 interface Props {
   statBlock: NpcStatBlock;
@@ -41,7 +42,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
         {statBlock.challengeRating && (
           <div>
             <span className="font-semibold text-brand-ink">CR</span> {statBlock.challengeRating}
-            {statBlock.xp != null && ` (${statBlock.xp.toLocaleString()} XP)`}
+            {statBlock.xp != null && ` (${xpText(statBlock.xp)} XP)`}
           </div>
         )}
       </div>

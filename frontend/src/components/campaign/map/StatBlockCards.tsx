@@ -12,13 +12,14 @@
 // top cards, else under the block, which ends above them. The next card folds
 // it again, unless somebody types in it.
 //
-// The 5E block's saves, skills and actions roll through `onRoll`, the token
-// menu's own roll path (MapCanvas), and it carries the controls for what the
+// A 5E block is creature/CreatureSheet.tsx, with its own head; other systems
+// keep the library's viewer. Rolls go through `onRoll`, the token menu's own
+// roll path (MapCanvas), and a 5E block carries the controls for what the
 // creature has spent (creatureParts.tsx). Never shown to players: MapCanvas draws
 // this for the GM alone, and a player's tokens carry no stat block.
 // ============================================
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { GripVertical, Pin, X } from 'lucide-react';
 import type { GameSystem, Token } from '@/types';
@@ -29,12 +30,13 @@ import { CARD_COLUMN, PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES, T
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
+import IconButton from '@/components/ui/IconButton';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { shiftInto, useStatBlockCards } from './statCardSlots';
-import { useCreatureParts } from './creatureParts';
+import CreatureSheet from './creature/CreatureSheet';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
@@ -88,8 +90,12 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
     const token = tokens[card.tokenId];
     return token?.statBlock ? [{ card, token, statBlock: token.statBlock }] : [];
   });
-  const body = (token: Token, statBlock: NonNullable<Token['statBlock']>) => (
-    <CardBody key={token.id} token={token} statBlock={statBlock} gameSystem={gameSystem} onRoll={onRoll} />
+  const fifth = gameSystem === 'FIFTH_EDITION';
+  const viewer = (token: Token, statBlock: NonNullable<Token['statBlock']>) => (
+    <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={(expression, purpose) => onRoll(token, expression, purpose)} />
+  );
+  const sheet = (token: Token, statBlock: NonNullable<Token['statBlock']>, head: Pick<ComponentProps<typeof CreatureSheet>, 'buttons' | 'grip'>) => (
+    <CreatureSheet key={token.id} token={token} statBlock={statBlock} gameSystem={gameSystem} onRoll={(expression, purpose) => onRoll(token, expression, purpose)} {...head} />
   );
 
   if (phone) {
@@ -105,7 +111,8 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
       <BottomSheet
         open
         title={tokenDisplayName(first.token)}
-        subtitle={squareOf(first.token)}
+        subtitle={fifth ? undefined : squareOf(first.token)}
+        ownHead={fifth}
         height={height}
         onHeightChange={setHeight}
         onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}
@@ -116,9 +123,13 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         }}
       >
         <div data-stat-id={first.token.id} data-holds="block" onClickCapture={holdPressAfterMove}>
-          <Block className="px-4 pb-4">
-            {body(first.token, first.statBlock)}
-          </Block>
+          {fifth ? sheet(first.token, first.statBlock, {
+            buttons: <IconButton ghost size="hit" icon={X} label={`Close ${tokenDisplayName(first.token)}`} onClick={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }} />,
+          }) : (
+            <Block className="px-4 pb-4">
+              {viewer(first.token, first.statBlock)}
+            </Block>
+          )}
         </div>
       </BottomSheet>
     );
@@ -143,8 +154,9 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
           pinned={slots > 1 ? card.pinned : null}
           onPin={() => togglePin(token.id)}
           onClose={() => { if (waiting) fold(); else close(token.id); }}
+          own={fifth ? (head) => sheet(token, statBlock, head) : undefined}
         >
-          {body(token, statBlock)}
+          {fifth ? null : viewer(token, statBlock)}
         </StatCard>
       ))}
     </div>
@@ -170,18 +182,13 @@ function BlockHead({ token, ac, onOpen, onClose, className = CARD_WIDTH }: { tok
   );
 }
 
-function CardBody({ token, statBlock, gameSystem, onRoll }: {
-  token: Token; statBlock: NonNullable<Token['statBlock']>; gameSystem: GameSystem | null; onRoll: StatBlockCardsProps['onRoll'];
-}) {
-  const creature = useCreatureParts(token, gameSystem);
-  return <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={(expression, purpose) => onRoll(token, expression, purpose)} creature={creature} />;
-}
-
-function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
+function StatCard({ id, name, square, pinned, onPin, onClose, own, children }: {
   id: string; name: string; square: string;
   /** Null where one card fits, which has no Pin. */
   pinned: boolean | null;
   onPin: () => void; onClose: () => void; children: ReactNode;
+  /** A 5E creature draws its own head (and scroller), taking the card's buttons and its drag. */
+  own?: (head: Pick<ComponentProps<typeof CreatureSheet>, 'buttons' | 'grip'>) => ReactNode;
 }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
@@ -210,7 +217,7 @@ function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* a pointer already gone */ }
       // The card stays on the map: its left and top edges (the cards' box's
       // positioned parent), and the box's right (the rail) and bottom (the dock).
-      const card = e.currentTarget.parentElement!.getBoundingClientRect();
+      const card = e.currentTarget.closest('[data-table-card]')!.getBoundingClientRect();
       const box = e.currentTarget.closest('[data-stat-cards]');
       const lane = box?.getBoundingClientRect() ?? card;
       const map = (box as HTMLElement | null)?.offsetParent?.getBoundingClientRect() ?? lane;
@@ -243,34 +250,44 @@ function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
       className={cn('pointer-events-auto flex max-h-full min-h-0 flex-col text-ink', CARD_WIDTH, TABLE_CARD)}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
-      <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
-        <GripVertical className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-        <Row
-          flush
-          className="min-w-0 flex-1"
-          title={<h3 className={cn('contents leading-6', CARD_TITLE_CLASS)}>{name}</h3>}
-          line={square}
-          trailing={<>
-            {pinned !== null && (
-              <button
-                type="button"
-                onClick={onPin}
-                aria-pressed={pinned}
-                aria-label={pinned ? 'Unpin' : 'Pin'}
-                title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'}
-                className={cn(ICON_BUTTON, pinned ? 'border border-brand bg-brand/15 text-brand-ink' : 'border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink')}
-              >
-                <Pin className="size-5" aria-hidden="true" />
-              </button>
-            )}
-            <button type="button" onClick={onClose} aria-label="Close" title="Close" className={CLOSE_BUTTON_IN_ROW}>
-              <X className="size-[1.125rem]" aria-hidden="true" />
-            </button>
-          </>}
-        />
-      </div>
-      {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
-      <div ref={scroller} className={cn('min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4', scrollFade(more, { axis: 'y' }))}>{children}</div>
+      {own ? own({
+        grip,
+        buttons: <>
+          {pinned !== null && <IconButton ghost size="hit" icon={Pin} label={pinned ? 'Unpin' : 'Pin'} title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'} active={pinned} aria-pressed={pinned} onClick={onPin} />}
+          <IconButton ghost size="hit" icon={X} label="Close" onClick={onClose} />
+        </>,
+      }) : (
+        <>
+          <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
+            <GripVertical className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <Row
+              flush
+              className="min-w-0 flex-1"
+              title={<h3 className={cn('contents leading-6', CARD_TITLE_CLASS)}>{name}</h3>}
+              line={square}
+              trailing={<>
+                {pinned !== null && (
+                  <button
+                    type="button"
+                    onClick={onPin}
+                    aria-pressed={pinned}
+                    aria-label={pinned ? 'Unpin' : 'Pin'}
+                    title={pinned ? 'Pinned: stays open' : 'Pin: keep this card open.'}
+                    className={cn(ICON_BUTTON, pinned ? 'border border-brand bg-brand/15 text-brand-ink' : 'border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink')}
+                  >
+                    <Pin className="size-5" aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" onClick={onClose} aria-label="Close" title="Close" className={CLOSE_BUTTON_IN_ROW}>
+                  <X className="size-[1.125rem]" aria-hidden="true" />
+                </button>
+              </>}
+            />
+          </div>
+          {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
+          <div ref={scroller} className={cn('min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4', scrollFade(more, { axis: 'y' }))}>{children}</div>
+        </>
+      )}
     </section>
   );
 }

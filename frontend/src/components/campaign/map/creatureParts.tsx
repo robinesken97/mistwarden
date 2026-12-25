@@ -32,9 +32,9 @@ export interface CreatureView {
 /** What the card's block draws for the GM. */
 export interface CreatureParts {
   /** The buttons of an entry, whether it is used up, and the line under it. */
-  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; spent: boolean; note?: string };
-  /** What is left, beside the Legendary Actions heading. */
-  legendaryCount: ReactNode;
+  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; spent: boolean; note?: string; /** Uses of a daily entry or a resistance. */ count?: Count };
+  /** The legendary actions left of those there are. */
+  legendary: { left: number; max: number } | null;
   /** The buttons of the legendary actions as a whole, above them. */
   legendaryButtons: RollButton[];
   /** A roll of the entry was made: a ready Recharge entry is spent by it. */
@@ -143,11 +143,11 @@ export function useCreatureParts(token: Token, gameSystem: GameSystem | null): C
           ...(action ? [{ label: words, name: `${words}: ${action.key}`, disabled: action.cost > (legendary!.left ?? 0), onClick: () => send({ legendary: { spend: action.key } }) }] : []),
         ],
         spent: recharge?.ready === false || daily?.left === 0 || resistance?.left === 0,
+        count: daily ?? resistance ?? undefined,
         note: recharge?.rolled ? `Rolled ${recharge.rolled}, still spent.` : undefined,
       };
     },
-    // In the block's head line, where a count stands beside its title.
-    legendaryCount: legendary && <span className="font-normal normal-case tracking-normal text-ink-muted">{`${legendary.left} of ${legendary.max} left`}</span>,
+    legendary: legendary && { left: legendary.left!, max: legendary.max! },
     legendaryButtons: legendary && legendary.used > 0 ? [{ label: 'Give back', name: 'Give back: legendary action', onClick: () => send({ legendary: { step: -1 } }) }] : [],
     rolled,
   };

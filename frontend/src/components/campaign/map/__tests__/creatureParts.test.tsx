@@ -62,6 +62,8 @@ function open(stored: CreatureCombatState = {}, token = dragon()) {
 }
 const sent = () => socket.updateCreature.mock.calls.map(([{ mapId: _m, tokenId: _t, ...change }]) => change);
 const button = (name: string) => screen.getByRole('button', { name });
+/** The entry's own row. */
+const row = (name: string) => screen.getByRole('button', { name, expanded: false }).closest<HTMLElement>('[data-row-item]')!;
 const press = async (name: string) => { await act(async () => { fireEvent.click(button(name)); }); };
 
 beforeEach(() => {
@@ -76,14 +78,16 @@ beforeEach(() => {
 });
 
 describe("the GM's controls on a stat block card", () => {
-  it('stand in the button grid of their entry, with what is left on them and no lines of their own', async () => {
+  it('stand in the row of their entry, with what is left on them and no lines of their own', async () => {
     open();
     await screen.findByRole('button', { name: 'Use: Fire Breath' });
-    expect(button('Use: Fire Breath').parentElement).toBe(button('Damage 18d6').parentElement);
-    expect(button('Use 3 of 3: Legendary Resistance')).toHaveTextContent('Use 3 of 3');
-    expect(button('Use: Detect')).toHaveTextContent(/^Use$/);
-    expect(button('Use 2 actions: Wing Attack')).toHaveTextContent('Use 2 actions');
-    expect(screen.getByText('3 of 3 left')).toBeInTheDocument();
+    expect(row('Fire Breath')).toContainElement(button('Use: Fire Breath'));
+    expect(row('Fire Breath')).toContainElement(button('Damage 18d6'));
+    expect(button('Use 3 of 3: Legendary Resistance')).toHaveTextContent(/^Use$/);
+    expect(row('Legendary Resistance')).toHaveTextContent('3 of 3 today');
+    expect(row('Wing Attack')).toHaveTextContent('Costs 2');
+    expect(button('Use 2 actions: Wing Attack')).toHaveTextContent(/^Use$/);
+    expect(screen.getByText('3 of 3')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Give back|^Ready/ })).toBeNull();
     expect(screen.queryByText(/Ready\.|Costs 1 action|Uses left|Spent/)).toBeNull();
   });
@@ -92,10 +96,10 @@ describe("the GM's controls on a stat block card", () => {
     open();
     await screen.findByRole('button', { name: 'Use: Detect' });
     await press('Use 2 actions: Wing Attack');
-    expect(screen.getByText('1 of 3 left')).toBeInTheDocument();
+    expect(screen.getByText('1 of 3')).toBeInTheDocument();
     expect(button('Use 2 actions: Wing Attack')).toBeDisabled();
     await press('Give back: legendary action');
-    expect(screen.getByText('2 of 3 left')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3')).toBeInTheDocument();
     expect(sent()).toEqual([{ legendary: { spend: 'Wing Attack' } }, { legendary: { step: -1 } }]);
   });
 
@@ -114,16 +118,18 @@ describe("the GM's controls on a stat block card", () => {
     ]);
   });
 
-  it('an entry at none is off and marked Spent', async () => {
+  it('an entry at none has only its Undo and is marked Spent', async () => {
     open({ dailyUsed: { 'Healing Touch': 3 } });
-    expect(await screen.findByRole('button', { name: 'Use 0 of 3: Healing Touch' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Give back: Healing Touch' })).toHaveTextContent('Undo');
+    expect(screen.queryByRole('button', { name: 'Use 0 of 3: Healing Touch' })).toBeNull();
     expect(screen.getByText('Spent')).toHaveClass('text-warning-ink');
-    expect(screen.getByText('Healing Touch (3/Day)')).toHaveClass('text-ink-muted');
+    expect(row('Healing Touch')).toHaveTextContent('0 of 3 today');
   });
 
   it('Multiattack has a button for each attack, and none for a step without a roll', async () => {
     open();
-    const claws = await screen.findAllByRole('button', { name: 'Claw' });
+    await screen.findByRole('button', { name: 'Use: Fire Breath' });
+    const claws = within(row('Multiattack')).getAllByRole('button', { name: 'Claw' });
     expect(claws).toHaveLength(2);
     expect(screen.queryByText('Frightful Presence', { selector: 'span.text-ink-secondary' })).toBeNull();
     fireEvent.click(claws[1]);
@@ -169,9 +175,9 @@ describe("the GM's controls on a stat block card", () => {
     await screen.findByRole('button', { name: 'Use 3 of 3: Legendary Resistance' });
     const spent = creatureView(block, { resistanceUsed: 3 });
     act(() => heard!({ mapId: 'map1', tokenId: 'other', creature: spent }));
-    expect(screen.queryByRole('button', { name: 'Use 0 of 3: Legendary Resistance' })).toBeNull();
+    expect(row('Legendary Resistance')).toHaveTextContent('3 of 3 today');
     act(() => heard!({ mapId: 'map1', tokenId: 'dragon', creature: spent }));
-    expect(button('Use 0 of 3: Legendary Resistance')).toBeDisabled();
+    expect(row('Legendary Resistance')).toHaveTextContent('0 of 3 today');
   });
 
   it('a block the server reads nothing in and a refused answer look as before', async () => {

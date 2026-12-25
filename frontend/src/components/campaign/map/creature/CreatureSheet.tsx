@@ -1,0 +1,198 @@
+// Added for Mistwarden on 2026-12-25.
+// A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
+// The GM's alone (StatBlockCards).
+
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { Footprints, Info, ScrollText, Shield, Sparkles, Zap } from 'lucide-react';
+import type { GameSystem, NpcStatBlock, Token } from '@/types';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useToast } from '@/contexts/ToastContext';
+import { useLongPress } from '@/hooks/useLongPress';
+import { cn } from '@/utils/cn';
+import { movementRule } from '@/utils/movementCost';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { ABILITY_LABELS, abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
+import Button from '@/components/ui/Button';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
+import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
+import { useRollPartsTip } from '@/components/character-sheets/useRollPartsTip';
+import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
+import HeadName from '@/components/sheet-head/HeadName';
+import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
+import HeadFacts, { type HeadFact } from '@/components/sheet-head/HeadFacts';
+import HeadAbilities from '@/components/sheet-head/HeadAbilities';
+import HeadTabs from '@/components/sheet-head/HeadTabs';
+import HeadTurn from '@/components/sheet-head/HeadTurn';
+import type { Turn } from '@/components/sheet-head/turnState';
+import type { FlatMenuItem } from '@/components/ui/menu';
+import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import ApplyEffectDialog from '@/components/campaign/ApplyEffectDialog';
+import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
+import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
+import { proficiencyWorkings, readSaveRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
+import { useCreatureParts } from '../creatureParts';
+import BlockTab from './BlockTab';
+import InfoTab from './InfoTab';
+import { ABILITY_OF, initiativeBonus, speedFacts, typeParts } from './model';
+
+type Tab = 'block' | 'effects' | 'info';
+
+interface Props {
+  token: Token;
+  statBlock: NpcStatBlock;
+  gameSystem: GameSystem | null;
+  onRoll: (expression: string, purpose: string) => void;
+  /** Pin and Close, at the name's end. */
+  buttons?: ReactNode;
+  /** What the head is dragged by; a phone's sheet has none, and scrolls as one. */
+  grip?: HTMLAttributes<HTMLDivElement>;
+}
+
+const ICON = 'size-3.5';
+const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
+
+/** This creature's turn line while a fight runs, and what a press on a field offers. */
+function CreatureTurn({ token }: { token: Token }) {
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
+  const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
+  const socket = useOptionalWebSocket()?.socket;
+  const { showToast } = useToast();
+  if (!combatant) return null;
+  const economy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
+  const left = (spent: boolean) => ({ left: spent ? 0 : 1 });
+  const budget = economy.budgetFt;
+  const turn: Turn = {
+    action: left(economy.action), bonus: left(economy.bonus), reaction: left(economy.reaction),
+    ...(counted && typeof budget === 'number' && { movement: { left: Math.max(0, budget - economy.movementFt) } }),
+  };
+  const set = (patch: Record<string, boolean | number>) => void socket!.setEconomy({ tokenId: token.id, patch }).then((answer) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); });
+  const command = (id: string, label: string, run: () => void): FlatMenuItem => ({ kind: 'command', id, label, run });
+  const menu = socket && ((slot: 'action' | 'bonus' | 'reaction' | 'movement'): FlatMenuItem[] => {
+    if (slot === 'movement') {
+      const moved = economy.movementFt;
+      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 })), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }))] : [])];
+    }
+    return [economy[slot] ? command('undo', 'Undo last', () => set({ [slot]: false })) : command('use', 'Use', () => set({ [slot]: true }))];
+  });
+  return <HeadTurn turn={turn} menu={menu} creature />;
+}
+
+export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, buttons, grip }: Props) {
+  const [tab, setTab] = useState<Tab>('block');
+  const [applying, setApplying] = useState(false);
+  const creature = useCreatureParts(token, gameSystem);
+  const effects = useEffectsOfToken(token);
+  const socket = useOptionalWebSocket()?.socket;
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
+  const { ref: panel, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+
+  const { tip, hideTip, show, tipProps } = useRollPartsTip();
+  // A tooltip a finger opened has no pointer leaving it: the next tap or a scroll closes it.
+  const [touched, setTouched] = useState(false);
+  const press = useLongPress((_, on) => { show(on as HTMLElement); setTouched(true); }, { within: '[data-roll-parts]' });
+  useEffect(() => {
+    if (!touched) return;
+    const close = () => { setTouched(false); hideTip(); };
+    document.addEventListener('pointerdown', close, true);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [touched, hideTip]);
+
+  const name = tokenDisplayName(token);
+  const id = `creature-${token.id}`;
+  const bonus = initiativeBonus(statBlock);
+  const facts: HeadFact[] = [
+    { id: 'ac', figure: statBlock.ac, word: 'AC', icon: <Shield className={ICON} aria-hidden="true" /> },
+    ...speedFacts(statBlock.speed).map(({ kind, word, feet }) => ({
+      id: kind, figure: feet, word,
+      icon: kind === 'walk' || kind === 'burrow' ? <Footprints className={ICON} aria-hidden="true" /> : <ActionIcon name={kind} size={16} className="shrink-0" />,
+    })),
+  ];
+  const rolled = combatant?.initiative;
+  facts.push({
+    id: 'init', figure: rolled ?? formatModifier(bonus), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,
+    buttonProps: { onClick: () => onRoll(`1d20${formatModifier(bonus)}`, 'Initiative') },
+  });
+
+  const scores = statBlock.abilities;
+  const abilities = scores && ABILITY_KEYS.map((key) => {
+    const modifier = formatModifier(abilityModifier(scores[key] ?? 10));
+    return {
+      ability: ABILITY_OF[key], modifier, score: scores[key] ?? 10,
+      buttonProps: { 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) },
+    };
+  });
+  const saves = scores && readSaveRows(statBlock).map((row) => {
+    const figure = formatModifier(row.bonus);
+    return {
+      ability: ABILITY_OF[row.ability!], bonus: figure, proficient: row.level !== 'none',
+      buttonProps: {
+        'aria-label': `${row.key.toUpperCase()} save ${figure}`, title: undefined,
+        'data-roll-parts': workingsAttribute(proficiencyWorkings(statBlock, 'saves', row)),
+        onClick: () => onRoll(`1d20${figure}`, `${ABILITY_LABELS[row.ability!]} Saving Throw`),
+      },
+    };
+  });
+
+  const slot = { token, gmView: true, interactive: !!socket, docked: false };
+  const hp = token.hp;
+  const badge = effects.length + (token.conditions?.length ?? 0);
+  const tabs = [
+    { id: 'block' as const, label: 'Block', icon: ScrollText },
+    { id: 'effects' as const, label: 'Effects', icon: Sparkles, ...(badge > 0 && { badge }) },
+    { id: 'info' as const, label: 'Info', icon: Info },
+  ];
+  const max = hp?.max ?? statBlock.hpMax;
+
+  return (
+    <div
+      data-creature-sheet=""
+      className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
+      {...tipProps}
+      {...press}
+      onPointerDown={(e) => { hideTip(); press.onPointerDown(e); }}
+    >
+      <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4 pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
+        <HeadName
+          creature
+          name={name}
+          type={typeParts(statBlock)}
+          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10" />}
+          buttons={buttons}
+        />
+        {max != null && <HeadHitPoints current={hp?.current ?? max} max={max} temp={hp?.temp} />}
+        <HeadFacts facts={facts} />
+        {abilities && <HeadAbilities creature abilities={abilities} saves={saves} />}
+        <CreatureTurn token={token} />
+      </div>
+      <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
+      <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
+        {tab === 'block' && <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} />}
+        {tab === 'info' && <InfoTab token={token} statBlock={statBlock} />}
+        {tab === 'effects' && (
+          <>
+            <ConditionsSection {...slot} />
+            <EffectsSection
+              {...slot}
+              effects={effects}
+              onEnd={(effectId) => socket?.emitEffectEnd(effectId)}
+              onAccept={(effectId) => socket?.emitEffectAccept(effectId)}
+              onHide={(effectId, hidden) => socket?.emitEffectHide(effectId, hidden)}
+            />
+            {badge === 0 && <p className="pt-6 text-center text-sm text-ink-muted">No effects or conditions.</p>}
+            <Button variant="secondary" className="mt-4 w-full" onClick={() => setApplying(true)}>Apply effect</Button>
+          </>
+        )}
+      </div>
+      {applying && <ApplyEffectDialog source={token} onClose={() => setApplying(false)} />}
+      {tip && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
+    </div>
+  );
+}
