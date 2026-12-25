@@ -185,7 +185,7 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
 type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords, range: [number, number]) => OptionBlockRow[];
 
 /** Every heading not inside an entry (up to its `stop`), as skipped; entries in line order. */
-function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }>, reason: string): OptionBlockRow[] {
+function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }>, reason: string, reasons?: Map<Heading, string>): OptionBlockRow[] {
   const rows: OptionBlockRow[] = [];
   const at = new Map<Heading, typeof entries>();
   for (const e of entries) at.set(e.h, [...(at.get(e.h) ?? []), e]);
@@ -194,7 +194,7 @@ function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: num
   for (const h of headings) {
     const own = at.get(h);
     if (own) rows.push(...own.flatMap((e) => (e.row ? [e.row] : [])));
-    else if (h.at >= covered) rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason });
+    else if (h.at >= covered) rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason: reasons?.get(h) ?? reason });
     for (const e of own ?? []) covered = Math.max(covered, e.stop);
   }
   return rows;
@@ -432,8 +432,10 @@ function loneSubrace(lines: string[], h: Heading, ownEnd: (h: Heading) => number
 const SUBRACES_OF = /^(.+?)\s+Subraces$/i;
 /** "Traits", "Racial Traits" below a species' heading: its traits, under no name. */
 const NAMELESS_TRAITS = /^(?:(?:Racial|Species|Common|Subrace)\s+)?Traits$/i;
-/** Headings whose text is no people's: rules for a kind of creature, a box beside the text. */
-const NO_ENTRY = /^(?:Sidebar|Example):|^(?:Running|Choosing)\s|\sTemplate$/i;
+/** A box beside the text: a subrace's only with an ability score increase of its own. */
+const SIDEBAR = /^Sidebar:\s*/i;
+/** Headings whose text is no people's: rules for a kind of creature. */
+const NO_ENTRY = /^Example:|^(?:Running|Choosing)\s|\sTemplate$/i;
 /** The headings between two lines, from the first one's line on. */
 function within(headings: Heading[], from: number, to: number): Heading[] {
   let [low, high] = [0, headings.length];
@@ -484,14 +486,14 @@ function ownSubraces(lines: string[], headings: Heading[], end: (h: Heading) => 
     // Only a section that may be a subrace's is read: under such a heading, or one that speaks of traits.
     if (!under && !lines.slice((lead ?? h).at + 1, stop).some((l) => /\btraits\b/i.test(l))) continue;
     const read = traitsIn(text(h.at + 1, stop), doc, notes);
-    if (!read.traits.length) continue;
+    if (!read.traits.length || (SIDEBAR.test(h.text) && !increases(read.traits))) continue;
     const above = lead ? [...text(lead.at + 1, h.at), ''] : [];
     const intro = textOf([...above, ...read.before], doc, notes);
     const said = INHERITS.exec(intro.replace(/[*_]/g, '').replace(/\s+/g, ' '))?.[1];
     const host = said && !NO_SPECIES.test(said) ? said.replace(/(^|[ -])([a-z])/g, (_m, b: string, c: string) => b + c.toUpperCase()) : under && SUBRACES_OF.exec(under.text)![1];
     if (!host || core(host) === core(h.text)) continue;
     const first = lead ?? h;
-    found.set(first, { of: [host], sub: { name: titled ? bare(h.text) : h.text, intro, traits: read.traits }, notes, from: first.at, stop, under });
+    found.set(first, { of: [host], sub: { name: titled ? bare(h.text) : h.text.replace(SIDEBAR, ''), intro, traits: read.traits }, notes, from: first.at, stop, under });
   }
   return found;
 }
@@ -517,7 +519,7 @@ function sizeFromHeight(text: string): { size: string; said: string } | undefine
   /** The words of the clause before a number, and those right after it: "you stand 3 feet tall". */
   const heights = [...text.matchAll(FEET)].slice(0, 20).map((m) => ({ m, before: text.slice(0, m.index).split(/[.,;:]|\b(?:and|but|while|with) (?=(?:you|your|a|an|the|its?)\b)/i).pop()!, after: text.slice(m.index + m[0].length) }))
     .filter(({ before, after }) => !/\b(?:wing\w*|tails?|long|length|wide|width|speed|arms?|jump|leap)\b/i.test(before) && !/^\s*(?:long|wide|across|in length)\b/i.test(after));
-  const m = (heights.find(({ after }) => /^\s*(?:tall|high|in height)\b/i.test(after)) ?? heights.find(({ before }) => /\b(?:stands?|standing|height|tall(?:er)?|grow|reach)\b/i.test(before)))?.m;
+  const m = (heights.find(({ after }) => /^\s*(?:tall|high|in height)\b/i.test(after)) ?? heights.find(({ before }) => /\b(?:stands?|standing|height|tall(?:er)?|grow|reach|average)\b/i.test(before)))?.m;
   if (!m) return undefined;
   const feet = [m[1], m[2] ?? m[1]].map((n) => (/\d/.test(n) ? Number(n) : NUMBER_WORDS.indexOf(n.toLowerCase())));
   const middle = (feet[0] + feet[1]) / 2;
@@ -589,18 +591,24 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     take(h, stop);
   }
   // A species whose traits stand as a list under its own heading, or under one that says only "Traits".
+  const reasons = new Map<Heading, string>();
   const over: Heading[] = [];
   for (const t of headings) {
     while (over.length && over[over.length - 1].level >= t.level) over.pop();
     const above = over[over.length - 1];
     over.push(t);
-    if (isLone(t) || SUBRACES_OF.test(t.text) || taken.has(t) || NO_ENTRY.test(t.text)) continue;
+    if (isLone(t) || SUBRACES_OF.test(t.text) || taken.has(t) || SIDEBAR.test(t.text) || NO_ENTRY.test(t.text)) continue;
     const nameless = NAMELESS_TRAITS.test(t.text);
     const h = nameless ? above : t;
     if (!h || (nameless && (/^Subrace/i.test(t.text) || taken.has(h) || NO_ENTRY.test(h.text))) || NO_ONE.test(h.text)) continue;
     const text = lines.slice(t.at + 1, ownEnd(t));
-    if (!text.some((l) => /\bspeed\b/i.test(l)) || text.some((l) => /\b(?:Armor Class|Hit Points|Skill Proficienc(?:y|ies))[.:*]/i.test(l))) continue;
-    if (!isTraitList(traitsIn(text, doc, []).traits)) continue;
+    if (!text.some((l) => /\b(?:size|speed|increase)\b/i.test(l)) || text.some((l) => /\b(?:Armor Class|Hit Points|Skill Proficienc(?:y|ies))[.:*]/i.test(l))) continue;
+    const missing = missingOf(traitsIn(text, doc, []).traits);
+    if (!missing) continue;
+    if (missing.length) {
+      reasons.set(t, `A list of traits without ${missing.join(' and ')}: not read as a species`);
+      continue;
+    }
     const stop = Math.max(end(h), end(t));
     found.push({ h, t, stop, parts: speciesParts(lines, h, t, stop, headings, end, ownEnd, doc, [t], own) });
     take(h, stop);
@@ -669,16 +677,31 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
   // A heading that names two species ("… Or …") has one row each; one that joined another has none.
   for (const [h, { stop }] of lone) if (!listed.has(h)) entries.push({ h, stop, row: null });
   for (const h of joined) if (!listed.has(h)) entries.push({ h, stop: ownEnd(h), row: null });
-  return withSkipped(headings, entries, SKIPPED_NOT_SPECIES);
+  return withSkipped(headings, entries, SKIPPED_NOT_SPECIES, reasons);
 };
 
-/** The size a text names, or undefined for none, and for several, which the text only lists. */
-const oneSize = (text: string): boolean => new Set((text.match(/\b(?:Tiny|Small|Medium|Large|Huge|Gargantuan)\b/gi) ?? []).map((w) => w.toLowerCase())).size === 1;
-/** Whether a list of traits is a species': one size, or a height that gives it, and a speed in feet. Rules on what a size or a speed is name neither. */
-const isTraitList = (traits: Array<[string, string]>): boolean => {
+/** The sizes a text names, each once, in its order. */
+const sizesIn = (text: string): string[] => [...new Set((text.match(/\b(?:Tiny|Small|Medium|Large|Huge|Gargantuan)\b/gi) ?? []).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()))];
+const SIZE_SAID = /\bsize is (tiny|small|medium|large)\b/i;
+/** Several sizes to choose from: "You are Small or Medium (your choice)." */
+const isSizeChoice = (text: string): boolean => sizesIn(text).length > 1 && !SIZE_SAID.test(text) && /\bchoice\b|\bchoos\w*|\bchosen\b/i.test(text);
+/** "30" alone, a speed whose unit is left out. */
+const BARE_NUMBER = /^\s*(\d+)\s*\.?\s*$/;
+
+/**
+ * What a list of traits lacks to be a species': a size (one word, a choice of several, or a height that gives it) and a
+ * speed in feet. Rules on what a size or a speed is name neither. A size that cannot be read is no lack where the list
+ * has an ability score increase and a speed. Undefined where the list has nothing of a species.
+ */
+function missingOf(traits: Array<[string, string]>): string[] | undefined {
+  if (!['size', 'speed', 'ability score increase'].some((n) => get(traits, n) !== undefined)) return undefined;
   const [size, speed] = [get(traits, 'size') ?? '', get(traits, 'speed') ?? ''];
-  return (oneSize(size) || (!/\b(?:Small|Medium|Large)\b/i.test(size) && !!sizeFromHeight(size))) && /\d+\s*-?(?:feet|foot|ft)\b/i.test(speed);
-};
+  const sizes = sizesIn(size).length;
+  const hasSize = sizes === 1 || SIZE_SAID.test(size) || isSizeChoice(size) || (sizes === 0 && !!sizeFromHeight(size));
+  const hasSpeed = /\d+\s*-?(?:feet|foot|ft)\b/i.test(speed) || BARE_NUMBER.test(speed);
+  const isComplete = hasSpeed && size !== '' && sizes === 0 && abilityBonuses(get(traits, 'ability score increase')).length > 0;
+  return [...(hasSize || isComplete ? [] : ['a size']), ...(hasSpeed ? [] : ['a speed in feet'])];
+}
 /** The SRD's species, by core. */
 const SRD_SPECIES: ReadonlySet<string> = new Set(SPECIES_ICONS);
 /** Whether a species has anything of its own to give a subrace. */
@@ -716,8 +739,12 @@ function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, hea
     const read = traitsIn(lines.slice(sub.at + 1, ownEnd(sub)), doc, warnings);
     // A table below the traits (a lineage or ancestry table) is the trait before it's; traits after it are the species'.
     const table = read.before.some((l) => l.trim().startsWith('|'));
+    if (SIDEBAR.test(sub.text) && read.traits.length && !increases(read.traits)) {
+      description.push('', sub.text, '', ...lines.slice(sub.at + 1, ownEnd(sub)));
+      continue;
+    }
     if (read.traits.length && !table) {
-      subspecies.push({ name: sub.text.replace(/\s+Traits$/i, ''), intro: textOf(read.before, doc, warnings), traits: read.traits });
+      subspecies.push({ name: sub.text.replace(/\s+Traits$/i, '').replace(SIDEBAR, ''), intro: textOf(read.before, doc, warnings), traits: read.traits });
       continue;
     }
     if (traits.length && !isLore) traits[traits.length - 1][1] += `\n\n${sub.text}\n\n${textOf(read.before, doc, warnings)}`;
@@ -817,12 +844,15 @@ function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords)
     warnings.push('Ability Score Increase not read: the bonuses are left for the sheet');
   }
   const sizeText = get(traits, 'size');
-  const printed = /\b(Tiny|Small|Medium|Large)\b/.exec(sizeText ?? '')?.[1] ?? /\bsize is (tiny|small|medium|large)\b/i.exec(sizeText ?? '')?.[1];
+  const printed = SIZE_SAID.exec(sizeText ?? '')?.[1] ?? /\b(Tiny|Small|Medium|Large)\b/.exec(sizeText ?? '')?.[1];
+  if (sizeText && isSizeChoice(sizeText)) warnings.push(`Size: a choice, stored as ${printed}: "${sizeText}"`);
   const height = printed || !sizeText ? undefined : sizeFromHeight(sizeText);
   const size = printed ? printed[0].toUpperCase() + printed.slice(1).toLowerCase() : height?.size;
   if (height) warnings.push(`Size: none named, worked out as ${height.size} from "${height.said}"`);
   else if (sizeText && !size) warnings.push(`Size: none read in "${sizeText}"`);
-  const speed = feet(get(traits, 'speed'));
+  const bareSpeed = BARE_NUMBER.exec(get(traits, 'speed') ?? '')?.[1];
+  const speed = feet(get(traits, 'speed')) ?? (Number(bareSpeed) || undefined);
+  if (bareSpeed) warnings.push(`Speed: "${bareSpeed}" has no unit, read as feet`);
   if (!species.container) {
     if (!['ability score increase', 'size', 'speed', 'age'].some((n) => get(traits, n) !== undefined)) {
       warnings.push('This does not look like a species: no ability score increase, size, speed or age was read');

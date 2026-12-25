@@ -645,9 +645,11 @@ describe('shapes that were refused or misread', () => {
       expect(rows.flatMap((r) => (r.status === 'error' ? [[r.name, r.warnings]] : []))).toEqual([['Mistfolk', [expect.stringMatching(/^Subrace of "Wisp", which has no traits in this file/)]]]);
     });
 
-    it('are none under "Sidebar: ..."', () => {
-      const [wisp] = species(...WISP, '## Wisp Subraces', '### Mistfolk Traits', ...MIST, '### Sidebar: Wisps at Night', '**Glow.** They glow.', '**Song.** They sing.');
+    it.each([['below "… Subraces"', ['## Wisp Subraces'], '###'], ['below its species\' traits', [], '####']])('are read under "Sidebar: ..." only with an ability score increase of their own, %s', (_what, over, level) => {
+      const [wisp] = species(...WISP, ...over, `${level} Sidebar: Mistfolk`, ...MIST, `${level} Sidebar: Wisps at Night`, '**Night Glow.** They glow.', '**Song.** They sing.');
       expect(wisp.data.subspecies.map((s) => s.name)).toEqual(['Mistfolk']);
+      expect(wisp.data.traits).toEqual(['Glow']);
+      if (level === '####') expect(wisp.description).toContain('They sing.');
     });
 
     it('keep their own words on size and speed as text, and say so', () => {
@@ -700,6 +702,32 @@ describe('shapes that were refused or misread', () => {
       expect(species('### Pebble', '- **Armor Class:** 12\n- **Hit Points:** 4\n- **Speed:** 30 ft.\n- **Size:** Small')).toEqual([]);
       expect(species('### Ferryhand', '- **Skill Proficiencies:** Athletics\n- **Languages:** Common\n- **Speed:** 30 feet\n- **Age:** any')).toEqual([]);
     });
+  });
+
+  it.each([
+    ['You are Small or Medium (your choice).', 'Small', true], ['Medium or Small. You choose when you make the character.', 'Medium', true],
+    ['Wisps are Small when young and Medium later. Your size is Medium.', 'Medium', false],
+  ])('reads a list with several sizes where the text offers a choice or says which: %s', (text, size, isChoice) => {
+    const [wisp] = species('## Wisp', `**Size.** ${text}`, MEDIUM[1], '**Glow.** You shed dim light.');
+    expect(wisp.data).toMatchObject({ size, speed: 30 });
+    expect(wisp.warnings).toEqual(isChoice ? [`Size: a choice, stored as ${size}: "${text}"`] : []);
+  });
+
+  it('reads a list whose speed has no unit, and one whose height is an average', () => {
+    const [wisp] = species('## Wisp', '**Size.** Wisps average about 3 feet.', '**Speed.** 30', '**Glow.** You shed dim light.');
+    expect(wisp.data).toMatchObject({ size: 'Small', speed: 30 });
+    expect(wisp.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Size: none named, worked out as Small/), 'Speed: "30" has no unit, read as feet']));
+    // Complete but for a size nobody can read.
+    const [odd] = species('## Wisp', '**Ability Score Increase.** Your Wisdom score increases by 2.', '**Size.** As tall as a lamp.', MEDIUM[1]);
+    expect(odd.warnings).toEqual(['Size: none read in "As tall as a lamp."']);
+  });
+
+  it('says what a list of traits lacks to be a species', () => {
+    const reason = (...traits: string[]) => readOptionMarkdown('species', lines('## Wisp', ...traits)).map((r) => (r.status === 'skipped' ? r.reason : r.status));
+    expect(reason('**Size.** Your size is Small.', '**Speed.** You are swift.')).toEqual(['A list of traits without a speed in feet: not read as a species']);
+    expect(reason('**Age.** Old.', MEDIUM[1])).toEqual(['A list of traits without a size: not read as a species']);
+    expect(reason('**Ability Score Increase.** Your Wisdom score increases by 2.')).toEqual(['A list of traits without a size and a speed in feet: not read as a species']);
+    expect(reason('**Glow.** You glow.')).toEqual([SKIPPED_NOT_SPECIES]);
   });
 
   it.each([
