@@ -313,8 +313,8 @@ describe('what a hit may use, and only a hit', () => {
     expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent('3d8', true));
   });
 
-  // Paid by the switch with real dice, then "Roll real dice" off in the same turn: the slot is gone, so the dice come with it.
-  it.each([['a slot left', 1], ['the last one', 3]])('a smite already paid for goes with the attack and takes no second slot (%s)', async (_, expended) => {
+  // Spent by the switch with real dice, then "Roll real dice" off in the same turn: the slot is gone, so the dice come with it.
+  it.each([['a slot left', 1], ['the last one', 3]])('a smite whose slot is already spent goes with the attack and takes no second slot (%s)', async (_, expended) => {
     sheet.now = lastSlot(expended);
     const view = draw();
     view.rerender(<Sheet realDice />);

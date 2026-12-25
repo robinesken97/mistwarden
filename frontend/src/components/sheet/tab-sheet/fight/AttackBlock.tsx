@@ -199,7 +199,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const added = alwaysPicks(p.added.filter((a) => (a.turn === undefined ? !byHand || saved(a) : a.turn === turnKey)), menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
   /** A slot is gone for this pick already: it goes with the attack as it is, and the hit asks for no other. */
-  const paid = (name: string) => { const pick = pickOf(name); return !!pick?.spend && saved(pick); };
+  const settled = (name: string) => { const pick = pickOf(name); return !!pick?.spend && saved(pick); };
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
   const usedUp = (name: string, oncePer?: string) => oncePer === 'turn' && !!live?.recordRiders && !!sheet && riderUsed(sheet, name, turnKey)
     && !sheet.riderUses?.some((u) => u.id === pickOf(name)?.id);
@@ -220,6 +220,8 @@ export default function AttackBlock(p: AttackBlockProps) {
     const spent = spentBySwitch(name);
     return spent && (spent.spend && spent.level !== undefined ? `${spent.pool === 'pact' ? 'Pact' : levelName(spent.level).replace(' ', '-')} slot spent` : turnKey === null ? 'Used' : 'Used this turn');
   };
+  // Picks whose save failed, by id, each with the one it replaced: what comes back is the last one that was saved.
+  const unsaved = useRef(new Map<string, Pick_ | undefined>());
   /** A feature's switch going on. With real dice it spends here, and only here. */
   const addPick = (option: (typeof menu)[number], slot?: Pick<Pick_, 'level' | 'spend' | 'pool' | 'versus' | 'versusShown'>) => {
     // Real dice: which kind of slot is settled now, so that the same one can be given back.
@@ -228,7 +230,16 @@ export default function AttackBlock(p: AttackBlockProps) {
     const before = pickOf(option.name); // a second smite: stays where its own slot is not saved
     setAdded([...added.filter((a) => a.name !== option.name), pick]);
     const uses = byHand ? riderSpends([{ option, pick }], turnKey) : [];
-    if (uses.length) void live!.recordRiders!(uses).then((saved) => { if (!saved) setAdded((now) => [...now.filter((a) => a.id !== pick.id), ...(before ? [before] : [])]); });
+    if (uses.length) void live!.recordRiders!(uses).then((ok) => {
+      if (ok) return;
+      unsaved.current.set(pick.id, before);
+      setAdded((now) => {
+        if (!now.some((a) => a.id === pick.id)) return now; // replaced since: the later one's answer looks after it
+        let back = before;
+        while (back && unsaved.current.has(back.id)) back = unsaved.current.get(back.id);
+        return [...now.filter((a) => a.id !== pick.id), ...(back ? [back] : [])];
+      });
+    });
   };
   /** Off again. With app dice the pick is kept for its id, with real dice what it spent comes back within its turn. */
   const undoPick = (name: string) => {
@@ -287,9 +298,9 @@ export default function AttackBlock(p: AttackBlockProps) {
   const lines = damageLines(attack);
   const firstLine = firstRollable(lines);
   // What a slot adds at the hit (Divine Smite) is asked there.
-  const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !paid(o.name) && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
-  // A smite that is on with no slot to take (taken off by hand, or paid already): the hit asks its kind alone, the answer for that hit only.
-  const noSlot = atHit ? undefined : addedDamage.find((a) => a.option.rider.slot && (paid(a.name) || (!a.option.slotLevels.length && !a.pick.spend)) && unanswered(a))?.option;
+  const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !settled(o.name) && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
+  // A smite that is on with no slot to take (taken off by hand, or spent already): the hit asks its kind alone, the answer for that hit only.
+  const noSlot = atHit ? undefined : addedDamage.find((a) => a.option.rider.slot && (settled(a.name) || (!a.option.slotLevels.length && !a.pick.spend)) && unanswered(a))?.option;
   const asked = atHit ?? noSlot;
   const askedPick = asked && pickOf(asked.name);
   const bonus = bonusOf(derived);
@@ -299,7 +310,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     const effective = there.riders.filter((r) => r.effectId);
     // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
     const asksKind = targetId !== null && !creatureTypeWord(there.targetType) ? noSlot : undefined;
-    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && (!a.pick.spend || paid(a.name)));
+    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && (!a.pick.spend || settled(a.name)));
     const line = firstLine;
     return {
       attack: {

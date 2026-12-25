@@ -5,7 +5,7 @@
  * member rolls for with its bonus; the reaction card spends the reaction and rolls the weapon's attack.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, within, cleanup } from '@testing-library/react';
+import { act, render, screen, within, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList, orList } from '../components/AttacksList';
@@ -13,6 +13,8 @@ import { ContestCard, MoveRefusedCard, ReactionCard, TableTurnPrompts } from '@/
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { ToastProvider } from '@/contexts/ToastContext';
+import ToastContainer from '@/components/common/ToastContainer';
+import { useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import type { Contest, ReactionOffer, TurnEconomy } from '@/types/economy';
@@ -216,6 +218,20 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     await type('20');
     expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
     expect(ok).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expression: '25', purpose: 'Longsword Attack (typed, natural 20)', characterId: 'char-brann' }));
+  });
+
+  it('says what was typed where the card closes under the number window', async () => {
+    // The time runs out: the store drops the offer and the card goes, its window with it.
+    const Host = () => {
+      const [open, setOpen] = useState(true);
+      return <>{open && <ReactionCard offer={offer} isGm={false} />}<button type="button" data-testid="time-out" onClick={() => setOpen(false)} /><ToastContainer /></>;
+    };
+    wrap(<Host />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    await userEvent.type(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '17');
+    fireEvent.click(screen.getByTestId('time-out'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('The reaction closed before Done was pressed. You had typed 17.')).toBeInTheDocument();
   });
 });
 

@@ -310,7 +310,9 @@ export default function CharacterRollPicker({
     if (realDice) {
       const typed = await asked.typedRoll(expression, purpose, look);
       if (!typed) return;
-      onRoll(String(typed.total), `${purpose}${typedMark(typed)}`, publicName ?? character?.name);
+      // One total has one type: where the parts have several, how much is of which is not known.
+      const types = [...new Set(opt.damageParts?.map((p) => p.type))];
+      onRoll(String(typed.total), `${purpose}${typedMark(typed)}`, publicName ?? character?.name, ...(types.length === 1 ? [[{ expression: String(typed.total), type: types[0]! }]] : []));
       return onClose();
     }
 

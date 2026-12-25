@@ -180,12 +180,24 @@ describe('a 5E character\'s worked-out attacks', () => {
     } as unknown as CharacterData,
   };
 
+  afterEach(() => localStorage.clear());
+
   it('offers the equipped weapons, the second light one also as its off-hand attack', () => {
     const onRoll = vi.fn();
     render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
     expect(screen.getByRole('button', { name: /^Shortsword \(Attack \+6\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
     expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage (piercing)', 'Brann', [{ expression: '1d4', type: 'piercing' }]);
+  });
+
+  it('keeps the damage type of a total typed with real dice', async () => {
+    localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice: true }));
+    const onRoll = vi.fn();
+    render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Total rolled' }), { target: { value: '3' } });
+    await act(async () => { fireEvent.submit(screen.getByRole('textbox', { name: 'Total rolled' }).closest('form')!); });
+    expect(onRoll).toHaveBeenLastCalledWith('3', 'Dagger (Off-hand) Damage (piercing) (typed)', 'Brann', [{ expression: '3', type: 'piercing' }]);
   });
 });
 

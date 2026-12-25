@@ -295,10 +295,10 @@ const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || 
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
   // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
   const now = core && menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
-  // With no slot to take, a smite that is on (its slot taken off by hand, or paid with real dice) asks its kind alone and spends nothing.
-  const paid = !!kept?.picked?.spend && !!core?.data.riderUses?.some((u) => u.id === kept.picked!.id);
-  const noSlot = !!now && (paid || !now.slotLevels.length);
-  const ask: HitAsk | undefined = now && (!noSlot || (!!now.rider.versus && !!kept?.picked && (paid || !kept.picked.spend))) ? { ...kept, option: now } : undefined;
+  // With no slot to take, a smite that is on (its slot taken off by hand, or spent with real dice) asks its kind alone and spends nothing.
+  const settled = !!kept?.picked?.spend && !!core?.data.riderUses?.some((u) => u.id === kept.picked!.id);
+  const noSlot = !!now && (settled || !now.slotLevels.length);
+  const ask: HitAsk | undefined = now && (!noSlot || (!!now.rider.versus && !!kept?.picked && (settled || !kept.picked.spend))) ? { ...kept, option: now } : undefined;
   const socket = useOptionalWebSocket()?.socket;
   const [level, setLevel] = useState<number | undefined>(() => ask && (noSlot || ask.option.slotLevels.includes(ask.picked?.level ?? -1) ? ask.picked!.level : ask.option.slotLevel));
   const [yes, setYes] = useState(false);

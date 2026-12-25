@@ -5,7 +5,7 @@
  * `askTotal`, `dice` for the foretold d20s. Cancel answers null, as a refused roll does, so nothing is saved.
  */
 
-import { Fragment, useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { Button, DieIcon, Input, Modal } from '@/components/ui';
@@ -83,6 +83,10 @@ export function useAskRoll() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [typed, setTyped] = useState<string[]>([]);
   const open = useRef<Question | null>(null);
+  const latest = useRef<string[]>([]);
+  useEffect(() => { latest.current = typed; }, [typed]);
+  /** What stands in the field while a question is open, else null: for a window whose card closes under it. */
+  const typing = useCallback(() => (open.current ? latest.current[0] ?? '' : null), []);
 
   const ask = useCallback((next: Omit<Question, 'answer'>) => new Promise<number[] | null>((answer) => {
     // One window: a question still open is answered with nothing.
@@ -160,5 +164,5 @@ export function useAskRoll() {
     </Modal>
   );
 
-  return { total, typedRoll, dice, dialog };
+  return { total, typedRoll, dice, dialog, typing };
 }

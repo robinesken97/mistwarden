@@ -66,15 +66,27 @@ const paladin = sheetOf({
 });
 
 const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() };
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean };
+/** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
+const held: ((ok: boolean) => void)[] = [];
+let picks: Record<string, { name: string; id: string }[]> = {};
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; hold?: () => boolean };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
+  picks = riderPicks[0];
   const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
+  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
+    roll.record(uses);
+    if (refuse) return false;
+    setSheet((now) => recordRiderUses(now, uses));
+    if (!hold?.()) return true;
+    const ok = await new Promise<boolean>((answer) => { held.push(answer); });
+    if (!ok) setSheet((now) => uses.reduce((left, u) => takeBackRiderUse(left, u.id, u.spend), now));
+    return ok;
+  }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
   return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
@@ -560,6 +572,20 @@ describe('with real dice', () => {
     expect(screen.getByRole('switch', { name: 'Undead or fiend' })).not.toBeChecked();
     await userEvent.click(smite());
     expect(screen.getByRole('button', { name: 'Slot level for Divine Smite' }).title).toBe('3 slots left');
+  });
+
+  it.each([['first', [0, 1]], ['last', [1, 0]]])('leaves one pick of the smite where two Agains fail to save, the %s one first', async (_, order) => {
+    fight();
+    let holding = false;
+    held.length = 0;
+    draw({ start: paladin, realDice: true, hold: () => holding });
+    await userEvent.click(smite());
+    holding = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Divine Smite again on Longsword' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Divine Smite again on Longsword' }));
+    for (const i of order) await act(async () => { held[i]!(false); });
+    const saved = roll.record.mock.calls[0]![0][0].id;
+    expect(Object.values(picks).flat().map((p) => p.id)).toEqual([saved]);
   });
 
   it('has no second smite where the level chosen is out of slots and no other is left', async () => {

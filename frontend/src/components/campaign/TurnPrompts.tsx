@@ -149,6 +149,13 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const slots = option?.slotLevels ?? [];
   const slot = slotPicked !== null && slots.includes(slotPicked) ? slotPicked : slots[0];
 
+  // The card can close while the number is typed (the time runs out, the DM skips it): its window goes with it, so say what was in it.
+  const { typing } = asked;
+  useEffect(() => () => {
+    const typed = typing();
+    if (typed !== null) showToast(`The reaction closed before Done was pressed.${typed && ` You had typed ${typed}.`}`, 'info');
+  }, [typing, showToast]);
+
   if (!open) {
     return (
       <Button variant="soft" className="w-full" onClick={() => setOpen(true)} aria-label={`Open the ${title.toLowerCase()} card of ${offer.reactorName}`}>
@@ -174,7 +181,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }) })
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
-    if (!done.ok) { showToast(done.error, 'error'); return; }
+    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
     // The attack is rolled as any attack is: from here, for the reactor's token.
     if (attack && weapon) {
       const roll = () => void tableRoll({
