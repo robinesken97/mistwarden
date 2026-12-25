@@ -413,6 +413,10 @@ export const EffectIdSchema = z.object({ id }).strict();
 /** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */
 export const EffectHideSchema = z.object({ id, hidden: z.boolean() }).strict();
 
+/** `condition.source`: the creature a Charmed or Frightened ticked by hand comes from, or null for none (services/bindingSources.ts). */
+export const ConditionSourceSchema = z.object({ tokenId: id, condition: z.enum(['charmed', 'frightened'], { error: 'Only a charm or a fear has a source to set' }), sourceTokenId: id.nullable() }).strict();
+export type ConditionSource = z.infer<typeof ConditionSourceSchema>;
+
 /** The longest stretch `time.pass` moves in one go: a day. */
 export const TIME_PASS_MINUTES_MAX = 1440;
 /** `time.pass`: minutes, or a rest (as long as the campaign's rest variant says, rules/tableRules.ts). */

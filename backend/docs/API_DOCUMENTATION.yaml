@@ -6585,6 +6585,134 @@ paths:
         '409':
           description: That requestId was used for another award
 
+  /api/campaigns/{campaignId}/travel/preview:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Work out a day of travel
+      description: >-
+        GM only, in a 5E campaign. Miles, forced march saves, food, water and the exhaustion that follows, for each character. Nothing is written or rolled.
+      operationId: previewTravel
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [characterIds, pace, hours, perCharacter]
+              properties:
+                characterIds: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                difficultTerrain: { type: boolean }
+                hotWeather: { type: boolean }
+                slowedByExhaustion: { type: boolean }
+                perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
+                check: { type: object, description: "`{ purpose: navigate | forage, dc }`, the DM's own DC" }
+      responses:
+        '200':
+          description: "`miles`, `pace`, `check` and `characters`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/travel/apply:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Roll a day of travel and apply it
+      description: >-
+        GM only. Rolls the saves. The levels are written where the campaign automation `effects` is `auto`; `suggest` answers them, `manual` rolls nothing. Exhaustion 6 always waits for confirm. A repeated `dayId` writes nothing.
+      operationId: applyTravel
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayId, characterIds, pace, hours, perCharacter]
+              properties:
+                dayId: { type: string, maxLength: 64 }
+                characterIds: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                difficultTerrain: { type: boolean }
+                hotWeather: { type: boolean }
+                slowedByExhaustion: { type: boolean }
+                perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
+                check: { type: object, description: "`{ purpose: navigate | forage, dc }`, the DM's own DC" }
+                passTime: { type: boolean }
+                announce: { type: boolean }
+      responses:
+        '200':
+          description: "`dayId`, `mode`, `miles`, `pace`, `check`, `characters` (each with its `status`) and `timePassed`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: That dayId was rolled with other hours, weather or food
+
+  /api/campaigns/{campaignId}/travel/confirm:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Write the numbers of a day of travel
+      description: >-
+        GM only. Writes the numbers an apply answered, as they are or changed. A repeated `dayId` writes nothing.
+      operationId: confirmTravel
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayId, characters]
+              properties:
+                dayId: { type: string, maxLength: 64 }
+                characters:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [characterId, exhaustionLevel, needsExhaustion, daysWithoutFood]
+                    properties:
+                      characterId: { type: string }
+                      exhaustionLevel: { type: integer, minimum: 0, maximum: 6 }
+                      needsExhaustion: { type: integer, minimum: 0, maximum: 6 }
+                      daysWithoutFood: { type: number, minimum: 0, maximum: 1000, multipleOf: 0.5 }
+                      before: { type: object, description: "The same three numbers as the day was worked out from; where the sheet holds others, nothing is written and the status is `changed`" }
+                passTime: { type: boolean }
+                announce: { type: boolean }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                difficultTerrain: { type: boolean }
+                slowedByExhaustion: { type: boolean }
+      responses:
+        '200':
+          description: "`dayId`, `characters` (each with its `status`) and `timePassed`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/macros:
     get:
       tags:

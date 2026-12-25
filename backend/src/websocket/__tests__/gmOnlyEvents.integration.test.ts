@@ -28,6 +28,7 @@ import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
+import { RateLimiter } from '../shared';
 
 jest.setTimeout(30000);
 
@@ -106,6 +107,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
+  'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'exploration:reset': () => ({ mapId }),
@@ -158,6 +160,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'check.request': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
+  'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
@@ -259,6 +262,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
   await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
