@@ -20,6 +20,7 @@
 import { cloneElement, isValidElement, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from './Block';
+import { subIcon, textMark } from './headIcons';
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   /** The leading slot: a 40 px ring or symbol. With it the row is a list row (a one-line block is as tall as a two-line one). */
@@ -70,8 +71,10 @@ function TitleWithPill({ title, children }: { title: ReactNode; children: ReactN
 
 /** The text block on its own, for a row whose markup is its own (a button row, a ROW div): title, then the second line (a tag first). */
 export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; line?: ReactNode; lineId?: string; tag?: ReactNode; pill?: ReactNode }) {
+  const mark = textMark(title);
   return (
-    <span className="row-text">
+    <span className={mark ? 'row-text relative pl-7' : 'row-text'}>
+      {mark}
       {pill
         // The pill follows the name's last word in the same line: a wrapped name leaves it at its end, not at the row's side (index.css .row-pill).
         ? <span className={ROW_TITLE}><TitleWithPill title={title}><span className="row-pill">{pill}</span></TitleWithPill></span>
@@ -111,7 +114,7 @@ export function RowGroup({ title, count, note, as = 'section', headAs = 'h3', cl
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16}>{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16} icon={subIcon(title)}>{title}</BlockHeader>}
       {note && <p className="group-note text-sm text-ink-muted">{note}</p>}
       {children}
     </Tag>
