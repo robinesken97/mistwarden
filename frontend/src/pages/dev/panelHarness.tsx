@@ -245,12 +245,22 @@ export function PanelBody({ children, className, scrolls = false }: { children: 
 }
 
 /** Presses what a dialog's state needs, once the panel has drawn: a button by its name, then optionally a menu row by its name. */
-export function usePress(steps: Array<{ name: string; row?: string; in?: string }> | null) {
+export function usePress(steps: Array<{ name: string; row?: string; in?: string; value?: string }> | null) {
   useEffect(() => {
     if (!steps) return undefined;
     let cancelled = false;
     (async () => {
       for (const step of steps) {
+        if (step.value !== undefined) {
+          // A step with a value types it into the field of that label, as React hears it.
+          const label = [...document.querySelectorAll('label')].find((l) => l.textContent?.trim() === step.name);
+          const input = label && document.getElementById(label.htmlFor);
+          if (input) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, step.value);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          continue;
+        }
         let target: HTMLElement | null = null;
         for (let i = 0; i < 60 && !target && !cancelled; i++) {
           target = [...(step.in ? document.querySelector(step.in) ?? document : document).querySelectorAll<HTMLElement>('button,[role=tab],[role=menuitem]')].find((b) => b.getAttribute('aria-label') === step.name || b.getAttribute('title') === step.name || b.textContent?.trim() === step.name) ?? null;

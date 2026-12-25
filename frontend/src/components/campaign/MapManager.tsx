@@ -819,6 +819,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           isOpen
           start={createStart === 'either' ? undefined : createStart}
           campaignId={campaign.id}
+          campaignName={campaign.name}
           onClose={() => setCreateStart(null)}
           onCreated={handleCreated}
         />

@@ -67,11 +67,11 @@ describe('Edit Map, Align on map', () => {
     expect(screen.getByText('guess 20')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Use this grid'));
     // Back in the form, which shows the offsets as decimals, and tells what the save does to the scene.
-    expect((screen.getByLabelText('X') as HTMLInputElement).value).toBe('23.4');
-    expect((screen.getByLabelText('Y') as HTMLInputElement).value).toBe('11.7');
+    expect((screen.getByLabelText('Grid offset X') as HTMLInputElement).value).toBe('23.4');
+    expect((screen.getByLabelText('Grid offset Y') as HTMLInputElement).value).toBe('11.7');
     expect(screen.getByTestId('grid-change-notice')).toHaveTextContent('3 tokens will be re-snapped to the nearest cell of the new grid.');
     expect(screen.getByTestId('grid-change-notice')).toHaveTextContent('Walls, lights, drawings, fog and explored areas stay where they are on the picture.');
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({
       width: 28, height: 21, gridSize: 117.35, gridType: 'hexPointy', gridOffsetX: 23.4, gridOffsetY: 11.7, pictureWidth: 3200, pictureHeight: 2400,
@@ -88,8 +88,8 @@ describe('Edit Map, Align on map', () => {
   it('keeps the picture in step when the grid size alone is changed by hand', async () => {
     const aligned = { ...map, gridSize: 100, pictureWidth: 2000, pictureHeight: 1500 } as CampaignMap;
     render(<EditMapModal isOpen map={aligned} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText('Grid Size (px/square)'), { target: { value: '117.35' } });
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.change(screen.getByLabelText('Grid size (px)'), { target: { value: '117.35' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({ gridSize: 117.35, pictureWidth: 2347, pictureHeight: 1760.25 });
   });
@@ -97,8 +97,8 @@ describe('Edit Map, Align on map', () => {
   it('sends the picture back to stretched with a new picture', async () => {
     const aligned = { ...map, pictureWidth: 2000, pictureHeight: 1500 } as CampaignMap;
     render(<EditMapModal isOpen map={aligned} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    fireEvent.click(screen.getByText('Pick Map Image'));
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.click(screen.getByText('Pick Map image'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({ imageUrl: 'new-picture', pictureWidth: null, pictureHeight: null });
   });
@@ -108,7 +108,7 @@ describe('Edit Map, Align on map', () => {
     const own = screen.getByRole('switch', { name: 'Map has its own grid' });
     expect(own).not.toBeChecked();
     fireEvent.click(own);
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({ gridLinesHidden: true });
   });

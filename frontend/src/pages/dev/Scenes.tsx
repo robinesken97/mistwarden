@@ -34,7 +34,7 @@ const PICTURE = (() => {
 const COPY_KINDS: Record<string, SceneCopyKind> = { duplicate: 'duplicate', template: 'saveAsTemplate', duplicateTemplate: 'duplicateTemplate' };
 
 /** What a state presses once the panel is drawn. */
-const STEPS: Record<string, Array<{ name: string; row?: string }>> = {
+const STEPS: Record<string, Array<{ name: string; row?: string; value?: string }>> = {
   templates: [{ name: 'Templates, 2' }],
   duplicate: [{ name: 'More for Crypt', row: 'Duplicate' }],
   template: [{ name: 'More for Crypt', row: 'Save as template' }],
@@ -44,7 +44,13 @@ const STEPS: Record<string, Array<{ name: string; row?: string }>> = {
   delete: [{ name: 'More for Crypt', row: 'Delete' }],
   // With ?sketch: the sketch's states.
   fold: [{ name: 'No folder, 3 scenes' }],
-  sketchCreate: [{ name: 'New scene', row: 'New scene' }],
+  sketchCreate: [
+    { name: 'New scene', row: 'New scene' },
+    { name: 'Name', value: 'Flooded crypt' },
+    { name: 'Width (squares)', value: '18' },
+    { name: 'Height (squares)', value: '18' },
+    { name: 'Grid size (px)', value: '70' },
+  ],
   sketchEdit: [{ name: 'More for Lighthouse, lower floor', row: 'Edit' }],
 };
 

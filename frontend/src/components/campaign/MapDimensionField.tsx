@@ -1,13 +1,13 @@
 // ============================================
 // MapDimensionField
-// Number input paired with a range slider for easier adjustment,
-// in Create Map and Edit Map. The label names the number box; the
-// slider is named "<label> slider".
+// A labelled number box, in Create scene and Edit scene.
 // ============================================
 
 import { useId } from 'react';
 import { Block } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { NUMBER_BOX } from './npcEditor/shared';
+import { cn } from '@/utils/cn';
 
 export default function MapDimensionField({
   label,
@@ -39,17 +39,7 @@ export default function MapDimensionField({
         min={min}
         max={max}
         step={decimals ? 'any' : undefined}
-        className="input-field"
-      />
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        step={decimals ? 'any' : undefined}
-        onChange={(e) => onChange(decimals ? Math.round(parseFloat(e.target.value) * 100) / 100 : parseInt(e.target.value))}
-        className="w-full pointer-coarse:h-11 accent-moss-green cursor-pointer"
-        aria-label={`${label} slider`}
+        className={cn(NUMBER_BOX, 'w-18!')}
       />
     </Block>
   );

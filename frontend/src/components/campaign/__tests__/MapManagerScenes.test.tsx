@@ -211,7 +211,7 @@ describe('the search row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New scene' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'New scene' }));
     const dialog = await screen.findByRole('dialog', { name: 'Create scene' });
-    expect(within(dialog).getByRole('group', { name: 'How to make the map' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radiogroup', { name: 'How to make the map' })).toBeInTheDocument();
 
     const input = document.querySelector<HTMLInputElement>('input[type="file"][accept=".uvtt,.dd2vtt,.df2vtt"]')!;
     const picked = vi.spyOn(input, 'click').mockImplementation(() => {});
