@@ -34,6 +34,10 @@ import {
   ScrollText,
   User,
   Users,
+  Info,
+  Mail,
+  Scale,
+  Settings,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -46,10 +50,14 @@ import { CampaignRole } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
-import { Row, RowText } from '@/components/ui/Row';
+import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import { BLOCKS, CAP, FIELD, OnOff, ROW, RowLabel, SettingsCard, SettingsField, SettingsPage, SettingsRow, SettingsSplitRow, SUB_LINE } from '@/components/ui/SettingsBlocks';
+import { FIELD, NEXT_COLUMN, OnOff, ROW, RowLabel, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
+import PageFrame from '@/components/ui/PageFrame';
+import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
+import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
+import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
 import { formatRelativeTime } from '@/utils/format';
 import { CAMPAIGN_ROLE_LABEL as ROLE_FULL, CAMPAIGN_ROLE_SHORT as ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
@@ -85,17 +93,17 @@ const roleChoice = (value: string): AssignableCampaignRole | undefined => ROLE_C
 
 const MAX_COOLDOWN = 300;
 /** A number box at a row's end: 44 px high, as wide as three figures (300 seconds, 100 drafts), never stretched. */
-export const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-canvas! px-2! text-center text-base [font-variant-numeric:lining-nums_tabular-nums] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+export const NUMBER_BOX = 'min-h-11 w-16! shrink-0 bg-surface-dark! px-2! text-center text-base font-semibold [font-variant-numeric:lining-nums_tabular-nums] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 /** A member's and an invitation's trailing slots, in px: the role (a ghost picker or a pill), then one 44 px action. */
 const ROLE_SLOT = 64;
 const PILL_SLOT = 44;
 const ACTION_SLOT = 44;
 /** An icon slot's button: 44 px, no outline; 8 px of it given back above and below (an unfilled control never sets the row height). */
-const SLOT_BUTTON = '-my-2 size-11! pointer-coarse:size-11! border-transparent!';
+const SLOT_BUTTON = '-my-2 -mr-3 size-11! pointer-coarse:size-11! border-transparent!';
 /** The role picker in its slot: a ghost select as wide as the slot, its words 8 px in (as a pill's beside it), 44 px high. */
-const ROLE_PICKER = 'min-h-11! w-16 pl-2! text-base aria-disabled:opacity-60';
+const ROLE_PICKER = 'min-h-11! w-16 pl-2! text-base text-ink-secondary! aria-disabled:opacity-60';
 /** The ⋯ button of a member's row (opens Make DM / Remove): the same 44 px slot, its overhang given back as SLOT_BUTTON's. */
-const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
+const MORE_BUTTON = '-my-2 -mr-3 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
 
 /** What a member's line 2 says, short enough for a phone: "You", or how many character sheets they bring. The DM's pill says the rest. */
 function memberLine(membership: CampaignMembership, isSelf: boolean): string {
@@ -478,9 +486,9 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
   };
 
   // A GM sees both tabs; anyone else the Campaign tab, with Members (and Delete campaign) only.
-  const tabs: { id: SettingsTabId; label: string }[] = [
-    { id: 'campaign', label: 'Campaign' },
-    ...(isGmViewer ? [{ id: 'rules', label: 'Rules' } as const] : []),
+  const tabs: HeadTab<SettingsTabId>[] = [
+    { id: 'campaign', label: 'Campaign', icon: Settings },
+    ...(isGmViewer ? [{ id: 'rules', label: 'Rules', icon: Scale } as const] : []),
   ];
   // A tab the viewer lost (the GM seat handed over) falls back to Campaign.
   const tab: SettingsTabId = tabs.some((t) => t.id === activeTab) ? activeTab : 'campaign';
@@ -490,23 +498,33 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   return (
     <>
-      <SettingsPage
-        title={campaign.name}
-        onBack={onClose}
-        tabs={tabs}
-        tab={tab}
-        onTab={(id) => setActiveTab(id as SettingsTabId)}
-        heading={tab === 'rules' ? 'Rules' : 'Campaign'}
-        note={tab === 'rules' ? 'Changes apply at once for everyone in the campaign. Saved automatically.' : undefined}
+      <PageFrame
+        floating
+        icon={Settings}
+        title="Campaign settings"
+        subtitle={campaign.name}
+        headActions={(
+          <button type="button" onClick={onClose} aria-label="Back to the table" title="Back to the table." className={CLOSE_BUTTON}>
+            <X aria-hidden="true" />
+          </button>
+        )}
+        // One tab is no choice: a player gets the head's line instead of the band.
+        tabs={tabs.length > 1 ? <HeadTabs id="settings" label="Settings sections" flush tabs={tabs} active={tab} onSelect={setActiveTab} /> : undefined}
       >
-        {tab === 'rules' && <RulesSettings />}
+      <div {...(tabs.length > 1 ? sheetTabPanel('settings', tab) : {})} className="pb-4">
+        {tab === 'rules' && (
+          <>
+            <RulesSettings />
+            <p className="mt-4 text-sm text-ink-muted">Changes apply at once for everyone in the campaign. Saved automatically.</p>
+          </>
+        )}
 
         {tab === 'campaign' && (
-          <div className={cn(BLOCKS, 'md:grid md:grid-cols-2')}>
+          <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
             {isGmViewer && (
-              <>
+              <div className="flex min-w-0 flex-col">
                 {/* ════ GENERAL ════ */}
-                <SettingsCard title="General">
+                <RowGroup title="General" icon={Info}>
                   <SettingsField label="Name" htmlFor="cs-name">
                     <Input
                       id="cs-name"
@@ -527,15 +545,14 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       onChange={(e) => setDescription(e.target.value)}
                       onBlur={commitGeneral}
                       maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
-                      className={cn(FIELD, 'min-h-[11.25rem] flex-1 leading-normal')}
+                      className={cn(FIELD, 'min-h-[12.3125rem] flex-1 py-2! leading-5')}
                       placeholder="Describe your campaign"
                     />
                   </SettingsField>
-                </SettingsCard>
+                </RowGroup>
 
-                <div className={BLOCKS}>
-                  {/* ════ CHAT AND PLAYERS ════ */}
-                  <SettingsCard title="Chat and players">
+                {/* ════ CHAT AND PLAYERS ════ */}
+                <RowGroup title="Chat and players" icon={MessageSquare}>
                     <SettingsRow label="Message cooldown" hint="Stops players from sending messages too quickly.">
                       <OnOff
                         label="Message cooldown"
@@ -591,30 +608,14 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         />
                       </div>
                     )}
-                  </SettingsCard>
-
-                  {/* ════ EXPORT ════ */}
-                  <SettingsCard
-                    title="Export"
-                    className="flex-1"
-                    note={<>A <span className="font-mono">.mistwarden</span> archive with maps, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
-                  >
-                    <SettingsRow label="Include audio" hint="The atmosphere music, a larger file">
-                      <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
-                    </SettingsRow>
-                    {/* The card's action under its rows, the last row's 12 px of air above it and no hairline (ROWS). */}
-                    {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
-                    <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} className="w-full">
-                      {exporting ? 'Exporting' : 'Export campaign'}
-                    </Button>
-                  </SettingsCard>
-                </div>
-              </>
+                </RowGroup>
+              </div>
             )}
 
+            <div className={isGmViewer ? NEXT_COLUMN : 'flex min-w-0 flex-col md:col-span-2'}>
             {/* ════ MEMBERS ════ */}
             {/* Rows with fixed trailing slots: the role (a ghost picker, or a pill where it cannot be changed), then one action; a slot nobody fills stays empty, so each kind keeps its column. */}
-            <SettingsCard title="Members" className={cn(!isGmViewer && 'md:col-span-2')}>
+            <RowGroup title="Members" icon={Users}>
               <ul ref={memberListRef}>
                 {memberships.map((membership) => {
                   const isSelf = membership.userId === user?.id;
@@ -650,7 +651,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       ))}
                     </Select>
                   ) : (
-                    <RowPill full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
+                    <RowPill className="text-ink-secondary" full={ROLE_FULL[membership.role] === ROLE_SHORT[membership.role] ? undefined : ROLE_FULL[membership.role]}>{ROLE_SHORT[membership.role]}</RowPill>
                   );
                   return (
                     <StaticLibraryRow
@@ -691,18 +692,18 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}
                       className="row row-lead w-full text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                     >
-                      <span className="row-ring"><span className="grid size-full place-items-center rounded-full bg-fill text-ink-secondary"><UserPlus className="size-5" aria-hidden="true" /></span></span>
+                      <span className="row-ring"><span className="grid size-full place-items-center rounded-full border-[1.5px] border-ink/20 text-ink-secondary"><UserPlus className="size-5" aria-hidden="true" /></span></span>
                       <RowText title="Invite player" line="They join once they accept." />
                     </button>
                   </li>
                 )}
               </ul>
-            </SettingsCard>
+            </RowGroup>
 
             {/* ════ INVITATIONS: who has been asked, and since when ════ */}
             {/* The members' slots: the role slot stays empty, so Withdraw sits in the column of the ⋯ menus. */}
             {isGmViewer && (
-              <SettingsCard title="Invitations">
+              <RowGroup title="Invitations" icon={Mail}>
                 {invitations.length === 0 ? (
                   <Row title="No open invitations" off />
                 ) : (
@@ -712,7 +713,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                         key={invitation.id}
                         symbol={<Avatar name={invitation.user.displayName} />}
                         name={invitation.user.displayName}
-                        parts={[`Invited ${formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}`]}
+                        parts={[`Invited ${formatRelativeTime(invitation.createdAt, { words: true, dateAfterDays: 30 })}.`]}
                         title={invitation.expiresAt ? `Until ${new Date(invitation.expiresAt).toLocaleDateString()}` : undefined}
                         slots={[
                           { width: ROLE_SLOT },
@@ -726,7 +727,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                                 title="Withdraw the invitation"
                                 onClick={() => handleWithdrawInvitation(invitation)}
                                 disabled={withdrawingId === invitation.id}
-                                className={SLOT_BUTTON}
+                                className={cn(SLOT_BUTTON, '[&_svg]:size-5!')}
                               />
                             ),
                           },
@@ -735,68 +736,83 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                     ))}
                   </ul>
                 )}
-              </SettingsCard>
+              </RowGroup>
             )}
 
-            {/* ════ DELETE CAMPAIGN: last, full width ════ */}
-            {mayDelete && (
-              <SettingsCard
-                tone="danger"
-                title="Delete campaign"
-                className="md:col-span-2"
-                note="Removes maps, tokens, chat and sessions for good. Characters and uploads stay with their owners."
+            {/* ════ EXPORT ════ */}
+            {isGmViewer && (
+              <RowGroup
+                title="Export"
+                icon={Download}
+                note={<>A .mistwarden archive with maps, creatures, tokens and their files. Characters stay private. Audio adds the tracks your atmosphere plays.</>}
               >
-                {isGmViewer && campaign.isPractice && (
-                  <SettingsSplitRow
-                    action={
-                      <Button type="button" variant="secondary" onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
-                        <RotateCcw className="mr-2 inline-block size-4" aria-hidden="true" />
-                        <span className={CAP}>Reset campaign</span>
-                      </Button>
-                    }
-                  >
-                    <p className={cn(SUB_LINE, CAP)}>
-                      Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try.
-                    </p>
-                  </SettingsSplitRow>
-                )}
-                <SettingsSplitRow
-                  align="end"
-                  action={
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setShowDeleteConfirm(true)}
-                      disabled={!deleteNameMatches || deletingCampaign}
-                      className="h-12 w-full border-[rgb(var(--rgb-danger)/0.6)]! text-danger-ink! hover:bg-danger/10! hover:text-danger-ink!"
-                    >
-                      <Trash2 className="mr-2 inline-block size-4" aria-hidden="true" />
-                      <span className={CAP}>{deletingCampaign ? 'Deleting' : 'Delete campaign'}</span>
-                    </Button>
-                  }
-                >
+                <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
+                  <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
+                </SettingsRow>
+                {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
+                <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} className="mt-3 h-11 w-full">
+                  {exporting ? 'Exporting' : 'Export campaign'}
+                </Button>
+              </RowGroup>
+            )}
+            </div>
+
+            {/* ════ PRACTICE, then DELETE CAMPAIGN: last, over both columns ════ */}
+            {mayDelete && isGmViewer && campaign.isPractice && (
+              <RowGroup
+                title="Reset campaign"
+                icon={RotateCcw}
+                note="Puts the scenes, tokens, fog, notes, gallery, past sessions, token templates, campaign items and spells, atmosphere, handbook, chat, dice log and initiative order back as they were. Members and their characters stay. Invite a second account first, and the reset gives that player tokens, a picture and a whisper to try."
+                className="md:col-span-2"
+              >
+                <Button type="button" variant="soft" icon={RotateCcw} onClick={() => setShowResetConfirm(true)} disabled={resettingPractice} className="h-11 w-full">
+                  Reset campaign
+                </Button>
+              </RowGroup>
+            )}
+
+            {mayDelete && (
+              <RowGroup
+                title="Delete campaign"
+                icon={Trash2}
+                note="Removes maps, tokens, chat and sessions for good. Characters and uploads stay with their owners."
+                className="md:col-span-2 [&_.group-head]:text-danger-ink! [&_.group-head_svg]:text-danger-ink!"
+              >
+                <div className="md:grid md:grid-cols-2 md:items-end md:gap-x-8">
                   <SettingsField label={<>Type <b className="font-bold">{campaign.name}</b> to confirm</>} htmlFor="cs-delete-confirm">
                     <Input
                       id="cs-delete-confirm"
                       type="text"
                       value={deleteConfirmName}
                       onChange={(e) => setDeleteConfirmName(e.target.value)}
-                      className={cn(FIELD, 'border-danger/30 focus:border-danger/60 focus:ring-danger/20')}
+                      className={FIELD}
                       placeholder={campaign.name}
                       autoComplete="off"
                     />
                   </SettingsField>
-                </SettingsSplitRow>
-              </SettingsCard>
+                  <Button
+                    type="button"
+                    variant="soft"
+                    icon={Trash2}
+                    onClick={() => setShowDeleteConfirm(true)}
+                    disabled={!deleteNameMatches || deletingCampaign}
+                    className="h-11 w-full enabled:text-danger-ink! max-md:mt-4"
+                  >
+                    {deletingCampaign ? 'Deleting' : 'Delete campaign'}
+                  </Button>
+                </div>
+              </RowGroup>
             )}
           </div>
         )}
-      </SettingsPage>
+      </div>
+      </PageFrame>
 
       {/* Remove member confirm dialog, named for the member's role */}
       <ConfirmDialog
         isOpen={!!memberToRemove}
         title={`Remove ${removingRole}`}
+        icon={UserMinus}
         message={`Remove ${memberToRemove?.user?.displayName ?? `this ${removingRole.toLowerCase()}`} from "${campaign.name}"? They will lose access to the campaign immediately.`}
         confirmLabel="Remove"
         cancelLabel="Cancel"
@@ -809,6 +825,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <ConfirmDialog
         isOpen={!!memberToPromote}
         title={`Hand over the ${ROLE_FULL[CampaignRole.GM]} role`}
+        icon={Crown}
         message={`Make ${memberToPromote?.user?.displayName ?? 'this player'} the ${ROLE_FULL[CampaignRole.GM]} of "${campaign.name}"? They get the ${ROLE_FULL[CampaignRole.GM]}'s controls.`}
         confirmLabel="Make them DM"
         cancelLabel="Cancel"
@@ -839,6 +856,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <ConfirmDialog
         isOpen={showResetConfirm}
         title="Reset campaign"
+        icon={RotateCcw}
         message={`Reset "${campaign.name}"?`}
         confirmLabel="Reset"
         cancelLabel="Cancel"
@@ -856,6 +874,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       <ConfirmDialog
         isOpen={showDeleteConfirm}
         title="Delete Campaign"
+        icon={Trash2}
         message={`Are you absolutely sure you want to permanently delete "${campaign.name}"? This cannot be undone.`}
         confirmLabel="Delete Forever"
         cancelLabel="Cancel"

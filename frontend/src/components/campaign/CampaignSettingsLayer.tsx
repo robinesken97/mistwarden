@@ -1,8 +1,10 @@
 // Added for Mistwarden on 2026-12-11.
 /**
- * Campaign settings over the table, at /campaigns/:id/settings: a full-screen
- * layer on the body, so the table under it (socket, map, music) stays as it
- * is. Back and Escape close it; one reached by its address closes to the table.
+ * Campaign settings over the table, at /campaigns/:id/settings: a floating board
+ * beside the rail (a sheet between the top cards and the dock below a desktop),
+ * on a clear layer on the body, so the table under it (socket, map, music) stays
+ * as it is and in view. The head's X and Escape close it; one reached by its
+ * address closes to the table.
  */
 
 import { useCallback, useEffect } from 'react';
@@ -15,6 +17,11 @@ import CampaignSettings from './CampaignSettings';
 
 /** Whether the address is the settings page's. */
 export const isSettingsPath = (pathname: string) => /^\/campaigns\/[^/]+\/settings\/?$/.test(pathname);
+
+/** The layer keeps the table's frame free: the top cards above, the rail at the board's left (desktop) or the dock under it. */
+export const SETTINGS_LAYER = 'fixed inset-0 z-50 flex justify-center pt-[calc(env(safe-area-inset-top)+4.25rem)] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)] pl-[max(0.5rem,env(safe-area-inset-left))] lg:justify-start lg:pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:pl-[calc(max(0.5rem,env(safe-area-inset-left))+5.375rem)] short:landscape:pb-[max(0.5rem,env(safe-area-inset-bottom))]';
+/** The board's width: 48 rem at most. */
+export const SETTINGS_COLUMN = 'flex min-h-0 w-full max-w-3xl flex-col';
 
 export default function CampaignSettingsLayer({ onDeleted }: { onDeleted: (revoked: AccessRevoked) => void }) {
   const location = useLocation();
@@ -45,8 +52,10 @@ export default function CampaignSettingsLayer({ onDeleted }: { onDeleted: (revok
 
   if (!open || !campaign) return null;
   return createPortal(
-    <div ref={layerRef} data-settings-layer="" className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-canvas pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
-      <CampaignSettings onDeleted={onDeleted} onClose={close} initialTab={tab} />
+    <div ref={layerRef} data-settings-layer="" className={SETTINGS_LAYER}>
+      <div className={SETTINGS_COLUMN}>
+        <CampaignSettings onDeleted={onDeleted} onClose={close} initialTab={tab} />
+      </div>
     </div>,
     document.body,
   );

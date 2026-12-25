@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (campaign settings in the new look)
+- Campaign settings open as a wide board floating over the table, with a Campaign and a Rules tab, two columns from the tablet up and one on a phone. Every setting is still there, under a named group. The practice reset has a group of its own, and the note that changes apply at once stands at the foot of Rules.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 
