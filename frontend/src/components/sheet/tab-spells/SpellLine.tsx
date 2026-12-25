@@ -168,7 +168,8 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const own = castWith?.ability && (FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(castWith.ability)] as Ability);
   if (own) parts.splice(innate || (!prepare && spell.alwaysPrepared && spell.level > 0) ? 1 : 0, 0, <span title={cap(own)}><AbilityIcon ability={own} size={18} className={PART} />{abilityCode(own)}</span>);
   const cls = castWith?.cls;
-  if (cls) parts.unshift(<Tooltip content={cls} tap={false}><ClassMark name={cls} className={cn(PART, 'mr-0!')} /><span className="sr-only">{cls}</span></Tooltip>);
+  // The tooltip's wrapper is a flex box, where the mark's vertical-align does nothing: the wrapper is what stands on the capitals.
+  if (cls) parts.unshift(<Tooltip content={cls} tap={false} className={cn('size-4.5', ICON_ON_CAPS_18)}><ClassMark name={cls} className="size-4.5" /><span className="sr-only">{cls}</span></Tooltip>);
 
   const school = linked?.school ?? spell.school;
   const level = linked?.level ?? spell.level;
