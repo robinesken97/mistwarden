@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small server and rules leftovers)
+- A refused gift of a cursed item names the item the DM chose, not the library item it was copied from.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 

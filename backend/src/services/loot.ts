@@ -42,7 +42,7 @@ async function give(campaignId: string, userId: string, request: GiveLoot): Prom
       const plan = planOf.get(key) ?? await plannedGift(campaignId, item);
       planOf.set(key, plan);
       if ('status' in plan) return plan;
-      if (srdCurse(plan.itemName)) return over(characterId, outcome(400, 'Validation Error', `${cursedAsIs(plan.itemName)}, as a gift of its own`));
+      if (srdCurse(plan.itemName)) return over(characterId, outcome(400, 'Validation Error', `${cursedAsIs(plan.calledName)}, as a gift of its own`));
       planned.push({ planned: plan, quantity: item.quantity });
     }
     plans.set(characterId, planned);

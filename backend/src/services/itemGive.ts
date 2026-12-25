@@ -243,14 +243,14 @@ export async function changeInventory<B extends object>(
 }
 
 /** The row a gift writes, from the library as the GM sees it, with the item's own name, or the refusal. */
-export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<(Plan & { itemName: string }) | Refusal> {
+export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<(Plan & { itemName: string; calledName: string }) | Refusal> {
   const item = await gmItem(campaignId, itemId);
   if (!item) return outcome(404, 'Not Found', ITEM_NOT_FOUND);
   const planned = await plan(campaignId, item, quantity, bonus, baseItemId);
   if ('status' in planned) return planned;
-  // A campaign's version of a cursed SRD item is one under any name.
+  // A campaign's version of a cursed SRD item is one under any name. `itemName` finds its curse, `calledName` is what a refusal says.
   const base = item.baseItemId ? await prisma.itemTemplate.findUnique({ where: { id: item.baseItemId }, select: { name: true } }) : null;
-  return { ...planned, itemName: base && srdCurse(base.name) ? base.name : item.name };
+  return { ...planned, calledName: item.name, itemName: base && srdCurse(base.name) ? base.name : item.name };
 }
 
 /** Put a planned gift into an inventory: more of the row that holds it already, or a new row. */
@@ -281,7 +281,7 @@ export async function giveItem(campaignId: string, characterId: string, input: u
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
-  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.itemName));
+  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.calledName));
 
   return changeInventory(campaignId, characterId, (inventory) => addPlanned(inventory, planned, quantity));
 }
