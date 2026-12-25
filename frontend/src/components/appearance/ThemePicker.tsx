@@ -263,7 +263,7 @@ function ContrastReport({ colors: derived }: { colors: ThemeColors }) {
                   ? <Check className="size-5 text-success-ink" role="img" aria-label="Readable" />
                   : <X className="size-5 text-danger-ink" role="img" aria-label="Too faint" />}
                 title={check.label}
-                trailing={<span className={`text-sm tabular-nums ${passes ? 'text-ink-muted' : 'font-semibold text-danger-ink'}`}>{check.ratio.toFixed(1)}:1</span>}
+                trailing={<span className={`text-sm tabular-nums [text-box:trim-both_cap_alphabetic] ${passes ? 'text-ink-muted' : 'font-semibold text-danger-ink'}`}>{check.ratio.toFixed(1)}:1</span>}
               />
             </li>
           );

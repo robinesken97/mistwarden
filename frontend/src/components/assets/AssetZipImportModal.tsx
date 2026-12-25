@@ -15,7 +15,7 @@ import campaignService from '@/services/campaign.service';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button, Input, Modal, Select } from '@/components/ui';
 import { Hint } from '@/components/ui/Block';
-import { FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { CAP, FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments, { SEGMENT_ON_LILAC } from '@/components/ui/ChoiceSegments';
 import { OVER_FOOTER } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
@@ -190,7 +190,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
       <div className="flex flex-col gap-6">
         {!job && (
           <>
-            <p className="text-sm text-ink-muted">
+            <p className={cn('text-sm leading-5 text-ink-muted', CAP)}>
               Every picture becomes an asset, named after its file and tagged with the folders it is in: Beasts/Horses/brown_horse.png becomes “brown horse”, tagged Beasts and Horses.
             </p>
 
