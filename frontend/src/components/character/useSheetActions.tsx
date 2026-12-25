@@ -457,7 +457,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // Nothing is spent on a cast whose own healing or damage cannot reach the form.
     const reachesSelf = (request.heal?.healsOther && request.heal.selfTerms?.length)
       || (request.overchannel && request.spend && overchannelSelfDamage(request.slotLevel ?? request.spellLevel, sheetNow.overchannelUsed ?? 0));
-    if (inForm && reachesSelf && !atTable()) return Promise.resolve();
+    if (inForm && reachesSelf && !atTable()) return Promise.resolve(false);
     const held = sheetNow.concentration ?? null;
     const hidden = runsHidden(request.name);
     const endsHidden = !!held && runsHidden(held.spell);
@@ -507,7 +507,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // Returned, so the Cast button waits for it (a double click casts once).
     return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) || usesUp ? move(change, usesUp ? 'The cast could not be saved.' : innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
       .then(async (done) => {
-        if (!done) return;
+        if (!done) return false;
         // Counted on the turn once the sheet took the cast (a cast refused for too few points or no slot is no cast).
         noteCast(character.id, turn, turnCast);
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
@@ -555,6 +555,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         }
         await sayTable(request.name);
         await sayDeathSpell(request.name);
+        return true;
       });
   };
 

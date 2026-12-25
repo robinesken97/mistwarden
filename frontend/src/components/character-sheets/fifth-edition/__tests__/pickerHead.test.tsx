@@ -19,11 +19,11 @@ describe('PickerDialog head', () => {
     expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
   });
 
-  it('puts two filters in the Library row with its hairline between them', () => {
+  it('puts two filters in the Library\'s filter track', () => {
     open(['A', 'B'], [filter('Level'), filter('Class')]);
     const row = screen.getByRole('group', { name: 'Filters' });
     expect(within(row).getAllByRole('combobox')).toHaveLength(2);
-    expect(row.querySelectorAll('.library-filters-line')).toHaveLength(1);
+    expect(row).toHaveClass('library-filter-track');
   });
 
   it('leaves the hit count out where the one group says it, and keeps it over several groups', () => {

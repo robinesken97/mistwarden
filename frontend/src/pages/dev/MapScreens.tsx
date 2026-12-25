@@ -11,7 +11,7 @@
 // The real draw functions and parts, fed by hand. No server is asked.
 // ============================================
 
-import { useEffect, useRef, useState, type ContextType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type CampaignMap, type Token, type UpdateTokenRequest } from '@/types';
 import type { DoorNoticer, WallSegment } from '@/types/walls';
 import GmWallControls from '@/components/campaign/GmWallControls';

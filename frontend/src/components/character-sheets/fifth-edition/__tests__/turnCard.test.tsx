@@ -170,12 +170,57 @@ describe('the contest and reaction cards', () => {
     expect(screen.getByText('1st level')).toBeTruthy();
     expect(screen.queryByText(/readied/i)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Use' }));
-    expect(socket.resolveReaction).toHaveBeenCalledWith('r2', 'use');
+    expect(socket.resolveReaction).toHaveBeenCalledWith('r2', 'use', { option: 'shield', slotLevel: 1 });
     expect(ok).not.toHaveBeenCalled();
     unmount();
     // The DM, where a player answers: folded, naming who was hit.
     wrap(<ReactionCard offer={offer} isGm />);
     expect(screen.getByRole('button', { name: 'Open the reaction card of Brann' })).toHaveTextContent('Cult Fanatic\'s attack hits Brann');
+  });
+});
+
+describe('a reaction with a choice', () => {
+  const offer: ReactionOffer = {
+    id: 'r3', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic',
+    text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
+  };
+
+  it('waits for the pick, then sends it with the slot chosen, and none where the pick has none', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    socket.resolveReaction.mockClear();
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    expect(screen.getByRole('button', { name: 'Use' })).toHaveProperty('disabled', true);
+    expect(screen.queryByText('Reaction ready')).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: 'Shield' }));
+    await userEvent.click(screen.getByRole('combobox', { name: /Slot for Shield/ }));
+    await userEvent.click(screen.getByRole('option', { name: '3rd level slot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    expect(socket.resolveReaction).toHaveBeenLastCalledWith('r3', 'use', { option: 'shield', slotLevel: 3 });
+    await userEvent.click(screen.getByRole('radio', { name: 'Uncanny Dodge' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    expect(socket.resolveReaction).toHaveBeenLastCalledWith('r3', 'use', { option: 'dodge' });
+    await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(socket.resolveReaction).toHaveBeenLastCalledWith('r3', 'skip');
+  });
+
+  it('says enters where the event does, and rolls no attack where a spell is cast in its place', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    const attack: ReactionOffer = { ...offer, id: 'r4', kind: 'opportunityAttack', eventId: undefined, text: 'Cult Fanatic enters your reach.', options: [{ key: 'attack', name: 'Attack' }, { key: 'spell', name: 'Cast a spell' }] };
+    ok.mockClear();
+    wrap(<ReactionCard offer={attack} isGm={false} />);
+    expect(screen.getByRole('region').textContent).toContain('Cult Fanatic enters your reach.');
+    expect(screen.queryByText(/Disengage/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Attack' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('radio', { name: 'Cast a spell' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'use', { option: 'spell' });
+    expect(ok).not.toHaveBeenCalled();
+  });
+
+  it('says Reaction ready only of a readied action', () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    wrap(<ReactionCard offer={{ ...offer, id: 'r5', kind: 'ready', text: 'The door opens.', options: undefined }} isGm={false} />);
+    expect(screen.getByText('Reaction ready')).toBeTruthy();
   });
 });
 

@@ -2,7 +2,7 @@
 // ============================================
 // DRAFT, dev only (/dev/act?choice=a | b, imported by nothing live): a reaction card with SEVERAL reactions to choose from (Shield or
 // Uncanny Dodge on one hit). The server offers them already (combatEvents.ts reactionsOf) and refuses an answer that names none
-// ("Pick one of the reactions offered"); the live ReactionCard sends no pick yet. Two looks for Robin:
+// ("Pick one of the reactions offered"); the live ReactionCard shows them as segments since 25.12. (/dev/act?cards=reaction-choice). Two other looks:
 //   a  the rows are choices (RadioRow), Use stays off until one is chosen. One press more, but no reaction is spent by a slip.
 //   b  every row has its own Use button, Skip alone below. One press.
 // ============================================

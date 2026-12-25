@@ -101,6 +101,12 @@ describe('the combat event methods', () => {
     expect(said).toEqual(['The caster cannot cast in this form']);
   });
 
+  it('asked quietly, a refusal comes back whole and is said to nobody', async () => {
+    current().answer = { ok: false, error: 'No bat guano', anyway: true };
+    expect(await client.requestCombat(payloads['combat.request'][0] as CombatRequest, true)).toEqual({ ok: false, error: 'No bat guano', anyway: true });
+    expect(said).toEqual([]);
+  });
+
   it('counts a request without a connection as not made, and sends nothing', async () => {
     current().connected = false;
     expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server', local: true });

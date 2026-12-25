@@ -191,7 +191,10 @@ export const CombatEventIdSchema = z.object({ eventId: id }).strict();
 // ---- A stored event read back ----
 
 const creature = z.object({ tokenId: id, mapId: id, characterId: id.optional(), name, realName: name.optional() }).strict();
-const roll = z.object({ rollId: id.nullable(), total: whole(-1000, 100_000), face: whole(1, 100).nullable(), mode: z.enum(['advantage', 'disadvantage']).optional(), secret: z.literal(true).optional() }).strict();
+/** How many effects' dice one attack roll takes; more are left out. */
+export const EFFECT_DICE_MAX = 20;
+const rollDice = z.object({ name: name.optional(), dice: z.string().regex(/^-?\d{1,3}d\d{1,4}$/), total: whole(-100_000, 100_000), from: z.enum(['table', 'sheet', 'dm']).optional() }).strict();
+const roll = z.object({ rollId: id.nullable(), total: whole(-1000, 100_000), face: whole(1, 100).nullable(), mode: z.enum(['advantage', 'disadvantage']).optional(), secret: z.literal(true).optional(), dice: z.array(rollDice).min(1).max(EFFECT_DICE_MAX).optional() }).strict();
 const amount = whole(0, DAMAGE_AMOUNT_MAX);
 const defenseLevel = z.enum(['immunity', 'resistance', 'vulnerability']);
 const defense = z.union([defenseLevel, z.literal('both')]);
