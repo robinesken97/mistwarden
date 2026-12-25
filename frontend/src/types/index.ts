@@ -2169,7 +2169,7 @@ export interface HitDiceSpendEvent {
 /** `critical`: the damage is a critical hit, two death save failures at 0 hit points (5E, `delta` only). */
 /** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack, `silvered`/`adamantine` what the weapon is made of (5E, `delta` only). */
 /** `itemId`: the weapon from the Item Library; it gives the damage type where none is sent, and its magic, silvering and adamantine. */
-export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean; silvered?: boolean; adamantine?: boolean; itemId?: string; attackerCharacterId?: string } | { characterId: string; current: number; delta?: never };
+export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a trap's save). */ attack?: boolean; itemId?: string; attackerCharacterId?: string } | { characterId: string; current: number; delta?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {

@@ -188,19 +188,19 @@ export default function TrigItem() {
           <div className="contents">
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Trigger card (DM), when it fires</h2>
-              <TriggerCard card={{ fired: FIRED, resolved: false, outcome: null }} onClose={noop} />
+              <TriggerCard card={{ fired: FIRED, resolved: false, outcomes: [] }} onClose={noop} />
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">After Resolve</h2>
-              <TriggerCard card={{ fired: FIRED, resolved: true, outcome: DEALT }} onClose={noop} />
+              <TriggerCard card={{ fired: FIRED, resolved: true, outcomes: [DEALT] }} onClose={noop} />
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Crossing card (DM), a drag across a zone</h2>
-              <TriggerCard card={{ fired: CROSSED, resolved: false, outcome: null }} onClose={noop} />
+              <TriggerCard card={{ fired: CROSSED, resolved: false, outcomes: [] }} onClose={noop} />
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Crossing, after Resolve</h2>
-              <TriggerCard card={{ fired: CROSSED, resolved: true, outcome: CROSSED_DEALT }} onClose={noop} />
+              <TriggerCard card={{ fired: CROSSED, resolved: true, outcomes: [CROSSED_DEALT] }} onClose={noop} />
             </section>
           </div>
           <section className="flex flex-col gap-2">

@@ -79,9 +79,9 @@ const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-bas
 /** A dice box: the number box a little wider, five or six characters ("10d10", "4d6+10"), never the card's width. */
 export const DICE_BOX = NUMBER_BOX.replace('w-14', 'w-18');
 /** A save DC's box: two digits (DCs run to 30). */
-const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
+export const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
-const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
+export const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
 /** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
 export function useAreaChoices() {
@@ -126,6 +126,12 @@ export function useAreaChoices() {
   const [creatureType, setCreatureType] = useState<string>('undead');
   const [hiddenFromPlayers, setHiddenFromPlayers] = useState(true);
   const [onceOnly, setOnceOnly] = useState(true);
+  // A trap's own (TriggerFields' fold): the DCs to notice, disarm and dispel it, whether it is magical (null: not said), the feet it drops a creature.
+  const [detectDc, setDetectDc] = useState<number | null>(null);
+  const [disableDc, setDisableDc] = useState<number | null>(null);
+  const [dispelDc, setDispelDc] = useState<number | null>(null);
+  const [magical, setMagical] = useState<boolean | null>(null);
+  const [fallFt, setFallFt] = useState<number | null>(null);
   const saveOfSpell = (name: string) => CONDITION_AREA_SAVES[name.trim().toLowerCase()] ?? null;
   // The save of a spell whose area gives a condition (Web): its DC counts though the area deals no dice.
   const conditionSave = spellId && spell?.spellId === spellId ? saveOfSpell(spell.label) : null;
@@ -212,10 +218,17 @@ export function useAreaChoices() {
       triggerCreatureType: firesOn === 'kind' ? creatureType : null,
       onceOnly,
       hiddenFromPlayers,
+      // Only what was set, so the usual trigger is sent as ever; a DC to dispel goes with magic alone (the server's rule).
+      ...(detectDc !== null && { detectDc }),
+      ...(disableDc !== null && { disableDc }),
+      ...(magical !== null && { magical }),
+      ...(magical && dispelDc !== null && { dispelDc }),
+      ...(fallFt !== null && { fallFt }),
     };
   };
   return {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
+    detectDc, setDetectDc, disableDc, setDisableDc, dispelDc, setDispelDc, magical, setMagical, fallFt, setFallFt,
     element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
     /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
     setSpellId: (id: string | null) => {

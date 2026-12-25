@@ -85,6 +85,7 @@ import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
+  TrapNoticeAck, TrapNoticedEvent, TrapStateEvent, TrapStateAck, TrapDisarmEvent, TrapDisarmAck, TrapSenseAck,
 } from '@/types/areas';
 import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
 
@@ -1411,6 +1412,31 @@ class SocketClient {
   /** GM: set a trigger off by hand; its card follows as `trigger.fired`. */
   fireTrigger(data: TriggerFireEvent): Promise<TriggerResolveAck> {
     return this.askFor<TriggerResolveAck>('trigger.fire', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who would notice a trap in passing. */
+  noticeTrap(areaId: string): Promise<TrapNoticeAck> {
+    return this.askFor<TrapNoticeAck>('trap.notice', { areaId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: show or hide a trap, disable or arm it; the map's areas come again as `areas:state`. */
+  setTrapState(data: TrapStateEvent): Promise<TrapStateAck> {
+    return this.askFor<TrapStateAck>('trap.state', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: the total of a check to disarm or dispel a trap. */
+  disarmTrap(data: TrapDisarmEvent): Promise<TrapDisarmAck> {
+    return this.askFor<TrapDisarmAck>('trap.disarm', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: Find Traps cast by this creature. */
+  senseTraps(tokenId: string): Promise<TrapSenseAck> {
+    return this.askFor<TrapSenseAck>('trap.sense', { tokenId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: a creature came near a trap it notices, or may notice. */
+  onTrapNoticed(callback: EventCallback<TrapNoticedEvent>) {
+    this.addListener('trap.noticed', callback);
   }
 
   /** GM: Knock on a door; the door itself comes as `wall:updated`. */

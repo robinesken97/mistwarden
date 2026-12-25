@@ -6,29 +6,88 @@
 // spell it holds (Effect, the shared spell field), its dice and type, its
 // save and DC, how long it stays, and two switches: hidden from players and
 // once only. A click on a square places it (MapCanvas placeAreaRef, with
-// useAreaChoices' trigger fields).
+// useAreaChoices' trigger fields). What makes it a trap to find and disarm
+// (backend services/trapDetection.ts) sits in one closed fold.
 //
 // Each field a block of its own, 16 px apart, under a muted 14 label, as the
 // card's area fields (rules 14.12. 09:30: a label over one control is muted;
 // the frozen mock drew them 16/600).
 // ============================================
 
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CREATURE_TYPES } from '@/utils/rules/fifthEdition';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockRows, Hint } from '@/components/ui/Block';
+import { Block, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import FoldHead from '@/components/campaign/npcEditor/FoldHead';
+import { AREA_LIMITS } from '@/constants/areaLimits';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { levelInWords } from '@/utils/spells';
 import SpellAreaPicker from './SpellAreaPicker';
 import { Seg } from './cardParts';
 import { triggerParts } from './areaWords';
-import { DICE_BOX, SaveRow, type AreaChoices } from './SpellAreaCard';
+import { DC_BOX, DICE_BOX, SaveRow, type AreaChoices } from './SpellAreaCard';
 import type { SpellAoE } from '@/utils/spells';
 
 /** As the Spell area card's: a number box of three digits, a text box; 44 px on the input fill. */
 const NUMBER_BOX = 'input-field input-field-number h-11 w-14 shrink-0 rounded-xl border-transparent px-0 py-0 text-center text-base lining-nums proportional-nums';
 
+
+/**
+ * A number that may be left empty: taken as it is typed once it is within its limits, so a click on the map finds it,
+ * and brought within them on blur.
+ */
+function OptionalNumber({ label, value, min, max, onChange, placeholder }: { label: string; value: number | null; min: number; max: number; onChange: (value: number | null) => void; placeholder: string }) {
+  const [draft, setDraft] = useState(value === null ? '' : String(value));
+  useEffect(() => { if (value !== null) setDraft(String(value)); }, [value]);
+  const type = (text: string) => {
+    setDraft(text);
+    const n = Number(text);
+    onChange(text !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null);
+  };
+  const settle = () => {
+    const n = Math.round(Number(draft));
+    if (draft === '' || !Number.isFinite(n)) { setDraft(''); onChange(null); return; }
+    const kept = Math.min(max, Math.max(min, n));
+    setDraft(String(kept));
+    if (kept !== value) onChange(kept);
+  };
+  return <input type="number" min={min} max={max} value={draft} placeholder={placeholder} aria-label={label} onChange={(e) => type(e.target.value)} onBlur={settle} className={max > 99 ? NUMBER_BOX : DC_BOX} />;
+}
+
+/** What makes the trigger a trap to find and disarm, shut until the DM opens it: the usual trap needs none of it. */
+function DetectionFold({ choices }: { choices: AreaChoices }) {
+  const { detectDc, disableDc, dispelDc, magical, fallFt } = choices;
+  const dc = { min: AREA_LIMITS.minTrapDc, max: AREA_LIMITS.maxTrapDc, placeholder: 'DC' };
+  const summary = [detectDc !== null && `Notice ${detectDc}`, disableDc !== null && `Disarm ${disableDc}`, magical && dispelDc !== null && `Dispel ${dispelDc}`, fallFt !== null && `Falls ${fallFt} ft`].filter(Boolean).join(', ');
+  return (
+    <Block>
+      <FoldHead title="Detection and disarming" value={summary}>
+        <BlockRows>
+          <BlockRow label="Notice" hint="Against passive Perception."><OptionalNumber label="DC to notice" value={detectDc} onChange={choices.setDetectDc} {...dc} /></BlockRow>
+          <BlockRow label="Disarm" hint="With thieves' tools."><OptionalNumber label="DC to disarm" value={disableDc} onChange={choices.setDisableDc} {...dc} /></BlockRow>
+          <BlockRow label="Falls" hint="Feet it drops the creature."><OptionalNumber label="Feet it drops the creature" value={fallFt} onChange={choices.setFallFt} min={AREA_LIMITS.minFallFt} max={AREA_LIMITS.maxFallFt} placeholder="ft" /></BlockRow>
+        </BlockRows>
+        <FieldLabel as="div">Kind of trap</FieldLabel>
+        <Seg
+          size="field"
+          label="Kind of trap"
+          caption={null}
+          deselect
+          options={[{ value: 'mechanical', label: 'Mechanical' }, { value: 'magical', label: 'Magical' }]}
+          value={magical === null ? null : magical ? 'magical' : 'mechanical'}
+          onChange={(v) => choices.setMagical(v === null ? null : v === 'magical')}
+        />
+        <Hint>{magical === false ? 'Its damage is not magical.' : magical ? 'Arcana disarms it too. Its damage is magical.' : 'With neither chosen, its damage counts as magical.'}</Hint>
+        {magical && (
+          <BlockRows>
+            <BlockRow label="Dispel" hint="Against Dispel Magic."><OptionalNumber label="DC to dispel" value={dispelDc} onChange={choices.setDispelDc} {...dc} /></BlockRow>
+          </BlockRows>
+        )}
+      </FoldHead>
+    </Block>
+  );
+}
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -85,6 +144,7 @@ export default function TriggerFields({ campaignId, choices }: { campaignId: str
     <BlockRows>
       <SaveRow choices={choices} />
     </BlockRows>
+    <DetectionFold choices={choices} />
     <Block>
       <FieldLabel as="div">Stays</FieldLabel>
       <Seg

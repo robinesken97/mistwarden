@@ -11,16 +11,19 @@
 //   line: taken (auto), to apply (suggest: Apply deals it with its type) or
 //   the dice and DC to roll by hand (manual); a once-only trigger says it is
 //   gone. Then Done.
+// - a trap that attacks, deals two kinds of damage, drops a creature or gives a
+//   condition whatever the save says (services/trapAttacks.ts) lists them: a row
+//   per attack roll or damage, each with its own Apply, the condition as a chip.
 // The server sends the open cards again with the map's `areas:request`, so
 // they are kept by id; a card the server no longer holds goes when answered.
 // ============================================
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
-import type { AreaDamageEvent, TriggerFiredEvent } from '@/types/areas';
+import type { AreaDamageEvent, TriggerFiredEvent, TriggerResolvedEvent } from '@/types/areas';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
@@ -33,10 +36,16 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import DcPart from '@/components/ui/DcPart';
 import { DieIcon } from '@/components/ui/DieButton';
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, formatModifier } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import StatusPill from '@/components/ui/StatusPill';
 import { spellSymbol } from '@/utils/libraryRowContent';
+import EffectRow from '@/components/ui/EffectRow';
+import StateIcon from '@/components/ui/StateIcon';
+import { knownStateIcon } from '@/utils/tokenStates';
+import { KIND_RING } from '@/utils/spellKinds';
+import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
+import { TableTrapNotices } from './TrapNotices';
 import { triggerParts } from './areaWords';
 
 /** The Hidden pill's slot, the same in every card. */
@@ -46,7 +55,59 @@ export interface TriggerCardState {
   fired: TriggerFiredEvent;
   /** Resolved here or on another DM page: the outcome is on its way. */
   resolved: boolean;
-  outcome: AreaDamageEvent | null;
+  /** What the server said it dealt, in the order it came: one for a plain trigger, one per hit of a trap that attacks. */
+  outcomes: AreaDamageEvent[];
+  /** A trap's attack rolls, as the answer told them. */
+  attacks?: TriggerResolvedEvent['attacks'];
+}
+
+/** Whether resolving it does anything the card can show: deal, attack, drop, or give a condition. */
+const acts = (fired: TriggerFiredEvent): boolean => !fired.storedSpell && (fired.tokenId !== null || fired.attack?.targets === 'random')
+  && !!(fired.dice || (fired.crossingTurn === undefined && (fired.extra || fired.attack || fired.fallFt || fired.conditionAlways || fired.condition)));
+
+// ── What a resolved card can still apply ──
+
+/** One press of Apply: a hit on a token whole, on a character one kind of damage (`character.hp.update` takes one type). */
+interface Share { key: string; outcome: AreaDamageEvent; parts: Array<{ amount: number; type: DamageType | null }> }
+
+/** What an outcome leaves to apply; none where the server applied it, the DM rolls by hand, or nothing came through. */
+function sharesOf(outcome: AreaDamageEvent, key: string): Share[] {
+  if (outcome.mode !== 'suggest' || outcome.applied || !((outcome.amount ?? 0) > 0)) return [];
+  const byType = new Map<DamageType | null, number>();
+  for (const p of outcome.parts ?? [{ type: outcome.damageType, amount: outcome.amount }]) if (p.amount) byType.set(p.type, (byType.get(p.type) ?? 0) + p.amount);
+  const parts = [...byType].map(([type, amount]) => ({ type, amount }));
+  return outcome.characterId ? parts.map((part, i) => ({ key: `${key}:${i}`, outcome, parts: [part] })) : [{ key, outcome, parts }];
+}
+
+/** `sending`, then `applied`; `unsure` where no answer came, so the change may have been made and is not offered again. */
+type ShareState = 'sending' | 'applied' | 'unsure';
+
+/** Applies shares, each once: a refusal says so and offers it again. */
+function useApply() {
+  const socket = useOptionalWebSocket()?.socket;
+  const { showToast } = useToast();
+  const [states, setStates] = useState<Record<string, ShareState>>({});
+  // Read before the state has rendered, so a double tap deals one hit.
+  const taken = useRef(new Set<string>());
+  const apply = async ({ key, outcome, parts }: Share): Promise<boolean> => {
+    if (!socket || taken.current.has(key)) return false;
+    // Nothing was sent, so nothing was made: it stays on offer.
+    if (!socket.isConnected()) { showToast('Not connected to server', 'error'); return false; }
+    taken.current.add(key);
+    setStates((s) => ({ ...s, [key]: 'sending' }));
+    const made = { magical: outcome.magical !== false, ...(outcome.attack === false && { attack: false }) };
+    const [{ amount, type }] = parts;
+    const answer: { ok: true } | { ok: false; error: string; local?: true } = outcome.characterId
+      ? await socket.changeCharacterHp({ characterId: outcome.characterId, delta: -amount, ...(type && { damageType: type }), ...made, ...(outcome.critical && { critical: true }) })
+      : await socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: parts.map((p) => ({ amount: p.amount, ...(p.type && { type: p.type }) })), ...made });
+    const unsure = !answer.ok && !!answer.local;
+    // A character's refusal is said by the table already (its `error` event).
+    if (!answer.ok && (unsure || !outcome.characterId)) showToast(answer.error, 'error');
+    if (!answer.ok && !unsure) taken.current.delete(key);
+    setStates(({ [key]: _was, ...rest }) => (answer.ok ? { ...rest, [key]: 'applied' } : unsure ? { ...rest, [key]: 'unsure' } : rest));
+    return answer.ok;
+  };
+  return { states, apply };
 }
 
 /**
@@ -79,6 +140,97 @@ function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: Ar
   );
 }
 
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+function ConditionChip({ condition, escape }: { condition: EffectCondition; escape?: TriggerFiredEvent['escape'] }) {
+  const icon = knownStateIcon(condition);
+  return <StatusPill size="md" tone="warn" icon={icon ? <StateIcon name={icon} size={14} /> : undefined}>{capital(condition)}{escape && `, DC ${escape.dc} ${escape.ability.toUpperCase()} to get free`}</StatusPill>;
+}
+
+/** A row of what a trap did: an attack roll with what it dealt, or a damage. */
+interface TrapRow { key: string; name: string; attack?: NonNullable<TriggerCardState['attacks']>[number]; outcome?: AreaDamageEvent; share?: Share; /** The hit's first row carries its save and its chips. */ first: boolean }
+
+/** The rows of a resolved trap: its attacks in order, each hit beside what it dealt, else a row per creature dealt to. */
+function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
+  const left = [...outcomes];
+  const take = (match: (o: AreaDamageEvent) => boolean) => { const at = left.findIndex(match); return at < 0 ? undefined : left.splice(at, 1)[0]; };
+  const hits: Array<Omit<TrapRow, 'share' | 'first'>> = attacks?.length
+    ? attacks.map((attack, i) => ({
+      key: `a${i}`, name: attack.name, attack,
+      outcome: attack.outcome !== 'hit' ? undefined
+        : take((o) => o.tokenId === attack.tokenId && !!o.critical === (attack.face === 20)) ?? take((o) => o.tokenId === attack.tokenId),
+    }))
+    : fired.attack ? [] : [{ key: 'd0', name: fired.tokenName, outcome: left[0] }];
+  return hits.flatMap((hit): TrapRow[] => {
+    const shares = hit.outcome ? sharesOf(hit.outcome, hit.key) : [];
+    return shares.length ? shares.map((share, i) => ({ ...hit, key: share.key, share, first: i === 0 })) : [{ ...hit, first: true }];
+  });
+}
+
+const Amount = ({ amount, type }: { amount: ReactNode; type: DamageType | null }) => (
+  <span className="whitespace-nowrap text-ink">{type && <DamageTypeIcon type={type} size={14} named className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />}{amount}</span>
+);
+
+/** The numbers of a row, in the order they came about: the roll, whether it hit, the save, the damage. */
+function rowParts({ attack, outcome, share, first }: TrapRow, fired: TriggerFiredEvent, state: ShareState | undefined): ReactNode[] {
+  const dealt = share?.parts ?? (outcome?.parts?.length ? outcome.parts : outcome ? [{ type: outcome.damageType, amount: outcome.amount, dice: outcome.dice }] : []);
+  return [
+    first && attack && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{attack.total}{attack.ac !== null && ` against AC ${attack.ac}`}</span>,
+    first && attack && (attack.outcome === null ? 'AC not known' : <span className={cn('font-bold', attack.outcome === 'hit' ? 'text-danger-ink' : 'text-ink')}>{attack.outcome === 'miss' ? 'Miss' : outcome?.critical ? 'Critical hit' : 'Hit'}</span>),
+    first && outcome?.save && <SaveParts save={outcome.save} />,
+    first && fired.fallFt && (outcome || !attack) && `Falls ${fired.fallFt} ft`,
+    ...dealt.map((p, i) => (p.amount !== undefined ? <Amount key={i} amount={p.amount} type={p.type} /> : 'dice' in p && p.dice ? <Amount key={i} amount={`Roll ${p.dice}`} type={p.type} /> : null)),
+    (state === 'applied' || outcome?.applied) && <span className="font-bold text-success-ink">Applied</span>,
+    state === 'unsure' && <span className="text-warning-ink">No answer, check the hit points</span>,
+  ].filter(Boolean) as ReactNode[];
+}
+
+/** A resolved trap that does more than one save and one damage: a row each, Apply on each that waits for the DM. */
+function TrapOutcome({ card, title, gone, onClose }: { card: TriggerCardState; title: string; gone: ReactNode; onClose: () => void }) {
+  const { fired, attacks } = card;
+  const { states, apply } = useApply();
+  const rows = trapRows(card);
+  const lands = (row: TrapRow) => row.first && (!row.attack || row.attack.outcome === 'hit');
+  const byHand = fired.attack && !attacks?.length;
+  return (
+    <PromptCard
+      title={title}
+      icon={Bomb}
+      aria-label={`Trigger ${fired.name}, resolved`}
+      lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
+      note={gone}
+      leadAir
+      row={rows.length > 0 ? rows.map((row) => {
+        const state = states[row.key];
+        const type = (row.share?.parts ?? row.outcome?.parts)?.[0]?.type ?? row.outcome?.damageType ?? null;
+        const chips = lands(row) && [
+          fired.conditionAlways && <ConditionChip key="always" condition={fired.conditionAlways} escape={fired.escape} />,
+          row.outcome?.condition && row.outcome.save?.passed === false && <ConditionChip key="failed" condition={row.outcome.condition} escape={fired.conditionAlways ? undefined : fired.escape} />,
+        ].filter(Boolean);
+        const { share } = row;
+        return (
+          <EffectRow
+            key={row.key}
+            icon={type ? <DamageTypeIcon type={type} size={20} /> : <DieIcon face={20} size={20} />}
+            ring={KIND_RING.plain}
+            name={row.name}
+            parts={rowParts(row, fired, state)}
+            chips={chips && chips.length > 0 ? <span className="flex flex-wrap gap-2">{chips}</span> : undefined}
+            actions={share && state !== 'applied' && state !== 'unsure' ? [{ label: 'Apply', ariaLabel: `Apply ${share.parts.map((p) => [p.amount, p.type].filter(Boolean).join(' ')).join(' and ')} to ${row.name}`, disabled: state === 'sending', onClick: () => void apply(share) }] : undefined}
+          />
+        );
+      }) : undefined}
+      primary={{ label: 'Done', onClick: onClose }}
+    >
+      {byHand && <Hint>{fired.mode === 'manual' ? `Roll ${attackWords(fired.attack!)}, and the damage of each hit.` : 'No attack was rolled.'}</Hint>}
+      {rows.some((row) => row.share) && <Hint>Each Apply deals its own damage. Resistances count.</Hint>}
+    </PromptCard>
+  );
+}
+
+/** "3 attacks at +8" */
+const attackWords = ({ count, bonus }: NonNullable<TriggerFiredEvent['attack']>) => `${count} ${count === 1 ? 'attack' : 'attacks'} at ${formatModifier(bonus)}`;
+
 /** The spell a glyph holds, as the card says it: "Hold Person (level 3)". */
 function spellWords(spell: NonNullable<TriggerFiredEvent['storedSpell']>): string {
   return spell.level ? `${spell.name} (level ${spell.level})` : spell.name;
@@ -98,7 +250,9 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const campaignId = useOptionalCampaign()?.campaign?.id ?? null;
-  const { fired, outcome } = card;
+  const { fired } = card;
+  const outcome = card.outcomes[0] ?? null;
+  const { states, apply: applyShare } = useApply();
   const spells = useCampaignSpellsQuery(campaignId, !!campaignId && !!fired.spellId);
   const spell = fired.spellId ? spells.data?.find((s) => s.id === fired.spellId) : undefined;
   const [busy, setBusy] = useState(false);
@@ -116,15 +270,12 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
   };
 
   if (card.resolved) {
+    if (fired.attack || fired.extra || fired.fallFt || fired.conditionAlways || (!fired.dice && fired.condition)) return <TrapOutcome card={card} title={title} gone={gone} onClose={onClose} />;
     // Suggest: the damage waits for the DM, dealt with its type as any typed hit is (the target's defenses act on it).
-    const toApply = outcome && outcome.mode === 'suggest' && !outcome.applied && (outcome.amount ?? 0) > 0 ? outcome.amount! : null;
-    const apply = () => {
-      if (toApply === null || !outcome || !socket) return;
-      const type = outcome.damageType ?? undefined;
-      if (outcome.characterId) socket.emitCharacterHpUpdate({ characterId: outcome.characterId, delta: -toApply, ...(type && { damageType: type }), magical: true });
-      else void socket.emitTokenDamage({ mapId: outcome.mapId, tokenId: outcome.tokenId, parts: [{ amount: toApply, ...(type && { type }) }], magical: true }).then((hit) => { if (!hit.ok) showToast(hit.error, 'error'); });
-      onClose();
-    };
+    const share = outcome && sharesOf(outcome, 'only')[0];
+    const toApply = share ? outcome.amount! : null;
+    const state = states.only ?? states['only:0'];
+    const apply = () => { if (share) void applyShare(share).then((done) => { if (done) onClose(); }); };
     return (
       <PromptCard
         title={title}
@@ -133,10 +284,11 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
         lead={outcome ? <OutcomeLine fired={fired} outcome={outcome} /> : <><Who>{fired.tokenName}</Who> {crossing ? 'crossed' : 'set off'} <What>{fired.name}</What>.</>}
         // The save's line first, then the once-only sentence 12 px of ink under it (the line's own spacing).
         note={outcome?.save ? <><SaveParts save={outcome.save} />{gone && <span className="mt-(--row-l2) block [text-box:trim-both_cap_alphabetic]">{gone}</span>}</> : gone}
-        primary={toApply !== null ? { label: 'Apply', onClick: apply } : { label: 'Done', onClick: onClose }}
+        primary={toApply !== null ? { label: 'Apply', onClick: apply, disabled: state !== undefined } : { label: 'Done', onClick: onClose }}
         secondary={toApply !== null ? { label: 'Skip', onClick: onClose } : undefined}
       >
-        {toApply !== null && <Hint>{`Apply deals ${toApply} to ${fired.tokenName}, its resistances count.`}</Hint>}
+        {state === 'unsure' && <Hint role="alert">No answer came. Check the hit points before you deal it again.</Hint>}
+        {toApply !== null && state !== 'unsure' && <Hint>{`Apply deals ${toApply} to ${fired.tokenName}, its resistances count.`}</Hint>}
       </PromptCard>
     );
   }
@@ -157,37 +309,50 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
         <StaticLibraryRow
           symbol={<SymbolDisc {...symbol} className="size-10" />}
           name={spell?.name ?? fired.name}
-          parts={triggerParts(fired.dice, fired.damageType, fired.save ? { ability: fired.save.ability, dc: fired.save.dc } : null)}
+          parts={[
+            fired.attack && attackWords(fired.attack),
+            ...triggerParts(fired.dice, fired.damageType, null),
+            ...(fired.extra ? triggerParts(fired.extra.dice, fired.extra.damageType, null) : []),
+            fired.fallFt && `Falls ${fired.fallFt} ft`,
+            ...triggerParts(null, null, fired.save ? { ability: fired.save.ability, dc: fired.save.dc } : null),
+            (fired.conditionAlways ?? fired.condition) && capital((fired.conditionAlways ?? fired.condition)!),
+          ].filter(Boolean)}
           slots={[{ width: PILL_SLOT, node: fired.hidden && <StatusPill size="md" tone="warn" className="w-full justify-center">Hidden</StatusPill> }]}
         />
       )}
       primary={{ label: 'Resolve', onClick: () => void answer('resolve'), disabled: busy }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
-      {fired.tokenId === null
+      {fired.tokenId === null && !acts(fired)
         ? <Hint>Nobody to deal it to. Resolve and Skip only close it.</Hint>
         : fired.storedSpell
         ? <Hint>{`It holds ${spellWords(fired.storedSpell)}: cast it at ${fired.tokenName}, or centred on them, from the spell list. Resolve and Skip only close the card.`}</Hint>
-        : fired.dice ? <AutomationHint ruleKey={crossing ? 'effects' : 'attackDamage'}>{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
+        : acts(fired) ? <AutomationHint ruleKey={crossing ? 'effects' : 'attackDamage'}>{tile}</AutomationHint> : <Hint>The trigger has no dice. Resolve and Skip only close it.</Hint>}
       <Hint>Skip lets it pass. You can also roll by hand from the dice tray.</Hint>
     </PromptCard>
   );
 }
 
-/** Every open trigger card, each a table notice. Mounted once on the table page, for the DM. */
+/** Every open trigger card, each a table notice, and who came near a trap (TrapNotices). Mounted once on the table page, for the DM. */
 export function TableTriggerPrompts() {
   const { socket } = useWebSocket();
   const [cards, setCards] = useState<TriggerCardState[]>([]);
   useEffect(() => {
-    const fired = (event: TriggerFiredEvent) => setCards((list) => (list.some((c) => c.fired.id === event.id) ? list : [...list, { fired: event, resolved: false, outcome: null }]));
-    const resolved = ({ id, choice }: { id: string; choice: 'resolve' | 'skip' }) => setCards((list) => list.flatMap((c) => {
+    const fired = (event: TriggerFiredEvent) => setCards((list) => (list.some((c) => c.fired.id === event.id) ? list : [...list, { fired: event, resolved: false, outcomes: [] }]));
+    const resolved = ({ id, choice, attacks }: TriggerResolvedEvent) => setCards((list) => list.flatMap((c) => {
       if (c.fired.id !== id) return [c];
-      // Skipped, or nothing to roll: the card closes; resolved with dice, it waits for the outcome.
-      return choice === 'skip' || !c.fired.dice ? [] : [{ ...c, resolved: true }];
+      // Skipped, or nothing to show: the card closes; else it waits for the outcome.
+      return choice === 'skip' || !acts(c.fired) ? [] : [{ ...c, resolved: true, ...(attacks && { attacks }) }];
     }));
     const dealt = (event: AreaDamageEvent) => {
       if (event.when !== 'trigger') return;
-      setCards((list) => list.map((c) => (c.resolved && !c.outcome && c.fired.areaId === event.areaId && c.fired.tokenId === event.tokenId ? { ...c, outcome: event } : c)));
+      setCards((list) => {
+        // The first card that still waits for this creature: one outcome for a plain trigger, one for each hit of a trap that attacks.
+        const at = list.findIndex((c) => c.resolved && c.fired.areaId === event.areaId && (c.attacks
+          ? c.attacks.filter((a) => a.tokenId === event.tokenId && a.outcome === 'hit').length > c.outcomes.filter((o) => o.tokenId === event.tokenId).length
+          : c.outcomes.length === 0 && c.fired.tokenId === event.tokenId));
+        return at < 0 ? list : list.map((c, i) => (i === at ? { ...c, outcomes: [...c.outcomes, event] } : c));
+      });
     };
     socket.onTriggerFired(fired);
     socket.onTriggerResolved(resolved);
@@ -200,6 +365,7 @@ export function TableTriggerPrompts() {
   }, [socket]);
   return (
     <>
+      <TableTrapNotices />
       {cards.map((card) => (
         <TableNotice key={card.fired.id} data-trigger-card>
           <TriggerCard card={card} onClose={() => setCards((list) => list.filter((c) => c.fired.id !== card.fired.id))} />
