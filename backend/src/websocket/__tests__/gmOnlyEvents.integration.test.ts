@@ -25,10 +25,10 @@ import { toJson } from '../../utils/prisma-json';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
-import * as shared from '../shared';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
+import { RateLimiter } from '../shared';
 
 jest.setTimeout(30000);
 
@@ -241,8 +241,6 @@ function record(client: ClientSocket): string[] {
 }
 
 beforeAll(async () => {
-  // A connection or two for every event: past the ceiling on joining, which no test here is about.
-  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   const roles = ['GM', 'PLAYER', 'SPECTATOR'] as const;
   const users = await Promise.all(
     roles.map((role) =>
@@ -271,6 +269,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
   await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 } }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.

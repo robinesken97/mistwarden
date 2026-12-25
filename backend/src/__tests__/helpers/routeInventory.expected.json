@@ -3040,6 +3040,11 @@
     },
     {
       "name": "router",
+      "path": "/api/campaigns/:campaignId/travel",
+      "route": false
+    },
+    {
+      "name": "router",
       "path": "/api/campaigns",
       "route": false
     },
