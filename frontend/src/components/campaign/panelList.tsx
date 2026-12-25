@@ -136,8 +136,8 @@ export function FolderHead({ title, count, unit, open, menuKey, menuOpen, onTogg
         {title}
         <span className="whitespace-nowrap">
           <span className="ml-2 font-normal text-ink-muted">{count}</span>
-          {/* Centred on the capitals. 12 px of ink to the head's line on both sides: the right chevron's ink is narrower than the open one's. */}
-          <Chevron strokeWidth={2.75} className={cn('inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]', open ? 'ml-1.5 -mr-0.5' : 'ml-1 -mr-1')} aria-hidden="true" />
+          {/* Centred on the capitals; one margin for both, as the sketch's closed head. */}
+          <Chevron strokeWidth={2.75} className="ml-1.5 -mr-0.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]" aria-hidden="true" />
         </span>
       </span>
     </button>

@@ -13,7 +13,8 @@ import { Block, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Bl
 import { FIELD, FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { NUMBER_BOX } from './npcEditor/shared';
 import ScenesMenu from './ScenesMenu';
-import { RowMore, useRowMenu } from './panelList';
+import { useRowMenu } from './panelList';
+import { EndMore } from '@/components/common/rowParts';
 import { ABILITY_KEYS } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { cn } from '@/utils/cn';
@@ -104,7 +105,7 @@ export default function SceneConditions({ campaignId, map }: { campaignId: strin
             data-menu={c.id}
             title={c.label}
             line={<span className="library-row-parts text-sm">{factsOf(c).map((f, i) => <span key={i}>{f}</span>)}</span>}
-            trailing={<RowMore name={c.label} menuKey={c.id} open={menu?.key === c.id} onPress={toggleMenu} />}
+            trailing={<EndMore name={c.label} menuKey={c.id} open={menu?.key === c.id} onPress={toggleMenu} />}
           />
         ))}
       </div>

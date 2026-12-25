@@ -49,7 +49,7 @@ import { AREA_ELEMENT_STYLES } from './layers/drawAreas';
 import type { MapAreas } from './useMapAreas';
 import SpellAreaPicker, { type ChosenSpell } from './SpellAreaPicker';
 import { areaParts } from './areaWords';
-import { CardButton, Seg } from './cardParts';
+import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
 import TriggerFields from './TriggerFields';
 
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
@@ -80,9 +80,6 @@ const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-bas
 export const DICE_BOX = NUMBER_BOX.replace('w-14', 'w-18');
 /** A save DC's box: two digits (DCs run to 30). */
 export const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
-/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
-export const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
-
 /** The card's choices for an area placed for everyone: look, label, audience, the spell it came from, and what it keeps on the map. */
 export function useAreaChoices() {
   const [element, setElement] = useState<AreaElement>('fire');
