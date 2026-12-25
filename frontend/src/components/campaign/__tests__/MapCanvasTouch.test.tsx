@@ -141,7 +141,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, radio, turn } from '@/test/railCards';
+import { choose, gmCard, gmMode, turn } from '@/test/railCards';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -243,6 +243,7 @@ let asPlayerSlot: HTMLElement;
 /** Open As player and preview as the choice named `row`. */
 function previewAs(row: string) {
   fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  if (row === 'Alice') fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
   fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 afterEach(() => {
@@ -2492,7 +2493,8 @@ describe('choosing another DM tool', () => {
     finger.down(surface(), px(150, 100));
     finger.move(surface(), px(150, 130));
     finger.move(surface(), px(150, 150));
-    fireEvent.click(radio('Mode', 'Draw', gmCard()));
+    // The wall under the finger is chosen, so the card holds no tool grid: the Lights tab is the way to another tool.
+    gmMode('Lights', 'Place');
     finger.move(surface(), px(150, 170));
     finger.up(surface(), px(150, 170));
 
@@ -2575,7 +2577,7 @@ describe('the wall tool with no hover', () => {
     await nextFrame();
     const { strokes } = recordPaint(overlay().getContext('2d')!);
 
-    choose('Colour', 'Red', gmCard());
+    choose('Color', 'Red', gmCard());
     await nextFrame();
 
     expect(strokes).toContain('rgba(239,68,68,0.9)');

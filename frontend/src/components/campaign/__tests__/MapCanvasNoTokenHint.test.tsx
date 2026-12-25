@@ -169,6 +169,7 @@ let asPlayerSlot: HTMLElement;
 /** Open As player and press the row named `row`. */
 function asPlayer(row: string) {
   fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  if (row === 'Me') fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
   fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 /** Preview as the one player, Me, as the old Preview button started with. */

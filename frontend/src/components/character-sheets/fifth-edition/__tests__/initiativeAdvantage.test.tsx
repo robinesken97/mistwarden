@@ -19,7 +19,7 @@ vi.mock('@/hooks/queries', () => ({
 function openEditor(overrides: Record<string, unknown> = {}) {
   const onSave = vi.fn().mockResolvedValue(undefined);
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter(overrides)} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Stats/ }));
   return onSave;
 }
 

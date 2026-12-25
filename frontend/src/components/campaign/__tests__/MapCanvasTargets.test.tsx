@@ -310,6 +310,7 @@ describe('a press while targets are chosen', () => {
     show(actor, wolf);
     choose();
     fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
     expect(state().choice).toBeNull();
     const without = vi.fn();
@@ -398,6 +399,7 @@ describe('what ends a result', () => {
     ['the table joined again after a lost connection', () => act(() => h.set({ joinedEpoch: 2 }))],
     ['Player Preview', () => {
       fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+      fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
       fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
     }],
   ])('%s, but not a hit that still waits for its damage', (_, happens) => {

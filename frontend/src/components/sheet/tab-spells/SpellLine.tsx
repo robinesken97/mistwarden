@@ -20,6 +20,9 @@ import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import type { SpellAim } from '@/components/sheet/target/useSpellAim';
+import { useTargets } from '@/stores/targetStore';
+import { RING_TONE } from '@/utils/spellKinds';
 import StateIcon from '@/components/ui/StateIcon';
 import RuleText from '@/components/ui/RuleText';
 import { useAskTwice } from '@/hooks/useAskTwice';
@@ -69,6 +72,9 @@ export function SpellSymbol({ row }: { row: SpellsRow }) {
 
 export interface SpellLineProps {
   row: SpellsRow;
+  /** The row's key in the tab, and the way to targets on the map; null where a cast has none. */
+  rowKey: string;
+  aim: SpellAim | null;
   sheet: FifthEditionCharacterData;
   live?: SheetLive;
   mods: readonly SourcedModifier[];
@@ -83,13 +89,16 @@ export interface SpellLineProps {
   prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, sheet, live, mods, castBlock, campaignId, unprepared, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
   const running = held?.spell === spell.name;
   const spellcasting = sheet.spellcasting ?? {};
+  const tone = ringOf({ ...linked, name: spell.name });
+  const aiming = useTargets((t) => t.choice?.source.key === rowKey);
   const { button, panel, preview, offReason, castSheet = sheet } = useSpellCast({
     spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
+    aim: aim && { source: { key: rowKey, name: spell.name, symbol: <SpellSymbol row={row} />, ...(tone && { ring: RING_TONE[tone] }) }, to: aim },
   });
   // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
   const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name, spell.librarySpellId)));
@@ -218,7 +227,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
 
   return (
     <>
-      <SheetRow symbol={<SpellSymbol row={row} />} tone={ringOf({ ...linked, name: spell.name })} mark={markOf(time)} title={spell.name}
+      <SheetRow symbol={<SpellSymbol row={row} />} tone={tone} aiming={aiming} mark={markOf(time)} title={spell.name}
         parts={parts} trailing={trailing} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}

@@ -40,6 +40,7 @@ import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockView
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { shiftInto, useStatBlockCards } from './statCardSlots';
+import { cancelTargets, useTargets } from '@/stores/targetStore';
 import CreatureSheet from './creature/CreatureSheet';
 import ApplyEffectDialog from '@/components/campaign/ApplyEffectDialog';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -78,6 +79,8 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll, onOpe
   const [applying, setApplying] = useState<string | null>(null);
   useEffect(() => { if (!waiting) setOpened(null); }, [waiting]);
   const held = useHeld() === 'block';
+  // A phone's sheet lies over the map: it is its head while its creature's targets are chosen.
+  const choosing = useTargets((t) => t.choice?.actorTokenId);
   const notices = useTableChrome((s) => s.notices);
   const stackFoot = useTableChrome((s) => s.stackFoot);
   const toastRoom = useTableChrome((s) => s.toastRoom);
@@ -134,9 +137,11 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll, onOpe
       }
       const first = open[0];
       if (!first) return null;
-      if (folded(first.token.id)) {
+      const picking = choosing === first.token.id;
+      if (folded(first.token.id) || picking) {
+        const drop = () => { if (picking) cancelTargets(); };
         return headSlot && createPortal(
-          <BlockHead className="w-full" token={first.token} hp={hpOf(first.token)} ac={first.statBlock.ac} onOpen={() => unfold(first.token.id)} onClose={() => close(first.token.id)} />,
+          <BlockHead className="w-full" token={first.token} hp={hpOf(first.token)} ac={first.statBlock.ac} onOpen={() => { drop(); unfold(first.token.id); }} onClose={() => { drop(); close(first.token.id); }} />,
           headSlot,
         );
       }

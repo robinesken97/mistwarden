@@ -339,5 +339,7 @@ export function readTargetBase(text: string | null | undefined, kind: string): n
   if (!/^[a-z]+$/i.test(kind)) return null;
   const upTo = new RegExp(String.raw`\bup\s+to\s+(one|two|three|four|five|six|\d+)\s+${kind}s?\b`, 'i').exec(text ?? '');
   if (upTo) return COUNT_WORDS[upTo[1].toLowerCase()] ?? Number(upTo[1]);
+  // Acid Splash: "one creature within range, or choose two creatures".
+  if (new RegExp(String.raw`\bor\s+(?:choose\s+)?two\s+${kind}s\b`, 'i').test(text ?? '')) return 2;
   return new RegExp(String.raw`\ban?\s+${kind}\b`, 'i').test(text ?? '') ? 1 : null;
 }

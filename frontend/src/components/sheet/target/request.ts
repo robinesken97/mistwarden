@@ -14,7 +14,7 @@ import type { CombatRequestAck } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import type { Sent, SendHow, TargetNeed } from '@/stores/targetStore';
 import type { CombatTurnFields } from '@/types/economy';
-import type { SpellArea } from '@/types/spells';
+import type { SpellArea, SpellSummary } from '@/types/spells';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
 import { castWithTargets, usesCombatEvents } from '@/utils/combatCast';
@@ -30,6 +30,7 @@ import type { SaveAttackArea } from '@/utils/rules/effects/model';
 import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { noDamageOnCast } from '@/utils/spellDice';
 import { spellRangeKind } from '@/utils/spells';
+import { isDown } from '@/utils/rules/targetContext';
 import { randomId } from '@/utils/uuid';
 import { actionArea } from './reach';
 
@@ -191,42 +192,56 @@ export function actionPress(ctx: RequestContext, action: { name: string; descrip
 export interface SpellPressInput extends Omit<SpellCastInput, 'targets' | 'situations' | 'area'> {
   /** What a healing spell rolls (utils/spellHeal.ts); absent for one that heals nothing. */
   heal?: string;
+  /** The same for creatures at 0 hit points, where a feature counts its dice at their highest on them. */
+  healDown?: string;
   /** How many it may be cast on, where its text says so (useSpellCast `targets`: Bless 3, one more a slot). */
   targets?: { base: number; per: number } | null;
   mappings?: readonly SpellMappingRow[];
 }
 
-export function spellPress(ctx: RequestContext, i: SpellPressInput, situationOf: SituationOf): Pressed | NoPress {
-  const { linked, spell, slotLevel } = i;
-  if (!linked) return plain(NO_ROW);
+/** Eldritch Blast counts its beams by the caster's level, which no library row holds (backend services/combatCosts.ts raysOf). */
+const withBeams = (linked: SpellSummary, level: number): SpellSummary =>
+  (linked.projectiles || linked.name.trim().toLowerCase() !== 'eldritch blast' ? linked : { ...linked, projectiles: 1 + [5, 11, 17].filter((from) => level >= from).length });
+
+/** Whether this viewer is shown the creature at 0 hit points. */
+const downHere = (id: string): boolean => { const token = useGameStore.getState().tokens[id]; return !!token && token.type !== 'object' && isDown(token); };
+
+export function spellPress(ctx: RequestContext, input: SpellPressInput, situationOf: SituationOf): Pressed | NoPress {
+  if (!input.linked) return plain(NO_ROW);
+  const linked = withBeams(input.linked, input.characterLevel);
+  const i = { ...input, linked };
+  const { spell, slotLevel } = i;
   const rolls = !!linked.attackType || !!linked.saveAbility;
   const area: SpellArea | null = linked.saveAbility && !linked.attackType ? linked.area : null;
   const above = Math.max(0, (slotLevel ?? spell.level) - spell.level);
   const twinned = i.casting?.metamagic?.includes('Twinned Spell') === true;
-  const several = twinned ? 2 : i.targets ? Math.min(TARGETS_MAX, i.targets.base + i.targets.per * above) : 1;
+  const several = i.targets ? Math.min(TARGETS_MAX, i.targets.base + i.targets.per * above) : 1;
+  // Twinned Spell pays for a second creature, so it takes both.
+  const creatures: TargetNeed = twinned ? { kind: 'several', max: 2, min: 2 } : several > 1 ? { kind: 'several', max: several } : { kind: 'one' };
   if (spellRangeKind(linked.range) === 'self' && !area) return plain('The spell is the caster\'s own', true);
   if (!rolls) {
     if (i.heal !== undefined) {
-      const { heal } = i;
+      const { heal, healDown = heal } = i;
       const bar = spellBar(spell.name, linked, i.mappings);
       if (bar) return plain(bar);
       // The server heals the creatures named, never those in an area; how many those may be only the text says.
       if (linked.area && !i.targets) return plain('Healing over an area is not a request');
-      return { need: several > 1 ? { kind: 'several', max: several } : { kind: 'one' }, self: true, attack: false, build: (targets) => one(healRequest(ctx, { spell: i, expression: heal, targets, casting: i.casting })) };
+      // One roll for all of them: its dice are at their highest only where every one is down.
+      return { need: creatures, self: true, attack: false, build: (targets) => one(healRequest(ctx, { spell: i, expression: targets.length > 0 && targets.every(downHere) ? healDown : heal, targets, casting: i.casting })) };
     }
     if (linked.area && !i.targets) return plain('An area without a save is only placed', true);
     const tried = effectRequest(ctx, { ...i, targets: [STAND_IN] });
     if (!tried.ok) return plain(tried.reason, !linked.damage && !spellBar(spell.name, linked, i.mappings));
-    return { need: several > 1 ? { kind: 'several', max: several } : { kind: 'one' }, self: true, attack: false, build: (targets) => one(effectRequest(ctx, { ...i, targets })) };
+    return { need: creatures, self: true, attack: false, build: (targets) => one(effectRequest(ctx, { ...i, targets })) };
   }
-  const { targets: _count, heal: _heal, ...cast } = i;
+  const { targets: _count, heal: _heal, healDown: _healDown, ...cast } = i;
   if (linked.attackType) {
     const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * above : 1;
     const attacks = (targets: readonly string[], picked?: SendHow['mode']) => spellRequests(ctx, { ...cast, targets, situations: Object.fromEntries(targets.flatMap((id) => (id === STAND_IN ? [] : [[id, situationOf(id, picked) ?? {}]]))) });
     // Twinned Spell: the same attack once at each of the two, in one group.
     const each = twinned && rays === 1;
     return {
-      need: rays > 1 ? { kind: 'rays', count: rays } : each ? { kind: 'several', max: 2 } : { kind: 'one' }, self: false, attack: true,
+      need: rays > 1 ? { kind: 'rays', count: rays } : each ? creatures : { kind: 'one' }, self: false, attack: true,
       build: (targets, _area, picked) => {
         if (!each) return attacks(targets[0] === STAND_IN ? Array<string>(rays).fill(STAND_IN) : targets, picked);
         const all = targets.map((id) => attacks([id], picked));
@@ -235,7 +250,7 @@ export function spellPress(ctx: RequestContext, i: SpellPressInput, situationOf:
     };
   }
   return {
-    need: area ? { kind: 'area', area } : several > 1 ? { kind: 'several', max: several } : { kind: 'one' }, self: true, attack: false,
+    need: area ? { kind: 'area', area } : creatures, self: true, attack: false,
     build: (targets, placed) => spellRequests(ctx, { ...cast, targets: area && placed ? [] : targets, ...(area && placed && { area: areaOf(placed) }) }),
   };
 }
@@ -314,42 +329,60 @@ export interface PressSend {
   /** `requestId` and `anyway` are set here. */
   turn?: Omit<CombatTurnFields, 'requestId' | 'anyway'>;
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
-  cast?: { spell: CastRequest; run: (request: CastRequest) => void | Promise<unknown> };
+  cast?: { spell: (targets: readonly string[]) => CastRequest; run: (request: CastRequest) => void | Promise<unknown>; /** Why the sheet could not pay for it, asked before anything is sent: the server takes a cast whatever the sheet has left. */ problem?: (request: CastRequest) => string | null };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
   after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[]) => void;
+  /** Agreed to before the choice: the sheet asked about the material that is missing. */
+  agreed?: boolean;
 }
 
 /**
  * The `send` of one press, for TargetChoice. One id for it: sent again after no answer came, with the same targets, the
  * server gives its first answer and nothing counts twice. Anything else (another target, `anyway`) is a new request.
  */
-/** The last request that got no answer, over every bar: the same press again, after a new one too, goes with its id and counts once. */
-let unanswered: { what: string; id: string } | null = null;
+/** The requests that got no answer, over every bar: the same again goes with its id and counts once, until the same creature's next cast or attack of that name was taken. */
+const unanswered = new Map<string, { id: string; by: string }>();
 
-export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
+/** Who does what: the creature, and its spell, weapon, action or feature. */
+const doneBy = (request: CombatRequest | undefined): string => {
+  const { actorTokenId, spell, weapon, action, feature } = (request ?? {}) as { actorTokenId?: string | null } & Partial<Record<'spell' | 'weapon' | 'action' | 'feature', { name: string }>>;
+  return JSON.stringify([actorTokenId, (spell ?? weapon ?? action ?? feature)?.name]);
+};
+
+export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend) {
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
-    if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER } : { ok: false, error: built.reason, plain: true };
+    if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER, unsent: true } : { ok: false, error: built.reason, plain: true };
+    const request = cast?.spell(targets);
+    const anyway = how.anyway ?? (agreed || undefined);
     const { active, round, currentTokenId } = useGameStore.getState().combat;
     // The same press on a later turn is a new attack.
-    const what = JSON.stringify([built.requests, turn, how.anyway, active && [round, currentTokenId]]);
-    const id = unanswered?.what === what ? unanswered.id : randomId();
-    unanswered = null;
-    const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(how.anyway && { anyway: how.anyway }) }));
+    const what = JSON.stringify([built.requests, turn, anyway, active && [round, currentTokenId]]);
+    const known = unanswered.get(what);
+    // Not of one sent before: the server may have taken it, and its material with it.
+    const problem = !known && request && cast?.problem?.(request);
+    if (problem) return { ok: false, error: problem, unsent: true };
+    const id = known?.id ?? randomId();
+    const by = doneBy(built.requests[0]);
+    const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }) }));
     // The first answer of all, kept for a sheet that throws after it: the event stands then.
     let first: CombatRequestAck | undefined;
     const send = async (request: CombatRequest) => { const answer = await ask(request); first ??= answer; return answer; };
     let sent;
     try {
-      sent = await (cast ? castWithTargets(send, cast.run, cast.spell, requests) : sendAll(send, requests));
+      sent = await (cast && request ? castWithTargets(send, cast.run, request, requests) : sendAll(send, requests));
     } catch (error) {
       if (!first?.ok) throw error;
       sent = { ok: true as const, eventIds: [first.eventId], unspent: true as const, ...(first.warning && { warning: first.warning }) };
     }
-    if (!sent.ok) {
-      if (sent.local) unanswered = { what, id };
-      return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
+    if (!sent.ok && sent.unsent) return { ok: false, error: sent.error, unsent: true };
+    if (!sent.ok && sent.local) {
+      unanswered.set(what, { id, by });
+      return { ok: false, error: sent.error, lost: true };
     }
+    unanswered.delete(what);
+    if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
+    for (const [other, kept] of unanswered) if (kept.by === by) unanswered.delete(other);
     after?.(built, sent.eventIds);
     const said = [sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };

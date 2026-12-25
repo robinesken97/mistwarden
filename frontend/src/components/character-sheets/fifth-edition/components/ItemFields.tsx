@@ -7,6 +7,8 @@
 import { Select } from '@/components/ui/Input';
 import CheckChip from '@/components/ui/CheckChip';
 import NumberField from '@/components/ui/NumberField';
+import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { cn } from '@/utils/cn';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { appliedItem } from '@/utils/libraryRows';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, takenOffRow } from '@/utils/rules/fifthEdition';
@@ -25,6 +27,8 @@ interface Props {
   set: (path: string, value: unknown) => void;
   /** In the new sheet's window: the app's field look, 24 px between the fields' rows (the window's gap), nothing wider than two or three boxes. */
   inWindow?: boolean;
+  /** In a row of the sheet editor: the window's layout in the editor's boxes, everything in the middle. */
+  inEditor?: boolean;
 }
 
 const LABEL = 'block text-xs font-semibold text-ink-secondary mb-1';
@@ -33,17 +37,18 @@ const BOX = 'w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidd
 const WINDOW_LABEL = 'mb-3 block text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]';
 const WINDOW_BOX = 'input-field w-full';
 
-export default function ItemFields({ item, id, campaignId, set, inWindow }: Props) {
-  const label = inWindow ? WINDOW_LABEL : LABEL;
-  const box = inWindow ? WINDOW_BOX : BOX;
-  const number = `${box} text-center`;
+export default function ItemFields({ item, id, campaignId, set, inWindow: asWindow, inEditor }: Props) {
+  const inWindow = asWindow || inEditor;
+  const label = cn(inWindow ? WINDOW_LABEL : LABEL, inEditor && 'text-center');
+  const box = inEditor ? cn(FIELD_BOX, 'w-full') : inWindow ? WINDOW_BOX : BOX;
+  const number = inEditor ? cn(NUMBER_BOX, 'w-full') : `${box} text-center`;
   const tall = inWindow ? number : `${box} h-10 text-center`;
   return (
     <>
       <div className="grid grid-cols-3 gap-2">
         <div>
           <label htmlFor={`${id}-quantity`} className={label}>Quantity</label>
-          <NumberField id={`${id}-quantity`} min={0} value={item.quantity} onChange={(v) => set('quantity', v)} className={number} fallback={1} />
+          <NumberField id={`${id}-quantity`} min={0} value={item.quantity} onChange={(v) => set('quantity', v)} className={number} fallback={1} placeholder="1" />
         </div>
         <div>
           <label htmlFor={`${id}-weight`} className={label}>Weight (lb)</label>
@@ -78,7 +83,7 @@ export default function ItemFields({ item, id, campaignId, set, inWindow }: Prop
                 set('acBonus', undefined);
               }
             }}
-            className="w-full"
+            className={inEditor ? SELECT_BOX : 'w-full'}
           >
             <option value="">None</option>
             <option value="light">Light</option>
@@ -120,7 +125,7 @@ export default function ItemFields({ item, id, campaignId, set, inWindow }: Prop
           </>
         )}
       </div>
-      <div className={inWindow ? 'flex flex-wrap items-center gap-2 text-sm' : 'flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap'}>
+      <div className={inWindow ? cn('flex flex-wrap items-center gap-2 text-sm', inEditor && 'justify-center') : 'flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap'}>
         <CheckChip checked={item.equipped || false} onChange={(e) => set('', { ...takenOffRow(item), equipped: e.target.checked })}>
           Equipped
         </CheckChip>

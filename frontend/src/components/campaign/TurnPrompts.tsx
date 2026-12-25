@@ -65,6 +65,8 @@ import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { OFF_HAND } from '@/utils/rules/effects';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { levelLabel } from '@/utils/combatEventRows';
+import { useCreatureAim } from '@/components/campaign/map/creature/useCreatureAim';
+import { pressTarget, useTargets } from '@/stores/targetStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
@@ -118,6 +120,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const timeout = useOptionalCampaign()?.campaign?.automation?.reactionTimeout;
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
   const sheet = useSheetOf(reactor?.characterId);
+  const aim = useCreatureAim(offer.reactorTokenId);
   const left = useSecondsLeft(offer.expiresAt);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
   const answersHere = !isGm || !reactor?.controlledBy;
@@ -160,10 +163,21 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     if (!done.ok) { showToast(done.error, 'error'); return; }
     // The attack is rolled as any attack is: from here, for the reactor's token.
     if (choice === 'use' && weapon && weapon.bonus !== null) {
-      void tableRoll({
-        expression: `1d20${formatModifier(weapon.bonus)}`, purpose: attackPurpose(weapon.name), characterName: offer.reactorName,
+      const expression = `1d20${formatModifier(weapon.bonus)}`;
+      const roll = () => void tableRoll({
+        expression, purpose: attackPurpose(weapon.name), characterName: offer.reactorName,
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
+      // A creature's attack goes through the target choice, the mover chosen already: the server takes it for the opportunity attack.
+      // shortcut: a character's stays a plain roll, its row (riders, picks) is put together in the sheet's Attacks block.
+      const action = reactor?.characterId ? undefined : reactor?.statBlock?.actions?.find((a) => a.name === weapon.name);
+      const key = `reaction:${offer.id}`;
+      const entry = action && offer.triggerTokenId
+        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" /> })
+        : null;
+      if (!entry) return roll();
+      entry.start(roll);
+      if (useTargets.getState().choice?.source.key === key) pressTarget(offer.triggerTokenId!);
     }
   };
   const total = TIMEOUT_SECONDS[timeout ?? ''] ?? 0;

@@ -1,0 +1,82 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * "First the attack, then the target" for an entry of a creature's block (the DM) or of a summon's card (its player): what a
+ * press on it starts. Null where it rolls as before; the bar is CreatureBar.tsx.
+ */
+
+import { useRollSurroundings } from '@/components/character-sheets/SheetRollPopup';
+import { useRollTable } from '@/components/character-sheets/RollTarget';
+import { actionReach, judgeTarget, reachFtOf } from '@/components/sheet/target/reach';
+import { actionPress, decidePress, sendPress } from '@/components/sheet/target/request';
+import { drawnTable } from '@/components/sheet/target/useWeaponAim';
+import { playedGameSystem } from '@/constants/game-systems';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { chooseTargets, useTargets } from '@/stores/targetStore';
+import type { RollMode } from '@/utils/rollModes';
+import type { ReactNode } from 'react';
+
+export interface EntryAim {
+  /** Its targets are being chosen: the row is marked. */
+  aiming: boolean;
+  /** `today`: the plain roll, where the press cannot become an event or the bar is told to roll without a target. */
+  start: (today: (() => void) | null) => void;
+}
+
+export interface AimedEntry {
+  key: string;
+  name: string;
+  description: string;
+  symbol: ReactNode;
+  /** After an ok answer, once: what goes with the entry as after today's roll (Recharge). */
+  sent?: () => void;
+}
+
+/** Null: this entry asks for no target (no attack or save, or one this viewer only rolls). */
+export type CreatureAim = (entry: AimedEntry) => EntryAim | null;
+
+export function useCreatureAim(tokenId: string | undefined): CreatureAim | null {
+  const table = useRollTable(undefined, tokenId);
+  const campaign = useOptionalCampaign();
+  const socket = useOptionalWebSocket()?.socket;
+  const surroundings = useRollSurroundings(table?.attacker.id);
+  const previewing = useTableChrome((s) => s.playerPreview);
+  const chosen = useTargets((t) => (t.choice?.actorTokenId === tokenId ? t.choice?.source.key : undefined));
+  const role = campaign?.userRole ?? undefined;
+  const mapId = campaign?.viewedMap?.id;
+  const automation = campaign?.campaign?.automation;
+  const gameSystem = playedGameSystem(campaign?.campaign?.gameSystem);
+  if (!table || !mapId || !socket || previewing) return null;
+
+  return ({ key, name, description, symbol, sent }) => {
+    const { attacker, effects } = table;
+    // A creature the players do not see, or on a map still being prepared: nothing of it reaches them.
+    const secret = attacker.visible === false || !!campaign?.isPreparing;
+    const reach = actionReach(description);
+    // Only from the creatures drawn for this viewer; the attacker's own conditions are counted by the judge.
+    const situationOf = (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
+      reach, automation, picked,
+      around: surroundings ? { ...surroundings, effects, weapon: null } : undefined,
+    })?.situation;
+    const press = actionPress({ mapId, actorTokenId: attacker.id, secret, gm: role === 'GM' }, { name, description }, situationOf);
+    const decision = decidePress({ gameSystem, role, automation, onMap: true }, press);
+    // A player's save is only rolled (the DM's to send), and text without an attack or a save stays as it was.
+    const attack = /\bto\s+hit\b/i.test(description);
+    if (decision.way === 'plain' && !(attack && decision.hint)) return null;
+    return {
+      aiming: chosen === key,
+      start: (today) => {
+        if (decision.way === 'plain') {
+          useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false, sheet: attacker.id } });
+          return today?.();
+        }
+        chooseTargets({
+          mapId, actorTokenId: attacker.id, secret, source: { key, name, symbol, sheet: attacker.id }, mode: 'normal',
+          need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
+          send: sendPress({ pressed: decision.pressed, ask: (request) => socket.requestCombat(request, true), after: () => sent?.() }),
+        });
+      },
+    };
+  };
+}
