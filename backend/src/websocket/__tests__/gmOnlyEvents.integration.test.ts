@@ -26,6 +26,7 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
@@ -414,6 +415,10 @@ describe('what only the DM is sent of an item its player does not know', () => {
     const notice = waitForEvent(gm, 'item.curse.notice');
     await tellCurses(campaignId, hero, [{ event: 'notice', payload: { name: 'Odd ring', secretId: hero.id, revealOn: 'attune', why: 'unclear' } }]);
     expect(await notice).toMatchObject({ characterId: hero.id, name: 'Odd ring' });
+    const died = waitForEvent(gm, 'character.died');
+    const attuned = { inventory: [{ name: 'Odd ring', attuned: true }] };
+    await tellDeath(campaignId, hero.id, attuned, { ...attuned, exhaustionLevel: 6 });
+    expect(await died).toEqual({ characterId: hero.id, attuned: 1 });
     await expectNoEvent(player, 'never-sent', 300);
     expect(heard).toEqual([[], []]);
 

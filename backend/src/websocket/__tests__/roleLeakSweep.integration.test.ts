@@ -1753,14 +1753,6 @@ describe('two characters with the same axe, one cursed', () => {
     for (const text of [JSON.stringify(told[who]), JSON.stringify(reads)]) for (const sentinel of [TEXT, secretId, 'item.curse', 'bindsAttunement']) expect(text).not.toContain(sentinel);
   });
 
-  it('is cut from the library text a member reads, and whole for the DM', async () => {
-    const { id } = await prisma.itemTemplate.create({ data: { campaignId, name: `Library axe ${runId}`, kind: 'weapon', description: `A fine axe.\n\n**_Curse_**. ${TEXT}` } });
-    const text = async (who: Who) => (await agents[who].get(`/api/campaigns/${campaignId}/items/${id}`)).body.description as string;
-    expect(await text('gm')).toContain(TEXT);
-    for (const who of MEMBERS) expect(await text(who)).toBe('A fine axe.');
-    await prisma.itemTemplate.delete({ where: { id } });
-  });
-
   it('is on the sheet of everyone who reads it once the axe is attuned, its event the owner\'s and the DM\'s', async () => {
     for (const who of WHO) heard[who] = [];
     const res = await agents.alice.put(`/api/characters/${wizardId}`).send({ data: sheet('Twin', { inventory: [{ ...AXE, attuned: true }] }) });

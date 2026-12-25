@@ -1,71 +1,48 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * The cursed items of SRD 5.1, and the curse in an item's library text.
+ * The cursed items of SRD 5.1, with what each curse says in short, what it binds and when it shows itself.
  *
- * The four items below come with their curse when the DM gives them (services/itemCurses.ts). What each curse says is read from
- * the item's own text, so a campaign's version whose DM took the curse out has none. "A creature can also voluntarily end
- * attunement ..., unless the item is cursed" (Magic Items, Attunement): all four bind the attunement. The rest is each
- * item's text:
+ * "A creature can also voluntarily end attunement ..., unless the item is cursed" (Magic Items, Attunement): all four bind the
+ * attunement. The rest is each item's text:
  * - Armor of Vulnerability: "a fact that is revealed only when an identify spell is cast on the armor or you attune to it";
  *   "removing the armor fails to end the curse", so it may be taken off.
  * - Berserker Axe: "becoming attuned to it extends the curse to you".
  * - Demon Armor: "Once you don this cursed armor, you can't doff it", so it shows itself when put on.
  * - Shield of Missile Attraction: "Attuning to it curses you"; "Removing the shield fails to end the curse".
  *
- * A player reads an item's text without its curse until the item on a sheet of theirs shows it: the text would tell.
+ * A player reads the library text of an item their sheet links to (GET /:itemId), and these four texts tell the curse. So the
+ * DM gives them unidentified only (services/itemCurses.ts, itemSecrets.ts).
  */
 
-import type { ItemTemplate } from '@prisma/client';
-import { prisma } from '../config/database';
 import type { Curse, IdentifyWay } from '../validators/itemSecrets';
 
-const SRD_CURSES: Readonly<Record<string, Pick<Curse, 'bindsWearing' | 'revealOn'> & { identifyTells?: true }>> = {
-  'armor of vulnerability': { bindsWearing: false, revealOn: 'attune', identifyTells: true },
-  'berserker axe': { bindsWearing: false, revealOn: 'attune' },
-  'demon armor': { bindsWearing: true, revealOn: 'equip' },
-  'shield of missile attraction': { bindsWearing: false, revealOn: 'attune' },
+const SRD_CURSES: Readonly<Record<string, Omit<Curse, 'bindsAttunement'> & { identifyTells?: true }>> = {
+  'armor of vulnerability': {
+    text: 'You are vulnerable to two of the three damage types bludgeoning, piercing and slashing: those the armor gives no resistance to. Taking the armor off does not end the curse.',
+    bindsWearing: false, revealOn: 'attune', identifyTells: true,
+  },
+  'berserker axe': {
+    text: 'You are unwilling to part with the axe. You have disadvantage on attack rolls with other weapons, unless no foe is within 60 feet of you that you can see or hear. When a hostile creature damages you, a failed DC 15 Wisdom saving throw makes you go berserk.',
+    bindsWearing: false, revealOn: 'attune',
+  },
+  'demon armor': {
+    text: 'You can\'t doff the armor. While wearing it, you have disadvantage on attack rolls against demons and on saving throws against their spells and special abilities.',
+    bindsWearing: true, revealOn: 'equip',
+  },
+  'shield of missile attraction': {
+    text: 'When a ranged weapon attack is made against a target within 10 feet of you, you become the target instead. Taking the shield off does not end the curse.',
+    bindsWearing: false, revealOn: 'attune',
+  },
 };
 
-/** A paragraph that opens a section by its name: "**_Curse_**. This axe ...", "***Curse.*** ...". */
-const CURSE_HEADING = /^[*_]*curse[*_]*[.:][*_]*\s+/i;
-const ANY_HEADING = /^(?:[*_]{2,}\S|#)/;
+const keyOf = (name: string): string => name.trim().toLowerCase();
 
-/** The item's text apart from its curse, and the curse without its heading: that paragraph and those after it, up to the next heading. Null for a text without one. */
-function split(description: string): { rest: string; curse: string } | null {
-  const paragraphs = description.split(/\r?\n[ \t]*\r?\n/);
-  const from = paragraphs.findIndex((p) => CURSE_HEADING.test(p.trim()));
-  if (from < 0) return null;
-  const next = paragraphs.findIndex((p, i) => i > from && ANY_HEADING.test(p.trim()));
-  const to = next < 0 ? paragraphs.length : next;
-  return {
-    rest: [...paragraphs.slice(0, from), ...paragraphs.slice(to)].join('\n\n').trim(),
-    curse: paragraphs.slice(from, to).map((p) => p.trim()).join('\n\n').replace(CURSE_HEADING, ''),
-  };
-}
-
-/** The curse an SRD item comes with; null for any other item, and for one whose text names no curse. */
-export function srdCurse(item: Pick<ItemTemplate, 'name' | 'description'>): Curse | null {
-  const known = SRD_CURSES[item.name.trim().toLowerCase()];
-  const text = known && split(item.description)?.curse.slice(0, 5_000);
-  return text ? { text, bindsAttunement: true, bindsWearing: known.bindsWearing, revealOn: known.revealOn } : null;
+/** The curse an SRD item has, by its name in the library; null for any other item. */
+export function srdCurse(itemName: string): Curse | null {
+  const known = SRD_CURSES[keyOf(itemName)];
+  return known ? { text: known.text, bindsAttunement: true, bindsWearing: known.bindsWearing, revealOn: known.revealOn } : null;
 }
 
 /** Whether identifying the item tells its curse. `name` is the row's, which may name its base too: "Armor of Vulnerability (Plate)". */
-export function identifyTellsCurse(name: string, how: IdentifyWay): boolean {
-  const own = name.replace(/\s*\([^()]*\)\s*$/, '').trim().toLowerCase();
-  return !!SRD_CURSES[own]?.identifyTells && (how === 'spell' || how === 'attuned');
-}
-
-/** The item as a reader who is not its DM reads it: without its curse, unless an item of that kind on a sheet of theirs in the campaign (null: in none) shows it. */
-export async function withoutCurseText<T extends { id: string; baseItemId: string | null; description: string | null }>(item: T, userId: string, campaignId: string | null): Promise<T> {
-  const parts = item.description === null ? null : split(item.description);
-  if (!parts) return item;
-  const sheets = await prisma.character.findMany({ where: { userId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } });
-  const ids = [item.id, item.baseItemId];
-  const known = sheets.some(({ data }) => {
-    const { inventory } = (data ?? {}) as { inventory?: unknown };
-    return Array.isArray(inventory) && inventory.some((row: { curse?: unknown; libraryItemId?: string; libraryAppliedId?: string } | null) =>
-      !!row?.curse && [row.libraryItemId, row.libraryAppliedId].some((id) => !!id && ids.includes(id)));
-  });
-  return known ? item : { ...item, description: parts.rest };
-}
+export const identifyTellsCurse = (name: string, how: IdentifyWay): boolean =>
+  !!SRD_CURSES[keyOf(name.replace(/\s*\([^()]*\)\s*$/, ''))]?.identifyTells && (how === 'spell' || how === 'attuned');

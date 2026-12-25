@@ -37,7 +37,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
 import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
-import { addCurse, curseOf, curseView, shownCurse, takeCurseOf, toGms } from './itemCurses';
+import { addCurse, curseOf, curseOfGift, curseView, shownCurse, takeCurseOf, toGms } from './itemCurses';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
 import { identifyTellsCurse } from './srdCurses';
@@ -141,7 +141,8 @@ export async function giveUnidentified(campaignId: string, characterId: string, 
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
-  const curse = parsed.data.curse ?? planned.curse;
+  const curse = curseOfGift(planned.itemName, parsed.data.unidentified.curse ?? parsed.data.curse);
+  if (curse && 'status' in curse) return curse;
   const looks = await plainItem(campaignId, parsed.data.unidentified.looksLike);
   if ('status' in looks) return looks;
 

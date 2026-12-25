@@ -15831,6 +15831,16 @@ paths:
                       type: string
                       format: uuid
                       description: A non-magic library item the row takes its fields and link from.
+                    curse:
+                      description: >-
+                        The curse the item has, which its player does not know of.
+                        The cursed items of SRD 5.1 fill in what is left out, all of
+                        it included, and are given with `unidentified` only (400
+                        otherwise). For any other item `text` is required; false,
+                        no curse.
+                      oneOf:
+                        - $ref: '#/components/schemas/ItemCurseInput'
+                        - { type: boolean, enum: [false] }
                 inventoryIndex:
                   type: integer
                   minimum: 0
@@ -15838,12 +15848,7 @@ paths:
                   type: string
                   description: The name of the row at `inventoryIndex`.
                 curse:
-                  description: >-
-                    A curse its player does not know of. Absent, a cursed item of
-                    SRD 5.1 comes with its own; false, with none.
-                  oneOf:
-                    - $ref: '#/components/schemas/ItemCurseInput'
-                    - { type: boolean, enum: [false] }
+                  $ref: '#/components/schemas/ItemCurseInput'
       responses:
         '200':
           description: Given
@@ -16089,10 +16094,7 @@ paths:
                 expectedName: { type: string }
                 secretId: { type: string, format: uuid }
                 curse:
-                  description: The curse, or `default` for the one the item's library text tells.
-                  oneOf:
-                    - $ref: '#/components/schemas/ItemCurseInput'
-                    - { type: string, enum: [default] }
+                  $ref: '#/components/schemas/ItemCurseInput'
       responses:
         '200':
           description: Done

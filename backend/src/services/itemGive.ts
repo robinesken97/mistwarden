@@ -18,7 +18,7 @@
  * stands on its base) and carries `libraryBonus` / `libraryBaseItemId`, so
  * giving it again adds to the same row and never to the plain item's.
  *
- * An item given unidentified: itemSecrets.ts. With a curse: itemCurses.ts, where every other gift starts too.
+ * An item given unidentified: itemSecrets.ts. With a curse: itemCurses.ts. An SRD item that is cursed is given only so.
  */
 
 import type { ItemTemplate, Prisma } from '@prisma/client';
@@ -40,7 +40,6 @@ import { chargedItemFields } from '../utils/rules/effects/chargedItems';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 import { srdCurse } from './srdCurses';
-import type { Curse } from '../validators/itemSecrets';
 
 /** The most one gift adds, and the most a row it adds to may hold. */
 export const MAX_GIVE_QUANTITY = 10_000;
@@ -180,6 +179,9 @@ async function plan(campaignId: string, item: ItemTemplate, quantity: number, bo
 
 export const outcome = (status: number, error: string, message: string) => ({ status, body: { error, message } } as const);
 
+/** An SRD item whose library text tells its curse, which the player whose sheet links to it may read. */
+export const cursedAsIs = (name: string) => `${name} is cursed, and its library text says so to the player: give it with unidentified: { name }`;
+
 export type Refusal = ReturnType<typeof outcome>;
 type InventoryRow = Record<string, unknown>;
 
@@ -235,16 +237,24 @@ export async function changeInventory<B extends object>(
   }
 }
 
-/** The row a gift writes, from the library as the GM sees it, with the curse the item has by its text, or the refusal. */
-export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<(Plan & { curse: Curse | null }) | Refusal> {
+/** The row a gift writes, from the library as the GM sees it, with the item's own name, or the refusal. */
+export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<(Plan & { itemName: string }) | Refusal> {
   const item = await gmItem(campaignId, itemId);
   if (!item) return outcome(404, 'Not Found', ITEM_NOT_FOUND);
   const planned = await plan(campaignId, item, quantity, bonus, baseItemId);
-  return 'status' in planned ? planned : { ...planned, curse: srdCurse(item) };
+  return 'status' in planned ? planned : { ...planned, itemName: item.name };
 }
 
-/** Write a planned gift: more of a row the character holds, or a new one. */
-export function addGift(campaignId: string, characterId: string, planned: Plan, quantity: number) {
+export async function giveItem(campaignId: string, characterId: string, input: unknown) {
+  const parsed = GiveItemSchema.safeParse(input);
+  if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
+  const { quantity } = parsed.data;
+  const refusal = await characterRefusal(campaignId, characterId);
+  if (refusal) return refusal;
+  const planned = await plannedGift(campaignId, parsed.data);
+  if ('status' in planned) return planned;
+  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.itemName));
+
   return changeInventory(campaignId, characterId, (inventory) => {
     // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
     // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they

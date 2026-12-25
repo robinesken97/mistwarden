@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
-  ANTITOXIN_EFFECT, curseBroken, cursesLaidDown, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
+  ANTITOXIN_EFFECT, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
@@ -337,14 +337,6 @@ describe('curses a row shows', () => {
     expect(withStoredCurses([loose, axe()], [plain, loose], false)).toEqual([axe(), loose]);
   });
 
-  it('are laid down with an item they do not hold, and not once lifted', () => {
-    const worn = axe({ equipped: true });
-    expect(cursesLaidDown([worn], [axe()])).toEqual(['Axe']);
-    expect(cursesLaidDown([axe({ attuned: false })], [])).toEqual(['Axe']);
-    expect(cursesLaidDown([worn], [worn])).toEqual([]);
-    expect(cursesLaidDown([axe({ curse: { ...curse, lifted: true } })], [])).toEqual([]);
-  });
-
   it('go with what is split off a cursed stack, and with nothing else', () => {
     expect(withStoredCurses([axe({ quantity: 2 })], [plain, plain, { name: 'Rope', curse }], false)).toEqual([axe(), axe(), { name: 'Rope' }]);
     expect(withStoredCurses([], [{ name: 'Rope', curse }], true)).toEqual([{ name: 'Rope', curse }]);
@@ -357,5 +349,8 @@ describe('curses a row shows', () => {
     // A copy of the row is no way round it.
     expect(withStoredCurses([lifted], [lifted, { ...lifted, attuned: true }], false)).toEqual([lifted, axe()]);
     expect(withStoredCurses([lifted], [lifted, lifted], false)).toEqual([lifted, lifted]);
+    const kept = axe({ attuned: false, curse: { ...curse, bindsAttunement: false, bindsWearing: true, lifted: true } });
+    const worn = { ...kept, equipped: true };
+    expect(withStoredCurses([kept], [kept, worn], false)).toEqual([kept, { ...worn, curse: { ...curse, bindsAttunement: false, bindsWearing: true } }]);
   });
 });

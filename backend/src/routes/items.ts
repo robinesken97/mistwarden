@@ -17,7 +17,6 @@ import { campaignItem, campaignItems, listedItems, withFamily } from '../service
 import { libraryRowForReader, readsLibraryText } from '../services/libraryText';
 import logger from '../utils/logger';
 import { importItemMarkdown, deleteImportedItems } from '../services/itemImport';
-import { withoutCurseText } from '../services/srdCurses';
 import { sendSpellOutcome as sendOutcome } from './spells';
 import { prisma } from '../config/database';
 import { seedSrdItems, getItemSeedStatus } from '../services/itemSeed';
@@ -81,9 +80,7 @@ router.get('/:itemId', authenticated, async (req: AuthenticatedRequest, res: Res
   try {
     const item = await campaignItem(null, { userId: req.session.userId!, isGm: false }, req.params.itemId);
     if (!item) return res.status(404).json({ error: 'Not Found', message: ITEM_NOT_FOUND });
-    const readsText = readsLibraryText(req);
-    const read = libraryRowForReader(item, readsText);
-    return res.json(withFamily(readsText ? read : await withoutCurseText(read, req.session.userId!, null)));
+    return res.json(withFamily(libraryRowForReader(item, readsLibraryText(req))));
   } catch (error) {
     logger.error('Error reading an instance item:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the item.' });
