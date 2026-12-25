@@ -44,6 +44,8 @@ const tokenC = randomUUID();
 const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+/** A disease on token C for affliction.advance, made fresh before each test. */
+let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
@@ -76,6 +78,8 @@ const MAP_CONTENTS = {
 
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
+  'affliction.advance': () => ({ id: afflictionRowId, result: 'failure' }),
+  'affliction.apply': () => ({ affliction: 'sewer-plague', targets: [{ tokenId: tokenB }] }),
   'atmosphere.audio.set': () => ({ assetId: null }),
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
@@ -105,6 +109,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.style_change': () => ({ style: 'ethereal' }),
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
+  'stealth.compare': () => ({}),
+  'surprise.suggest': () => ({}),
   'time.pass': () => ({ minutes: 1 }),
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
   'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
@@ -120,6 +126,8 @@ const PAYLOADS: Record<string, () => unknown> = {
  * here, so a payload that the handler refuses from the GM too fails below.
  */
 const REACHES_TABLE_AS: Record<string, string> = {
+  'affliction.advance': 'effects.state',
+  'affliction.apply': 'effects.state',
   'atmosphere.audio.set': 'atmosphere.audio.updated',
   'atmosphere.control': 'atmosphere.state',
   'atmosphere.effect.set': 'atmosphere.effect.updated',
@@ -161,10 +169,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * GM-only events the table never hears of: the GM's own view and change of a
  * stat block creature's state (handlers/creatureCombat.ts), which no player is
  * ever sent, and Knock on a locked door, which players were sent as closed
- * before and still see closed after (services/doorLocks.ts). Answered to the
+ * before and still see closed after (services/doorLocks.ts), and who notices a
+ * hidden creature or would be surprised (services/stealth.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'token.creature.get', 'token.creature.update'];
+const GM_ALONE = ['door.knock', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -230,6 +239,9 @@ beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
+  })).id;
+  afflictionRowId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenC, hidden: true, effect: { name: 'Sewer Plague', source: { kind: 'condition', name: 'Sewer Plague', id: 'aff:sewer-plague;x=1' }, modifiers: [] } },
   })).id;
   await prisma.combatEvent.deleteMany({ where: { campaignId } });
   const combatEvent = (id: string, stage: string, target: object) => ({

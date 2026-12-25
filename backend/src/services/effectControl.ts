@@ -42,6 +42,8 @@ import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { runHook, type TurnChange } from './effectClock';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
+// A cycle (summons.ts reaches this file), used at call time only.
+import { summonAfterDamage } from './summons';
 
 /** The control part of a row, as stored. `held` once the tokens were handed over. */
 export interface EffectControl {
@@ -244,7 +246,8 @@ export function damageSave(hooks: ReadonlyArray<{ action: HookAction }> | undefi
 /**
  * The creature took damage: every effect in force on it whose control ends
  * on damage owes its save (see the head of this file). After the change is
- * made and sent.
+ * made and sent. Every path that damages a token without a sheet ends here, so
+ * a summoned creature at 0 hit points goes from here too (services/summons.ts).
  */
 export async function controlSavesOnDamage(campaignId: string, target: { characterId: string } | { tokenId: string }, io?: Server): Promise<void> {
   await bestEffort('effects.control.damage', async () => {
@@ -259,4 +262,5 @@ export async function controlSavesOnDamage(campaignId: string, target: { charact
       await runHook(server, campaignId, { row, effect, hook: { at: 'turnEnd', of: 'target', action: damageSave(effect.hooks) } });
     }
   });
+  if ('tokenId' in target) await summonAfterDamage(campaignId, target.tokenId);
 }

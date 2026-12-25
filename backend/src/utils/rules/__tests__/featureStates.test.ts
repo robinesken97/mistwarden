@@ -1,0 +1,280 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * A feature's timed state (effects/states.ts): off, on by a table effect or by
+ * name on the sheet, twice on, ended, together with a Rage; the two SRD
+ * examples; and an attacker's modifiers against a target's defenses
+ * (effects/res.ts defensesAgainst).
+ */
+import {
+  collectModifiers, conditionImmunities, defendedNpcHit, defensesAgainst, deriveAttacks, hitAfterDefenses, isStateTag, readEffects, SRD_FEATURES, sheetRollReasons,
+  stateEffect, statesOn, switchableStates, weaponHitTraits, type Effect, type Modifier, type SourcedModifier,
+} from '../effects';
+import { isRaging, rageEndHint } from '../effects/turn';
+import { fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown } from '../fifthEdition';
+import { immuneConditions } from '../../sheetConditions';
+import { effectSchema } from '../../../validators/effects';
+
+const scores = (charisma = 16) => ({ strength: { score: 14 }, dexterity: { score: 14 }, constitution: { score: 12 }, intelligence: { score: 10 }, wisdom: { score: 10 }, charisma: { score: charisma } });
+const sheet = (extra: Record<string, unknown> = {}) => ({ level: 6, proficiencyBonus: 3, stats: scores(), hp: { current: 20, maximum: 20, temporary: 0 }, ...extra });
+const hand = (...names: string[]) => names.map((name, i) => ({ id: `h${i}`, name, until: 'manual' }));
+
+/** A feature of the table's own: +2 to the Armor Class and advantage on Wisdom saves while its stance is on, for 3 rounds. */
+const STANCE: Effect = {
+  name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, tone: 'beneficial',
+  state: { key: 'test-stance', duration: { rounds: 3 }, ends: ['unconscious'] },
+  modifiers: [
+    { kind: 'bonus', target: 'ac', amount: 2, when: ['state:test-stance'] },
+    { kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'adv', when: ['state:test-stance'] },
+  ],
+};
+const withStance = (extra: Record<string, unknown> = {}) => sheet({ featuresAndTraits: [{ name: 'Test Stance', description: '', effects: [STANCE] }], ...extra });
+const ON = stateEffect(STANCE)!;
+const ac = (data: unknown, ...applied: Effect[]) => fifthEditionArmorClassBreakdown(data, collectModifiers({ sheet: data, applied })).total;
+
+describe('a feature with a state of its own', () => {
+  it('gives nothing while the state is off', () => {
+    expect(ac(withStance())).toBe(12);
+    expect(sheetRollReasons(withStance(), { kind: 'save', ability: 'wis' }, collectModifiers({ sheet: withStance() }))).toEqual([]);
+  });
+
+  it('is switched on by an ordinary effect on the holder, with the duration and no modifiers of its own', () => {
+    expect(ON).toMatchObject({ name: 'Test Stance', modifiers: [], duration: { rounds: 3 }, inState: { key: 'test-stance', ends: ['unconscious'] }, tone: 'beneficial' });
+    expect(ON.state).toBeUndefined();
+    expect(effectSchema.parse(ON)).toEqual(ON);
+    expect(switchableStates(withStance())).toEqual([{ key: 'test-stance', name: 'Test Stance', effect: ON }]);
+  });
+
+  it('counts while the effect is on, as a term and a reason named after the feature', () => {
+    const data = withStance();
+    expect(ac(data, ON)).toBe(14);
+    expect(fifthEditionArmorClassBreakdown(data, collectModifiers({ sheet: data, applied: [ON] })).terms).toContainEqual(expect.objectContaining({ label: 'Test Stance', amount: 2 }));
+    expect(sheetRollReasons(data, { kind: 'save', ability: 'wis' }, collectModifiers({ sheet: data, applied: [ON] }))).toEqual([{ label: 'Test Stance', effect: 'adv' }]);
+  });
+
+  it('is off again once the effect is gone, or switched off', () => {
+    expect(ac(withStance(), { ...ON, off: true })).toBe(12);
+    expect(ac(withStance({ activeEffects: hand('Something else') }))).toBe(12);
+  });
+
+  it('counts once however often it is on', () => {
+    expect(ac(withStance({ activeEffects: hand('Test Stance', 'test stance ') }), ON, ON)).toBe(14);
+  });
+
+  it('an entry of that name with numbers of its own speaks for itself: the state is not on beside them', () => {
+    const own = (extra: Record<string, unknown>) => ac(withStance({ activeEffects: [{ id: 'h', name: 'Test Stance', ...extra }] }));
+    expect(own({ modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }] })).toBe(14);
+    expect(own({ acBonus: 2 })).toBe(14);
+    expect(own({ acBase: 13 })).toBe(15);
+    expect(own({ modifiers: [], acBonus: 0 })).toBe(14);
+  });
+
+  it('is on by name among the sheet\'s active effects, only where the sheet has the feature', () => {
+    expect(ac(withStance({ activeEffects: hand('Test Stance') }))).toBe(14);
+    expect(ac(sheet({ activeEffects: hand('Test Stance') }))).toBe(12);
+  });
+
+  it('gives nothing to a creature without the feature', () => {
+    expect(ac(sheet(), ON)).toBe(12);
+  });
+
+  it('is off while its holder is unconscious, by hit points or by the condition; one without that end stays', () => {
+    const down = { hp: { current: 0, maximum: 20, temporary: 0 } };
+    expect(ac(withStance(down), ON)).toBe(12);
+    expect(ac(withStance({ ...down, activeEffects: hand('Test Stance') }))).toBe(12);
+    expect(ac(withStance({ conditions: ['unconscious'] }), ON)).toBe(12);
+    expect(ac(withStance(down), { ...ON, inState: { key: 'test-stance' } })).toBe(14);
+    // A form's hit points are the ones in play.
+    expect(ac(withStance({ hp: { current: 0, maximum: 20, temporary: 0, form: { current: 5, maximum: 9 } } }), ON)).toBe(14);
+  });
+
+  it('keeps the modifier\'s other conditions', () => {
+    const effects = [{ ...STANCE, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2, when: ['state:test-stance', 'noShield'] }] }];
+    const shield = { name: 'Shield', equipped: true, armor: { kind: 'shield', base: 2 } };
+    const data = (inventory: unknown[]) => sheet({ featuresAndTraits: [{ name: 'Test Stance', description: '', effects }], inventory });
+    expect(ac(data([]), ON)).toBe(14);
+    expect(ac(data([shield]), ON)).toBe(ac(data([shield])));
+  });
+
+  it('asks for every state a modifier names', () => {
+    const effects = [{ ...STANCE, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2, when: ['state:test-stance', 'state:rage'] }] }];
+    const data = (activeEffects: unknown[]) => sheet({ featuresAndTraits: [{ name: 'Test Stance', description: '', effects }], activeEffects });
+    expect(ac(data([]), ON)).toBe(12);
+    expect(ac(data(hand('Rage')))).toBe(12);
+    expect(ac(data(hand('Rage')), ON)).toBe(14);
+  });
+
+  it('until a rest: the effect ends with that rest', () => {
+    expect(stateEffect({ ...STANCE, state: { key: 'test-stance', duration: { until: 'short' } } })).toMatchObject({ duration: { until: 'short' }, inState: { key: 'test-stance' } });
+    expect(stateEffect({ ...STANCE, state: { key: 'test-stance', duration: { until: 'short' } } })!.hooks).toBeUndefined();
+    expect(stateEffect({ ...STANCE, state: undefined })).toBeUndefined();
+  });
+
+  it('leaves no state tag to a reader, and works on a creature with no sheet', () => {
+    const warded: Effect = { ...STANCE, modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance', when: ['state:test-stance'] }] };
+    const hit = (...applied: Effect[]) => defendedNpcHit({}, applied, [{ amount: 10, type: 'fire' }]).amount;
+    expect(hit(warded)).toBe(10);
+    expect(hit(warded, ON)).toBe(5);
+    const all = collectModifiers({ sheet: withStance(), applied: [ON] }).flatMap(({ modifier }) => (modifier as { when?: unknown[] }).when ?? []);
+    expect(all.filter(isStateTag)).toEqual([]);
+  });
+
+  it('survives readEffects, and hostile values give no state', () => {
+    expect(readEffects([STANCE, ON])).toEqual([STANCE, ON]);
+    const odd = [{ ...ON, inState: 'test-stance' }, { ...ON, inState: { key: 7 } }, { ...ON, inState: null }] as unknown as Effect[];
+    expect([...statesOn({ sheet: { activeEffects: [null, 3, { name: {} }], hp: 'x', conditions: 'y' }, applied: odd })]).toEqual([]);
+  });
+});
+
+describe('Rage and the state `rage`', () => {
+  const barbarian = (activeEffects: unknown[], extra: Record<string, unknown> = {}) => sheet({ classes: [{ name: 'Barbarian', level: 6, subclass: 'Path of the Berserker' }], activeEffects, ...extra });
+
+  it('keeps the Rage of a stored sheet as it was: its resistance, its hint, no state effect of its own', () => {
+    const data = barbarian(hand('Rage'));
+    expect(isRaging(data)).toBe(true);
+    expect(rageEndHint(data)).toMatch(/^ends now unless/);
+    expect(hitAfterDefenses([{ amount: 9, type: 'slashing' }], false, collectModifiers({ sheet: data })).amount).toBe(4);
+    expect(switchableStates(data)).toEqual([]);
+  });
+
+  it.each(['Rage', 'raging', ' RAGE '])('is on with the active effect "%s"', (name) => {
+    expect([...statesOn({ sheet: barbarian(hand(name)) })]).toEqual(['rage']);
+  });
+
+  it('is not on with a name that only holds the word', () => {
+    expect([...statesOn({ sheet: barbarian(hand('Persistent Rage', 'Outrage')) })]).toEqual([]);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['0 hit points', { hp: { current: 0, maximum: 20, temporary: 0 } }],
+    ['the condition unconscious', { conditions: ['unconscious'] }],
+  ])('is over at %s: neither the resistance nor Mindless Rage counts, by whatever the rage is on', (_name, down) => {
+    const features = { featuresAndTraits: [{ name: 'Mindless Rage', description: '' }] };
+    const applied: Effect[] = [{ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } }];
+    const own = [{ id: 'r', name: 'Rage', modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }] }];
+    for (const [active, on] of [[hand('Rage'), []], [own, []], [[], applied]] as Array<[unknown[], Effect[]]>) {
+      const mods = (extra: Record<string, unknown>) => collectModifiers({ sheet: barbarian(active, { ...features, ...extra }), applied: on });
+      expect(conditionImmunities(mods({}))).toHaveLength(2);
+      expect(conditionImmunities(mods(down))).toEqual([]);
+      expect(hitAfterDefenses([{ amount: 9, type: 'slashing' }], false, mods(down)).amount).toBe(9);
+    }
+  });
+
+  it('a sheet that keeps no hit points yet is not unconscious', () => {
+    expect([...statesOn({ sheet: barbarian(hand('Rage'), { hp: { current: 0, maximum: 0, temporary: 0 } }) })]).toEqual(['rage']);
+  });
+
+  it('stands beside another state', () => {
+    const data = withStance({ activeEffects: hand('Rage') });
+    expect([...statesOn({ sheet: data, applied: [ON] })].sort()).toEqual(['rage', 'test-stance']);
+    expect(ac(data, ON)).toBe(14);
+    expect(hitAfterDefenses([{ amount: 9, type: 'slashing' }], false, collectModifiers({ sheet: data, applied: [ON] })).amount).toBe(4);
+  });
+
+  it('Mindless Rage: not charmed or frightened while raging, both possible otherwise', () => {
+    const features = { featuresAndTraits: [{ name: 'Mindless Rage', description: '' }] };
+    const immune = (activeEffects: unknown[]) => conditionImmunities(collectModifiers({ sheet: barbarian(activeEffects, features) }));
+    expect(immune([])).toEqual([]);
+    expect(immune(hand('Rage'))).toEqual([{ condition: 'charmed', sources: ['Mindless Rage'] }, { condition: 'frightened', sources: ['Mindless Rage'] }]);
+    // What the server asks before it sets a condition.
+    const asked = ['Charmed', 'Frightened', 'Poisoned'];
+    expect(immuneConditions(asked, { sheet: barbarian(hand('Rage'), features) }).map((c) => c.condition)).toEqual(['Charmed', 'Frightened']);
+    expect(immuneConditions(asked, { sheet: barbarian([], features) })).toEqual([]);
+  });
+});
+
+describe('Sacred Weapon', () => {
+  const paladin = (charisma = 16) => sheet({
+    stats: scores(charisma), classes: [{ name: 'Paladin', level: 6, subclass: 'Oath of Devotion' }],
+    featuresAndTraits: [{ name: 'Channel Divinity: Sacred Weapon', description: '' }],
+    inventory: [{ name: 'Mace', equipped: true }, { name: 'Shortbow', equipped: true }],
+  });
+  const classes = (level: number, subclass?: string, name = 'Paladin') => [{ name, level, ...(subclass && { subclass }) }];
+  // The library's class seed lists the feature as "Channel Divinity" alone (services/classSeed.ts).
+  const SEEDED = [{ name: 'Oath Spells', description: '' }, { name: 'Channel Divinity', description: '' }];
+
+  it.each<[string, Record<string, unknown>, number]>([
+    ['the seeded name', { classes: classes(3, 'Oath of Devotion'), featuresAndTraits: SEEDED }, 1],
+    ['the oath in other letters, nothing listed', { classes: classes(3, ' oath of devotion ') }, 1],
+    ['the oath and its own name listed: once', { classes: classes(3, 'Oath of Devotion'), featuresAndTraits: [...SEEDED, { name: 'Channel Divinity: Sacred Weapon', description: '' }] }, 1],
+    ['its own name listed alone', { featuresAndTraits: [{ name: 'Channel Divinity: Sacred Weapon', description: '' }] }, 1],
+    ['2nd level', { classes: classes(2, 'Oath of Devotion'), featuresAndTraits: SEEDED }, 0],
+    ['another oath', { classes: classes(9, 'Test Oath'), featuresAndTraits: SEEDED }, 0],
+    ['no oath', { classes: classes(9), featuresAndTraits: SEEDED }, 0],
+    ['the oath on another class', { classes: [...classes(9, 'Oath of Devotion', 'Cleric'), ...classes(5)] }, 0],
+  ])('counts for a sheet with %s', (_name, extra, times) => {
+    const data = { ...paladin(), classes: undefined, featuresAndTraits: [], ...extra };
+    expect(switchableStates(data).map((s) => s.key)).toEqual(Array(times).fill('sacred-weapon'));
+    const terms = attack(data, 'Mace', stateEffect(SRD_FEATURES['subclass:oath of devotion:channel divinity: sacred weapon'].effects![0])!).toHit.terms;
+    expect(terms.filter((t) => t.label === 'Sacred Weapon')).toHaveLength(times);
+  });
+
+  const attack = (data: unknown, name: string, ...applied: Effect[]) => deriveAttacks(data, collectModifiers({ sheet: data, applied })).find((a) => a.name === name)!;
+
+  it('is a state of one minute the sheet can switch on', () => {
+    expect(switchableStates(paladin())).toEqual([expect.objectContaining({ key: 'sacred-weapon', name: 'Sacred Weapon', effect: expect.objectContaining({ duration: { rounds: 10 } }) })]);
+  });
+
+  it.each([[16, 3], [10, 1], [6, 1]])('Charisma %d: +%d to weapon attack rolls, nothing to damage, only while it is on', (charisma, bonus) => {
+    const data = paladin(charisma);
+    const [{ effect }] = switchableStates(data);
+    for (const name of ['Mace', 'Shortbow']) {
+      const [off, on] = [attack(data, name), attack(data, name, effect)];
+      expect(on.attackBonus - off.attackBonus).toBe(bonus);
+      expect(on.toHit.terms).toContainEqual(expect.objectContaining({ label: 'Sacred Weapon', amount: bonus }));
+      expect(on.damageRoll).toBe(off.damageRoll);
+    }
+    expect(fifthEditionSaveBreakdown(data, 'wisdom', collectModifiers({ sheet: data, applied: [effect] })).total).toBe(fifthEditionSaveBreakdown(data, 'wisdom').total);
+  });
+});
+
+describe('an attacker\'s modifiers against the target\'s defenses', () => {
+  const mod = (modifier: Modifier, name = 'Test Ward'): SourcedModifier => ({ source: { kind: 'feature', name }, effectName: name, modifier });
+  const resist = (level: 'resistance' | 'immunity' | 'vulnerability', ...damage: Array<'fire' | 'cold' | 'slashing'>) => mod({ kind: 'resist', damage, level });
+  const ignores = (...damage: Array<'fire' | 'cold'>) => mod({ kind: 'defensePierce', damage, pierce: 'ignoreResistance' }, 'Test Focus');
+  const lowers = (...damage: Array<'fire' | 'cold'>) => mod({ kind: 'defensePierce', damage, pierce: 'immunityAsResistance' }, 'Test Focus');
+  const fire = (attacker: SourcedModifier[], target: SourcedModifier[]) => hitAfterDefenses([{ amount: 11, type: 'fire' }], true, defensesAgainst(attacker, target)).amount;
+
+  it.each<[string, SourcedModifier[], SourcedModifier[], number]>([
+    ['resistance, nothing to pierce it', [], [resist('resistance', 'fire')], 5],
+    ['resistance ignored', [ignores('fire')], [resist('resistance', 'fire')], 11],
+    ['resistance of another type ignored', [ignores('cold')], [resist('resistance', 'fire')], 5],
+    ['ignoring resistance does nothing to an immunity', [ignores('fire')], [resist('immunity', 'fire')], 0],
+    ['immunity counts as a resistance', [lowers('fire')], [resist('immunity', 'fire')], 5],
+    ['immunity to another type stays', [lowers('cold')], [resist('immunity', 'fire')], 0],
+    ['a resistance stays one where only immunity is lowered', [lowers('fire')], [resist('resistance', 'fire')], 5],
+    ['immunity and resistance, immunity lowered: halved once', [lowers('fire')], [resist('immunity', 'fire'), resist('resistance', 'fire')], 5],
+    ['both blocks against an immunity: halved', [ignores('fire'), lowers('fire')], [resist('immunity', 'fire')], 5],
+    ['vulnerability stays', [ignores('fire'), lowers('fire')], [resist('vulnerability', 'fire')], 22],
+    ['resistance ignored beside a vulnerability', [ignores('fire')], [resist('resistance', 'fire'), resist('vulnerability', 'fire')], 22],
+    ['twice the same block is once', [ignores('fire'), ignores('fire')], [resist('resistance', 'fire')], 11],
+  ])('%s', (_name, attacker, target, damage) => {
+    expect(fire(attacker, target)).toBe(damage);
+  });
+
+  it('judges each type of one defense, and of one hit, on its own', () => {
+    const target = [resist('resistance', 'fire', 'cold', 'slashing'), resist('immunity', 'cold')];
+    const { amount, parts } = hitAfterDefenses([{ amount: 10, type: 'fire' }, { amount: 10, type: 'cold' }, { amount: 10, type: 'slashing' }], true, defensesAgainst([ignores('fire'), lowers('cold')], target));
+    expect(parts.map((p) => p.amount)).toEqual([10, 5, 5]);
+    expect(amount).toBe(20);
+  });
+
+  it('keeps what a defense holds against, every other modifier, and the lists it was given', () => {
+    const silver = mod({ kind: 'resist', damage: ['slashing', 'fire'], level: 'immunity', nonmagical: true, except: 'silvered' });
+    const other = mod({ kind: 'conditionImmunity', conditions: ['charmed'] });
+    const target = [silver, other];
+    const before = JSON.stringify(target);
+    const out = defensesAgainst([lowers('fire')], target);
+    expect(out).toEqual([
+      { ...silver, modifier: { ...silver.modifier, damage: ['slashing'] } }, { ...silver, modifier: { ...silver.modifier, damage: ['fire'], level: 'resistance' } }, other,
+    ]);
+    expect(JSON.stringify(target)).toBe(before);
+    expect(hitAfterDefenses([{ amount: 8, type: 'fire' }], weaponHitTraits('Silvered Longsword'), out).amount).toBe(8);
+  });
+
+  it('can wait for a state of the attacker', () => {
+    const effects: Effect[] = [{ ...STANCE, modifiers: [{ kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance', when: ['state:test-stance'] }] }];
+    const data = sheet({ featuresAndTraits: [{ name: 'Test Stance', description: '', effects }] });
+    expect(fire(collectModifiers({ sheet: data }), [resist('resistance', 'fire')])).toBe(5);
+    expect(fire(collectModifiers({ sheet: data, applied: [ON] }), [resist('resistance', 'fire')])).toBe(11);
+  });
+});

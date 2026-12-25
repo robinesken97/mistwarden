@@ -9,6 +9,7 @@
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
+import type { TokenSummon } from '../validators/tokens';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -95,6 +96,8 @@ export interface Token {
    * and written only by the server and the GM's `token.creature.update`, never by a token update.
    */
   creatureState?: CreatureCombatState | null;
+  /** Mistwarden, 2026-12-25: the spell that summoned it (services/summons.ts); its controller is sent part of it, nobody else any (utils/tokenMask.ts). GM-only on write. */
+  summon?: TokenSummon | null;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -400,6 +403,9 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many creatures given back at once. Wait a moment, then try again.',
   },
+  // The DM's diseases, poisons and madness: an effect row each, and a save for a step.
+  'affliction.apply': gmEvent('diseases and poisons applied'),
+  'affliction.advance': gmEvent('diseases and poisons advanced'),
   // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],
@@ -448,6 +454,11 @@ export const SOCKET_CEILINGS = {
   'economy.equip': gmEvent('equipment changes'),
   'contest.start': gmEvent('contests'),
   'contest.roll': gmEvent('contest rolls'),
+  // Hiding and surprise (services/stealth.ts).
+  'stealth.roll': gmEvent('Stealth rolls'),
+  'stealth.clear': gmEvent('Stealth totals cleared'),
+  'stealth.compare': gmEvent('Stealth comparisons'),
+  'surprise.suggest': gmEvent('surprise checks'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
   // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read.

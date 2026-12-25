@@ -31,7 +31,9 @@ import {
   CHARACTER_OPTION_IMPORT_SCHEMAS,
   SubclassTemplateImportSchema,
   type ImportToken,
+  ImportTableSchema,
 } from '../validators/campaignImport';
+import { prepareRows } from './randomTables';
 import { MAP_LIMITS, GEOMETRY_MARGIN_SQUARES, wallWithinMap, lightWithinMap } from '../validators/maps';
 import { WallSegmentSchema, LightSourceSchema, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES } from '../validators/walls';
 import { NewAreaSchema, areaOutsideMap, AREA_LIMITS, type NewArea } from '../validators/areas';
@@ -39,6 +41,7 @@ import { NewDrawingSchema, drawingOutsideMap, markupLimitReached, archiveShare, 
 import { clampTokenPosition, roundTokenPosition } from '../utils/mapTokens';
 import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { cutText } from '../utils/cutText';
+import { toJson } from '../utils/prisma-json';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
@@ -807,4 +810,35 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
     },
     base: base ?? null,
   };
+}
+
+/**
+ * The archive's random tables as rows to create, each under a new id, its
+ * rows naming the import's own copies. A table that cannot be read, or whose
+ * rows do not cover its die, is left out; a row that named it, or a table the
+ * archive does not hold, keeps its text and rolls on nothing.
+ */
+export function prepareTables(raws: readonly unknown[], report: ImportReport, campaignId: string): Prisma.CampaignTableCreateManyInput[] {
+  const newIds = new Map<string, string>(); // archive id → new id
+  const importedAt = Date.now();
+  const tables = raws.flatMap((raw, i) => {
+    const parsed = ImportTableSchema.safeParse(raw);
+    const prepared = parsed.success ? prepareRows(parsed.data.die, parsed.data.rows) : null;
+    if (!parsed.success || !prepared?.ok) {
+      report.warn(`Random table ${i + 1} of the archive could not be read, so it was left out.`);
+      return [];
+    }
+    const id = randomUUID();
+    if (parsed.data.id) newIds.set(parsed.data.id, id);
+    // A creation time of its own each, so they are listed in the archive's order.
+    return [{ id, name: parsed.data.name, die: parsed.data.die, rows: prepared.rows, createdAt: new Date(importedAt + i) }];
+  });
+  return tables.map((table) => ({
+    ...table,
+    campaignId,
+    rows: toJson(table.rows.map(({ tableId, ...row }) => {
+      const named = tableId ? newIds.get(tableId) : undefined;
+      return named && named !== table.id ? { ...row, tableId: named } : row;
+    })),
+  }));
 }

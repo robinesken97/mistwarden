@@ -75,6 +75,18 @@ export interface MaskableToken {
   down?: boolean;
   /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
   statActions?: StatAction[];
+  /** Mistwarden, 2026-12-25: the spell that summoned the creature, as stored (services/summons.ts); the controller is sent a `SummonSent` of it. */
+  summon?: unknown;
+}
+
+/** What the controller of a summoned creature is sent of its summoning: never who cast it, nor the server's own bookkeeping. */
+export interface SummonSent { spell: string; slotLevel: number | null; concentration: boolean }
+
+/** A stored `summon` as its creature's controller is sent it, or null for none. */
+function summonSent(stored: unknown): SummonSent | null {
+  const s = stored as Partial<SummonSent> | null | undefined;
+  if (!s || typeof s !== 'object' || typeof s.spell !== 'string') return null;
+  return { spell: s.spell, slotLevel: typeof s.slotLevel === 'number' ? s.slotLevel : null, concentration: s.concentration === true };
 }
 
 /** One entry of a stat block's actions as the controller is sent it (`statActions`). */
@@ -238,6 +250,10 @@ export const PLAYER_TOKEN_FIELDS = [
  * actions, bonus actions and reactions as `statActions`, with its name and
  * hit points; never the stat block itself (Robin 13.12., p06 Q1 a).
  *
+ * Mistwarden, 2026-12-25: a creature a spell summoned carries `summon`. Its
+ * controller is sent the spell, the slot and whether it needs concentration
+ * (`SummonSent`), not the caster; nobody else is told that it was summoned.
+ *
  * Mistwarden, 2026-12-18: the sheet a token is bound to (`characterId`) is
  * named only where `sheetNamed` says the recipient may know it (on the
  * server services/sheetHp.ts sheetIdsSentTo: they read the sheet whole, or
@@ -266,6 +282,8 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
+  const summon = own ? summonSent(token.summon) : null;
+  if (summon) sent.summon = summon;
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
     const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
     sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
