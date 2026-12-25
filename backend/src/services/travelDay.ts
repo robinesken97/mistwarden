@@ -8,8 +8,8 @@
  *   answers the numbers and writes nothing, `manual` rolls nothing either.
  * - `confirmTravel` writes the numbers the DM sends, as answered or changed.
  *
- * Nothing is kept between them. The day's id on each sheet (`lastTravelDay`) says that the day was written there: a repeat
- * writes nothing. The time passes, and the chat line is said, in the request that is the first to store the day on any
+ * The day's id on each sheet (`lastTravelDay`) says that the day was written there: a repeat writes nothing. What was
+ * rolled and not written is kept in memory for an hour, so a repeat answers the same dice while the sheet's numbers stand. The time passes, and the chat line is said, in the request that is the first to store the day on any
  * sheet of the campaign. Exhaustion 6 is death and always waits for the DM's confirm.
  *
  * Who is told: a save is a secret roll, its character's player's and the DM's. The sheet goes out as any change of it does
@@ -24,7 +24,7 @@ import { ownerStillIn } from '../utils/characterCampaign';
 import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
 import { heldEffectsOn, immuneConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
-import { exhaustionLevel, sheetAbilityModifier } from '../utils/rules/fifthEdition';
+import { exhaustionLevel, exhaustionSpeed, sheetAbilityModifier } from '../utils/rules/fifthEdition';
 import { diedOfExhaustion, sheetIsDead } from '../utils/rules/hitPoints';
 import { travelDistance, travelPace, type TravelPace } from '../utils/rules/worldRules';
 import { travelDay, travelNumbers, type AskSave, type Traveller, type TravelNumbers, type TravelOutcome } from '../utils/travelDay';
@@ -35,13 +35,13 @@ import { passTime, playerController, rollRowSave } from './effectClock';
 import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
-import { emitHitPoints, hpMaxBonuses, withinMaximum } from './sheetHp';
+import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
 
 type Mode = Awaited<ReturnType<typeof campaignEffectsMode>>;
 
-/** `not-found` names the id alone. `waiting`: nothing written, confirm takes its numbers. */
-export type TravelStatus = 'applied' | 'waiting' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
-export interface TravelResult extends Partial<Omit<TravelOutcome, 'reasons'>> { characterId: string; name?: string; status: TravelStatus; reasons: string[] }
+/** `not-found` names the id alone. `waiting`: nothing written, confirm takes its numbers. `changed`: nor did confirm, the sheet holds other numbers (`present`). */
+export type TravelStatus = 'applied' | 'waiting' | 'changed' | 'already-applied' | 'by-hand' | 'dead' | 'not-found';
+export interface TravelResult extends Partial<Omit<TravelOutcome, 'reasons'>> { characterId: string; name?: string; status: TravelStatus; reasons: string[]; /** The sheet's numbers now, where they are not the ones the day was worked out from. */ present?: TravelNumbers }
 
 const NOT_HERE = 'Not a character of this campaign';
 const ALREADY = 'This day is already applied to the character';
@@ -81,20 +81,36 @@ async function travellersOf(campaignId: string, ids: readonly string[]): Promise
 
 const round = (miles: number) => Math.round(miles * 100) / 100;
 
+interface Slowed { name: string; level: number; /** What is left of the speed. */ share: number }
+
+/** The most exhausted of the group, where exhaustion slows them (SRD 5.1: level 2 halves the speed, level 5 leaves none); null otherwise, and under the campaign's other exhaustion rule, which halves nothing. */
+async function slowest(campaignId: string, group: ReadonlyArray<{ name: string; level: number }>): Promise<Slowed | null> {
+  const worst = group.reduce<{ name: string; level: number } | null>((most, c) => (c.level > (most?.level ?? 0) ? c : most), null);
+  if (!worst) return null;
+  const rule = await exhaustionRuleFor(prisma, campaignId, [{ exhaustionLevel: worst.level }]);
+  const share = rule === '2024-stacking' ? 1 : exhaustionSpeed(2, worst.level) / 2;
+  return share < 1 ? { ...worst, share } : null;
+}
+
+const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: boolean; slowedByExhaustion?: boolean }, slowed: Slowed | null): number =>
+  round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.slowedByExhaustion && slowed ? slowed.share : 1));
+
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
-function journey(request: Pick<TravelPreview, 'pace' | 'hours' | 'difficultTerrain' | 'check'>, ready: readonly Found[]) {
+async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[]) {
   const { passivePerceptionModifier, canUseStealth, milesPerHour, milesPerDay } = travelPace(request.pace, request.difficultTerrain);
+  const slowed = await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
   const body: CheckRequest | null = request.check && ready.length
     ? { targets: ready.map((c) => ({ characterId: c.id })), check: { kind: 'skill', skill: 'survival' }, dc: request.check.dc }
     : null;
   return {
-    miles: round(travelDistance(request.pace, request.hours, request.difficultTerrain).miles),
+    miles: milesOf(request, slowed),
     pace: {
       name: request.pace, milesPerHour, milesPerDay, passivePerceptionModifier, canUseStealth,
       reasons: [
         ...(passivePerceptionModifier ? [`${passivePerceptionModifier} to passive Wisdom (Perception) scores`] : []),
         ...(canUseStealth ? ['Able to use Stealth'] : []),
         ...(request.difficultTerrain ? ['Difficult terrain: half the distance'] : []),
+        ...(slowed ? [`${slowed.name}, exhaustion ${slowed.level}: ${slowed.share === 0 ? 'speed 0, the group stops or leaves them' : 'speed halved'}. At the slowest one's speed ${milesOf({ ...request, slowedByExhaustion: true }, slowed)} miles`] : []),
       ],
     },
     ...(request.check && { check: { purpose: request.check.purpose, request: body } }),
@@ -104,10 +120,10 @@ function journey(request: Pick<TravelPreview, 'pace' | 'hours' | 'difficultTerra
 const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
-/** Inventory rows called "Rations", for the DM to see. Nothing is taken off. */
+/** Inventory rows that name rations ("Trail rations"), for the DM to see. Nothing is taken off. */
 function rationsOf(sheet: Record<string, unknown>): Array<{ name: string; quantity: number }> {
   const items = Array.isArray(sheet.inventory) ? sheet.inventory as Array<{ name?: unknown; quantity?: unknown } | null> : [];
-  return items.flatMap((item) => (typeof item?.name === 'string' && /^\s*rations?\b/i.test(item.name) ? [{ name: item.name, quantity: typeof item.quantity === 'number' ? item.quantity : 1 }] : []));
+  return items.flatMap((item) => (typeof item?.name === 'string' && /\brations?\b/i.test(item.name) ? [{ name: item.name, quantity: typeof item.quantity === 'number' ? item.quantity : 1 }] : []));
 }
 
 /** The day worked out, nothing rolled or written: what comes if every save succeeds, and if every one fails. */
@@ -129,7 +145,7 @@ export async function previewTravel(campaignId: string, request: TravelPreview) 
       rations: rationsOf(c.sheet),
     });
   }
-  return { ...journey(request, ready), characters: [...new Set(request.characterIds)].map((id) => worked.get(id)!) };
+  return { ...await journey(campaignId, request, ready), characters: [...new Set(request.characterIds)].map((id) => worked.get(id)!) };
 }
 
 // ── Writing ──
@@ -142,8 +158,8 @@ async function inTurn<T>(campaignId: string, work: () => Promise<T>): Promise<T>
   try { return await run; } finally { if (busy.get(campaignId) === run) busy.delete(campaignId); }
 }
 
-interface Write { characterId: string; next: TravelNumbers; /** The numbers the day was worked out from; left out for the DM's own. */ from?: TravelNumbers }
-type Written = 'applied' | 'already-applied' | 'changed' | 'not-found';
+interface Write { characterId: string; next: TravelNumbers; /** The numbers the day was worked out from; left out where the DM names none. */ from?: TravelNumbers }
+type Written = { status: 'applied' | 'already-applied' | 'not-found' } | { status: 'changed'; present: TravelNumbers };
 
 const same = (a: TravelNumbers, b: TravelNumbers) => a.exhaustionLevel === b.exhaustionLevel && a.needsExhaustion === b.needsExhaustion && a.daysWithoutFood === b.daysWithoutFood;
 
@@ -158,17 +174,18 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
     for (const { characterId, next, from } of inOrder) {
       const held = await holdCharacter(tx, characterId);
       const row = held?.campaignId === campaignId ? await tx.character.findUnique({ where: { id: characterId }, select: { gameSystem: true, data: true } }) : null;
-      if (!row || !found(row)) { outcomes.set(characterId, 'not-found'); continue; }
+      if (!row || !found(row)) { outcomes.set(characterId, { status: 'not-found' }); continue; }
       const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
-      if (sheet.lastTravelDay === dayId) { outcomes.set(characterId, 'already-applied'); continue; }
-      if (from && !same(from, travelNumbers(sheet))) { outcomes.set(characterId, 'changed'); continue; }
+      if (sheet.lastTravelDay === dayId) { outcomes.set(characterId, { status: 'already-applied' }); continue; }
+      const present = travelNumbers(sheet);
+      if (from && !same(from, present)) { outcomes.set(characterId, { status: 'changed', present }); continue; }
       const tired = { ...sheet, ...next, needsExhaustion: Math.min(next.needsExhaustion, next.exhaustionLevel), lastTravelDay: dayId };
       const bonusOf = async (data: unknown) => (await hpMaxBonuses(tx, campaignId, [{ id: characterId, gameSystem: row.gameSystem, data }])).get(characterId)?.all ?? 0;
       const [was, now] = [await bonusOf(sheet), await bonusOf(tired)];
       // Exhaustion 4 halves the maximum, and the current hit points stay within it. No damage: no concentration save.
       const data = withinMaximum(tired, now);
       updated.push({ character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }), hitPoints: was !== now || data !== tired });
-      outcomes.set(characterId, 'applied');
+      outcomes.set(characterId, { status: 'applied' });
     }
     return before === 0;
   });
@@ -186,10 +203,9 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
 }
 
 /** What follows the first store of a day: its hours pass, its miles are said. True where the time passed. */
-async function afterStore(campaignId: string, request: { passTime?: boolean; announce?: boolean; hours?: number; pace?: TravelPace; difficultTerrain?: boolean }): Promise<boolean> {
-  const { hours = 0, pace } = request;
-  if (request.announce && pace && hours > 0) {
-    const miles = round(travelDistance(pace, hours, request.difficultTerrain).miles);
+async function afterStore(campaignId: string, request: { passTime?: boolean; announce?: boolean; hours?: number }, miles: number | null, pace?: TravelPace): Promise<boolean> {
+  const { hours = 0 } = request;
+  if (request.announce && pace && miles) {
     await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} at a ${pace} pace.`);
   }
   const minutes = Math.round(hours * 60);
@@ -205,10 +221,23 @@ async function afterStore(campaignId: string, request: { passTime?: boolean; ann
   }
 }
 
-const REASON: Record<Exclude<Written, 'applied'>, string> = {
-  'already-applied': ALREADY, 'not-found': NOT_HERE, changed: 'The sheet changed while the saves were rolled: look at the numbers and confirm them',
-};
-const STATUS: Record<Written, TravelStatus> = { applied: 'applied', 'already-applied': 'already-applied', 'not-found': 'not-found', changed: 'waiting' };
+const REASON = { 'already-applied': ALREADY, 'not-found': NOT_HERE, changed: 'The sheet changed since the day was worked out: look at the numbers and confirm them' } as const;
+
+// ── Rolled and not written ──
+// Kept in this process for an hour, as the experience route keeps its answers: the same day sent again answers the same dice.
+
+const KEPT_MS = 60 * 60 * 1000;
+interface Kept { asked: string; /** The sheet's numbers when it was answered: once they are others, the day is rolled anew. */ present: TravelNumbers; outcome: TravelOutcome; expiresAt: number }
+const kept = new Map<string, Kept>();
+const keyOf = (campaignId: string, dayId: string, characterId: string) => JSON.stringify([campaignId, dayId, characterId]);
+
+/** What was rolled for the character on this day, while its sheet still holds the numbers it was answered with. */
+function keptFor(key: string, now: TravelNumbers): Kept | undefined {
+  for (const [k, entry] of kept) if (entry.expiresAt <= Date.now()) kept.delete(k);
+  const entry = kept.get(key);
+  if (entry && !same(entry.present, now)) kept.delete(key);
+  return kept.get(key);
+}
 
 /** The saves of the day, rolled as any save the server rolls: bonuses, effects and exhaustion count, and the character's player and the DM read it. */
 async function saveAsker(campaignId: string, c: Found): Promise<AskSave> {
@@ -224,48 +253,67 @@ async function saveAsker(campaignId: string, c: Found): Promise<AskSave> {
   };
 }
 
-/** The day rolled, and written where the campaign's effects are `auto`. */
+/** The day rolled, and written where the campaign's effects are `auto`. Null where the `dayId` was rolled for another day. */
 export async function applyTravel(campaignId: string, userId: string, request: TravelApply) {
   return inTurn(campaignId, async () => {
     const mode: Mode = await campaignEffectsMode(campaignId);
     const { ready, others } = await travellersOf(campaignId, request.characterIds);
     const results = new Map<string, TravelResult>(others);
     const writes: Write[] = [];
+    const askedOf = (c: Found) => JSON.stringify(dayOf(request, c.id));
+    const key = (id: string) => keyOf(campaignId, request.dayId, id);
+    if (ready.some((c) => { const held = keptFor(key(c.id), travelNumbers(c.sheet)); return held && held.asked !== askedOf(c); })) return null;
+    const keep = (c: Found, outcome: TravelOutcome, present: TravelNumbers) => kept.set(key(c.id), { asked: askedOf(c), present, outcome, expiresAt: Date.now() + KEPT_MS });
     for (const c of ready) {
       const result = (status: TravelStatus, reasons: string[], outcome?: TravelOutcome) => results.set(c.id, { ...outcome, characterId: c.id, name: c.name, status, reasons });
       if (c.sheet.lastTravelDay === request.dayId) { result('already-applied', [ALREADY]); continue; }
       if (mode === 'manual') { result('by-hand', ['This campaign keeps effects by hand: the preview has the numbers']); continue; }
-      const outcome = await travelDay(c.who, dayOf(request, c.id), await saveAsker(campaignId, c));
+      const now = travelNumbers(c.sheet);
+      const outcome = keptFor(key(c.id), now)?.outcome ?? await travelDay(c.who, dayOf(request, c.id), await saveAsker(campaignId, c));
       if (!outcome) { result('by-hand', ['The server cannot roll its save: roll it by hand']); continue; }
       const dies = diedOfExhaustion(outcome.after.exhaustionLevel);
       result('waiting', dies ? [...outcome.reasons, 'Confirm it: exhaustion 6 is never written by itself'] : outcome.reasons, outcome);
-      if (mode === 'auto' && !dies) writes.push({ characterId: c.id, next: outcome.after, from: outcome.before });
+      keep(c, outcome, now);
+      if (!same(outcome.before, now)) results.set(c.id, { ...results.get(c.id)!, reasons: [...outcome.reasons, REASON.changed], present: now });
+      else if (mode === 'auto' && !dies) writes.push({ characterId: c.id, next: outcome.after, from: outcome.before });
     }
+    const group = await journey(campaignId, request, ready);
     let timePassed = false;
     if (writes.length) {
       const { outcomes, first } = await store(campaignId, userId, request.dayId, writes);
       for (const [id, written] of outcomes) {
         const result = results.get(id)!;
-        results.set(id, { ...result, status: STATUS[written], reasons: written === 'applied' ? result.reasons : [...result.reasons, REASON[written]] });
+        if (written.status === 'changed') {
+          kept.get(key(id))!.present = written.present;
+          results.set(id, { ...result, reasons: [...result.reasons, REASON.changed], present: written.present });
+          continue;
+        }
+        kept.delete(key(id));
+        results.set(id, { ...result, status: written.status, reasons: written.status === 'applied' ? result.reasons : [...result.reasons, REASON[written.status]] });
       }
-      if (first) timePassed = await afterStore(campaignId, request);
+      if (first) timePassed = await afterStore(campaignId, request, group.miles, request.pace);
     }
-    return { dayId: request.dayId, mode, ...journey(request, ready), characters: [...new Set(request.characterIds)].map((id) => results.get(id)!), timePassed };
+    return { dayId: request.dayId, mode, ...group, characters: [...new Set(request.characterIds)].map((id) => results.get(id)!), timePassed };
   });
 }
 
-/** The DM's numbers written, whatever the mode: their own word, dice and rules unasked. */
+/** The DM's numbers written, whatever the mode: their own word, dice and rules unasked. Not where the sheet no longer holds the numbers they name as `before`. */
 export async function confirmTravel(campaignId: string, userId: string, request: TravelConfirm) {
   return inTurn(campaignId, async () => {
     const rows = await charactersOf(campaignId, request.characters.map((c) => c.characterId));
-    const writes = request.characters.filter((c) => found(rows.get(c.characterId))).map(({ characterId, ...next }) => ({ characterId, next }));
+    const writes = request.characters.filter((c) => found(rows.get(c.characterId))).map(({ characterId, before, ...next }) => ({ characterId, next, ...(before && { from: before }) }));
+    // The levels the group travelled with: read before they are written.
+    const slowed = await slowest(campaignId, writes.map((w) => { const row = rows.get(w.characterId)!; return { name: row.name, level: exhaustionLevel((row.data as { exhaustionLevel?: unknown } | null)?.exhaustionLevel) }; }));
+    const { pace, hours, difficultTerrain, slowedByExhaustion } = request;
+    const miles = pace && hours !== undefined ? milesOf({ pace, hours, difficultTerrain, slowedByExhaustion }, slowed) : null;
     const { outcomes, first } = writes.length ? await store(campaignId, userId, request.dayId, writes) : { outcomes: new Map<string, Written>(), first: false };
     const characters = request.characters.map(({ characterId }): TravelResult => {
       const row = rows.get(characterId);
       if (row && !found(row)) return { characterId, name: row.name, status: 'by-hand', reasons: ['Not a 5E character: work its day out by hand'] };
-      const written = outcomes.get(characterId) ?? 'not-found';
-      return { characterId, ...(written !== 'not-found' && { name: row!.name }), status: STATUS[written], reasons: written === 'applied' ? [] : [REASON[written]] };
+      const written = outcomes.get(characterId) ?? { status: 'not-found' as const };
+      if (written.status !== 'changed') kept.delete(keyOf(campaignId, request.dayId, characterId));
+      return { characterId, ...(written.status !== 'not-found' && { name: row!.name }), ...written, reasons: written.status === 'applied' ? [] : [REASON[written.status]] };
     });
-    return { dayId: request.dayId, characters, timePassed: first ? await afterStore(campaignId, request) : false };
+    return { dayId: request.dayId, characters, timePassed: first ? await afterStore(campaignId, request, miles, pace) : false };
   });
 }

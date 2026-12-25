@@ -14,6 +14,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import * as effectClock from '../../services/effectClock';
 import { CheckRequestSchema } from '../../validators/rollRequests';
 
 jest.setTimeout(60000);
@@ -108,20 +109,30 @@ afterAll(async () => {
 
 describe('preview', () => {
   it('answers the day and writes and rolls nothing', async () => {
-    await setSheet({ inventory: [{ name: 'Rations (1 day)', quantity: 6 }, { name: 'Rope', quantity: 1 }] });
+    await setSheet({ inventory: [{ name: 'Rations (1 day)', quantity: 6 }, { name: 'Trail rations', quantity: 2 }, { name: 'Rope', quantity: 1 }] });
     const before = await stored();
     const res = await send('preview', day({ hours: 10, characterIds: [aldra, foreign, 'nobody', horror], check: { purpose: 'navigate', dc: 17 } }));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ miles: 30, pace: { passivePerceptionModifier: 0, canUseStealth: false }, check: { purpose: 'navigate' } });
     expect(CheckRequestSchema.parse(res.body.check.request)).toEqual({ targets: [{ characterId: aldra }], check: { kind: 'skill', skill: 'survival' }, dc: 17 });
     const [mine, far, nobody, odd] = res.body.characters;
-    expect(mine).toMatchObject({ status: 'ready', saves: [{ hour: 9, dc: 11 }, { hour: 10, dc: 12 }], best: { exhaustionLevel: 0 }, worst: { exhaustionLevel: 2 }, rations: [{ name: 'Rations (1 day)', quantity: 6 }] });
+    expect(mine).toMatchObject({ status: 'ready', saves: [{ hour: 9, dc: 11 }, { hour: 10, dc: 12 }], best: { exhaustionLevel: 0 }, worst: { exhaustionLevel: 2 }, rations: [{ name: 'Rations (1 day)', quantity: 6 }, { name: 'Trail rations', quantity: 2 }] });
     // Another campaign's character answers as one that does not exist.
     expect(far).toEqual({ ...nobody, characterId: foreign });
     expect(odd).toMatchObject({ status: 'by-hand', name: 'Odd One' });
     expect(await stored()).toEqual(before);
     await barrier();
     for (const who of WHO) expect(heard[who].map(([e]) => e).filter((e) => e !== 'dice.rolled')).toEqual([]);
+  });
+
+  it('names what the most exhausted traveller does to the miles, and changes them only when asked', async () => {
+    for (const [exhaustionLevel, slowed, reason] of [[1, 24, null], [2, 12, /exhaustion 2: speed halved.* 12 miles/], [5, 0, /exhaustion 5: speed 0.* 0 miles/]] as const) {
+      await setSheet({ exhaustionLevel });
+      const plain = (await send('preview', day())).body;
+      expect(plain.miles).toBe(24);
+      expect(plain.pace.reasons).toEqual(reason ? [expect.stringMatching(reason)] : []);
+      expect((await send('preview', day({ slowedByExhaustion: true }))).body.miles).toBe(slowed);
+    }
   });
 
   it('is the DM\'s alone, as the others are', async () => {
@@ -208,6 +219,60 @@ describe('apply', () => {
     expect((await send('preview', day())).body.characters).toMatchObject([{ status: 'dead' }]);
   });
 
+  describe('the same day sent again for a character left waiting', () => {
+    const saves = (res: { body: { characters: Array<{ saves: unknown }> } }) => res.body.characters[0].saves;
+
+    it('keeps the save that would kill, and writes nothing', async () => {
+      await setSheet({ exhaustionLevel: 5 });
+      const body = day({ hours: 9, dayId: randomUUID() });
+      const first = await withDice([1, 1], () => send('apply', body));
+      const again = await withDice([20, 20], () => send('apply', body));
+      expect(again.body.characters).toMatchObject([{ status: 'waiting', after: { exhaustionLevel: 6 } }]);
+      expect(saves(again)).toEqual(saves(first));
+      expect(await stored()).not.toHaveProperty('lastTravelDay');
+      await barrier();
+      expect(rolls('gm')).toHaveLength(1);
+      // Other hours are another day.
+      expect((await send('apply', { ...body, hours: 8 })).status).toBe(409);
+    });
+
+    it('keeps the numbers of a suggestion, until the sheet holds others', async () => {
+      await setMode('suggest');
+      const body = day({ hours: 9, dayId: randomUUID() });
+      const first = await withDice([1], () => send('apply', body));
+      const again = await withDice([20], () => send('apply', body));
+      expect(again.body.characters).toMatchObject([{ status: 'waiting', after: { exhaustionLevel: 1 } }]);
+      expect(saves(again)).toEqual(saves(first));
+      await setSheet({ exhaustionLevel: 1 });
+      expect((await withDice([20], () => send('apply', body))).body.characters).toMatchObject([{ saves: [{ passed: true }], after: { exhaustionLevel: 1 } }]);
+    });
+
+    it('keeps them where the sheet changed while they were rolled', async () => {
+      const body = day({ hours: 9, dayId: randomUUID() });
+      // The DM sets a level by hand between the roll and the write.
+      const roll = jest.spyOn(effectClock, 'rollRowSave').mockImplementationOnce(async () => {
+        await setSheet({ exhaustionLevel: 2 });
+        return { total: 5, passed: false, named: [] };
+      });
+      const first = await send('apply', body);
+      expect(first.body.characters).toMatchObject([{ status: 'waiting', before: { exhaustionLevel: 0 }, present: { exhaustionLevel: 2 } }]);
+      const again = await send('apply', body);
+      expect(again.body.characters).toMatchObject([{ status: 'waiting', after: { exhaustionLevel: 1 }, present: { exhaustionLevel: 2 } }]);
+      expect(saves(again)).toEqual(saves(first));
+      expect(roll).toHaveBeenCalledTimes(1);
+      roll.mockRestore();
+      expect(await stored()).toMatchObject({ exhaustionLevel: 2 });
+
+      // Confirmed by the old numbers it is refused with the present ones, by those it is written.
+      const { after, before, present } = again.body.characters[0];
+      const confirm = (from: Body) => send('confirm', { dayId: body.dayId, characters: [{ characterId: aldra, ...after, exhaustionLevel: 3, before: from }] });
+      expect((await confirm(before)).body.characters).toMatchObject([{ status: 'changed', present: { exhaustionLevel: 2, needsExhaustion: 0, daysWithoutFood: 0 } }]);
+      expect(await stored()).not.toHaveProperty('lastTravelDay');
+      expect((await confirm(present)).body.characters).toMatchObject([{ status: 'applied' }]);
+      expect((await stored()).exhaustionLevel).toBe(3);
+    });
+  });
+
   it('lets the time pass once and says the miles without a DC', async () => {
     const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aldra, remainingRounds: 9000, effect: { name: 'Long Light', source: { kind: 'spell', name: 'Long Light' }, modifiers: [], duration: { rounds: 9000 } } } });
     const body = day({ hours: 9, dayId: randomUUID(), passTime: true, announce: true, check: { purpose: 'forage', dc: 17 } });
@@ -228,6 +293,10 @@ describe('a save of the sheet', () => {
     const put = (data: Body, more: Body = {}) => agents.alice.put(`/api/characters/${aldra}`).send({ data, ...more });
     expect((await put(sheet({ exhaustionLevel: 2 }))).status).toBe(200);
     expect(await stored()).toMatchObject({ needsExhaustion: 1, daysWithoutFood: 2.5, lastTravelDay: 'day-1' });
+    // Lowered by hand below what hunger gave: that goes down with it, and does not come back.
+    expect((await put(sheet({ exhaustionLevel: 0 }))).status).toBe(200);
+    expect(await stored()).toMatchObject({ exhaustionLevel: 0, needsExhaustion: 0 });
+    await setSheet({ exhaustionLevel: 2, needsExhaustion: 1, daysWithoutFood: 2.5, lastTravelDay: 'day-1' });
     const { updatedAt } = await prisma.character.findUniqueOrThrow({ where: { id: aldra } });
     expect((await put(sheet({ exhaustionLevel: 2, daysWithoutFood: 0 }), { updatedAt: updatedAt.toISOString() })).status).toBe(200);
     expect(await stored()).toMatchObject({ needsExhaustion: 1, daysWithoutFood: 0, lastTravelDay: 'day-1' });

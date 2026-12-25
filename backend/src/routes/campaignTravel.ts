@@ -20,7 +20,7 @@ import logger from '../utils/logger';
 const router = Router({ mergeParams: true });
 
 /** One route: the body read by its schema, a 5E campaign asked for, the answer sent. */
-const answer = <T>(schema: z.ZodType<T>, work: (campaignId: string, userId: string, body: T) => Promise<object>) =>
+const answer = <T>(schema: z.ZodType<T>, work: (campaignId: string, userId: string, body: T) => Promise<object | null>) =>
   async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { campaignId } = req.params;
@@ -29,7 +29,9 @@ const answer = <T>(schema: z.ZodType<T>, work: (campaignId: string, userId: stri
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Invalid request');
       const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { gameSystem: true } });
       if (campaign.gameSystem !== 'FIFTH_EDITION') return refuse('A day of travel is worked out here in a 5E campaign only.');
-      return res.status(200).json(await work(campaignId, req.session.userId!, parsed.data));
+      const done = await work(campaignId, req.session.userId!, parsed.data);
+      if (!done) return res.status(409).json({ error: 'Conflict', message: 'That dayId was already rolled with other hours, weather or food. Send the same day again, or a new dayId.' });
+      return res.status(200).json(done);
     } catch (error) {
       logger.error('A day of travel failed', { err: error });
       return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to work out the day of travel.' });

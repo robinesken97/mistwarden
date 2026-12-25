@@ -495,24 +495,32 @@ A day of travel for up to 20 characters by SRD 5.1: distance, forced march, food
 and water. **DM only**, in a 5E campaign; otherwise `400`.
 
 `preview` takes `{ characterIds, pace, hours, perCharacter }` and optionally
-`difficultTerrain`, `hotWeather` and `check`. `pace` is `fast`, `normal` or
+`difficultTerrain`, `hotWeather`, `slowedByExhaustion` and `check`. `pace` is `fast`, `normal` or
 `slow`, `hours` 0 to 24, and `perCharacter` is `{ pounds, gallons }` for everyone
 or an object of these by character id. It answers `miles`, `pace` (its side
 rules, with `reasons`) and `characters`: for each the `saves` (`for`, `hour`,
 `dc`), `food`, `water`, `waterIfMarchFails`, the numbers `before`, `best` (every
 save succeeds) and `worst` (every save fails), `reasons`, and `rations`, the
-inventory rows of that name. Nothing is written or rolled.
+inventory rows that name rations. Nothing is written or rolled. Where a traveller's
+exhaustion halves the speed (level 2) or ends it (level 5), `pace.reasons` says
+so; `miles` follow the slowest traveller only with `slowedByExhaustion: true`.
 
 `apply` takes the same with a `dayId` of up to 64 characters, and optionally
 `passTime` and `announce`. It rolls the saves and follows the campaign's `effects`
 automation: `auto` writes the numbers, `suggest` answers them, `manual` rolls
 nothing. Each character has a `status`: `applied`, `waiting` (send its `after` to
 `confirm`), `already-applied` (its sheet holds this `dayId`), `by-hand`, `dead` or
-`not-found`. Exhaustion 6 is death and waits in every mode. A save is a secret
+`not-found`. What was rolled and not written is kept in memory for an hour: the same
+`dayId` answers the same dice while the sheet's numbers stand, and `409` with other
+hours, weather or food. A sheet that changed meanwhile waits, with its numbers now as
+`present`. Exhaustion 6 is death and waits in every mode. A save is a secret
 roll of the DM and the character's player.
 
 `confirm` takes `{ dayId, characters }`, each character with `characterId`,
-`exhaustionLevel`, `needsExhaustion` and `daysWithoutFood`, and writes them.
+`exhaustionLevel`, `needsExhaustion` and `daysWithoutFood`, and writes them. Each may
+carry `before`, the three numbers the day was worked out from (`present` where the
+answer has it): if the sheet holds others by now, nothing is written for that
+character and its `status` is `changed`, with the `present` numbers.
 
 `passTime` lets the hours pass as `time.pass` does, and `announce` says the miles
 and the pace in the chat; in `confirm` they need `hours`, and `announce` also
@@ -524,7 +532,8 @@ sheet of the campaign; `timePassed` says whether the time did.
 is a ready body for the `check.request` event.
 
 The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
-owner and the DM are sent them, and a save that leaves one out keeps it.
+owner and the DM are sent them, and a save that leaves one out keeps it. A level
+lowered by hand takes `needsExhaustion` down with it.
 
 ### `GET /api/campaigns/left`, `GET /api/campaigns/left/:campaignId`, `GET /api/campaigns/left/:campaignId/notes` and `GET /api/campaigns/left/:campaignId/notes/:noteId`
 
