@@ -30,6 +30,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A wizard, cleric, druid or paladin is told, or refused, when a spell is not prepared; rituals, items, scrolls and spells a feature gives are left out.
 - The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
 
+### Added (spells that join a class's list, optional class features)
+- A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
+- An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
+- An older server drops these fields (`listSpells`, `optionalFeatures`) without a word.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.

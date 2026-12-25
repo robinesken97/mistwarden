@@ -93,6 +93,8 @@ export interface BuilderState {
   languages: string[];
   /** Picks for the proficiencies and expertise the features give, by offer id (grantOffersForBuild, utils/profGrants.ts). */
   grantPicks?: GrantPicks;
+  /** Optional features of the class, by name, each taken at its level (utils/levelUp.ts optionalFeatureOffers). */
+  optionalFeatures?: string[];
   /** Per starting-equipment line, the option taken; a missing entry is the first. */
   equipmentChoices: number[];
   items: BuilderItem[];
@@ -373,6 +375,8 @@ export interface BuildContext {
   feats?: FeatRow[];
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
+  /** The campaign's Optional features rule; off where absent. */
+  optionalFeaturesOn?: boolean;
   /** The instance's feature mappings (rules/effects/resync.ts), read before the SRD table; the SRD table alone where absent. */
   mappings?: MappingRow[];
 }
@@ -500,6 +504,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
         ...(improvement?.feat ? { feat: { ...feat(improvement.feat, ctx.feats), asi: featBonus(improvement.feat, ctx.feats) } } : {}),
         ...(i === level && state.spells.length ? { spells: state.spells } : {}),
         library: ctx.library,
+        ...(ctx.optionalFeaturesOn && state.optionalFeatures?.length ? { optionalFeaturesOn: true, optionalFeatures: state.optionalFeatures } : {}),
         ...(ctx.edition ? { edition: ctx.edition } : {}),
         ...(ctx.mappings ? { mappings: ctx.mappings } : {}),
       };

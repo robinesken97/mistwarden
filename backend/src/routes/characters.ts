@@ -62,7 +62,7 @@ import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollow
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addsLevelUpOrClass, levelUpRefusal } from '../utils/levelUpRules';
+import { addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -105,10 +105,14 @@ function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown):
 async function levelUpRuleRefusal(campaignId: string, storedData: Prisma.JsonValue, nextData: unknown) {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, optionalRules: true } });
   const rules = tableRulesOf(campaign?.rules);
-  const multiclassing = optionalRulesOf(campaign?.optionalRules).multiclassing;
-  // The minimums a class of the campaign's library states itself, read from the list the level-up offers.
-  const own = multiclassing && rules.multiclassMinimums ? classMinimums((await listClasses(campaignId)).classes) : undefined;
-  return levelUpRefusal(rules, multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue), own);
+  const { multiclassing, optionalFeatures } = optionalRulesOf(campaign?.optionalRules);
+  const stored = readJsonObject(storedData);
+  const next = readJsonObject(nextData as Prisma.JsonValue);
+  const judgesMinimums = multiclassing && rules.multiclassMinimums;
+  // What a class of the campaign's library states itself (its minimums, its optional features), read from the list the level-up offers.
+  const rows = judgesMinimums || !optionalFeatures ? (await listClasses(campaignId)).classes : [];
+  return levelUpRefusal(rules, multiclassing, stored, next, judgesMinimums ? classMinimums(rows) : undefined)
+    ?? (optionalFeatures ? null : optionalFeatureRefusal(stored, next, rows));
 }
 
 /**

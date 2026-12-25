@@ -9,6 +9,7 @@ import type { AreaDamageWhen, AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import { joinedSpells } from '@/utils/rules/spellAbility';
 import { damageParts } from './spellDice';
 import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset, type TokenLight } from './spellAreaPresets';
 
@@ -302,6 +303,25 @@ export function readTargetScaling(text: string | null | undefined): { per: numbe
 /** Whether the spell is on this class's spell list ("Wizard", any case). A spell with no list recorded is on none: the lists come from the SRD seed and an import's Classes field. */
 export const spellOnClassList = (spell: Pick<SpellSummary, 'classes'>, className: string): boolean =>
   (spell.classes ?? []).some((c) => c.toLowerCase() === className.trim().toLowerCase());
+
+/** A spell a picker offers for a class; `feature` marks one a feature of the character adds to the class's list ("Expanded Spell List"). */
+export interface ClassListSpell<S> { spell: S; feature?: string }
+
+/**
+ * The spells a character may learn or prepare for `className`: those on the class's list up to `maxLevel`, and those a feature of the
+ * sheet adds to it (rules/spellAbility.ts joinedSpells), marked with the feature's name. For a level-up, `sheet` is the sheet after it,
+ * so a subclass chosen now counts. Library order.
+ */
+export function classListSpells<S extends Pick<SpellSummary, 'name' | 'level' | 'classes'>>(spells: readonly S[], className: string, sheet: unknown, maxLevel = 9): ClassListSpell<S>[] {
+  const lower = (s: string) => s.trim().toLowerCase();
+  const joined = new Map(joinedSpells(sheet).filter((j) => j.classes.some((c) => lower(c) === lower(className))).map((j) => [lower(j.name), j.feature]));
+  return spells.flatMap((spell): ClassListSpell<S>[] => {
+    if (spell.level > maxLevel) return [];
+    if (spellOnClassList(spell, className)) return [{ spell }];
+    const feature = joined.get(lower(spell.name));
+    return feature ? [{ spell, feature }] : [];
+  });
+}
 
 /**
  * How many of `kind` a spell's own text (without its higher-level paragraph) starts with: "up to three creatures" (Bless) is 3, "a humanoid"
