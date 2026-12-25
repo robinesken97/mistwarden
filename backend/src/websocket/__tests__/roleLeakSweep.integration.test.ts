@@ -2717,6 +2717,8 @@ describe('saves a player\'s feature asks for, a disguised fiend and a hidden cre
 
   afterAll(async () => {
     clearTurnings();
+    // Sent again on a later stretch's reload otherwise.
+    await prisma.combatEvent.deleteMany({ where: { id: { in: Object.values(answers).flatMap((a) => a.eventId ?? []) } } });
     await prisma.activeEffect.deleteMany({ where: { campaignId, sourceCharacterId: wizardId } });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens) } });
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.sheet) } });
