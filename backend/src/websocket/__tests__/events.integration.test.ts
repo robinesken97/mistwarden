@@ -10,6 +10,7 @@
  * Requires PostgreSQL at DATABASE_URL (same as the route e2e tests).
  */
 
+import { FACE_REFUSAL } from '../../services/typedRolls';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -714,6 +715,78 @@ describe('initiative', () => {
       }
 
       gm.disconnect();
+    });
+
+    describe('with real dice, the total typed', () => {
+      const heroes = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } }).then((m) => readTokens(m.tokens))).find((t) => t.id === PLAYER_TOKEN_ID)?.initiative;
+      const dice = (where: 'app' | 'table') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: where } } });
+      const added = async () => {
+        const gm = await server.connectAndAuth(gmCookie, campaignId);
+        const player = await server.connectAndAuth(player1Cookie, campaignId);
+        const there = waitForEvent<InitiativeState>(player, 'initiative.state');
+        gm.emit('initiative.add', { tokenId: PLAYER_TOKEN_ID, mapId });
+        await there;
+        return { gm, player };
+      };
+      const type = async (socket: Awaited<ReturnType<typeof server.connectAndAuth>>, typed: unknown, tokenId = PLAYER_TOKEN_ID) => {
+        const denial = waitForEvent<{ message: string }>(socket, 'error');
+        socket.emit('initiative.roll', { tokenId, mapId, typed });
+        return (await denial).message;
+      };
+      beforeEach(() => dice('table'));
+      afterAll(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
+
+      it('is taken once, logged as typed, and the DM may change it', async () => {
+        const { gm, player } = await added();
+        const placed = waitForEvent<InitiativeState>(player, 'initiative.state');
+        const logged = waitForEvent<{ purpose: string; result: number; userId: string }>(gm, 'dice.rolled');
+        player.emit('initiative.roll', { tokenId: PLAYER_TOKEN_ID, mapId, typed: { total: 23, natural: 20 } });
+        expect((await placed).combatants.find((c) => c.tokenId === PLAYER_TOKEN_ID)?.initiative).toBe(23);
+        expect(await logged).toMatchObject({ purpose: 'Hero Initiative (typed, natural 20)', result: 23, userId: player1Id });
+        expect(await heroes()).toBe(23);
+        expect(await type(player, { total: 25 })).toMatch(/rolled initiative for this fight already/);
+        const changed = waitForEvent<InitiativeState>(player, 'initiative.state');
+        gm.emit('initiative.set', { tokenId: PLAYER_TOKEN_ID, mapId, value: 9 });
+        expect((await changed).combatants.find((c) => c.tokenId === PLAYER_TOKEN_ID)?.initiative).toBe(9);
+        gm.disconnect();
+        player.disconnect();
+      });
+
+      it('is refused where the DM has given a value, for another\'s token, out of range, and where the app rolls', async () => {
+        const { gm, player } = await added();
+        const player2 = await server.connectAndAuth(player2Cookie, campaignId);
+        const before = await heroes();
+        expect(await type(player2, { total: 12 })).toBe('You can only roll initiative for your own token');
+        for (const bad of [{ total: 100 }, { total: -21 }, { total: 3.5 }, { total: 12, natural: 3 }, 12, null]) expect(await type(player, bad)).toBeTruthy();
+        await dice('app');
+        expect(await type(player, { total: 12 })).toBe(FACE_REFUSAL);
+        await dice('table');
+        expect(await heroes()).toBe(before);
+        const set = waitForEvent<InitiativeState>(player, 'initiative.state');
+        gm.emit('initiative.set', { tokenId: PLAYER_TOKEN_ID, mapId, value: 11 });
+        await set;
+        expect(await type(player, { total: 12 })).toBe('That combatant has an initiative already. Ask your DM to change it.');
+        expect(await heroes()).toBe(11);
+        for (const socket of [gm, player, player2]) socket.disconnect();
+      });
+
+      it('is refused to a spectator, and once the fight has started', async () => {
+        const { gm, player } = await added();
+        const started = waitForEvent<{ active: boolean }>(player, 'initiative.state');
+        gm.emit('initiative.start');
+        await started;
+        expect(await type(player, { total: 12 })).toMatch(/Combat has started/);
+        player.disconnect();
+        await prisma.campaignMembership.updateMany({ where: { userId: player1Id, campaignId }, data: { role: 'SPECTATOR' } });
+        try {
+          const spectator = await server.connectAndAuth(player1Cookie, campaignId);
+          expect(await type(spectator, { total: 12 })).toBe('Spectators cannot roll initiative');
+          spectator.disconnect();
+        } finally {
+          await prisma.campaignMembership.updateMany({ where: { userId: player1Id, campaignId }, data: { role: 'PLAYER' } });
+        }
+        gm.disconnect();
+      });
     });
 
     // A player's roll must never be a back door into the combatant list.
