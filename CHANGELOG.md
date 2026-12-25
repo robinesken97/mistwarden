@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (five rules of SRD 5.1)
+- Lucky rolls a 1 on an initiative roll again. A melee weapon that is thrown no longer rolls Savage Attacks' or Brutal Critical's die. A Small character or creature has disadvantage with a heavy weapon, where conditions on rolls are automatic. The Sleep spell sets no condition on a creature with Fey Ancestry, and the DM is told. Relentless Endurance leaves 1 hit point in place of 0 once per long rest where death saves are automatic, and is only said otherwise.
+
 ### Added (initiative for a group)
 - The server can roll initiative for several creatures at once: identical ones share one roll and stand together in the order (SRD 5.1). Players are not told which ones rolled together. No button for it yet.
 

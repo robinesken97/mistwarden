@@ -101,18 +101,18 @@ import { collectSheetFeatures } from '../utils/featureEntries';
 import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
+import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { collectModifiers, defendedNpcHit, replacedFeatures, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
-import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
+import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
 import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
-import { attackDamageMode } from '../utils/rules/attackAutomation';
+import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { allyNearTarget, autoCritReason, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
@@ -144,9 +144,10 @@ import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags } from './effectClock';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
-import { againstCharmer, attackInFear } from './bindingSources';
+import { againstCharmer, attackInFear, withDisadvantage } from './bindingSources';
+import { tellGms } from './falls';
 import { endHelp, helpStands, takeClaim, startFrenzy, turnClaim } from './combatCosts';
-import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
+import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { secretSources } from './effectConditions';
@@ -1045,11 +1046,16 @@ async function resolveAttack(
   const token = asked.table.tokens.find((t) => t.id === event.targets[0].creature.tokenId)!;
   const target = event.targets[0];
   const byTrait = await traitAttack(asked, token, request, actorSheet);
+  const plain = byTrait?.expression ?? request.roll.expression;
+  const inFear = await attackInFear(asked.member, asked.actor, event.secret, request.roll, byTrait?.expression);
+  // Fear's disadvantage in it already: a second one changes nothing (SRD 5.1).
+  const heavy = inFear === plain && (await heavyForSmall(asked, token, request)) ? withDisadvantage(request.roll.expression, !!byTrait) : null;
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: await attackInFear(asked.member, asked.actor, event.secret, request.roll, byTrait?.expression), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
+    expression: heavy ?? inFear, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  if (byTrait) target.byTraits = byTrait.traits;
+  const counted = [...(byTrait?.traits ?? []), ...(heavy !== null && heavy !== plain ? [HEAVY_FOR_SMALL] : [])];
+  if (counted.length > 0) target.byTraits = counted;
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
   const base = await armorClassOf(campaignId, token);
@@ -1127,6 +1133,17 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   return { expression: `${d20.toLowerCase() === '1d20' ? '2d20kh1' : '1d20'}${rest}`, traits: reasons.map((r) => r.label) };
 }
 
+/**
+ * Whether the attack is a Small creature's with a heavy weapon (SRD 5.1, Heavy), by the request's properties or the SRD's
+ * weapon of that name, where the campaign counts conditions on rolls and the asker did not settle the d20. Its reason is
+ * the DMs' (`byTraits`); the attacker reads it in their roll menu (rules/attackAutomation.ts heavyReason).
+ */
+async function heavyForSmall({ actor, table, member }: Asked, target: Token, request: CombatAttackRequest): Promise<boolean> {
+  if (!actor || request.spell || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
+  if (!isHeavy(request.weaponAttack?.properties ?? srdWeaponByName(request.weapon?.name ?? '')?.properties)) return false;
+  return (await sizeOf(member.campaignId, actor, target, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] })) === 'Small';
+}
+
 /** Roll a hit's damage, with `riders` after the attack's own in its name, and fill what the target takes of it; false where it could not be rolled. */
 async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: CombatHit, token: Token, audience: CombatRoll['audience'], damage = hit.damage, riders: readonly string[] = []): Promise<boolean> {
   const { campaignId } = asked.member;
@@ -1186,7 +1203,7 @@ async function autoCritOf(asked: Asked, token: Token): Promise<CombatAutomatic[]
  */
 async function gripReroll(actor: Token | null, event: CombatEvent, { damage, weaponAttack }: CombatHit): Promise<CombatRoll['reroll'] | undefined> {
   const range = weaponAttack?.range;
-  if (!damage.weapon || !weaponAttack?.twoHanded || typeof range !== 'number' || range > 10 || event.spell) return undefined;
+  if (!damage.weapon || !weaponAttack?.twoHanded || weaponAttack.thrown || typeof range !== 'number' || range > 10 || event.spell) return undefined;
   if (!actor?.characterId || !event.byPlayer) return undefined;
   // Without parts nothing says which dice are the weapon's own: a rider's may stand in the expression too.
   const own = damage.parts?.[0]?.expression;
@@ -1412,7 +1429,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   if (damage.amount === 0) {
     await prisma.$transaction((tx) => dealt(tx, 0));
   } else if (creature.characterId) {
-    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told }) => dealt(tx, taken, told));
+    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told, keptBy }) => dealt(tx, taken, told, keptBy));
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));
@@ -1490,7 +1507,10 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token) continue;
-    const immune = new Set(immuneConditions(conditions, { sheet: (await sheetOf(campaignId, token))?.data, statBlock: token.statBlock, applied: await heldOn(campaignId, token) }).map((i) => i.condition));
+    const refused = effectImmunities(effect, conditions, { sheet: (await sheetOf(campaignId, token))?.data, statBlock: token.statBlock, applied: await heldOn(campaignId, token) });
+    const immune = new Set(refused.map((i) => i.condition));
+    const awake = immunityRefusal(refused.filter((i) => i.as), true);
+    if (awake) await tellGms(campaignId, effect.name, `${effect.name}: ${tokenDisplayName(token)}: ${awake}`, token.id);
     const left = conditions.filter((c) => !immune.has(c));
     // Immune to every condition the effect gives: nothing lands (`setEffectConditions` would refuse them anyway).
     if (conditions.length > 0 && left.length === 0) continue;

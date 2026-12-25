@@ -501,6 +501,9 @@ export function critDiceOf(attack: OptionAttack, mods: readonly SourcedModifier[
   return { count, from };
 }
 
+/** Whether a weapon with these properties is heavy (SRD 5.1: Small creatures have disadvantage on attack rolls with it). */
+export const isHeavy = (properties: readonly string[] | undefined): boolean => (properties ?? []).some((p) => p.trim().toLowerCase() === 'heavy');
+
 /** Attacks with one Attack action by the sheet's `attackCount` modifiers (the highest counts, they do not add up), or undefined for one. */
 export function attacksPerActionOf(mods: readonly SourcedModifier[], data: unknown): { count: number; from: string } | undefined {
   let best: { count: number; from: string } | undefined;
@@ -527,14 +530,15 @@ export function isCriticalHit(d20: number, critRange?: { min: number } | number)
 // ---------------------------------------------------------------------------
 
 /** An attack as the options read it: a worked-out row, or a stored one, which names no ability and no proficiency. */
-export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean }
+export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean; /** A melee weapon thrown: a ranged attack (SRD 5.1, Thrown), whatever its reach. */ thrown?: boolean }
 
-/** Whether a weapon attack fits `on` (model.ts ATTACK_ONS): melee where its reach is 10 feet or less, or none is given, as the sheet's Actions list reads it. */
+/** Whether a weapon attack fits `on` (model.ts ATTACK_ONS): melee where its reach is 10 feet or less, or none is given, as the sheet's Actions list reads it, and it is not thrown. `ranged` asks for a ranged weapon, which a thrown melee weapon within 10 feet is not. */
 export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
-  const melee = attack.range == null || attack.range <= 10;
+  const near = attack.range == null || attack.range <= 10;
+  const melee = near && attack.thrown !== true;
   switch (on) {
-    case 'ranged': return !melee;
-    case 'heavyMelee': return melee && (attack.properties ?? []).some((p) => p.trim().toLowerCase() === 'heavy');
+    case 'ranged': return !near;
+    case 'heavyMelee': return melee && isHeavy(attack.properties);
     // shortcut: a stored row names no ability, so it counts as made with Strength; read it from the row once stored rows keep one.
     case 'strengthMelee': return melee && (attack.ability ?? 'str') === 'str';
     default: return melee;

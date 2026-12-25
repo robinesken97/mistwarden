@@ -85,7 +85,7 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
-export const isMeleeAttack = (request: CombatAttackRequest): boolean => !request.spell && typeof request.weaponAttack?.range === 'number' && request.weaponAttack.range <= 10;
+export const isMeleeAttack = (request: CombatAttackRequest): boolean => !request.spell && typeof request.weaponAttack?.range === 'number' && request.weaponAttack.range <= 10 && !request.weaponAttack.thrown;
 
 /** The attack's damage with what its text or a feature adds to the hit itself and the request leaves out; the same damage where nothing is missing or no more fits. */
 export async function withPlainDamage(campaignId: string, actor: Token | null, request: CombatAttackRequest, mode: Mode): Promise<NonNullable<CombatAttackRequest['damage']>> {
@@ -108,7 +108,7 @@ async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, tar
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
     const map = await prisma.map.findUnique({ where: { id: event.targets[0].creature.mapId } });
-    const size = map && targetContext(actor, { ...target, ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+    const size = map && targetContext(actor, { ...target, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
     if (!size) return 'size';
     if (SIZE_ORDER.indexOf(size) > SIZE_ORDER.indexOf(maxSize)) return false;
   }

@@ -5,7 +5,7 @@
  *
  * - Set: when a row comes into force (applied by the GM or in `auto`, or a
  *   proposal accepted), each condition it names is put on its target, unless
- *   the target is immune (utils/sheetConditions.ts immuneConditions) or has it
+ *   the target is immune (utils/sheetConditions.ts effectImmunities) or has it
  *   already. A 5E character's sheet records it, under the sheet's row lock,
  *   and its tokens follow; a token without a sheet carries it on the token,
  *   under the map's lock. The row keeps the ones it set (`setConditions`), in
@@ -28,7 +28,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import {
-  FIFTH_EDITION_CONDITIONS, heldEffectsOn, immuneConditions, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
+  effectImmunities, FIFTH_EDITION_CONDITIONS, heldEffectsOn, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
 } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { resendInitiative } from './initiative';
@@ -215,7 +215,7 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
           if (!(await tx.activeEffect.findFirst({ where: { id: row.id, pending: false }, select: { id: true } }))) return { next: [...have] };
           const had = lower(have);
           const missing = wanted.filter((c) => !had.has(c));
-          const immune = immuneConditions(missing, { ...read, applied });
+          const immune = effectImmunities(effect, missing, { ...read, applied });
           // SRD 5.1, Petrified: immune to poison, so a new one does nothing.
           if (had.has('petrified') && missing.includes('poisoned')) immune.push({ condition: 'poisoned', sources: ['Petrified'], secret: false });
           refusal = immunityRefusal(immune, true);
@@ -269,12 +269,13 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   await bestEffort('effects.conditions.clear', async () => {
     for (const row of setting) {
       try {
-        await onTarget(row, async (tx, have) => {
+        await onTarget(row, async (tx, have, applied, read) => {
           const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
           const others = await tx.activeEffect.findMany({ where: { campaignId: row.campaignId, pending: false, id: { not: row.id }, ...target }, orderBy: { createdAt: 'asc' } });
           const gone = new Set<string>();
           for (const condition of row.setConditions) {
-            const heir = others.find((o) => effectConditions(readEffects([o.effect])?.[0]).includes(condition));
+            // Not a sleep its creature did not fall into (Fey Ancestry): it wakes from the knock-out that ends.
+            const heir = others.find((o) => { const e = readEffects([o.effect])?.[0]; return !!e && effectConditions(e).includes(condition) && !effectImmunities(e, [condition], { ...read, applied }).some((i) => i.as); });
             if (heir) await tx.activeEffect.update({ where: { id: heir.id }, data: { setConditions: { push: condition } } });
             else gone.add(condition.toLowerCase());
           }

@@ -571,8 +571,6 @@ const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' 
 const sendContest = (io: Server, held: HeldContest) => emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', held.contest);
 
 export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
-/** The species of SRD 5.1 that are Small; a sheet stores no size. */
-const SMALL_SPECIES = /\b(halfling|gnome)\b/i;
 
 /**
  * A creature's size: a form's creature, else Small for a sheet of a Small species, else the stat block's size word or the
@@ -585,9 +583,7 @@ export async function sizeOf(campaignId: string, token: Token, other: Token, map
     const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
     return targetContext(other, { ...token, statBlock: { creatureType: line } } as Token, map).size;
   }
-  const race = (sheet as { race?: unknown } | null)?.race;
-  if (typeof race === 'string' && SMALL_SPECIES.test(race)) return 'Small';
-  return targetContext(other, token, map).size;
+  return targetContext(other, { ...token, species: (sheet as { race?: unknown } | null)?.race } as Token, map).size;
 }
 
 /** Whether `target` is more than one size larger than `attacker` (SRD 5.1, Grappling and Shoving); false where a size is unknown. */

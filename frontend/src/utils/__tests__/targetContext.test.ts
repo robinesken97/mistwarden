@@ -250,3 +250,18 @@ describe('the conditions of the scene in a ranged attack', () => {
     expect(attackSituation(archer, deer, scene(true), { range: { normal: 5, long: 10 } }, rules)).toMatchObject({ outOfRange: expect.any(String), reasons: [] });
   });
 });
+
+describe('the size of a creature whose species the caller has', () => {
+  const at = (id: string, x: number, extra: object = {}) => ({ id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], ...extra }) as ContextToken;
+  const size = (extra: object) => targetContext(at('a', 0), at('b', 1, extra), { feetPerSquare: 5, tokens: [] }).size;
+
+  it('is Small for a halfling and a gnome, and its footprint for any other', () => {
+    expect([size({ species: 'Lightfoot Halfling' }), size({ species: 'gnome' }), size({ species: 'Dwarf' }), size({})]).toEqual(['Small', 'Small', 'Medium', 'Medium']);
+  });
+
+  it('does not count a sleep the token does not show: who is immune to it is not told', () => {
+    const effect = (sleep?: true) => ({ targetTokenId: 'b', effect: { name: 'Sleep', source: { kind: 'spell' as const, name: 'Sleep' }, modifiers: [{ kind: 'condition' as const, condition: 'unconscious' as const, ...(sleep && { sleep }) }] } });
+    const read = (sleep: true | undefined, conditions: string[]) => targetContext(at('a', 0), at('b', 1, { conditions }), { feetPerSquare: 5, tokens: [] }, [effect(sleep)]).conditions;
+    expect([read(true, []), read(true, ['Unconscious']), read(undefined, [])]).toEqual([[], ['unconscious'], ['unconscious']]);
+  });
+});

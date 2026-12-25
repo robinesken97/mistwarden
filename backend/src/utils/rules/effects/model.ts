@@ -116,6 +116,9 @@ export type FeatureTempHpOn = (typeof FEATURE_TEMP_HP_ON)[number];
 export const EFFECT_CONDITIONS = ['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious'] as const;
 export type EffectCondition = (typeof EFFECT_CONDITIONS)[number];
 
+/** What a creature magic cannot put to sleep is immune to (Fey Ancestry), as a `conditionImmunity` names it: a condition marked `sleep`, never `unconscious` by other means. */
+export const MAGICAL_SLEEP = 'magical sleep';
+
 export type Modifier =
   | TempHitPointModifier
   /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
@@ -152,7 +155,8 @@ export type Modifier =
    * on it, unless it is immune or has it already, and cleared where the effect ends, only where this effect set it
    * (services/effectConditions.ts).
    */
-  | { kind: 'condition'; condition: EffectCondition }
+  /** `sleep`: it is magical sleep, which a creature immune to MAGICAL_SLEEP does not fall into (Sleep). */
+  | { kind: 'condition'; condition: EffectCondition; sleep?: true }
   /**
    * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
    * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down
