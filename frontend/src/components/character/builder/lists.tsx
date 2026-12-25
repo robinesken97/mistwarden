@@ -90,6 +90,9 @@ export function AddRow({ label, onClick, expanded }: { label: string; onClick: (
   );
 }
 
+/** A row of a list that is not a `Row` (an add row, an open field), so that the list's hairline runs over it. */
+export const Ruled = ({ children }: { children: ReactNode }) => <div data-row-item=""><div>{children}</div></div>;
+
 /**
  * One of the player's own: the add row, which opens a name field (a hit die for a class, further fields as
  * `children`). `keepOpen`: several in a row, the field stays. `onOwn` returning false keeps what was typed.
@@ -105,7 +108,7 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
     <div>
       <AddRow label={label} expanded={name !== null} onClick={() => setName(name === null ? '' : null)} />
       {name !== null && (
-        <form className="flex flex-col gap-2 pt-2" onSubmit={(e) => { e.preventDefault(); if (name.trim() && onOwn(name.trim(), hitDie) !== false) setName(keepOpen ? '' : null); }}>
+        <form className="flex flex-col gap-2 pt-2 [[data-row-item]_&]:pb-3" onSubmit={(e) => { e.preventDefault(); if (name.trim() && onOwn(name.trim(), hitDie) !== false) setName(keepOpen ? '' : null); }}>
           <div className="flex items-center gap-2">
             <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label={field}
               placeholder={placeholder} className={cn(FIELD_BOX, 'flex-1')} />

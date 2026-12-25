@@ -13,7 +13,7 @@
  * builder's step frame.
  */
 
-import { forwardRef, Fragment, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { forwardRef, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -23,10 +23,10 @@ import {
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
-import { AddRow, ChoiceRow, DetailHead, grantIcon, Marks, OwnEntry, PROSE, TwoUp, ChoiceList } from '@/components/character/builder/lists';
+import { AddRow, ChoiceRow, DetailHead, grantIcon, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { EXPERTISE_ICON, PROFICIENCY_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
-import { abilityWords, CASTER, ClassRing, factIcon, FACTS, firstSentence } from '@/components/character/builder/originSteps';
+import { abilityWords, CASTER, ClassGlyph, ClassRing, factIcon, FACTS, firstSentence } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fact, FactList } from '../components/FactList';
@@ -166,7 +166,7 @@ interface Gain { key: string; icon: LabelIcon; label: ReactNode; was?: ReactNode
 /** What the level gives, a row each: symbol, name, the new figure in one column and the old one before it where it changes. */
 function Gains({ rows }: { rows: Gain[] }) {
   return (
-    <div className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-[0.9375rem]">
+    <div className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-[0.8125rem]">
       {rows.map(({ key, icon: Icon, label, was, now, lilac }) => (
         <div key={key} className="flex min-h-11 items-center gap-3">
           <Icon size={20} className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
@@ -184,12 +184,15 @@ function Gains({ rows }: { rows: Gain[] }) {
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const dieIcon = (faces: number): LabelIcon => function Icon({ className, size = 20 }) { return <DieIcon face={faces as DieFace} size={size} className={className} />; };
 const ring = (icon: typeof Star) => <SymbolDisc icon={icon} ring={CHOICE_RING} className="size-10" />;
-/** "1st level slots", the ordinals in one slot so the words stand under each other. */
-/** The level's two chevrons with their view box cut to the ink, so they stand as large as the symbols beside them. */
-const LevelIcon = forwardRef<SVGSVGElement, { className?: string }>(function LevelIcon({ className }, ref) {
-  return <ChevronsUp ref={ref} viewBox="4.9 4.9 14.2 14.2" strokeWidth={1.2} className={className} aria-hidden="true" />;
-});
-const slotsLabel = (level: number) => <><span className="inline-block w-[1.8125rem]">{ORDINAL[level - 1]}</span> level slots</>;
+/** A head symbol with its view box cut, so it is as large to the eye as the others; `stroke` keeps its line at 1.5 px. */
+const cut = (Icon: LucideIcon, viewBox: string, stroke: number) => forwardRef<SVGSVGElement, { className?: string }>(function Cut({ className }, ref) {
+  return <Icon ref={ref} viewBox={viewBox} strokeWidth={stroke} className={className} aria-hidden="true" />;
+}) as unknown as LucideIcon;
+const LevelIcon = cut(ChevronsUp, '4.9 4.9 14.2 14.2', 1.2);
+const PlusIcon = cut(Plus, '3.6 3.6 16.8 16.8', 1.4);
+const SwapIcon = cut(ArrowLeftRight, '1.2 1.2 21.6 21.6', 1.8);
+/** "1st level slots", the ordinals in one slot, as wide as the widest, so the words stand under each other. */
+const slotsLabel = (level: number) => <><span className="inline-block w-[1.75rem] tabular-nums">{ORDINAL[level - 1]}</span> level slots</>;
 
 export interface LevelUpWizardProps {
   character: Character;
@@ -410,7 +413,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   if (blocked || listQuery.isLoading) {
     return (
       <Modal
-        icon={LevelIcon as LucideIcon}
+        icon={LevelIcon}
         open
         onClose={onClose}
         title="Level up"
@@ -428,7 +431,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     <>
       <StepFrame
         title="Level up"
-        icon={LevelIcon as LucideIcon}
+        icon={LevelIcon}
         steps={steps.map((id) => ({ id, label: STEP_LABELS[id], title: STEP_TITLES[id], icon: <StepIcon of={id} /> }))}
         index={current1}
         marks={steps.map((id, i) => (i >= current1 ? undefined : skipped.has(id) ? 'skipped' as const : 'done' as const))}
@@ -926,7 +929,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   });
   return (
     <StepColumns halves aside={mode === 'feat' ? undefined : (
-      <RowGroup title="What changes" icon={LevelIcon as LucideIcon}>
+      <RowGroup title="What changes" icon={LevelIcon}>
         {changes.length ? <Gains rows={changes} /> : <p className={PROSE}>Pick a score to see what it changes.</p>}
       </RowGroup>
     )}>
@@ -1007,7 +1010,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   const expected = offers.length ? 0 : Math.max(0, (preview?.spellsKnown ?? 0) - known.spells) + Math.max(0, (preview?.cantripsKnown ?? 0) - known.cantrips);
   return (
     <StepColumns halves aside={(
-      <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={LevelIcon as LucideIcon}>
+      <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={LevelIcon}>
         <Gains rows={rows} />
       </RowGroup>
     )}>
@@ -1020,16 +1023,22 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
           </BlockRows>
         )}
       </RowGroup>
-      <RowGroup title="Add spells" icon={Plus}>
-        <AddRow label="From the Spell Library" onClick={onPick} />
-        <OwnEntry label="Write one in" field="A spell of your own" placeholder="Spell name" submit="Add" keepOpen onOwn={add}>
-          <Select aria-label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
-            {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-          </Select>
-        </OwnEntry>
+      <RowGroup title="Add spells" icon={PlusIcon}>
+        <BlockRows>
+        <Ruled>
+          <AddRow label="From the Spell Library" onClick={onPick} />
+        </Ruled>
+        <Ruled>
+          <OwnEntry label="Write one in" field="A spell of your own" placeholder="Spell name" submit="Add" keepOpen onOwn={add}>
+            <Select aria-label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
+              {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+            </Select>
+          </OwnEntry>
+        </Ruled>
+        </BlockRows>
       </RowGroup>
       {replaceable.length > 0 && (
-        <RowGroup title="Replace a spell" icon={ArrowLeftRight}>
+        <RowGroup title="Replace a spell" icon={SwapIcon}>
           {swap ? (
             <Entry title={`${swap.name} → ${swap.spell.name}`} lead={<SymbolDisc {...spellSymbol({ name: swap.spell.name })} className="size-10" />} line="Optional"
               control={(
@@ -1064,19 +1073,33 @@ const spellName = (name: string) => {
   const { src, icon: Icon } = spellSymbol({ name });
   return named(Icon ? <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" /> : src ? <SymbolGlyph src={src} className="size-[1.125rem]" /> : null, name);
 };
-const parts = (items: ReactNode[], lead?: string) => <span className="flex flex-wrap items-center gap-x-3 gap-y-2">{lead && <span className={CAP}>{lead}</span>}{items}</span>;
+const parts = (items: ReactNode[]) => <span className="flex flex-wrap items-center gap-x-3 gap-y-2">{items}</span>;
+/** Entries under one another, in two columns where the width allows, so that their symbols stand on one x. */
+const list = (items: ReactNode[], label?: string) => (
+  <span key={label} className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] justify-items-start gap-x-3 gap-y-2 text-ink-secondary">
+    {label && <span className={cn(CAP, 'col-span-full text-ink-muted')}>{label}</span>}{items}
+  </span>
+);
+/** The spell given up and, under it, the one that takes its place, the arrow in its own slot so both symbols stand on one x. */
+const replaced = (from: string, to: string) => (
+  <span className="grid grid-cols-[1.25rem_1fr] justify-items-start gap-x-1 gap-y-2">
+    <span className="col-start-2">{spellName(from)}</span>
+    <span aria-label="becomes" className="self-center">→</span>{spellName(to)}
+  </span>
+);
 const BOX_KIND: Record<'armor' | 'weapons' | 'tools' | 'languages', GrantWhat> = { armor: 'armor', weapons: 'weapon', tools: 'tool', languages: 'language' };
 
 /** What the level adds to the proficiencies: the skills and expertise picked, and the entries new in the four boxes. */
 function proficiencyLines(before: FifthEditionCharacterData, after: FifthEditionCharacterData, offers: GrantOffer[]) {
   const was = readProficiencyGroups(before);
   const now = readProficiencyGroups(after);
-  const skills = offers.filter((o) => o.what === 'skill' && o.chosen.length).sort((a, b) => Number(b.expertise) - Number(a.expertise));
-  const boxes = (Object.keys(BOX_KIND) as Array<keyof typeof BOX_KIND>).filter((k) => now[k] !== was[k])
-    .flatMap((k) => now[k].slice(was[k].length).replace(/^,\s*/, '').split(/,\s*/).map((name) => named(lineSymbol(grantIcon(BOX_KIND[k], name)), name)));
+  const kind = (label: string, what: GrantWhat, names: string[]) => (names.length ? [list(names.map((name) => named(lineSymbol(grantIcon(what, name)), name)), label)] : []);
+  const skills = (expertise: boolean) => offers.filter((o) => o.what === 'skill' && o.expertise === expertise).flatMap((o) => o.chosen);
   return [
-    ...skills.map((o) => parts(o.chosen.map((name) => named(lineSymbol(grantIcon('skill', name)), name)), o.expertise ? 'Expertise:' : 'Proficiency:')),
-    ...(boxes.length ? [parts(boxes)] : []),
+    ...kind('Expertise', 'skill', skills(true)),
+    ...kind('Skills', 'skill', skills(false)),
+    ...(Object.keys(BOX_KIND) as Array<keyof typeof BOX_KIND>).filter((k) => now[k] !== was[k])
+      .flatMap((k) => kind(k[0]!.toUpperCase() + k.slice(1), BOX_KIND[k], now[k].slice(was[k].length).replace(/^,\s*/, '').split(/,\s*/))),
   ];
 }
 
@@ -1118,23 +1141,23 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   /** No symbol: the class's mark. */
   const lines: Array<{ title: string; line: ReactNode; icon?: typeof Star }> = [
     ...(chosen.subclass ? [{ title: 'Subclass', line: chosen.subclass }] : []),
-    ...(added.length ? [{ title: 'Features', line: `${added.join(', ')}.` }] : []),
+    ...(added.length ? [{ title: 'Features', line: list(added.map((name) => named(<ClassGlyph name={className} className="size-[1.125rem]" />, name))) }] : []),
     ...(chosen.asi ? [{ title: ASI_FEATURE, line: parts(Object.entries(chosen.asi).map(([a, n]) => named(lineSymbol(ABILITY_ICONS[a as Ability]), `${SHORT[a as Ability]} +${n}`))), icon: ChartColumn }] : []),
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
-    ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-2">{proficiencies.map((p, i) => <Fragment key={i}>{p}</Fragment>)}</span>, icon: CircleCheckBig }] : []),
-    ...(chosen.spells?.length ? [{ title: 'Spells', line: parts(chosen.spells.map(spellName)), icon: Sparkles }] : []),
-    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: parts([spellName(chosen.replacedSpell.from), <span key="to" className="inline-flex items-center gap-3"><span aria-label="becomes">→</span>{spellName(chosen.replacedSpell.to)}</span>]), icon: ArrowLeftRight }] : []),
+    ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-3">{proficiencies}</span>, icon: CircleCheckBig }] : []),
+    ...(chosen.spells?.length ? [{ title: 'Spells', line: list(chosen.spells.map(spellName)), icon: Sparkles }] : []),
+    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: replaced(chosen.replacedSpell.from, chosen.replacedSpell.to), icon: ArrowLeftRight }] : []),
     { title: 'Hit points', line: `${chosen.hp === 'average' ? 'Average' : `Rolled ${entry.hpRoll}`}, ${signed(entry.hpGain)}.`, icon: Heart },
     ...(skipped.size ? [{ title: 'Skipped', line: `${[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}.`, icon: ClipboardList }] : []),
   ];
   return (
     <StepColumns halves aside={(
       <RowGroup title="New on the sheet" icon={ClipboardList}>
-        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10 [&_svg]:size-4!" /> : <ClassRing name={className} plain />} title={l.title} line={l.line} />)}</BlockRows>
+        <BlockRows>{lines.map((l) => <Row key={l.title} lead={l.icon ? <SymbolDisc icon={l.icon} ring={CHOICE_RING} className="size-10" /> : <ClassRing name={className} plain />} title={l.title} line={l.line} />)}</BlockRows>
         <p className={cn(PROSE, 'mt-4')}>Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.</p>
       </RowGroup>
     )}>
-      <RowGroup title="What changes" icon={LevelIcon as LucideIcon}><Gains rows={rows} /></RowGroup>
+      <RowGroup title="What changes" icon={LevelIcon}><Gains rows={rows} /></RowGroup>
     </StepColumns>
   );
 }

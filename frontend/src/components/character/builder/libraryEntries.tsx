@@ -53,7 +53,8 @@ export function Entry({ lead, title, line, control, children, below, peek }: {
           className="min-w-0 flex-1 text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
         {control}
       </div>
-      {shown && <div className="ml-13 flex flex-col items-start gap-2 text-sm leading-5 text-ink-secondary empty:hidden">{children}</div>}
+      {/* A choice under the opened details keeps the closed row's air: the last line ends on its baseline, 12 px under it. */}
+      {shown && <div className={cn('ml-13 flex flex-col items-start gap-2 text-sm leading-5 text-ink-secondary empty:hidden', !!below && 'pb-3 [&>:last-child]:[text-box:trim-end_cap_alphabetic]')}>{children}</div>}
       {below && <div className="ml-13 pb-3">{below}</div>}
     </div>
   );

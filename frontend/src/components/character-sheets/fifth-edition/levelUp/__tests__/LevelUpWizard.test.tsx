@@ -146,7 +146,7 @@ describe('the level-up wizard', () => {
     fireEvent.click(within(group).getByRole('button', { name: 'History' }));
     expect(within(group).getByRole('button', { name: 'Arcana' })).toHaveAttribute('aria-pressed', 'true');
     await nextUntil('Summary');
-    for (const text of ['Proficiency:', 'Arcana', 'History', 'Heavy armor']) expect(screen.getByText(text)).toBeInTheDocument();
+    for (const text of ['Skills', 'Arcana', 'History', 'Heavy armor']) expect(screen.getByText(text)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));

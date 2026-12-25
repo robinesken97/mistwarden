@@ -43,29 +43,35 @@ const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const PROSE = 'text-sm leading-5 text-ink-secondary';
 
-/** The SRD classes' marks, drawn for Mistwarden: an icon and its ring's colour. */
-const CLASS_MARKS: Record<string, { icon: string; ring: string }> = {
-  barbarian: { icon: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', ring: '#e05a4f' },
-  bard: { icon: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', ring: '#e07ab8' },
-  cleric: { icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', ring: '#e8c45a' },
-  druid: { icon: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', ring: '#5bbf7a' },
-  fighter: { icon: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', ring: '#9aa3b5' },
-  monk: { icon: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', ring: '#4fc0b0' },
-  paladin: { icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', ring: '#f0d98a' },
-  ranger: { icon: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', ring: '#8fb85a' },
-  rogue: { icon: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', ring: '#8d8b96' },
-  sorcerer: { icon: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', ring: '#e8774a' },
-  warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', ring: '#a06ee0' },
-  wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', ring: '#5b9be0' },
+/** The SRD classes' marks, drawn for Mistwarden: a drawing, the box round it (its larger side 20 of 24, as a line icon's, so that all read one size) and its ring's colour. */
+const CLASS_MARKS: Record<string, { icon: string; view: string; ring: string }> = {
+  barbarian: { icon: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', view: '2.7 1.2 21.6 21.6', ring: '#e05a4f' },
+  bard: { icon: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', view: '1.39 2.31 20.3 20.3', ring: '#e07ab8' },
+  cleric: { icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', view: '-1.2 -1.2 26.4 26.4', ring: '#e8c45a' },
+  druid: { icon: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', view: '3.5 3.5 18 18', ring: '#5bbf7a' },
+  fighter: { icon: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', view: '0.7 1.2 21.6 21.6', ring: '#9aa3b5' },
+  monk: { icon: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', view: '0.69 1.2 21.6 21.6', ring: '#4fc0b0' },
+  paladin: { icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', view: '0 0 24 24', ring: '#f0d98a' },
+  ranger: { icon: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', view: '3.4 1.4 19.2 19.2', ring: '#8fb85a' },
+  rogue: { icon: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', view: '0.6 1.1 22.8 22.8', ring: '#8d8b96' },
+  sorcerer: { icon: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', view: '1.2 0.2 21.6 21.6', ring: '#e8774a' },
+  warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', view: '0 0 24 24', ring: '#a06ee0' },
+  wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', view: '1.2 0.2 21.6 21.6', ring: '#5b9be0' },
 };
-const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(var(--rgb-brand))' };
+const OWN_MARK = { icon: 'M12 5v14M5 12h14', view: '3.6 3.6 16.8 16.8', ring: 'rgb(var(--rgb-brand))' };
+
+/** A class's mark, bare, in the ink of where it stands. */
+export function ClassGlyph({ name, className }: { name: string; className?: string }) {
+  const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
+  return <svg className={cn('shrink-0', className)} viewBox={m.view} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m.icon} vectorEffect="non-scaling-stroke" /></svg>;
+}
 
 /** A class's ring in its colour; one of the player's own has a plus. */
 export function ClassRing({ name, className = 'size-10', plain }: { name: string; className?: string; /** Its features' rows: the class's symbol, a grey ring. */ plain?: boolean }) {
   const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
   return (
     <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full border-[1.5px] text-ink-secondary', plain && 'border-ink/22', className)} style={plain ? undefined : { borderColor: m.ring }}>
-      <svg className="size-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>
+      <ClassGlyph name={name} className="size-[calc(50%+1.5px)]" />
     </span>
   );
 }
