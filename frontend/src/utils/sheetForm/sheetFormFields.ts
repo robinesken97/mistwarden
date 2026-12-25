@@ -15,7 +15,8 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import {
   FIFTH_EDITION_SKILLS,
-  abilityModifier,
+  sheetAbilityModifier,
+  sheetAbilityScore,
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
@@ -202,8 +203,8 @@ export function sheetFormValues(data: FifthEditionCharacterData, derived: readon
   for (const [key, score, mod, save, saveBox] of ABILITIES) {
     const stat = data.stats?.[key];
     if (stat && typeof stat.score === 'number') {
-      put(score, stat.score);
-      put(mod, formatModifier(abilityModifier(stat.score)));
+      put(score, sheetAbilityScore(data, key, stat.score));
+      put(mod, formatModifier(sheetAbilityModifier(data, key)));
     }
     if (data.stats) put(save, formatModifier(fifthEditionSaveBonus(data, key)));
     if (data.savingThrows?.[key]?.proficient) checks.push(saveBox);

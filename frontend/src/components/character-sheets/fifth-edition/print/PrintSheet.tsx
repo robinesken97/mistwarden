@@ -27,6 +27,8 @@ import {
   fifthEditionPreparedMax,
   slotChips,
   fifthEditionSpeed,
+  sheetAbilityModifier,
+  sheetAbilityScore,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -126,8 +128,8 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                 return (
                   <div key={key} className="pp-ability">
                     <div className="pp-label">{label}</div>
-                    <div className="pp-ability-score">{stat?.score ?? '—'}</div>
-                    <div>{stat ? formatModifier(stat.modifier) : ''}</div>
+                    <div className="pp-ability-score">{stat ? sheetAbilityScore(data, key, stat.score) : '—'}</div>
+                    <div>{stat ? formatModifier(sheetAbilityModifier(data, key)) : ''}</div>
                     <div className="pp-muted pp-small">
                       <Mark on={save?.proficient === true} /> Save {formatModifier(fifthEditionSaveBonus(data, key))}
                     </div>

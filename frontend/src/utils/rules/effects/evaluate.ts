@@ -115,6 +115,13 @@ function rowsInUse(data: unknown): Array<Record<string, unknown>> {
   return list(rec(data).inventory).map(rec).filter((row) => row.equipped && !(row.requiresAttunement && !row.attuned));
 }
 
+/**
+ * What an item in use does: the row's own effects (an instance's mapping, stored by the server), else its SRD mapping by base name,
+ * so that "Stone of Good Luck (Luckstone)" finds its key. An item's whatever a stored effect calls its source: a form uses none.
+ */
+const itemEffects = (row: Record<string, unknown>, name: string): Effect[] | undefined =>
+  readEffects(row.effects)?.map((e) => ({ ...e, source: { ...e.source, kind: 'item' as const } })) ?? SRD_FEATURES[itemMappingKey(name)]?.effects;
+
 const STR_DEX: AbilityKey[] = ['str', 'dex'];
 /**
  * Worn armor without proficiency: disadvantage on Strength and Dexterity checks, saves and attacks.
@@ -257,7 +264,7 @@ function settledResists(mods: readonly SourcedModifier[], data: unknown): Source
  * were switched to manual (`blocksMode.effects`), uses those and never the
  * mapping. An item row's own `acBonus` is its Armor Class as typed, so the
  * mapping adds nothing more to the Armor Class (it still adds elsewhere);
- * `effectsOff` on a row switches its mapping off.
+ * A row's own `effects` speak instead of its mapping; `effectsOff` switches both off.
  *
  * `mind` is a form's (Wild Shape 'own', Polymorph 'form'): of the sheet its active effects still count, with 'own' its
  * features too, never its items; all of `applied` does.
@@ -280,9 +287,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
     out.push(...armorRollModifiers(data, row, rowName));
-    // By base name, so the SRD's "Stone of Good Luck (Luckstone)" finds its key.
-    const mapping = SRD_FEATURES[itemMappingKey(rowName)];
-    out.push(...sourced(mapping?.effects, (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
+    out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
@@ -309,7 +314,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
     (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
-    return of(SRD_FEATURES[itemMappingKey(name)]?.effects, (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
+    return of(itemEffects(row, name), (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
   });
   return [...(mind === 'form' ? [] : of(features)), ...items, ...of(applied, { applied: true })];
 }
@@ -667,12 +672,23 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
   }, 0);
 }
 
-/** A stat the sheet reads with item bonuses on top of the stored value (`score.<key>`, `proficiencyBonus`). Constant amounts only: it runs under every ability modifier, so it may not read one. */
+/**
+ * A stat the sheet reads with what items make of the stored value (`score.<key>`, `proficiencyBonus`): first the values set (a
+ * plain one instead of the stored value, an `ifHigher` one where it is more), then the bonuses. Constant amounts only: it runs
+ * under every ability modifier, so it may not read one.
+ */
 export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.${AbilityKey}`, stored: number): number {
-  return sheetModifiers(data).reduce((value, { modifier: m }) => {
-    if (m.kind !== 'bonus' || m.target !== target || typeof m.amount !== 'number' || (m.max !== undefined && value >= m.max)) return value;
+  const mods = sheetModifiers(data).filter(({ modifier: m }) => (m.kind === 'bonus' || m.kind === 'set') && m.target === target);
+  if (mods.length === 0) return stored;
+  const tags = sheetTags(data);
+  const on = mods.flatMap(({ modifier: m }) => ((m.kind === 'bonus' || m.kind === 'set') && holds(m.when, tags) ? [m] : []));
+  const set = (ifHigher: boolean) => on.flatMap((m) => (m.kind === 'set' && typeof m.value === 'number' && !m.plusAbility && !!m.ifHigher === ifHigher ? [m.value] : []));
+  const instead = set(false);
+  const base = Math.max(instead.length > 0 ? Math.max(...instead) : stored, ...set(true));
+  return on.reduce((value, m) => {
+    if (m.kind !== 'bonus' || typeof m.amount !== 'number' || (m.max !== undefined && value >= m.max)) return value;
     return Math.min(m.max ?? Infinity, value + m.amount);
-  }, stored);
+  }, base);
 }
 
 /**

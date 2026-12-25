@@ -52,6 +52,7 @@ import {
   fifthEditionSkillBreakdown,
   fifthEditionBackfilledSkillOtherBonus,
   fifthEditionBackfilledSaveOtherBonus,
+  sheetAsStored,
   proficiencyBonusForLevel,
   FIFTH_EDITION_ABILITY_NAMES,
   MIN_BONUS_OVERRIDE,
@@ -819,8 +820,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     const read = fifthEditionBackfilledInitiativeBonus(formData);
     const backfilled = read === null ? null : withinBonusRange(read);
     const bonus = backfilled ?? formData.initiativeBonus ?? 0;
-    // Stored without effects, which are worked out live: a stored total that held them would be read back as other bonus.
-    const total = fifthEditionInitiativeModifier({ ...formData, initiativeBonus: bonus }, []);
+    // Stored without effects or what an item makes of Dexterity, which are worked out live: a stored total that held them would be read back as other bonus.
+    const total = fifthEditionInitiativeModifier({ ...sheetAsStored(formData), initiativeBonus: bonus }, []);
 
     const needsBonus = backfilled !== null;
     const needsTotal = formData.initiative !== total;

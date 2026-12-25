@@ -432,3 +432,39 @@ describe('adventuring gear used (item.use)', () => {
     expect(await use(player, { characterId: friendId })).toMatchObject({ ok: false });
   });
 });
+
+describe('a Manual or Tome read (item.use)', () => {
+  const TOME: Row = { name: 'Tome of Understanding', quantity: 1 };
+  const stats = { wisdom: { score: 19, modifier: 4 }, constitution: { score: 14, modifier: 2 } };
+  const write = (inv: Row[], more: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, stats, ...more, inventory: inv }) } });
+  const read = (socket: ClientSocket, more: object = {}) => call(socket, 'item.use', { characterId: charId, itemIndex: 0, itemName: TOME.name, ...more });
+  const sheetNow = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { stats: typeof stats; inventory: Row[]; hp: { current: number; maximum: number } };
+
+  it('raises its score by 2 on the sheet, once for two requests at a time, and is used up where the campaign spends by hand', async () => {
+    await automation({ ammoCharges: 'manual' });
+    await write([TOME, { name: 'Rope' }]);
+    const both = await Promise.all([read(player, { spend: false }), read(player)]);
+    expect(both.filter((a) => a.ok)).toEqual([{ ok: true, item: 'abilityBook', done: true, spent: true, left: 0, ability: 'wisdom', score: 21 }]);
+    const { stats: now, inventory: left } = await sheetNow();
+    expect(now).toEqual({ ...stats, wisdom: { score: 21, modifier: 5 } });
+    expect(left).toEqual([{ name: 'Rope' }]);
+  });
+
+  it('takes one of two, and the hit points of a raised Constitution', async () => {
+    await write([{ name: 'Manual of Bodily Health', quantity: 2 }]);
+    expect(await read(gm, { itemName: 'Manual of Bodily Health' })).toMatchObject({ ok: true, left: 1, score: 16 });
+    expect(await sheetNow()).toMatchObject({ inventory: [{ quantity: 1 }], hp: { current: 25, maximum: 25 } });
+  });
+
+  it('is not used up where it does nothing: at 30, none left, for another, by a spectator', async () => {
+    await write([TOME], { stats: { ...stats, wisdom: { score: 30, modifier: 10 } } });
+    expect(await read(player)).toEqual({ ok: false, error: 'The wisdom score is 30 already, the most a sheet holds' });
+    expect(await inventory()).toEqual([TOME]);
+    await write([{ ...TOME, quantity: 0 }]);
+    expect(await read(gm)).toMatchObject({ ok: false });
+    await write([TOME]);
+    expect(await read(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: false });
+    expect(await read(spectator)).toMatchObject({ ok: false });
+    expect((await sheetNow()).stats).toEqual(stats);
+  });
+});

@@ -6,6 +6,7 @@ import { ownerStillIn, mayReadCharacter } from '../utils/characterCampaign';
 import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { syncAccess, syncFeatures } from '../services/featureMappings';
+import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
 import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
 import { changeChoice, listChoices } from '../services/characterChoices';
@@ -341,6 +342,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // from 1.7.0 does (legacy/sheetConversion.ts).
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
       sheetData = droppedForm(validationResult.data);
+      if (finalGameSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(null, sheetData);
     } else if (data !== undefined) {
       // A Flexible sheet, checked as sent: the identity step above would turn
       // a string or a list into an object before it could be refused.
@@ -804,6 +806,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = validationResult.data;
+      if (sheetSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(character.data, sheetData);
     } else if (data !== undefined) {
       const flexible = validateFlexibleSheet(data);
       if (!flexible.success) {
@@ -1572,7 +1575,7 @@ router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedR
 /**
  * POST /api/characters/:id/feature-sync  { dryRun? }
  * Brings the character's features up to the instance's and the SRD's mappings (services/featureMappings.ts,
- * rules/effects/resync.ts): `{ changes, unmapped, otherConflicts }`, and the character where it changed. A dry run
+ * rules/effects/resync.ts): `{ changes, unmapped, otherConflicts }`, and the character where it changed; the items' effects with it. A dry run
  * writes nothing. Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
  */
 router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest, res: Response) => {

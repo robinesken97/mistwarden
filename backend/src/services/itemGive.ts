@@ -18,6 +18,8 @@
  * stands on its base) and carries `libraryBonus` / `libraryBaseItemId`, so
  * giving it again adds to the same row and never to the plain item's.
  *
+ * An item the instance has a mapping for (FeatureMapping, kind `item`) carries its effects on the row.
+ *
  * An item given unidentified: itemSecrets.ts. With a curse: itemCurses.ts. An SRD item that is cursed is given only so.
  */
 
@@ -37,6 +39,8 @@ import {
   baseFits, dependentName, familyOfBase, familyRarity, isBaseDependent, itemFamilyOf, variantName, type ItemFamily,
 } from '../utils/rules/effects/itemVariants';
 import { chargedItemFields } from '../utils/rules/effects/chargedItems';
+import { withItemEffects } from '../utils/rules/effects/resync';
+import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 import { srdCurse } from './srdCurses';
@@ -250,7 +254,7 @@ export async function plannedGift(campaignId: string, { itemId, quantity, bonus,
   if ('status' in planned) return planned;
   // A campaign's version of a cursed SRD item is one under any name.
   const base = item.baseItemId ? await prisma.itemTemplate.findUnique({ where: { id: item.baseItemId }, select: { name: true } }) : null;
-  return { ...planned, itemName: base && srdCurse(base.name) ? base.name : item.name };
+  return { ...planned, row: withItemEffects(planned.row, await mappingRows()), itemName: base && srdCurse(base.name) ? base.name : item.name };
 }
 
 /** Put a planned gift into an inventory: more of the row that holds it already, or a new row. */
