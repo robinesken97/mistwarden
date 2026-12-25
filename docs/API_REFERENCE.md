@@ -382,7 +382,8 @@ Update campaign properties (GM only). Every field is optional and is validated w
 The campaign's roster: one entry for every member, with the characters that
 member brings to the campaign. A member with no character has an empty
 `characters` list. `hp` is `null` for a character whose sheet has no hit
-points to read.
+points to read. `classes` and `level` (their sum) are a 5E sheet's; both are
+absent where it names no class, and in other systems.
 
 **Response:**
 ```json
@@ -401,7 +402,9 @@ points to read.
           "tokenImageUrl": null,
           "gameSystem": "FIFTH_EDITION",
           "userId": "2b7e9c41-6d8a-4f3e-a5c1-9f0d2e4b6a87",
-          "hp": { "current": 24, "max": 31, "temp": 0 }
+          "hp": { "current": 24, "max": 31, "temp": 0 },
+          "classes": [{ "name": "Wizard", "level": 5 }],
+          "level": 5
         }
       ]
     }

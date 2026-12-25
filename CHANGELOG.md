@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small server points)
+- A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples and shoves. Their own characters stay free to choose, and so does everything for the DM.
+- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
+- A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
+- Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name.
+
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
 

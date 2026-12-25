@@ -35,6 +35,8 @@ export interface CombatantEntry {
   characterId: string | null;
   /** Set only on a projected copy, never stored: the token is down and `hp` was kept back (tokenSentTo). */
   down?: boolean;
+  /** Set only on a projected copy, never stored: the form it has taken (a character's Wild Shape or Polymorph, a creature's Shapechanger), for who may know it (services/initiative.ts formsIn). */
+  form?: string;
   /** What the combatant has spent this turn (TurnEconomy). Always on a sent copy; read a stored one through economyOf. */
   economy?: TurnEconomy;
   /**
@@ -749,6 +751,8 @@ export interface CombatantSource {
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   characterId?: string | null;
   down?: boolean;
+  /** Its form's name, where this recipient may know it. */
+  form?: string;
   /** Who controls it: their readied trigger is sent to them (projectCombatState). */
   controlledBy?: string | null;
   position?: { x: number; y: number };
@@ -800,6 +804,7 @@ export function projectCombatState(
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
+      ...(token.form && { form: token.form }),
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;

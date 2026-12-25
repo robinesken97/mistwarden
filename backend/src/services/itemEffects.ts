@@ -8,6 +8,7 @@
  * Read off the names on the sheet alone, so an item its player does not know (itemSecrets.ts) is treated as what they think it is.
  */
 
+import { isDeepStrictEqual } from 'util';
 import { withItemEffects } from '../utils/rules/effects/resync';
 import { itemKey } from '../utils/rules/itemUse';
 import { mappingRows } from './featureMappings';
@@ -20,21 +21,46 @@ const rowsOf = (sheet: unknown): Row[] => {
 };
 const keyOf = (row: Row | undefined): string | null => (typeof row?.name === 'string' ? itemKey(row.name, row.libraryItemId) : null);
 
+/** Whether two rows say the same, whatever their effects. */
+const alike = ({ effects: _a, ...a }: Row, { effects: _b, ...b }: Row): boolean => isDeepStrictEqual(a, b);
+/** Whether they are of one library item, brought up to it at the same state. */
+const sameState = (a: Row, b: Row): boolean => a.librarySyncedAt === b.librarySyncedAt && (typeof a.libraryItemId === 'string' ? a.libraryItemId === b.libraryItemId : keyOf(a) === keyOf(b));
+
+/** For each row sent the stored one it was, each stored row once: rows have no id, and one deleted before them moves their places. */
+function pairs(had: readonly Row[], sent: readonly Row[], tests: ReadonlyArray<(a: Row, b: Row) => boolean>): Array<Row | undefined> {
+  const left = new Set(had);
+  const out: Array<Row | undefined> = sent.map(() => undefined);
+  for (const test of tests) {
+    sent.forEach((row, i) => {
+      const was = out[i] ?? [...left].find((r) => test(r, row));
+      if (was) left.delete(was);
+      out[i] = was;
+    });
+  }
+  return out;
+}
+
 /** `after` as it is stored: `before` is the sheet it replaces, null for a new one. */
 export async function withEffectsOnSave<T>(before: unknown, after: T): Promise<T> {
   const [had, sent] = [rowsOf(before), rowsOf(after)];
   const bare = sent.filter((row) => row.effects === undefined);
-  const applied = (row: Row, index: number) => Array.isArray(row.effects) && row.effects.length === 0 && row.librarySyncedAt !== undefined && row.librarySyncedAt !== had[index]?.librarySyncedAt;
+  const emptied = (row: Row) => Array.isArray(row.effects) && row.effects.length === 0 && row.librarySyncedAt !== undefined;
+  // A row of the state it was in before was not brought up to anything.
+  const kept = sent.some(emptied) ? pairs(had, sent, [alike, sameState]) : [];
+  const applied = (row: Row, index: number) => emptied(row) && !kept[index];
   if (bare.length === 0 && !sent.some(applied)) return after;
   const isNew = (row: Row) => !had.some((r) => keyOf(r) === keyOf(row));
   const mappings = bare.some(isNew) || sent.some(applied) ? await mappingRows() : [];
+  const same = pairs(had, sent, [alike]);
+  // No row came, went or changed its place: then a row's place tells which it was.
+  const inPlace = had.length === sent.length && had.every((r, i) => keyOf(r) === keyOf(sent[i]));
   const inventory = sent.map((row, index) => {
     if (applied(row, index)) return withItemEffects(row, mappings);
     if (row.effects !== undefined) return row;
     if (isNew(row)) return withItemEffects(row, mappings);
-    // Rows have no id: the one at its place, else what every row of its name has.
-    const same = had.filter((r) => keyOf(r) === keyOf(row));
-    const was = keyOf(had[index]) === keyOf(row) ? had[index] : same.every((r) => JSON.stringify(r.effects) === JSON.stringify(same[0].effects)) ? same[0] : undefined;
+    // The row that says the same, else what every row of its name has, else the one at its place.
+    const named = had.filter((r) => keyOf(r) === keyOf(row));
+    const was = same[index] ?? (named.every((r) => isDeepStrictEqual(r.effects, named[0].effects)) ? named[0] : inPlace ? had[index] : undefined);
     return was?.effects === undefined ? row : { ...row, effects: was.effects };
   });
   return inventory.some((row, i) => row !== sent[i]) ? { ...after, inventory } : after;

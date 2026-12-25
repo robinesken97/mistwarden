@@ -6,7 +6,7 @@
  * lists show the rounds that are left. In a 5E campaign a last row opens the travel day (TravelDay.tsx).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Clock, Footprints, Moon, Timer } from 'lucide-react';
 import { usePending } from '@/hooks/usePending';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -17,7 +17,7 @@ import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { durationWords, restMinutes, tableRulesOf } from '@/utils/rules/tableRules';
 import { CampaignRole } from '@/types';
-import TravelDay, { newTravelDay } from './TravelDay';
+import TravelDay, { keepTravelDay, keptTravelDay, newTravelDay } from './TravelDay';
 
 interface Step { title: string; line: string; icon: typeof Clock; said: string; request: TimePassRequest }
 
@@ -36,6 +36,10 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   const [travelling, setTravelling] = useState(false);
   // Held here, as the window goes when it closes: a day whose answer did not come keeps its id and fields for the next opening.
   const [day, setDay] = useState(() => newTravelDay());
+  const openTravel = () => { setDay((was) => (campaign && keptTravelDay(campaign.id)) ?? was); setTravelling(true); };
+  // A reload of the page keeps it too.
+  const campaignId = campaign?.id;
+  useEffect(() => { if (travelling && campaignId) keepTravelDay(campaignId, day); }, [travelling, campaignId, day]);
   const closeTravel = () => { setTravelling(false); setDay((was) => (was.unsure ? was : newTravelDay())); };
   // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
   const variant = tableRulesOf(rules).restVariant;
@@ -74,7 +78,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
           <ModalLead>A minute is ten rounds. A rest also ends what lasts until it.</ModalLead>
           <PictureGroup name="Time" rows={rows(MINUTES)} />
           <PictureGroup name="Rest" rows={rows(rests)} />
-          {travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { setTravelling(true); onClose(); })]} />}
+          {travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); onClose(); })]} />}
         </div>
       </Modal>
       {travelling && <TravelDay day={day} onDay={setDay} onClose={closeTravel} />}

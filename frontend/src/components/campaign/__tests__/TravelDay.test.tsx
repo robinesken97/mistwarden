@@ -55,6 +55,7 @@ const travel = () => screen.getByRole('button', { name: 'Travel' });
 const pressTravel = async () => { await waitFor(() => expect(travel()).toBeEnabled()); await userEvent.click(travel()); };
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.clearAllMocks();
   seat.role = 'GM';
   api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Ida', characters: [{ id: 'a', name: 'Maren', gameSystem: 'FIFTH_EDITION' }, { id: 'b', name: 'Tovi', gameSystem: 'FIFTH_EDITION' }, { id: 'x', name: 'Other', gameSystem: 'HORROR_D100' }] }] });
@@ -163,6 +164,34 @@ describe('TravelDay', () => {
     expect(api.applyTravel.mock.calls[1][1].dayId).toBe(api.applyTravel.mock.calls[0][1].dayId);
   });
 
+  it('keeps a day that got no answer through a reload of the page, until it is answered', async () => {
+    const page = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Tracker /></QueryClientProvider>);
+    api.applyTravel.mockRejectedValueOnce(new Error('Network Error')).mockImplementation(async (_c: string, r: TravelRequest & { dayId: string }) => applied(r, [{ characterId: 'a', name: 'Maren', status: 'already-applied', reasons: [] }], { mode: 'auto' }));
+    const before = page();
+    await openFromTracker();
+    fireEvent.click(screen.getByRole('radio', { name: 'Slow' }));
+    await pressTravel();
+    await screen.findByRole('alert');
+    before.unmount();
+
+    const again = page();
+    await openFromTracker();
+    expect(screen.getByRole('radio', { name: 'Slow' })).toBeChecked();
+    expect(screen.getByText('This day was sent before')).toBeInTheDocument();
+    await pressTravel();
+    await screen.findByText(/This day is already on the sheets\./);
+    again.unmount();
+
+    page();
+    await openFromTracker();
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
+    await pressTravel();
+    await waitFor(() => expect(sentDays()).toHaveLength(3));
+    const [first, second, third] = sentDays();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
   describe('closed and opened again', () => {
     beforeEach(() => { render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Tracker /></QueryClientProvider>); });
 
@@ -190,7 +219,7 @@ describe('TravelDay', () => {
       api.applyTravel.mockRejectedValueOnce(refusal('That dayId was already rolled', 409)).mockRejectedValue(refusal('Failed to work out the day of travel.', 500));
       await openFromTracker();
       await pressTravel();
-      expect(await screen.findByRole('alert')).toHaveTextContent('This day is already written. Start a new one for other hours.');
+      expect(await screen.findByRole('alert')).toHaveTextContent('This day is already rolled. Start a new one for other hours.');
       await cancel();
       await openFromTracker();
       await pressTravel();

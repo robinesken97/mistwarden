@@ -639,10 +639,9 @@ async function afterChange(
     moved = true;
     return { ...c, imageUrl: imageUrl ?? look.imageUrl };
   });
-  if (moved) {
-    setCombatState(campaignId, { ...state, combatants });
-    await resendInitiativeState(io, campaignId);
-  }
+  if (moved) setCombatState(campaignId, { ...state, combatants });
+  // The order names the form too, on a token that came after the form began as well.
+  if (moved || (updated && state.combatants.some((c) => c.characterId === updated.id))) await resendInitiativeState(io, campaignId);
 }
 
 /**

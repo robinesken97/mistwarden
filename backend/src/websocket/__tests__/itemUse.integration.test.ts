@@ -227,7 +227,7 @@ describe('adventuring gear used (item.use)', () => {
     friendId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Oswin', gameSystem: 'FIFTH_EDITION', data: toJson(dying) } })).id;
     mapId = (await prisma.map.create({
       data: {
-        campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
+        campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
         tokens: toJson([
           token('mirela', { characterId: charId, controlledBy: playerId, type: 'player' }), token('oswin', { characterId: friendId }),
           token('goblin', { hp: { current: 0, max: 7, temp: 0 }, statBlock: { creatureType: 'Small humanoid (goblinoid)' } }),
@@ -286,6 +286,19 @@ describe('adventuring gear used (item.use)', () => {
       expect(await use(player, { targetTokenId: 'nobody' })).toEqual(hidden);
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(map.tokens) } });
+    }
+  });
+
+  it('is used on no creature under the manual fog, answered as one that is not there; on the player\'s own there, and by the DM on any', async () => {
+    const covered = { fogEnabled: true, fogData: toJson({ fogCols: 10, fogRows: 10, cellPx: 50, revealed: new Array(100).fill(false) }) };
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: covered });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'You cannot see that token' });
+      expect(await use(player, { targetTokenId: 'nobody' })).toEqual({ ok: false, error: 'You cannot see that token' });
+      expect(await use(player, { itemIndex: 1 })).toMatchObject({ ok: true, item: 'antitoxin', done: true });
+      expect(await use(gm, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     }
   });
 
