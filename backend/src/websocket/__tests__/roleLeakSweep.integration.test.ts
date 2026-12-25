@@ -53,6 +53,7 @@ import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
+import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
@@ -433,6 +434,8 @@ const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' || who === 'b
 const firstStretch = {} as Record<Who, Array<[string, unknown]>>;
 
 beforeAll(async () => {
+  // The barriers alone are more rolls a minute than one person can make: the flood ceiling (200 `dice.roll` a minute) refused some on a quick run.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Sweep ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Sweep ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   wizardId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(wizard()) } })).id;
