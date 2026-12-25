@@ -61,7 +61,7 @@ const NUMBER = cn(INPUT, 'absolute inset-0 w-full [appearance:textfield] [&::-we
 const ICON_BUTTON = 'touch-hit inline-flex h-11 w-8 shrink-0 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand';
 /** A foot or list-end command: its own line, at least 44 px. */
 const LINE_BUTTON = 'flex min-h-11 items-center rounded-lg text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent';
-const CHIP = 'touch-hit inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-ink/10 px-2.5 text-sm hover:bg-ink/15 focus-visible:outline-2 focus-visible:outline-brand';
+const CHIP = 'touch-hit inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-ink/10 px-2.5 text-sm hover:bg-ink/15 focus-visible:outline-2 focus-visible:outline-brand [[data-scheme=light]_&]:bg-surface!';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // What spans columns must not widen them: only a damage type's own name may.
 const SPAN = 'col-span-3 col-start-2 [contain:inline-size]';
@@ -172,7 +172,7 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
   const extraFull = listIsFull(extra, FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX);
   const symbol = attackSymbol(attack.name || '', attack.derivedFrom?.inventoryIndex, data.inventory ?? [], undefined, attack.properties);
   return (
-    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 max-[389px]:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] max-[389px]:gap-x-2 rounded-xl bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
+    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] items-start gap-x-3 gap-y-2 max-[389px]:gap-x-2 rounded-xl bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
       <Symbol><Tooltip content="Weapon." tap><span className="flex"><SymbolDisc ring={symbol.ring} className="size-10"><SymbolGlyph src={symbol.src} className="size-6" /></SymbolDisc></span></Tooltip></Symbol>
       <label className={cn(BOX, SPAN)}>
         <input type="text" value={attack.name || ''} onChange={(e) => onChange(at('name'), e.target.value)} placeholder="Attack Name"
@@ -206,7 +206,7 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
             <TypeSymbol value={entry.damageType} />
             <div className="flex items-center gap-2 max-[389px]:flex-col max-[389px]:items-end max-[389px]:gap-0">
               <DamageTypeField aria-label={`Damage type of roll ${i + 1}`} value={entry.damageType ?? ''} maxLength={FIFTH_EDITION_DAMAGE_TYPE_MAX}
-                onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1" />
+                onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1 min-[390px]:gap-1.5! min-[390px]:pr-2.5!" />
               <button type="button" aria-label={`Remove damage roll ${i + 1}`} title="Remove this damage roll." className={ICON_BUTTON}
                 onClick={() => onChange(at('additionalDamage'), extra.filter((_, j) => j !== i))}>
                 <X aria-hidden="true" className="size-5" />

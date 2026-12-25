@@ -54,7 +54,7 @@ export function DamageTypeField({ value, onChange, maxLength, 'aria-label': labe
     );
   }
   return (
-    <Select aria-label={label} value={value} menuColumns={2} className={cn(FIELD, FIELD_SELECT, !value && 'text-ink-muted!', className)}
+    <Select aria-label={label} value={value} menuColumns={2} className={cn(FIELD, FIELD_SELECT, !value && 'text-ink-muted!', (known || !value.trim()) && '[&>span]:whitespace-nowrap', className)}
       // The closed box has no symbol: it stands before the field, in the card's symbol column.
       optionIcon={(v, closed) => { const type = closed ? null : readDamageType(v); return type && <DamageTypeIcon type={type} />; }}
       onChange={(e) => { if (e.target.value === OTHER) setTyping(true); else onChange(e.target.value); }}
