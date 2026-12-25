@@ -105,8 +105,8 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, acti
  * the head (index.css --grp-head), no other hairline between groups; the first row or control comes 16 px of ink under
  * it (--sub-gap), a note 12. `row-group-ruled`: a group without a head that a row's own hairline sets apart.
  */
-export function RowGroup({ title, icon, count, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
-  title?: ReactNode; icon?: LucideIcon; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
+export function RowGroup({ title, icon, count, end, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
+  title?: ReactNode; icon?: LucideIcon; count?: ReactNode; /** Beside the count, in the head's middle: a sort select. */ end?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
   /** A line on the whole group, under its sub-header: 14/20 muted. */
   note?: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, 'title'>) {
@@ -114,7 +114,7 @@ export function RowGroup({ title, icon, count, note, as = 'section', headAs = 'h
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" icon={icon} count={count} size={16}>{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" icon={icon} count={count} end={end} size={16}>{title}</BlockHeader>}
       {note && <p className="group-note text-sm text-ink-muted">{note}</p>}
       {children}
     </Tag>

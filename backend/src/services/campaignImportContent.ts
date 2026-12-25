@@ -827,8 +827,7 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
  * archive does not hold, keeps its text and rolls on nothing. A library table
  * a row names stays named: this instance may have it, or get it later.
  */
-export function prepareTables(raws: readonly unknown[], report: ImportReport, campaignId: string): Prisma.CampaignTableCreateManyInput[] {
-  const newIds = new Map<string, string>(); // archive id → new id
+export function prepareTables(raws: readonly unknown[], report: ImportReport, campaignId: string, /** Filled with archive id → new id. */ newIds = new Map<string, string>()): Prisma.CampaignTableCreateManyInput[] {
   const importedAt = Date.now();
   const tables = raws.flatMap((raw, i) => {
     const parsed = ImportTableSchema.safeParse(raw);

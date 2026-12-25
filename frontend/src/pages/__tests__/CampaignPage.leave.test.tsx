@@ -58,6 +58,7 @@ vi.mock('@/components/campaign/CampaignInfo', () => ({
   default: (props: { onLeft?: unknown }) => { infoProps.push(props); return null; },
   InvitePlayerButton: () => null,
 }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/MapManager', nothing);
 vi.mock('@/components/campaign/TokenManager', nothing);

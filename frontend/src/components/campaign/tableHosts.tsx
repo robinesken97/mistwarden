@@ -46,12 +46,12 @@ import {
 import { createPortal } from 'react-dom';
 
 /** The parts of the table that are drawn once for the page, in the order they are portaled. */
-const TABLE_PARTS = ['map', 'session', 'party', 'library'] as const;
+const TABLE_PARTS = ['map', 'session', 'party', 'sheet', 'library'] as const;
 
 export type TablePart = (typeof TABLE_PARTS)[number];
 
-/** What TableHosts draws: every part, the Library panel (Scenes, Tokens, ...) where the page has one. */
-export type TableParts = Record<Exclude<TablePart, 'library'>, ReactNode> & { library?: ReactNode };
+/** What TableHosts draws: every part, the character sheet and the Library panel (Scenes, Tokens, ...) where the page has one. */
+export type TableParts = Record<Exclude<TablePart, 'sheet' | 'library'>, ReactNode> & { sheet?: ReactNode; library?: ReactNode };
 
 interface Placement {
   /** Move `part` into `slot`. The function it returns moves it out again. */
@@ -136,6 +136,7 @@ export function TableHosts({ parts, children }: { parts: TableParts; children: R
     map: makeHost('map'),
     session: makeHost('session'),
     party: makeHost('party'),
+    sheet: makeHost('sheet'),
     library: makeHost('library'),
   }));
   const parkingRef = useRef<HTMLDivElement>(null);

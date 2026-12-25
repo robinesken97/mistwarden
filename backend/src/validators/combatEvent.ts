@@ -12,6 +12,7 @@
  * The compile-time checks at the end keep both in step with the types.
  */
 
+import { THROWN_FLASKS } from '../utils/rules/gearRules';
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { D20_PICKS } from '../utils/rules/effects/reactions';
@@ -280,6 +281,7 @@ const target = z.object({
   passedBy: name.optional(),
   disadvantage: name.optional(),
   automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
+  oil: id.optional(),
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
@@ -306,6 +308,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   turnId: id.optional(),
@@ -340,6 +343,7 @@ export const CombatEventSchema = z.object({
   weapon: weapon.optional(),
   action: weapon.optional(),
   feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
+  flask: z.enum(THROWN_FLASKS).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),

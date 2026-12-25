@@ -65,6 +65,22 @@ describe('a sheet at 0 hit points', () => {
   });
 });
 
+// Its button is in the whole head alone, and the notice over the map stays away while the sheet is in sight.
+describe('a death save that comes due while the head is shrunk', () => {
+  it('opens the head for as long as it is due', () => {
+    const turn = (due: boolean) => live({ deathSave: { due, roll: vi.fn(), rollByHand: vi.fn(), pending: null, dismiss: vi.fn() } });
+    const view = render(<Sheet character={down()} live={turn(false)} />);
+    const panel = screen.getByRole('tabpanel');
+    for (const [key, value] of Object.entries({ scrollTop: 50, scrollHeight: 2000, clientHeight: 400 })) Object.defineProperty(panel, key, { configurable: true, writable: true, value });
+    fireEvent.scroll(panel);
+    none('Failures: 3 of 3');
+    view.rerender(<Sheet character={down()} live={turn(true)} />);
+    expect(button('Death save')).toBeInTheDocument();
+    view.rerender(<Sheet character={down()} live={turn(false)} />);
+    none('Failures: 3 of 3');
+  });
+});
+
 describe('the hit point panel', () => {
   const open = () => fireEvent.click(screen.getAllByRole('button', { name: /hit points/i })[0]!);
   const amount = (value: string) => fireEvent.change(screen.getByLabelText('Amount'), { target: { value } });
@@ -318,6 +334,7 @@ describe('a character in a form', () => {
     const own = within(which).getByRole('button', { name: /^Aldric, 38 / });
     fireEvent.click(own);
     expect(own.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/While you are a Brown Bear, its AC, Speed, Initiative/)).toBeTruthy();
     fireEvent.click(button('Revert from Brown Bear'));
     expect(onRevert).toHaveBeenCalled();
   });

@@ -13,22 +13,27 @@ import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { creatureTypeIcon, statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
-import { creatureKind, creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
-import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
+import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
+import { creatureKind, creatureLine, itemSourceTitle } from '@/utils/libraryRowContent';
+import { RowGroup } from '@/components/ui/Row';
+import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
+import LibraryBlock from './map/creature/LibraryBlock';
+import ScenesMenu from './ScenesMenu';
+import { useState, useEffect, useEffectEvent, useCallback, useRef, type ReactNode, type RefObject } from 'react';
 import {
   Loader2,
+  ChevronDown,
+  ChevronRight,
   BookOpen,
   Image,
   Skull,
   Plus,
   Copy,
-  ChevronDown,
-  ChevronRight,
-  MapPin,
   Star,
+  StarOff,
   Pencil,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -54,7 +59,8 @@ import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/cons
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
+import { FolderHead, LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import type { MenuAction } from '@/components/ui/menu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
@@ -128,19 +134,17 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   /** Every type this campaign's creatures have (the server's, not just the loaded pages'), for the type filter. */
   const [kinds, setKinds] = useState<string[]>([]);
   // By CR the server sorts, as the list comes a page at a time.
-  const [sort, nextSort] = useLibrarySort('creatures');
+  const [sort, , pickSort] = useLibrarySort('creatures');
   /** Every import's source this campaign may list, for the source filter (the list's own pages may not hold them all). */
   const [importedSources, setImportedSources] = useState<string[]>([]);
 
   // ── Data state ──
   const [creatures, setCreatures] = useState<CreatureTemplate[]>([]);
   const [total, setTotal] = useState(0);
+  // As the last request without a search or filter answered: a filtered "nothing" says nothing about the library.
+  const [noneAtAll, setNoneAtAll] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Every CR, so the next page or a search leaves line 2's columns where they are; none for a system without ratings.
-  const rowsRef = useLibraryColumns<HTMLDivElement>({
-    line2: [creatureModel(campaignSystem) === 'printed' ? [] : CR_WORDS],
-  });
   const [offset, setOffset] = useState(0);
   const LIMIT = 30;
 
@@ -165,7 +169,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [favoriteCreatures, setFavoriteCreatures] = useState<CreatureTemplate[]>([]);
   const [showFavorites, setShowFavorites] = useState(true);
-  const [isLoadingFavorites, setIsLoadingFavorites] = useState(false);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
 
   // ── SRD seed state ──
   const [srdCount, setSrdCount] = useState<number | null>(null);
@@ -219,6 +223,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       }
       setTotal(result.total);
       setImportedSources(result.importedSources ?? []);
+      if (!searchQuery && !sourceFilter && !crFilter && !typeFilter) setNoneAtAll(result.total === 0 && !result.importedSources?.length);
       setKinds(result.creatureKinds ?? []);
     } catch {
       if (ask === asked.current) setError('Failed to load creature library.');
@@ -236,14 +241,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     api.getSeedStatus(campaign.id)
       .then((s) => { setSrdCount(s.srdCount); setCanSeed(s.canSeed === true); })
       .catch(() => {}); // non-critical
-    setIsLoadingFavorites(true);
     api.listCreatureFavorites(campaign.id)
       .then((res) => {
         setFavoriteIds(new Set(res.favoriteIds));
         setFavoriteCreatures(res.creatures);
       })
-      .catch(() => {})
-      .finally(() => setIsLoadingFavorites(false));
+      .catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
   }, [isOpen, campaign?.id, campaignSystem, sourceFilter, crFilter, typeFilter, sort]);
 
@@ -459,6 +462,38 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     ...(canSeed ? [{ kind: 'command' as const, id: 'pictures', label: 'Match token pictures', icon: Image, run: () => void handleMatchPictures(), busy: { active: isSeeding, label: 'Matching...' } }] : []),
   ];
 
+  const rated = creatureModel(campaignSystem) !== 'printed';
+  // A search or a CR or source filter is the server's, which the favourites (their own list) have not been through.
+  const favorites = searchQuery || crFilter || sources.length ? [] : ofType(favoriteCreatures);
+  // Sorted by CR the list stands in one group a rating; the server's order keeps a rating's rows together.
+  const byRating = rated && sort !== 'name';
+  const groups: { title: string; rows: CreatureTemplate[] }[] = [];
+  for (const creature of creatures) {
+    const title = byRating ? creatureLine(creature).value : searchQuery ? 'Results' : 'All creatures';
+    const last = groups[groups.length - 1];
+    if (last?.title === title) last.rows.push(creature);
+    else groups.push({ title, rows: [creature] });
+  }
+  // Nothing to search or filter: the filters would only offer empty lists.
+  const bare = noneAtAll && total === 0 && !searchQuery && !crFilter && !typeFilter && sources.length === 0;
+  const filtered = !!(searchQuery || crFilter || typeFilter || sources.length);
+  const menuCreature = menu ? [...creatures, ...favoriteCreatures].find((c) => c.id === menu.key) : undefined;
+  // The campaign's own: the SRD's and the server's imported ones are shared, so the server refuses changing them.
+  const own = (c: CreatureTemplate) => c.source !== 'srd' && c.campaignId !== null;
+
+  const row = (creature: CreatureTemplate, key: string) => (
+    <CreatureRow
+      key={key}
+      creature={creature}
+      open={expandedId === creature.id}
+      onToggle={() => setExpandedId(expandedId === creature.id ? null : creature.id)}
+      placing={placingId === creature.id}
+      onPlace={() => handlePlace(creature)}
+      gameSystem={campaignSystem}
+      more={<RowMore name={creature.name} menuKey={creature.id} open={menu?.key === creature.id} onPress={toggleMenu} />}
+    />
+  );
+
   // The SRD 5.1 is credited wherever its material may be shown: an SRD
   // creature in the list or under Favorites, or a custom one on an instance
   // that holds SRD creatures, as a copy of one is custom and nothing on it
@@ -476,29 +511,25 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* ── Header ── */}
-      <SlideOverHeader icon={Skull} title="Creature Library" count={total} countLabel={`${total} creature${total !== 1 ? 's' : ''}`} />
+      <SlideOverHeader icon={Skull} title="Creature Library" />
 
       {/* ── The list, with its search and filters: out of sight while the
           form is a step of its own, and kept mounted, so the control that
           opened the form is there to take focus back. Hidden by its class,
           which needs no help from the base styles' [hidden] rule against
           `contents`, and by the attribute, for assistive technology ── */}
-      <div ref={rowsRef} hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
+      <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* ── Search & Filters ── */}
-      <LibrarySearchRow
+      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
+      <LibrarySearch
         noun="creatures"
         value={searchQuery}
         onChange={setSearchQuery}
-        // No CR to sort by in a system without ratings.
-        lead={creatureModel(campaignSystem) !== 'printed' ? <LibrarySortButton sort={sort} onNext={nextSort} value="CR" /> : undefined}
         // An empty form, in place of a creature's edit form that a wide screen may show under the list.
         add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
         imports={imports}
-      />
-
-      <LibraryScroll ref={scrollRef}>
-      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
-      <LibraryFilterRow>
+        filters={bare ? undefined : (
+          <LibraryFilterRow>
           <FilterSelect widest={['CR 1/8', 'CR 30']} short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
             <option value="">All CRs</option>
             {CR_OPTIONS.map((cr) => (
@@ -510,145 +541,58 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
           </FilterSelect>
           <SourceFilter sources={importedSources} picks={sources} onPicks={setSources} />
-      </LibraryFilterRow>
-      <div className="space-y-2 px-4 pb-3 empty:hidden">
-        {seedResult && (
-          <div className="text-xs text-success-ink bg-success/10 rounded-sm px-2 py-1">
-            {seedResult}
-          </div>
+          </LibraryFilterRow>
         )}
-      </div>
+      />
 
-      {/* ── Error ── */}
-      {[error, seedError].filter(Boolean).map((message) => (
-        <div key={message} className="mx-4 mt-2 text-xs text-danger-ink bg-danger/10 border border-danger/20 rounded-ui px-3 py-2">
-          {message}
-        </div>
-      ))}
+      <LibraryStatus message={seedResult ? { ok: true, text: seedResult } : null} />
+      {[error, seedError].map((message) => message && <LibraryStatus key={message} message={{ ok: false, text: message }} />)}
 
-      {/* ── Favorites Section ── (group break, rules §2: 16 px of ink each side of the line = the rows' 12 plus 4 below here and above the list) */}
-      {ofType(favoriteCreatures).length > 0 && (
-        <div className="border-b border-(--row-rule)">
-          <button
-            onClick={() => setShowFavorites(!showFavorites)}
-            aria-expanded={showFavorites}
-            className="group-head-row touch-target w-full px-4 transition-colors hover:bg-moss-green/5"
-          >
-            <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length}
-              end={showFavorites ? <ChevronDown className="size-3.5 text-stone-gray" /> : <ChevronRight className="size-3.5 text-stone-gray" />}>Favorites</BlockHeader>
-          </button>
-          {showFavorites && (
-            <div className="bg-warning/2 pb-1">
-              {/* The note explains the whole group, so it stands under the sub-header. */}
-              <div className="-mt-1 px-4 pb-3"><Hint>Favorites are per campaign.</Hint></div>
-              {isLoadingFavorites ? (
-                <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Loading favorites...
-                </div>
-              ) : (
-                <ul>{ofType(favoriteCreatures).map((creature) => (
-                  <CreatureRow
-                    key={`fav-${creature.id}`}
-                    creature={creature}
-                    isExpanded={expandedId === creature.id}
-                    isPlacing={placingId === creature.id}
-                    isFavorite={true}
-                    gameSystem={campaignSystem}
-                    onToggle={() => setExpandedId(expandedId === creature.id ? null : creature.id)}
-                    onPlace={() => handlePlace(creature)}
-                    onDuplicate={() => handleDuplicate(creature.id)}
-                    onDelete={() => setCreatureToDelete(creature)}
-                    onToggleFavorite={() => handleToggleFavorite(creature.id)}
-                    onEdit={(opener) => handleEdit(creature, opener)}
-                  />
-                ))}</ul>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ── Creature List ── (no line over the first row: ROWS; under Favorites the group break's last 4 px) */}
-      <div className={cn(showFavorites && ofType(favoriteCreatures).length > 0 && 'pt-1')}>
+      <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
+      <div {...menuHandlers}>
+        {favorites.length > 0 && (
+          <RowGroup as="div">
+            <FolderHead title="Favorites" count={favorites.length} unit="creature" open={showFavorites} onToggle={() => setShowFavorites(!showFavorites)} />
+            {showFavorites && favorites.map((creature) => row(creature, `fav-${creature.id}`))}
+          </RowGroup>
+        )}
         {isLoading && creatures.length === 0 ? (
-          <div className="flex items-center justify-center py-12 text-stone-gray">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Loading creatures...
-          </div>
+          <p className={NONE}>Loading creatures.</p>
         ) : creatures.length === 0 ? (
-          <LibraryEmpty icon={Skull} title={searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}>
-            {!searchQuery && srdCount === 0 && !canSeed && (
-              <div className="mt-3">
-                <Hint>
-                  The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
-                  Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
-                </Hint>
-              </div>
-            )}
-            {!searchQuery && srdCount === 0 && canSeed && (
-              <Block className="mt-3 items-center">
-                <Hint>
-                  Import ~320 {SRD_SYSTEM_LABEL} SRD creatures with full stat blocks, for every campaign on this server.
-                </Hint>
-                <Button
-                  onClick={handleSeedSrd}
-                  disabled={isSeeding}
-                  className="text-xs py-2 px-4"
-                >
-                  {isSeeding ? (
-                    <><Loader2 className="w-3 h-3 animate-spin inline mr-1" /> Importing from Open5e...</>
-                  ) : (
-                    `Import ${SRD_SYSTEM_LABEL} SRD Creatures`
-                  )}
-                </Button>
-                <SrdCredit />
-              </Block>
-            )}
-            {!searchQuery && (srdCount === null || srdCount > 0) && (
-              <div className="mt-3">
-                <Hint>Try adjusting your filters, or create a custom creature.</Hint>
-              </div>
-            )}
-          </LibraryEmpty>
+          filtered ? (
+            <p className={NONE}>No creatures match your search.</p>
+          ) : srdCount === 0 && canSeed ? (
+            <div className="flex flex-col items-center">
+              <p className={NONE}>No creatures in the library yet. Import about 320 {SRD_SYSTEM_LABEL} SRD creatures with full stat blocks, for every campaign on this server.</p>
+              <Button onClick={handleSeedSrd} disabled={isSeeding}>
+                <Upload className="size-5" aria-hidden="true" />
+                {isSeeding ? 'Importing from Open5e.' : `Import ${SRD_SYSTEM_LABEL} SRD creatures`}
+              </Button>
+              <SrdCredit className="px-4 pt-4" />
+            </div>
+          ) : srdCount === 0 ? (
+            <p className={NONE}>The {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server. Only an administrator can import them, since every campaign shares them. Ask an administrator.</p>
+          ) : (
+            <p className={NONE}>No creatures in the library yet.</p>
+          )
         ) : (
-          <div>
-            <ul>{creatures.map((creature) => (
-              <CreatureRow
-                key={creature.id}
-                creature={creature}
-                isExpanded={expandedId === creature.id}
-                isPlacing={placingId === creature.id}
-                isFavorite={favoriteIds.has(creature.id)}
-                gameSystem={campaignSystem}
-                onToggle={() => setExpandedId(expandedId === creature.id ? null : creature.id)}
-                onPlace={() => handlePlace(creature)}
-                onDuplicate={() => handleDuplicate(creature.id)}
-                onDelete={() => setCreatureToDelete(creature)}
-                onToggleFavorite={() => handleToggleFavorite(creature.id)}
-                onEdit={(opener) => handleEdit(creature, opener)}
-              />
-            ))}</ul>
-
-            {/* Load more */}
-            {hasMore && (
-              <div className="p-4 text-center">
-                <Button
-                  onClick={handleLoadMore}
-                  disabled={isLoading}
-                  variant="secondary" className="text-xs"
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="w-3 h-3 animate-spin inline mr-1" />
-                      Loading...
-                    </>
-                  ) : (
-                    `Load More (${creatures.length} of ${total})`
-                  )}
-                </Button>
-              </div>
-            )}
+          groups.map((group, i) => (
+            <RowGroup
+              as="div"
+              // A duplicate stands first until the next load, so a rating can have two groups.
+              key={`${i}:${group.title}`}
+              title={group.title}
+              // A rating cut off by the page has no count yet.
+              count={!byRating ? total : hasMore && i === groups.length - 1 ? undefined : group.rows.length}
+              end={i === 0 && rated ? <LibrarySortSelect sort={sort} onPick={pickSort} value="CR" /> : undefined}
+            >
+              {group.rows.map((creature) => row(creature, creature.id))}
+            </RowGroup>
+          ))
+        )}
+        {creatures.length > 0 && hasMore && (
+          <div className="flex justify-center p-4">
+            <Button variant="soft" onClick={handleLoadMore} disabled={isLoading}>{isLoading ? 'Loading.' : 'Load more'}</Button>
           </div>
         )}
       </div>
@@ -685,6 +629,28 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         />
       )}
     </SlideOver>
+    {menu && menuCreature && (
+      <ScenesMenu
+        key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+        label={`More for ${menuCreature.name}`}
+        sheetTitle={menuCreature.name}
+        asPanel
+        opened={menu}
+        align={menu.align}
+        onClose={() => setMenu(null)}
+        items={[
+          ...(own(menuCreature) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature, menu.from.matches('button') ? menu.from : menu.from.querySelector<HTMLElement>('button')!) }] : []),
+          { kind: 'command' as const, id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(menuCreature.id) },
+          favoriteIds.has(menuCreature.id)
+            ? { kind: 'command' as const, id: 'favorite', label: 'Remove from favorites', icon: StarOff, run: () => void handleToggleFavorite(menuCreature.id) }
+            : { kind: 'command' as const, id: 'favorite', label: 'Add to favorites', icon: Star, run: () => void handleToggleFavorite(menuCreature.id) },
+          ...(own(menuCreature) ? [
+            { kind: 'separator' as const, id: 'sep' },
+            { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, run: () => setCreatureToDelete(menuCreature) },
+          ] : []),
+        ]}
+      />
+    )}
     <ConfirmDialog
       isOpen={creatureToDelete !== null}
       title="Delete creature"
@@ -704,44 +670,27 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
 interface CreatureRowProps {
   creature: CreatureTemplate;
-  isExpanded: boolean;
-  isPlacing: boolean;
-  isFavorite: boolean;
-  gameSystem: GameSystem | null;
+  open: boolean;
   onToggle: () => void;
+  placing: boolean;
   onPlace: () => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onToggleFavorite: () => void;
-  /** Called with the Edit button, which takes focus back when the form's step closes. */
-  onEdit: (opener: HTMLElement) => void;
+  gameSystem: GameSystem | null;
+  /** The row's "...". */
+  more: ReactNode;
 }
 
-function CreatureRow({
-  creature,
-  isExpanded,
-  isPlacing,
-  isFavorite,
-  gameSystem,
-  onToggle,
-  onPlace,
-  onDuplicate,
-  onDelete,
-  onToggleFavorite,
-  onEdit,
-}: CreatureRowProps) {
+/** A listed creature: the sheet's row with its token's disc; opened it reads its block. */
+function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, more }: CreatureRowProps) {
   const statBlock = creature.statBlock as NpcStatBlock;
-
+  const { titles } = useLibrarySources(useCampaign().campaign?.id ?? null);
+  // A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown.
+  const line = creatureLine(creature, creatureModel(creature.gameSystem) !== 'printed');
   return (
-    <LibraryRow
-      name={creature.name}
-      source={creatureSource(creature)}
-      // A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown.
-      line={creatureLine(creature, creatureModel(creature.gameSystem) !== 'printed')}
-      expanded={isExpanded}
-      onToggle={onToggle}
+    <SheetRow
+      menuKey={creature.id}
+      bare
       symbol={creature.imageUrl ? (
-        <FramedPicture src={creature.imageUrl} alt={creature.name} className="size-10 rounded-full object-cover shrink-0 border border-moss-green/20" />
+        <FramedPicture src={creature.imageUrl} alt={creature.name} className="size-10 rounded-full object-cover" />
       ) : (
         <TokenSymbol
           icon={creatureTypeIcon(creature.creatureType) ?? statBlockIcon(creature.statBlock)}
@@ -751,74 +700,25 @@ function CreatureRow({
           className="size-10"
         />
       )}
+      title={creature.name}
+      parts={[line.value, ...line.facts].filter(Boolean)}
+      trailing={open ? (
+        <OpenedRowActions>
+          <SheetRowButton onClick={onPlace} disabled={placing} aria-label="Place on map">Place</SheetRowButton>
+          {more}
+        </OpenedRowActions>
+      ) : undefined}
+      open={open}
+      onToggle={onToggle}
+      details={{ source: creature.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(creature, titles) }}
     >
-      {/* Expanded details */}
-      {isExpanded && (
-        <div className="library-row-details flex flex-col gap-3">
-          {/* Action buttons: they wrap in a narrow panel, five with the star; the three of a shared creature fit one line at 360 px. */}
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={onPlace}
-              disabled={isPlacing}
-              className="flex-1 whitespace-nowrap px-3 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
-            >
-              {isPlacing ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <MapPin className="w-3 h-3" />
-              )}
-              {isPlacing ? 'Placing...' : 'Place on Map'}
-            </button>
-            {/* The campaign's own: the SRD's and the server's imported ones are shared, so the server refuses changing them. */}
-            {creature.source !== 'srd' && creature.campaignId !== null && (
-              <button
-                onClick={(e) => onEdit(e.currentTarget)}
-                className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
-                title="Edit creature"
-              >
-                <Pencil className="w-3 h-3" /> Edit
-              </button>
-            )}
-            <button
-              onClick={onDuplicate}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
-              title="Duplicate as custom creature"
-            >
-              <Copy className="w-3 h-3" /> Duplicate
-            </button>
-            {creature.source !== 'srd' && creature.campaignId !== null && (
-              <button
-                onClick={onDelete}
-                aria-label={`Delete ${creature.name}`}
-                className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
-              >
-                <Trash2 className="w-3 h-3" /> Delete
-              </button>
-            )}
-            {/* Favourites are listed above the rest; the row has no room for the star. */}
-            <button
-              type="button"
-              onClick={onToggleFavorite}
-              className="touch-target inline-flex items-center justify-center px-2 py-1.5 rounded-ui border border-moss-green/20 hover:bg-warning/10 transition-colors"
-              title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            >
-              <Star className={`w-3.5 h-3.5 transition-colors ${isFavorite ? 'text-warning-ink fill-warning' : 'text-stone-gray hover:text-warning-ink'}`} />
-            </button>
-          </div>
-
-          {/* Stat block viewer */}
-          <div className="glass-panel p-3 max-h-80 overflow-y-auto">
-            <StatBlockViewer
-              statBlock={statBlock}
-              tokenName={creature.name}
-              gameSystem={gameSystem}
-            />
-          </div>
-          <SourceHint from={creature} />
-        </div>
-      )}
-    </LibraryRow>
+      {open ? (
+        // The creature block's own parts draw a 5E creature; the other systems keep their viewer.
+        creatureModel(creature.gameSystem ?? gameSystem) === 'derived'
+          ? <LibraryBlock statBlock={statBlock} />
+          : <StatBlockViewer statBlock={statBlock} tokenName={creature.name} gameSystem={gameSystem} />
+      ) : undefined}
+    </SheetRow>
   );
 }
 

@@ -149,6 +149,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvas from '../MapCanvas';
 import CampaignRoster from '../CampaignRoster';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 
@@ -714,7 +715,7 @@ describe('what each item does', () => {
 
   it('View Character Sheet asks for the sheet and closes the menu', async () => {
     const { closed } = await chooseOn(hero('char-alice', 'alice'), 'View Character Sheet');
-    expect(h.api.getCharacter).toHaveBeenCalledWith('char-alice');
+    expect(useOpenSheet.getState().asked).toEqual({ characterId: 'char-alice', tokenId: 'tok-hero', mapId: 'map-a' });
     expect(closed).toBe(true);
   });
 
@@ -854,7 +855,7 @@ describe('what each item does', () => {
     expect(closed).toBe(false);
 
     await choose('View Character Sheet');
-    expect(h.api.getCharacter).toHaveBeenCalledWith('char-mine');
+    expect(useOpenSheet.getState().asked?.characterId).toBe('char-mine');
     expect(openMenu()).toBeNull();
   });
 });

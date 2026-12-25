@@ -251,7 +251,7 @@ describe('the spell picker description toggle', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText('A lance of sleet.')).toBeInTheDocument();
-    expect(screen.getAllByText('Casting time').length).toBe(1);
+    expect(screen.getAllByText('Casting Time').length).toBe(1);
     expect(onPick).not.toHaveBeenCalled();
     expect(screen.queryByText('A lance of sleet.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();

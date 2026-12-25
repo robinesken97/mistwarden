@@ -373,6 +373,7 @@ const trigger = z.object({
   duration: duration.optional(),
   hooks: z.array(turnHook).max(4).optional(),
   melee: z.literal(true).optional(),
+  weapon: shortText.min(1).max(200).optional(),
   opportunity: z.literal(true).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
   maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']).optional(),
