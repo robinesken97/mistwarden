@@ -149,7 +149,7 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 const TRIM = NAME_TRIM;
 
 /** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
-const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [--turn-gap:var(--color-fill-on)] [&>:first-child]:border-transparent! [&+[data-row-item]>:first-child]:border-transparent!';
+const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [--turn-gap:var(--color-fill-on)] [--row-rule:transparent] [&+[data-row-item]]:[--row-rule:transparent]';
 
 const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
 
@@ -498,7 +498,7 @@ function CombatantRow({
               title={isGM ? 'Roll initiative for this token.' : 'Roll your initiative.'}
               className="touch-target inline-grid size-9 place-items-center rounded-lg bg-fill hover:bg-hover focus-visible:outline-2 focus-visible:outline-brand"
             >
-              <DieIcon face={20} size={24} className="text-ink!" />
+              <DieIcon face={20} size={24} className="[&]:text-ink" />
             </button>
           ) : isGM ? (
             <button
@@ -542,7 +542,7 @@ function TurnLine({ ring, children }: { ring: React.ReactNode; children: React.R
   return (
     <div data-turn-line="" className="mb-4 flex items-center justify-center gap-3 text-xl font-bold text-warning-ink">
       <span aria-hidden="true" className="shrink-0 rounded-full p-1 [--turn-gap:var(--color-surface)]">{ring}</span>
-      <span className={cn('min-w-0 [overflow-wrap:anywhere]', TRIM)}>{children}</span>
+      <span className={cn('min-w-0 break-words', TRIM)}>{children}</span>
     </div>
   );
 }
@@ -1024,7 +1024,7 @@ export default function InitiativeTracker() {
         {primary ? (
           <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
             {primary}
-            <ScenesMenu label="More for the fight" title="More for the fight." buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink!')} asPanel items={fightItems}>
+            <ScenesMenu label="More for the fight" title="More for the fight." buttonClassName={cn(MORE_DOTS, 'bg-fill [&]:text-ink')} asPanel items={fightItems}>
               <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
             </ScenesMenu>
           </div>
