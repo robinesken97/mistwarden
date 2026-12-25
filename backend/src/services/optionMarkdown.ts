@@ -103,6 +103,16 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
     from = at + 1;
     const next = lines.findIndex((l, n) => n > at && (HEADING.exec(l.trim())?.[1].length ?? 99) <= level);
     if (next >= 0) to = next;
+  } else if (kind === 'feat') {
+    // A book says itself where its feats are: beside "Feat Descriptions" the headings are tables and rules.
+    const at = lines.findIndex((l) => plainName(HEADING.exec(l.trim())?.[2] ?? '').toLowerCase() === 'feat descriptions');
+    if (at >= 0) {
+      const level = HEADING.exec(lines[at].trim())![1].length;
+      const next = lines.findIndex((l, n) => n > at && (HEADING.exec(l.trim())?.[1].length ?? 99) <= level);
+      const end = next >= 0 ? next : lines.length;
+      // Only where the entries stand under it; a lone title above them says nothing.
+      if (lines.slice(at + 1, end).some((l) => HEADING.test(l.trim()) || LIST_FEAT.test(l))) [from, to] = [at, end];
+    }
   }
   const headings: Heading[] = [];
   for (let i = from; i < to; i++) {
@@ -315,7 +325,6 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
     data: {
       size: /\b(Tiny|Small|Medium|Large)\b/.exec(get(traits, 'size') ?? '')?.[1],
       speed: feet(get(traits, 'speed')),
-      darkvision: feet(get(traits, 'darkvision')),
       ...numbers(traits),
       subspecies: subspecies.map((s) => ({ name: s.name, ...numbers(s.traits) })),
     },
@@ -332,11 +341,13 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
 
 /** The abilities a feat raises, from its "Increase your … score by 1" sentence. */
 function featBonus(text: string): { value: number; from: string[] } | undefined {
-  for (const m of text.matchAll(/\bIncrease (?:your )?([^.\n]+?)(?: scores?)? by 1\b/gi)) {
+  for (const m of text.matchAll(/\bIncrease (?:your |the )?([^.\n]+?)(?: scores?)? by 1\b/gi)) {
     const what = m[1].toLowerCase();
-    if (/^(?:one|an?) (?:chosen )?ability(?: score)?(?: of your choice)?$/.test(what)) return { value: 1, from: [...ABILITIES] };
-    const words = what.split(/,\s*(?:or )?|\s+or\s+/).filter(Boolean);
+    // "Choose Strength or Dexterity. Increase the chosen score by 1": the two are named a sentence before.
+    const before = /^chosen(?: ability)?$/.test(what) ? /\bchoose (?:either )?([^.]+?)\.[^.]*$/i.exec(text.slice(0, m.index))?.[1] : undefined;
+    const words = (before?.toLowerCase() ?? what).split(/,\s*(?:or )?|\s+or\s+/).filter(Boolean);
     if (words.length && words.every((w) => (ABILITIES as readonly string[]).includes(w))) return { value: 1, from: ABILITIES.filter((a) => words.includes(a)) };
+    if (/^(?:(?:one|an?) )?(?:chosen )?ability(?: score)?(?: of your choice| you (?:chose|choose))?$/.test(what)) return { value: 1, from: [...ABILITIES] };
   }
   return undefined;
 }

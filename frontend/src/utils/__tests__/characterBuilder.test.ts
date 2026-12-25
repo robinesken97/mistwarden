@@ -10,10 +10,11 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import {
   POINT_BUY_BUDGET, abilityTotals, asiLevels, backgroundSkillOptions, backgroundSkillPicks, buildCharacter, chosenImprovements, emptyBuilderState, finalScores, mergeSpecies, pointBuySpent, rollAbility, skillOrigins, speciesNumbers, spellsByLevel,
-  traitUnder, withClassFields,
+  previewBuild, traitUnder, withClassFields,
   type BuilderState,
 } from '../characterBuilder';
-import { fifthEditionArmorClass } from '../rules/fifthEdition';
+import { fifthEditionArmorClass, fifthEditionSpellSaveDC } from '../rules/fifthEdition';
+import { withSpellAbility } from '../rules/spellAbility';
 import { resyncFeatures } from '../rules/effects';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
 
@@ -411,6 +412,51 @@ describe('improvements and feats', () => {
       expect(elf.stats.constitution.score).toBe(13);
       expect(elf.featuresAndTraits!.map((f) => (f as { name: string }).name)).not.toContain('Hearty Supper');
     });
+  });
+});
+
+describe('a spell lesson of the species or a feat', () => {
+  const CLERIC: LibraryClass = { name: 'Cleric', source: 'srd', progression: { hitDie: 8, savingThrows: [], casterKind: 'full', spellcastingAbility: 'wisdom', subclassLevel: 3, levels: levels({}) } };
+  const cleric = (over: Partial<BuilderState>) => state({
+    species: { name: 'Elf', id: 'elf' }, cls: { name: 'Cleric', id: 'c', level: 1, hitDie: 8 },
+    base: { strength: 8, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 16, charisma: 10 }, ...over,
+  });
+  const fireBolt = { name: 'Fire Bolt', level: 0, librarySpellId: 'fb' };
+  const rowOf = (sheet: FifthEditionCharacterData) => sheet.spellcasting!.spells!.find((r) => r.name === 'Fire Bolt')!;
+
+  it("stores a species cantrip as the species', with its own ability and under no class", () => {
+    const s = cleric({ species: { name: 'Elf', id: 'elf', subspecies: 'High Elf' }, lessons: { 'High Elf:Cantrip': { spells: [fireBolt] } } });
+    const ctx = { species: ELF, cls: CLERIC, library: [CLERIC] };
+    expect(previewBuild(s, ctx).lessons).toEqual([expect.objectContaining({ key: 'High Elf:Cantrip', from: 'species', ability: 'int', pick: { count: 1, level: 0, list: 'wizard' } })]);
+    const row = rowOf(buildCharacter(STARTER, s, ctx));
+    expect(row).toMatchObject({ ability: 'int', level: 0 });
+    expect(row.class).toBeUndefined();
+  });
+
+  it("casts a feat's cantrip with the ability of the list it is from, not the character's class", () => {
+    const mappings = [{ kind: 'feat', owner: '*', name: 'test spark', mapping: { learn: { pick: { count: 1, level: 0, lists: ['bard', 'wizard'] } } } }];
+    const s = cleric({ extraFeats: [{ name: 'Test Spark' }], lessons: { 'Test Spark:Test Spark': { list: 'wizard', spells: [fireBolt] } } });
+    const sheet = buildCharacter(STARTER, s, { species: ELF, cls: CLERIC, library: [CLERIC], mappings });
+    expect(rowOf(sheet).ability).toBe('int');
+    // Level 1, INT 12: 8 + 2 + 1. The Cleric's own, WIS 16: 8 + 2 + 3.
+    expect(fifthEditionSpellSaveDC(withSpellAbility(sheet, rowOf(sheet)))).toBe(11);
+    expect(fifthEditionSpellSaveDC(sheet)).toBe(13);
+  });
+
+  it('teaches twice for a feat taken twice', () => {
+    const mappings = [{ kind: 'feat', owner: '*', name: 'test spark', mapping: { learn: { pick: { count: 1, level: 0, list: 'wizard' } } } }];
+    const s = cleric({ extraFeats: [{ name: 'Test Spark' }, { name: 'Test Spark' }], lessons: { 'Test Spark:Test Spark': { spells: [fireBolt] }, 'Test Spark:Test Spark:2': { spells: [{ name: 'Mage Hand', level: 0 }] } } });
+    const ctx = { species: ELF, cls: CLERIC, library: [CLERIC], mappings };
+    expect(previewBuild(s, ctx).lessons.map((l) => l.key)).toEqual(['Test Spark:Test Spark', 'Test Spark:Test Spark:2']);
+    expect(buildCharacter(STARTER, s, ctx).spellcasting!.spells!.map((r) => r.name)).toEqual(['Fire Bolt', 'Mage Hand']);
+  });
+
+  it("keeps the lesson's row where the class picked the same cantrip", () => {
+    const s = cleric({ species: { name: 'Elf', id: 'elf', subspecies: 'High Elf' }, spells: [fireBolt], lessons: { 'High Elf:Cantrip': { spells: [fireBolt] } } });
+    const rows = buildCharacter(STARTER, s, { species: ELF, cls: CLERIC, library: [CLERIC] }).spellcasting!.spells!.filter((r) => r.name === 'Fire Bolt');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ ability: 'int' });
+    expect(rows[0].class).toBeUndefined();
   });
 });
 

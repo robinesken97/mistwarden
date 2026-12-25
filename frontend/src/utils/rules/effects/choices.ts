@@ -177,7 +177,7 @@ function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: 
 export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required'; prereq?: ChoicePrereq; learn?: NonNullable<LearnSpells['pick']> }
 
 /** The spells a picked option lets the character pick (its mapping's `learn.pick`): how many, up to which level (0: cantrips), from which class's list (any where absent), the ones chosen, and how many are still open. */
-export interface ChoiceLearnView { count: number; level: number; list?: string; spells: string[]; open: number }
+export interface ChoiceLearnView { count: number; level: number; list?: string; lists?: string[]; spells: string[]; open: number }
 
 /** A choice as the sheet lists it. `open`: picks still to make (the sheet's "Choose" marker); `over`: picks past the count. */
 export interface ChoiceView {
@@ -285,7 +285,7 @@ function learnView(r: Resolved, name: string, pick: ChoicePick, rows: readonly M
   const learn = optionMapping(r, name, rows)?.mapping.learn?.pick;
   if (!learn) return undefined;
   const spells = pick.spells ?? [];
-  return { count: learn.count, level: learn.level, ...(learn.list && { list: learn.list }), spells, open: Math.max(0, learn.count - spells.length) };
+  return { count: learn.count, level: learn.level, ...(learn.list && { list: learn.list }), ...(learn.lists && { lists: learn.lists }), spells, open: Math.max(0, learn.count - spells.length) };
 }
 
 function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[], rows: readonly MappingRow[]): ChoiceView {
@@ -521,7 +521,7 @@ function withoutPickSpells(sheet: Record<string, unknown>, pick: ChoiceSpellSour
 
 /** The pick of `option` for a choice, with its learn block; or why there is none. */
 function learningPick(sheet: Record<string, unknown>, rows: readonly MappingRow[], input: { feature: string; option: string }):
-  { r: Resolved; all: Resolved[]; picks: ChoicePick[]; at: number; name: string; learn: NonNullable<LearnSpells['pick']> } | { error: string } {
+  { r: Resolved; all: Resolved[]; picks: ChoicePick[]; at: number; name: string; learn: NonNullable<LearnSpells['pick']>; ability?: LearnSpells['ability'] } | { error: string } {
   const found = findChoice(sheet, rows, input.feature);
   if (!found) return { error: `The character has no choice ${input.feature}` };
   const { r, all } = found;
@@ -529,9 +529,10 @@ function learningPick(sheet: Record<string, unknown>, rows: readonly MappingRow[
   const at = picks.findIndex((p) => p.feature === r.key && p.option === optionId(input.option));
   if (at < 0) return { error: `${input.option} is not picked for ${r.choice.name}` };
   const name = r.choice.options.find((o) => optionId(o.name) === picks[at].option)?.name ?? input.option;
-  const learn = optionMapping(r, name, rows)?.mapping.learn?.pick;
+  const whole = optionMapping(r, name, rows)?.mapping.learn;
+  const learn = whole?.pick;
   if (!learn) return { error: `${name} lets the character pick no spells` };
-  return { r, all, picks, at, name, learn };
+  return { r, all, picks, at, name, learn, ability: whole.ability };
 }
 
 /**
@@ -544,13 +545,14 @@ export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], inp
   const sheet = rec(data);
   const found = learningPick(sheet, rows, input);
   if ('error' in found) return refuse(found.error);
-  const { r, all, picks, at, name, learn } = found;
+  const { r, all, picks, at, name, learn, ability } = found;
   const spell = input.spell;
   const what = learn.level === 0 ? 'cantrips' : 'spells';
   const mine = picks[at].spells ?? [];
   if (mine.some((n) => lower(n) === lower(spell.name))) return refuse(`${spell.name} is chosen already`);
   if (spell.level > learn.level) return refuse(learn.level === 0 ? `${spell.name} is not a cantrip` : `${spell.name} is above level ${learn.level}`);
-  if (learn.list && !(spell.classes ?? []).some((c) => lower(c) === lower(learn.list))) return refuse(`${spell.name} is not on the ${learn.list} spell list`);
+  const lists = learn.list ? [learn.list] : learn.lists;
+  if (lists && !(spell.classes ?? []).some((c) => lists.some((l) => lower(c) === lower(l)))) return refuse(`${spell.name} is not on the ${lists.join(' or ')} spell list`);
   if (knowsSpell(sheet, spell.name)) return refuse(`${spell.name} is known already`);
   if (mine.length >= learn.count) return refuse(`${name} has all ${learn.count} ${what}`);
   const casting = rec(sheet.spellcasting);
@@ -559,7 +561,7 @@ export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], inp
     ...casting,
     spells: [...(Array.isArray(casting.spells) ? casting.spells : []), {
       level: spell.level, name: spell.name, prepared: false, ritual: spell.ritual ?? false, concentration: spell.concentration ?? false,
-      ...(spell.librarySpellId && { librarySpellId: spell.librarySpellId }), fromChoice,
+      ...(spell.librarySpellId && { librarySpellId: spell.librarySpellId }), fromChoice, ...(ability && { ability }),
     }],
   };
   const nextPicks = picks.map((p, i) => (i === at ? { ...p, spells: [...mine, spell.name] } : p));

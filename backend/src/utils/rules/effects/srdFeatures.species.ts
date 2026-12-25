@@ -38,6 +38,8 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
       modifiers: (['int', 'wis', 'cha'] as const).map((ability) => ({ kind: 'roll' as const, on: { kind: 'save' as const, ability }, mode: 'adv' as const, when: ['vsMagic' as const] })),
     }],
   },
+  // Cantrip (High Elf): one wizard cantrip, cast with Intelligence.
+  'species:high elf:cantrip': { learn: { pick: { count: 1, level: 0, list: 'wizard' }, ability: 'int' } },
   // Hellish Resistance (Tiefling): resistance to fire damage.
   'species:tiefling:hellish resistance': resistance('Hellish Resistance', 'fire'),
   // Infernal Legacy (Tiefling): Thaumaturgy at will, Hellish Rebuke as a 2nd-level spell from level 3 and Darkness from level 5, each once until a long rest, Charisma.

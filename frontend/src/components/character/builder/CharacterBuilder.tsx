@@ -23,16 +23,17 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
-import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, grantOffersForBuild, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, mergeSpecies, rollAbility, speciesNumbers, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
+import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { BackgroundStep, ClassStep, SpeciesStep } from './originSteps';
 import { AbilitiesStep, SkillsStep, methodPatch } from './abilitySkillSteps';
 import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
 import { showsItemWeight } from '@/utils/encumbrance';
-import { Pill } from './ui';
+import { Pill, Sep } from './ui';
 import { withSubclassCasting } from '@/utils/levelUp';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -114,9 +115,11 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
 
   // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
-  const grantOffers = useMemo(() => grantOffersForBuild(state, {
+  const preview = useMemo(() => previewBuild(state, {
     species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
   }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data]);
+  const grantOffers = preview.offers;
+  const featFacts = { sheet: preview.sheet, species: speciesNamesOf(optionsQuery.data?.species ?? []), holdsChoice: true };
 
   const picture = useMemo(() => (pictureFile ? URL.createObjectURL(pictureFile) : null), [pictureFile]);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture); }, [picture]);
@@ -211,7 +214,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
             <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="min-w-0 flex-1">
               <div className={cn('break-words leading-6', CARD_TITLE_CLASS)}>{step.label}</div>
-              <div className="truncate text-[13px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species ? ` · ${state.species.subspecies || state.species.name}` : ''}</div>
+              <div className="truncate text-[13px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species && <><Sep />{state.species.subspecies || state.species.name}</>}</div>
             </div>
             <button type="button" aria-label="All steps" aria-expanded={stepsOpen} onClick={() => setStepsOpen((o) => !o)} className={cn(FRAME_BUTTON, 'text-sm px-3')}><List className="size-4" aria-hidden="true" />Steps</button>
           </div>
@@ -246,7 +249,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
               );
             })}
           </div>
-          <p className="mt-2 hidden text-[13px] text-ink-muted md:max-lg:block">Step {index + 1} of {STEPS.length} · <b className="text-ink">{step.label}</b> · tap an icon to jump to a step</p>
+          <p className="mt-2 hidden text-[13px] text-ink-muted md:max-lg:block">Step {index + 1} of {STEPS.length}<Sep /><b className="text-ink">{step.label}</b><Sep />tap an icon to jump to a step</p>
         </nav>
 
         <main ref={mainRef} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto py-3 sm:py-4 lg:overflow-hidden', GUTTER)}>
@@ -261,11 +264,11 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
                   {step.id === 'abilities' && (
                     <AbilitiesStep state={state} set={set} numbers={numbers} speciesName={state.species?.name ?? ''}
                       speciesBase={numbers.abilityBonuses.length - (speciesRow?.data.subspecies.find((s) => s.name === state.species?.subspecies)?.abilityBonuses.length ?? 0)} subspecies={state.species?.subspecies}
-                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} featsAllowed={optionalRulesOf(campaign?.optionalRules).feats} freeFeat={tableRulesOf(campaign?.rules).freeFeatAtLevel1} />
+                      className={state.cls?.name} prog={prog} feats={optionsQuery.data?.feats ?? []} facts={featFacts} rolls={rolls} onRoll={roll} methods={campaign?.abilityMethods} featsAllowed={optionalRulesOf(campaign?.optionalRules).feats} freeFeat={tableRulesOf(campaign?.rules).freeFeatAtLevel1} />
                   )}
                   {step.id === 'skills' && <SkillsStep state={state} set={set} numbers={numbers} speciesName="" background={backgroundRow} prog={prog} offers={grantOffers} />}
                   {step.id === 'equipment' && <EquipmentStep state={state} set={set} campaignId={campaignId} prog={prog} className={state.cls?.name ?? ''} background={backgroundRow} showWeight={showsItemWeight(campaign)} />}
-                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} />}
+                  {step.id === 'spells' && <SpellsStep state={state} set={set} campaignId={campaignId} prog={spellProg} className={state.cls?.name ?? ''} edition={campaign?.edition} lessons={preview.lessons} />}
                   {step.id === 'details' && <DetailsStep state={state} set={set} campaignId={campaignId} picture={picture} onPicture={setPictureFile} summary={summary} />}
                 </div>
               )}

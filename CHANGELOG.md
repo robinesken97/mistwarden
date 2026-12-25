@@ -9,6 +9,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
 - Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
 
+### Changed (feats at level-up)
+
+- The level-up offers the campaign's feats with the builder's picker: a feat brings its ability point, uses, proficiencies and spells. A prerequisite that is not met is marked, a feat already taken too.
+- The builder asks for the spells a species or a feat teaches (the High Elf's cantrip) and stores each with the ability it names, not the class's. The level-up offers the choice of class list where a feat gives several, and the editor's spell row can name the species.
+- A feat's or species' spells take the class's place where both teach one, a feat's hit points count for every level held, and a repeatable lesson asks again. The builder's chosen spells are the shared rows, with a way to change the pick, and the feat pickers count their feats.
+
+### Fixed (book import of species and feats)
+- A subspecies' own darkvision ("Superior Darkvision" too) is stored and used, an ability increase written with "the" is read, and where a file has a "Feat Descriptions" heading only the entries under it become feats. Rows already in the library need a re-import; sheets keep what they have.
+
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.
 - The DM is told when a player lays down an item whose curse they do not know, and when a character attuned to something dies. The sheet's own library list adds nothing to an item that shows a curse, and the DM may take one off on the sheet.

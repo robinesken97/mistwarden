@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { ASI_FEATURE, learnOffers, levelUp, pickedSpellAbility, withSubclassCasting, type CasterKind, type ClassProgression, type LibraryClass, type LevelUpChoices, type LibrarySubclass } from '../levelUp';
+import { ASI_FEATURE, learnOffers, levelUp, pickedLesson, withSubclassCasting, type CasterKind, type ClassProgression, type LibraryClass, type LevelUpChoices, type LibrarySubclass } from '../levelUp';
 import { THIRD_CASTER_SPELL_SLOTS } from '../rules/fifthEdition';
 
 const progression = (hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]> = {}, extra: Partial<ClassProgression> = {}): ClassProgression => ({
@@ -39,6 +39,8 @@ const sheet = (level: number, over: Partial<FifthEditionCharacterData> = {}): Fi
   featuresAndTraits: [],
   ...over,
 });
+
+const pickedSpellAbility = (...of: Parameters<typeof pickedLesson>) => pickedLesson(...of)?.ability;
 
 describe('a subclass that casts (SUBC)', () => {
   it('leaves a class that casts alone, and a subclass without casting', () => {
