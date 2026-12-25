@@ -8,7 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server can roll initiative for several creatures at once: identical ones share one roll and stand together in the order (SRD 5.1). Players are not told which ones rolled together. No button for it yet.
 
 ### Fixed (initiative of a creature with a condition)
-- A creature's initiative roll counts its conditions as a character's does: a poisoned goblin rolls with disadvantage where conditions on rolls are automatic. Where only the DM sees the condition, the roll goes into the log as a secret one.
+- A creature's initiative roll counts its conditions as a character's does: a poisoned goblin rolls with disadvantage where conditions on rolls are automatic. Where players are not sent the condition, the roll goes into the log as a secret one.
 
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.

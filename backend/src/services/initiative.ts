@@ -258,15 +258,16 @@ export async function resendInitiative(campaignId: string, options: { evenWhenEm
 /**
  * Store tokens' initiative on their map, in the list as it is under the map's
  * lock like every other write to a map's tokens, all in one write. A token no
- * longer on the map is left alone; the answer is those that were there.
+ * longer on the map is left alone; the answer is those that were there, as
+ * they were under the lock.
  */
-async function setTokenInitiatives(mapId: string, values: ReadonlyMap<string, number | null>): Promise<Set<string>> {
+async function setTokenInitiatives(mapId: string, values: ReadonlyMap<string, number | null>): Promise<Map<string, MapToken>> {
   return withMapsLocked([mapId], async (tx) => {
     const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } });
-    const there = new Set<string>();
+    const there = new Map<string, MapToken>();
     const tokens = readTokens(fresh.tokens).map((t) => {
       if (!values.has(t.id)) return t;
-      there.add(t.id);
+      there.set(t.id, t);
       return { ...t, initiative: values.get(t.id) ?? null };
     });
     if (there.size > 0) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -281,20 +282,22 @@ const setTokenInitiative = async (mapId: string, tokenId: string, value: number 
 type MapToken = ReturnType<typeof readTokens>[number];
 
 /**
- * Those of `tokens` that every member who is not a GM is sent, online or not:
- * they stand on the map the table is showing, and the role filter keeps them
- * for each member (visible, on their plane). A roll for a token some player is
- * not sent is stored and sent as a secret roll.
+ * Tells which of some tokens every member who is not a GM is sent, online or
+ * not: they stand on the map the table is showing, and the role filter keeps
+ * them for each member (visible, on their plane). A roll for a token some
+ * player is not sent is stored and sent as a secret roll.
  */
-async function sentToEveryPlayer(campaignId: string, tokens: readonly MapToken[], mapId: string): Promise<Set<string>> {
+async function everyPlayersSight(campaignId: string, mapId: string): Promise<(tokens: readonly MapToken[]) => Set<string>> {
   const [campaign, members] = await Promise.all([
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
     prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
   ]);
-  if (campaign?.currentMapId !== mapId) return new Set();
+  if (campaign?.currentMapId !== mapId) return () => new Set();
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
-  const sent = members.map((m) => new Set(filterTokensByRole([...tokens], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).map((t) => t.id)));
-  return new Set(tokens.map((t) => t.id).filter((id) => sent.every((ids) => ids.has(id))));
+  return (tokens) => {
+    const sent = members.map((m) => new Set(filterTokensByRole([...tokens], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).map((t) => t.id)));
+    return new Set(tokens.map((t) => t.id).filter((id) => sent.every((ids) => ids.has(id))));
+  };
 }
 
 /** Who acts on the order: the GM over REST or a member's socket. */
@@ -445,7 +448,7 @@ export type PlayerRollGate = (
 /** Whether a token may not be named in front of everyone: obscured, or its name hidden by the GM. */
 const isUnnamed = (token: MapToken): boolean => token.obscured === true || token.nameHidden === true;
 
-/** What a token rolls: null where nothing system-specific applies. `hiddenCounts`: a condition only the GM sees changed it, so the dice would tell a player of it. */
+/** What a token rolls: null where nothing system-specific applies. `hiddenCounts`: a condition players are not sent changed it (one only the GM sees, or any of an obscured token), so the dice would tell of it. */
 interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean }
 
 /**
@@ -479,14 +482,19 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
     if (character) {
       // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
       const sheet = sheetAsRead(character.gameSystem, character.data);
-      resolution = resolveCharacterInitiative(character.gameSystem, sheet, { ...table, trackEncumbrance: campaign?.trackEncumbrance }, (await formViewOf(sheet))?.abilities.dex.score);
+      const formDexterity = (await formViewOf(sheet))?.abilities.dex.score;
+      const resolve = (data: unknown, conditions: readonly string[]) => resolveCharacterInitiative(character.gameSystem, data, { ...table, tokenConditions: conditions, trackEncumbrance: campaign?.trackEncumbrance }, formDexterity);
+      resolution = resolve(sheet, tokenConditions);
+      hiddenCounts = token.obscured === true && resolution?.label !== resolve({ ...(sheet as object), conditions: [] }, [])?.label;
     }
     if (!resolution && token.statBlock) {
       const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
-      const told = resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, { ...table, tokenConditions: tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase())) });
+      const resolve = (conditions: readonly string[]) => resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, { ...table, tokenConditions: conditions });
+      const shown = tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
       // A player rolling for a creature of theirs rolls by what they are told of it.
-      resolution = actor.role === 'GM' ? resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, table) : told;
-      hiddenCounts = resolution?.label !== told?.label;
+      resolution = resolve(actor.role === 'GM' ? tokenConditions : shown);
+      // The others are sent no condition of an obscured token (utils/tokenMask.ts maskObscuredToken).
+      hiddenCounts = resolution?.label !== resolve(token.obscured === true ? [] : shown)?.label;
     }
     resolved.set(token.id, { resolution, hiddenCounts });
   }
@@ -696,7 +704,7 @@ export async function rollInitiative(
 
   const campaignId = actor.campaignId;
   // Where that cannot be read the roll stands, and its log entry is a secret one.
-  const sent = await sentToEveryPlayer(campaignId, [token], mapId).catch(() => new Set<string>());
+  const sent = await everyPlayersSight(campaignId, mapId).then((sentOf) => sentOf([token]), () => new Set<string>());
   await logInitiative(io, actor, mapId, { token, rolled, secret: what.hiddenCounts || !sent.has(tokenId) });
 
   await broadcastInitiativeState(io, campaignId);
@@ -712,6 +720,10 @@ export async function rollInitiative(
  * creatures share one roll (utils/rules/initiative.ts initiativeGroups), all
  * others roll alone. Resolved, rolled, stored and logged as rollInitiative
  * does each, with one write of the map, one change of the order and one send.
+ * A creature that may not be named rolls alone: beside a named one with its
+ * value, it would be known for the same. One whose dice a condition players are
+ * not sent has changed shares a roll only with its like, never with one that
+ * has the condition openly.
  *
  * Players are sent the order and the log as after single rolls. Nothing tells
  * them which tokens rolled together: a log row names one creature, no count,
@@ -735,23 +747,26 @@ export async function rollInitiativeGroup(
   const members = tokens.map((token) => {
     const { resolution, hiddenCounts } = what.get(token.id)!;
     const expression = resolution?.kind === 'fixed' ? resolution.label : resolution?.expression ?? DEFAULT_INITIATIVE_EXPRESSION;
-    return { tokenId: token.id, characterId: token.characterId, creatureTemplateId: token.creatureTemplateId, expression, token, resolution, hiddenCounts };
+    // As the groups are made: no kind for one that rolls alone, and a mark on dice that would tell.
+    const kind = { creatureTemplateId: isUnnamed(token) ? null : token.creatureTemplateId, expression: hiddenCounts ? `${expression} hidden` : expression };
+    return { tokenId: token.id, characterId: token.characterId, ...kind, resolution, hiddenCounts };
   });
   const thrown = initiativeGroups(members).map((group) => ({ group, rolled: throwInitiative(campaignId, group[0].resolution, DEFAULT_INITIATIVE_EXPRESSION) }));
 
-  // Read before anything is stored: who is sent what decides where a group stands and which rolls are secret.
-  const sent = await sentToEveryPlayer(campaignId, tokens, data.mapId);
+  const sentOf = await everyPlayersSight(campaignId, data.mapId);
   const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const))));
   const groups = thrown.map(({ group, rolled }) => ({ rolled, group: group.filter((m) => there.has(m.tokenId)) })).filter(({ group }) => group.length > 0);
   if (groups.length === 0) return refuse(404, 'Token not found');
 
+  // Of the tokens as they were under the lock: one hidden or obscured while the dice were worked out is not named.
+  const sent = sentOf([...there.values()]);
   const values = new Map(groups.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const)));
-  placeRolled(actor, data.mapId, tokens.filter((t) => values.has(t.id)).map((token) => ({ token, value: values.get(token.id)! })), inOrder, (sorted) =>
+  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (there.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, (sorted) =>
     groups.reduce((order, { group }) => standTogether(order, group.map((m) => m.tokenId), sent), sorted));
 
   // One row for each roll, named for a member that may be named to everyone. In the order of those names, and the secret
   // ones last: a player can tell from neither place nor time that a creature they are not sent rolled too.
-  const mayBeNamed = (m: (typeof members)[number]) => sent.has(m.tokenId) && !m.hiddenCounts && !isUnnamed(m.token);
+  const mayBeNamed = (m: (typeof members)[number]) => sent.has(m.tokenId) && !m.hiddenCounts && !isUnnamed(there.get(m.tokenId)!);
   const place = new Map(tokens.map((t, n) => [t.id, n]));
   const rows = groups.map(({ group, rolled }) => ({ group, rolled, named: group.find(mayBeNamed) }));
   const position = (row: (typeof rows)[number]) => (row.named ? place.get(row.named.tokenId)! : tokens.length + place.get(row.group[0].tokenId)!);
@@ -763,13 +778,18 @@ export async function rollInitiativeGroup(
       for (const t of await prisma.creatureTemplate.findMany({ where: { id: { in: templateIds } }, select: { id: true, name: true } })) kinds.set(t.id, t.name);
     });
   }
-  for (const { group, rolled, named } of rows) {
-    const { token, creatureTemplateId } = named ?? group[0];
-    const together = group.length > 1 ? `${kinds.get(creatureTemplateId ?? '') ?? token.name} x${group.length}` : undefined;
-    await logInitiative(io, actor, data.mapId, { token, rolled, secret: !named, together });
-  }
-
+  const log = async (which: typeof rows) => {
+    for (const { group, rolled, named } of which) {
+      const { tokenId, creatureTemplateId } = named ?? group[0];
+      const token = there.get(tokenId)!;
+      const together = group.length > 1 ? `${kinds.get(creatureTemplateId ?? '') ?? token.name} x${group.length}` : undefined;
+      await logInitiative(io, actor, data.mapId, { token, rolled, secret: !named, together });
+    }
+  };
+  await log(rows.filter((r) => r.named));
   await broadcastInitiativeState(io, campaignId);
+  // After the order, which their number would delay.
+  await log(rows.filter((r) => !r.named));
   for (const characterId of new Set(groups.flatMap(({ group }) => group.flatMap((m) => m.characterId ?? [])))) {
     await onFeatureInitiative(io, campaignId, characterId);
   }

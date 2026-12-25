@@ -163,7 +163,7 @@ describe('the rolls', () => {
       locked();
       await held;
       const map = await tx.map.findUniqueOrThrow({ where: { id: mapId } });
-      await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).filter((t) => t.id !== 'g3')) } });
+      await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).filter((t) => t.id !== 'g3').map((t) => (t.id === 'g1' ? { ...t, visible: false } : t))) } });
     });
     await has;
     const rolling = rollGroup(['g1', 'g2', 'g3'], [12]);
@@ -175,6 +175,9 @@ describe('the rolls', () => {
     await lock;
     expect(await rolling).toEqual({ ok: true, rolls: [{ tokenIds: ['g1', 'g2'], value: 14 }] });
     expect(order()).toEqual(['g1 14']);
+    // Hidden meanwhile too: the row takes the name of the other one.
+    await settle();
+    expect(rowsTo(toPlayer).map((r) => r.characterName)).toEqual(['g2']);
   });
 });
 
@@ -202,16 +205,43 @@ describe('the place in the order', () => {
 
 describe('the log', () => {
   it('names the first member that may be named, puts a row without one last and secret, and tells no player of it', async () => {
-    await scene([big('o', { visible: false }), big('o2', { obscured: true }), gob('g1', { nameHidden: true }), token('s'), gob('g2')]);
+    await scene([big('o', { visible: false }), big('o2', { obscured: true }), gob('g1', { nameHidden: true }), token('s'), gob('g2'), big('o3', { visible: false }), gob('g3')]);
     // The ogres and a goblin nobody may name come first in the request.
-    await rollGroup(['o', 'o2', 'g1', 's', 'g2'], [5, 6, 7]);
+    expect((await rollGroup(['o', 'o2', 'g1', 's', 'g2', 'o3', 'g3'], [5, 6, 7, 8, 9])).rolls?.map((r) => r.tokenIds)).toEqual([['o', 'o3'], ['o2'], ['g1'], ['s'], ['g2', 'g3']]);
     await settle();
-    expect(rowsTo(toPlayer).map((r) => [r.characterName, r.result])).toEqual([['s', 7], ['g2', 8]]);
-    expect(rowsTo(toGm).map((r) => [r.characterName, r.realName, r.secret])).toEqual([['s', null, false], ['g2', 'Goblin x2', false], ['o', 'Ogre x2', true]]);
+    // Those nobody may name rolled alone, though of the same kind.
+    expect(rowsTo(toPlayer).map((r) => [r.characterName, r.result])).toEqual([['s', 8], ['g2', 11]]);
+    expect(rowsTo(toGm).map((r) => [r.characterName, r.realName, r.secret])).toEqual([['s', null, false], ['g2', 'Goblin x2', false], ['o', 'Ogre x2', true], ['o2', 'o2', true], ['g1', 'g1', true]]);
+    // The order comes before the secret rows, whose number would delay it.
+    const events = toGm.filter(([e, p]) => e === 'initiative.state' || (p as { kind?: string }).kind === 'initiative').map(([e, p]) => (e === 'initiative.state' ? 'order' : (p as Row).secret ? 'secret' : 'public'));
+    expect(events).toEqual(['public', 'public', 'order', 'secret', 'secret', 'secret']);
   });
 });
 
 describe('a condition of a creature', () => {
+  const single = async (tokenId: string) => {
+    gm.emit('initiative.roll', { tokenId, mapId });
+    await new Promise<void>((resolve) => { gm.once('initiative.state', () => resolve()); });
+  };
+
+  it('makes the roll of an obscured one secret, for a creature and a character, as players are sent none of its conditions', async () => {
+    const veiled = { obscured: true, conditions: ['Poisoned'] };
+    await scene([gob('g', veiled), token('maren', { ...veiled, characterId: charId, type: 'player' }), gob('plain', { obscured: true })]);
+    for (const id of ['g', 'maren', 'plain']) await single(id);
+    await settle();
+    expect(rowsTo(toGm).map((r) => [r.expression, r.secret])).toEqual([['2d20kl1+2', true], ['2d20kl1+2', true], ['1d20+2', false]]);
+    expect(rowsTo(toPlayer).map((r) => r.expression)).toEqual(['1d20+2']);
+  });
+
+  it('keeps one that has it openly apart from one only the DM knows has it', async () => {
+    const secretly = { conditions: ['Poisoned'], hiddenConditions: ['Poisoned'] };
+    await scene([gob('open', { conditions: ['Poisoned'] }), gob('sly', secretly), gob('open2', { conditions: ['Poisoned'] }), gob('sly2', secretly)]);
+    expect((await rollGroup(['open', 'sly', 'open2', 'sly2'], [9, 8, 5, 4])).rolls).toEqual([{ tokenIds: ['open', 'open2'], value: 10 }, { tokenIds: ['sly', 'sly2'], value: 6 }]);
+    await settle();
+    expect(rowsTo(toPlayer).map((r) => [r.characterName, r.result])).toEqual([['open', 10]]);
+    expect(rowsTo(toGm).map((r) => [r.realName, r.expression, r.secret])).toEqual([['Goblin x2', '2d20kl1+2', false], ['Goblin x2', '2d20kl1+2', true]]);
+  });
+
   it('counts in the single roll too, and not where conditions on rolls are off', async () => {
     await scene([gob('g', { conditions: ['Poisoned'] })]);
     const single = () => withDice([15, 7], async () => {
