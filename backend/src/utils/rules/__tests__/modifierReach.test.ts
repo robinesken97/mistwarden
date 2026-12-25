@@ -8,6 +8,7 @@ import { collectModifiers, damageAfterDefenses, type Effect, type Modifier } fro
 import { auraGrantEffect } from '../effects/aura';
 import { defendedDamage } from '../effects/evaluate';
 import { defensesAgainst } from '../effects/res';
+import { maximizesHealing, spellHealTerms, spellTermText, withSpellDamageMods } from '../effects/spellMods';
 import { effectSchema, modifierSchema, TokenDamageSchema } from '../../../validators/effects';
 
 type Extra = Record<string, unknown>;
@@ -53,5 +54,50 @@ describe('a resistance to damage from spells', () => {
     expect(TokenDamageSchema.safeParse({ ...hit, spell: true }).success).toBe(true);
     expect(TokenDamageSchema.safeParse({ ...hit, spell: 'yes' }).success).toBe(false);
     expect(effectSchema.safeParse(feature(ward)).success).toBe(true);
+  });
+});
+
+describe('what a feature does to its holder\'s spells', () => {
+  const mod = (m: Extra): Modifier => ({ kind: 'spellMod', mod: m }) as unknown as Modifier;
+  const spark = { do: 'damage', dice: { count: 1, sides: 8 } };
+  const cast = { level: 3 };
+  const rolls = (m: Extra, later = false, parts = [{ expression: '8d6+3', type: 'fire' }]) => {
+    const data = sheet([mod(m)]);
+    return withSpellDamageMods(parts, data, collectModifiers({ sheet: data }), cast, later)[0];
+  };
+
+  it('is accepted with dice, once a cast, a formula for healing and a creature at 0 hit points; damage needs an amount or dice', () => {
+    for (const m of [spark, { ...spark, once: true, amount: { ability: 'wis' } }, { do: 'heal', flat: 0, amount: { proficiency: true }, to: 'target' }, { do: 'maximize', on: 'healing', atZeroHp: true }]) expect(modifierSchema.parse(mod(m))).toEqual(mod(m));
+    for (const m of [{ do: 'damage' }, { do: 'damage', once: true }, { ...spark, once: false }, { do: 'heal', amount: 2, to: 'target' }, { do: 'maximize', on: 'healing', atZeroHp: 'yes' }]) expect(accepts(mod(m))).toBe(false);
+  });
+
+  it('adds dice before the flat part, with a number beside them, and says both', () => {
+    expect(rolls(spark)).toMatchObject({ expression: '8d6+1d8+3', terms: [{ label: 'Test Ward', dice: '1d8' }] });
+    const both = rolls({ ...spark, amount: { ability: 'wis' } });
+    expect(both.expression).toBe('8d6+1d8+7');
+    expect(both.terms.map(spellTermText)).toEqual(['Test Ward +1d8+4']);
+    expect(rolls(spark).terms.map(spellTermText)).toEqual(['Test Ward +1d8']);
+    expect(rolls({ ...spark, type: 'cold' }).expression).toBe('8d6+3');
+    expect(rolls(spark, false, [{ expression: '5', type: 'fire' }]).expression).toBe('1d8+5');
+  });
+
+  it('counts on every roll of a cast, or only on the first', () => {
+    expect([rolls(spark).expression, rolls(spark, true).expression]).toEqual(['8d6+1d8+3', '8d6+1d8+3']);
+    expect([rolls({ ...spark, once: true }).expression, rolls({ ...spark, once: true }, true).expression]).toEqual(['8d6+1d8+3', '8d6+3']);
+    expect(rolls({ ...spark, once: true }).terms.map(spellTermText)).toEqual(['Test Ward +1d8 once a cast']);
+  });
+
+  it('heals by a formula of the caster\'s sheet, beside the flat number and the spell\'s level', () => {
+    const terms = (m: Extra) => { const data = sheet([mod(m)]); return spellHealTerms(collectModifiers({ sheet: data }), cast, 'target', data).map((t) => t.amount); };
+    expect(terms({ do: 'heal', flat: 1, amount: { ability: 'wis' }, plusSpellLevel: true, to: 'target' })).toEqual([8]);
+    expect(terms({ do: 'heal', flat: 2, plusSpellLevel: true, to: 'target' })).toEqual([5]);
+    expect(terms({ do: 'heal', flat: 0, amount: { ability: 'cha', min: 0 }, to: 'target' })).toEqual([]);
+  });
+
+  it('puts healing dice at their highest on a creature shown as down alone', () => {
+    const named = (m: Extra, down?: boolean) => maximizesHealing(collectModifiers({ sheet: sheet([mod(m)]) }), down);
+    const down = { do: 'maximize', on: 'healing', atZeroHp: true };
+    expect([named(down), named(down, false), named(down, true)]).toEqual([undefined, undefined, 'Test Ward']);
+    expect([named({ do: 'maximize', on: 'healing' }), named({ do: 'maximize', on: 'healing' }, true)]).toEqual(['Test Ward', 'Test Ward']);
   });
 });

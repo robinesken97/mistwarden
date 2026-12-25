@@ -299,19 +299,20 @@ export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusD
 
 /**
  * A spell modifier, by what it does:
- * - `damage`: `amount` is added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
+ * - `damage`: `amount`, `dice` or both are added to one damage roll of a spell (the first that fits) whose `school` and class spell `list`
  *   match where given, and whose damage type is `type` where given (`'ancestry'`: the type the sheet's draconic ancestry names);
  *   `cantrip`: only a cantrip's (Potent Spellcasting-style);
  *   `spell`: only the spell of that name, lower case (Agonizing Blast: eldritch blast);
- * - `heal`: hit points of `flat` (plus the spell's level) more for a healing spell of 1st level or higher, to the creature
+ *   `once`: only on the first of the rolls one cast makes (one ray of several), where any other counts on each;
+ * - `heal`: hit points of `flat` (plus the spell's level, plus `amount`) more for a healing spell of 1st level or higher, to the creature
  *   healed (`target`: Disciple of Life) or to the caster when it heals another creature (`caster`: Blessed Healer);
- * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing);
+ * - `maximize`: the dice of a healing spell count at their highest (Supreme Healing), with `atZeroHp` only on a creature at 0 hit points;
  * - `saveHalf`: a creature that makes its save against a cantrip still takes half its damage, and nothing else (Potent Cantrip).
  */
 export type SpellMod =
-  | { do: 'damage'; amount: Formula; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
-  | { do: 'heal'; flat: number; plusSpellLevel?: true; to: 'target' | 'caster' }
-  | { do: 'maximize'; on: 'healing' }
+  | { do: 'damage'; amount?: Formula; dice?: DiceFormula; once?: true; school?: string; list?: string; type?: DamageType | 'ancestry'; cantrip?: true; spell?: string }
+  | { do: 'heal'; flat: number; amount?: Formula; plusSpellLevel?: true; to: 'target' | 'caster' }
+  | { do: 'maximize'; on: 'healing'; atZeroHp?: true }
   | { do: 'saveHalf'; cantrip: true };
 
 /** Whom a feature heals: its holder, one creature, or several the points are shared out among. */

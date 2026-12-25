@@ -100,6 +100,8 @@ export interface SheetLive {
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
   setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;
+  /** The creature selected on the map is one this viewer is shown as down (0 hit points): a feature may count healing dice at their highest on it. */
+  targetDown?: boolean;
   /** What a missing material component does to a cast: the campaign's `materialComponents` and its Effects rule. Absent: nothing is asked. */
   materials?: { asked: ComponentMode; rule: SlotAutomation; dm: boolean };
   /** What a damage roll uses of feature riders (Sneak Attack's turn, Divine Smite's slot), saved before a roll that spends; false where refused. */

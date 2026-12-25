@@ -62,6 +62,7 @@ import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
 import { casterEffect, marksTarget } from '@/utils/castEffect';
+import { isDown } from '@/utils/rules/targetContext';
 import { withAutomationDefaults } from '@/constants/automation';
 import type { CampaignAutomation } from '@/types/librarySources';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
@@ -228,6 +229,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // What a cast's effect on the caster reads (putInForce): the instance's own mappings, and the creature selected on the map for a mark.
   const mappings = useFeatureMappingsQuery().data;
   const attackTarget = useAttackTarget(character.id);
+  // As this viewer is sent it: a player reads `down`, or hit points they may see, and nothing else tells them.
+  const targetDown = useGameStore((s) => { const token = s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined; return !!token && token.type !== 'object' && isDown(token); });
   const levelUpWaitingForGm = !isGm && requireLevelUpApproval && !character.levelUpApproved;
   // Leveling by XP: the owner may level up once the XP reach the next level; the GM at any time.
   const sheetNow = character.data as FifthEditionCharacterData;
@@ -664,6 +667,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     changeSpells: (change) => void move(change, 'The spell list could not be saved.'),
     cast,
     slotsOnCast,
+    ...(targetDown && { targetDown }),
     ...(table.materialComponents !== 'off' && { materials: { asked: table.materialComponents, rule: effectsRule, dm: isGm } }),
     recordRiders: (uses) => move((sheet) => recordRiderUses(sheet, uses), 'The spell slot could not be saved.'),
     resetRider: (name, turn) => void move((sheet) => resetRiderUse(sheet, name, turn), 'The sheet could not be saved.'),

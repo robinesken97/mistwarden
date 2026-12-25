@@ -200,7 +200,8 @@ function side(token: ContextToken): TargetDisposition | null {
   return token.type === 'player' ? 'friendly' : null;
 }
 
-function isDown(token: ContextToken): boolean {
+/** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
+export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
   if (token.down === true) return true;
   const current = (token.hp as { current?: unknown } | null | undefined)?.current;
   return typeof current === 'number' && current <= 0;
