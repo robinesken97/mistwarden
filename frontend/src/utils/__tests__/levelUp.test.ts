@@ -161,6 +161,18 @@ describe('levelUp', () => {
     expect(after.spellcasting).toBeUndefined();
   });
 
+  it('moves the stored totals by the score as stored, whatever an item in use makes of it', () => {
+    const wizard = sheet({ level: 7, classes: [{ name: 'Wizard', level: 7 }], proficiencyBonus: 3, initiative: 2,
+      inventory: [{ name: 'Headband of Intellect', equipped: true }, { name: 'Ioun Stone of Agility', equipped: true }] });
+    const { sheet: after } = levelUp(wizard, { cls: WIZARD, hp: 'average', asi: { intelligence: 1, dexterity: 1 } });
+    expect(after.initiative).toBe(2);
+    const twice = levelUp(wizard, { cls: WIZARD, hp: 'average', asi: { dexterity: 2 } }).sheet;
+    expect([twice.initiative, twice.savingThrows?.dexterity.bonus]).toEqual([3, 3]);
+    const wise = levelUp(wizard, { cls: WIZARD, hp: 'average', asi: { intelligence: 2 } }).sheet;
+    expect(wise.spellcasting).toMatchObject({ spellSaveDC: 14, spellAttackBonus: 6 });
+    expect(levelUp({ ...wizard, initiative: 0 }, { cls: WIZARD, hp: 'average', asi: { dexterity: 2 } }).sheet.initiative).toBe(0);
+  });
+
   it('refuses an improvement that is not +2 to one or +1 to two, and caps a score at 20', () => {
     expect(() => levelUp(sheet(), { cls: WIZARD, hp: 'average', asi: { strength: 3 } })).toThrow(/\+2 to one score or \+1 to two/);
     expect(() => levelUp(sheet(), { cls: WIZARD, hp: 'average', asi: { strength: 1, dexterity: 1, wisdom: 1 } })).toThrow();

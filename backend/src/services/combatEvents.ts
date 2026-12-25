@@ -1026,7 +1026,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
   if (reacting) {
     const taken = await takeReaction(campaignId, reacting, !unseen);
-    if (!taken.ok) return taken;
+    if (!taken.ok) {
+      if (piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
+      return taken;
+    }
     await resendInitiativeState(io, campaignId);
   }
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.

@@ -2235,6 +2235,78 @@ describe('an item given unidentified', () => {
 });
 
 /**
+ * An item with effects (the row's `effects`, 2026-12-25) given unidentified. Alice uses it, saves and re-syncs her sheet and rolls
+ * a save: neither the effects nor what they are called reach a player, live, in a read or in an answer, until it is identified.
+ */
+describe('an item with effects given unidentified', () => {
+  const TRUE_NAME = `Ochre-Probe ${runId}`;
+  const LABEL = `Ochre hum ${runId}`;
+  const VISIBLE = `Dull band ${runId}`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const told = {} as Record<Who, string>;
+  const read = {} as Record<Who, string>;
+  const answers: unknown[] = [];
+  const mapping = { kind: 'item', owner: '*', name: TRUE_NAME.toLowerCase() };
+  let itemId: string, secretId: string;
+  const base = () => `/api/campaigns/${campaignId}/characters/${wizardId}`;
+  const reads = async (who: Who) => JSON.stringify(await Promise.all([
+    `/api/campaigns/${campaignId}/characters`, `/api/campaigns/${campaignId}/characters/overview`, `/api/characters/${wizardId}`,
+    `/api/characters/${wizardId}/validate`, `/api/characters/${wizardId}/choices`, `/api/campaigns/${campaignId}/log?limit=100`,
+  ].map(async (path) => { const res = await agents[who].get(path); return [res.status, res.body as unknown]; })));
+  const inventory = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { inventory: Array<Record<string, unknown>> }).inventory;
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    await prisma.featureMapping.create({ data: { ...mapping, mapping: toJson({ effects: [{ name: LABEL, source: { kind: 'item', name: LABEL }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 1 }, { kind: 'bonus', target: 'ac', amount: 1 }] }] }) } });
+    itemId = (await prisma.itemTemplate.create({ data: { campaignId, name: TRUE_NAME, kind: 'wondrous', hidden: true } })).id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const given = await agents.gm.post(`${base()}/inventory`).send({ itemId, unidentified: { name: VISIBLE } });
+    expect(given.status).toBe(200);
+    secretId = given.body.secret.id;
+    expect(JSON.stringify(given.body)).toContain(LABEL);
+    const rows = await inventory();
+    const at = rows.findIndex((r) => r.name === VISIBLE);
+    const saved = await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...wizard(), inventory: rows.map((r, i) => (i === at ? { ...r, equipped: true } : r)) } });
+    expect(saved.status).toBe(200);
+    const synced = await agents.alice.post(`/api/characters/${wizardId}/feature-sync`).send({});
+    expect(synced.status).toBe(200);
+    answers.push(saved.body, synced.body, await ask('alice', 'item.use', { characterId: wizardId, itemIndex: at }));
+    await barrier();
+    for (const who of WHO) { told[who] = JSON.stringify(heard[who]); read[who] = await reads(who); }
+  });
+  afterAll(async () => {
+    await prisma.featureMapping.deleteMany({ where: mapping });
+    await prisma.itemSecret.deleteMany({ where: { campaignId } });
+    await prisma.itemTemplate.deleteMany({ where: { id: itemId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it.each(MEMBERS)('%s is sent the row without its effects and its true name', (who) => {
+    expect(told[who]).toContain(VISIBLE);
+    expect(read[who]).toContain(VISIBLE);
+    for (const text of [told[who], read[who]]) for (const sentinel of [TRUE_NAME, LABEL, itemId, secretId]) expect(text).not.toContain(sentinel);
+  });
+
+  it('is in no answer to its owner', () => {
+    expect(answers).toHaveLength(3);
+    for (const sentinel of [TRUE_NAME, LABEL, itemId, secretId]) expect(JSON.stringify(answers)).not.toContain(sentinel);
+  });
+
+  it('brings them once identified, so their absence above is meaningful', async () => {
+    for (const who of WHO) heard[who] = [];
+    const inventoryIndex = (await inventory()).findIndex((r) => r.name === VISIBLE);
+    expect((await agents.gm.post(`${base()}/item-secrets/${secretId}/identify`).send({ how: 'dm', inventoryIndex, expectedName: VISIBLE })).status).toBe(200);
+    await barrier();
+    expect(JSON.stringify(of('alice', 'character.updated'))).toContain(LABEL);
+    expect(await reads('alice')).toContain(LABEL);
+  });
+});
+
+/**
  * A cursed item before it shows itself (services/itemCurses.ts, 2026-12-25). Alice and Bob hold the same axe on the same sheet,
  * and only Alice's is cursed: whatever each does with it, each is answered and told the same, ids and times apart, until the
  * curse shows itself.
