@@ -278,7 +278,8 @@ Creatures and spells: `search_creatures`, `get_creature`, `place_creature`
 `list_spells`, `get_spell`.
 Items: `search_items` (name, kind, rarity; hidden items only as the GM sees
 them), `get_item`, `give_item` (adds the item to a 5E character's inventory,
-or more of it; needs `MISTWARDEN_MCP_COGM=1`).
+or more of it, or with `unidentified` an item its player does not know yet;
+needs `MISTWARDEN_MCP_COGM=1`).
 Spell areas: `place_area`, `place_spell_area` (the spell's area as the server
 stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.

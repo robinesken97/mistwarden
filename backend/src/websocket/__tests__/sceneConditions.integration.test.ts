@@ -142,6 +142,29 @@ describe('what the DM stores', () => {
   });
 });
 
+it('a save that changes the list tells every DM page the whole of it, and players nothing of a hidden entry', async () => {
+  const told: unknown[] = [];
+  const second = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  second.on('map:scene:updated', (p: unknown) => told.push(p));
+  try {
+    const settled = async () => { await barrier(); await call(second, 'stealth.compare'); };
+    await settled();
+    heard.length = 0;
+    await set([ash(false)]);
+    await set([ash(false)]);
+    await gm.put(url()).send({ name: 'Slope' });
+    await settled();
+    expect(told).toEqual([{ mapId, sceneConditions: [ash(false)] }]);
+    expect(heard.filter(([e]) => e !== 'dice.rolled')).toEqual([]);
+    await set([ash(true)]);
+    await settled();
+    expect(told.slice(1)).toEqual([{ mapId, sceneConditions: [ash(true)] }]);
+    expect(heard.map(([e]) => e)).not.toContain('map:scene:updated');
+  } finally {
+    second.disconnect();
+  }
+});
+
 describe('Perception by sight', () => {
   const hide = async () => { await call(gmSocket, 'stealth.roll', { tokenId: 'goblin' }); };
 
@@ -165,6 +188,32 @@ describe('Perception by sight', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { conditionsOnRolls: 'manual' } } });
     await scene([ash(true)]);
     expect(await watcher()).toMatchObject({ passive: 14 });
+  });
+
+  it('is not what blindsight goes by: the DM\'s numbers leave the scene out within its reach', async () => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    // The goblin is two squares away.
+    const reach = async (squares: number) => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as Array<{ id: string }>).map((t) => (t.id === 'brann' ? { ...t, blindsightRadius: squares } : t))) } });
+      await hide();
+    };
+    try {
+      for (const light of [{ lightingEnabled: false }, DIM]) {
+        await scene([ash(true)], light);
+        await reach(2);
+        const near = await watcher();
+        expect(near).toMatchObject({ passive: 14, mode: 'normal' });
+        expect(near).not.toHaveProperty('reasons');
+        for (const more of [{ secret: true }, {}]) expect(await look(gmSocket, more)).toMatchObject({ mode: 'normal', reasons: [] });
+        // The player's own check does not tell.
+        expect(await look(playerSocket)).toMatchObject({ mode: 'disadvantage', reasons: expect.arrayContaining([{ label: 'Ashfall', effect: 'dis' }]) });
+        await reach(1);
+        expect(await watcher()).toMatchObject({ passive: 9, reasons: ['Ashfall'] });
+        expect(await look(gmSocket, { secret: true })).toMatchObject({ mode: 'disadvantage' });
+      }
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    }
   });
 
   it('counts in who is surprised, and says so', async () => {

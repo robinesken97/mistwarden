@@ -247,7 +247,10 @@ export async function plannedGift(campaignId: string, { itemId, quantity, bonus,
   const item = await gmItem(campaignId, itemId);
   if (!item) return outcome(404, 'Not Found', ITEM_NOT_FOUND);
   const planned = await plan(campaignId, item, quantity, bonus, baseItemId);
-  return 'status' in planned ? planned : { ...planned, itemName: item.name };
+  if ('status' in planned) return planned;
+  // A campaign's version of a cursed SRD item is one under any name.
+  const base = item.baseItemId ? await prisma.itemTemplate.findUnique({ where: { id: item.baseItemId }, select: { name: true } }) : null;
+  return { ...planned, itemName: base && srdCurse(base.name) ? base.name : item.name };
 }
 
 /** Put a planned gift into an inventory: more of the row that holds it already, or a new row. */

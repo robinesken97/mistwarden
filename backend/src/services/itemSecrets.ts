@@ -31,13 +31,13 @@ import { weaponBonus } from '../utils/rules/effects/attacks';
 import { isBaseDependent, itemFamilyOf } from '../utils/rules/effects/itemVariants';
 import { itemMappingKey, SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import {
-  GiveUnidentifiedSchema, IdentifySchema, MakeUnidentifiedSchema, type IdentifyAsk, type IdentifyWay, type Unidentified,
+  GiveUnidentifiedSchema, IdentifySchema, MakeUnidentifiedSchema, type Curse, type IdentifyAsk, type IdentifyWay, type Unidentified,
 } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
 import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
-import { addCurse, curseOf, curseOfGift, curseView, shownCurse, takeCurseOf, toGms } from './itemCurses';
+import { addCurse, curseOf, curseOfGift, curseView, libraryNameOf, shownCurse, takeCurseOf, toGms } from './itemCurses';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
 import { identifyTellsCurse } from './srdCurses';
@@ -172,7 +172,12 @@ export async function makeUnidentified(campaignId: string, characterId: string, 
     // As many entries as rows of this name: this row is one of them, and hiding it again would lose what it truly is.
     const entries = await tx.itemSecret.count({ where: { campaignId, characterId, kind: 'unidentified', visibleName: expectedName } });
     if (entries >= inventory.filter((r) => rec(r).name === expectedName).length) return outcome(409, 'Conflict', 'This item is unidentified already');
-    const curse = await takeCurseOf(tx, campaignId, characterId, inventory, row);
+    // What the DM says now; else the hidden curse it has; else, as with a gift, the one a cursed SRD item comes with.
+    const itemName = await libraryNameOf(tx, row);
+    const said = unidentified.curse === undefined ? null : curseOfGift(itemName, unidentified.curse);
+    if (said && 'status' in said) return said;
+    const hidden = await takeCurseOf(tx, campaignId, characterId, inventory, row);
+    const curse = unidentified.curse === undefined ? hidden ?? curseOfGift(itemName, undefined) as Curse | null : said;
     inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row), ...kept(row, ['equipped', 'hand']) };
     const secret = await addSecret(tx, campaignId, characterId, unidentified.name, { ...row, ...(curse && { curse }) });
     return { body: { message: PLAYER_HAD_SEEN, playerHadSeen: true, secret: viewOf(secret, inventory), typedAttacks: typedAttacks(sheet, inventoryIndex) } };
@@ -234,7 +239,7 @@ export async function identifyItem(campaignId: string, characterId: string, secr
     const onSheet = 'inventoryIndex' in asked ? rec(inventory[index]) : null;
     if ('inventoryIndex' in asked && onSheet?.name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
     const shown = onSheet?.curse as RowCurse | undefined;
-    const curse = shown ?? (hidden && (asked.curseToo ?? identifyTellsCurse(text(trueRow.name), asked.how)) ? shownCurse(hidden) : undefined);
+    const curse = shown ?? (hidden && (asked.curseToo ?? identifyTellsCurse(await libraryNameOf(tx, trueRow), asked.how)) ? shownCurse(hidden) : undefined);
     inventory[index] = onSheet
       ? identifiedRow(trueRow, onSheet, await notesWithoutSummary(tx, onSheet), curse)
       : { ...trueRow, equipped: false, attuned: false, ...(curse && { curse }) };

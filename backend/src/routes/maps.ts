@@ -74,7 +74,7 @@ import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -255,6 +255,18 @@ async function tellGmsPinned(campaignId: string, mapId: string, pinnedAt: Date |
   await bestEffort('map:pinned', async () => {
     for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
       if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:pinned', { mapId, pinnedAt });
+    }
+  });
+}
+
+/**
+ * MAP:SCENE:UPDATED — the conditions of a scene after a save that changed them, whole, to the campaign's GM sockets alone:
+ * every save replaces the list, so another GM page must not keep an older one. Players get the shown ones with the map.
+ */
+async function tellGmsScene(campaignId: string, mapId: string, sceneConditions: Prisma.JsonValue): Promise<void> {
+  await bestEffort('map:scene:updated', async () => {
+    for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
+      if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:scene:updated', { mapId, sceneConditions });
     }
   });
 }
@@ -1598,6 +1610,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
       await tellGmsPinned(campaignId, id, updatedMap.pinnedAt);
+    }
+    if (updateData.sceneConditions !== undefined && JSON.stringify(before.sceneConditions) !== JSON.stringify(updatedMap.sceneConditions)) {
+      await tellGmsScene(campaignId, id, updatedMap.sceneConditions);
     }
 
     // Any per-map flag or grid look change reaches every connected client at
@@ -3425,7 +3440,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
         return { status: 404, error: 'Not Found', message: 'Wall segment not found' };
       }
       const before = existing[segIndex];
-      existing[segIndex] = { ...before, type: type.data };
+      existing[segIndex] = freed({ ...before, type: type.data });
       await tx.map.update({ where: { id }, data: { wallSegments: toJson(existing) } });
       return { done: { before, after: existing[segIndex] } };
     });

@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-26.
 // ============================================
 // Finding and disarming traps (services/trapDetection.ts): trap.notice,
-// trap.state, trap.disarm, trap.sense. The DM's alone.
+// trap.state, trap.disarm, trap.sense, and door.notice for a secret door.
+// The DM's alone.
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. A member who is no DM is refused before the
@@ -12,9 +13,9 @@ import { Server } from 'socket.io';
 import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { disarmTrap, noticeTrap, senseTraps, setTrapState, TRAP_DM_ONLY } from '../../services/trapDetection';
+import { disarmTrap, DOOR_DM_ONLY, noticeDoor, noticeTrap, senseTraps, setTrapState, TRAP_DM_ONLY } from '../../services/trapDetection';
 import type { EconomyActor, Outcome } from '../../services/turnEconomy';
-import { TrapDisarmSchema, TrapNoticeSchema, TrapSenseSchema, TrapStateSchema } from '../../validators/traps';
+import { DoorNoticeSchema, TrapDisarmSchema, TrapNoticeSchema, TrapSenseSchema, TrapStateSchema } from '../../validators/traps';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
 
@@ -41,6 +42,12 @@ export function registerTrapHandlers(io: Server, socket: AuthenticatedSocket): v
   socket.on('trap.notice', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), TRAP_DM_ONLY); return; }
     void handle('trap.notice', TrapNoticeSchema, data, ack, noticeTrap);
+  });
+
+  /** DOOR.NOTICE — who would notice a secret door in passing, as trap.notice tells it of a trap (DoorNoticeSchema); only answers. */
+  socket.on('door.notice', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), DOOR_DM_ONLY); return; }
+    void handle('door.notice', DoorNoticeSchema, data, ack, noticeDoor);
   });
 
   /** TRAP.STATE — a trap found or hidden again, disabled or armed again (TrapStateSchema). Players are sent it, or that it is gone, only where that changes what they have. */

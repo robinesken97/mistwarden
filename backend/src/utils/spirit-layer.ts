@@ -704,22 +704,25 @@ export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknow
  * A wall as a member is sent it. Every wall reaches every member who may read
  * the map, since their browser works out its own sight from them, but a
  * door's lock is the GM's to reveal: anyone else is sent a locked door as a
- * closed one, which blocks sight the same way.
+ * closed one, which blocks sight the same way, and a secret door that is shut
+ * as a plain wall.
  */
 export function wallSentTo(role: string | undefined, wall: WallSegment): WallSegment {
   return role === 'GM' ? wall : playersWall(wall);
 }
 
-/** A wall as anyone but the GM is sent it: a locked door as a closed one, and nothing of its lock (services/doorLocks.ts). */
+/** A wall as anyone but the GM is sent it: a locked door as a closed one, a secret door that is shut as a wall, and nothing of either (services/doorLocks.ts). */
 function playersWall(wall: WallSegment): WallSegment {
-  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, ...seen } = wall;
+  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, secret, findDc: _find, breakDc: _break, stuck: _stuck, ...seen } = wall;
+  if (secret && (seen.type === 'door-closed' || seen.type === 'door-locked')) return { ...seen, type: 'wall' };
   return seen.type === 'door-locked' ? { ...seen, type: 'door-closed' } : seen;
 }
 
-/** Whether two walls match in every field a member is sent. The lock's fields are the GM's alone, so a player's copies have none. */
+/** Whether two walls match in every field a member is sent. The lock's and a secret door's fields are the GM's alone, so a player's copies have none. */
 function sameWall(a: WallSegment, b: WallSegment): boolean {
   return a.id === b.id && a.x1 === b.x1 && a.y1 === b.y1 && a.x2 === b.x2 && a.y2 === b.y2 && a.type === b.type
-    && a.lockDc === b.lockDc && a.arcaneLock === b.arcaneLock && a.lockPasses === b.lockPasses && a.lockSuppressedRounds === b.lockSuppressedRounds;
+    && a.lockDc === b.lockDc && a.arcaneLock === b.arcaneLock && a.lockPasses === b.lockPasses && a.lockSuppressedRounds === b.lockSuppressedRounds
+    && a.secret === b.secret && a.findDc === b.findDc && a.breakDc === b.breakDc && a.stuck === b.stuck;
 }
 
 /**

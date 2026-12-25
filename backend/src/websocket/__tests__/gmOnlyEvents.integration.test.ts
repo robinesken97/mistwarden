@@ -18,10 +18,13 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
@@ -68,6 +71,9 @@ const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 /** A door with a mundane lock, for Knock: players are sent it as a closed door. */
 const lockedDoorId = randomUUID();
 const lockedDoor = { id: lockedDoorId, x1: 300, y1: 100, x2: 400, y2: 100, type: 'door-locked', lockDc: 15 };
+/** A secret door (services/trapDetection.ts noticeDoor): players are sent it as a wall. */
+const secretDoorId = randomUUID();
+const secretDoor = { id: secretDoorId, x1: 500, y1: 100, x2: 600, y2: 100, type: 'door-locked', secret: true, findDc: 15 };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
 /** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
@@ -92,7 +98,7 @@ const entry = (tokenId: string, initiative: number): CombatantEntry => ({
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
   tokens: toJson([token(tokenA), creatureB(), undeadC()]),
-  wallSegments: toJson([wall, lockedDoor]),
+  wallSegments: toJson([wall, lockedDoor, secretDoor]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
 };
@@ -106,6 +112,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
+  'door.notice': () => ({ mapId, wallId: secretDoorId }),
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
   'check.close': () => ({ requestId: checkId }),
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
@@ -209,10 +216,10 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
  * Undead card let pass (services/turnUndead.ts), what the DM asks and changes of a trap the players do not have
- * (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
+ * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
+const GM_ALONE = ['door.knock', 'door.notice', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -414,6 +421,22 @@ describe('the DM, sending the same payloads', () => {
   });
 });
 
+describe('door.noticed', () => {
+  it('reaches the DM as a character passes a secret door, and neither the player nor a spectator', async () => {
+    const [gm, player, spectator] = [await server.connectAndAuth(cookies.GM, campaignId), await server.connectAndAuth(cookies.PLAYER, campaignId), await server.connectAndAuth(cookies.SPECTATOR, campaignId)];
+    const heard = [record(player), record(spectator)];
+    const noticed = waitForEvent(gm, 'door.noticed');
+    // Token D is the player's; its passive cannot be read, so the DM is asked to judge.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 10, y: 14 }, size: { width: 1, height: 1 } }]) } });
+    player.emit('token.move.start', { tokenId: tokenD, mapId });
+    player.emit('token.move.end', { tokenId: tokenD, mapId, x: 10, y: 15 });
+    expect(await noticed).toMatchObject({ mapId, wallId: secretDoorId, characters: [{ tokenId: tokenD, notices: null }] });
+    await expectNoEvent(player, 'never-sent', 400);
+    for (const events of heard) expect(events.filter((e) => e.startsWith('door.'))).toEqual([]);
+    for (const client of [gm, player, spectator]) client.disconnect();
+  });
+});
+
 /** Events the server sends to the DMs alone, whoever set them off (services/itemSecrets.ts). */
 describe('what only the DM is sent of an item its player does not know', () => {
   it('a player\'s question and a changed list reach the DM, and neither the player nor a spectator', async () => {
@@ -450,6 +473,32 @@ describe('what only the DM is sent of an item its player does not know', () => {
 
     for (const client of [gm, player, spectator]) client.disconnect();
     await prisma.character.delete({ where: { id: hero.id } });
+  });
+});
+
+/** After a save of a scene's conditions (routes/maps.ts tellGmsScene). */
+describe('what only the DM is sent of the conditions of a scene', () => {
+  it('a changed list with an entry kept from the players reaches the DM, and neither the player nor a spectator', async () => {
+    // Members of their own, as above.
+    const [dmId, ...others] = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await createTestUser({ email: `sceneonly-${role.toLowerCase()}-${runId}@test.mistwarden.local`, displayName: role });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `sceneonly-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    const gm = await server.connectAndAuth(await server.loginAs(dmId), campaignId);
+    const members = await Promise.all(others.map(async (id) => server.connectAndAuth(await server.loginAs(id), campaignId)));
+    const heard = members.map(record);
+    const sceneConditions = [{ id: 'a', label: 'Ashfall', shown: false, effects: ['hotWeather'] }];
+    const told = waitForEvent(gm, 'map:scene:updated');
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ sceneConditions })).status).toBe(200);
+    expect(await told).toEqual({ mapId, sceneConditions });
+    await expectNoEvent(members[0], 'never-sent', 300);
+    expect(heard).toEqual([[], []]);
+    await prisma.map.update({ where: { id: mapId }, data: { sceneConditions: [] } });
+    for (const client of [gm, ...members]) client.disconnect();
   });
 });
 

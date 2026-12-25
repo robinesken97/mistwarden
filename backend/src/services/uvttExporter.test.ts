@@ -90,6 +90,15 @@ describe('buildUVTT wall polylines', () => {
 });
 
 describe('buildUVTT windows, doors and lights', () => {
+  it('writes a secret door that is shut as a wall, an open one as a door, and nothing of either', () => {
+    const secret = (type: WallSegment['type'], x: number): WallSegment => ({ ...seg(x, 0, x + 1, 0, type), secret: true, findDc: 17, breakDc: 21 });
+    const out = exportOf([secret('door-locked', 0), secret('door-closed', 3), secret('door-open', 6)]);
+    expect(out.line_of_sight).toEqual([[{ x: 0, y: 0 }, { x: 1, y: 0 }], [{ x: 3, y: 0 }, { x: 4, y: 0 }]]);
+    expect(out.portals).toHaveLength(1);
+    expect(out.portals[0].closed).toBe(false);
+    expect(JSON.stringify(out)).not.toMatch(/secret|findDc|breakDc/);
+  });
+
   it('does not turn a window into a sight-blocking wall', () => {
     const { line_of_sight, portals } = exportOf([seg(0, 0, 1, 0), seg(3, 0, 4, 0, 'window')]);
     expect(line_of_sight).toHaveLength(1);
