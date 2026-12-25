@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { ASI_FEATURE, learnOffers, levelUp, withSubclassCasting, type CasterKind, type ClassProgression, type LibraryClass, type LibrarySubclass } from '../levelUp';
+import { ASI_FEATURE, learnOffers, levelUp, pickedSpellAbility, withSubclassCasting, type CasterKind, type ClassProgression, type LibraryClass, type LevelUpChoices, type LibrarySubclass } from '../levelUp';
 import { THIRD_CASTER_SPELL_SLOTS } from '../rules/fifthEdition';
 
 const progression = (hitDie: number, casterKind: CasterKind, subclassLevel: number, features: Record<number, string[]> = {}, extra: Partial<ClassProgression> = {}): ClassProgression => ({
@@ -99,8 +99,25 @@ describe('spells a feature lets a level-up learn (CAN)', () => {
     const choices = { cls: DRUID, subclass: LAND, hp: 'average' as const, mappings };
     expect(learnOffers(druid(1), choices)).toEqual([{ feature: 'Bonus Cantrip', cantrips: ['Guidance', 'Druidcraft'], pick: { count: 2, level: 1 } }]);
     // Druidcraft is known already, so only Guidance is added; a cantrip the player chose too is not added twice.
-    expect(levelUp(druid(1), choices).sheet.spellcasting?.cantrips).toEqual(['Druidcraft', 'Guidance']);
-    expect(levelUp(druid(1), { ...choices, spells: [{ name: 'guidance', level: 0 }] }).sheet.spellcasting?.cantrips).toEqual(['Druidcraft', 'guidance']);
+    const learned = (given: LevelUpChoices) => { const s = levelUp(druid(1), given).sheet.spellcasting; return [s?.cantrips, s?.spells?.map((r) => [r.name, r.level, r.class])]; };
+    expect(learned(choices)).toEqual([['Druidcraft'], [['Guidance', 0, 'Druid']]]);
+    expect(learned({ ...choices, spells: [{ name: 'guidance', level: 0 }] })).toEqual([['Druidcraft'], [['guidance', 0, 'Druid']]]);
+  });
+  it('keeps the ability of the class a feat takes its spells from, but not for a spell of the levelled class\'s own list', () => {
+    const mappings = [{ kind: 'feat', owner: 'borrowed prayers', name: 'borrowed prayers', mapping: { learn: { pick: { count: 2, level: 0, list: 'cleric' } } } }];
+    const offers = learnOffers(sheet(3), { cls: FIGHTER, hp: 'average', feat: { name: 'Borrowed Prayers' }, mappings });
+    expect(offers).toMatchObject([{ feature: 'Borrowed Prayers', ability: 'wis' }]);
+    expect(pickedSpellAbility(offers, { level: 0, classes: ['Cleric', 'Wizard'] })).toBe('wis');
+    expect(pickedSpellAbility(offers, { level: 0, classes: ['Cleric', 'Wizard'] }, 'Wizard')).toBeUndefined();
+    expect(pickedSpellAbility(offers, { level: 0, classes: ['Wizard'] })).toBeUndefined();
+    expect(pickedSpellAbility(offers, { level: 1, classes: ['Cleric'] })).toBeUndefined();
+    const rows = levelUp(sheet(3), { cls: FIGHTER, hp: 'average', spells: [{ name: 'Guidance', level: 0, ability: 'wis' }] }).sheet.spellcasting?.spells;
+    expect(rows).toEqual([{ name: 'Guidance', level: 0, ability: 'wis', prepared: false, ritual: false, concentration: false }]);
+  });
+  it('writes the library\'s ability on the spells of a class the SRD does not name', () => {
+    const learn = (cls: LibraryClass, subclasses?: LibrarySubclass[]) => levelUp(sheet(6, { classes: [{ name: cls.name, level: 6, subclass: subclasses?.[0]?.name }] }), { cls, subclasses, hp: 'average', spells: [{ name: 'Shield', level: 1 }] }).sheet.spellcasting?.spells?.[0];
+    expect(learn(FIGHTER, [ARCANE_FIGHTER])).toMatchObject({ class: 'Fighter', ability: 'int' });
+    expect(learn(WIZARD)).not.toHaveProperty('ability');
   });
   it('adds nothing for a feature with no learn, and the SRD pick is left to the player', () => {
     expect(levelUp(druid(1), { cls: DRUID, subclass: LAND, hp: 'average' }).sheet.spellcasting?.cantrips).toEqual(['Druidcraft']);

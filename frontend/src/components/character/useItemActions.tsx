@@ -18,6 +18,7 @@ import type { Ability } from '@/utils/levelUp';
 import { lineText } from '@/utils/logLine';
 import { scrollSpellOf } from '@/utils/rules/itemUse';
 import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
+import { withBestSpellAbility } from '@/utils/rules/spellAbility';
 import { fireAmmunition } from '@/utils/sheetMechanics';
 import ItemCastResult, { type CastView } from './ItemCastResult';
 
@@ -48,7 +49,7 @@ interface Options {
   move: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, failed: string) => Promise<boolean>;
   say: (text: string) => Promise<void>;
   reload: () => void;
-  /** The sheet as shown: its spellcasting ability and level. */
+  /** The sheet as shown: its casting classes and level. */
   sheet: FifthEditionCharacterData;
   /** How the page files its rolls: the scroll's check is logged so (the server keeps an NPC's secret by itself). */
   filed?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean };
@@ -86,7 +87,9 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
       }
     })();
 
-  const castingAbility = spellcastingAbilityKey(sheet.spellcasting?.ability) as Ability | null;
+  // As the server casts from an item: with the best ability of the character's casting classes.
+  const caster = withBestSpellAbility(sheet);
+  const castingAbility = spellcastingAbilityKey(caster.spellcasting?.ability) as Ability | null;
   const head = (spell: string | null | undefined, level: number | null = null): CastView | undefined => (spell ? { spell, level, cast: false } : undefined);
 
   const read = (index: number, name: string, onClassList?: boolean): void => ask(
@@ -99,7 +102,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
       if (a.outcome === 'failed') return { view: { spell: a.spell, level: null, cast: false, check }, lines: [`${a.spell} is lost and the scroll is used up.`], log: lineText('uses', name, 'the check failed') };
       if (a.outcome !== 'cast') return { view: head(a.spell), lines: ['The scroll was not read.'] };
       return {
-        view: { spell: a.spell, level: a.level, cast: true, check, saveDc: a.saveDc, attackBonus: a.attackBonus, abilityModifier: spellcastingAbilityModifier(sheet) },
+        view: { spell: a.spell, level: a.level, cast: true, check, saveDc: a.saveDc, attackBonus: a.attackBonus, abilityModifier: spellcastingAbilityModifier(caster) },
         lines: ['The scroll is used up.'],
         log: lineText('uses', name),
       };
@@ -112,7 +115,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
     (a) => {
       const left = a.left === null ? '' : `, ${a.left} left`;
       return {
-        view: { spell: a.spell, level: a.level, cast: true, saveDc: a.saveDc, attackBonus: a.attackBonus, abilityModifier: a.abilityModifier ?? spellcastingAbilityModifier(sheet) },
+        view: { spell: a.spell, level: a.level, cast: true, saveDc: a.saveDc, attackBonus: a.attackBonus, abilityModifier: a.abilityModifier ?? spellcastingAbilityModifier(caster) },
         lines: [
           ...(a.charges === 0 ? ['It takes no charge.'] : [a.spent ? `${charge(a.charges)} spent${left}.` : `No charge was taken${left}.`]),
           ...(a.lastChargeD20 ? ["That was the last charge: roll a d20 as the item's text says."] : []),

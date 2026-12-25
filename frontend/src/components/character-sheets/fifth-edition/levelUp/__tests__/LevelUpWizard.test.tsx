@@ -186,6 +186,24 @@ describe('the level-up wizard', () => {
     expect(screen.queryByText('Druidcraft')).not.toBeInTheDocument();
   });
 
+  it('shows the save DC of the levelled class\'s own ability, not of the class the sheet names', async () => {
+    const wizard: ClassListRow = { ...row('c-wizard', 'Wizard', 'srd', {}), progression: { ...row('c-wizard', 'Wizard', 'srd', {}).progression, hitDie: 6, casterKind: 'full' } };
+    api.listCampaignClasses.mockResolvedValue({ classes: [wizard, { ...wizard, id: 'c-cleric', name: 'Cleric' }], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(wizard, {}));
+    const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+    open(character({
+      class: 'Wizard 4 / Cleric 2', level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 4 }, { name: 'Cleric', level: 2 }],
+      stats: { strength: stat(10), dexterity: stat(10), constitution: stat(10), intelligence: stat(18), wisdom: stat(16), charisma: stat(10) },
+      spellcasting: { class: 'Cleric', ability: 'Wisdom', spellSaveDC: 14, spellAttackBonus: 6, cantrips: [], slots: {} as never, spells: [] },
+    }));
+    await screen.findByRole('heading', { name: 'Class' });
+    fireEvent.click(screen.getByRole('button', { name: /^Wizard/ }));
+    await nextUntil('Spells');
+    const tile = screen.getByText('Spell save DC').closest('div')!.parentElement!;
+    expect(tile).toHaveTextContent('15');
+    expect(tile).not.toHaveTextContent('14');
+  });
+
   it('keeps the choices and says so when someone else saved first', async () => {
     const c = character({ classes: [{ name: 'Fighter', level: 1 }] });
     api.getCharacter.mockResolvedValue({ character: c });

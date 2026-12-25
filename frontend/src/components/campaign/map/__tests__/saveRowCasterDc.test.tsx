@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-14.
 /** The Save row's DC (Robin 14.12.): the followed caster's spell save DC as the box's placeholder, whose it is on the second line. */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Token } from '@/types';
 import { api } from '@/services/api';
@@ -35,6 +35,19 @@ describe('the Save row\'s DC', () => {
     const box = screen.getByRole('spinbutton', { name: 'Save DC' }) as HTMLInputElement;
     expect(box.value).toBe('');
     expect(Number(box.placeholder)).toBeGreaterThanOrEqual(8);
+  });
+
+  it('takes the ability of the area\'s own spell on a sheet with two casting classes', async () => {
+    const data = {
+      level: 6, proficiencyBonus: 3, stats: { intelligence: { score: 18 }, wisdom: { score: 16 } }, classes: [{ name: 'Cleric', level: 3 }, { name: 'Wizard', level: 3 }],
+      spellcasting: { class: 'Cleric', ability: 'wisdom', spells: [{ name: 'Web', level: 2, class: 'Wizard' }] },
+    };
+    vi.mocked(api.getCharacter).mockResolvedValue({ character: { id: 'c1', gameSystem: 'FIFTH_EDITION', data } } as never);
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(({ name }) => useCasterDc(ilse, undefined, { name, id: null }), { wrapper, initialProps: { name: 'Web' } });
+    await waitFor(() => expect(result.current).toBe(15));
+    rerender({ name: 'Bless' });
+    expect(result.current).toBe(14);
   });
 
   it('asks for the DC where the area follows nobody', () => {

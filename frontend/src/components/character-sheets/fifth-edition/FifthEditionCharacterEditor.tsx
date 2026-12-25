@@ -57,6 +57,7 @@ import {
   MAX_BONUS_OVERRIDE,
   fifthEditionArmorClass,
   fifthEditionPreparedMax,
+  ABILITY_LABELS,
   fifthEditionSpeed,
   takenOffRow,
 } from '@/utils/rules/fifthEdition';
@@ -64,6 +65,7 @@ import {
   fifthEditionInitiativeModifier,
   fifthEditionBackfilledInitiativeBonus,
 } from '@/utils/rules/initiative';
+import { castingClasses, classSpellAbility } from '@/utils/rules/spellAbility';
 import { readProficiencyGroups, flattenProficiencyGroups } from '@/utils/proficiencies';
 import { toStoredHexColor, HEX_COLOUR_HINT } from '@/utils/themeColor';
 import {
@@ -2295,6 +2297,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       ? formData.spellcasting.cantrips
       : (formData.spellcasting?.cantrips || []).join(', ');
 
+  const casting = castingClasses(formData);
   const renderSpellsTab = () => (
     <div className="space-y-4">
       {/* Spellcasting class and ability */}
@@ -2538,6 +2541,11 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           </div>
         </div>
         <ListLimitNote full={listIsFull(formData.spellcasting?.spells)} />
+        {casting.length > 1 && (
+          <p className="text-sm text-ink-muted mb-3">
+            Each spell uses the spellcasting ability of its class. One without a class follows the class spell lists.
+          </p>
+        )}
         <div className="space-y-2">
           {(formData.spellcasting?.spells || []).map((spell, index) => (
             <React.Fragment key={index}>
@@ -2606,6 +2614,25 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 ×
               </button>
             </div>
+            {/* A choice's spell (Pact of the Tome) has the class of its choice. */}
+            {casting.length > 1 && !spell.fromChoice && (
+              <label className="-mb-1 flex items-center gap-2 text-sm">
+                <span className="font-semibold">Class</span>
+                <Select
+                  value={casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase())?.name ?? ''}
+                  onChange={(e) => {
+                    const picked = casting.find((c) => c.name === e.target.value);
+                    // The row's own ability would win over its class; one the SRD does not name keeps it there.
+                    updateField(`spellcasting.spells.${index}`, { ...spell, class: picked?.name, ability: picked && !classSpellAbility(picked.name) ? picked.ability : undefined });
+                  }}
+                  aria-label={`Class of spell ${index + 1}`}
+                  className="w-auto text-sm"
+                >
+                  <option value="">{spell.ability && !spell.class ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
+                  {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </Select>
+              </label>
+            )}
             {spell.description !== undefined && (
               <textarea
                 value={spell.description}
@@ -3379,7 +3406,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           onDone={() => setPicker(null)}
           onPick={(spell) => {
             const spells = formData.spellcasting?.spells ?? [];
-            const next = withLibrarySpell(spells, spell);
+            const next = withLibrarySpell(spells, spell, formData);
             if (next.length === spells.length) return { refused: `${spell.name} is on the sheet already.` };
             if (!listChangeAllowed(next.length, spells.length)) return { refused: listFullMessage(SHEET_LIST_MAX) };
             updateField('spellcasting.spells', next);
