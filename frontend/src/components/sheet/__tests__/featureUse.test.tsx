@@ -47,6 +47,13 @@ const show = (data: object, over: Partial<SheetProps> = {}) => {
   );
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** Opens the choice, once it has taken the focus: that comes a frame later (hooks/useFocusTrap.ts) and would swallow what is typed before. */
+const choose = async (feature: string) => {
+  await userEvent.click(button(`Use ${feature}`));
+  const dialog = screen.getByRole('dialog', { name: feature });
+  await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  return within(dialog);
+};
 const noButton = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
 const onMap = (...more: object[]) => useGameStore.setState({ tokens: Object.fromEntries([{ id: 't', name: 'Aldric', characterId: 'c1', layer: 'token', conditions: [] }, ...more].map((t) => [(t as { id: string }).id, t])) } as never);
 const fight = (economy: Partial<TurnEconomy> = {}) => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 't', combatants: [{ tokenId: 't', mapId: 'm1', name: 'Aldric', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30, ...economy } }] } } as never);
@@ -70,8 +77,7 @@ afterEach(cleanup);
 describe('healing by a feature', () => {
   it('Lay on Hands asks whom and how much, and leaves the pool to the server', async () => {
     show(paladin);
-    await userEvent.click(button('Use Lay on Hands'));
-    const dialog = within(screen.getByRole('dialog', { name: 'Lay on Hands' }));
+    const dialog = await choose('Lay on Hands');
     expect(dialog.getByRole('button', { name: 'Heal' })).toBeDisabled();
     await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Maren' }));
@@ -100,7 +106,7 @@ describe('healing by a feature', () => {
     onMap({ id: 'w', name: '', obscured: true, characterId: null, layer: 'token' });
     act(() => useGameStore.setState({ selectedTokenId: 'w' }));
     show(paladin);
-    await userEvent.click(button('Use Lay on Hands'));
+    await choose('Lay on Hands');
     await userEvent.type(screen.getByRole('textbox', { name: 'Points' }), '5');
     expect(screen.getByRole('combobox', { name: 'Target' })).toHaveTextContent('Unknown creature');
     await userEvent.click(button('Heal'));
@@ -109,7 +115,7 @@ describe('healing by a feature', () => {
 
   it('shares Preserve Life out over several', async () => {
     show(cleric([{ name: 'Channel Divinity: Preserve Life' }]));
-    await userEvent.click(button('Use Channel Divinity: Preserve Life'));
+    await choose('Channel Divinity: Preserve Life');
     await userEvent.type(screen.getByRole('textbox', { name: 'Points for Aldric' }), '10');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Points for Maren' }), '20');
     await userEvent.click(button('Heal'));
