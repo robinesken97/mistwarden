@@ -426,7 +426,7 @@ describe('DELETE /api/admin/library/:tag', () => {
 
     const res = await admin.agent.delete(url);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ tag: GONE, deleted: { creatures: 0, spells: 2, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 1 } });
+    expect(res.body).toEqual({ tag: GONE, deleted: { creatures: 0, spells: 2, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 1, tables: 0 } });
     expect(await prisma.spellTemplate.findMany({ where: { source: GONE }, select: { id: true } })).toEqual([{ id: own.id }]);
     expect(await prisma.featTemplate.count({ where: { source: GONE } })).toBe(0);
     expect(await prisma.librarySource.count({ where: { tag: GONE } })).toBe(0);

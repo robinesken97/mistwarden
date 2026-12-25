@@ -253,7 +253,7 @@ function AddFromLibrary({ h, onClose }: { h: Handouts; onClose: () => void }) {
 
 export function BigPicture({ row, onClose }: { row: Extract<HandoutRow, { kind: 'picture' }> | null; onClose: () => void }) {
   return (
-    <Modal open={row !== null} onClose={onClose} title={row?.name ?? ''} icon={Images} size="xl">
+    <Modal open={row !== null} onClose={onClose} title={row?.name ?? ''} icon={Images} size="xl" backdropClassName="bg-black/70">
       {row && <img src={pictureAddress(row.picture.url, FIRST_LEVEL)} alt={row.name} className="max-h-[75vh] w-full object-contain" />}
     </Modal>
   );

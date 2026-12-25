@@ -960,13 +960,23 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
   tool('give_item', 'Give a 5E character of the campaign an item from the library: a new inventory row copied from it, or more of one the character holds already. A hidden item becomes visible to that character\'s player. Players see the change at once; an editor open on the sheet must reload. Needs MISTWARDEN_MCP_COGM=1.', {
     campaignId: campaignIdArg, characterId: id('Character id (from list_characters).'), itemId: id('Item id (from search_items).'),
     quantity: z.number().int().min(1).max(10_000).optional().describe('Default 1.'),
-  }, async ({ campaignId, characterId, itemId, quantity }) => {
+    unidentified: z.object({
+      name: z.string().min(1).max(200).describe('What the player sees instead of the item\'s name.'),
+      notes: z.string().max(5_000).optional().describe('What the player reads about it.'),
+      looksLike: id('Id of a non-magic library item whose values the sheet\'s row takes.').optional(),
+      curse: z.union([z.object({
+        text: z.string().min(1).max(5_000).optional(), bindsAttunement: z.boolean().optional(), bindsWearing: z.boolean().optional(),
+        revealOn: z.enum(['attune', 'equip', 'dm']).optional().describe('When it shows itself: attuned (default), put on, or when the DM says so.'),
+      }).strict(), z.literal(false)]).optional().describe('A curse its player does not know of; needs a text. Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction fill in their own; false: none.'),
+    }).strict().optional().describe('Give it as an item the player does not know yet. Only the DM learns what it is. The four cursed SRD items can be given only so.'),
+  }, async ({ campaignId, characterId, itemId, quantity, unidentified }) => {
     await campaignAsGm(ctx, campaignId);
     if (!ctx.settings.coGm) throw new GuardError('Refused: giving items changes a player\'s sheet at the table. Start the server with MISTWARDEN_MCP_COGM=1.');
     assertUuid(characterId, 'characterId');
     assertUuid(itemId, 'itemId');
+    if (unidentified?.looksLike !== undefined) assertUuid(unidentified.looksLike, 'unidentified.looksLike');
     const { character: _sheet, ...given } = await ctx.api.json<Record<string, unknown>>('POST', `/api/campaigns/${campaignId}/characters/${characterId}/inventory`, {
-      json: { itemId, quantity: quantity ?? 1 },
+      json: { itemId, quantity: quantity ?? 1, ...(unidentified && { unidentified }) },
     });
     return given;
   });
@@ -1148,7 +1158,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
     const tokenOnMap = { mapId: mapIdArg, tokenIds: z.array(z.string().min(1).max(100)).min(1).max(50).describe('Token ids (from list_tokens).') };
     table('start_combat', 'Begin combat with the combatants in the order: round 1, the first one acting.', {}, async (a) => (await post(`${c(a)}/initiative/start`)).state);
-    table('next_turn', 'Pass the turn to the next combatant; after the last a new round begins. Refused while a reaction card of the turn is open, unless skipCards.', {
+    table('next_turn', 'Pass the turn to the next combatant; after the last a new round begins. Refused while a reaction card of the turn is open, unless skipCards. Where a creature in its lair may act on initiative count 20 first, the turn is held: the state then has lairStop and the same creature acting, and the next call passes the turn.', {
       skipCards: z.boolean().optional().describe('Pass anyway: the open reaction cards of the turn close as Skip.'),
     }, async (a) => (await post(`${c(a)}/initiative/next`, a.skipCards ? { skipCards: true } : undefined)).state);
     table('end_combat', 'End combat and clear the order.', {}, async (a) => (await post(`${c(a)}/initiative/end`)).state);

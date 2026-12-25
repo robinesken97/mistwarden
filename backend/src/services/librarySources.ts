@@ -99,7 +99,7 @@ export async function campaignLibrary(campaignId: string): Promise<CampaignLibra
   };
 }
 
-const KINDS = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'] as const;
+const KINDS = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats', 'tables'] as const;
 type Kind = (typeof KINDS)[number];
 export type SourceCounts = Record<Kind, number>;
 const noCounts = (): SourceCounts => Object.fromEntries(KINDS.map((k) => [k, 0])) as SourceCounts;
@@ -116,6 +116,8 @@ async function sourceCounts(): Promise<Map<string, SourceCounts>> {
     prisma.speciesTemplate.groupBy(query),
     prisma.backgroundTemplate.groupBy(query),
     prisma.featTemplate.groupBy(query),
+    // Library tables are the instance's alone: no campaign on the row.
+    prisma.libraryTable.groupBy({ by: 'source' as const, _count: { _all: true as const } }),
   ]);
   const counts = new Map<string, SourceCounts>();
   groups.forEach((rows, i) => {
@@ -128,9 +130,18 @@ async function sourceCounts(): Promise<Map<string, SourceCounts>> {
   return counts;
 }
 
-/** The 8 template tables' delegates, in KINDS order, for what every one of them takes. */
+/** The instance's rows of one source in every kind, in KINDS order. */
 type Rows = { count(args: object): Promise<number>; deleteMany(args: object): Promise<{ count: number }> };
-const tables = (db: Prisma.TransactionClient): Rows[] => [
+const sourceRows = (db: Prisma.TransactionClient, tag: string): Array<{ count(): Promise<number>; deleteAll(): Promise<{ count: number }> }> => [
+  ...templates(db).map((t) => {
+    const args = { where: { source: tag, campaignId: null } };
+    return { count: () => t.count(args), deleteAll: () => t.deleteMany(args) };
+  }),
+  { count: () => db.libraryTable.count({ where: { source: tag } }), deleteAll: () => db.libraryTable.deleteMany({ where: { source: tag } }) },
+];
+
+/** The 8 template tables' delegates, in KINDS order, for what every one of them takes. */
+const templates = (db: Prisma.TransactionClient): Rows[] => [
   db.creatureTemplate, db.spellTemplate, db.itemTemplate, db.classTemplate,
   db.subclassTemplate, db.speciesTemplate, db.backgroundTemplate, db.featTemplate,
 ] as unknown as Rows[];
@@ -140,7 +151,7 @@ const tables = (db: Prisma.TransactionClient): Rows[] => [
  * instance row of any kind carries its tag. A built-in source stays.
  */
 export async function forgetEmptySource(tag: string): Promise<void> {
-  const counts = await Promise.all(tables(prisma).map((t) => t.count({ where: { source: tag, campaignId: null } })));
+  const counts = await Promise.all(sourceRows(prisma, tag).map((rows) => rows.count()));
   if (counts.every((n) => n === 0)) await prisma.librarySource.deleteMany({ where: { tag, builtIn: false } });
 }
 
@@ -158,7 +169,7 @@ export async function deleteLibrarySource(tag: string): Promise<Outcome> {
   if (source.builtIn) return refused('A built-in source cannot be deleted');
   const counts = await prisma.$transaction(async (tx) => {
     const deleted: number[] = [];
-    for (const table of tables(tx)) deleted.push((await table.deleteMany({ where: { source: tag, campaignId: null } })).count);
+    for (const rows of sourceRows(tx, tag)) deleted.push((await rows.deleteAll()).count);
     await tx.librarySource.delete({ where: { tag } });
     return deleted;
   });
@@ -231,7 +242,7 @@ export async function setCampaignSource(campaignId: string, tag: string, input: 
  * Names in two or more sources of one kind (the instance's rows), and the
  * sources a list shows: for classes, subclasses, species, backgrounds and
  * feats the book's over the SRD's (preferBookRows); creatures, spells and
- * items list every one.
+ * items list every one. Random tables are left out: a row names one by its source and key.
  * shortcut: reads every instance row's name; fine for a library of tens of
  * thousands, else group in SQL.
  */

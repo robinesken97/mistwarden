@@ -10,7 +10,7 @@
 //   c=rows      CheckRows: chosen, not chosen, and both disabled (nothing in the dialogs is disabled yet)
 //   c=cards     state: (none: two cards) | one | pinned (both pinned); the phone's sheet below 1024 px
 //   c=strip     state: (none: the Mapmaker strip on a phone) | short (a phone on its side is the ?short size, not drawn here)
-//   c=remove | leave | asset | paint | zip | rules | reset | handover | uvtt | campaign-import: ListDialogs.tsx
+//   c=remove | leave | asset | paint | zip | rules | reset | handover | uvtt | campaign-import and the admin's: ListDialogs.tsx
 // Names are invented or SRD 5.1.
 // ============================================
 

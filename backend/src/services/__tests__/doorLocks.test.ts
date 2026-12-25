@@ -24,6 +24,14 @@ describe('the DC to pick or force a lock', () => {
     expect(lockDcOf(arcane({ lockDc: 15, lockSuppressedRounds: 40 }))).toBe(15);
     expect(lockDcOf(door())).toBeNull();
   });
+
+  it('has a DC of its own to force it, the lock\'s where the GM set none', () => {
+    const both = { lockDc: 15, breakDc: 20 };
+    expect([lockDcOf(door(both)), lockDcOf(door(both), 'force')]).toEqual([15, 20]);
+    expect([lockDcOf(arcane(both)), lockDcOf(arcane(both), 'force')]).toEqual([25, 30]);
+    expect(lockDcOf(door({ lockDc: 15 }), 'force')).toBe(15);
+    expect([lockDcOf(door({ breakDc: 20 })), lockDcOf(door({ breakDc: 20 }), 'force')]).toEqual([null, 20]);
+  });
 });
 
 describe('who opens a locked door', () => {
@@ -34,6 +42,10 @@ describe('who opens a locked door', () => {
     expect(playerMayOpen(arcane(), new Set(['char-rogue']))).toBe(false);
     // Knock suppressed it: it is no longer locked, so there is nothing to pass.
     expect(playerMayOpen(arcane({ type: 'door-closed', lockSuppressedRounds: 10 }), new Set(['char-wizard']))).toBe(false);
+  });
+
+  it('nobody for a stuck one, not even whom the Arcane Lock names', () => {
+    expect(playerMayOpen(arcane({ stuck: true }), new Set(['char-wizard']))).toBe(false);
   });
 
   it('the creatures a player answers for are the tokens they control and those tokens\' characters', () => {
@@ -58,6 +70,13 @@ describe('Arcane Lock put on by the GM', () => {
     expect(arcaneLockApplied(door({ type: 'door-closed' }), arcane({ type: 'door-closed', lockSuppressedRounds: 5 })).type).toBe('door-closed');
   });
 
+  it('a door stored as anything but locked is stuck no longer', () => {
+    expect(arcaneLockApplied(door({ stuck: true }), door({ stuck: true }))).toEqual(door({ stuck: true }));
+    for (const type of ['door-closed', 'door-open', 'wall'] as const) expect(arcaneLockApplied(door({ stuck: true }), door({ type, stuck: true }))).toEqual(door({ type }));
+    // Locked by the spell as it is stored: still stuck.
+    expect(arcaneLockApplied(door({ type: 'door-closed' }), arcane({ type: 'door-closed', stuck: true }))).toEqual(arcane({ stuck: true }));
+  });
+
   it('in a list, each door against its own before', () => {
     const before = [door({ id: 'a', type: 'door-closed' }), arcane({ id: 'b', type: 'door-closed' })];
     const after = [arcane({ id: 'a', type: 'door-closed' }), arcane({ id: 'b', type: 'door-closed' })];
@@ -74,6 +93,11 @@ describe('Knock', () => {
     const knocked = knock(arcane({ lockDc: 15 }));
     expect(knocked).toEqual({ door: arcane({ lockDc: 15, type: 'door-closed', lockSuppressedRounds: KNOCK_ROUNDS }), suppressed: true });
     expect(KNOCK_ROUNDS).toBe(100);
+  });
+
+  it('frees a stuck or barred door, under an Arcane Lock too', () => {
+    expect(knock(door({ stuck: true, secret: true }))).toEqual({ door: door({ type: 'door-closed', secret: true }), suppressed: false });
+    expect(knock(arcane({ stuck: true }))).toEqual({ door: arcane({ type: 'door-closed', lockSuppressedRounds: KNOCK_ROUNDS }), suppressed: true });
   });
 
   it('is refused on a door nothing holds shut, and on a wall', () => {
@@ -100,6 +124,12 @@ describe('a walk through a door', () => {
     expect(lockedDoorCrossed([door()], from, to)?.id).toBe('d');
     expect(lockedDoorCrossed([door({ type: 'door-closed' }), door({ type: 'door-open' })], from, to)).toBeNull();
     expect(lockedDoorCrossed([door()], from, { x: 90, y: 50 })).toBeNull();
+  });
+
+  it('is not stopped by a secret one, as by no wall; a locked one behind it still stops it', () => {
+    const [from, to] = [{ x: 50, y: 50 }, { x: 250, y: 50 }];
+    expect(lockedDoorCrossed([door({ secret: true })], from, to)).toBeNull();
+    expect(lockedDoorCrossed([door({ secret: true }), door({ id: 'e', x1: 200, x2: 200 })], from, to)?.id).toBe('e');
   });
 });
 
@@ -128,6 +158,40 @@ describe('a lock as a player is sent it', () => {
     expect(WallSegmentSchema.safeParse({ ...door(), id: '7c0a5f3e-58cf-4a5d-9a57-2b6bb1b0a8f1', lockDc: 31 }).success).toBe(false);
     expect(WallSegmentSchema.safeParse({ ...door(), id: '7c0a5f3e-58cf-4a5d-9a57-2b6bb1b0a8f1', lockSuppressedRounds: 101 }).success).toBe(false);
     expect(WallSegmentSchema.safeParse({ ...arcane({ lockDc: 30, lockSuppressedRounds: 100 }), id: '7c0a5f3e-58cf-4a5d-9a57-2b6bb1b0a8f1' }).success).toBe(true);
+  });
+});
+
+describe('a secret door as a player is sent it', () => {
+  const secret = (over: Partial<WallSegment> = {}) => door({ secret: true, findDc: 17, breakDc: 20, lockDc: 15, ...over });
+  const { type: _type, ...place } = door();
+
+  it('is a plain wall while it is shut, byte for byte; a door while it is open', () => {
+    for (const shut of [secret(), secret({ type: 'door-closed' }), secret({ stuck: true })]) {
+      expect(JSON.stringify(wallSentTo('PLAYER', shut))).toBe(JSON.stringify({ ...place, type: 'wall' }));
+    }
+    expect(wallSentTo('PLAYER', secret({ type: 'door-open' }))).toEqual({ ...place, type: 'door-open' });
+    expect(wallSentTo('GM', secret())).toEqual(secret());
+  });
+
+  it('gives none of its fields on any wall, secret or not', () => {
+    for (const type of ['wall', 'window', 'door-open'] as const) expect(wallSentTo('SPECTATOR', secret({ type, stuck: true }))).toEqual({ ...place, type });
+    expect(wallSentTo('PLAYER', door({ findDc: 9, breakDc: 9, stuck: true }))).toEqual({ ...place, type: 'door-closed' });
+  });
+
+  it('changes for them only as it opens, shuts or is shown', () => {
+    expect(wallChangeReachesPlayers(secret(), secret({ findDc: 5, lockDc: 9, type: 'door-closed' }))).toBe(false);
+    expect(wallChangeReachesPlayers(door({ type: 'wall' }), secret())).toBe(false);
+    expect(wallChangeReachesPlayers(secret(), door())).toBe(true);
+    expect(wallChangeReachesPlayers(secret({ type: 'door-open' }), secret({ type: 'door-closed' }))).toBe(true);
+    expect(wallChangeReachesPlayers(secret({ type: 'door-open' }), secret({ type: 'door-open', findDc: 1 }))).toBe(false);
+  });
+
+  it('is taken with its limits, and a wall stored before has none of it', () => {
+    const id = '7c0a5f3e-58cf-4a5d-9a57-2b6bb1b0a8f1';
+    const ok = (over: object) => WallSegmentSchema.safeParse({ ...door(), id, ...over }).success;
+    expect(ok({ secret: true, findDc: 30, breakDc: 1, stuck: true })).toBe(true);
+    for (const wrong of [{ secret: false }, { stuck: false }, { findDc: 0 }, { findDc: 31 }, { breakDc: 31 }, { breakDc: 1.5 }]) expect({ wrong, ok: ok(wrong) }).toEqual({ wrong, ok: false });
+    expect(WallSegmentSchema.parse({ ...door({ lockDc: 12 }), id })).toEqual({ ...door({ lockDc: 12 }), id });
   });
 });
 

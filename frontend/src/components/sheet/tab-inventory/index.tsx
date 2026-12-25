@@ -143,7 +143,7 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
         <form className="mt-3 grid grid-cols-[5.5rem_1fr_1fr] gap-2" onSubmit={(e) => { e.preventDefault(); if (typed) change(typed); }}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPicked(null); } }}>
           <input autoFocus aria-label={`${coin.name} coins`} placeholder="Amount" inputMode="numeric" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)}
-            className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-well text-center text-base font-bold text-ink tabular-nums placeholder:font-normal placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-brand" />
+            className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink tabular-nums placeholder:font-normal placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-brand" />
           <Button type="submit" variant="soft" disabled={!typed}>Add</Button>
           <Button type="button" variant="soft" disabled={!typed || typed > (currency[coin.key] ?? 0)} onClick={() => change(-typed!)}>Spend</Button>
         </form>

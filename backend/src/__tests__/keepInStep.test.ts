@@ -436,7 +436,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'lairRound?: number;']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
@@ -685,6 +685,10 @@ describe('the optional rules', () => {
 describe('the attack rules', () => {
   it('read the target with the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/rules/targetContext.ts')).toBe(read('backend/src/utils/rules/targetContext.ts'));
+  });
+
+  it('judge a trap with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/traps.ts')).toBe(read('backend/src/utils/rules/traps.ts'));
   });
 
   it('read a stat block\'s traits with the same file in the browser and on the server', () => {
@@ -1549,8 +1553,8 @@ describe('the spell areas', () => {
 
   it('are sent with the fields area:add takes, and the id, author and time the server sets', () => {
     const sent = fieldsOf(read('backend/src/services/mapAreas.ts'), 'AreaSent');
-    // A condition's four are sent only where the area gives one.
-    expect(sent.map((f) => f.replace(/^(condition\w*)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
+    // A condition's four are sent only where the area gives one, a trap's five only to the GM.
+    expect(sent.map((f) => f.replace(/^(condition\w*|detectDc|disableDc|magical|dispelDc|disabled)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
     expect(fieldsOf(types, 'MapArea')).toEqual(sent);
   });
 
