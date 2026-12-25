@@ -9,6 +9,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server can use a healer's kit (a dying creature is stable, one of ten uses spent) and antitoxin (advantage on saves against poison for an hour, one vial spent), through the new event `item.use`. No screen uses it yet.
 - A character attunes to one copy of an item only: the sheet and the server refuse a second and say why. The DM may allow it with the **Attuned** box in the sheet's editor. Two attuned before stay.
 
+### Added (days and downtime)
+- The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
 
