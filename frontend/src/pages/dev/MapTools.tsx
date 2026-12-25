@@ -68,8 +68,8 @@ const terrain = <GmTerrainControls painting onPaintingChange={noop} count={4} on
 function Draw(extra: Partial<DrawControlsProps>) {
   return (
     <RailCard title="Draw" label="Drawing tools" icon={Pencil} onClose={noop} closeLabel="Put the drawing tools away">
-      <DrawControls kind="rect" onKindChange={noop} settings={{ ...DEFAULT_DRAW_SETTINGS, color: '#3b82f6' }} onSettingsChange={noop} isGM
-        polygonCorners={0} onPolygonDone={noop} onPolygonCancel={noop} clearable={6} onClear={noop} onClearMember={noop} onClose={noop} playerColour="#3b82f6"
+      <DrawControls kind="rect" onKindChange={noop} settings={{ ...DEFAULT_DRAW_SETTINGS, color: '#77a7fa', width: 4, fill: false, snap: true }} onSettingsChange={noop} isGM
+        polygonCorners={0} onPolygonDone={noop} onPolygonCancel={noop} clearable={6} onClear={noop} onClearMember={noop} onClose={noop} playerColour="#77a7fa"
         members={[{ authorId: 'a', name: 'Aldric', count: 3 }, { authorId: 'm', name: 'Maren', count: 1 }, { authorId: 'x', name: null, count: 2 }]} {...extra} />
     </RailCard>
   );

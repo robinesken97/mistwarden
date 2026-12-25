@@ -1296,6 +1296,8 @@ select:not([multiple], [size]) {
 [data-card-body] > .hint:first-child { margin-top: -.5rem; }
 /* A field (label and control) stands 24 px under what is before it, 12 more than the column's gap; under a group head 16 (the head's own). */
 [data-card-body] > :not(.group-head) + .field-label { margin-top: .75rem; }
+/* The same 24 over a switch's row that follows a control (Draw's Snap to grid): the row keeps its own 12. */
+[data-card-body] > :not(.group-head) + .row-list:has(> .row:first-child:not(.row-kv)) { margin-top: 0; }
 /* A slider in a map card (karte 7): its value quiet, a 12 px thumb, the line 16 px under the caption's ink and 24 over the next one's. */
 [data-card-body] > .field-label.field-label-slider { margin-bottom: -.875rem; }
 [data-card-body] > .field-label-slider > b { font-weight: 400; color: var(--color-ink-muted); }

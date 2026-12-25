@@ -10,7 +10,7 @@
 // ============================================
 
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
-import { Ellipsis, User, X, type LucideIcon } from 'lucide-react';
+import { Ellipsis, X, type LucideIcon } from 'lucide-react';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -295,8 +295,6 @@ export function CardSelect({ label, title, value, onChange, children }: { label:
 export interface Swatch {
   name: string;
   value: string;
-  /** The user's player colour: drawn with a person glyph. */
-  me?: boolean;
 }
 
 const HEX = /^#?([0-9a-f]{6})$/i;
@@ -351,7 +349,6 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
               className={cn(SWATCH, on && SWATCH_ON)}
               style={{ background: s.value }}
             >
-              {s.me && <User className="size-4 text-canvas" strokeWidth={2.5} aria-hidden="true" />}
             </button>
           );
         })}

@@ -162,7 +162,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvas from '../MapCanvas';
 import { playerColor } from '@/utils/playerColor';
-import { choose, gmMode } from '@/test/railCards';
+import { choose, gmMode, pressMenu, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -619,7 +619,6 @@ describe('the Draw button', () => {
 // and Clear mine for their own.
 describe('the eraser while drawing is off', () => {
   const mine = () => drawing({ id: 'mine', authorId: 'me', points: [[100, 100], [300, 100]] });
-  const panelTools = () => within(within(screen.getByRole('region', { name: 'Drawing tools' })).getByRole('radiogroup', { name: 'Tool' })).queryAllByRole('radio');
 
   it.each([
     ['Players may draw is off', { playersMayDraw: false }],
@@ -631,10 +630,9 @@ describe('the eraser while drawing is off', () => {
 
     fireEvent.click(drawButton()!);
     const panel = screen.getByRole('region', { name: 'Drawing tools' });
-    expect(within(panel).queryByRole('radio', { name: 'Pen' })).not.toBeInTheDocument();
-    expect(within(panel).getByRole('radio', { name: 'Eraser' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).queryByRole('radiogroup', { name: 'Tool' })).not.toBeInTheDocument();
+    expect(within(panel).getByText('Drawing is off for now. You can erase only your own.')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Clear mine' })).toBeEnabled();
-    expect(panelTools().map((b) => b.getAttribute('aria-label'))).toEqual(['Eraser']);
 
     mouse.down(surface(), px(200, 100));
     mouse.up(surface(), px(200, 100));
@@ -648,7 +646,7 @@ describe('the eraser while drawing is off', () => {
     draw('Pen');
 
     act(() => { h.set({ playersMayDraw: false }); });
-    expect(within(screen.getByRole('region', { name: 'Drawing tools' })).getByRole('radio', { name: 'Eraser' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(screen.getByRole('region', { name: 'Drawing tools' })).getByText('Drawing is off for now. You can erase only your own.')).toBeInTheDocument();
     stroke(px(500, 500), px(600, 520));
     expect(added()).toEqual([]);
 
@@ -730,8 +728,8 @@ describe('each kind of drawing', () => {
     draw('Rectangle');
     const panel = screen.getByRole('region', { name: 'Drawing tools' });
     choose('Fill', 'Filled', panel);
-    choose('Snap', 'Grid', panel);
-    choose('Colour', 'Blue', panel);
+    turn('Snap to grid', true, panel);
+    choose('Color', 'Blue', panel);
 
     // To the nearest corner or middle of a square, 25 pixels apart.
     stroke(px(104, 96), px(212, 162));
@@ -743,7 +741,7 @@ describe('each kind of drawing', () => {
   it('snaps to the nearest corner or middle of a square, never the middle of a side', () => {
     render(<MapCanvas />);
     draw('Line');
-    choose('Snap', 'Grid', screen.getByRole('region', { name: 'Drawing tools' }));
+    turn('Snap to grid', true, screen.getByRole('region', { name: 'Drawing tools' }));
 
     // (125, 102) lies by the middle of a side, (125, 100); the square's middle is nearer than a corner.
     stroke(px(125, 102), px(240, 190));
@@ -1310,8 +1308,9 @@ describe('Clear mine and Clear drawings', () => {
     });
     draw('Pen');
 
-    expect(screen.queryByRole('button', { name: /Clear Me's/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Clear Mara's drawings (2)" }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: /Clear Me's/ })).not.toBeInTheDocument();
+    pressMenu("Clear Mara's drawings (2)");
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Clear Mara's drawings" }));
 
     expect(sentOf('drawing:clear')).toEqual([{ mapId: 'map-a', layer: 'MARKUP', authorId: 'p1' }]);
@@ -1323,7 +1322,8 @@ describe('Clear mine and Clear drawings', () => {
     fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ authorId: 'gone' })] });
     draw('Pen');
 
-    expect(screen.getByRole('button', { name: 'Clear the drawings of someone who has left (1)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitem', { name: 'Clear the drawings of someone who has left (1)' })).toBeInTheDocument();
   });
 
   it('asks the DM before clearing every drawing on the map', () => {

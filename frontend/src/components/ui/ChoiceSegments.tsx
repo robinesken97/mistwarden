@@ -27,7 +27,7 @@ export const SEGMENT_SIZE = {
   control: 'h-9 pointer-coarse:h-11 gap-2 text-sm pointer-coarse:text-[1rem]',
   field: 'h-11 gap-2 text-base',
   beside: 'h-10 gap-2 text-base',
-  tools: 'h-11 gap-1.5 text-sm font-semibold',
+  tools: 'h-11 gap-1.5 px-0.5! text-sm font-semibold',
   card: 'h-10 pointer-coarse:h-11 gap-1.5 text-sm font-semibold pointer-coarse:text-[1rem]',
 } as const;
 /** A segment's box: at least 36 px with a mouse, 44 px on a touch screen (16 px text there), its content centred; a long label wraps. */
