@@ -706,7 +706,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   );
 
   return (
-    <div data-row-item="" className={open ? cn(OPEN_ROW, '[.group-head+&]:mt-2') : MEMBER_ROW}>
+    <div data-row-item="" className={open ? cn(OPEN_ROW, '[.group-head+&]:mt-4') : MEMBER_ROW}>
       <Row
         onClick={() => env.onCharacterClick(character.id)}
         onPointerDown={longPress.onPointerDown}
