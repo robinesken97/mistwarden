@@ -22,7 +22,7 @@ export default function EmptyState({ title, description, action, icon }: EmptySt
   return (
     <div className="flex flex-col items-center gap-3 pb-4 pt-7 text-center">
       {icon ?? <img src={mascotUrl} alt="" className="size-24 object-contain" />}
-      <h3 className="text-base font-bold text-ink [text-box:trim-both_cap_alphabetic]">{title}</h3>
+      <h3 className="font-body text-base font-bold text-ink [text-box:trim-both_cap_alphabetic]">{title}</h3>
       {description && <p className="max-w-105 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{description}</p>}
       {action && <div className="flex flex-col self-stretch pt-1">{action}</div>}
     </div>
