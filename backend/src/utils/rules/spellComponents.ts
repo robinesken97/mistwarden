@@ -77,7 +77,8 @@ const POUCHES = ['component pouch', 'components pouch'];
 const ARCANE = ['arcane focus', 'crystal', 'orb', 'rod', 'staff', 'wand'];
 const DRUIDIC = ['druidic focus', 'sprig of mistletoe', 'sprig of holly', 'totem', 'wooden staff', 'yew wand'];
 const HOLY = ['holy symbol', 'amulet', 'emblem', 'reliquary'];
-const INSTRUMENTS = ['bagpipes', 'drum', 'dulcimer', 'flute', 'lute', 'lyre', 'horn', 'pan flute', 'shawm', 'viol'];
+/** SRD 5.1, Equipment, the Tools table: the musical instruments, each a bard's focus. */
+export const INSTRUMENTS = ['bagpipes', 'drum', 'dulcimer', 'flute', 'lute', 'lyre', 'horn', 'pan flute', 'shawm', 'viol'];
 
 /** The focus each class may use; a class not listed (a ranger, among others) has none. */
 const CLASS_FOCUS: Readonly<Record<string, readonly string[]>> = {

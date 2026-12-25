@@ -22,7 +22,9 @@ const moved = (row: Rec, by: number): Rec => (typeof row.bonus === 'number' ? { 
  */
 export function withStoredTotals<T extends object>(before: T, after: T): T {
   const [was, now] = [sheetAsStored(before), sheetAsStored(after)];
-  const byScore = (ability: string) => sheetAbilityModifier(now, ability) - sheetAbilityModifier(was, ability);
+  // Each ability once: six saves and eighteen skills ask for them.
+  const scores = Object.fromEntries(FIFTH_EDITION_ABILITY_NAMES.map((ability) => [ability, sheetAbilityModifier(now, ability) - sheetAbilityModifier(was, ability)]));
+  const byScore = (ability: string): number => scores[ability] ?? 0;
   const byProficiency = sheetProficiencyBonus(now) - sheetProficiencyBonus(was);
   const { savingThrows, skills, passivePerception, initiative, initiativeBonus, spellcasting } = after as Rec;
   const out: Rec = { ...(after as Rec) };

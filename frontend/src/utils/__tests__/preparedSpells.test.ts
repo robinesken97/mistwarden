@@ -55,7 +55,7 @@ describe('the maximum of prepared spells, per class', () => {
     expect(value).toBe(1);
     expect(computed?.terms.reduce((sum, t) => sum + t.amount, 0)).toBe(1);
     expect(computed?.terms[computed.terms.length - 1].label).toMatch(/^Minimum of one/);
-    expect(max(sheet({ ...classes(['Paladin', 1]), stats: { ...sheet().stats, charisma: stat(6) } }))).toBe(1);
+    expect(max(sheet({ ...classes(['Paladin', 2]), stats: { ...sheet().stats, charisma: stat(6) } }))).toBe(1);
   });
   it('reads a sheet that keeps only a class line', () => {
     expect(max(sheet({ class: 'Cleric', level: 3 }))).toBe(5);
@@ -71,8 +71,14 @@ describe('multiclass', () => {
     expect(fifthEditionPreparedMax(data).computed?.terms.map((t) => t.label)).toEqual(['Wizard level', 'Intelligence', 'Cleric level', 'Wisdom']);
   });
   it('takes the minimum of one for each class', () => {
-    const data = sheet({ ...classes(['Wizard', 1], ['Paladin', 1]), stats: { ...sheet().stats, intelligence: stat(1), charisma: stat(6) } });
+    const data = sheet({ ...classes(['Wizard', 1], ['Paladin', 2]), stats: { ...sheet().stats, intelligence: stat(1), charisma: stat(6) } });
     expect(max(data)).toBe(2);
+  });
+  // SRD 5.1, Paladin: Spellcasting comes at 2nd level.
+  it('leaves a paladin of 1st level out, who has no spells yet', () => {
+    expect(max(sheet(classes(['Paladin', 1], ['Cleric', 5])))).toBe(7);
+    expect(fifthEditionPreparedMax(sheet(classes(['Paladin', 1]))).computed).toBeNull();
+    expect(spellIsToPrepare(sheet(classes(['Ranger', 1], ['Cleric', 3])), undefined, ['Cleric', 'Ranger'])).toBe(true);
   });
   it('leaves a known-spell class out of the sum', () => expect(max(sheet(classes(['Cleric', 4], ['Sorcerer', 3])))).toBe(6));
 });
