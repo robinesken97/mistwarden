@@ -142,18 +142,32 @@ export interface TextRoll {
 }
 
 const TEXT_DIE = String.raw`\d*d\d+(?:(?:kh|kl|dl)\d+)?`;
+/** A number after a sign, its commas and points included: "1,500", "1.5". */
+const TEXT_NUMBER = String.raw`\d+(?:[.,]\d+)*(?![\w]|[.,]\d)`;
+const TEXT_OPERAND = `(?:${TEXT_DIE}|${TEXT_NUMBER})`;
+/** A sign and what follows it. `*` and `x` have a space on both sides or on neither; `x` takes a number only. */
+const TEXT_STEP = [
+  String.raw`(?: ?[+×] ?|-| \* |\*)${TEXT_OPERAND}`,
+  `(?: x |x)${TEXT_NUMBER}`,
+].join('|');
 /**
- * A dice expression inside a sentence: "2d4", "1d6+1", "2d6 + 3", "2d6 × 10".
+ * A dice expression inside a sentence: "2d4", "1d6+1", "2d6 + 3", "2d6 x 10".
  * A minus counts only with no space beside it: otherwise it is a dash.
  */
-const DICE_IN_TEXT = new RegExp(String.raw`(?<![\w])${TEXT_DIE}(?:(?: ?[+*×] ?|-)(?:${TEXT_DIE}|\d+(?![\w])))*(?![\w])`, 'gi');
+const DICE_IN_TEXT = new RegExp(String.raw`(?<![\w])${TEXT_DIE}(?:${TEXT_STEP})*(?![\w])`, 'gi');
+/** A comma between thousands, the only mark a number may carry. */
+const WHOLE_NUMBER = /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
 
-/** A row's text with its dice rolled, never to less than 0: "2d4 wolves" becomes "5 wolves". Dice over the roller's limits stay as written. */
+/**
+ * A row's text with its dice rolled, never to less than 0: "2d4 wolves" becomes
+ * "5 wolves". A sum with a fraction, or over the roller's limits, stays as written.
+ */
 export function rollTextDice(text: string, random: () => number = Math.random): { text: string; dice: TextRoll[] } {
   const dice: TextRoll[] = [];
   const rolled = text.replace(DICE_IN_TEXT, (expression) => {
+    if ((expression.match(/\d+(?:[.,]\d+)+/g) ?? []).some((number) => !WHOLE_NUMBER.test(number))) return expression;
     try {
-      const { total: sum, rolls } = rollDice(expression.replaceAll('×', '*'), random);
+      const { total: sum, rolls } = rollDice(expression.replaceAll(',', '').replace(/[×x]/gi, '*'), random);
       const total = Math.max(sum, 0);
       dice.push({ expression, total, rolls });
       return String(total);

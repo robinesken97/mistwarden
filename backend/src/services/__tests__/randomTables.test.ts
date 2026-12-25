@@ -81,6 +81,22 @@ describe('dice in a row\'s text', () => {
     expect(rollTextDice(written, at(0)).text).toBe('20 gp');
   });
 
+  it.each([['*2d6* 3 wolves', '*2* 3 wolves'], ['2d6 *3', '2 *3'], ['2d6*3', '6'], ['2d6 * 3', '6']])('read `*` as times only with a space on both sides or on neither: %j', (written, rolled) => {
+    expect(rollTextDice(written, at(0)).text).toBe(rolled);
+  });
+
+  it.each([['2d6 * 1,500 gp', '3000 gp'], ['2d6*1,500 gp', '3000 gp'], ['2d6 + 1, 2 rats', '3, 2 rats']])('read a comma between thousands: %j', (written, rolled) => {
+    expect(rollTextDice(written, at(0)).text).toBe(rolled);
+  });
+
+  it.each(['2d6*1.5', '2d6 * 1.5 gp', '2d6*1,5 gp'])('leave a sum with a fraction as written: %j', (written) => {
+    expect(rollTextDice(written, at(0))).toEqual({ text: written, dice: [] });
+  });
+
+  it.each([['2d6 x 10 gp', '20 gp'], ['2d6x10 gp', '20 gp'], ['2d6 x10', '2 x10'], ['2d6 xylophones', '2 xylophones']])('read `x` between dice and a number as times: %j', (written, rolled) => {
+    expect(rollTextDice(written, at(0)).text).toBe(rolled);
+  });
+
   it.each([['d6 - 3 of them', '6 - 3 of them'], ['d6 -3', '6 -3'], ['d6- 3', '6- 3'], ['d6-3', '3']])('subtract only where the minus has no spaces: %j', (written, rolled) => {
     expect(rollTextDice(written, at(0.99)).text).toBe(rolled);
   });
