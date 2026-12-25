@@ -195,7 +195,7 @@ export default function AreaHits() {
       <div className="grid gap-6 md:grid-cols-2">
         {names.filter((n) => SCENES[n]).map((n) => <Stage key={n} name={n} hits={hits} />)}
       </div>
-      {q.has('settings') && <div className="mt-6 max-w-[24rem]"><DisplaySettings /></div>}
+      {q.has('settings') && <div data-card-body="" className="mt-6 flex max-w-[24rem] flex-col"><DisplaySettings /></div>}
     </main>
   );
 }

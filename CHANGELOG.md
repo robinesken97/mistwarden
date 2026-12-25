@@ -7,6 +7,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number. A tap that cannot be saved or read back is taken back.
 
+### Added (first the spell, then the target)
+- On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. What the sheet has no slot, sorcery points or material for is not sent. "Without target" casts as before, but not after a cast no answer came for: the same target counts that one once. Healing dice that count at their highest at 0 hit points follow the chosen creatures.
+- The Metamagic options Careful, Empowered, Heightened and Twinned Spell are offered where the cast goes to targets. Careful and Heightened Spell ask first whom they are for, and Twinned Spell takes two targets. The menu shows what an option costs at each slot's level and turns off the levels the sorcery points do not reach, also where slots are asked about.
+
+### Changed (the character sheet editor)
+- The 5E sheet editor has eight sections (Character, Stats, Skills, Attacks, Spells, Inventory, Features, Story) with the fields of the other editors. Items, spells, features, own skills and Hit Dice are rows that open to their fields. While the sheet stays open, the editor opens again on the section it was left on.
+
+### Changed (map tools, Draw and Mapmaker)
+- The cards of DM tools, Draw, Mapmaker, Fit the grid, Display, Spirit Layer and the View menu have the approved look: tools as a grid of symbols, seldom used actions behind "...", Fit the grid as its own window.
+
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
 

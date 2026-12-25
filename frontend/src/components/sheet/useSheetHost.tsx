@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import type { TabId } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
 import { useAskRoll } from './useAskRoll';
 import { useSheetView } from './useSheetView';
@@ -59,6 +60,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const held = useState(initialCharacter);
   const [character, setCharacter] = state ?? held;
   const [showEditor, setShowEditor] = useState(false);
+  const editorSection = useState<TabId>('character');
   // The owner's name comes with the character: GET /api/characters/:id names
   // its owner to anyone who may read it. Asking GET /api/users/:id instead was
   // refused for anyone but the owner and an admin.
@@ -290,7 +292,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       <>
         {actions.dialogs}
         {asked.dialog}
-        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} />}
+        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} />}
       </>
     ),
   };

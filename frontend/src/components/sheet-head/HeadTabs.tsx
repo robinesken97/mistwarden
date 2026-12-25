@@ -34,15 +34,19 @@ interface HeadTabsProps<Id extends string> {
   controls?: string | null;
   /** For a page with many tabs: a phone shows them four to a line in a rounded well, the active one a card. */
   wrap?: boolean;
+  /** The band's place in its card, where the card pads its head (cardParts CardTabs). */
+  className?: string;
+  /** A map card's band (sketch karte 7): the icon drawn as it is at 22 px, the badge on its corner. */
+  card?: boolean;
 }
 
 /** The 12 px round flare on each side of the active tab's foot. */
 const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 before:bg-[radial-gradient(circle_at_0_0,transparent_calc(0.75rem-0.5px),rgb(var(--rgb-bg-surface))_0.75rem)] after:absolute after:bottom-0 after:left-full after:size-3 after:-scale-x-100 after:bg-[radial-gradient(circle_at_0_0,transparent_calc(0.75rem-0.5px),rgb(var(--rgb-bg-surface))_0.75rem)]';
 
-export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush, wrap, controls }: HeadTabsProps<Id>) {
+export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush, wrap, controls, className, card }: HeadTabsProps<Id>) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   return (
-    <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-tabband px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:px-1 max-sm:py-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-tabband px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:px-1 max-sm:py-1.5', className)} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
       {tabs.map(({ id: tab, label: word, icon: Icon, badge, tour, count }, index) => {
         const on = tab === active;
         return (
@@ -72,9 +76,10 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
             )}
           >
             <span className="relative flex h-5 w-5.5 items-center">
-              <InkIcon size={22} cut="ends"><Icon className={cn('size-5.5', on && 'text-brand-ink')} aria-hidden="true" /></InkIcon>
+              {card ? <Icon className={cn('size-5.5 shrink-0', on && 'text-brand-ink')} aria-hidden="true" />
+                : <InkIcon size={22} cut="ends"><Icon className={cn('size-5.5', on && 'text-brand-ink')} aria-hidden="true" /></InkIcon>}
               {!!badge && (
-                <span className={cn('absolute -top-1 left-[1.5625rem] inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', ON_BRAND)}>
+                <span className={cn('absolute inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', card ? '-top-1.5 left-3.5' : '-top-1 left-[1.5625rem]', ON_BRAND)}>
                   <span className={INK}>{badge}</span>
                 </span>
               )}

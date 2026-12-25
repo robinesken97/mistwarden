@@ -85,7 +85,7 @@ export function EditorHead({ children }: { children: ReactNode }) {
 }
 
 /** A label over its control, with an optional note under it. `icon`: the symbol of the game element the field holds, 14 px before the label. */
-export function EditorField({ label, icon, htmlFor, hint, hintId, children }: { label: string; icon?: ReactNode; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
+export function EditorField({ label, icon, htmlFor, hint, hintId, children }: { label: ReactNode; icon?: ReactNode; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
   return (
     <Block className="min-w-0">
       <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'}>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{label}</FieldLabel>

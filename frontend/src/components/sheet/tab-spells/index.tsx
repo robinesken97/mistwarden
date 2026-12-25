@@ -7,6 +7,7 @@ import { BookOpen, MoreHorizontal, ShieldCheck } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
+import { useSpellAim } from '@/components/sheet/target/useSpellAim';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
@@ -106,6 +107,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const extras = EXTRA_FILTERS.filter(([key]) => rows.some((row) => row.spell[key]));
   const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
   const mods = core.mods.rolled;
+  const aim = useSpellAim(props, core);
   const saveDC = fifthEditionSpellSaveDC(data);
   const attackBonus = fifthEditionSpellAttackBonus(data);
   const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;
@@ -138,7 +140,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
     return (
-      <SpellLine key={key} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
+      <SpellLine key={key} rowKey={key} aim={preparing ? null : aim} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} open={openRow.key === key} onToggle={() => openRow.toggle(key)}
         onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {

@@ -6,6 +6,7 @@ import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData, FifthEditionSpell } from '@/types';
 import { chooseOption, optionLabels } from '@/test/select';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { openNth } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 
@@ -14,14 +15,17 @@ function open(classes: Array<{ name: string; level: number }>, spells: object[],
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
   const character = fifthEditionCharacter({ class: classes[0].name, level: 6, classes, featuresAndTraits: features as never, spellcasting: { class: classes[0].name, ability: 'Wisdom', cantrips: [], spells } });
   render(<FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
   return async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     return (onSave.mock.calls[0][0] as { spellcasting: { spells: FifthEditionSpell[] } }).spellcasting.spells;
   };
 }
-const choice = (n: number) => screen.getByRole('combobox', { name: `Class of spell ${n}` });
+const choice = (n: number) => {
+  openNth(n);
+  return screen.getByRole('combobox', { name: `Class of spell ${n}` });
+};
 
 describe('the class of a spell in the editor', () => {
   it('is picked and taken away, and replaces an ability of the row\'s own', async () => {
@@ -30,6 +34,7 @@ describe('the class of a spell in the editor', () => {
     ]);
     expect(optionLabels(choice(1))).toEqual(['No class', 'Cleric', 'Wizard']);
     expect(optionLabels(choice(3))).toContain('Charisma');
+    openNth(4);
     expect(screen.queryByRole('combobox', { name: 'Class of spell 4' })).toBeNull();
     chooseOption(choice(1), 'Wizard');
     chooseOption(choice(2), 'No class');

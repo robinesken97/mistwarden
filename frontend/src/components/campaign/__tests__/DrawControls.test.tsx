@@ -5,9 +5,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import DrawControls, { drawColourName, type DrawControlsProps } from '../DrawControls';
+import DrawControls, { type DrawControlsProps } from '../DrawControls';
 import { DEFAULT_DRAW_SETTINGS } from '../map/tools/useDrawTool';
-import { choose, radio } from '@/test/railCards';
+import { choose, pressMore, radio, switchOf, turn } from '@/test/railCards';
 
 const SKY = '#45a8e0';
 
@@ -35,49 +35,42 @@ describe('the drawing tools', () => {
     expect(props.onKindChange).toHaveBeenCalledWith('ellipse');
   });
 
-  it("starts the colours with the user's own, named Your colour", () => {
+  it("starts the colours with the user's own, named Your color", () => {
     panel({ settings: { ...DEFAULT_DRAW_SETTINGS, color: SKY } });
-    const swatches = screen.getAllByRole('radio').filter((r) => r.closest('[aria-label="Colour"]'));
-    expect(swatches[0]).toHaveAccessibleName('Your colour');
+    const swatches = screen.getAllByRole('radio').filter((r) => r.closest('[aria-label="Color"]'));
+    expect(swatches[0]).toHaveAccessibleName('Your color');
     expect(swatches[0]).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Your colour', { selector: 'b' })).toBeInTheDocument();
   });
 
   it('offers the eight colours by name and any other, and sets the one chosen', () => {
     const props = panel();
 
-    choose('Colour', 'Green');
+    choose('Color', 'Green');
     expect(props.onSettingsChange).toHaveBeenCalledWith({ color: '#4caf6e' });
-    expect(radio('Colour', 'Red')).toHaveAttribute('aria-checked', 'true');
+    expect(radio('Color', 'Red')).toHaveAttribute('aria-checked', 'true');
     fireEvent.change(screen.getByLabelText('Pick a custom colour'), { target: { value: '#123456' } });
     expect(props.onSettingsChange).toHaveBeenCalledWith({ color: '#123456' });
   });
 
-  it('names the colour chosen: the own, a named one, or Custom', () => {
-    expect(drawColourName(SKY, SKY)).toBe('Your colour');
-    expect(drawColourName('#4CAF6E', SKY)).toBe('Green');
-    expect(drawColourName('#123456', SKY)).toBe('Custom');
-  });
-
   it('offers Fill for the closed shapes only, and Snap for every shape', () => {
     panel({ kind: 'line' });
-    expect(screen.getByRole('radiogroup', { name: 'Snap' })).toBeInTheDocument();
+    expect(switchOf('Snap to grid')).toBeInTheDocument();
     expect(screen.queryByRole('radiogroup', { name: 'Fill' })).not.toBeInTheDocument();
   });
 
-  it('sets Fill and Snap from their segments', () => {
+  it('sets Fill from its segments and Snap from its switch', () => {
     const props = panel({ kind: 'rect' });
     choose('Fill', 'Filled');
     expect(props.onSettingsChange).toHaveBeenCalledWith({ fill: true });
-    choose('Snap', 'Off');
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ snap: false });
+    turn('Snap to grid', true);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ snap: true });
   });
 
   it('offers neither on the pen, and no width with the laser', () => {
     panel({ kind: 'laser' });
-    expect(screen.queryByRole('radiogroup', { name: 'Snap' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Snap to grid' })).not.toBeInTheDocument();
     expect(screen.queryByRole('slider', { name: 'Width' })).not.toBeInTheDocument();
-    expect(screen.getByRole('radiogroup', { name: 'Colour' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Color' })).toBeInTheDocument();
   });
 
   it('offers a polygon’s Done once it has three corners, and Cancel', () => {
@@ -131,14 +124,15 @@ describe('clearing one player’s drawings', () => {
   it('lists each player with drawings on the map and how many, for the DM', () => {
     panel({ isGM: true, members });
 
-    expect(screen.getByRole('button', { name: "Clear Mara's drawings (3)" })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: "Clear Tom's drawings (1)" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitem', { name: "Clear Mara's drawings (3)" })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: "Clear Tom's drawings (1)" })).toBeInTheDocument();
   });
 
   it('asks first, naming the player and how many, and clears only theirs', () => {
     const props = panel({ isGM: true, members });
 
-    fireEvent.click(screen.getByRole('button', { name: "Clear Mara's drawings (3)" }));
+    pressMore("Clear Mara's drawings (3)");
     expect(props.onClearMember).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Mara');
@@ -153,5 +147,14 @@ describe('clearing one player’s drawings', () => {
     panel({ isGM: false, members });
 
     expect(screen.queryByRole('button', { name: /Clear Mara/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('a player who may not draw', () => {
+  it('gets the reason and Clear mine, and no tools', () => {
+    panel({ onlyErase: true, kind: 'eraser' });
+    expect(screen.getByText('Drawing is off for now. You can erase only your own.')).toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: 'Tool' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear mine' })).toBeEnabled();
   });
 });

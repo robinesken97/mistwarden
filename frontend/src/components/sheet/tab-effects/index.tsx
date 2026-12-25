@@ -8,6 +8,7 @@ import { useState, type FC, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Heart, Hourglass, PawPrint, Star } from 'lucide-react';
 import type { TabProps } from '../types';
+import { SMALL_SELECT } from '../smallSelect';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../SheetRow';
 import { AddCondition, AddEffect } from './AddRows';
 import StatusPill from '@/components/ui/StatusPill';
@@ -54,7 +55,7 @@ import '@/styles/note-markdown.css';
 
 const SOURCE = 'SRD 5.1';
 // The sketch's small ghost select at a row's end (bogen-final .lvl).
-const LEVEL = '-mr-1 w-auto gap-1.5! pl-2! pr-1! text-sm text-ink-secondary [&>svg]:size-3.5 [&>svg]:text-ink-secondary [&>svg]:[stroke-width:1.6px] [&>svg>path]:[vector-effect:non-scaling-stroke]';
+const LEVEL = `-mr-1 ${SMALL_SELECT}`;
 const INSPIRATION_WORD = { advantage: 'Advantage', reroll: 'Reroll', both: 'Advantage or reroll' } as const;
 
 /** The spell's own glyph. */
@@ -226,7 +227,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     // Its controller hands a charmed or dominated creature back; the DM ends the effect (tokenCard/ControlSlot.tsx).
     const givesBack = !gm && view.canGiveBack && !view.pending;
     // Where the row's button is another, ending it stands in the opened row.
-    const endInside = view.canEnd && (view.canAccept || givesBack || free);
+    const endInside = view.canEnd && (view.canAccept || !!free || givesBack);
     const extra = (
       <>
         {endInside && <Button type="button" variant="soft" size="sm" loading={actions.pending('end', view.id)} aria-label={`${endLabel} ${effect.name}`} onClick={() => actions.end(view)}>{endLabel}</Button>}

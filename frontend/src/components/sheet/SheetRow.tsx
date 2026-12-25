@@ -45,6 +45,8 @@ export interface SheetRowProps {
   bare?: boolean;
   /** What the ring says: helps, harms or neutral, concentration lilac; none, a plain line. */
   tone?: RingKind;
+  /** Pressed, its target still to be chosen: the row stands on the fill, as an attack's does (AttackBlock). */
+  aiming?: boolean;
   /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
   mark?: ActionMark;
   title: string;
@@ -97,7 +99,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey, rowProps }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey, rowProps, aiming }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -108,10 +110,12 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
     <div
       data-row-item=""
       data-open={shown || undefined}
+      data-aiming={aiming || undefined}
       data-menu={menuKey}
       {...rowProps}
       className={cn(
         PLUS,
+        aiming && !shown && 'mx-[-0.5rem] mt-2 [.group-head+&]:mt-3 mb-1 [&_.row-trail]:-my-0.5 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
         shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 [.group-head+&]:mt-4 [.group-head+[data-attack-entry]>&:first-child]:mt-3 [.row-group>&:last-child]:mb-7 rounded-xl bg-fill-on px-2 pb-3 [&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
         rowProps?.className,

@@ -38,7 +38,7 @@ import { lineText, rollText } from '@/utils/logLine';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
-  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
+  ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterSpend, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   xpText,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, markWeapon, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
@@ -47,7 +47,7 @@ import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
 import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
-import { setInnateUsed, spendInnate } from '@/utils/innateSpells';
+import { setInnateUsed } from '@/utils/innateSpells';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
@@ -505,9 +505,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     let overchannelBefore = sheetNow.overchannelUsed ?? 0;
     const options = [...metamagic, ...(request.overchannel ? [OVERCHANNEL] : [])];
     const change = (sheet: FifthEditionCharacterData) => {
-      // An innate spell spends its own use, not a slot.
-      const spent = innate ? (request.spend ? spendInnate(sheet, innate.key) : sheet) : spends ? sheetAfterCast(sheet, request.slotLevel!, true, request.slotPool) : sheet;
-      const charged = counts ? sheetAfterMetamagic(spent, metamagic, castLevel) : spent;
+      const charged = sheetAfterSpend(sheet, request);
       if (request.overchannel) overchannelBefore = Math.max(overchannelBefore, charged.overchannelUsed ?? 0);
       // Read again on the sheet as stored: gone meanwhile (cast from a second page), it refuses the cast as a slot that is gone does.
       const now = usesUp ? readMaterial(charged) : null;

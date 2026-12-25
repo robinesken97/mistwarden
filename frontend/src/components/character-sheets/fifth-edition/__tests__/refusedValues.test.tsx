@@ -13,6 +13,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { FIFTH_EDITION_SHEET, fifthEditionCharacter } from './fifthEditionFixture';
 import { FIFTH_EDITION_WEAPON_PROPERTIES_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
+import { openRow } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -25,9 +26,9 @@ function open(overrides: Record<string, unknown> = {}) {
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter(overrides)} onSave={onSave} onCancel={vi.fn()} />);
   return onSave;
 }
-const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+const tab = (name: RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
 const pressSave = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-const shownTab = () => screen.getAllByRole('tab').find((b) => b.getAttribute('aria-selected') === 'true')?.textContent;
+const shownTab = () => screen.getAllByRole('radio').find((b) => b.getAttribute('aria-checked') === 'true')?.textContent;
 const spear = { name: 'Spear', attackBonus: 2, damageRoll: '1d6', damageType: 'piercing', range: 20, properties: [] as string[] };
 
 /** Picks "Other" in a damage type select, which opens its text box. */
@@ -39,7 +40,7 @@ function typeOwn(name: string) {
 describe('the boxes', () => {
   it('stop Armor Class and maximum hit points at 1', () => {
     open();
-    tab(/Combat/);
+    tab(/Stats/);
     expect(screen.getByLabelText('Armor Class')).toHaveAttribute('min', '1');
     expect(screen.getByLabelText('Maximum hit points')).toHaveAttribute('min', '1');
   });
@@ -52,13 +53,15 @@ describe('the boxes', () => {
 
   it('hold a custom skill\'s other bonus to -30 to +30', () => {
     open({ customSkills: [{ name: 'Cartography', ability: 'wisdom', proficient: true }] });
+    tab(/Skills/);
+    openRow(/^Cartography/);
     const box = screen.getByLabelText('Other bonus to Cartography');
     expect([box.getAttribute('min'), box.getAttribute('max')]).toEqual(['-30', '30']);
   });
 
   it('hold an attack\'s further damage lines to the lengths a sheet keeps', () => {
     open({ attacks: [{ ...spear, additionalDamage: [{ label: '', damageRoll: '', damageType: '' }] }] });
-    tab(/Combat/);
+    tab(/Attacks/);
     expect(screen.getByLabelText('When damage roll 1 applies')).toHaveAttribute('maxLength', '60');
     expect(screen.getByLabelText('Damage roll 1')).toHaveAttribute('maxLength', '60');
     typeOwn('Damage type of roll 1');
@@ -68,7 +71,7 @@ describe('the boxes', () => {
   it('stop adding properties to an attack that has as many as a sheet keeps', () => {
     const properties = Array.from({ length: FIFTH_EDITION_WEAPON_PROPERTIES_MAX }, (_, i) => `rune ${i}`);
     open({ attacks: [{ ...spear, properties }] });
-    tab(/Combat/);
+    tab(/Attacks/);
     // One already on can still be taken off.
     expect(screen.getByRole('button', { name: 'Remove rune 0' })).toBeEnabled();
     fireEvent.click(screen.getByRole('combobox', { name: 'Add property to attack 1' }));
@@ -86,10 +89,10 @@ describe('the boxes', () => {
 
 describe('the boxes the server limits in length', () => {
   it.each([
-    [/Stats/, ['Alignment', 'Background']],
-    [/Combat/, ['Damage Roll']],
+    [/Character/, ['Alignment', 'Background']],
+    [/Attacks/, ['Damage Roll']],
     [/Spells/, ['Spellcasting Class', 'Spellcasting Ability']],
-    [/Biography/, ['Age', 'Height', 'Weight', 'Eyes', 'Skin', 'Hair']],
+    [/Story/, ['Age', 'Height', 'Weight', 'Eyes', 'Skin', 'Hair']],
   ])('stop at the one-line limit on %s', (name, labels) => {
     open({ attacks: [spear] });
     tab(name);
@@ -98,7 +101,7 @@ describe('the boxes the server limits in length', () => {
 
   it('stop an own damage type at the one-line limit', () => {
     open({ attacks: [spear] });
-    tab(/Combat/);
+    tab(/Attacks/);
     typeOwn('Damage Type');
     expect(screen.getByLabelText('Damage Type')).toHaveAttribute('maxLength', String(SHEET_SHORT_TEXT_MAX));
   });
@@ -114,11 +117,13 @@ describe('passive Perception', () => {
   it('keeps its other bonus from taking it below 1', () => {
     // 10 + Perception +0 leaves -9 as the lowest.
     open();
+    tab(/Stats/);
     expect(screen.getByLabelText('Other bonus to passive Perception')).toHaveAttribute('min', '-9');
   });
 
   it('is named on Save when Perception takes it below 1', () => {
     const onSave = open();
+    tab(/Skills/);
     fireEvent.change(screen.getByLabelText('Other bonus to Perception'), { target: { value: '-20' } });
     pressSave();
 
@@ -141,7 +146,7 @@ describe('saving', () => {
     const onSave = open({ hp: { maximum: 0, current: 0, temporary: 0 } });
     pressSave();
 
-    expect(shownTab()).toContain('Combat');
+    expect(shownTab()).toContain('Stats');
     expect(screen.getAllByText('Maximum hit points must be at least 1.').length).toBeGreaterThan(0);
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -156,12 +161,12 @@ describe('saving', () => {
 
   it('names an attack whose name was typed and cleared', () => {
     const onSave = open({ attacks: [spear] });
-    tab(/Combat/);
+    tab(/Attacks/);
     fireEvent.change(screen.getByLabelText('Name of attack 1'), { target: { value: '' } });
     tab(/Stats/);
     pressSave();
 
-    expect(shownTab()).toContain('Combat');
+    expect(shownTab()).toContain('Attacks');
     expect(screen.getAllByText('Name this attack, or remove it.').length).toBeGreaterThan(0);
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -218,10 +223,12 @@ describe('what Save named', () => {
 
   it('goes once passive Perception is fixed through the skill', () => {
     open();
+    tab(/Skills/);
     fireEvent.change(screen.getByLabelText('Other bonus to Perception'), { target: { value: '-20' } });
     pressSave();
     expect(screen.getByRole('alert')).toHaveTextContent('Passive Perception must be at least 1');
 
+    tab(/Skills/);
     fireEvent.change(screen.getByLabelText('Other bonus to Perception'), { target: { value: '0' } });
     expect(screen.queryByRole('alert')).toBeNull();
   });

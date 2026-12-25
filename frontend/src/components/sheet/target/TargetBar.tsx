@@ -28,17 +28,18 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
+  actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
   type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
 import { damageWithAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { spendsOnCast } from '@/utils/sheetMechanics';
+import { levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { SheetCore } from '../model/core';
 import { riderAdds } from '../tab-sheet/fight/model';
+import { SMALL_SELECT } from '../smallSelect';
 import { Ask } from '../states/FootStrips';
 import type { SheetProps } from '../types';
 import { menuRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
@@ -63,7 +64,7 @@ const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
 /** What the choice asks for. Never how many could be reached, or that nobody could. */
 const LINE: { [K in TargetNeed['kind']]: (need: Extract<TargetNeed, { kind: K }>) => string } = {
   one: () => 'Choose a target on the map.',
-  several: ({ max }) => `Choose up to ${max} targets on the map.`,
+  several: ({ max, min }) => `Choose ${min === max ? '' : 'up to '}${max} targets on the map.`,
   rays: () => 'Choose a target for each ray.',
   area: () => 'Place the area on the map.',
 };
@@ -121,11 +122,11 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
   else if (choice && sending) {
     const target = marks.length === 1 ? marks[0] : undefined;
     body = (
-      <Ask ring={target ? 'border-transparent' : PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
+      <Ask ring={target ? 'border-transparent' : choice.source.ring ?? PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
         title={target ? nameOf(target) : choice.source.name} parts={target ? [choice.source.name] : undefined} line="Waiting for the result." />
     );
   } else if (choice) {
-    const { need } = choice;
+    const { need, levels, words } = choice;
     const again = targetAgain(useTargets.getState());
     const rays = need.kind === 'rays' ? [...new Set(marks)] : [];
     body = <>
@@ -135,8 +136,8 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
           <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, id)}>Damage</Button>
         </div>
       )}
-      <Ask ring={PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
-        line={refusal?.text ?? lineOf(need)} onClose={cancelTargets} closeLabel="Cancel">
+      <Ask ring={choice.source.ring ?? PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
+        line={refusal?.text ?? words?.line ?? lineOf(need)} onClose={cancelTargets} closeLabel="Cancel">
         <div className="flex flex-col gap-4">
           {choice.mode && <ChoiceSegments label="Roll mode" hideLabel value={picked ?? choice.mode} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />}
           {rays.length > 0 && (
@@ -168,10 +169,16 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
                   <span className="min-w-0 truncate">{nameOf(again)} again</span>
                 </Button>
               )}
-              {choice.without && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
-              {(need.kind === 'several' || need.kind === 'rays') && (
+              {levels && (
+                <Select aria-label="Slot level" className={`-ml-2 shrink-0 ${SMALL_SELECT}`} value={String(levels.at)} onChange={(e) => pickTargetLevel(Number(e.target.value))}>
+                  {levels.of.map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
+                </Select>
+              )}
+              {/* Beside the level there is room for one button: the way without a target goes once a creature is marked. */}
+              {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
+              {(need.kind === 'several' || need.kind === 'rays') && (!levels || marks.length > 0) && (
                 <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
-                  {need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
+                  {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
                 </Button>
               )}
             </>}

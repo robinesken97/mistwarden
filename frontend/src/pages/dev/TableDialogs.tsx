@@ -26,7 +26,7 @@ import InvitationModal from '@/components/campaign/InvitationModal';
 import StatBlockCards from '@/components/campaign/map/StatBlockCards';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
-import PaintStrip from '@/components/campaign/PaintStrip';
+import PaintControls from '@/components/campaign/PaintControls';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
 import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
 import { MapPin } from 'lucide-react';
@@ -191,10 +191,10 @@ function Cards() {
 function Strip() {
   return (
     <section className="flex min-w-0 flex-col gap-2">
-      <p className="text-sm text-ink-muted">Mapmaker strip (ToolStrip), compact layout</p>
+      <p className="text-sm text-ink-muted">Mapmaker strip, compact layout</p>
       <LayoutProvider compact layout="phone">
         <div className="relative flex h-[40rem] flex-col justify-end overflow-hidden rounded-xl bg-[#14161b]">
-          <PaintStrip settings={DEFAULT_PAINT_SETTINGS} onSettingsChange={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop} unsaved onSave={noop} saving={false} onDownload={noop} onClose={noop} />
+          <PaintControls strip settings={DEFAULT_PAINT_SETTINGS} onSettingsChange={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop} unsaved onSave={noop} saving={false} onDownload={noop} onClose={noop} />
         </div>
       </LayoutProvider>
     </section>

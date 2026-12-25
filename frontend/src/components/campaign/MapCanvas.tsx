@@ -7,7 +7,7 @@
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, BrickWall, Lightbulb, Mountain } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -165,7 +165,7 @@ import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMen
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
 import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -198,7 +198,6 @@ import DrawControls, { type DrawControlsProps, type MemberDrawings } from '@/com
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import EditMapModal from '@/components/campaign/EditMapModal';
 import PaintControls from '@/components/campaign/PaintControls';
-import PaintStrip from '@/components/campaign/PaintStrip';
 import { PaintLeaveQuestion, PaintLeftoverQuestion, PaintSaveQuestion } from '@/components/campaign/PaintQuestions';
 import { extractAssetId } from '@/utils/assetUrl';
 import { pictureOnScreen } from '@/utils/periodPicture';
@@ -319,6 +318,11 @@ const onTableCard = (target: EventTarget | null) => target instanceof Element &&
 
 /** No walls: the Select tool's box is drawn by the wall selection's drawing. */
 const NO_WALL_IDS: ReadonlySet<string> = new Set();
+/** The View menu's Look through groups that open in the list's place. */
+const LOOK_GROUPS = {
+  players: { label: 'Players', help: 'Each as their own screen shows it.' },
+  tokens: { label: 'Tokens', help: 'Through one token’s eyes.' },
+};
 
 export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasProps) {
   // `currentMap` here is the map this page shows (viewedMap): the table's,
@@ -359,6 +363,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** GM "Preview player view" toggle — when true, GM sees lighting as players do. */
   const [gmPreviewPlayerView, setGmPreviewPlayerView] = useState(false);
   const [previewSelection, setPreviewSelection] = useState<PreviewSelection | null>(null);
+  // The View menu's Players or Tokens, open in the list's place.
+  const [lookGroup, setLookGroup] = useState<'players' | 'tokens' | null>(null);
   // Mistwarden: the GM's own view's switches, on this device (map/gmView.ts).
   const [gmFogTintOn, setGmFogTintOn] = useState(gmFogTint);
   const [gmHiddenShown, setGmHiddenShown] = useState(gmHiddenTokensShown);
@@ -5891,11 +5897,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 value={gmTabShown}
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
-                  { value: 'fog', label: 'Fog', tour: 'fog' },
-                  { value: 'walls', label: 'Walls', count: wallPanel.wallCount, tour: 'walls' },
-                  { value: 'lights', label: 'Lights', count: lightSources.length, tour: 'lights' },
+                  { value: 'fog', label: 'Fog', icon: CloudFog, tour: 'fog' },
+                  { value: 'walls', label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' },
+                  { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' },
                   // Difficult terrain is counted on square grids only (terrain mock 4).
-                  ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', count: difficultTool.count }] : []),
+                  ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                 ]}
               />
             )}
@@ -6004,6 +6010,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       align="right"
       pointer
       tour="as-player"
+      onOpenChange={(shown) => { if (!shown) setLookGroup(null); }}
       // On a phone held upright it rises as a sheet above the tab bar, as ⋯ does.
       sheet={tableLayout === 'phone'}
       listClassName={tableLayout === 'phone' ? ABOVE_PHONE_TABS_CLASS : 'w-80'}
@@ -6011,35 +6018,35 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       dot={viewChanged}
       title={lookingThrough ? 'View: looking through a player' : viewChanged ? 'View: your view is changed' : 'View: look through someone, or change your own view'}
     >
-      <MenuHeading>Look through</MenuHeading>
-      {isPreparing && <p className="px-4 pb-1 text-xs text-ink-muted">Off while you prepare a scene the table is not on.</p>}
-      <MenuChoice label="Nobody (DM view)" help="Your own view, as the switches below set it." checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
-      {previewChoices.some((o) => o.value === partyValue) && lookChoice(partyValue, 'All player tokens', 'What the party sees together.')}
-      {([['players', 'Players', 'Each as their own screen shows it.'], ['tokens', 'Tokens', 'Through one token\'s eyes.']] as const).map(([group, heading, help]) => {
-        const entries = previewChoices.filter((o) => o.group === group && o.value !== partyValue);
-        if (entries.length === 0) return null;
-        return (
-          <div key={group}>
-            <MenuHeading>{heading} <span className="font-normal">· {help}</span></MenuHeading>
-            {entries.map((o) => lookChoice(o.value, o.label))}
-          </div>
-        );
-      })}
-      {lookChoice(followValue, 'Follow my selection', 'Look through whichever token you select.')}
-      <MenuSeparator />
-      {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
-      <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
-        <BlockHeader as="div" tone="menu">Display</BlockHeader>
-        {lookingThrough && <Hint>Looking through someone shows what that player sees; choose Nobody to change these.</Hint>}
-        {fogEnabled && (<>
-          <Binary label="Fog tint" hint="Fog as players see it, as a tint." value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
-        </>)}
-        {lightingOn && (<>
-          <Binary label="Lighting preview" hint="The map as its lights fall (V)" value={shownLighting} onChange={setGmLightingPreview} disabled={lookingThrough} />
-        </>)}
-        <Binary label="Hidden tokens" hint="Tokens hidden from players" off="Hidden" on="Shown" value={shownHidden} onChange={setGmHiddenTokensShown} disabled={lookingThrough} />
-        <Binary label="Markers" hint="Walls and lights (W)" off="Hidden" on="Shown" value={shownMarkers} onChange={setGmMarkersShown} disabled={lookingThrough} />
-      </div>
+      {lookGroup ? (
+        // Its first row takes the focus, which the row that opened the group held.
+        <div ref={(el) => { if (el && !el.contains(document.activeElement)) el.querySelector('button')?.focus(); }}>
+          <MenuRow icon={ChevronLeft} label={LOOK_GROUPS[lookGroup].label} keepOpen onSelect={() => setLookGroup(null)} />
+          <MenuSeparator />
+          {previewChoices.filter((o) => o.group === lookGroup && o.value !== partyValue).map((o) => lookChoice(o.value, o.label))}
+        </div>
+      ) : (<>
+        <MenuHeading>Look through</MenuHeading>
+        {isPreparing && <p className="px-4 pb-1 text-xs text-ink-muted">Off while you prepare a scene the table is not on.</p>}
+        <MenuChoice label="Nobody (DM view)" help="Your own view, as your switches set it." checked={!lookingThrough} onSelect={() => setGmPreviewPlayerView(false)} />
+        {previewChoices.some((o) => o.value === partyValue) && lookChoice(partyValue, 'All player tokens', 'What the party sees together.')}
+        {(['players', 'tokens'] as const).map((group) => {
+          const entries = previewChoices.filter((o) => o.group === group && o.value !== partyValue);
+          if (entries.length === 0) return null;
+          // The one looked through is named on its group's row.
+          const chosen = lookingThrough ? entries.find((o) => o.value === previewValue) : undefined;
+          return <MenuChoice key={group} more label={LOOK_GROUPS[group].label} help={chosen?.label ?? LOOK_GROUPS[group].help} checked={!!chosen} disabled={isPreparing} onSelect={() => setLookGroup(group)} />;
+        })}
+        <MenuChoice label="Follow my selection" title="Look through whichever token you select." checked={previewValue === followValue} disabled={isPreparing} onSelect={() => startPreview(decodePreviewSelection(followValue))} />
+        <MenuSeparator inset />
+        {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
+        <MenuHeading>Display</MenuHeading>
+        {lookingThrough && <p className="px-4 pb-1 text-xs text-ink-muted">Looking through someone shows what that player sees; choose Nobody to change these.</p>}
+        {fogEnabled && <MenuChoice toggle label="Fog tint" title="Fog as players see it, as a tint." checked={shownFogTint} onSelect={() => setGmFogTint(!shownFogTint)} disabled={lookingThrough} />}
+        {lightingOn && <MenuChoice toggle label="Lighting preview" title="The map as its lights fall (V)" checked={shownLighting} onSelect={() => setGmLightingPreview(!shownLighting)} disabled={lookingThrough} />}
+        <MenuChoice toggle label="Hidden tokens" title="Tokens hidden from players" checked={shownHidden} onSelect={() => setGmHiddenTokensShown(!shownHidden)} disabled={lookingThrough} />
+        <MenuChoice toggle label="Markers" title="Walls and lights (W)" checked={shownMarkers} onSelect={() => setGmMarkersShown(!shownMarkers)} disabled={lookingThrough} />
+      </>)}
     </TopBarMenu>
   );
 
@@ -6338,8 +6345,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <GmToolPanelContainer
           containerRef={containerRef}
           band={topBand}
-          // Mapmaker's own header heads the stack and is its handle (StackHandle).
-          label={null}
           corner={{ top: BAND_GAP + mapCover.top, right: BAND_GAP + railPx + BAND_GAP + mapCover.right }}
           cover={mapCover}
           // Above an open dock, and on a phone the strip and notes at the map's foot, however tall.
@@ -6576,7 +6581,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             {railCard && railCardOf(railCard, true)}
             {!railCard && !paint.on && summonBar('border-t border-hairline')}
             {paint.on && currentMap && (
-              <PaintStrip
+              <PaintControls
+                strip
                 settings={paint.settings}
                 onSettingsChange={(patch) => paint.setSettings((prev) => ({ ...prev, ...patch }))}
                 canUndo={paint.canUndo}

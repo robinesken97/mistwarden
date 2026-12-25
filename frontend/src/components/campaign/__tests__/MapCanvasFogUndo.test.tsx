@@ -123,7 +123,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { gmMode, gmCard } from '@/test/railCards';
+import { gmMode, gmCard, pressMenu, pressMore } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 
 const SIDE = 10;
@@ -216,9 +216,9 @@ describe('fog undo and redo', () => {
 
   it('takes back Reveal all as the squares it opened, never hide_all', () => {
     shown('Reveal');
-    // Asked twice: the first press turns it into Confirm?.
-    fireEvent.click(fogButton('Reveal all'));
-    fireEvent.click(fogButton('Confirm?'));
+    // Behind More and asked twice.
+    pressMore('Reveal all', gmCard());
+    pressMenu('Press again to reveal all.');
     expect(fogSent().map((s) => s.operation)).toEqual([{ op: 'reveal_all' }]);
 
     h.sent.length = 0;

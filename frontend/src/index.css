@@ -844,74 +844,6 @@ select:not([multiple], [size]) {
   }
 }
 
-/* The GM's tool panels (GmToolPanelContainer and the Fog, Walls, Lights,
-   Draw and Paint cards in it) are drawn in Tailwind's stone and its hues, a
-   dark island over the map. On a light theme (data-scheme, set by
-   applyThemeColors) they follow the theme instead: the stone shades become
-   the theme's paper and ink, the hues' text shades (100 to 400) their
-   readable 800, and the dark hue washes (700, 900) light ones. A dark theme
-   keeps the island as drawn. Each shade below has one role in those files
-   (text, or fill and border); utils/__tests__/themeTokens.test.ts checks
-   that every palette colour the panels use is either here or a fill that
-   reads on a light panel as it is. */
-[data-scheme='light'] .gm-panels {
-  --color-stone-100: rgb(var(--rgb-ink));
-  --color-stone-200: rgb(var(--rgb-ink));
-  --color-stone-300: rgb(var(--rgb-ink-secondary));
-  --color-stone-400: rgb(var(--rgb-ink-muted));
-  --color-stone-500: color-mix(in srgb, rgb(var(--rgb-ink)) 45%, rgb(var(--rgb-paper)));
-  --color-stone-600: color-mix(in srgb, rgb(var(--rgb-ink)) 28%, rgb(var(--rgb-paper)));
-  --color-stone-700: color-mix(in srgb, rgb(var(--rgb-ink)) 12%, rgb(var(--rgb-paper)));
-  --color-stone-800: rgb(var(--rgb-paper));
-  --color-amber-100: #92400e;
-  --color-amber-200: #92400e;
-  --color-amber-300: #92400e;
-  --color-blue-300: #1e40af;
-  --color-emerald-300: #065f46;
-  --color-emerald-400: #065f46;
-  --color-green-400: #166534;
-  --color-lime-300: #3f6212;
-  --color-lime-400: #3f6212;
-  --color-orange-400: #9a3412;
-  --color-red-300: #991b1b;
-  --color-red-400: #991b1b;
-  --color-sky-300: #075985;
-  --color-sky-400: #075985;
-  --color-teal-400: #115e59;
-  --color-violet-400: #5b21b6;
-  --color-yellow-400: #854d0e;
-  --color-lime-700: #bef264;
-  --color-red-700: #fca5a5;
-  --color-red-900: #fecaca;
-  --color-sky-700: #7dd3fc;
-}
-
-/* A pressed tool or chosen chip in those panels is marked by a pale tint and
-   a half-strength border, which on the dark island read at 3 to 4:1 and on a
-   light panel at 1.3 to 2.7:1. On a light theme its border takes its text
-   colour, the dark shade above, so the state reads at 3:1 and more. */
-[data-scheme='light'] .gm-panels button:is(
-    [aria-pressed='true'],
-    [class~='bg-amber-400/15'],
-    [class~='bg-amber-400/25'],
-    [class~='bg-amber-400/30'],
-    [class~='bg-blue-400/20'],
-    [class~='bg-emerald-600/30'],
-    [class~='bg-green-500/20'],
-    [class~='bg-lime-600/30'],
-    [class~='bg-orange-500/20'],
-    [class~='bg-orange-600/30'],
-    [class~='bg-red-500/20'],
-    [class~='bg-red-600/30'],
-    [class~='bg-sky-600/30'],
-    [class~='bg-stone-600/60'],
-    [class~='bg-teal-600/30'],
-    [class~='bg-violet-500/20'],
-    [class~='bg-yellow-600/30']
-  ) {
-  border-color: currentColor;
-}
-
 /* ── Reduced motion ──────────────────────────────────────────────
    Honor the OS "reduce motion" preference for all CSS-driven animation
    and transitions (tailwind animate-* utilities, ambient atmosphere/spirit
@@ -1226,8 +1158,6 @@ select:not([multiple], [size]) {
 .row-list.row-list-ruled { margin-top: 0; }
 /* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
-/* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
-.row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
 [data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
 [data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child { border-top: 0; }
@@ -1295,7 +1225,7 @@ select:not([multiple], [size]) {
 /* A window's fields, all in the middle (Robin 25.12.): the label, what the box holds and the note. A row of fields (.field-row) fills the width in equal parts.
    Left stay a switch's row, several lines of text and the map tools' cards. */
 .fields-mid .field-label:not(.field-label-slider, :has(> b)) { justify-content: center; text-align: center; }
-.fields-mid .flex > .field-label { flex: 1; }
+.fields-mid .flex:not(.flex-col) > .field-label { flex: 1; }
 .fields-mid .block-col > .hint { text-align: center; }
 .fields-mid :is(input[type=text], input[type=number], input:not([type])) { text-align: center; }
 /* A select: the symbol at the left edge, the chevron at the right, the words on the box's own middle; too long, they move over before they break. */
@@ -1308,7 +1238,32 @@ select:not([multiple], [size]) {
 /* A rail card's body (cardParts RailCard): one column, 12 px of ink between its parts. A row there brings its own 12 px of
    air, so it gives the column's gap back on both sides; a group line (Sep) has 16 px of ink on both sides. */
 :root { --card-pad-top: .5rem; }
+/* The colour grid's custom swatch (cardParts ColourGrid): every hue, on any theme. */
+.colour-wheel { background: conic-gradient(#e53935, #f5d547, #1db555, #4a86e8, #a99be0, #e53935); }
+/* A card that starts with a note has it 16 px under the head's line, as a box or a text in a window. */
+[data-card-body] > .hint:first-child { margin-top: -.5rem; }
+/* A field (label and control) stands 24 px under what is before it, 12 more than the column's gap; under a group head 16 (the head's own). */
+[data-card-body] > :not(.group-head) + .field-label { margin-top: .75rem; }
+/* The same 24 over a switch's row that follows a control (Draw's Snap to grid): the row keeps its own 12. */
+[data-card-body] > :not(.group-head) + .row-list:has(> .row:first-child:not(.row-kv)) { margin-top: 0; }
+/* A slider in a map card (karte 7): its value quiet, a 12 px thumb, the line 16 px under the caption's ink and 24 over the next one's. */
+[data-card-body] > .field-label.field-label-slider { margin-bottom: -.875rem; }
+[data-card-body] > .field-label-slider > b { font-weight: 400; color: var(--color-ink-muted); }
+[data-card-body] > .card-slider { margin-bottom: -.875rem; }
+[data-card-body] > .card-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; }
+[data-card-body] > .card-slider::-moz-range-thumb { width: 12px; height: 12px; }
 [data-card-body] { gap: var(--row-in); }
+/* A choice at a row's end in a map card (sketch karte 7, cardParts CardSelect): the row is its 44 px select, without air of its own,
+   so two of them stand 16 px of ink from the line between; against a switch's row the line keeps that row's 12. */
+.row.row-kv { padding-block: 0; }
+.row-list:has(> .row-kv:first-child) { margin-top: -.25rem; }
+.group-head + .row-list:has(> .row-kv:first-child) { margin-top: -1rem; }
+.row-list:has(> .row-kv:last-child) { margin-bottom: -1rem; }
+.row-list > .row-kv + .row:not(.row-kv) { margin-top: -.25rem; }
+.row-list > .row:not(.row-kv) + .row.row-kv { min-height: 2.25rem; }
+.row-list:has(> .row:not(.row-kv) + .row-kv:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+.row.row-kv > .row-trail { margin-right: .25rem; }
+.row-kv [role=combobox] svg { width: .875rem; height: .875rem; color: var(--color-ink); }
 [data-card-body] > .row { margin-block: calc(-1 * var(--row-in)); }
 [data-card-body] > .row + .row { margin-top: 0; }
 [data-card-body] > [data-sep] { margin-block: calc(var(--grp-line) - var(--row-in)); }
