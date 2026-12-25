@@ -279,7 +279,7 @@ export function FilterSelect({ short, widest, plain, className, ...props }: Sele
   return (
     <div className="library-filter" data-set={set || undefined}>
       {/* Drawn by the stylesheet (attr), so no second copy of a word is in the page. */}
-      {widest.map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
+      {[...new Set(widest)].map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
       <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );

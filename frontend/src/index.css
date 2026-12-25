@@ -1143,6 +1143,8 @@ select:not([multiple], [size]) {
    it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
 .row-sub.group-head { --row-sub: 1cap; display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
 .group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; background: var(--row-rule); }
+/* Beside an opened row, which stands 8 px past the text lines on each side, the head runs as wide (§1: stacked boxes share their edges). */
+.group-head:has(+ [data-open], + * > [data-open]:first-child), [data-open] + .group-head, .row-group:has(> [data-open]:last-child) + .row-group > .group-head:first-child { margin-inline: -.5rem; }
 /* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
 .group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
 .group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
