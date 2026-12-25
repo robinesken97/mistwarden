@@ -3273,6 +3273,55 @@ describe('a player\'s Help and contest against what they are not sent', () => {
     expect(got).toContain('Helped against');
     expect(got).not.toContain(HIDDEN_TOKEN);
   });
+
+  /** Breaking free (services/escape.ts): a grapple by the hidden creature, a net with a DC, and an effect only the DM knows of. */
+  describe('and breaking free', () => {
+    // Within the 40 an escape may have, and over any roll here.
+    const DC = 39;
+    const DC_FORMS: Forms = { 'json dc': new RegExp(`"dc":${DC}\\b`), 'text dc': new RegExp(`DC ${DC}\\b`) };
+    const put = async (effect: object, row: object = {}) => (await prisma.activeEffect.create({ data: {
+      campaignId, targetCharacterId: wizardId, effect: toJson({ name: 'Net', source: { kind: 'item', name: 'Net' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], tone: 'harmful', ...effect }), ...row,
+    } })).id;
+    const free = (who: Who, effectId: string) => ask(who, 'effect.escape', { effectId, tokenId: 'pc', requestId: randomUUID() });
+    afterEach(() => prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } }));
+
+    it('tells no player who holds her, nor that creature\'s roll', async () => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, statBlock: { abilities: { str: 24 } } } : t))) } });
+      const id = await put({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }, { sourceTokenId: HIDDEN_TOKEN });
+      const from = Object.fromEntries(WHO.map((who) => [who, heard[who].length])) as Record<Who, number>;
+      const answer = await free('alice', id);
+      expect(answer).toMatchObject({ ok: true });
+      expect(Object.keys(answer).sort()).toEqual(['free', 'ok', 'total']);
+      await barrier();
+      expect(JSON.stringify(heard.gm.slice(from.gm))).toContain('Athletics (Grapple)');
+      for (const who of MEMBERS) {
+        const got = JSON.stringify(heard[who].slice(from[who]));
+        expect(got).not.toContain('Athletics (Grapple)');
+        expect(found(got, HIDDEN_FORMS)).toEqual([]);
+      }
+    });
+
+    it('answers "Effect not found" for one the DM hides, one that is not there, and one on somebody else', async () => {
+      const gone = { ok: false, error: 'Effect not found' };
+      const hidden = await put({ escape: { dc: DC, ability: 'str' } }, { hidden: true });
+      const shown = await put({ escape: { dc: DC, ability: 'str' } });
+      expect(await free('alice', hidden)).toEqual(gone);
+      expect(await free('alice', randomUUID())).toEqual(gone);
+      expect(await free('bob', shown)).toEqual(gone);
+      expect(await ask('alice', 'effect.escape', { effectId: shown, tokenId: 'warden', requestId: randomUUID() })).toEqual(gone);
+    });
+
+    it('tells the DC to the player whose creature is held and the DM, never in the log or to another', async () => {
+      const id = await put({ escape: { dc: DC, ability: 'str' } });
+      const from = Object.fromEntries(WHO.map((who) => [who, heard[who].length])) as Record<Who, number>;
+      expect(await free('alice', id)).toMatchObject({ ok: true, free: false, dc: DC });
+      await barrier();
+      const logged = (who: Who) => heard[who].slice(from[who]).filter(([event]) => event.startsWith('dice.'));
+      expect(JSON.stringify(logged('alice'))).toContain('Escape (Strength)');
+      expect(found(JSON.stringify(logged('alice')), DC_FORMS)).toEqual([]);
+      for (const who of MEMBERS.filter((m) => m !== 'alice')) expect(found(JSON.stringify(heard[who].slice(from[who])), DC_FORMS)).toEqual([]);
+    });
+  });
 });
 
 /**

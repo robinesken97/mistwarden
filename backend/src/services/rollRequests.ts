@@ -133,7 +133,7 @@ export function blockCheckBonus(statBlock: unknown, ability: AbilityKey, skill?:
 }
 
 /** A creature's bonus to a check with its effects' numbers, or null where nothing gives one. `hiddenToo` false leaves out the effects only the GM knows of. */
-async function checkBonus(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, { ability, skill }: HeldRequest['check'], hiddenToo: boolean): Promise<number | null> {
+export async function checkBonus(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, { ability, skill }: HeldRequest['check'], hiddenToo: boolean): Promise<number | null> {
   const applied = await effectsOn(campaignId, row, hiddenToo);
   const form = formOf(sheet);
   const mods = collectModifiers({ sheet, applied, mind: form?.mind });
