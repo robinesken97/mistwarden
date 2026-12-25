@@ -25,6 +25,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The token editor has **Substance** for an object: what it is made of, its Armor Class, damage threshold and DC to break it, whether areas hit it, and the hit points the rules suggest.
 - Moving a grappler takes the grappled creature along. **Take along** in its token menu switches that off, and the measured path counts the double cost.
 
+### Fixed (dialogs)
+- A field entered right as a dialog opens keeps the focus, so on a slow device no typed character is lost.
+
 ### Fixed (what the map draws)
 - A fog cloud on a lit map hides what lies in it and behind it on a player's screen, as the server's rule has it.
 - The DM's player preview draws a secret door as a wall and a locked one as a closed one, and gives a token with a hidden name the hit points its player is sent, without the link to its sheet.
