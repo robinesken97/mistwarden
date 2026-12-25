@@ -43,7 +43,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
   });
 
   it('sends a typed DC, or a wand\'s, for an area that gives a condition and deals no dice', () => {
-    const web = { id: 'web', name: 'Web', level: 2, area: { shape: 'cube' as const, sizeFt: 20 }, element: 'none' as const, duration: 'Concentration, up to 1 hour', saveAbility: 'dexterity', concentration: true };
+    const web = { id: 'web', name: 'Web', level: 2, area: { shape: 'cube' as const, sizeFt: 20 }, element: 'none' as const, duration: 'Concentration, up to 1 hour', saveAbility: 'dexterity' as const, concentration: true };
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.applySpell(spellAoE(web)!));
     expect(result.current.conditionSave).toBe('dex');

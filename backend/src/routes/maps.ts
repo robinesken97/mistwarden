@@ -2892,7 +2892,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
     await clearEffectConditions(ended);
     // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).
-    await bestEffort('zones after a token was deleted', () => syncZones(getSocketInstance(), campaignId, mapId));
+    await bestEffort('zones after a token was deleted', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
