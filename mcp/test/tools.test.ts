@@ -173,8 +173,9 @@ describe('instance imports', () => {
   it('is a dry run unless asked otherwise', async () => {
     await mkdir(path.join(dir, 'files'));
     await writeFile(path.join(dir, 'files', 'beasts.md'), '### Thrumwing Drake\n');
-    const h = harness();
-    await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014' });
+    const row = { line: 1, name: 'Thrumwing Drake', status: 'imported', warnings: [], lairActionItems: 3, regionalEffectItems: 2, descriptionLength: 40 };
+    const h = harness({}, { 'POST /api/creatures/import-markdown': () => ({ rows: [row] }) });
+    expect(JSON.parse((await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014' })).text).rows).toEqual([row]);
     await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014', dryRun: false });
     expect(h.sent('POST /api/creatures/import-markdown').map((c) => [c.body?.dryRun, c.body?.markdown, c.body?.edition])).toEqual([
       [true, '### Thrumwing Drake\n', '2014'],
