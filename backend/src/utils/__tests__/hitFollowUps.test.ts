@@ -3,6 +3,7 @@
 import { actionFollowUps, missingPlainDamage, triggerFollowUps } from '../hitFollowUps';
 import { collectModifiers, collectTriggers, defendedDamage, defendedNpcHit, type SourcedModifier } from '../rules/effects/evaluate';
 import type { Effect, Trigger } from '../rules/effects/model';
+import { SRD_FEATURES } from '../rules/effects/srdFeatures';
 import { effectSchema, modifierSchema } from '../../validators/effects';
 
 const GHOUL = { actions: [
@@ -139,6 +140,23 @@ describe('a feature\'s trigger on a hit', () => {
     expect(modifierSchema.safeParse(rider)).toMatchObject({ success: true, data: { when: ['state:rage'] } });
     const holds = (more: object) => collectModifiers({ sheet: sheet([{ ...trigger({}), modifiers: [rider as never] }], more) }).some((m) => m.modifier.kind === 'rider');
     expect([holds({}), holds({ activeEffects: [{ name: 'Rage' }] })]).toEqual([false, true]);
+  });
+});
+
+describe('the net (SRD 5.1)', () => {
+  const data = { inventory: [{ name: 'Net', equipped: true }, { name: 'Longsword', equipped: true }] };
+  const plan = (attack: string) => triggerFollowUps(collectTriggers({ sheet: data }, 'hit'), data, attack);
+
+  it('restrains Large or smaller with its escape, for an attack with it alone', () => {
+    expect(plan('Net')).toEqual([expect.objectContaining({
+      name: 'Net', maxSize: 'Large', needsForm: true, effect: expect.objectContaining({ escape: { dc: 10, ability: 'str' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] }),
+    })]);
+    expect(plan('Longsword')).toEqual([]);
+  });
+
+  it('is an effect the validator keeps whole', () => {
+    const [net] = SRD_FEATURES['item:*:net'].effects!;
+    expect(effectSchema.parse(net)).toEqual(net);
   });
 });
 

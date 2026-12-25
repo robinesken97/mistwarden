@@ -116,6 +116,95 @@ describe('two clients at once', () => {
   });
 });
 
+describe('two rows with one name', () => {
+  const first = row('Dagger', { notes: 'the old one' });
+  const second = row('Dagger', { notes: 'the silvered one', weight: 1 });
+  const without = (at: number) => (data: FifthEditionCharacterData) => ({ ...data, inventory: data.inventory!.filter((_, i) => i !== at) });
+  const seen = { row: first, twice: true };
+  type Live = ReturnType<ReturnType<typeof setup>['live']>;
+  /** Every change by place and name, each made of the first of the two. */
+  const changes: Array<[string, (live: Live) => unknown]> = [
+    ['edit', (live) => live.changeItem!(0, first, { ...first, weight: 9 }, seen)],
+    ['remove', (live) => live.removeItem!(0, 'Dagger')],
+    ['quantity', (live) => live.setItemQuantity!(0, 'Dagger', 4)],
+    ['use up', (live) => live.useUpItem!(0, 'Dagger')],
+    ['ammunition', (live) => live.items!.fire(0, 'Dagger')],
+    ['equip', (live) => live.pickEquipment('main', null, { index: 0, name: 'Dagger' })],
+  ];
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+
+  it.each(changes)('%s: refuses where the first was removed while the save was under way, and writes nothing', async (_name, change) => {
+    const s = setup(sheet({ inventory: [first, second] }));
+    s.meanwhile(without(0));
+    await act(async () => { await change(s.live()); });
+    await settle();
+    expect(s.hook.result.current.sheetProblem).toBe('The inventory changed meanwhile. Open the sheet again.');
+    expect(s.stored().inventory).toEqual([second]);
+  });
+
+  it.each(changes)('%s: goes through where nothing changed', async (_name, change) => {
+    const s = setup(sheet({ inventory: [first, second] }));
+    await act(async () => { await change(s.live()); });
+    await settle();
+    expect(s.hook.result.current.sheetProblem).toBeFalsy();
+    expect(s.stored().inventory).not.toEqual([first, second]);
+    // The other hand may be named on it; the second dagger is otherwise as it was.
+    expect(s.stored().inventory!.slice(-1)[0]).toMatchObject(second);
+  });
+
+  it('charges: refuses as well, by hand and by use', async () => {
+    const wands = [row('Wand', { charges: { max: 7, used: 1, recharge: 'dawn' } }), row('Wand', { charges: { max: 3, used: 0, recharge: 'dawn' } })];
+    for (const change of [(live: Live) => live.setCharges(0, 'Wand', 2), (live: Live) => live.useItem(0, 'Wand')]) {
+      const s = setup(sheet({ inventory: wands }));
+      s.meanwhile(without(0));
+      await act(async () => { change(s.live()); });
+      await settle();
+      expect(s.hook.result.current.sheetProblem).toMatch(/changed meanwhile/);
+      expect(s.stored().inventory).toEqual([wands[1]]);
+    }
+  });
+
+  it('refuses a window opened on the first where the sheet shows the second alone by now', async () => {
+    for (const change of [
+      (live: Live) => live.changeItem!(0, first, { ...first, weight: 9 }, seen),
+      (live: Live) => live.removeItem!(0, 'Dagger', seen),
+      (live: Live) => live.setItemQuantity!(0, 'Dagger', 4, seen),
+      (live: Live) => live.pickEquipment('main', null, { index: 0, name: 'Dagger', seen }),
+    ]) {
+      const s = setup(sheet({ inventory: [second] }));
+      await act(async () => { await change(s.live()); });
+      expect(s.hook.result.current.sheetProblem).toMatch(/changed meanwhile/);
+      expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    }
+  });
+
+  it('passes two equal rows, whichever of them went', async () => {
+    const s = setup(sheet({ inventory: [first, { ...first }] }));
+    s.meanwhile(without(0));
+    await act(async () => { await s.live().removeItem!(0, 'Dagger'); });
+    expect(s.stored().inventory).toEqual([]);
+  });
+
+  it('passes one row alone whose quantity changed meanwhile, and compares by field, not by the order of the keys', async () => {
+    const alone = setup(sheet({ inventory: [first] }));
+    alone.meanwhile((data) => ({ ...data, inventory: [{ ...first, quantity: 7 }] }));
+    await act(async () => { await alone.live().removeItem!(0, 'Dagger'); });
+    expect(alone.stored().inventory).toEqual([]);
+
+    const turned = setup(sheet({ inventory: [first, second] }));
+    turned.meanwhile((data) => ({ ...data, inventory: [Object.fromEntries(Object.entries(first).reverse()) as never, second] }));
+    await act(async () => { await turned.live().removeItem!(0, 'Dagger'); });
+    expect(turned.stored().inventory).toEqual([second]);
+  });
+
+  it('refuses where a second of the name came in meanwhile and the row is another', async () => {
+    const s = setup(sheet({ inventory: [first] }));
+    s.meanwhile((data) => ({ ...data, inventory: [second, first] }));
+    await act(async () => { await s.live().removeItem!(0, 'Dagger'); });
+    expect(s.stored().inventory).toEqual([second, first]);
+  });
+});
+
 describe('a cursed item that holds', () => {
   const bound = () => sheet({ inventory: [row('Ring', { requiresAttunement: true, attuned: true, curse: { bindsAttunement: true, bindsWearing: false } } as never)] });
 

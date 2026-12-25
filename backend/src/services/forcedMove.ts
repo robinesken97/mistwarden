@@ -64,7 +64,8 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
-import { seenBy, type Seen } from './effects';
+import { nameKept, seenBy, type Seen } from './effects';
+import type { NamedTo } from './dice';
 import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
 import type { EconomyActor } from './turnEconomy';
@@ -202,21 +203,25 @@ export async function memberSent(campaignId: string, member: { userId: string; r
 
 /**
  * Which players of the campaign, connected or not, are sent the token on the table's map (seenBy): `full` those who are
- * sent it whole, `shape` those sent only its shape (obscured), `every` whether all of them are sent it whole. One sight
+ * sent it whole, `unnamed` those of them its name is hidden from, `shape` those sent only its shape (obscured), `every` whether all of them are sent it whole. One sight
  * pass; `seen` is what it read, for a caller that needs more of it.
  */
-export async function playersSeeing(campaignId: string, tokenId: string): Promise<{ every: boolean; full: string[]; shape: string[]; seen: Map<string, Seen> }> {
+export async function playersSeeing(campaignId: string, tokenId: string): Promise<{ every: boolean; full: string[]; unnamed: string[]; shape: string[]; seen: Map<string, Seen> }> {
   const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const seen = await seenBy(campaignId, players);
   const full = players.filter((p) => seen.get(p.userId)?.tokenIds.has(tokenId)).map((p) => p.userId);
   const shape = players.filter((p) => !full.includes(p.userId) && seen.get(p.userId)?.sent.has(tokenId)).map((p) => p.userId);
-  return { every: full.length === players.length, full, shape, seen };
+  return { every: full.length === players.length, full, unnamed: full.filter((userId) => nameKept(seen.get(userId), tokenId)), shape, seen };
 }
 
-/** The roll's audience for these players (utils/logVisibility.ts RollAudience), none where no player is sent the creature. */
-export function sightAudience(sight: { full: string[]; shape: string[] }): RollAudience | undefined {
-  return sight.full.length + sight.shape.length > 0 ? { sentTo: [...sight.full, ...sight.shape], shapeOnly: sight.shape } : undefined;
+/** The roll's audience for these players (utils/logVisibility.ts RollAudience), none where no player is sent the creature. One its name is hidden from reads no name, as one sent its shape. */
+export function sightAudience(sight: { full: string[]; unnamed: string[]; shape: string[] }): RollAudience | undefined {
+  return sight.full.length + sight.shape.length > 0 ? { sentTo: [...sight.full, ...sight.shape], shapeOnly: [...sight.shape, ...sight.unnamed] } : undefined;
 }
+
+/** Who may read the name on a roll everybody is sent and that itself names only the creature's sheet (a character's save); undefined where its name is hidden from nobody. */
+export const sightNamed = (sight: { full: string[]; unnamed: string[] } | null): NamedTo | undefined =>
+  (sight && sight.unnamed.length > 0 ? { list: sight.full.filter((id) => !sight.unnamed.includes(id)), all: false } : undefined);
 
 /** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
 export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {

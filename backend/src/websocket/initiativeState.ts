@@ -96,6 +96,8 @@ export interface TurnEconomy {
   events?: TurnEvent[];
   /** The last stretch walked in one direction. Never sent, and gone as the turn passes. */
   straight?: StraightWalk;
+  /** The creatures it made a melee attack against this turn, by token id, only for one with a feature that asks (rules/effects/model.ts OpportunityRule `notFromAttacked`). Never sent, to its player neither. Gone as the turn passes. */
+  struck?: string[];
   /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
   open?: OpenBonus[];
 }
@@ -155,14 +157,14 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, open: _open, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
   } = economy;
   return rest;
 }
 
 /** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
 export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
-  const { events: _events, straight: _straight, ...rest } = economy;
+  const { events: _events, straight: _straight, struck: _struck, ...rest } = economy;
   // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent.
   if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, ...act }) => act);
   const open = acting ? openBonuses(economy, all, at) : [];
@@ -176,7 +178,7 @@ export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: bo
 export function startTurn(state: CombatState): CombatState {
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
   // What the turn before opened is over with it.
-  for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; }
+  for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; delete c.economy.struck; }
   if (acting) {
     acting.economy = freshEconomy();
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };

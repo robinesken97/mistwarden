@@ -12,9 +12,9 @@
  * and what the library says of it.
  */
 
-import React, { Fragment, useContext, useId, useState } from 'react';
+import React, { Fragment, useContext, useId, useRef, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
-import { chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
+import { chargesLine, chargeSpendChoice, chargesHint, rowThen, type RowSeen } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { UsePips } from './FeatureUses';
 import { attackPurpose } from '@/utils/rollPurposes';
@@ -177,6 +177,9 @@ const ItemRow: React.FC<{
   const [editingCharges, setEditingCharges] = useState(false);
   // Suggest asks before one-tap Use takes a charge off, as the Spend charges die does (ChargeSpend).
   const [askingUse, setAskingUse] = useState(false);
+  // The row as it stood when its quantity's select, and when that question, opened.
+  const opened = useRef<RowSeen | undefined>(undefined);
+  const asked = useRef<RowSeen | undefined>(undefined);
   // The spell an item's Cast asks about under Suggest.
   const [asking, setAsking] = useState<ItemSpell | null>(null);
   const panelId = useId();
@@ -242,7 +245,14 @@ const ItemRow: React.FC<{
   const slots: RowSlot[] = [{
     width: quantity < 100 ? 40 : 52,
     node: live?.setItemQuantity
-      ? <span className="slot-quantity"><QuantitySelect value={quantity} onChange={(n) => live.setItemQuantity!(index, item.name, n)} aria-label={`Quantity of ${item.name}`} /></span>
+      ? <span className="slot-quantity"><QuantitySelect value={quantity} onOpen={() => { opened.current = live.rowSeen?.(index); }} aria-label={`Quantity of ${item.name}`}
+          onChange={(n) => {
+            const seen = opened.current;
+            // A second number typed goes by the row the first one left.
+            opened.current = undefined;
+            if (seen && seen.row !== item) live.setItemQuantity!(index, seen.row.name, n, seen);
+            else live.setItemQuantity!(index, item.name, n);
+          }} /></span>
       : <span data-item-qty className="text-base text-ink-secondary lining-nums tabular-nums"><span className={CAP}>{quantity}</span></span>,
   }];
 
@@ -277,7 +287,7 @@ const ItemRow: React.FC<{
             </Hint>
           )}
           {scales && <ChargeSpend item={item} index={index} charges={charges!} live={live!} />}
-          {askingUse && uses && !scales && <SpendAsk count={1} onBack={() => setAskingUse(false)} onAnswer={(spend) => { setAskingUse(false); live!.useItem(index, item.name, 1, spend); }} />}
+          {askingUse && uses && !scales && <SpendAsk count={1} onBack={() => setAskingUse(false)} onAnswer={(spend) => { setAskingUse(false); live!.useItem(index, asked.current?.row.name ?? item.name, 1, spend, ...rowThen(asked.current, item)); }} />}
           {actions && !askingUse && !asking && (
             // Style B soft buttons in one row of equal columns, as the Item Library's open row.
             <div className="grid auto-cols-fr grid-flow-col gap-2">
@@ -286,7 +296,7 @@ const ItemRow: React.FC<{
                   onClick={() => {
                     // The ammunition and charges rule, as the Spend charges die follows it: auto spends, suggest asks, by hand only rolls.
                     const choice = chargeSpendChoice(live!.ammoCharges ?? 'auto');
-                    if (choice === 'ask') setAskingUse(true);
+                    if (choice === 'ask') { asked.current = live!.rowSeen?.(index); setAskingUse(true); }
                     else live!.useItem(index, item.name, 1, choice === 'spend');
                   }}>Use</Button>
               )}

@@ -19,6 +19,8 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
+import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, rescaledForm } from '../services/creatureCombat';
+import { droppedToZero } from '../services/featureKill';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -66,7 +68,7 @@ import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/b
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
-import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
+import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
@@ -1552,7 +1554,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         let tokens = gridChanged
           ? regridTokens(readTokens(stored), current, grid, snap, { kx, ky })
           : readTokens(stored).map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, grid) }));
-        if (feetChanged) tokens = tokens.map((t) => rescaleTokenAround(t, current.feetPerSquare, feetNow, grid));
+        if (feetChanged) tokens = tokens.map((t) => rescaledForm(rescaleTokenAround(t, current.feetPerSquare, feetNow, grid), current.feetPerSquare, feetNow));
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
       }
@@ -1770,15 +1772,16 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * conditions, visibility, controller, carried light and the rest. A rider
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map,
- * and what a stat block creature spent stays behind too: a copy's are fresh.
+ * and what a stat block creature spent stays behind too: a copy's are fresh,
+ * and in their true form at its size (services/creatureCombat.ts).
  * A summoned creature's copy is a plain token: the spell holds the one on the
  * source map, and its end must not reach into the copy (services/summons.ts).
  * Who an obscured token is revealed to is kept only by a plain copy: a scene
  * template is set up to be used again, and a reveal is a moment of play.
  */
-function copiedTokens(tokens: readonly Token[], keepReveals: boolean): Token[] {
+function copiedTokens(tokens: readonly Token[], keepReveals: boolean, map: Parameters<typeof allInTrueForm>[1]): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
-  return tokens.map(({ creatureState: _spent, summon: _spell, ...t }) => ({
+  return allInTrueForm([...tokens], map).map(({ creatureState: _spent, summon: _spell, ...t }) => ({
     ...t,
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),
@@ -1835,7 +1838,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate') : [];
+      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate', source) : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -2663,11 +2666,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const fear = !isGM && movesToken ? await fearOnMove({ campaignId, userId, role: membership.role }, mapId, [tokenId]) : null;
     let frightened: FearTold | null = null;
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
-    const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
+    const reachFields = ['nameHidden', 'showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null }>> => {
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null; atZero: boolean; formEnded: boolean }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2742,7 +2745,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
       else delete tokens[index].hiddenConditions;
-      let next = tokens;
+      // Before what its hit points do: another stat block may not know the form (services/creatureCombat.ts).
+      const resized = !!shapes.value.size && (shapes.value.size.width !== current.size?.width || shapes.value.size.height !== current.size?.height);
+      let next = formEndedByEdit(tokens, tokenId, fresh, resized);
+      // A creature's form ends at 0 hit points as it does by damage (services/creatureCombat.ts).
+      const dropped = !current.characterId && droppedToZero(current.hp?.current, tokens[index].hp?.current ?? 1);
+      const atZero = dropped ? formEndedAtZero(next, tokenId, fresh) : null;
+      if (atZero) next = atZero.tokens;
 
       // Coupling, judged on the list as it is here. The rider is this token,
       // whose control was checked above. A player may put it only on a token
@@ -2790,7 +2799,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
       const token = next.find((t) => t.id === tokenId)!;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
@@ -2800,9 +2809,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const door = 'door' in written ? written.door : undefined;
       return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
     }
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore, atZero, formEnded } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
+    if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
     // A combatant's own change follows the token. A layer, visibility or
@@ -2814,8 +2824,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await resendInitiativeFor(campaignId, tokenId);
     }
 
+    // Hidden or shown, its name decides whether the effects on its sheet go by the sheet or by the token (services/effects.ts projectEffects).
+    if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
+
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
-    const reach = (t: Token) => JSON.stringify([t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
+    const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
     if (updatedToken.characterId && reach(existingToken) !== reach(updatedToken)) {
       const boundTo = updatedToken.characterId;
       await bestEffort('sheet hit points after a token change', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, boundTo === existingToken.characterId ? sentBefore : undefined));
@@ -2970,7 +2983,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     }
     // A bound token onto or off the map shown changes who reads its sheet's hit points, and a controlled one who reads it whole.
     for (const [characterId, sentBefore] of boundBefore) {
-      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore));
+      await bestEffort('sheet hit points after a token move', () => resendSheetHp(getSocketInstance(), campaignId, characterId, sentBefore, moved));
       const playedBy = moved.find((t) => t.characterId === characterId && t.controlledBy)?.controlledBy;
       if (playedBy) await bestEffort('sheet readers after a token move', () => sheetControlChanged(getSocketInstance(), campaignId, characterId, playedBy));
     }
@@ -3056,7 +3069,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     await bestEffort('token deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
 
     // A bound token gone may take a player's right to the sheet's hit points with it (services/sheetHp.ts).
-    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore));
+    if (boundTo) await bestEffort('sheet hit points after a token was removed', () => resendSheetHp(getSocketInstance(), campaignId, boundTo, sentBefore, [tokensArray[tokenIndex]]));
     const playedBy = tokensArray[tokenIndex]?.controlledBy;
     if (boundTo && playedBy) await bestEffort('sheet readers after a token was removed', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, playedBy));
 

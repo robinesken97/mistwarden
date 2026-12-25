@@ -8,6 +8,8 @@
 
 import type { ActiveEffect } from '@prisma/client';
 import { tokenSentTo, type MaskableToken } from '../../utils/tokenMask';
+import { tokenForRecipient } from '../../utils/spirit-layer';
+import type { Token } from '../../websocket/shared';
 import { projectEffects, type Seen } from '../effects';
 import { collectModifiers, hpMaxBonus } from '../../utils/rules/effects/evaluate';
 import type { Effect } from '../../utils/rules/effects/model';
@@ -28,9 +30,36 @@ describe('tokenSentTo: the sheet a token names', () => {
     expect(tokenSentTo(token(), false, false, false, true).characterId).toBe('npc-sheet');
     expect(tokenSentTo(token(), true).characterId).toBe('npc-sheet');
   });
+  it('is null beside a hidden name for all but the controller, whatever the caller says; nothing else goes with it', () => {
+    const [hidden, shown] = [token({ nameHidden: true }), token()].map((t) => tokenSentTo(t, false, false, false, true));
+    expect(hidden).toEqual({ ...shown, name: '', characterId: null });
+    expect(tokenSentTo(token({ nameHidden: true }), true)).toMatchObject({ name: 'Vizier', characterId: 'npc-sheet' });
+  });
+  it('is kept beside a hidden name for the sheet\'s own owner', () => {
+    expect(tokenSentTo(token({ nameHidden: true }), false, false, false, 'owner')).toMatchObject({ name: '', characterId: 'npc-sheet' });
+  });
   it('leaves a token with no sheet as it is', () => {
     expect(tokenSentTo(token({ characterId: null }), false).characterId).toBeNull();
     expect(tokenSentTo(token({ characterId: undefined }), false).characterId).toBeUndefined();
+  });
+});
+
+describe('tokenForRecipient: the hit points behind a hidden name', () => {
+  const hp = { current: 7, max: 20, temp: 0 };
+  const names = (named: boolean) => Object.assign(() => named, { hpOf: () => hp });
+  const sent = (over: Partial<MaskableToken>, named: boolean, userId = 'u2') => tokenForRecipient(token({ hp: null, showHpBar: false, nameHidden: true, ...over }) as Token, userId, false, names(named));
+  it('go with the token to who is shown them: a sheet they read, or a bar that is on', () => {
+    expect(sent({}, true)).toMatchObject({ characterId: null, hp, showHpBar: true });
+    expect(sent({ showHpBar: true }, false)).toMatchObject({ characterId: null, hp, showHpBar: true });
+  });
+  it('are kept back otherwise, from an obscured token, and from one whose name is shown, which its sheet tells', () => {
+    expect(sent({}, false)).not.toHaveProperty('hp');
+    expect(sent({ obscured: true }, true)).toMatchObject({ hp: null, showHpBar: false });
+    expect(sent({ nameHidden: false }, true)).toMatchObject({ characterId: 'npc-sheet' });
+    expect(sent({ nameHidden: false }, true)).not.toHaveProperty('hp');
+  });
+  it('leave the controller\'s copy as it was', () => {
+    expect(sent({ controlledBy: 'u1' }, true, 'u1')).toMatchObject({ characterId: 'npc-sheet', hp: null, showHpBar: false });
   });
 });
 
@@ -133,6 +162,15 @@ describe('projectEffects: a sheet the player is not named', () => {
     // The GM reads the levels themselves.
     expect(projectEffects([strong, weak], { isGm: true, userId: 'g', role: 'GM' }, null, new Map()).some((r) => r.effect.outweighed)).toBe(false);
   });
+  it('names a PC sheet by its token where that keeps its name, but to the token\'s controller and the sheet\'s owner', () => {
+    const raw = new Map([...seen.raw, ['pt', { ...seen.raw.get('pt')!, nameHidden: true }]]) as Seen['raw'];
+    const on = row({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', sourceTokenId: 'pt' });
+    const sent = (over: Partial<Seen> = {}, owners = new Map<string, string>()) => projectEffects([on], viewer, { ...seen, raw, ...over }, owners, names)[0];
+    expect(sent()).toMatchObject({ targetTokenId: 'pt', sourceTokenId: 'pt' });
+    expect(JSON.stringify(sent())).not.toContain('pc-sheet');
+    expect(sent({ controlled: new Set(['pt']) })).toMatchObject({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', sourceTokenId: 'pt' });
+    expect(sent({ owned: new Set(['pc-sheet']) }, new Map([['pc-sheet', 'u1']]))).toMatchObject({ targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', sourceTokenId: 'pt' });
+  });
   it('gives the GM the stored row', () => {
     const [view] = projectEffects([row({ targetCharacterId: 'npc-sheet', sourceCharacterId: 'npc-sheet' })], { isGm: true, userId: 'g', role: 'GM' }, null, new Map());
     expect(view.targetCharacterId).toBe('npc-sheet');
@@ -165,6 +203,12 @@ describe('projectCombatEvent: a creature\'s sheet', () => {
   });
   it('leaves it out for the actor\'s controller too where the sheet is not named to them', () => {
     expect(projectCombatEvent(event, viewer({ controlsActor: true }))?.actor).not.toHaveProperty('characterId');
+  });
+  it('leaves out a PC sheet\'s id where its token keeps its name, but for who controls it', () => {
+    const raw = new Map([['pt', { id: 'pt', nameHidden: true }], ['vt', { id: 'vt' }]]) as unknown as Seen['raw'];
+    const sent = (controlled: string[]) => projectCombatEvent(event, viewer({ seen: { ...viewer().seen!, raw, controlled: new Set(controlled) } }))?.targets[0].creature;
+    expect(sent([])).toEqual({ tokenId: 'pt', mapId: 'm', name: 'pt' });
+    expect(sent(['pt'])).toMatchObject({ characterId: 'pc-sheet' });
   });
   it('gives the GM every id', () => {
     expect(JSON.stringify(projectCombatEvent(event, viewer({ isGm: true })))).toContain('npc-sheet');

@@ -11,38 +11,69 @@
  * from that campaign's settings, where the GM decides.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, ExternalLink, FilePlus, FileText, Loader2, Trash2, Upload } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { BookOpen, FilePlus, FileText, Upload } from 'lucide-react';
+import Button from '@/components/ui/Button';
+import PageFrame from '@/components/ui/PageFrame';
+import { Row, RowGroup } from '@/components/ui/Row';
+import OpenRow from '@/components/common/OpenRow';
+import { RingSymbol } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { RowMore, useRowMenu } from '@/components/campaign/panelList';
+import type { MenuItem } from '@/components/ui/menu';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import DocumentReader, { documentFormat, FORMAT_LABEL } from '@/components/documents/DocumentReader';
 import NewDocumentDialog from '@/components/documents/NewDocumentDialog';
 import { useAssetsQuery } from '@/hooks/queries';
 import { useAssetDelete } from '@/hooks/useAssetDelete';
+import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
-import { AssetType, type Asset } from '@/types';
+import { AssetScope, AssetType, type Asset } from '@/types';
 import { assetScopeLabel } from '@/utils/assetUrl';
-import { formatFileSize } from '@/utils/format';
+import { formatFileSize, formatRelativeTime } from '@/utils/format';
+
+/** A group of the list: a scope, and who may read what stands in it. */
+const GROUPS = [
+  [AssetScope.USER, 'Yours alone until a DM shares it with a campaign.'],
+  [AssetScope.CAMPAIGN, 'Members of that table can read it.'],
+  [AssetScope.GLOBAL, 'Everyone on this instance can read it.'],
+] as const;
+
+const PER_PAGE = 24;
+
+/** One scope's documents, a page of them: the list can be asked for a scope, not sorted by it. */
+function useScope(scope: AssetScope) {
+  const [page, setPage] = useState(1);
+  const query = useAssetsQuery({ page, limit: PER_PAGE, type: AssetType.DOCUMENT, scope });
+  // The last document of the last page is gone: back to the last page there is.
+  const last = Math.max(1, Math.ceil((query.data?.pagination.total ?? 0) / PER_PAGE));
+  if (query.data && page > last) setPage(last);
+  return { query, page, setPage, documents: query.data?.assets ?? [], total: query.data?.pagination.total ?? 0 };
+}
 
 export default function DocumentsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { user } = useAuth();
+  const { mascotUrl } = useTheme();
 
-  const [page, setPage] = useState(1);
   const [showUpload, setShowUpload] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [reading, setReading] = useState<Asset | null>(null);
   const [toDelete, setToDelete] = useState<Asset | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
-  const query = useAssetsQuery({ page, limit: 24, type: AssetType.DOCUMENT });
-  const documents = query.data?.assets ?? [];
-  const pagination = query.data?.pagination;
+  const scopes = [useScope(GROUPS[0][0]), useScope(GROUPS[1][0]), useScope(GROUPS[2][0])];
+  const loading = scopes.some((s) => s.query.isLoading);
+  const failed = scopes.some((s) => s.query.isError);
+  const empty = !loading && !failed && scopes.every((s) => s.total === 0);
 
   /**
    * Whether Delete and Edit are offered: exactly when the server will take
@@ -75,157 +106,129 @@ export default function DocumentsPage() {
     }
   };
 
+  const menuDoc = scopes.flatMap((s) => s.documents).find((doc) => doc.id === menu?.key);
+  const menuItems: MenuItem[] = menuDoc
+    ? [
+      { kind: 'command', id: 'open', label: 'Open in a new tab', run: () => { window.open(api.getDocumentUrl(menuDoc.id), '_blank', 'noopener,noreferrer'); } },
+      ...(canChange(menuDoc) ? [{
+        kind: 'command' as const, id: 'delete', label: 'Delete', tone: 'danger' as const,
+        busy: { active: deletingId === menuDoc.id, label: 'Deleting' },
+        run: () => setToDelete(menuDoc),
+      }] : []),
+    ]
+    : [];
+
+  const writeAndUpload = (
+    <>
+      <Button type="button" variant="soft" icon={FilePlus} className="flex-auto" onClick={() => setShowNew(true)}>Write one</Button>
+      <Button type="button" variant="soft-accent" icon={Upload} className="flex-auto" onClick={() => setShowUpload(true)}>Upload a document</Button>
+    </>
+  );
+
+  /** The one group that stands for the whole list while it loads or when it cannot be read. */
+  const plain = (children: ReactNode) => <RowGroup title="Documents" headAs="h2">{children}</RowGroup>;
+
   return (
-    <div className="min-h-page p-4 sm:p-6 lg:p-8">
-      <div className="max-w-6xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Button onClick={() => navigate('/dashboard')} variant="secondary" className="flex items-center gap-2">
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span className="max-sm:sr-only">Dashboard</span>
-              </Button>
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-moss-green/10">
-                <BookOpen className="w-6 h-6 text-brand-ink" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-semibold text-brand-ink font-heading">Documents</h1>
-                <p className="text-sm text-warm-gray">Rulebooks, house rules and handouts, readable here</p>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setShowNew(true)}
-              className="flex items-center gap-2"
-            >
-              <FilePlus className="w-4 h-4" />
-              <span className="max-sm:sr-only">Write one</span>
-            </Button>
-            <Button type="button" onClick={() => setShowUpload(true)} className="flex items-center gap-2">
-              <Upload className="w-4 h-4" />
-              Upload a document
-            </Button>
-          </div>
-        </div>
-
-        <p className="text-sm text-ink-secondary">
-          PDF, plain text and Markdown, up to the size limit your instance allows. Who can read one
-          depends on where you put it: <strong>Personal</strong> is yours alone until a DM shares it
-          with a campaign; <strong>Campaign</strong> belongs to that table and its members can read
-          it; <strong>Global</strong> is readable by everyone on this instance. Text and Markdown
-          can be written here and edited later; a PDF is a file you upload.
-        </p>
-
-        {/* List */}
-        {query.isLoading ? (
-          <div className="flex items-center gap-2 text-sm text-ink-secondary py-12 justify-center">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading your documents…
-          </div>
-        ) : query.isError ? (
-          <p className="text-sm text-danger-ink" role="alert">
-            Could not load your documents.
+    <PageFrame
+      icon={BookOpen}
+      title="Documents"
+      subtitle="Rulebooks, house rules and handouts."
+      name="Dashboard"
+      back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
+    >
+      {empty ? (
+        <div className="flex flex-col items-center gap-3 py-4 text-center">
+          <img src={mascotUrl} alt="" className="size-24 object-contain" />
+          <p className="text-base font-bold text-ink [text-box:trim-both_cap_alphabetic]">No documents yet</p>
+          <p className="max-w-105 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">
+            Upload a rulebook or a page of house rules and it will be readable from here and from any campaign it is shared with.
           </p>
-        ) : documents.length === 0 ? (
-          <div className="glass-panel p-10 text-center">
-            <FileText className="w-10 h-10 mx-auto mb-3 text-brand-ink/50" />
-            <p className="text-sm font-medium text-brand-ink mb-1">No documents yet</p>
-            <p className="text-xs text-warm-gray">
-              Upload a rulebook or a page of house rules and it will be readable from here and from any
-              campaign it is shared with.
-            </p>
+          <div className="mt-3 flex w-full max-w-105 gap-2">{writeAndUpload}</div>
+        </div>
+      ) : (
+        <div className="pb-1" {...handlers}>
+          <div className="flex flex-wrap items-center gap-3 pt-4">
+            <p className="flex-1 text-sm text-ink-muted max-sm:flex-none max-sm:basis-full">PDF, plain text and Markdown.</p>
+            <div className="flex gap-2 max-sm:w-full">{writeAndUpload}</div>
           </div>
-        ) : (
-          <ul className="space-y-2">
-            {documents.map((doc) => {
-              const format = documentFormat(doc.filename);
-              return (
-                <li
-                  key={doc.id}
-                  className="glass-panel p-4 flex items-center gap-4"
-                >
-                  <div className="p-2 rounded-lg bg-moss-green/10 shrink-0">
-                    <FileText className="w-6 h-6 text-brand-ink" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setReading(doc)}
-                      className="touch-target flex items-center text-sm font-medium text-brand-ink hover:underline text-left max-w-full break-words"
-                    >
-                      {doc.name}
-                    </button>
-                    <p className="text-xs text-warm-gray break-words">
-                      {FORMAT_LABEL[format]} · {formatFileSize(doc.fileSize, { kbDecimals: 0, largest: 'MB' })} · {assetScopeLabel(doc.scope)}
-                      {doc.description ? ` · ${doc.description}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setReading(doc)}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <BookOpen className="w-4 h-4" />
-                      <span className="max-sm:sr-only">Read</span>
-                    </Button>
-                    <a
-                      href={api.getDocumentUrl(doc.id)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="touch-target inline-flex items-center justify-center p-2 rounded-lg text-ink-secondary hover:bg-surface transition-colors"
-                      aria-label={`Open ${doc.name} in a new tab`}
-                      title="Open in a new tab"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                    {canChange(doc) && (
-                      <button
-                        type="button"
-                        onClick={() => setToDelete(doc)}
-                        disabled={deletingId === doc.id}
-                        className="touch-target inline-flex items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-40"
-                        aria-label={`Delete ${doc.name}`}
-                        title="Delete"
-                      >
-                        {deletingId === doc.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
 
-        {pagination && pagination.total > pagination.limit && (
-          <div className="flex items-center justify-center gap-3 text-sm">
-            <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
-            </Button>
-            <span className="text-ink-secondary">
-              Page {pagination.page} of {Math.ceil(pagination.total / pagination.limit)}
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={page * pagination.limit >= pagination.total}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        )}
-      </div>
+          {loading && plain(
+            <>
+              <span role="status" className="sr-only">Loading your documents</span>
+              {[0, 1, 2].map((i) => (
+                <Row
+                  key={i}
+                  aria-hidden="true"
+                  lead={<span className="size-10 rounded-full bg-fill" />}
+                  title={<span className="block h-2.5 w-[52%] rounded-[5px] bg-fill" />}
+                  line={<span className="block h-2.5 w-[74%] rounded-[5px] bg-fill" />}
+                />
+              ))}
+            </>,
+          )}
+          {failed && plain(<p role="alert" className="pb-3 text-sm text-danger-ink">Could not load your documents.</p>)}
+
+          {!loading && GROUPS.map(([scope, note], at) => {
+            const { documents, total, page, setPage } = scopes[at];
+            // A group whose last page was just emptied keeps its pager, so the way back stays.
+            if (total === 0) return null;
+            const pages = Math.ceil(total / PER_PAGE);
+            return (
+              <RowGroup key={scope} title={assetScopeLabel(scope)} count={total} note={note} headAs="h2">
+                {documents.map((doc) => {
+                  const who = doc.uploadedById === user?.id ? 'You' : doc.uploadedBy?.displayName;
+                  return (
+                    <OpenRow
+                      key={doc.id}
+                      data-menu={doc.id}
+                      lead={<RingSymbol><FileText /></RingSymbol>}
+                      title={doc.name}
+                      line={(
+                        <>
+                          <span className="library-row-parts">
+                            {who && <span>{who}</span>}
+                            <span>{FORMAT_LABEL[documentFormat(doc.filename)]}</span>
+                            <span>{formatFileSize(doc.fileSize, { kbDecimals: 0, largest: 'MB' })}</span>
+                            <span>{formatRelativeTime(doc.createdAt, { words: true, dateAfterDays: 30 })}</span>
+                          </span>
+                          {doc.description && <span className="mt-3 block break-words">{doc.description}</span>}
+                        </>
+                      )}
+                      label={`Read ${doc.name}`}
+                      onOpen={() => setReading(doc)}
+                      trailing={(
+                        <span className="relative z-10 -my-2 -mr-3.5 flex">
+                          <RowMore name={doc.name} menuKey={doc.id} open={menu?.key === doc.id} onPress={toggleMenu} />
+                        </span>
+                      )}
+                    />
+                  );
+                })}
+                {pages > 1 && (
+                  <div className="flex items-center justify-center gap-3 py-3 text-sm">
+                    <Button type="button" variant="soft" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                    <span className="text-ink-secondary">Page {page} of {pages}</span>
+                    <Button type="button" variant="soft" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
+                  </div>
+                )}
+              </RowGroup>
+            );
+          })}
+        </div>
+      )}
+
+      {menu && menuDoc && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={`More for ${menuDoc.name}`}
+          sheetTitle={menuDoc.name}
+          asPanel
+          items={menuItems}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       <AssetUploadModal
         isOpen={showUpload}
@@ -243,6 +246,7 @@ export default function DocumentsPage() {
         documentId={reading?.id ?? null}
         name={reading?.name ?? ''}
         filename={reading?.filename ?? ''}
+        facts={reading ? [FORMAT_LABEL[documentFormat(reading.filename)], formatFileSize(reading.fileSize, { kbDecimals: 0, largest: 'MB' }), assetScopeLabel(reading.scope)] : undefined}
         canEdit={reading !== null && canChange(reading)}
         onSaved={() => queryClient.invalidateQueries({ queryKey: ['assets'] })}
       />
@@ -259,14 +263,14 @@ export default function DocumentsPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete document"
-        message={`Delete "${toDelete?.name ?? ''}"? Any campaign it was shared with loses it. This cannot be undone.`}
+        message={`Delete “${toDelete?.name ?? ''}”? Any campaign it was shared with loses it. This cannot be undone.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
-        variant="danger"
+        variant="quiet"
         onConfirm={handleDelete}
         onCancel={() => setToDelete(null)}
       />
       {documentDelete.inUseDialog}
-    </div>
+    </PageFrame>
   );
 }

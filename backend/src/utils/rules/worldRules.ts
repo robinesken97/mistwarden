@@ -51,7 +51,8 @@ const RANGED_WEAPONS_UNDERWATER = ['light crossbow', 'hand crossbow', 'heavy cro
 /** SRD 5.1, "Weapons" table: the net's range, which srdWeaponByName leaves out with the net. */
 const NET_NORMAL_RANGE_FT = 5;
 
-const isNet = (name: string): boolean => /^\s*(?:(?:an?|the)\s+)?(?:\+[1-3]\s+)?nets?(?:,?\s+\+[1-3])?\s*$/i.test(name);
+/** Whether a weapon of this name is a net, a plain magic bonus and all. */
+export const isNet = (name: string): boolean => /^\s*(?:(?:an?|the)\s+)?(?:\+[1-3]\s+)?nets?(?:,?\s+\+[1-3])?\s*$/i.test(name);
 
 /** Whether `name` is one of `weapons`, matched as the weapon table matches names (effects/attacks.ts). */
 function isOneOf(name: string, weapons: readonly string[]): boolean {
