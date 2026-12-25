@@ -43,7 +43,14 @@ import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
 import { cn } from '@/utils/cn';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
-import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
+import { appliesOnTarget, attackSituation, coverOnAttack, effectsOn, targetContext, type AttackSurroundings, type AttackTarget } from '@/utils/rules/targetContext';
+import { attackerWeapon } from '@/utils/rules/attackAutomation';
+import { tableRulesOf } from '@/utils/rules/tableRules';
+import { attackPurpose } from '@/utils/rollPurposes';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
+import { useGameStore } from '@/stores/gameStore';
+import { CampaignRole } from '@/types';
 import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import RollSituationRows, { SituationRow } from './RollSituationRows';
@@ -171,15 +178,30 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
   );
 }
 
+/** What the table holds around an attacker's token: the areas on the map, the campaign's table rules, how it moves this turn. */
+type RollSurroundings = Pick<AttackSurroundings, 'areas' | 'rules' | 'moving'>;
+
+function useRollSurroundings(tokenId: string | undefined): RollSurroundings {
+  const campaign = useOptionalCampaign()?.campaign;
+  const areas = useAreasOnScreen((s) => s.areas);
+  const moving = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving : undefined));
+  // An area of water is the DM's mark for being under water: one a player drew is none.
+  const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
+  return { areas: areas.map((a) => (a.element === 'water' && a.authorId && players.has(a.authorId) ? { ...a, element: 'none' } : a)), rules: tableRulesOf(campaign?.rules), moving };
+}
+
 /** The panel with the table read from the campaign and the game store: mounted only while the popup is open. */
-function SheetRollTable(props: Omit<RollPanelProps, 'table'>) {
+function SheetRollTable(props: Omit<RollPanelProps, 'table' | 'surroundings'>) {
   const table = useRollTable(props.rules?.kind === 'attack' ? props.rules.characterId : undefined);
-  return <RollPanel {...props} table={table} />;
+  const surroundings = useRollSurroundings(table?.attacker.id);
+  return <RollPanel {...props} table={table} surroundings={surroundings} />;
 }
 
 export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClose'> {
   /** The roller's token, its map and the table's effects; null or absent: no Target. */
   table?: RollTable | null;
+  /** For water and magical darkness; absent: neither counts. */
+  surroundings?: RollSurroundings;
   /** After a roll: the popup closes. */
   onDone: () => void;
   /** The breakdown's id, for the popup that is described by it. */
@@ -189,6 +211,10 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
 /** No line and no top padding: a group head brings its own 28 px; a section without one adds them. */
 const SECTION = 'px-4 last:pb-4';
 
+/** The attack's name in its purpose (utils/rollPurposes.ts attackPurpose). */
+const ATTACK_SUFFIX = attackPurpose('');
+const attackNameOf = (purpose: string) => (purpose.endsWith(ATTACK_SUFFIX) ? purpose.slice(0, -ATTACK_SUFFIX.length) : purpose);
+
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
   reasons.filter((r) => !r.conditional && r.label !== 'Chosen' && effects.includes(r.effect)).map((r) => r.label);
@@ -197,7 +223,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, surroundings, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -221,7 +247,15 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
   // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.
   // shortcut: only the roll menu has a target, so a plain click on To hit counts none of them; and a spell attack names no range, so it gets cover alone.
   const optional = table?.optionalRules ?? OPTIONAL_RULE_DEFAULTS;
-  const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional) : null;
+  // The table's effects on the attacker: one may give a swimming speed.
+  const applied = table && surroundings ? effectsOn(table.attacker, table.effects) : [];
+  const around: AttackSurroundings | undefined = table && surroundings && target && attack ? {
+    ...surroundings,
+    effects: table.effects,
+    weapon: rules?.attack ? attackerWeapon(rules.sheet, attackNameOf(purpose), applied) : null,
+    attackerConditions: (rules?.sheet as { conditions?: string[] } | null | undefined)?.conditions,
+  } : undefined;
+  const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional, around) : null;
   // The cover the app read, until a tap on a segment overrules it; the pick holds for this target only.
   const [coverPick, setCoverPick] = useState<{ targetId: string; level: CoverLevel } | null>(null);
   const pickedCover = coverPick && target && coverPick.targetId === target.id ? coverPick.level : null;
@@ -248,6 +282,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
     : undefined;
   const ruled = rules ? rules.roll('normal', situation, attackTarget) : null;
   const appMode: RollMode = (counting && ruled?.mode) || 'normal';
+  // A tap on any segment overrules a miss by itself (under water), Normal too.
+  const missOverruled = attack && !!ruled?.autoFail && picked !== null;
   const mode: RollMode = inspired ? 'advantage' : picked ?? appMode;
   const suggested = rules?.automation === 'suggest' && ruled?.ruledMode && ruled.ruledMode !== mode ? ruled.ruledMode : null;
   const features = ctx && rules ? appliesOnTarget(rules.sheet, ctx, mode, rules.attack?.sneakWeapon) : [];
@@ -258,7 +294,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
     if (inspired && onInspiredAdvantage) {
       const inMode = applyRollMode(expression, purpose, 'advantage', gameSystem);
       onInspiredAdvantage(inMode.expression, withCover(inMode.purpose));
-    } else if (ruled && (picked === null || picked === ruled.mode)) {
+    } else if (ruled && (picked === null || (picked === ruled.mode && !missOverruled))) {
       // The app's mode: rolled as the rules make it, so the log names why.
       onRoll(ruled.expression, withCover(ruled.purpose));
     } else {
@@ -285,6 +321,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
   };
   const reason = !rules ? null
     : impossible ? (auto ? `${impossible}.` : `The rules say: ${impossible}.`)
+    // Of an attack only the map fails one (a miss under water): in Suggest and By hand it is said, and the roll stays the player's.
+    : attack && fails.length > 0 ? (auto && !missOverruled ? `Automatic miss: ${fails.join(', ')}.` : `The rules say automatic miss: ${fails.join(', ')}.${auto ? ' Your choice counts.' : ''}`)
     : auto && ruled?.autoFail ? `Automatic failure: ${fails.join(', ')}.`
     : moded.length === 0 ? null
     : auto ? (picked !== null && picked !== ruled?.mode ? `The rules say ${ruledWord(ruled?.mode)}. Your choice counts.` : `${ruledWord(ruled?.mode)}.`)
