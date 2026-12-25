@@ -39,7 +39,7 @@ import LibraryField from '@/components/ui/LibraryField';
 import { Row } from '@/components/ui/Row';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import EffectTargets, { targetRefs } from './EffectTargets';
 import { SymbolDisc } from './TokenSymbol';
@@ -317,13 +317,13 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         <BlockRows>
           <Row
             lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="concentrating" size={20} /></SymbolDisc>}
-            title="Concentration" line={`Ends when ${sourceName}'s concentration breaks`}
+            title="Concentration" line={`Ends when ${sourceName}'s concentration breaks.`}
             trailing={<OnOff label="Concentration" checked={concentration} onChange={setConcentration} />}
           />
           {/* A ring too, so the two rows of the list read alike [C]: the symbol the map uses for hidden. */}
           <Row
             lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="eyeoff" size={20} /></SymbolDisc>}
-            title="Hidden" line="Players do not see the effect"
+            title="Hidden" line="Players do not see the effect."
             trailing={<OnOff label="Hidden" checked={hidden} onChange={setHidden} />}
           />
         </BlockRows>
@@ -334,18 +334,22 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             <div className="flex flex-wrap justify-center gap-1.5">
               <StatusPill size="md" tone="brand" icon={<StateIcon name={conditionState(condition).icon} size={14} />}>{`${capital(condition)} by ${sourceName}`}</StatusPill>
             </div>
-            <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1)}` : ''}`}</Hint>
+            <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1).replace(/\.$/, '')}` : ''}.`}</Hint>
           </Block>
         )}
 
         {/* Control: a group of its own (mock 8). */}
         <Block>
           <BlockHeader tone="sub" as="h3" id={ids.control}>Control</BlockHeader>
-          <SettingsRow label="Hands over control" hint="Another player moves and acts with the target." bare>
-            <OnOff label="Hands over control" checked={control} onChange={setControl} />
-          </SettingsRow>
+          <BlockRows>
+            <Row
+              lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="crown" size={20} /></SymbolDisc>}
+              title="Hands over control" line="Another player moves and acts with the target."
+              trailing={<OnOff label="Hands over control" checked={control} onChange={setControl} />}
+            />
+          </BlockRows>
           {control && (<>
-            <div className="field-row grid grid-cols-2 gap-x-2">
+            <div className="field-row mt-3 grid grid-cols-2 gap-x-2">
               <Block>
                 <FieldLabel as="div">Controlled by</FieldLabel>
                 <Select aria-label="Controlled by" value={controlledBy} onChange={(e) => setControlledBy(e.target.value)} className={SELECT_BOX}>
@@ -371,9 +375,13 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         </Block>
 
         {control && (
-          <SettingsRow label="Ends when it takes damage" hint="Damage gives the target a new save against the spell." bare>
-            <OnOff label="Ends when it takes damage" checked={endsOnDamage} onChange={setEndsOnDamage} />
-          </SettingsRow>
+          <BlockRows>
+            <Row
+              lead={<SymbolDisc ring={spellSymbol(null).ring} className="size-10"><StateIcon name="drop" size={20} /></SymbolDisc>}
+              title="Ends when it takes damage" line="Damage gives the target a new save against the spell."
+              trailing={<OnOff label="Ends when it takes damage" checked={endsOnDamage} onChange={setEndsOnDamage} />}
+            />
+          </BlockRows>
         )}
 
         {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
