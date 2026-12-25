@@ -7,6 +7,10 @@
 //   ?state=error     every request fails
 //   ?state=empty     nothing to list yet
 //   ?state=degraded  the server's live connections are down, the disk is nearly full
+//   ?tables=none     Library: no encounter budget and no feature rules stored
+//   ?imports=refuse  Library: the server refuses every file of Tables and rules
+// Library, Tables and rules: any .json file is taken. Roll tables answer a check with counts, a missing table and a warning;
+// feature rules ({"mappings": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}) store the first, refuse the second, warn of the third.
 // ============================================
 
 import { useState } from 'react';
@@ -17,6 +21,8 @@ import api from '@/services/api';
 
 const STATE = new URLSearchParams(window.location.search).get('state') ?? 'default';
 const EMPTY = STATE === 'empty';
+const NO_TABLES = EMPTY || new URLSearchParams(window.location.search).get('tables') === 'none';
+const REFUSE = new URLSearchParams(window.location.search).get('imports') === 'refuse';
 
 const CONTEXT = {
   user: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren', avatarUrl: null, platformRole: 'ADMIN' },
@@ -69,7 +75,7 @@ const CONFIG = {
 };
 
 const counts = (creatures: number, spells: number, items: number, classes: number, subclasses: number, species: number, backgrounds: number, feats: number) =>
-  ({ creatures, spells, items, classes, subclasses, species, backgrounds, feats, tables: 0 });
+  ({ creatures, spells, items, classes, subclasses, species, backgrounds, feats, tables: creatures === 14 ? 19 : 0 });
 const LIBRARY = {
   sources: EMPTY ? [] : [
     { tag: 'srd', name: 'SRD', edition: '2014', builtIn: true, importedAt: ago(200 * DAY), counts: counts(320, 319, 362, 12, 12, 9, 1, 1) },
@@ -121,6 +127,11 @@ const never = () => new Promise<never>(() => {});
 const answer = <T,>(value: T) => () => (STATE === 'loading' ? never() : STATE === 'error' ? Promise.reject(new Error('The server did not answer.')) : Promise.resolve(value));
 const ok = async () => ({ message: 'ok' });
 
+let encounter: { table: object | null; updatedAt: string | null } = NO_TABLES ? { table: null, updatedAt: null } : { table: {}, updatedAt: ago(6 * DAY) };
+const FEATURE_RULES = NO_TABLES ? [] : ['iron vow', 'tide step', 'glass edge'].map((name) => ({ kind: 'class', owner: 'warden', name, source: 'Harbour of Glass', mapping: { uses: { max: 1, recharge: 'long' } }, updatedAt: ago(6 * DAY) }));
+const refused = (message: string) => Promise.reject({ response: { status: 400, data: { message } } });
+let sent = 0;
+
 Object.assign(api as unknown as Record<string, unknown>, {
   getAdminStats: answer(STATS),
   getAdminHealth: answer(HEALTH),
@@ -134,6 +145,19 @@ Object.assign(api as unknown as Record<string, unknown>, {
   inviteAdminUser: answer({ user: USERS[0], expiresInDays: 7 }),
   getAdminActivity: answer(ACTIVITY),
   getAdminLibrary: answer(LIBRARY),
+  getEncounterTable: () => answer(encounter)(),
+  putEncounterTable: async () => (REFUSE ? refused('thresholds: Too small: expected array to have >=20 items; counts.2.to: The last range is open (null)') : (encounter = { table: {}, updatedAt: ago(0) })),
+  deleteEncounterTable: async () => { encounter = { table: null, updatedAt: null }; },
+  putLibraryTables: async ({ dryRun }: { dryRun: boolean }) => (REFUSE ? refused('Table "tide-finds": The rows leave 6 of the die out') : {
+    source: 'custom:hog', dryRun, counts: { imported: 6, updated: 2, unchanged: 11, deleted: 1 },
+    missing: [{ source: 'custom:ash', key: 'embers-and-omens' }], warnings: ['custom:hog is stored as a 2014 source: this import makes everything of it 2024'],
+  }),
+  listAdminFeatureMappings: answer(FEATURE_RULES),
+  putFeatureMapping: async () => {
+    const at = sent++ % 3;
+    if (REFUSE || at === 1) return refused('mapping.uses.recharge: Invalid option: expected one of "short", "long", "dawn"');
+    return at === 2 ? { warnings: ['rider: no damage type given, so its damage has the weapon\'s type'] } : {};
+  },
   listCampaignClasses: answer({ classes: CLASSES, subclasses: [] }),
   listAssets: answer({ assets: ASSETS, pagination: { total: EMPTY ? 0 : 87, page: 1, totalPages: EMPTY ? 1 : 15, limit: 6 } }),
   adminListAllCampaigns: answer({ campaigns: [{ id: 'hog', name: 'Harbour of Glass' }] }),

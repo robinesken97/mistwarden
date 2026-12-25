@@ -15,6 +15,10 @@ const client = {
   requests: 0,
   onEffectsState: vi.fn((cb: (e: EffectsStateEvent) => void) => handlers.set('effects.state', cb)),
   onEffectHook: vi.fn((cb: (e: EffectHookEvent) => void) => handlers.set('effect.hook', cb)),
+  ...Object.fromEntries(Object.entries({
+    onCharacterDied: 'character.died', onCurseNotice: 'item.curse.notice', onCurseRevealed: 'item.curse.revealed', onIdentifyAsked: 'item.identify.asked', onItemSecretsChanged: 'item.secrets.changed',
+  }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
+  emitEffectEnd: vi.fn(async (_id: string) => ({ ok: true })),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitEffectsRequestState: vi.fn(() => { client.requests += 1; }),
 };
@@ -22,6 +26,11 @@ let joinedEpoch = 1;
 const showToast = vi.fn();
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: client, joinedEpoch }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+const table = vi.hoisted(() => ({ userRole: 'GM' as string, automation: {} as Record<string, string> }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ userRole: table.userRole, campaign: { automation: table.automation } }) }));
+const mocks = vi.hoisted(() => ({ dealFall: vi.fn(async (..._: unknown[]) => 14), getCharacter: vi.fn(), updateCharacter: vi.fn(async (..._: unknown[]) => ({})) }));
+vi.mock('@/components/campaign/tokenCard/dealFall', () => ({ dealFall: mocks.dealFall }));
+vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
 
 import { useEffectsSync } from '../useEffectsSync';
 
@@ -37,6 +46,10 @@ beforeEach(() => {
   client.off.mockClear();
   showToast.mockClear();
   joinedEpoch = 1;
+  table.userRole = 'GM';
+  table.automation = {};
+  client.emitEffectEnd.mockClear();
+  for (const mock of Object.values(mocks)) mock.mockClear();
   useGameStore.getState().clearGameState();
 });
 afterEach(() => vi.useRealTimers());
@@ -79,5 +92,71 @@ describe('useEffectsSync', () => {
     unmount();
     expect(client.off).toHaveBeenCalledWith('effects.state', expect.any(Function));
     expect(client.off).toHaveBeenCalledWith('effect.hook', expect.any(Function));
+  });
+});
+
+describe('the notices nobody heard', () => {
+  const hear = (event: string, data: unknown) => { act(() => handlers.get(event)!(data as never)); return showToast.mock.lastCall![0] as string; };
+
+  it('says a death, a curse, a question about an item and a changed note, one line each', () => {
+    useGameStore.setState({ tokens: { t1: { id: 't1', name: 'Aldra', characterId: 'ch1' } } as never });
+    renderHook(() => useEffectsSync());
+    expect(hear('character.died', { characterId: 'ch1', attuned: 2 })).toBe('Aldra died, attuned to 2 items. The attunement ends with death: end it on the sheet.');
+    expect(hear('character.died', { characterId: 'other', attuned: 1 })).toMatch(/^A character died, attuned to 1 item\./);
+    const of = { characterId: 'ch1', characterName: 'Aldra', name: 'Odd Ring' };
+    expect(hear('item.curse.notice', { ...of, why: 'unclear' })).toBe('Odd Ring of Aldra may have shown its curse. Decide on the sheet.');
+    expect(hear('item.curse.notice', { ...of, why: 'gone' })).toBe('Odd Ring of Aldra carries a curse and has another name now. Look at the sheet.');
+    expect(hear('item.curse.notice', { ...of, why: 'laidDown' })).toBe('Aldra laid down Odd Ring, which carries a curse.');
+    expect(hear('item.curse.revealed', { ...of, inventoryIndex: 0 })).toBe('Odd Ring of Aldra is cursed.');
+    expect(hear('item.identify.asked', { ...of, userId: 'u1', inventoryIndex: 0, secretIds: ['s1'] })).toBe('Identify asked on the sheet of Aldra: Odd Ring.');
+    expect(hear('item.identify.asked', { ...of, userId: 'u1', inventoryIndex: 0, secretIds: [] })).toMatch(/It is an ordinary item\.$/);
+    expect(hear('item.secrets.changed', { characterId: 'ch1' })).toBe('The hidden item notes of Aldra changed.');
+  });
+});
+
+describe('the button on a notice', () => {
+  const FALL = { effect: 'Falling', text: 'Harpy falls 30 ft: it is prone.', tokenId: 'harpy' };
+  const harpy = { id: 'harpy', name: 'Harpy' };
+  const action = (event: unknown): { label: string; onClick: () => void } | undefined => { act(() => handlers.get('effect.hook')!(event as never)); return showToast.mock.lastCall![3]; };
+  beforeEach(() => useGameStore.setState({ tokens: { harpy } as never, tokensMapId: 'm1' }));
+
+  it('deals the damage of the height the line says, and says why where it did not work', async () => {
+    renderHook(() => useEffectsSync());
+    const button = action(FALL)!;
+    expect(button.label).toBe('Apply fall damage');
+    button.onClick();
+    expect(mocks.dealFall).toHaveBeenCalledExactlyOnceWith(client, harpy, 'm1', 30);
+    mocks.dealFall.mockRejectedValueOnce(new Error('The fall was not rolled. Deal the damage by hand'));
+    await act(async () => button.onClick());
+    expect(showToast).toHaveBeenLastCalledWith('The fall was not rolled. Deal the damage by hand', 'error');
+  });
+
+  it('is not there for a player, under 10 feet, for a creature not on this screen, or where the campaign keeps effects by hand', () => {
+    renderHook(() => useEffectsSync()).unmount();
+    renderHook(() => useEffectsSync());
+    expect(action({ ...FALL, text: 'Harpy falls 5 ft: it is prone.' })).toBeUndefined();
+    expect(action({ ...FALL, tokenId: 'gone' })).toBeUndefined();
+    table.automation = { effects: 'manual' };
+    const byHand = renderHook(() => useEffectsSync());
+    expect(action(FALL)).toBeUndefined();
+    byHand.unmount();
+    table.automation = {};
+    table.userRole = 'PLAYER';
+    renderHook(() => useEffectsSync());
+    expect(action(FALL)).toBeUndefined();
+  });
+
+  it('ends a character\'s concentration on its sheet, and a creature\'s by the effects it holds', async () => {
+    renderHook(() => useEffectsSync());
+    mocks.getCharacter.mockResolvedValue({ character: { updatedAt: '7', data: { characterName: 'Aldra', concentration: { spell: 'Bless' } } } });
+    const line = { effectId: 'incapacitated:ch1', effect: 'Concentration', text: 'x', characterId: 'ch1' };
+    await act(async () => action(line)!.onClick());
+    expect(mocks.updateCharacter).toHaveBeenCalledExactlyOnceWith('ch1', { data: { characterName: 'Aldra', concentration: null }, updatedAt: '7' });
+
+    act(() => useGameStore.getState().setEffects([{ ...view, concentrationOf: 'harpy' }, { ...view, id: 'e2' }] as never));
+    await act(async () => action({ ...line, effectId: 'incapacitated:harpy', characterId: undefined, tokenId: 'harpy' })!.onClick());
+    expect(client.emitEffectEnd).toHaveBeenCalledExactlyOnceWith('e1');
+    // An effect of that name on somebody is another matter.
+    expect(action({ ...line, effectId: 'e9' })).toBeUndefined();
   });
 });

@@ -7,15 +7,33 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the Library's editors)
 - Creating and editing an item, spell, creature or token template happens in one window each, grouped under heads; Give item and the delete and reset questions match. A picker list without groups has a head with its count, and more pickers name the character under the title.
 
-### Changed (the pickers in the new look)
-- Every picker (items, spells, feats, class choices, forms) is one design: who it is for under the title, the Library's search and filter track, and rows that open in place when pressed. A chosen row keeps a check, "Replace one" stands in the head of the chosen picks, and the item picker filters by source.
-
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
+
+### Added (tables and rules of your own books, table rules and house rules)
+- **Administration, Library, Tables and rules** imports three JSON files: the encounter budget a DM rates encounters by, which can be removed again, every roll table of one book, checked before it is stored, and what features of your own books do on a sheet, with a download of what is stored. What the server refuses or warns of is listed.
+- The Rules tab has switches for **Instant death**, **Coins have weight** and **Optional class features**, and a choice for **Material components**: Off, Costly or All. All start as before, off.
+- **House rules** in the Rules tab lists up to ten moments of the table's own rules, each with whom it is for, a saving throw, a random table and a note.
+
+### Fixed (Bless and Bane in an attack at a target, server only)
+- An attack resolved on the server adds the dice of the effects on the attacker by itself: Bless's d4, Bane's d4 taken off. Each counts once, also where the sheet sent it, and is named in the attack's details to those who may know the effect. A DM-only effect stays out of a roll a player reads, as in a save.
+
+### Added (what the DM does to a creature, in its token menu and card)
+- In the token menu the DM rolls initiative for several selected creatures as a group, marks a creature as in its lair or out of breath, says that sunlight, running water or a stake befalls it, and puts a disease, a poison or a madness on it. Each entry is there only on a token it applies to, and a right-click on one of several selected tokens keeps them selected.
+- On the token card a disease or a poison has its next save or rest on its row, a Charmed or Frightened set by hand says whom it comes from, and Movement has Fly and Burrow for a creature with that speed.
+- A player sets the height of their own token in its menu.
+
+### Added (cards at the table)
+- What the server asks or tells in play now has a card: a check or save the DM asks for (the player rolls it or types the d20, the DM sees who has rolled), reminders of the table's own rules with **Ask for the save** and **Roll on table**, lair actions on initiative count 20, legendary actions left, and Turn Undead and Turn the Unholy with their result.
+- A reaction card with several reactions lets you pick one, and the slot for a spell. It says when a creature enters your reach instead of leaving it.
+- The DM is told of a death that ends attunements, of a cursed item and of a player's question about an item. The notice of a fall has **Apply fall damage**, the one of a lost concentration **End concentration**.
 
 ### Changed (the character sheet stands beside the map)
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
 - **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.
+
+### Changed (the pickers in the new look)
+- Every picker (items, spells, feats, class choices, forms) is one design: who it is for under the title, the Library's search and filter track, and rows that open in place when pressed. A chosen row keeps a check, "Replace one" stands in the head of the chosen picks, and the item picker filters by source.
 
 ### Added (objects with a substance, on the server)
 - The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.

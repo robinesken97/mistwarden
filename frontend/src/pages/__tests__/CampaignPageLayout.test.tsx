@@ -112,6 +112,7 @@ vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  useOptionalCampaign: () => null,
   useCampaign: () => page.campaign,
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({

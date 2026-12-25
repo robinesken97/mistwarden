@@ -37,6 +37,9 @@ export interface EffectRowAction {
   reason?: string;
 }
 
+/** Under the row, from the text column on: 40 px symbol and 12 px gap (StandardActions.tsx has the same). */
+const ROW_DETAILS = 'flex flex-wrap gap-3 pb-2.5 pl-[3.25rem]';
+
 export interface EffectRowProps {
   /** The ring's symbol: a StateIcon at 20 px, or any 20 px symbol node. */
   icon: ReactNode;
@@ -56,9 +59,11 @@ export interface EffectRowProps {
   /** The slots' width in px, one for all or one per slot; 64 by default ("Give back" needs 96). The same in every row of a list. */
   slotWidth?: number | number[];
   className?: string;
+  /** Buttons under the row, over its whole width: more than the slots hold (an affliction's next step). */
+  under?: ReactNode;
 }
 
-export default function EffectRow({ icon, ring, disc, tier, name, parts, chips, actions, slotWidth = 64, className }: EffectRowProps) {
+export default function EffectRow({ icon, ring, disc, tier, name, parts, chips, actions, slotWidth = 64, className, under }: EffectRowProps) {
   return (
     <StaticLibraryRow
       className={className}
@@ -86,6 +91,8 @@ export default function EffectRow({ icon, ring, disc, tier, name, parts, chips, 
           return action.reason ? <Tooltip content={action.reason} tap className="w-full">{button}</Tooltip> : button;
         })(),
       }))}
-    />
+    >
+      {under && <div className={ROW_DETAILS}>{under}</div>}
+    </StaticLibraryRow>
   );
 }

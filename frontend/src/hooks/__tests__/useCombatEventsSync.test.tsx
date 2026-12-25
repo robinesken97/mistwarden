@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
@@ -31,6 +32,10 @@ const client = {
   onCombatSavePrompt: vi.fn((cb: (p: CombatSavePrompt) => void) => handlers.set('combat.save.prompt', cb)),
   onReactionOffer: vi.fn((cb: (o: ReactionOffer) => void) => handlers.set('reaction.offer', cb)),
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
+  ...Object.fromEntries(Object.entries({
+    onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
+    onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
+  }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
@@ -170,6 +175,63 @@ describe('a campaign switch', () => {
     joinedEpoch = 0;
     rerender({ id: 'c2' });
     expect(openReactionCards(store())).toEqual([]);
+  });
+});
+
+describe('the table\'s other cards', () => {
+  const cards = () => useTableCards.getState();
+  const prompt = { requestId: 'q1', creatureId: 'pc', characterId: 'pc', tokenId: null, name: 'Aldra', check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' };
+  const turn = (turnId: string | undefined, active = true) => act(() => useGameStore.getState().setCombatState({ ...useGameStore.getState().combat, active, turnId }));
+
+  it('keeps a check until it is answered or over, and once though it is sent again after a rejoin', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    push('check.prompt', prompt);
+    push('check.prompt', prompt);
+    expect(Object.keys(cards().checks)).toEqual(['q1:pc']);
+    joinedEpoch = 2;
+    rerender();
+    expect(cards().checks).toEqual({});
+    push('check.prompt', prompt);
+    push('check.answered', { requestId: 'q1', creatureId: 'pc' });
+    expect(cards().checks).toEqual({});
+    push('check.prompt', prompt);
+    push('check.over', { requestId: 'q1', withdrawn: true });
+    expect(cards().checks).toEqual({});
+  });
+
+  it('closes a reminder and a Turn Undead card as the server says', () => {
+    renderHook(() => useCombatEventsSync('c1'));
+    push('event.prompt', { id: 'p1', labels: ['Injury'], who: null });
+    push('undead.turn.card', { id: 'u1', clericTokenId: 'cl', targets: [] });
+    expect([Object.keys(cards().events), Object.keys(cards().turnings)]).toEqual([['p1'], ['u1']]);
+    push('event.prompt.close', { id: 'p1' });
+    push('undead.turn.closed', { id: 'u1', choice: 'skip' });
+    expect([cards().events, cards().turnings]).toEqual([{}, {}]);
+  });
+
+  it('holds a lair and the legendary actions through a rejoin in the same turn, and ends them with the turn and the fight', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    turn('t1');
+    push('initiative.lair', { round: 2, held: true, lairs: [] });
+    push('initiative.legendary', { creatures: [{ tokenId: 'wyrm', mapId: 'm1', name: 'Emberwyrm', left: 3 }] });
+    push('token.creature.state', { mapId: 'm1', tokenId: 'wyrm', creature: { legendary: { left: 1 } } });
+    joinedEpoch = 2;
+    rerender();
+    expect(cards().lair?.notice.round).toBe(2);
+    expect(cards().legendary?.notice.creatures[0].left).toBe(1);
+    turn('t2');
+    expect([cards().lair, cards().legendary]).toEqual([null, null]);
+    push('initiative.lair', { round: 3, held: false, lairs: [] });
+    turn('t2', false);
+    expect(cards().lair).toBeNull();
+  });
+
+  it('empties everything on a campaign switch', () => {
+    const { rerender } = renderHook(({ id }) => useCombatEventsSync(id), { initialProps: { id: 'c1' } });
+    push('undead.turned', { mapId: 'm1', clericTokenId: 'cl', results: [] });
+    expect(cards().turned).toHaveLength(1);
+    rerender({ id: 'c2' });
+    expect(cards().turned).toEqual([]);
   });
 });
 

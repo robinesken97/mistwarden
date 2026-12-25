@@ -5,7 +5,7 @@
  * what 0 hit points means. Pure: no database.
  */
 
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, partsAfterReactions, reduceParts, withDisadvantage, withExtraD20, keptD20, saveResult, zeroConsequence } from '../combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, partsAfterReactions, reduceParts, withDisadvantage, withExtraD20, keptD20, saveResult, zeroConsequence, withEffectDice } from '../combatResolve';
 import { defendedNpcHit } from '../effects/evaluate';
 
 describe('attackResult', () => {
@@ -147,5 +147,23 @@ describe('what a reaction changes', () => {
   it('leaves nothing of the damage of one who takes none', () => {
     const by = { tokenId: 'pc', mapId: 'm', name: 'Aldra' };
     expect(partsAfterReactions([{ amount: 28, type: 'fire' }], [{ name: 'Test Ward', by, damage: 'none' }])).toEqual([{ amount: 0, type: 'fire' }]);
+  });
+});
+
+describe('withEffectDice: the dice effects on the attacker add', () => {
+  it.each([
+    ['1d20+5', ['1d4'], '1d20+5+1d4'],
+    ['2d20kh1 + 5', ['1d4', '-1d4'], '2d20kh1 + 5+1d4-1d4'],
+    // The die the client put in itself counts once.
+    ['1d20+1d4+5', ['1d4'], '1d20+5+1d4'],
+    ['1d20 + D4 + 5', ['1d4'], '1d20 + 5+1d4'],
+    ['1d20-1d4+5', ['-1d4'], '1d20+5-1d4'],
+    ['1d20+1d4+1d4+5', ['1d4'], '1d20+1d4+5+1d4'],
+    // Another die is no copy of it.
+    ['1d20-1d4', ['1d4'], '1d20-1d4+1d4'],
+    ['1d20+1d40+11d4', ['1d4'], '1d20+1d40+11d4+1d4'],
+    ['1d20+1d4', [], '1d20+1d4'],
+  ])('%s with %j', (expression, dice, expected) => {
+    expect(withEffectDice(expression, dice)).toBe(expected);
   });
 });
