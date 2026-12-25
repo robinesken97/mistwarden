@@ -256,7 +256,7 @@ describe('material components at a cast', () => {
     await table('costly', 'auto');
     await carries([{ ...opal, quantity: 1 }]);
     const payload = { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['a'], spell: { name: MEND, slotLevel: 3 } };
-    const answers = await Promise.all([1, 2].map(() => alice.timeout(10000).emitWithAck('combat.request', payload) as Promise<Ack>));
+    const answers = await Promise.all([1, 2].map(() => emitPatiently<Ack>(alice, 'combat.request', payload)));
     expect(answers.map((a) => a.ok).sort()).toEqual([false, true]);
     expect(await left()).toEqual([]);
   });
@@ -269,7 +269,7 @@ describe('material components at a cast', () => {
         await carries([{ ...opal, quantity }, { name: 'Rope' }]);
         const roll = jest.spyOn(dice, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'no dice' });
         try {
-          expect(await alice.timeout(10000).emitWithAck('combat.request', request)).toMatchObject({ ok: false, error: expect.stringContaining('could not be rolled') });
+          expect(await emitPatiently<Ack>(alice, 'combat.request', request)).toMatchObject({ ok: false, error: expect.stringContaining('could not be rolled') });
           expect(roll).toHaveBeenCalledTimes(1);
         } finally {
           roll.mockRestore();
