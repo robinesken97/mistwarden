@@ -7,6 +7,7 @@
 //   ?empty      nothing chosen
 //   ?c=chooser  the question before the builder
 //   ?c=error    the options do not load
+//   ?c=grants   a rogue dwarf: choices that features give, on the skills step
 // Names are invented.
 // ============================================
 
@@ -22,6 +23,7 @@ import type { ClassListRow } from '@/types/classes';
 import type { BackgroundData, CharacterOptionRow, CharacterOptions, SpeciesData } from '@/types/characterOptions';
 
 const q = new URLSearchParams(window.location.search);
+const GRANTS = q.get('c') === 'grants';
 
 const row = <T,>(id: string, name: string, data: T, description = '', featureTexts: Record<string, string> = {}): CharacterOptionRow<T> => ({
   id, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, data, description, featureTexts,
@@ -48,7 +50,7 @@ const bg = (name: string, data: Partial<BackgroundData>, description = '', texts
 const OPTIONS: CharacterOptions = {
   species: [
     species('Dragonborn', { strength: 2, charisma: 1 }, 30),
-    species('Dwarf', { constitution: 2 }, 25, { subspecies: [sub('Hill Dwarf', { wisdom: 1 })] }),
+    species('Dwarf', { constitution: 2 }, 25, { traits: GRANTS ? ['Tool Proficiency'] : [], subspecies: [sub('Hill Dwarf', { wisdom: 1 })] }),
     species('Elf', { dexterity: 2 }, 30, {
       darkvision: 60, languages: ['Common', 'Elvish'], skills: ['Perception'], traits: Object.keys(ELF_TEXTS).slice(0, 4),
       subspecies: [{ ...sub('High Elf', { intelligence: 1 }), traits: Object.keys(ELF_TEXTS).slice(4), languageChoices: 1, proficiencies: ['Longsword', 'Shortsword', 'Shortbow', 'Longbow'] }],
@@ -89,7 +91,7 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
       proficiencies: { weapons: 'Daggers, darts, slings, quarterstaffs and light crossbows' },
       startingEquipment: [['Quarterstaff', 'Dagger'], ['Component pouch', 'Arcane focus'], ['Scholar’s pack', 'Explorer’s pack'], ['Spellbook']],
     }
-    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, levels: levels({}) },
+    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, levels: levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : {}) },
 }));
 const EVOCATION = {
   id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
@@ -123,6 +125,8 @@ const CHOSEN: BuilderState = {
   appearance: { age: '112', height: '5 ft 6', weight: '118 lb', eyes: 'Grey', skin: 'Pale', hair: 'Silver' },
 };
 
+// ?c=grants: a rogue dwarf, so that the skills step has choices that features give.
+if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
 const step = Number(q.get('step') ?? 0);
 const INITIAL = q.has('empty') ? { step } : {
   step,
