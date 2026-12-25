@@ -10,7 +10,7 @@ import type { FormOptionsAck, FormViewAck } from '@/services/socket';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { heldForm, type SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
-import { sheetClassLevel } from '@/utils/rules/fifthEdition';
+import { wildShapeUnlimited } from '@/utils/rules/transform';
 import { roundsInWords } from '@/utils/spells';
 import type { Character, NpcStatBlock } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -97,7 +97,7 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   const shape: FormShapeActions | undefined = canEdit && socket && character.campaignId ? {
     held: !!stored,
     busy,
-    unlimited: sheetClassLevel(data, 'druid') >= 20,
+    unlimited: wildShapeUnlimited(data),
     options,
     take: (creatureId) => change(() => socket.startForm({ characterId: character.id, creatureId, source: { kind: 'feature' } })),
   } : undefined;

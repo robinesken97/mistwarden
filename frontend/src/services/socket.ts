@@ -5,9 +5,10 @@ import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
-  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
+  CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
+import type { FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
 import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
@@ -92,7 +93,8 @@ export { TURN_CARDS_OPEN };
 export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; error: string };
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null } | { ok: false; error: string };
+/** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string } | { ok: false; error: string };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -655,6 +657,11 @@ class SocketClient {
     return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */
+  healByFeature(data: FeatureHealRequest): Promise<FeatureHealAck> {
+    return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
     return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
@@ -1175,8 +1182,8 @@ class SocketClient {
   // ============================================
 
   /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. */
-  requestCombat(request: CombatRequest): Promise<CombatRequestAck> {
-    return this.askAndSayRefusal<{ ok: true; eventId: string; groupId: string | null }>('combat.request', request);
+  requestCombat(request: CombatRequest & CombatTurnFields): Promise<CombatRequestAck> {
+    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request);
   }
 
   /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 rolled at the table, or let it fail. */

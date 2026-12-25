@@ -100,6 +100,10 @@ export interface FeatureEntry {
   cost?: FeatureCost;
   /** What the feature does to numbers and rolls (rules/effects); a copy that beats the SRD mapping of the same name. */
   effects?: Effect[];
+  /** Spells it adds to its class's spell list, by name (rules/spellAbility.ts joinedSpells); a copy that beats the SRD mapping. */
+  listSpells?: string[];
+  /** The class feature an optional one took the place of, which later levels of the class do not give again. */
+  replaces?: string;
   /** Where the feature came from (class, subclass, species, ...), for finding its mapping. */
   origin?: FeatureOrigin;
   /** Per block: filled from the mapping (computed) or edited by hand (manual). */
@@ -125,6 +129,15 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
   return typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= FORETOLD_MAX ? { count } : undefined;
 }
 
+/** The most spells one feature adds to a class's list. */
+export const LIST_SPELLS_MAX = 60;
+
+/** The spells a feature adds to a class's list as stored, or undefined for none. */
+function readListSpells(raw: unknown): string[] | undefined {
+  const names = Array.isArray(raw) ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : [])).slice(0, LIST_SPELLS_MAX) : [];
+  return names.length ? names : undefined;
+}
+
 /**
  * Ki was once counted by its uses beside its pool. What was spent there moves
  * into an untouched pool, once; beside a pool already in use it only reads
@@ -140,11 +153,11 @@ export function settleKi<T>(entry: T): T {
 }
 
 /**
- * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, origin, blocksMode }` for whichever the record
+ * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, listSpells, replaces, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
  * always was. One that does not read (a hand-edited file) is left out.
  */
-function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'origin' | 'blocksMode'> {
+function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'listSpells' | 'replaces' | 'origin' | 'blocksMode'> {
   const settled = settleKi(record);
   const uses = readFeatureUses(settled.uses);
   const foretold = readForetold(record.foretold);
@@ -155,11 +168,13 @@ function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'f
   const die = record.die === undefined ? undefined : readDieAction(record.die);
   const cost = record.cost === undefined ? undefined : readFeatureCost(record.cost);
   const effects = readEffects(record.effects);
+  const listSpells = readListSpells(record.listSpells);
+  const replaces = typeof record.replaces === 'string' ? record.replaces.trim() : '';
   const origin = readFeatureOrigin(record.origin);
   const blocksMode = readBlocksMode(record.blocksMode);
   return {
     ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }), ...(die && { die }), ...(cost && { cost }),
-    ...(effects && { effects }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
+    ...(effects && { effects }), ...(listSpells && { listSpells }), ...(replaces && { replaces }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
   };
 }
 

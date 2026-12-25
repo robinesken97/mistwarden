@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
-import { addsLevelUpOrClass, levelUpRefusal } from '../levelUpRules';
+import { addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
 import { TABLE_RULE_DEFAULTS, classMinimums, tableRulesOf } from '../rules/tableRules';
 
 const sheet = (more: Record<string, unknown> = {}) => ({
@@ -73,6 +73,31 @@ describe('a new class whose library row states its minimums', () => {
     const added = { ...fighter(12), classes: [{ name: 'Fighter', level: 3 }, { name: 'test tinker', level: 1 }] };
     expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, fighter(12), added, own)).toMatchObject({ code: 'MULTICLASS_MINIMUMS' });
     expect(levelUpRefusal(TABLE_RULE_DEFAULTS, true, fighter(12), added)).toBeNull();
+  });
+});
+
+describe('a class\'s optional features while the rule for them is off', () => {
+  const rows = [{ name: 'Fighter', progression: { levels: [{ features: ['Test Trick'] }], optionalFeatures: [{ name: 'Test Extra', level: 4 }, { name: 'Test Trick', level: 4 }] } }];
+  const stored = sheet();
+  const taking = (entry: Record<string, unknown>) => optionalFeatureRefusal(stored, afterLevelUp(stored, { className: 'Fighter', changes: [], ...entry }), rows);
+  const added = (feature: Record<string, unknown>) => ({ changes: [{ path: 'featuresAndTraits', added: [feature] }] });
+  const ofClass = { kind: 'class', owner: 'Fighter' };
+
+  it('refuses a level-up that takes one: by its choices, a feature taken out, or the name the class row lists', () => {
+    for (const entry of [
+      { choices: { optionalFeatures: ['Test Extra'] } },
+      { changes: [{ path: 'featuresAndTraits', removed: [{ index: 0, item: { name: 'Test Trick' } }] }] },
+      added({ name: 'Anything', replaces: 'Test Trick', origin: ofClass }),
+      added({ name: 'Test Extra', origin: ofClass }),
+    ]) expect(taking(entry)).toMatchObject({ code: 'OPTIONAL_FEATURES_OFF' });
+  });
+
+  it('lets through the class\'s own feature, a feat of the same name, and what the sheet had before', () => {
+    expect(taking(added({ name: 'Test Trick', origin: ofClass }))).toBeNull();
+    expect(taking(added({ name: 'Test Extra', origin: { kind: 'feat', owner: 'Test Extra' } }))).toBeNull();
+    expect(taking({ choices: { hp: 'average' } })).toBeNull();
+    const held = sheet({ levelUps: [{ className: 'Fighter', choices: { optionalFeatures: ['Test Extra'] } }] });
+    expect(optionalFeatureRefusal(held, afterLevelUp(held, { className: 'Fighter' }), rows)).toBeNull();
   });
 });
 

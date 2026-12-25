@@ -26,6 +26,8 @@ import { collectSheetFeatures } from '../../featureEntries';
 import { readChoicePicks } from './choices';
 import { baseFeatureName } from './srdFeatures';
 import { sheetAbilityModifier, sheetClassLevels } from '../fifthEdition';
+import { spellLists } from '../spellAbility';
+import { replacedFeatures } from './evaluate';
 
 export const METAMAGIC = ['Careful Spell', 'Distant Spell', 'Empowered Spell', 'Extended Spell', 'Heightened Spell', 'Quickened Spell', 'Subtle Spell', 'Twinned Spell'] as const;
 export type Metamagic = (typeof METAMAGIC)[number];
@@ -154,13 +156,13 @@ export function sculptProblem(sheet: unknown, school: string | null | undefined)
 
 /**
  * Why Overchannel cannot go on this spell, or null: the sheet has the feature, the spell is of 1st to 5th level and
- * deals damage, and is a wizard spell where the spell names its classes.
+ * deals damage, and is a wizard spell where the spell names its classes: one on the wizard's list, or `name`d and added to it by a feature.
  */
-export function overchannelProblem(sheet: unknown, spell: { level: number; damage?: boolean; classes?: readonly string[] | null }): string | null {
+export function overchannelProblem(sheet: unknown, spell: { name?: string; level: number; damage?: boolean; classes?: readonly string[] | null }): string | null {
   if (!hasFeature(sheet, OVERCHANNEL)) return `${OVERCHANNEL} is not on the sheet`;
   if (spell.level < 1 || spell.level > 5) return `${OVERCHANNEL} needs a spell of 1st to 5th level`;
   if (!spell.damage) return `${OVERCHANNEL} needs a spell that deals damage`;
-  if (spell.classes?.length && !spell.classes.some((c) => c.trim().toLowerCase() === 'wizard')) return `${OVERCHANNEL} needs a wizard spell`;
+  if (spell.classes?.length && !spellLists(sheet, { name: spell.name ?? '', classes: spell.classes }).some((c) => c.trim().toLowerCase() === 'wizard')) return `${OVERCHANNEL} needs a wizard spell`;
   return null;
 }
 
@@ -212,7 +214,8 @@ const RITUAL_BOOK = 'Book of Ancient Secrets';
 export function ritualCastable(sheet: unknown, spell: { ritual?: boolean; prepared?: boolean; alwaysPrepared?: boolean; class?: string }): boolean {
   if (!spell.ritual) return false;
   const own = spell.class?.trim().toLowerCase();
-  const classes = sheetClassLevels(sheet).map((c) => c.name.trim().toLowerCase()).filter((c) => !own || c === own);
+  const replaced = replacedFeatures(sheet);
+  const classes = sheetClassLevels(sheet).map((c) => c.name.trim().toLowerCase()).filter((c) => (!own || c === own) && !replaced.has(`${c}:ritual casting`));
   const rules = classes.flatMap((c) => (RITUAL_CLASSES[c] ? [RITUAL_CLASSES[c]] : []));
   if (rules.some((rule) => rule === 'listed' || !!spell.prepared || !!spell.alwaysPrepared)) return true;
   const names = collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name));

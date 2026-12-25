@@ -172,6 +172,17 @@ describe('POST /api/creatures/import-markdown', () => {
     expect((await imported())[0].statBlock).toEqual({ ...stored, description: 'It waits under fallen leaves.' });
   });
 
+  it('gives a stored creature the lair a new reading of the file finds before its block, once, and says how much', async () => {
+    const [toad] = await imported();
+    const markdown = FILE.replace(block(`Moss Toad ${run}`), `#### The Moss Toad ${run}'s Lair\n\n#### Lair Actions\n\nOne of these:\n\n- Moss grows.\n- Mud rises.\n\n${block(`Moss Toad ${run}`)}`);
+    const again = async () => (await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown })).body.rows[0];
+    expect(await again()).toMatchObject({ name: toad.name, status: 'updated', lairActionItems: 2, regionalEffectItems: 0, descriptionLength: 0 });
+    const filled = (await imported())[0].statBlock;
+    expect(filled).toEqual({ ...(toad.statBlock as object), lairActions: [{ name: 'Lair Actions', description: 'One of these:\n- Moss grows.\n- Mud rises.' }] });
+    expect(await again()).toMatchObject({ status: 'kept', lairActionItems: 2 });
+    expect((await imported())[0].statBlock).toEqual(filled);
+  });
+
   it('keeps one of an SRD creature\'s name beside it, and lists the imported one first', async () => {
     const srd = await prisma.creatureTemplate.create({
       data: { name: `Moss Toad ${run}`, source: 'srd', gameSystem: 'FIFTH_EDITION', statBlock: { ac: 10, speed: '20 ft.', abilities: { str: 1, dex: 1, con: 1, int: 1, wis: 1, cha: 1 } } },

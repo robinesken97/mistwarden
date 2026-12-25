@@ -162,6 +162,13 @@ describe('Destroy Undead by cleric level', () => {
     expect((await saves()).map((r) => r.purpose)).toEqual(['Wisdom Save (Turn Undead)']);
   });
 
+  it('destroys none where an optional feature took the place of Destroy Undead, and still turns', async () => {
+    await setSheet(5, { featuresAndTraits: [{ name: 'Test Other', replaces: 'Destroy Undead', origin: { kind: 'class', owner: 'Cleric' } }] });
+    await place(undead('zombie', 'Zombie', 2, FAILS));
+    await turn();
+    expect(outcomes((await told()).results)).toEqual({ zombie: 'turned' });
+  });
+
   it('leaves a creature without hit points or a readable challenge rating to the DM', async () => {
     await setSheet(5);
     await place(undead('bones', 'Skeleton', 2, FAILS, { hp: null }), undead('thing', 'Skeleton', 3, FAILS, { statBlock: { creatureType: 'Medium undead', savingThrows: { wis: FAILS } } }), undead('blank', 'Skeleton', 4, undefined, { statBlock: { creatureType: 'Medium undead' } }));
@@ -438,7 +445,9 @@ describe('who may ask', () => {
 
   it('the same request twice at once is one', async () => {
     await place(undead('wight', 'Wight', 2, FAILS));
-    expect(await Promise.all([turn(), turn()])).toEqual([{ ok: true }, { ok: true, repeated: true }]);
+    // Either may come first: each reads the map and the sheet before the server looks for a repeat.
+    const answers = await Promise.all([turn(), turn()]);
+    expect(answers.sort((a, b) => Object.keys(a).length - Object.keys(b).length)).toEqual([{ ok: true }, { ok: true, repeated: true }]);
     await told();
     await barrier();
     expect(await saves()).toHaveLength(1);
