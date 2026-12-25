@@ -300,7 +300,7 @@ const ItemRow: React.FC<{
             // The spell and the DC with their symbols; 24 px of ink to "Spend charges" below, the next block.
             <Hint className="mb-3">
               {itemSpells.spells.map((spell) => <Fragment key={spell.name}><span className="whitespace-nowrap"><CastSymbol name={spell.name} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />{spell.name}</span>, </Fragment>)}
-              save <DcPart save said dc={itemSpells.saveDc} />.
+              save <DcPart save dc={itemSpells.saveDc} />.
             </Hint>
           )}
           {scales && <ChargeSpend item={item} index={index} charges={charges!} live={live!} />}
