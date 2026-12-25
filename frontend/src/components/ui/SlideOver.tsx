@@ -281,7 +281,8 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
  * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
  * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext)
  * it is the tall header: the tab's tile, one title for all of them over a line
- * about it, the fold without a frame and no count. Outside the tab, `icon`
+ * about it and the fold without a frame. A list with a group head passes no
+ * count: the head says it. Outside the tab, `icon`
  * gives the panel the same tile before its title, the X as before.
  */
 export function SlideOverHeader({ title, icon, count, countLabel }: { title: string; icon?: LucideIcon; count?: number; countLabel?: string }) {
@@ -291,11 +292,12 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
     return (
       <CollapsibleHeader>
         <PanelHeader
-          // No count: the list's group head says it (approved sketch bibliothek).
           title={tabbed.title}
           titleId={titleId}
           icon={tabbed.icon}
           subtitle={tabbed.subtitle}
+          count={count}
+          countLabel={countLabel}
           actions={
             <HeaderClose
               className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"

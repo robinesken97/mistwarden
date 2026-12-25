@@ -418,7 +418,12 @@ describe('Library sort', () => {
     const rows = () => ['Ember Burst', 'Kindle Spark', 'Mind Knot'].map((n) => screen.getByText(n))
       .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map((e) => e.textContent);
     const sort = () => screen.getByRole('combobox', { name: 'Sort' });
-    const choose = async (option: string) => { await userEvent.click(sort()); await userEvent.click(screen.getByRole('option', { name: option })); };
+    // The dialog takes the focus a frame after it opens, which would close a menu opened before that.
+    const choose = async (option: string) => {
+      await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+      await userEvent.click(sort());
+      await userEvent.click(screen.getByRole('option', { name: option }));
+    };
     expect(rows()).toEqual(['Ember Burst', 'Kindle Spark', 'Mind Knot']);
 
     await choose('Level, lowest first');
