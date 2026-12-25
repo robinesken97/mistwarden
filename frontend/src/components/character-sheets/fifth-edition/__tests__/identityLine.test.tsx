@@ -1,6 +1,6 @@
 /** The type line of the sheet's head: species, each class with its level and subclass, alignment, one part each. SRD names and invented ones only. */
 import { describe, it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import WideSheet from '@/test/wideSheet';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
@@ -23,5 +23,10 @@ describe('the sheet head\'s species and class', () => {
 
   it('reads the class line of a sheet with no class split, and keeps the alignment as words', () => {
     expect(typeLine({ race: '', class: 'Wizard', level: 7, classes: undefined, alignment: 'Neutral' })).toEqual(['Wizard 7', 'Neutral']);
+  });
+
+  it('breaks a long name instead of pushing it past the sheet', () => {
+    render(<WideSheet character={fifthEditionCharacter({ characterName: 'Aldrabrightwaterhollowmere' })} />);
+    expect(screen.getByRole('heading', { name: 'Aldrabrightwaterhollowmere' })).toHaveClass('break-words');
   });
 });
