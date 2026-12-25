@@ -1,0 +1,478 @@
+// ============================================
+// How a spell area looks (ui-design-rules §5, approved by picture and video 25.12.):
+// the exact shape with one thin crisp edge on a dark hem, the filling strongest at
+// the edge and nearly clear in the middle, UNDER the tokens, with a few light
+// wisps over them. Ten much-played spells have a look of their own, chosen by the
+// spell's name; every other area goes by its element (drawAreas.ts).
+// Painting never decides what is seen: a creature the viewer is sent is drawn over
+// the ground pass as ever.
+// ============================================
+
+import type { MapArea } from '@/types/areas';
+import { areaBounds, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
+import { hashId, rng } from './areaFx';
+
+export type SpellLook = 'web' | 'moonbeam' | 'darkness' | 'fogCloud' | 'spiritGuardians'
+  | 'wallOfFire' | 'entangle' | 'silence' | 'grease' | 'spikeGrowth';
+
+/** Each look's own colour (edge, rim, plate, dot), as "r g b". */
+export const LOOK_RGB: Record<SpellLook, string> = {
+  web: '232 232 222', moonbeam: '196 214 255', darkness: '146 126 204', fogCloud: '214 219 226',
+  spiritGuardians: '250 204 21', wallOfFire: '249 115 22', entangle: '126 190 92', silence: '166 182 214',
+  grease: '196 170 96', spikeGrowth: '190 184 128',
+};
+
+const LOOK_NAMES: ReadonlyMap<string, SpellLook> = new Map([
+  ['web', 'web'], ['moonbeam', 'moonbeam'], ['darkness', 'darkness'], ['fog cloud', 'fogCloud'],
+  ['spirit guardians', 'spiritGuardians'], ['wall of fire', 'wallOfFire'], ['entangle', 'entangle'],
+  ['silence', 'silence'], ['grease', 'grease'], ['spike growth', 'spikeGrowth'],
+]);
+
+/** The look of a spell's own name, or null: the area goes by its element. */
+export const lookOf = (name: string | null | undefined): SpellLook | null => (name ? LOOK_NAMES.get(name.trim().toLowerCase()) ?? null : null);
+
+/** An area nothing can be seen through: heavily obscured or magical darkness. */
+export const hidesSight = (area: Pick<MapArea, 'effect'>, look: SpellLook | null): boolean =>
+  look === 'darkness' || look === 'fogCloud' || area.effect === 'heavilyObscured' || area.effect === 'magicalDarkness';
+
+/** How long a just-cast instant spell bursts, in seconds. */
+export const BURST = 0.8;
+
+/** What one area's drawing needs. `ctx` draws in map pixels. */
+export interface LookDraw {
+  ctx: CanvasRenderingContext2D;
+  outline: AreaOutline;
+  look: SpellLook | null;
+  /** The area's colour, "r g b". */
+  rgb: string;
+  /** Seconds; a fixed value holds the picture still. */
+  t: number;
+  /** A grid square in map pixels. */
+  cell: number;
+  zoom: number;
+  seed: string;
+}
+
+const TAU = Math.PI * 2;
+
+/** `rgb` ("r g b") with an alpha. */
+export const withAlpha = (rgb: string, a: number) => `rgba(${rgb.split(' ').join(', ')}, ${Math.max(0, Math.min(1, a))})`;
+
+/** The "r g b" of an `rgba(r, g, b, a)` colour. */
+export const rgbOf = (colour: string): string => (colour.match(/\d+(\.\d+)?/g) ?? ['255', '255', '255']).slice(0, 3).join(' ');
+
+/** A polygon's points; a sector as its apex and points along its arc. */
+function corners(o: Extract<AreaOutline, { kind: 'polygon' | 'sector' }>): Pt[] {
+  if (o.kind === 'polygon') return o.points;
+  const arc = Array.from({ length: 13 }, (_, i) => {
+    const a = o.from + ((o.to - o.from) * i) / 12;
+    return { x: o.centre.x + Math.cos(a) * o.radius, y: o.centre.y + Math.sin(a) * o.radius };
+  });
+  return [o.centre, ...arc];
+}
+
+/** The middle of the shape (a sector's centre of area, not its apex). */
+export function centreOf(o: AreaOutline): Pt {
+  if (o.kind === 'circle') return o.centre;
+  if (o.kind === 'sector') {
+    const half = (o.to - o.from) / 2, mid = o.from + half, d = (2 * o.radius * Math.sin(half)) / (3 * half);
+    return { x: o.centre.x + Math.cos(mid) * d, y: o.centre.y + Math.sin(mid) * d };
+  }
+  return { x: o.points.reduce((s, p) => s + p.x, 0) / o.points.length, y: o.points.reduce((s, p) => s + p.y, 0) / o.points.length };
+}
+
+/** The point a share `u` of the way round the edge. */
+export function edgeAt(o: AreaOutline, u: number): Pt {
+  if (o.kind === 'circle') return { x: o.centre.x + Math.cos(u * TAU) * o.radius, y: o.centre.y + Math.sin(u * TAU) * o.radius };
+  const points = corners(o);
+  const sides = points.map((a, i) => {
+    const b = points[(i + 1) % points.length];
+    return { a, b, len: Math.hypot(b.x - a.x, b.y - a.y) };
+  });
+  let at = (((u % 1) + 1) % 1) * sides.reduce((s, side) => s + side.len, 0);
+  for (const { a, b, len } of sides) {
+    if (at <= len && len > 0) return { x: a.x + ((b.x - a.x) * at) / len, y: a.y + ((b.y - a.y) * at) / len };
+    at -= len;
+  }
+  return points[0];
+}
+
+/** From the edge (`d` 0) towards the middle (`d` 1). */
+function inward(o: AreaOutline, u: number, d: number): Pt {
+  const e = edgeAt(o, u), m = centreOf(o);
+  return { x: e.x + (m.x - e.x) * d, y: e.y + (m.y - e.y) * d };
+}
+
+/** Half the shape's narrower side: how far its marks reach from the middle. */
+function sizeOf(o: AreaOutline): number {
+  if (o.kind === 'sector') return o.radius * 0.6;
+  const b = areaBounds(o);
+  return Math.min(b.maxX - b.minX, b.maxY - b.minY) / 2;
+}
+
+function clipped(ctx: CanvasRenderingContext2D, outline: AreaOutline, draw: () => void) {
+  ctx.save();
+  traceArea(ctx, outline);
+  ctx.clip();
+  draw();
+  ctx.restore();
+}
+
+/** A soft round mark, the colour at its centre and nothing at its rim. */
+function soft(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, rgb: string, a: number) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, withAlpha(rgb, a));
+  g.addColorStop(1, withAlpha(rgb, 0));
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/** Colour strongest along the edge, the middle left nearly clear. Works for every shape. */
+export function drawRim(ctx: CanvasRenderingContext2D, outline: AreaOutline, rgb: string, cell: number, strength = 1) {
+  clipped(ctx, outline, () => {
+    // The clip keeps the outline as the current path: filled and stroked as it is.
+    ctx.fillStyle = withAlpha(rgb, 0.05 * strength);
+    ctx.fill();
+    for (const w of [1.3, 0.85, 0.5, 0.25]) {
+      ctx.lineWidth = w * cell * 2;
+      ctx.strokeStyle = withAlpha(rgb, 0.075 * strength);
+      ctx.stroke();
+    }
+  });
+}
+
+/** The edge: the exact shape, one thin crisp line on a dark hem. `dash` for the DM's own areas, `selected` white and wider. */
+export function drawEdge(ctx: CanvasRenderingContext2D, outline: AreaOutline, rgb: string, zoom: number, opts: { /** Screen px on and off: the DM's own areas, a move's target. */ dash?: [number, number]; selected?: boolean } = {}) {
+  ctx.save();
+  traceArea(ctx, outline);
+  ctx.lineWidth = (opts.selected ? 6 : 4) / zoom;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.stroke();
+  if (opts.dash) ctx.setLineDash(opts.dash.map((v) => v / zoom));
+  ctx.lineWidth = (opts.selected ? 4 : 2) / zoom;
+  ctx.strokeStyle = opts.selected ? 'rgba(255, 255, 255, 0.95)' : withAlpha(rgb, 0.95);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Puffs of cloud or smoke, most near the edge, drifting slowly. */
+function puffs(d: LookDraw, rgb: string, count: number, alpha: number, deep: number) {
+  const r = rng(hashId(d.seed));
+  for (let i = 0; i < count; i++) {
+    const u = r(), depth = r() * r() * deep, size = (0.55 + r() * 0.75) * d.cell, phase = r() * TAU;
+    const p = inward(d.outline, u + 0.006 * Math.sin(d.t * 0.35 + phase), depth);
+    soft(d.ctx, p.x + Math.sin(d.t * 0.5 + phase) * d.cell * 0.12, p.y + Math.cos(d.t * 0.4 + phase) * d.cell * 0.12, size, rgb, alpha);
+  }
+}
+
+function flames(d: LookDraw) {
+  const { ctx, cell, t } = d;
+  const b = areaBounds(d.outline);
+  const wide = b.maxX - b.minX >= b.maxY - b.minY;
+  const long = wide ? b.maxX - b.minX : b.maxY - b.minY;
+  const short = wide ? b.maxY - b.minY : b.maxX - b.minX;
+  const r = rng(hashId(d.seed));
+  // A wall a mile long gets no more flames than one of 60 squares.
+  for (let i = 0; i < Math.min(300, (long / cell) * 5); i++) {
+    const along = r() * long, across = (0.25 + r() * 0.5) * short, phase = r() * TAU, speed = 1.6 + r() * 1.4;
+    const beat = 0.5 + 0.5 * Math.sin(t * speed + phase);
+    const x = wide ? b.minX + along : b.minX + across;
+    const y = (wide ? b.minY + across : b.minY + along) - beat * cell * 0.12;
+    soft(ctx, x, y, cell * (0.28 + 0.22 * beat), '234 88 12', 0.5);
+    soft(ctx, x, y, cell * (0.1 + 0.1 * beat), '253 224 71', 0.6);
+  }
+}
+
+/** A web's spokes and sagging rings, or (`over`) three slack threads across whatever stands inside. */
+function strands(d: LookDraw, over: boolean) {
+  const { ctx, outline, t, zoom } = d;
+  const r = rng(hashId(d.seed));
+  const spokes = Array.from({ length: 16 }, (_, i) => (i + 0.3 * r()) / 16);
+  // A dark hem under each light strand, so it reads on a pale floor too.
+  const duo = (style: string | CanvasGradient, a: number) => {
+    ctx.lineWidth = 2.6 / zoom;
+    ctx.strokeStyle = withAlpha('20 18 24', a * 0.6);
+    ctx.stroke();
+    ctx.lineWidth = 1.2 / zoom;
+    ctx.strokeStyle = style;
+    ctx.stroke();
+  };
+  const line = (a: number) => duo(withAlpha(LOOK_RGB.web, a), a);
+  if (over) {
+    for (let i = 0; i < 3; i++) {
+      const u = r(), a = edgeAt(outline, u), b = edgeAt(outline, u + 0.35 + r() * 0.2), m = centreOf(outline);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(m.x + (r() - 0.5) * d.cell * 2, m.y + (r() - 0.5) * d.cell * 2, b.x, b.y);
+      line(0.22);
+    }
+    return;
+  }
+  const m = centreOf(outline);
+  spokes.forEach((u, i) => {
+    const e = edgeAt(outline, u);
+    const g = ctx.createLinearGradient(m.x, m.y, e.x, e.y);
+    const shine = 1 + 0.2 * Math.sin(t * 1.1 + i);
+    g.addColorStop(0, withAlpha(LOOK_RGB.web, 0.05));
+    g.addColorStop(1, withAlpha(LOOK_RGB.web, 0.45 * shine));
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.y);
+    ctx.lineTo(e.x, e.y);
+    duo(g, 0.3);
+  });
+  [[0.05, 0.45], [0.2, 0.34], [0.37, 0.2], [0.57, 0.1]].forEach(([depth, alpha], ring) => {
+    ctx.beginPath();
+    spokes.forEach((u, i) => {
+      const next = spokes[(i + 1) % spokes.length] + (i === spokes.length - 1 ? 1 : 0);
+      const a = inward(outline, u, depth), b = inward(outline, next, depth), sag = inward(outline, (u + next) / 2, depth + 0.07);
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(sag.x, sag.y, b.x, b.y);
+    });
+    line(alpha * (1 + 0.15 * Math.sin(t * 0.9 + ring)));
+  });
+}
+
+function vines(d: LookDraw) {
+  const { ctx, outline, cell, t } = d;
+  const r = rng(hashId(d.seed));
+  const n = Math.min(120, Math.round(sizeOf(outline) / cell) * 9);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const u = (i + r()) / n, deep = 0.18 + r() * 0.3, sway = Math.sin(t * 0.7 + r() * TAU) * cell * 0.14;
+    const a = edgeAt(outline, u), b = inward(outline, u + 0.04, deep), k = inward(outline, u - 0.03, deep * 0.6);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.quadraticCurveTo(k.x + sway, k.y - sway, b.x + sway, b.y + sway);
+    ctx.lineWidth = cell * 0.09;
+    ctx.strokeStyle = withAlpha('40 82 34', 0.9);
+    ctx.stroke();
+    ctx.lineWidth = cell * 0.03;
+    ctx.strokeStyle = withAlpha(LOOK_RGB.entangle, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(b.x + sway, b.y + sway, cell * 0.13, cell * 0.06, r() * TAU, 0, TAU);
+    ctx.fillStyle = withAlpha(LOOK_RGB.entangle, 0.85);
+    ctx.fill();
+  }
+}
+
+function thorns(d: LookDraw) {
+  const { ctx, outline, cell } = d;
+  const r = rng(hashId(d.seed));
+  const n = Math.min(160, Math.round((sizeOf(outline) / cell) ** 2 * 9));
+  for (let i = 0; i < n; i++) {
+    const depth = r() * r(), p = inward(outline, r(), depth), s = cell * (0.1 + r() * 0.08), a = r() * TAU;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      const tip = a + (k * TAU) / 3;
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + Math.cos(tip) * s, p.y + Math.sin(tip) * s);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = cell * 0.075;
+    ctx.strokeStyle = withAlpha('20 18 10', 0.8 * (1 - depth * 0.6));
+    ctx.stroke();
+    ctx.lineWidth = cell * 0.028;
+    ctx.strokeStyle = withAlpha(LOOK_RGB.spikeGrowth, 0.95 * (1 - depth * 0.6));
+    ctx.stroke();
+  }
+}
+
+function puddles(d: LookDraw) {
+  const { ctx, outline, cell, t } = d;
+  const r = rng(hashId(d.seed));
+  for (let i = 0; i < 26; i++) {
+    const depth = r() * r() * 0.8, p = inward(outline, r(), 0.08 + depth), rx = cell * (0.25 + r() * 0.35), ry = rx * (0.5 + r() * 0.3), turn = r() * TAU;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx, ry, turn, 0, TAU);
+    ctx.fillStyle = withAlpha('48 38 16', 0.4 * (1 - depth * 0.7));
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx * 0.65, ry * 0.6, turn, 3.6, 4.8);
+    ctx.lineWidth = cell * 0.035;
+    ctx.strokeStyle = withAlpha('255 240 190', (0.35 + 0.2 * Math.sin(t * 0.8 + i)) * (1 - depth * 0.7));
+    ctx.stroke();
+  }
+}
+
+/**
+ * What a player is shown where nothing can be seen through: the ground painted over. Under the tokens,
+ * so whatever the viewer is sent stands on it as before.
+ */
+export function drawBlind(d: LookDraw, dark: boolean) {
+  clipped(d.ctx, d.outline, () => {
+    traceArea(d.ctx, d.outline);
+    d.ctx.fillStyle = dark ? 'rgb(5, 3, 10)' : 'rgb(128, 134, 143)';
+    d.ctx.fill();
+    puffs(d, dark ? '40 30 70' : '222 226 232', 50, dark ? 0.3 : 0.5, 0.95);
+  });
+}
+
+/** A look's ground: its rim and marks, under the tokens. An area with no look of its own gets the rim alone. */
+export function drawGround(d: LookDraw) {
+  const { ctx, outline, look, rgb, cell, t, zoom } = d;
+  const m = centreOf(outline), size = sizeOf(outline);
+  if (look === 'darkness') {
+    clipped(ctx, outline, () => {
+      traceArea(ctx, outline);
+      ctx.fillStyle = 'rgba(6, 3, 14, 0.64)';
+      ctx.fill();
+      puffs(d, '0 0 0', 44, 0.45, 0.9);
+      drawRim(ctx, outline, rgb, cell, 0.7);
+    });
+    return;
+  }
+  if (look !== 'wallOfFire') {
+    drawRim(ctx, outline, look === 'grease' || look === 'spikeGrowth' ? '110 96 48' : rgb, cell, look === 'silence' ? 0.6 : look === 'web' || look === 'moonbeam' ? 0.35 : 1);
+  }
+  if (look === null) return;
+  clipped(ctx, outline, () => {
+    if (look === 'web') strands(d, false);
+    if (look === 'entangle') vines(d);
+    if (look === 'spikeGrowth') thorns(d);
+    if (look === 'grease') puddles(d);
+    if (look === 'wallOfFire') flames(d);
+    if (look === 'fogCloud') puffs(d, rgb, 46, 0.34, 0.75);
+    if (look === 'spiritGuardians') puffs(d, rgb, 16, 0.16, 0.3);
+    if (look === 'moonbeam') {
+      const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, size);
+      g.addColorStop(0, withAlpha('235 242 255', 0.5 + 0.05 * Math.sin(t * 1.3)));
+      g.addColorStop(0.35, withAlpha(rgb, 0.16));
+      g.addColorStop(0.75, withAlpha(rgb, 0.1));
+      g.addColorStop(1, withAlpha(rgb, 0.45));
+      ctx.fillStyle = g;
+      ctx.fillRect(m.x - size, m.y - size, size * 2, size * 2);
+    }
+    if (look === 'silence') {
+      [[0.93, 0.5], [0.8, 0.32], [0.64, 0.18], [0.45, 0.09]].forEach(([at, a], i) => {
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, size * (at + 0.015 * Math.sin(t * 0.8 - i)), 0, TAU);
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.strokeStyle = withAlpha(rgb, a);
+        ctx.stroke();
+      });
+    }
+  });
+}
+
+/** The few light wisps over the tokens. */
+export function drawWisps(d: LookDraw) {
+  const { ctx, outline, look, rgb, cell, t, zoom } = d;
+  if (look !== 'web' && look !== 'fogCloud' && look !== 'moonbeam' && look !== 'spiritGuardians' && look !== 'wallOfFire') return;
+  const m = centreOf(outline), size = sizeOf(outline);
+  clipped(ctx, outline, () => {
+    if (look === 'web') strands(d, true);
+    if (look === 'fogCloud') puffs({ ...d, seed: `${d.seed}-over` }, rgb, 5, 0.12, 0.9);
+    if (look === 'moonbeam') {
+      // The shaft of light: thin upright streaks drifting across, and motes rising in them.
+      const r = rng(hashId(d.seed));
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 9; i++) {
+        const x = m.x + (((r() + t * 0.025) % 1) * 2 - 1) * size, wide = cell * (0.05 + r() * 0.12);
+        const g = ctx.createLinearGradient(0, m.y - size, 0, m.y + size);
+        g.addColorStop(0, withAlpha(rgb, 0));
+        g.addColorStop(0.75, withAlpha(rgb, 0.2));
+        g.addColorStop(1, withAlpha(rgb, 0.04));
+        ctx.fillStyle = g;
+        ctx.fillRect(x - wide / 2, m.y - size, wide, size * 2);
+      }
+      for (let i = 0; i < 14; i++) {
+        const up = (r() + t * (0.05 + r() * 0.07)) % 1;
+        soft(ctx, m.x + (r() * 2 - 1) * size * 0.85, m.y + size - up * size * 2, cell * 0.07, '255 255 255', 0.75 * Math.sin(up * Math.PI));
+      }
+    }
+    if (look === 'spiritGuardians') {
+      const r = rng(hashId(d.seed));
+      for (let i = 0; i < 12; i++) {
+        const at = size * (0.72 + r() * 0.22), a = r() * TAU + t * (0.35 + r() * 0.25);
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, at, a - 0.34, a);
+        ctx.lineWidth = 2 / zoom;
+        ctx.strokeStyle = withAlpha(rgb, 0.4);
+        ctx.stroke();
+        const x = m.x + Math.cos(a) * at, y = m.y + Math.sin(a) * at;
+        soft(ctx, x, y, cell * 0.24, rgb, 0.65);
+        soft(ctx, x, y, cell * 0.07, '255 250 225', 1);
+      }
+    }
+    if (look === 'wallOfFire') {
+      const r = rng(hashId(`${d.seed}-sparks`));
+      const b = areaBounds(outline);
+      for (let i = 0; i < 24; i++) {
+        const up = (r() + t * (0.3 + r() * 0.3)) % 1;
+        soft(ctx, b.minX + r() * (b.maxX - b.minX), b.maxY - up * (b.maxY - b.minY), cell * 0.05, '254 215 170', 0.9 * (1 - up));
+      }
+    }
+  });
+}
+
+/**
+ * Calm the middle of an element's effect already drawn on `ctx` (nothing else may lie beneath it):
+ * three nested copies of the shape each take a share of what is there, so the colour stays at the edge.
+ */
+export function clearMiddle(ctx: CanvasRenderingContext2D, outline: AreaOutline) {
+  const m = centreOf(outline);
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  for (const k of [0.85, 0.65, 0.45]) {
+    const towards = (p: Pt) => ({ x: m.x + (p.x - m.x) * k, y: m.y + (p.y - m.y) * k });
+    traceArea(ctx, outline.kind === 'circle' ? { ...outline, radius: outline.radius * k } : { kind: 'polygon', points: corners(outline).map(towards) });
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+const easeOut = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 4;
+
+/**
+ * The burst of an instant spell, `age` seconds after it was cast from `origin`: lightning runs as a jagged bolt
+ * from the origin to the far end, every other element swells out from it. `strength` is lower above the tokens.
+ */
+export function drawBurst(d: LookDraw, origin: Pt, age: number, strength: number, element: string) {
+  const { ctx, outline, rgb, cell, zoom, t } = d;
+  if (age < 0 || age >= BURST) return;
+  const fade = 1 - easeOut((age - 0.4) / 0.4);
+  const b = areaBounds(outline);
+  clipped(ctx, outline, () => {
+    if (element !== 'lightning') {
+      const fire = element === 'fire';
+      const reach = Math.max(origin.x - b.minX, b.maxX - origin.x, origin.y - b.minY, b.maxY - origin.y) * easeOut(age / 0.45) + cell * 0.3;
+      const g = ctx.createRadialGradient(origin.x, origin.y, 0, origin.x, origin.y, reach);
+      g.addColorStop(0, withAlpha(fire ? '255 226 140' : '255 255 255', strength * fade * (1 - easeOut(age / 0.8) * 0.35)));
+      g.addColorStop(0.55, withAlpha(fire ? '251 146 60' : rgb, 0.75 * strength * fade));
+      g.addColorStop(0.9, withAlpha(fire ? '220 60 16' : rgb, 0.8 * strength * fade));
+      g.addColorStop(1, withAlpha(fire ? '220 60 16' : rgb, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(origin.x - reach, origin.y - reach, reach * 2, reach * 2);
+      puffs({ ...d, seed: `${d.seed}-burst`, t: t * 3 }, fire ? '255 170 70' : rgb, 26, 0.5 * strength * fade, 0.5 * easeOut(age / 0.45));
+      return;
+    }
+    // Redrawn ten times a second.
+    const end = farthest(outline, origin);
+    const r = rng(hashId(`${d.seed}-${Math.floor(age * 10)}`));
+    const shown = easeOut(age / 0.15);
+    ctx.beginPath();
+    ctx.moveTo(origin.x, origin.y);
+    for (let i = 1; i <= 14; i++) {
+      const k = (i / 14) * shown;
+      ctx.lineTo(origin.x + (end.x - origin.x) * k + (r() - 0.5) * cell * 0.7, origin.y + (end.y - origin.y) * k + (r() - 0.5) * cell * 0.7);
+    }
+    ctx.lineJoin = 'round';
+    for (const [w, colour, a] of [[14, rgb, 0.35], [5, rgb, 0.8], [2, '255 255 255', 1]] as const) {
+      ctx.lineWidth = w / zoom;
+      ctx.strokeStyle = withAlpha(colour, a * strength * fade);
+      ctx.stroke();
+    }
+  });
+}
+
+/** The point of the outline farthest along from `from`: where a bolt ends. A line's far end is the middle of its far side. */
+export function farthest(outline: AreaOutline, from: Pt): Pt {
+  const c = centreOf(outline);
+  const dx = c.x - from.x, dy = c.y - from.y, len = Math.hypot(dx, dy);
+  if (len < 1) return edgeAt(outline, 0.375);
+  const b = areaBounds(outline);
+  const reach = outline.kind === 'sector' ? outline.radius : outline.kind === 'circle' ? outline.radius : Math.min(len * 2, Math.hypot(b.maxX - b.minX, b.maxY - b.minY));
+  return { x: from.x + (dx / len) * reach, y: from.y + (dy / len) * reach };
+}

@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (how spell areas look on the map)
+- A spell area is its exact shape with one thin edge in the element's colour, its filling strongest at the edge and nearly clear in the middle, drawn under the tokens.
+- Web, Moonbeam, Darkness, Fog Cloud, Spirit Guardians, Wall of Fire, Entangle, Silence, Grease and Spike Growth have a look of their own. Darkness and Fog Cloud are opaque for players and see-through for the DM.
+- An instant spell's area bursts once when it appears and then stands still as its outline.
+- While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
+
 ### Added (the sheet at an analog table)
 - The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
 

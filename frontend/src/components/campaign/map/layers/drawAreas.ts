@@ -6,15 +6,19 @@
 // as it sees the drawings there. An area for the GM alone shows in the
 // GM's own view only.
 //
-// Each element but `none` is drawn in layers (drawAreaFx.ts): marks on the
-// ground, a moving body of noise through the element's colours, particles
-// and accents, then the crisp edge drawn here. An animated area moves on
-// the overlay's timer, about thirty frames a second while one is on the
-// screen; it stands still when `now` is null (reduced motion, the device
-// setting off, or the area made still), and a still area costs one copied
-// picture per repaint. A time budget steps the effects down on a slow
-// device (areaFx.ts AreaBudget). `none`, and an element this page does not
-// know, is a plain template.
+// Two passes (drawAreaLooks.ts has the looks): the ground (filling, marks,
+// burst, edge, hit squares) goes to a buffer out of which the token layer is
+// cut, so it reads as lying under the tokens; wisps, names, dots and rings go
+// over everything.
+//
+// Three kinds: an instant spell bursts and leaves its outline until its damage
+// is dealt (useInstantAreas); a lasting one moves quietly; one that blocks
+// sight is opaque for a player and see-through for the DM.
+//
+// An animated area moves on the overlay's timer, about thirty frames a second
+// while one is on the screen; it stands still when `now` is null (reduced
+// motion, the device setting off, or the area made still). A time budget steps
+// the effects down on a slow device (areaFx.ts AreaBudget).
 // ============================================
 
 import type { MapArea } from '@/types/areas';
@@ -22,9 +26,13 @@ import type { AreaElement } from '@/constants/areaLimits';
 import { areaBounds, areaHitFor, areaHitsToken, makesDifficult, placedAreaPath, pointInArea, traceArea, type AreaFrame, type AreaOutline, type CreatureHit } from '../aoeGeometry';
 import { hatchArea } from './drawDifficult';
 import { isHexGrid } from '@/utils/tokenCentre';
-import { FX_STILL, lookFor } from './areaFx';
+import { FX_STILL, STILL_T, lookFor } from './areaFx';
 import { areasChanged, drawAreaFx, edgeShake, type AreaFxCache } from './drawAreaFx';
-import { areaPlateY, areaSizeLabel } from './drawOverlays';
+import {
+  BURST, LOOK_RGB, clearMiddle, drawBlind, drawBurst, drawEdge, drawGround, drawRim, drawWisps,
+  hidesSight, lookOf, rgbOf, withAlpha, type LookDraw,
+} from './drawAreaLooks';
+import { areaPlateY, areaSizeLabel, type PlateSide } from './drawOverlays';
 import { areaHitLoops, drawHitLoops } from './drawHitCells';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
@@ -65,8 +73,26 @@ export function areaStyle(element: string): ElementStyle {
   return (AREA_ELEMENT_STYLES as Record<string, ElementStyle | undefined>)[element] ?? AREA_ELEMENT_STYLES.none;
 }
 
-/** Whether an area moves at all when animated. */
-const moves = (area: Pick<MapArea, 'animated' | 'element'>) => area.animated && lookFor(area.element) !== null;
+/** What an area's spell says about it, by the spell's id. */
+export interface AreaSpell {
+  name: string;
+  instant: boolean;
+}
+type Spells = ReadonlyMap<string, AreaSpell> | undefined;
+
+const spellOf = (area: Pick<MapArea, 'spellId'>, spells: Spells) => (area.spellId ? spells?.get(area.spellId) : undefined);
+
+/** The spell's own look (by its name, else by the area's label) and the area's colour, "r g b". */
+export function areaLook(area: Pick<MapArea, 'spellId' | 'label' | 'element'>, spells?: Spells) {
+  const look = lookOf(spellOf(area, spells)?.name ?? area.label);
+  // The plain template's own grey is too dark for a line on a dark floor.
+  const style = areaStyle(area.element);
+  return { look, rgb: look ? LOOK_RGB[look] : style === AREA_ELEMENT_STYLES.none ? '168 162 158' : rgbOf(style.stroke) };
+}
+
+/** Whether an area moves at all when animated; an instant spell's only bursts, which asks for its own frames. */
+const moves = (area: MapArea, spells: Spells) => area.animated && !spellOf(area, spells)?.instant
+  && (lookFor(area.element) !== null || areaLook(area, spells).look !== null);
 
 type Box = { minX: number; minY: number; maxX: number; maxY: number };
 /** `box` grown by `by` on every side. */
@@ -92,8 +118,8 @@ export function overlayTickMs(areasMoving: boolean, level: number, mist: boolean
  * animated, of an element that moves, and in `visible`. The overlay's timer
  * runs for it, so a map whose areas are off screen or still costs nothing.
  */
-export function areasAnimate(areas: readonly MapArea[], frame: AreaFrame, showGmOnly: boolean, visible: Box | null): boolean {
-  return areas.some((a) => (showGmOnly || a.audience === 'ALL') && moves(a) && overlaps(areaBounds(placedAreaPath(a, frame).hit), visible));
+export function areasAnimate(areas: readonly MapArea[], frame: AreaFrame, showGmOnly: boolean, visible: Box | null, spells?: Spells): boolean {
+  return areas.some((a) => (showGmOnly || a.audience === 'ALL') && moves(a, spells) && overlaps(areaBounds(placedAreaPath(a, frame).hit), visible));
 }
 
 /** A drawn token as its area dots read it: its centre and radius in map pixels, and its place and size on the grid (left out: by its centre). */
@@ -103,6 +129,8 @@ export interface DotToken {
   r: number;
   position?: { x: number; y: number };
   size?: { width: number; height: number } | null;
+  /** The viewer's own token. */
+  mine?: boolean;
 }
 
 export interface AreasLayerState {
@@ -125,6 +153,16 @@ export interface AreasLayerState {
   dotTokens?: ReadonlyArray<DotToken>;
   /** The map's picture is a light one (mapLuma.ts): the lit squares are drawn dark on it. */
   lightMap?: boolean;
+  /** The spells the areas came from, for their looks and kinds; left out, an area goes by its label and element. */
+  spells?: ReadonlyMap<string, AreaSpell>;
+  /** The token layer, cut out of the ground pass so that it lies under the tokens. */
+  tokenLayer?: HTMLCanvasElement | null;
+  /** A player on a lit map: only their own tokens and those they see are cut out, so no gap tells where another stands. */
+  sees?: (x: number, y: number) => boolean;
+  /** Ask for one more frame (a burst is running). */
+  again?: () => void;
+  /** A token is being carried: no plate changes sides meanwhile. */
+  holdPlates?: boolean;
 }
 
 /** A trigger's accent (mapTip.ts TIP_EDGE accent, the default theme's), its tint and its glyph's ink. */
@@ -162,6 +200,56 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
 /** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
 const dotRim = (): string => mapRgb('bg-base', '9 9 8');
 
+/** What is kept beside the effects' cache across repaints. */
+interface Kept {
+  buffer: CanvasRenderingContext2D | null;
+  /** When each instant area's burst began (performance.now). */
+  bursts: Map<string, number>;
+  seen: Set<string>;
+  /** The side each plate is on, by area id; 'aim' is the template being aimed. */
+  sides: Map<string, PlateSide>;
+}
+const keptBy = new WeakMap<AreaFxCache, Kept>();
+function keptFor(cache: AreaFxCache): Kept {
+  let kept = keptBy.get(cache);
+  if (!kept) keptBy.set(cache, (kept = { buffer: null, bursts: new Map(), seen: new Set(), sides: new Map() }));
+  return kept;
+}
+export const plateSides = (cache: AreaFxCache) => keptFor(cache).sides;
+
+/** A clear buffer the size of `ctx`'s canvas with its transform, or null where there is none to be had (tests). */
+function groundBuffer(ctx: CanvasRenderingContext2D, kept: Kept): CanvasRenderingContext2D | null {
+  const { canvas } = ctx;
+  if (!canvas || typeof ctx.getTransform !== 'function') return null;
+  kept.buffer ??= document.createElement('canvas').getContext('2d');
+  const g = kept.buffer;
+  if (!g) return null;
+  if (g.canvas.width !== canvas.width || g.canvas.height !== canvas.height) {
+    g.canvas.width = canvas.width;
+    g.canvas.height = canvas.height;
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(ctx.getTransform());
+  return g;
+}
+
+/** Cut the tokens out of the ground buffer: all of the token layer, or only around the tokens named. */
+function cutTokens(g: CanvasRenderingContext2D, layer: HTMLCanvasElement, only: readonly DotToken[] | null, zoom: number) {
+  if (!layer.width || !layer.height) return;
+  g.save();
+  if (only) {
+    g.beginPath();
+    const m = 8 / zoom;
+    for (const t of only) g.rect(t.x - t.r * 2, t.y - t.r - m, t.r * 4, t.r * 2 + NAME_PLATE_HEIGHT / zoom + m * 2);
+    g.clip();
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'destination-out';
+  g.drawImage(layer, 0, 0);
+  g.restore();
+}
+
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
   const { zoom } = viewport;
@@ -181,61 +269,114 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   let moved = false;
   // The lit squares reach up to one square past an outline: with them on, an area is still drawn while only they are on the screen.
   const view = state.show?.hits && state.visible ? grown(state.visible, state.frame.gridSize) : state.visible;
+  const kept = keptFor(fx);
+  const buffer = groundBuffer(ctx, kept);
+  const ground = buffer ?? ctx;
   const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string }> = [];
-  for (const area of state.areas) {
+  const over: Array<() => void> = [];
+  const shown = state.areas.filter((area) => {
     // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
-    if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) continue;
-    if (state.show && !areaDrawn(area, state.show)) continue;
-    const path = placedAreaPath(area, state.frame);
-    if (area.kind === 'trigger') {
-      drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
-      continue;
-    }
-    const style = areaStyle(area.element);
-    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: style.stroke });
+    if (!state.showGmOnly && (area.audience !== 'ALL' || area.hiddenFromPlayers)) return false;
+    return !state.show || areaDrawn(area, state.show);
+  }).map((area) => ({ area, path: placedAreaPath(area, state.frame), ...areaLook(area, state.spells) }));
+
+  // The element effects first, alone in the buffer, so calming their middles touches nothing else.
+  const entries = shown.filter(({ area }) => area.kind !== 'trigger').map((entry) => {
+    const { area, path } = entry;
     const box = areaBounds(path.outline);
-    if (!overlaps(path.reach ? areaBounds(path.reach) : box, view)) continue;
-    ctx.save();
-    const now = moves(area) && level < FX_STILL ? state.now : null;
+    const spell = spellOf(area, state.spells);
+    const blind = !state.showGmOnly && hidesSight(area, entry.look);
+    const onScreen = overlaps(path.reach ? areaBounds(path.reach) : box, view);
+    const now = moves(area, state.spells) && level < FX_STILL ? state.now : null;
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: withAlpha(entry.rgb, 0.95) });
+    return { ...entry, box, spell, blind, onScreen, now };
+  });
+  for (const e of entries) {
+    if (!e.onScreen || e.look || e.blind || e.spell?.instant) continue;
     const started = performance.now();
-    if (!drawAreaFx(ctx, fx, area, path, box, state.frame, style.fill, zoom, now, level)) {
-      traceArea(ctx, path.outline);
-      ctx.fillStyle = style.fill;
-      ctx.fill();
+    const style = areaStyle(e.area.element);
+    ground.save();
+    if (drawAreaFx(ground, fx, e.area, e.path, e.box, state.frame, style.fill, zoom, e.now, level)) {
+      if (buffer) clearMiddle(ground, e.path.outline);
+    } else {
+      drawRim(ground, e.path.outline, e.rgb, state.frame.gridSize || 40);
     }
-    // Difficult terrain inside it (terrain mock 7): the painted squares' hatch, clipped to its outline; only where movement counts it.
-    if (area.audience === 'ALL' && makesDifficult(area) && !isHexGrid(state.frame)) {
-      ctx.save();
-      traceArea(ctx, path.outline);
-      ctx.clip();
-      hatchArea(ctx, box, state.frame.gridSize, zoom);
-      ctx.restore();
-    }
-    if (now !== null) {
+    ground.restore();
+    if (e.now !== null) {
       movingMs += performance.now() - started;
       moved = true;
     }
-    const shake = edgeShake(area, state.frame.gridSize, now);
-    if (shake) ctx.translate(shake.x, shake.y);
-    traceArea(ctx, path.outline);
-    ctx.strokeStyle = style.stroke;
-    ctx.lineWidth = 2 / zoom;
-    if (area.audience === 'GM') ctx.setLineDash([6 / zoom, 4 / zoom]);
-    ctx.stroke();
-    if (area.id === state.selectedId) {
-      ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      ctx.lineWidth = 4 / zoom;
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    if (shake) ctx.translate(-shake.x, -shake.y);
-    // "Squares that are hit": the squares the area counts, above its effect and its edge, under the label (the label stands the same on and off).
-    if (state.show?.hits) drawHitLoops(ctx, areaHitLoops(area, path.hit, state.frame), style.stroke, zoom, state.lightMap);
+  }
 
-    // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
-    // so it leaves the token an aura follows free; over where a cone or line starts.
-    if (state.show?.names !== false) {
+  for (const e of entries) {
+    if (!e.onScreen) continue;
+    const { area, path, box, look, rgb, blind, now, spell } = e;
+    const started = performance.now();
+    const d: LookDraw = { ctx: ground, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id };
+    ground.save();
+    if (blind) drawBlind(d, look === 'darkness' || area.effect === 'magicalDarkness');
+    else if (look) drawGround(d);
+    // Difficult terrain inside it (terrain mock 7): the painted squares' hatch, clipped to its outline; only where movement counts it.
+    if (area.audience === 'ALL' && makesDifficult(area) && !isHexGrid(state.frame)) {
+      ground.save();
+      traceArea(ground, path.outline);
+      ground.clip();
+      hatchArea(ground, box, state.frame.gridSize, zoom);
+      ground.restore();
+    }
+    // An instant spell just cast (the server's clock and this one may differ a little) bursts out from where it was cast.
+    if (spell?.instant) {
+      if (!kept.seen.has(area.id)) {
+        kept.seen.add(area.id);
+        const age = Date.now() - Date.parse(area.createdAt);
+        if (state.now !== null && area.animated && age < 3000 && age > -10000) kept.bursts.set(area.id, performance.now());
+      }
+      const began = kept.bursts.get(area.id);
+      const age = began === undefined ? BURST : (performance.now() - began) / 1000;
+      if (age < BURST) {
+        drawBurst(d, path.origin, age, 1, area.element);
+        over.push(() => drawBurst({ ...d, ctx }, path.origin, age, 0.18, area.element));
+        state.again?.();
+      } else kept.bursts.delete(area.id);
+    }
+    const shake = edgeShake(area, state.frame.gridSize, now);
+    if (shake) ground.translate(shake.x, shake.y);
+    drawEdge(ground, path.outline, rgb, zoom, { dash: area.audience === 'GM' ? [6, 4] : undefined, selected: area.id === state.selectedId });
+    if (shake) ground.translate(-shake.x, -shake.y);
+    // "Squares that are hit": the squares the area counts, above its filling and its edge (the label stands the same on and off).
+    if (state.show?.hits) drawHitLoops(ground, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap);
+    ground.restore();
+    if (look && !blind) over.push(() => drawWisps({ ...d, ctx }));
+    if (look && now !== null) {
+      movingMs += performance.now() - started;
+      moved = true;
+    }
+  }
+
+  if (buffer && entries.some((e) => e.onScreen)) {
+    if (state.tokenLayer) {
+      cutTokens(buffer, state.tokenLayer, state.sees ? (state.dotTokens ?? []).filter((t) => t.mine || state.sees!(t.x, t.y)) : null, zoom);
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(buffer.canvas, 0, 0);
+    ctx.restore();
+  }
+  for (const draw of over) {
+    ctx.save();
+    draw();
+    ctx.restore();
+  }
+
+  for (const { area, path } of shown) {
+    if (area.kind === 'trigger') drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
+  }
+
+  // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
+  // so it leaves the token an aura follows free; over where a cone or line starts.
+  if (state.show?.names !== false) {
+    for (const { area, path, box, rgb, look, onScreen } of entries) {
+      if (!onScreen) continue;
       const text = area.label ?? areaSizeLabel(area);
       const fontSize = Math.max(10, 12 / zoom);
       const { x: ox, y: oy } = path.origin;
@@ -250,16 +391,26 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
         ctx.font = plateFont(fontSize);
         const w = ctx.measureText(text).width + fontSize * 2.45;
         const tokens = state.dotTokens.map((t) => ({ x: t.x - t.r, y: t.y - t.r, w: t.r * 2, h: t.r * 2 + NAME_PLATE_HEIGHT / zoom }));
-        tipY = areaPlateY(tipBox.minY - off, tipBox.maxY + off, { x: cx - w / 2, y: 0, w, h: plateHeight(fontSize) }, tokens, state.frame.height * state.frame.gridSize);
+        // It keeps its side until that one is taken; a new area takes over the side its aim template was on.
+        const held = kept.sides.get(area.id) ?? kept.sides.get('aim');
+        kept.sides.delete('aim');
+        const bottom = tipBox.maxY + off;
+        tipY = held && state.holdPlates ? (held === 'top' ? tipBox.minY - off : bottom)
+          : areaPlateY(tipBox.minY - off, bottom, { x: cx - w / 2, y: 0, w, h: plateHeight(fontSize) }, tokens, state.frame.height * state.frame.gridSize, held);
+        kept.sides.set(area.id, tipY === bottom ? 'bottom' : 'top');
       }
       // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
-      drawMapTip(ctx, text, round ? cx : ox, round ? tipY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: style === AREA_ELEMENT_STYLES.none ? undefined : style.stroke });
+      ctx.save();
+      drawMapTip(ctx, text, round ? cx : ox, round ? tipY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // A frame that made an area's geometry or marks costs once, not every frame: it is left out.
   if (moved && fx.builds === builds) fx.budget.record(movingMs);
+  // Forget what was kept for areas no longer there.
+  const ids = new Set(state.areas.map((a) => a.id));
+  for (const map of [kept.bursts, kept.seen, kept.sides]) for (const id of [...map.keys()]) if (id !== 'aim' && !ids.has(id)) map.delete(id);
 
   // A dot per area a token stands in, at its top right (at most three), in the area's colour.
   if (dotAreas.length > 0) {
@@ -300,21 +451,15 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
 
 /**
  * Where Move would put the tapped area: its own outline at the square the server says it stops in (the placing preview's drawing, `areaPath`),
- * dashed in its element's colour over a light fill, so a pick is seen before it is sent.
+ * dashed in its own colour over a light rim, so a pick is seen before it is sent.
  */
-export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame; /** This device shows the squares that are hit. */ hits?: boolean; lightMap?: boolean }, viewport: Viewport): void {
-  const style = areaStyle(state.area.element);
+export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area: MapArea; to: { x: number; y: number }; frame: AreaFrame; /** This device shows the squares that are hit. */ hits?: boolean; lightMap?: boolean; spells?: ReadonlyMap<string, AreaSpell> }, viewport: Viewport): void {
+  const { rgb } = areaLook(state.area, state.spells);
   const moved = { ...state.area, anchorX: state.to.x, anchorY: state.to.y };
   const { outline, hit } = placedAreaPath(moved, state.frame);
-  const px = 1 / viewport.zoom;
   ctx.save();
-  traceArea(ctx, outline);
-  ctx.fillStyle = style.fill;
-  ctx.fill();
-  ctx.setLineDash([8 * px, 5 * px]);
-  ctx.lineWidth = 2 * px;
-  ctx.strokeStyle = style.stroke;
-  ctx.stroke();
+  drawRim(ctx, outline, rgb, state.frame.gridSize);
+  drawEdge(ctx, outline, rgb, viewport.zoom, { dash: [8, 5] });
   ctx.restore();
-  if (state.hits) drawHitLoops(ctx, areaHitLoops(moved, hit, state.frame), style.stroke, viewport.zoom, state.lightMap);
+  if (state.hits) drawHitLoops(ctx, areaHitLoops(moved, hit, state.frame), withAlpha(rgb, 0.95), viewport.zoom, state.lightMap);
 }

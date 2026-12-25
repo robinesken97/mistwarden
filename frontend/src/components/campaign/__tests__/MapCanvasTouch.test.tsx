@@ -2600,7 +2600,8 @@ describe('the AoE template by touch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
   }
   /** A 20-foot circle is 4 squares, 200 pixels, across its radius. */
-  const circles = (calls: number[][]) => calls.filter((a) => a[2] === 200).map((a) => [a[0], a[1]]);
+  /** Each circle once, however often its outline is traced (filling, edge). */
+  const circles = (calls: number[][]) => [...new Set(calls.filter((a) => a[2] === 200).map((a) => `${a[0]} ${a[1]}`))].map((c) => c.split(' ').map(Number));
 
   it('snaps a circle to the middle of the square it is placed in', async () => {
     await shown();
@@ -2642,8 +2643,9 @@ describe('the AoE template by touch', () => {
   // A finger has no hover to aim with: a drag sets the cone's square where it
   // lands and aims it at where it lifts, and the aim stays after the lift.
   it.each([
-    ['east', 325, (x: number) => x > 150],
-    ['west', -75, (x: number) => x < 100],
+    // The lit squares start on the edge of the cone's own square.
+    ['east', 325, (x: number) => x >= 150],
+    ['west', -75, (x: number) => x <= 100],
   ])('aims a cone by the drag, %s, and keeps the aim after the lift', async (_way, toX, onThatSide) => {
     await shown();
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));
