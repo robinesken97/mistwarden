@@ -10,7 +10,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Award } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { ListScroll, PictureGroup, Value } from '@/components/common/ChangeList';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -110,7 +110,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
   const problem = error ?? (failed && (apiErrorMessage(failed) ?? 'The XP could not be worked out.'));
   return (
     <Modal
-      icon={Award}
+      icon={Trophy}
       open
       onClose={onClose}
       title="Award XP"

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // A scene's conditions (rain, a hot day) in Edit scene: the rows, and the small
 // window for one. Each change is saved at once, onto the list as it is stored.
+import { nameOption } from '@/components/ui/nameSymbol';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { CloudSun, Hourglass, Pencil, Plus, Trash2 } from 'lucide-react';
 import mapService from '@/services/map.service';
@@ -200,7 +201,7 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
           <div className="field-row grid grid-cols-3 gap-u12">
             <Block>
               <FieldLabel as="div">Ability</FieldLabel>
-              <Select aria-label="Ability" className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as Ability)}>
+              <Select aria-label="Ability" optionIcon={nameOption('ability')} className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as Ability)}>
                 {ABILITY_KEYS.map((key) => <option key={key} value={key}>{key.toUpperCase()}</option>)}
               </Select>
             </Block>

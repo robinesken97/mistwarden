@@ -147,7 +147,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       // In the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
       actions: (
         <div className="flex flex-col gap-3">
-          {read?.isLoading && <p className="text-ink-muted">Loading description...</p>}
+          {read?.isLoading && <p className="text-ink-muted">Loading description.</p>}
           {read?.data?.description && <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0 last:[text-box:trim-end_cap_alphabetic]"><Markdown terms>{read.data.description}</Markdown></div>}
           {own && <p className="whitespace-pre-wrap"><RuleText text={own} /></p>}
           {read?.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}

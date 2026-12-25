@@ -12,6 +12,7 @@
 // ============================================
 
 import { Fragment, useState } from 'react';
+import { Ruler } from 'lucide-react';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
@@ -19,6 +20,7 @@ import type { Token } from '@/types';
 import { Select } from '@/components/ui/Select';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
+import { nameSymbol } from '@/components/ui/nameSymbol';
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -151,7 +153,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
         <>
           <div className="flex flex-wrap justify-center gap-1.5" aria-label="Read from the token">
             {read.disposition && <StatusPill size="md" tone={DISPOSITION[read.disposition].tone}>{DISPOSITION[read.disposition].word}</StatusPill>}
-            <StatusPill size="md">{`${read.distanceFt} ft`}</StatusPill>
+            <StatusPill size="md" icon={<Ruler aria-hidden="true" className="size-3.5" />}>{`${read.distanceFt} ft`}</StatusPill>
             {read.conditions.map((c) => (
               <StatusPill key={c} size="md" tone="warn" icon={c in STATE_ICON_GLYPHS ? <StateIcon name={c as StateIconName} size={14} /> : undefined}>{capital(c)}</StatusPill>
             ))}
@@ -182,7 +184,7 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
         {applying.map((f) => (
           <Fragment key={f.feature}>
             <StatusPill size="md" tone="brand" icon={<GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} />}>{f.feature}</StatusPill>
-            <StatusPill size="md" tone="brand">{f.reason}</StatusPill>
+            <StatusPill size="md" tone="brand" icon={nameSymbol(f.reason) ?? undefined}>{f.reason}</StatusPill>
           </Fragment>
         ))}
       </div>

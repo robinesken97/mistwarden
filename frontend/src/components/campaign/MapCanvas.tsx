@@ -239,6 +239,7 @@ import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/compact/ActionSheet';
+import { PartsLine } from '@/components/ui/TermParts';
 import { TokenSheetPicture, tokenSheetLine } from '@/components/campaign/compact/tokenSheetHeader';
 import { anyMenuShown, menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import '@/styles/spirit-effects.css';
@@ -6633,7 +6634,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="text-center">
             <div className="w-8 h-8 border-4 border-moss-green/30 border-t-moss-green rounded-full animate-spin mx-auto mb-2" />
-            <p className="text-sm text-stone-gray">Loading map...</p>
+            <p className="text-sm text-stone-gray">Loading map.</p>
           </div>
         </div>
       )}
@@ -6738,7 +6739,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 <p className={`m-0 break-words text-base leading-6 ${TITLE_FACE}`}>{tokenDisplayName(contextMenu.token)}</p>
                 {(() => {
                   const line = tokenSheetLine(contextMenu.token, user?.id, campaign?.memberships, visibleTokenHp(contextMenu.token, shownHp, isGM && !previewing));
-                  return line && <p className="m-0 truncate text-xs text-ink-muted">{line}</p>;
+                  return line && <PartsLine spoken parts={line} className="text-ink-muted" />;
                 })()}
               </div>
             </div>

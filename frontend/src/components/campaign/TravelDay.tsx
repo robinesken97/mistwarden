@@ -22,6 +22,7 @@ import DcPart from '@/components/ui/DcPart';
 import Modal from '@/components/ui/Modal';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
+import { elementSymbol } from '@/components/ui/nameSymbol';
 import UnitNumber from '@/components/ui/UnitNumber';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
@@ -150,7 +151,7 @@ function ForecastGroups({ preview, request }: { preview: TravelPreview; request:
   return (
     <>
       <ListGroup name="Exhaustion" note={saves ? 'The higher level if the saves fail.' : undefined} rows={exhaustion} />
-      <ListGroup name="Days without food" rows={food} />
+      <ListGroup name="Days without food" symbol={elementSymbol('food', 16)} rows={food} />
       <LeftOut characters={preview.characters.filter((c) => !isReady(c))} />
     </>
   );
@@ -269,8 +270,8 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
           </div>
           <SettingsRow label="Food and water" hint="What each one gets.">
             <span className="flex gap-3">
-              <UnitNumber label="Pounds of food each" value={draft.each.pounds} onChange={(pounds) => setEach({ pounds })} unit="lb" {...food} />
-              <UnitNumber label="Gallons of water each" value={draft.each.gallons} onChange={(gallons) => setEach({ gallons })} unit="gal" {...food} />
+              <UnitNumber symbol={elementSymbol('food')} label="Pounds of food each" value={draft.each.pounds} onChange={(pounds) => setEach({ pounds })} unit="lb" {...food} />
+              <UnitNumber symbol={elementSymbol('water')} label="Gallons of water each" value={draft.each.gallons} onChange={(gallons) => setEach({ gallons })} unit="gal" {...food} />
             </span>
           </SettingsRow>
         </div>
@@ -300,8 +301,8 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
                 return (
                   <SettingsRow key={c.id} label={c.name} hint={packed === undefined ? undefined : `${plural(packed, 'ration')} in the pack.`}>
                     <span className="flex gap-3">
-                      <UnitNumber label={`Pounds of food for ${c.name}`} value={ration.pounds} onChange={(pounds) => setOwn(c.id, { pounds })} unit="lb" {...food} />
-                      <UnitNumber label={`Gallons of water for ${c.name}`} value={ration.gallons} onChange={(gallons) => setOwn(c.id, { gallons })} unit="gal" {...food} />
+                      <UnitNumber symbol={elementSymbol('food')} label={`Pounds of food for ${c.name}`} value={ration.pounds} onChange={(pounds) => setOwn(c.id, { pounds })} unit="lb" {...food} />
+                      <UnitNumber symbol={elementSymbol('water')} label={`Gallons of water for ${c.name}`} value={ration.gallons} onChange={(gallons) => setOwn(c.id, { gallons })} unit="gal" {...food} />
                     </span>
                   </SettingsRow>
                 );
@@ -430,7 +431,7 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
         {manual ? <ForecastGroups preview={preview} request={request} /> : (
           <>
             <ListGroup name="Exhaustion" rows={tired} />
-            <ListGroup name="Days without food" rows={hungry} />
+            <ListGroup name="Days without food" symbol={elementSymbol('food', 16)} rows={hungry} />
             <LeftOut characters={results.filter((c) => LEFT_OUT.includes(c.status))} />
           </>
         )}

@@ -14,21 +14,21 @@ type Member = Pick<CampaignMembership, 'userId' | 'role'> & { user?: { displayNa
 /**
  * "Yours" or "Alice's" for a token a player moves, and its hit points as
  * `hp` gives them (the map passes what `visibleTokenHp` lets this viewer
- * see), joined by a dot; nothing when there is neither.
+ * see), as the parts of one line; nothing when there is neither.
  */
 export function tokenSheetLine(
   token: Pick<Token, 'controlledBy'>,
   viewerId: string | undefined,
   memberships: readonly Member[] | undefined,
   hp: CharacterHpInfo | null
-): string | undefined {
+): string[] | undefined {
   const parts: string[] = [];
   const standing = tokenControllerStanding(token.controlledBy, memberships);
   if (standing.kind === 'player') parts.push(token.controlledBy === viewerId ? 'Yours' : `${standing.name}'s`);
   // In a form (Wild Shape, Polymorph) the form's hit points are the ones in play.
   const shown = hp && hpInPlay(hp);
   if (shown) parts.push(`${shown.current} / ${shown.max} HP${shown.temp > 0 ? ` +${shown.temp}` : ''}`);
-  return parts.length > 0 ? parts.join(' · ') : undefined;
+  return parts.length > 0 ? parts : undefined;
 }
 
 /** The token's picture, when this viewer is sent one, else its colour and first letter, as the details card draws it. */

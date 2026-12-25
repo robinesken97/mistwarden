@@ -23,6 +23,7 @@
 // ============================================
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { PartsLine } from '@/components/ui/TermParts';
 import { motion } from 'framer-motion';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -43,7 +44,8 @@ export interface ActionSheetProps {
   /** Called by Cancel, the backdrop, Escape, the browser's Back and every item that does not keep the menu open. */
   onClose: () => void;
   /** A line under the title: whose it is, its hit points. */
-  subtitle?: string;
+  /** One part, or several with a short hairline between them. */
+  subtitle?: string | readonly string[];
   /** Drawn before the title, such as the token's picture. */
   leading?: ReactNode;
   /**
@@ -140,7 +142,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                 <h2 id={titleId} className={cn('break-words leading-6 [text-box:trim-both_cap_alphabetic]', CARD_TITLE_CLASS)}>
                   {title}
                 </h2>
-                {subtitle && <p className="-my-1 truncate py-1 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>}
+                {subtitle && <PartsLine spoken parts={[subtitle].flat()} className="text-ink-muted" />}
               </div>
             </div>
 

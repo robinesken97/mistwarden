@@ -683,7 +683,7 @@ export default function ProfilePage() {
           <RowGroup title="Profile information" icon={UserRound} headAs="h2" {...handlers}>
             {editingProfile ? (
               <form onSubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
-                <SettingsField label="Display name" htmlFor="profile-display-name">
+                <SettingsField label="Display name" htmlFor="profile-display-name" className="fields-mid">
                   <input
                     id="profile-display-name"
                     type="text"

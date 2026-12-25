@@ -81,6 +81,7 @@ export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: Roll
   const atkBonus = extractAttackBonus(description);
   const attack = atkBonus === null ? null : {
     label:             `${name} (Attack ${formatModifier(atkBonus)})`,
+    attack:            name,
     expression:        `1d20${formatModifier(atkBonus)}`,
     purpose:           `${name} Attack`,
     supportsAdvantage: true,
@@ -92,6 +93,7 @@ export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: Roll
     const suffix = dice.length > 1 ? ` ${idx + 1}` : '';
     damage.push({
       label:             `${name} (${kind === 'Action' ? 'Damage' : `${kind} Damage`}${suffix} ${expr})`,
+      attack:            name,
       expression:        expr,
       purpose:           `${name} Damage${suffix}`,
       supportsAdvantage: false,

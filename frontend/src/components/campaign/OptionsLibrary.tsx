@@ -51,6 +51,7 @@ import { LibraryFilterRow, LibrarySearch } from './LibraryControls';
 import { LIST_SCROLL, NONE } from './panelList';
 import { RowGroup } from '@/components/ui/Row';
 import SheetRow from '@/components/sheet/SheetRow';
+import { PartsLine } from '@/components/ui/TermParts';
 import StateIcon from '@/components/ui/StateIcon';
 import { conditionState } from '@/utils/tokenStates';
 import { cn } from '@/utils/cn';
@@ -96,7 +97,6 @@ export interface OptionEntry {
   text: () => ReactNode;
 }
 
-const list = (items: string[] | undefined) => (items ?? []).join(', ');
 const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
 
 /** Rows for a segment from what the routes sent. */
@@ -119,9 +119,9 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
     case 'backgrounds':
       return (options?.backgrounds ?? []).map((r) => {
         const choices = r.data.skillChoices;
-        const skills = list(r.data.skills) || (choices ? `${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}` : '');
+        const [first = '', ...more] = r.data.skills?.length ? r.data.skills : choices ? [`${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}`] : [];
         return {
-          id: r.id, name: r.name, from: r, readable: r.description !== null, line: { value: skills, facts: [] },
+          id: r.id, name: r.name, from: r, readable: r.description !== null, line: { value: first, facts: more },
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
@@ -342,13 +342,13 @@ function OptionText({ description, featureTexts, omit }: { description: string |
 function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
   const { id } = row;
   const full = useQuery({ queryKey: ['campaign-class', campaignId, id], queryFn: () => api.getCampaignClass(campaignId, id) });
-  if (full.isLoading) return <p className="text-stone-gray">Loading description...</p>;
+  if (full.isLoading) return <p className="text-stone-gray">Loading description.</p>;
   if (full.isError || !full.data) return <p className="text-danger-ink">{apiErrorMessage(full.error) ?? 'Could not load the class.'}</p>;
   const { subclasses } = full.data;
   return (
     <>
       <OptionText description={full.data.description} featureTexts={full.data.featureTexts ?? null} />
-      {subclasses.length > 0 && <p className="text-ink-muted">Subclasses: {subclasses.map((s) => s.name).join(', ')}</p>}
+      {subclasses.length > 0 && <PartsLine spoken className="text-ink-muted" parts={subclasses.map((s, i) => (i ? s.name : `Subclasses: ${s.name}`))} />}
     </>
   );
 }

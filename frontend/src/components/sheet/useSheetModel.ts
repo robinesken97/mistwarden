@@ -23,7 +23,7 @@ export function useSheetModel(props: SheetProps, ownShown = false) {
   const core = useMemo(() => sheetCore({ character, form, castInForm, rollRules, trackEncumbrance }, effects, ownShown), [character, form, castInForm, rollRules, trackEncumbrance, effects, ownShown]);
   const head = headModel(core, {
     onRoll, rollMode, rollRules, inspirationAsPoints, combatant, movementCounted,
-    gameSystem: character.gameSystem, characterName: character.name,
+    gameSystem: character.gameSystem, characterName: character.name, campaignId: character.campaignId,
   });
   return { core, head, tabs: tabModel(core, effects, character.id) };
 }

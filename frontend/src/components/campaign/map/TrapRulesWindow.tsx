@@ -22,6 +22,7 @@ import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fif
 import { EFFECT_CONDITIONS, type EffectCondition } from '@/utils/rules/effects/model';
 import { DICE_BOX } from './SpellAreaCard';
 import { attackWords, conditionWords, extraWords, hasBurst, setOffWords, spellLevelMax, spellWords, trapRulesProblem, type TrapCard, type TrapRules } from './trapRules';
+import { nameOption } from '@/components/ui/nameSymbol';
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
@@ -41,7 +42,7 @@ function Num({ label, value, onChange, unit, before, min = 0, max }: { label: st
 
 function AbilitySelect({ label, value, onChange, none }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} className={SHORT}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={SHORT}>
       {none && <option value="">None</option>}
       {ABILITY_KEYS.map((a) => <option key={a} value={a} data-hint={ABILITY_LABELS[a]}>{a.toUpperCase()}</option>)}
     </Select>
@@ -50,7 +51,7 @@ function AbilitySelect({ label, value, onChange, none }: { label: string; value:
 
 function ConditionSelect({ label, value, not, onChange }: { label: string; value: EffectCondition | null; /** The other one: a trap gives each once. */ not: EffectCondition | null; onChange: (condition: EffectCondition | null) => void }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as EffectCondition | null)} className={WIDE}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as EffectCondition | null)} optionIcon={nameOption()} className={WIDE}>
       <option value="">None</option>
       {EFFECT_CONDITIONS.filter((c) => c !== not).map((c) => <option key={c} value={c}>{capitalised(c)}</option>)}
     </Select>

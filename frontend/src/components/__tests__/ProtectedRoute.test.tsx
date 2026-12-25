@@ -77,7 +77,7 @@ describe('ProtectedRoute', () => {
   it('shows loading spinner while auth is loading', () => {
     mockUseAuth.mockReturnValue(makeAuthState({ loading: true }));
     renderRoute(<div>Protected Content</div>);
-    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.getByText('Loading.')).toBeInTheDocument();
     expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
   });
 
