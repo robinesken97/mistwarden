@@ -163,7 +163,8 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
   if (lasts && !touch && more()) parts.push(lasts);
   if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : 'At will');
-  if (unprepared) parts.push('Not prepared');
+  // Preparing, the switch says it.
+  if (unprepared && !prepare) parts.push('Not prepared');
   // Added last: they change nothing about which of the facts above find room.
   const own = castWith?.ability && (FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(castWith.ability)] as Ability);
   if (own) parts.splice(innate || (!prepare && spell.alwaysPrepared && spell.level > 0) ? 1 : 0, 0, <span title={cap(own)}><AbilityIcon ability={own} size={18} className={PART} />{abilityCode(own)}</span>);
@@ -186,10 +187,9 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
         : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>,
       label: 'Cast with',
       value: (
-        // Narrow, the ability drops its word and keeps its symbol, as in the head, so the three parts stay on one line.
-        <span data-cast-with="" className="@container parts-line block">
+        <span data-cast-with="" className="parts-line block">
           <span className="library-row-parts text-ink!">
-            {by && <span><AbilityWord ability={by} className="@max-[11rem]:[&_[data-ability-text]]:sr-only" /></span>}
+            {by && <span><AbilityWord ability={by} /></span>}
             <span><ShieldCheck className={cn('mr-1.5 inline size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />DC {dc}</span>
             <span>{hit >= 0 ? `+${hit}` : hit}</span>
           </span>

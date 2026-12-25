@@ -14,6 +14,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import Sheet from '../../Sheet';
+import { classCasts, rowClassOf, type SpellsRow } from '../model';
 
 const live = () => ({
   markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, concentrationCheck: null,
@@ -42,6 +43,7 @@ describe('two casting classes', () => {
     for (const text of ['Cleric', 'WIS', '14', '+6', '3/8']) expect(head('Cleric').getByText(text)).toBeInTheDocument();
     for (const text of ['Wizard', 'INT', '2/6']) expect(head('Wizard').getByText(text)).toBeInTheDocument();
     expect(document.querySelector('[data-figure="Save DC"]')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Spellcasting' })).toBeInTheDocument();
     const heads = document.querySelector('[data-class-head] .col-span-full')!;
     expect([...heads.children].map((c) => c.textContent)).toEqual(['Class', 'Ability', 'DC', 'Attack', 'Prepared']);
     // The ability's modifier, from which the DC and the attack come: Wisdom +3, proficiency +3.
@@ -69,12 +71,45 @@ describe('two casting classes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Prepared Cleric: 3 of 8' }));
     expect(hint()).toBe('Cleric 3 of 8Wizard 2 of 6');
     expect(screen.getByRole('button', { name: 'Save 5 of 14' })).toBeInTheDocument();
+    // The switch says it: no "Not prepared" beside one that is off.
+    expect(row('Guiding Bolt').queryByText('Not prepared')).toBeNull();
     await userEvent.click(screen.getByRole('switch', { name: 'Prepare Guiding Bolt' }));
     expect(hint()).toBe('Cleric 4 of 8Wizard 2 of 6');
     // Nothing left to choose in either class.
     await userEvent.click(screen.getByRole('switch', { name: 'Prepare Misty Step' }));
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(l.setPrepared).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a spell no class gave', () => {
+  const data = part.cases!.find((c) => c.id === 'sp-two')!.character!.data as FifthEditionCharacterData;
+  const of = (spell: object, more: object = {}, lists?: string[]) => rowClassOf(data, {
+    spell: { name: 'Spark', level: 0, ...spell }, linked: lists ? { classes: lists } : null, index: -1, ...more,
+  } as unknown as SpellsRow, classCasts(data));
+
+  it('has no class: an innate one, and a species\' or feat\'s own', () => {
+    expect(of({ ability: 'cha' }, { innate: { source: 'Infernal Legacy' } }, ['Wizard'])).toBeUndefined();
+    expect(of({ ability: 'int', fromChoice: { feature: 'species:high elf:cantrip' } }, {}, ['Wizard'])).toBeUndefined();
+    expect(of({ ability: 'cha' }, {}, ['Cleric'])).toBeUndefined();
+  });
+
+  it('keeps the class of a class\'s own choice, and of a row that names one', () => {
+    expect(of({ ability: 'wis', fromChoice: { feature: 'class:cleric:bonus cantrip' } })).toBe('Cleric');
+    expect(of({ ability: 'cha', class: 'Wizard' })).toBe('Wizard');
+  });
+});
+
+describe('preparing past one class\'s maximum', () => {
+  it('counts no class\'s surplus towards another\'s room', async () => {
+    const { character } = part.cases!.find((c) => c.id === 'sp-two')!;
+    const data = character!.data as FifthEditionCharacterData;
+    const some = (cls: string, count: number, prepared = true) => Array.from({ length: count }, (_, i) => ({ name: `${cls} ${prepared} ${i}`, level: 1, class: cls, prepared, ritual: false, concentration: false }));
+    const over = { ...character!, data: { ...data, spellcasting: { ...data.spellcasting, spells: [...some('Cleric', 9), ...some('Wizard', 5), ...some('Wizard', 1, false)] } } } as Character;
+    render(<QueryClientProvider client={queryClient}><Sheet character={over} live={live()} /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Prepared Cleric: 9 of 8' }));
+    expect(screen.getByRole('button', { name: 'Save 13 of 14' })).toBeInTheDocument();
   });
 });
 
@@ -85,9 +120,16 @@ describe('every class at once', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Cleric' }));
     expect(screen.getByRole('button', { name: 'Guiding Bolt' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Magic Missile' })).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'More spell filters: Cleric' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('option', { name: 'All classes' }));
+    expect(document.querySelector('[data-only-class]')).toHaveTextContent('Only Cleric');
+    await userEvent.click(screen.getByRole('button', { name: 'Show all classes' }));
     expect(screen.getByRole('button', { name: 'Magic Missile' })).toBeInTheDocument();
+  });
+
+  it('closes the "..." after Concentration, as with one class', async () => {
+    await open('sp-everyone');
+    await userEvent.click(screen.getByRole('combobox', { name: 'More spell filters' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Concentration' }));
+    expect(screen.queryByRole('listbox')).toBeNull();
   });
 
   it('keeps the class rows closed behind their head, and remembers that they were opened', async () => {
@@ -115,6 +157,20 @@ describe('adding a spell', () => {
     expect(screen.getByText('Added Guidance for Wizard.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(added(l, character!)).toMatchObject({ name: 'Guidance', class: 'Wizard' });
+    list.mockRestore();
+    queryClient.setQueryData(key, stored);
+  });
+
+  it('offers a wizard spell to a third caster by subclass', async () => {
+    const { character } = part.cases!.find((c) => c.id === 'sp-everyone')!;
+    const key = queryKeys.campaignSpells(character!.campaignId!);
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const spark = { id: 'lib-spark', name: 'Spark', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', classes: ['Wizard'] } as SpellSummary;
+    const list = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([...stored, spark]);
+    queryClient.setQueryData(key, [...stored, spark]);
+    await open('sp-everyone', { ...live(), changeSpells: vi.fn() });
+    await userEvent.click(screen.getByRole('button', { name: 'Add spell' }));
+    for (const cls of ['Wizard', 'Fighter', 'Rogue']) expect(await screen.findByRole('button', { name: `Add Spark (${cls})` })).toBeInTheDocument();
     list.mockRestore();
     queryClient.setQueryData(key, stored);
   });

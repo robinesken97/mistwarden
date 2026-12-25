@@ -20,6 +20,7 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
+import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { castingClasses, spellLists } from '@/utils/rules/spellAbility';
 import { levelName } from '@/utils/sheetMechanics';
 import { addLibrarySpells, addTypedSpell } from '@/utils/sheetSpells';
@@ -56,6 +57,8 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
   const [level, setLevel] = useState('1');
   const spells = sheet.spellcasting?.spells ?? [];
   const casting = castingClasses(sheet).map((c) => c.name);
+  // A Fighter or Rogue who casts by subclass has no list of its own: it learns from the wizard's.
+  const thirds = sheetClassLevels(sheet).filter((c) => c.casting?.casterKind === 'third' && /^(fighter|rogue)$/i.test(c.name)).map((c) => c.name);
   const several = casting.length > 1;
   const [cls, setCls] = useState(casting.find((c) => c.toLowerCase() === sheet.spellcasting?.class?.trim().toLowerCase()) ?? casting[0]);
 
@@ -65,7 +68,7 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
         campaignId={campaignId}
         groupBy={several ? (spell) => {
           const on = spellLists(sheet, spell).map((l) => l.toLowerCase());
-          return casting.filter((c) => on.includes(c.toLowerCase()));
+          return casting.filter((c) => on.includes(c.toLowerCase()) || (thirds.includes(c) && on.includes('wizard')));
         } : undefined}
         onClose={onClose}
         onDone={() => {

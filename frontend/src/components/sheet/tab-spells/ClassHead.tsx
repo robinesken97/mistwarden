@@ -5,7 +5,7 @@
  */
 
 import { createElement, useState, type ReactNode } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, Shield, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, GraduationCap, ShieldCheck } from 'lucide-react';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
 import { workingsAttribute, type RollWorkings } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
@@ -85,7 +85,8 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
   );
 
   return (
-    <div data-class-head="" className={cn('@container', folds ? '' : 'mt-7')} {...tipProps}>
+    <div data-class-head="" className="@container" {...tipProps}>
+      {!folds && <BlockHeader tone="sub" className="mt-7">Spellcasting</BlockHeader>}
       {folds && (
         <BlockHeader tone="sub" className="relative mt-7" count={`${casts.length} classes`} end={<Chevron aria-hidden="true" className="size-4 text-ink-muted" />}>
           <button type="button" aria-expanded={open} onClick={toggle}
@@ -98,10 +99,10 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
         <div className={cn('grid gap-x-1.5 text-base font-semibold text-ink lining-nums tabular-nums', prepares ? 'grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto_auto]')}>
           <div className="col-span-full grid grid-cols-subgrid items-end pb-3 font-normal">
             {/* On the names' line: the symbol's slot and its gap stand before the rows' names. */}
-            <Head className="items-start pl-6" icon={<Shield size={14} aria-hidden="true" />}>Class</Head>
+            <Head className="items-center justify-self-start pl-6" icon={<GraduationCap size={14} aria-hidden="true" />}>Class</Head>
             <Head icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>Ability</Head>
             <Head icon={<ShieldCheck size={14} aria-hidden="true" />}>DC</Head>
-            <Head icon={<DieIcon face={20} size={14} />}>Attack</Head>
+            <Head icon={<DieIcon face={20} size={14} className="text-ink-muted" />}>Attack</Head>
             {prepares && <Head icon={<BookOpen size={14} aria-hidden="true" />}>Prepared</Head>}
           </div>
           {casts.map((cast, i) => {
@@ -114,11 +115,11 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
               <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center py-3', i > 0 && 'border-t border-hairline')}>
                 {/* One slot for every class's symbol, whatever its drawing's width: all names start on one line. */}
                 <span className="flex min-w-0 items-center gap-1.5"><ClassMark name={cast.name} className="size-4.5 shrink-0" /><span className={cn('min-w-0 break-words', TRIM)}>{cast.name}</span></span>
-                <span className="-my-1 flex items-center justify-self-center text-ink-secondary" title={`${ability[0].toUpperCase()}${ability.slice(1)} ${signed(mod)}`}>
+                {/* One width for every cell: symbols and words stand on one line each, the modifier 6 px after its word. */}
+                <span className="-my-1 flex w-[4.875rem] items-center justify-self-center text-ink-secondary @max-[22rem]:w-[2.625rem]" title={`${ability[0].toUpperCase()}${ability.slice(1)} ${signed(mod)}`}>
                   <AbilityIcon ability={ability} size={18} />
-                  {/* The word's slot is as wide as the widest, "WIS": the symbols and the modifiers stand under each other. */}
-                  <span className={cn(TRIM, 'ml-1.5 w-[2.125rem] text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
-                  <span data-ability-mod="" className={cn(TRIM, 'ml-1 text-sm @max-[22rem]:ml-1.5')}>{signed(mod)}</span>
+                  <span className={cn(TRIM, 'ml-1.5 text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
+                  <span data-ability-mod="" className={cn(TRIM, 'ml-1.5 text-sm')}>{signed(mod)}</span>
                 </span>
                 {figure(`${cast.name} save DC`, String(dc.total), dc, 'score')}
                 {figure(`${cast.name} attack`, signed(attack.total), attack, 'modifier')}

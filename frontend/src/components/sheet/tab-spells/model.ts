@@ -6,6 +6,7 @@ import { castingTimeOf, spellCost, type Cost } from '@/components/character-shee
 import type { FifthEditionCharacterData, FifthEditionSpell as Spell, FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import type { InnateSpell } from '@/utils/rules/effects';
+import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
 import { castingClasses, spellClass } from '@/utils/rules/spellAbility';
 import { levelName, type SlotPool } from '@/utils/sheetMechanics';
@@ -134,6 +135,9 @@ export function classCasts(sheet: FifthEditionCharacterData, edition?: string): 
 
 /** The class a row is cast and prepared with; undefined for a feature's or feat's own spell. A row that says nothing is the class the sheet names. */
 export function rowClassOf(sheet: FifthEditionCharacterData, row: SpellsRow, casting: readonly { name: string }[]): string | undefined {
+  // A species' or feat's spell is nobody's, though a class list may have it: it brings its ability and names no class.
+  const choice = row.spell.fromChoice && mappingKeyParts(row.spell.fromChoice.feature).kind;
+  if (row.innate || (row.spell.ability && !row.spell.class && choice !== 'class' && choice !== 'subclass')) return undefined;
   const own = spellClass(sheet, row.spell, row.linked?.classes);
   if (own) return own;
   if (row.spell.ability) return undefined;

@@ -3,7 +3,7 @@
 
 import { Fragment, useCallback, useId, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, MoreHorizontal, ShieldCheck } from 'lucide-react';
+import { BookOpen, MoreHorizontal, ShieldCheck, X } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
@@ -153,6 +153,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const room = multi && limit.mode === 'computed' ? classRoom(data, rows, preparable, draft ?? new Map(), casting) : null;
   const maxOf = (name: string | undefined) => casting.find((c) => c.name === name)?.prepared?.total;
   const complete = room ? room.open.length === 0 : state.complete;
+  // Class by class, one's surplus fills no other's room: the button must not read "14 of 14" and still be open.
+  const filled = room ? casting.reduce((sum, c) => sum + Math.min(room.counts.get(c.name) ?? 0, c.prepared?.total ?? 0), 0) : state.count;
   const over = prepares && (room
     ? casting.some((c) => (room.counts.get(c.name) ?? 0) > (c.prepared?.total ?? Infinity))
     : limit.max !== undefined && state.count > limit.max);
@@ -266,13 +268,14 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
       {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
       {preparing && room && !!named?.length && (
-        <div data-class-room="" role="status" className="parts-line mt-4 text-sm">
+        // 26 px: the parts' own -4 px margin and the symbol's air then make 24 px of ink under the tab band.
+        <div data-class-room="" role="status" className="parts-line mt-[1.625rem] text-sm">
           <span className="library-row-parts">
             {named.map(({ name }) => <span key={name}><OriginGlyph kind="class" name={name}>{`${name} ${room.counts.get(name) ?? 0} of ${maxOf(name)}`}</OriginGlyph></span>)}
           </span>
         </div>
       )}
-      {preparing && note && <p className="mt-4 text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]">{note}</p>}
+      {preparing && note && <p className={cn(room && !named?.length ? 'mt-5' : 'mt-4', 'text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]')}>{note}</p>}
 
       {tip && !preparing && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
 
@@ -292,10 +295,11 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           {(extras.length > 0 || classes.length > 0) && (
             <Select asButton aria-label={byClass ? `More spell filters: ${byClass}` : 'More spell filters'} multiple={classes.length > 0}
               value={classes.length ? marked : extra} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)}
+              // With classes the menu takes several; Ritual and Concentration still close it, as with one class.
+              closeOn={(v) => !v.startsWith('class:')}
               onChange={(e) => { if (classes.length) mark(Array.from(e.target.selectedOptions, (o) => o.value)); }}
               optionIcon={(v) => (v.startsWith('class:') && v.length > 6 ? <ClassMark name={v.slice(6)} className="size-4.5 shrink-0" /> : null)}
-              // A chosen class shows its symbol in place of the dots.
-              display={byClass ? <ClassMark name={byClass} className="size-5 text-brand-ink" /> : <MoreHorizontal aria-hidden="true" className={cn('size-5', extra && 'text-brand-ink')} />}
+              display={<MoreHorizontal aria-hidden="true" className={cn('size-5', (extra || byClass) && 'text-brand-ink')} />}
               className="w-11! flex-none px-0!">
               {extras.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               {classes.length > 0 && (
@@ -306,6 +310,17 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
               )}
             </Select>
           )}
+        </div>
+      )}
+
+      {byClass && (
+        <div data-only-class="" className="mt-3 flex items-center justify-center gap-1.5 text-sm text-ink-secondary">
+          <ClassMark name={byClass} className="size-4.5 shrink-0" />
+          <span className={TRIM}>Only {byClass}</span>
+          <button type="button" aria-label="Show all classes" onClick={() => setClassFilter('')}
+            className="relative grid size-6 place-items-center rounded-md text-ink-muted hover:bg-fill after:absolute after:-inset-2.5 focus-visible:outline-2 focus-visible:outline-brand">
+            <X aria-hidden="true" className="size-4" />
+          </button>
         </div>
       )}
 
@@ -377,7 +392,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
               <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
               <Button type="button" variant={complete ? 'primary' : 'soft'} className={complete ? undefined : 'bg-fill-on!'} onClick={() => close(true)}>
                 {/* The rules allow fewer than the maximum, so a swap at 6 of 8 saves too. */}
-                {complete ? 'Done' : `Save ${state.count} of ${limit.max}`}
+                {complete ? 'Done' : `Save ${filled} of ${limit.max}`}
               </Button>
             </div>
           </div>

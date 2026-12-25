@@ -125,8 +125,8 @@ const pactAndSlots = {
 const third = { casterKind: 'third', spellcastingAbility: 'intelligence' };
 /** Every class at once: 11 of the 13 cast, at total level 19 (Lamplighter is homebrew). */
 const EVERY = [
-  { name: 'Wizard', level: 1 }, { name: 'Cleric', level: 1 }, { name: 'Paladin', level: 2 }, { name: 'Ranger', level: 2 }, { name: 'Fighter', level: 3, subclass: 'Eldritch Knight', casting: third },
-  { name: 'Rogue', level: 3, subclass: 'Arcane Trickster', casting: third }, { name: 'Bard', level: 1 }, { name: 'Druid', level: 1 }, { name: 'Sorcerer', level: 1 }, { name: 'Warlock', level: 1 },
+  { name: 'Wizard', level: 1 }, { name: 'Cleric', level: 1 }, { name: 'Paladin', level: 2 }, { name: 'Ranger', level: 2 }, { name: 'Fighter', level: 3, subclass: 'Iron Scholar', casting: third },
+  { name: 'Rogue', level: 3, subclass: 'Gloom Sleight', casting: third }, { name: 'Bard', level: 1 }, { name: 'Druid', level: 1 }, { name: 'Sorcerer', level: 1 }, { name: 'Warlock', level: 1 },
   { name: 'Lamplighter', level: 1, casting: { casterKind: 'full', spellcastingAbility: 'wisdom' } }, { name: 'Barbarian', level: 1 }, { name: 'Monk', level: 1 },
 ];
 const everyClass = {
