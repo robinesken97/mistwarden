@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * The Spells tab's head for two or more casting classes: a ruled row per class (class, ability with its modifier, save DC, attack, prepared),
+ * The Spells tab's head for two or more casting classes: a ruled row per class (class, ability, save DC, attack, prepared),
  * figures in shared columns under a head each, each with its parts on hover, focus or a long press. From four classes on the rows stand behind a group head.
  */
 
@@ -20,7 +20,7 @@ import { cn } from '@/utils/cn';
 import type { Ability } from '@/utils/levelUp';
 import { classPicture } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, type Breakdown } from '@/utils/rules/fifthEdition';
 import { withSpellAbility } from '@/utils/rules/spellAbility';
 import type { ClassCast } from './model';
 
@@ -103,7 +103,7 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
           <div className="col-span-full grid grid-cols-subgrid items-end pb-1.5 font-normal">
             {/* On the names' line: the symbol's slot and its gap stand before the rows' names. */}
             <Head className="items-center justify-self-start pl-6" icon={<GraduationCap size={14} aria-hidden="true" />}>Class</Head>
-            <Head icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>Ability</Head>
+            <Head icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>} className="items-center justify-self-center pl-4.5">Ability</Head>
             <Head icon={<ShieldCheck size={14} aria-hidden="true" />}>DC</Head>
             <Head icon={<DieIcon face={20} size={14} className="text-ink-muted" />}>Attack</Head>
             {prepares && <Head icon={<BookOpen size={14} aria-hidden="true" />}>Prepared</Head>}
@@ -113,16 +113,14 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
             const dc = fifthEditionSpellSaveDCBreakdown(sheet);
             const attack = fifthEditionSpellAttackBreakdown(sheet);
             const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(cast.ability)] as Ability;
-            const mod = spellcastingAbilityModifier(sheet);
             return (
               <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center pb-3', i > 0 ? 'border-t border-hairline pt-3' : 'pt-2')}>
                 {/* One slot for every class's symbol, whatever its drawing's width: all names start on one line. */}
                 <span className="flex min-w-0 items-center gap-1.5"><ClassMark name={cast.name} className="size-4.5 shrink-0" /><span className={cn('min-w-0 break-words', TRIM)}>{cast.name}</span></span>
-                {/* One width for every cell: symbols and words stand on one line each, the modifier 6 px after its word. */}
-                <span className="-my-1 flex w-[4.875rem] items-center justify-self-center text-ink-secondary @max-[22rem]:w-[2.625rem]" title={`${ability[0].toUpperCase()}${ability.slice(1)} ${signed(mod)}`}>
+                {/* The symbols on one line, the words centred under their head on their own (rules §2). The modifier is in the DC's and the attack's breakdown (Robin 25.12.). */}
+                <span className="-my-1 mr-1.5 flex items-center justify-self-end text-ink-secondary" title={`${ability[0].toUpperCase()}${ability.slice(1)}`}>
                   <AbilityIcon ability={ability} size={18} />
-                  <span className={cn(TRIM, 'ml-1.5 text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
-                  <span data-ability-mod="" className={cn(TRIM, 'ml-1.5 text-sm')}>{signed(mod)}</span>
+                  <span className={cn(TRIM, 'ml-1.5 w-8.5 text-center text-sm font-bold uppercase tracking-[.05em]')}>{abilityCode(ability)}</span>
                 </span>
                 {figure(`${cast.name} save DC`, String(dc.total), dc, 'score')}
                 {figure(`${cast.name} attack`, signed(attack.total), attack, 'modifier')}

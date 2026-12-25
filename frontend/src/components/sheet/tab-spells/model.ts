@@ -135,9 +135,9 @@ export function classCasts(sheet: FifthEditionCharacterData, edition?: string): 
 
 /** The class a row is cast and prepared with; undefined for a feature's or feat's own spell. A row that says nothing is the class the sheet names. */
 export function rowClassOf(sheet: FifthEditionCharacterData, row: SpellsRow, casting: readonly { name: string }[]): string | undefined {
-  // A species' or feat's spell is nobody's, though a class list may have it: it brings its ability and names no class.
+  // A species' or feat's spell is nobody's, though a class list may have it: it brings its ability and names no class. A class feature's (an invocation's) names its class.
   const choice = row.spell.fromChoice && mappingKeyParts(row.spell.fromChoice.feature).kind;
-  if (row.innate || (row.spell.ability && !row.spell.class && choice !== 'class' && choice !== 'subclass')) return undefined;
+  if ((row.innate && !row.spell.class) || (row.spell.ability && !row.spell.class && choice !== 'class' && choice !== 'subclass')) return undefined;
   const own = spellClass(sheet, row.spell, row.linked?.classes);
   if (own) return own;
   if (row.spell.ability) return undefined;

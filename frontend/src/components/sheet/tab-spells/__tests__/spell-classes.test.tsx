@@ -46,8 +46,8 @@ describe('two casting classes', () => {
     expect(screen.getByRole('heading', { name: 'Spellcasting' })).toBeInTheDocument();
     const heads = document.querySelector('[data-class-head] .col-span-full')!;
     expect([...heads.children].map((c) => c.textContent)).toEqual(['Class', 'Ability', 'DC', 'Attack', 'Prepared']);
-    // The ability's modifier, from which the DC and the attack come: Wisdom +3, proficiency +3.
-    expect(document.querySelector('[data-class-row="Cleric"] [data-ability-mod]')?.textContent).toBe('+3');
+    // The ability stands without its modifier: the DC's and the attack's breakdown have it.
+    expect(head('Cleric').queryByText('+3')).toBeNull();
   });
 
   it('says each row\'s class, and what it is cast with when opened', async () => {
@@ -97,6 +97,8 @@ describe('a spell no class gave', () => {
   it('keeps the class of a class\'s own choice, and of a row that names one', () => {
     expect(of({ ability: 'wis', fromChoice: { feature: 'class:cleric:bonus cantrip' } })).toBe('Cleric');
     expect(of({ ability: 'cha', class: 'Wizard' })).toBe('Wizard');
+    // As an invocation's spell does, which is cast at will too.
+    expect(of({ class: 'Cleric' }, { innate: { source: 'Class feature' } }, ['Wizard'])).toBe('Cleric');
   });
 });
 
