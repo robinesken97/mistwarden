@@ -97,9 +97,19 @@ it('has the family entries the list lacks, with a rarity per bonus', () => {
 
 it('gives a magic shield the shield\'s +2', () => {
   const item = transformMagicItem(listed('Spellguard Shield', 'Armor (shield)', 'very rare'));
-  expect(item).toMatchObject({ kind: 'shield', armorClass: '+2', shieldAc: 2 });
+  expect(item).toMatchObject({ kind: 'shield', armorClass: '+2', shieldAc: 2, weightLb: 6 });
   expect(armorOf({ ...item, subtype: item.subtype ?? null, armorClass: item.armorClass ?? null, strengthReq: null }))
     .toEqual({ kind: 'shield', base: 2 });
+});
+
+it('takes a bonus on a plain shield, not on a magic one', () => {
+  const plain = armor('Shield')!;
+  const magicShield = transformMagicItem(listed('Spellguard Shield', 'Armor (shield)', 'very rare'));
+  expect(familyOfBase({ ...source(plain as ReturnType<typeof transformMagicItem>), rarity: plain.rarity })).toBe('shield');
+  expect(familyOfBase({ ...source(magicShield), rarity: magicShield.rarity })).toBeNull();
+  // Either mark is enough.
+  expect(familyOfBase(source(magicShield))).toBeNull();
+  expect(familyOfBase({ name: 'Ward', kind: 'shield', subtype: 'Shield', rarity: 'rare', armorClass: '+2' })).toBeNull();
 });
 
 it('stands the Arrow of Slaying on arrows, not on a weapon', () => {

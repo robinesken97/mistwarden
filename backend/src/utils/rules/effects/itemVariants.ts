@@ -58,11 +58,14 @@ export function isAmmunition(item: Pick<VariantSource, 'name' | 'kind' | 'subtyp
 /** Magic ammunition with no stats of its own (Arrow of Slaying, "Weapon (arrow)"): it stands on arrows. */
 const isArrowEntry = (item: VariantSource): boolean => item.kind === 'weapon' && !item.damage?.trim() && detailOf(item.subtype) === 'arrow';
 
+/** A magic shield, which takes no bonus: it has a rarity, or a magic item's type line. */
+const isMagicShield = (item: VariantSource): boolean => !!item.rarity || /^armor \(shield\)/i.test(item.subtype?.trim() ?? '');
+
 /** The family a mundane base row takes a bonus from, or null for a row that takes none. Armor must have an AC the sheet reads. */
 export function familyOfBase(item: VariantSource): ItemFamily | null {
   if (magicNameBonus(item.name) !== 0 || isItemFamily(item.name) || isArrowEntry(item)) return null;
   if (isAmmunition(item)) return 'ammunition';
-  if (item.kind === 'shield') return /^\+\d$/.test(item.armorClass?.trim() ?? '') ? 'shield' : null;
+  if (item.kind === 'shield') return !isMagicShield(item) && /^\+\d$/.test(item.armorClass?.trim() ?? '') ? 'shield' : null;
   if (item.kind === 'armor') return /^(light|medium|heavy) armor$/i.test(item.subtype?.trim() ?? '') && !!item.armorClass?.trim() ? 'armor' : null;
   if (item.kind === 'weapon') return item.damage?.trim() ? 'weapon' : null;
   return null;

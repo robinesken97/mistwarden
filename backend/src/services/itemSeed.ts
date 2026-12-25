@@ -83,9 +83,9 @@ const ARMOR_WEIGHTS: Record<string, number> = {
 const SHIELD_AC = 2;
 
 /**
- * The family entries no Open5e list has (its weapon one it does). Their type
- * lines are not read from the SRD itself: TO CONFIRM against its "Magic
- * Items" entries. No description: none was fetched.
+ * The family entries no Open5e list has (its weapon one it does). The shield
+ * one's type line is not read from the SRD itself: TO CONFIRM against its
+ * "Magic Items" entry. No description: none was fetched.
  */
 export const MISSING_FAMILIES: Open5eMagicItem[] = [
   { name: 'Armor, +1, +2, or +3', type: 'Armor (light, medium, or heavy)', rarity: 'rare (+1), very rare (+2), or legendary (+3)' },
@@ -148,8 +148,10 @@ export function transformMagicItem(m: Open5eMagicItem): CreateItem {
   const type = TYPE_CORRECTIONS[m.name] ?? m.type;
   const item = readOne(`## ${cell(m.name)}\n\n${cell(type)}, ${cell(m.rarity)}${attunement}\n`);
   const { description } = UpdateItemSchema.parse({ description: (m.desc ?? '').trim() });
-  // A magic shield is a shield still: without an AC it would add nothing when worn.
-  const shield = item.kind === 'shield' && !isItemFamily(item.name) ? { armorClass: `+${SHIELD_AC}`, shieldAc: SHIELD_AC } : {};
+  // A magic shield is a shield still: the plain one's weight, and without an AC it would add nothing when worn.
+  const shield = item.kind === 'shield' && !isItemFamily(item.name)
+    ? { armorClass: `+${SHIELD_AC}`, shieldAc: SHIELD_AC, weightLb: ARMOR_WEIGHTS.shield }
+    : {};
   return { ...item, ...shield, description };
 }
 
