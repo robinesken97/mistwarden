@@ -19,23 +19,25 @@ import {
   Swords,
   Play,
   SkipForward,
-  XCircle,
-  Plus,
-  Trash2,
-  Dices,
-  Shield,
-  Skull,
-  User,
   GripVertical,
-  Eye,
-  ArrowUp,
-  ArrowDown,
   Ellipsis,
-  ScrollText,
   UserPlus,
+  PawPrint,
+  Castle,
 } from 'lucide-react';
 import { useStatBlockCards } from './map/statCardSlots';
-import { HitPointsControl } from './tokenCard/HitPointsForm';
+import HitPointsForm, { HitResultLine, useHitResult, useTokenHp } from './tokenCard/HitPointsForm';
+import type { HpMode } from './tokenCard/handDamage';
+import HitPointRow, { OPEN_ROW } from './HitPointRow';
+import ScenesMenu from './ScenesMenu';
+import { MORE_DOTS } from './npcEditor/shared';
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import { DieIcon } from '@/components/ui/DieButton';
+import StateIcon from '@/components/ui/StateIcon';
+import Tooltip from '@/components/ui/Tooltip';
+import { tokenStates, type TokenState } from '@/utils/tokenStates';
+import { hpTier } from '@/utils/tokenColours';
+import { hpInPlay } from '@/utils/characterHp';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
@@ -54,18 +56,17 @@ import Button from '@/components/ui/Button';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
 import { RowText, RowGroup, Row } from '@/components/ui/Row';
-import { Hint } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 import { groupCreatures } from '@/utils/creatureGroups';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
-import { MORE_BUTTON, type FlatMenuItem } from '@/components/ui/menu';
+import type { FlatMenuItem, MenuItem } from '@/components/ui/menu';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import PassTime from '@/components/campaign/PassTime';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 
-import type { Character, CombatantEntry, Token } from '@/types';
+import type { Character, CombatantEntry, Token, TokenHpChange } from '@/types';
 import { CampaignRole, TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -77,20 +78,6 @@ import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantP
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function dispositionColor(entry: CombatantEntry): string {
-  if (entry.type === 'player') return 'text-brand-ink';
-  if (entry.disposition === 'friendly') return 'text-brand-ink';
-  if (entry.disposition === 'hostile') return 'text-danger-ink';
-  return 'text-stone-gray';
-}
-
-/** As large as the row's symbol (28 px, ctrl mock 12). */
-function dispositionIcon(entry: CombatantEntry) {
-  if (entry.type === 'player') return <User className="size-7" strokeWidth={1.5} />;
-  if (entry.disposition === 'hostile') return <Skull className="size-7" strokeWidth={1.5} />;
-  return <Shield className="size-7" strokeWidth={1.5} />;
-}
 
 // ---------------------------------------------------------------------------
 // AddCombatantModal — GM picks a map token to add to initiative
@@ -115,7 +102,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
   const available = tokens.filter((t) => !combatantIds.has(t.id) && t.visible);
 
   return (
-    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add Combatant" size="sm">
+    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add combatant" size="sm">
       {/* No scroll area of its own: the dialog scrolls, as Start Combat's does. */}
       <div>
         {available.length === 0 ? (
@@ -159,12 +146,85 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
 
 /** The name's cap trim inside its button, so its second line is 12 px of ink below it (the button's 44 px overhang: touch-hit). */
 const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
+const TRIM = NAME_TRIM;
 
-/** The die and the bin: 22 px with a mouse, 44 px under a finger, whose overhang above and below the 40 px ring is given back so the row does not grow. */
-const ACTION_BUTTON = 'p-1 touch-target pointer-coarse:-my-0.5 [.finger-controls_&]:-my-0.5 inline-flex items-center justify-center rounded-sm text-stone-gray transition-colors';
+/** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
+const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [--turn-gap:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!';
+
+const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
+
+/** Green over half, amber from a quarter, red below, as the sketch's dot before the hit points. */
+const TIER_DOT = { full: 'bg-success-ink', good: 'bg-success-ink', low: 'bg-warning-ink', critical: 'bg-danger-ink' } as const;
+
+/** Behind the name: up to three state symbols, the rest as a count (Robin 23.12.). */
+function StateMarks({ states }: { states: TokenState[] }) {
+  if (states.length === 0) return null;
+  const rest = states.slice(3);
+  return (
+    <span className="inline-flex items-center gap-1" data-states="">
+      {states.slice(0, 3).map((state) => <StateIcon key={`${state.icon}:${state.name}`} name={state.icon} size={16} label={state.name} className={STATE_INK[state.ring]} />)}
+      {rest.length > 0 && <Tooltip content={rest.map((s) => s.name).join(', ')} tap><span className={cn('text-sm font-normal text-ink-muted', TRIM)}>+{rest.length}</span></Tooltip>}
+    </span>
+  );
+}
 
 /** What moved a combatant one place, which keeps the cursor after the move. */
-type MoveControl = 'grip' | 'up' | 'down' | 'menu';
+type MoveControl = 'grip' | 'menu';
+
+/** A creature's or character's hit points in an opened row: the one hit point row; Damage asks for the type and weapon, so defenses act. */
+function CombatantHp({ token, mapId, more }: { token: Token; mapId: string; more: MenuItem[] }) {
+  const { campaign } = useCampaign();
+  const { socket } = useWebSocket();
+  const { showToast } = useToast();
+  const hp = useTokenHp(token);
+  const [damage, setDamage] = useState<{ amount?: number } | null>(null);
+  const [mode, setMode] = useState<HpMode>('damage');
+  const [result, setResult] = useHitResult(token);
+  const openDamage = (amount: number) => { setMode('damage'); setDamage({ amount: amount > 0 ? amount : undefined }); };
+
+  /** Healing, temporary hit points and a set value apply at once: a character's through the socket, a creature's on its token. */
+  const change = async (what: TokenHpChange) => {
+    if (token.characterId) {
+      if ('temp' in what) socket?.emitCharacterTemporaryHp({ characterId: token.characterId, temporary: what.temp });
+      else socket?.emitCharacterHpUpdate({ characterId: token.characterId, ...what });
+    } else if (campaign) {
+      try {
+        const saved = await api.updateToken(campaign.id, mapId, token.id, { hpChange: what });
+        if (saved.token) useGameStore.getState().replaceToken(saved.token, mapId);
+      } catch (err) {
+        showToast(apiErrorMessage(err) || 'The change was not saved.', 'error');
+        return;
+      }
+    }
+    if ('delta' in what && hp) setResult([' heals ', { what: String(Math.min(what.delta, hpInPlay(hp).max - hpInPlay(hp).current)) }]);
+    if ('temp' in what) setResult([' gains ', { what: String(what.temp) }, ' temporary hit points']);
+  };
+
+  return (
+    <div className="flex flex-col gap-3" data-combatant-hp="">
+      {damage ? (
+        <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setDamage(null)} onResult={setResult} start={damage} />
+      ) : (
+        <HitPointRow
+          label={`Hit points of ${tokenDisplayName(token)}`}
+          onDamage={openDamage}
+          onHeal={(amount) => void change({ delta: amount })}
+          items={(value, clear) => {
+            const half = Math.floor((value ?? 0) / 2);
+            return [
+              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },
+              { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { void change({ temp: value ?? 0 }); clear(); } },
+              { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null || !hp, run: () => { if (hp) void change({ current: Math.min(value ?? 0, hpInPlay(hp).max) }); clear(); } },
+              { kind: 'separator', id: 'hp-sep' },
+              ...more,
+            ];
+          }}
+        />
+      )}
+      {result && <HitResultLine name={tokenDisplayName(token)} result={result} />}
+    </div>
+  );
+}
 
 interface CombatantRowProps {
   /** The token on screen, for its symbol; absent for a combatant on another map. */
@@ -182,76 +242,36 @@ interface CombatantRowProps {
    * sees one die, beside their own name.
    */
   canRoll: boolean;
-  mapId: string | null;
   isDragOver: boolean;
   /** Id of the hidden hint that tells a keyboard user how the grip moves a row. */
   reorderHintId: string;
   onSetInitiative: (tokenId: string, value: number | null) => void;
   onRoll: (tokenId: string) => void;
-  onRemove: (tokenId: string) => void;
   onDragStart: (e: React.DragEvent, tokenId: string) => void;
   onDragOver: (e: React.DragEvent, tokenId: string) => void;
   onDrop: (e: React.DragEvent, tokenId: string) => void;
   onDragEnd: () => void;
   /** Move this combatant one place up (-1) or down (1), from the control named, which keeps the cursor. */
   onMove: (tokenId: string, step: -1 | 1, from: MoveControl) => void;
-  /** First and last in the order: Up and Down go no further. */
-  isFirst: boolean;
-  isLast: boolean;
-  /** Right-clicking the row, or a finger's long-press on it, offers this viewer something: the sheet, rolls, or both. */
+  /** Right-clicking the row, or a finger's long-press on it, offers this viewer something: the sheet, rolls, or the GM's actions. */
   hasMenu: boolean;
   /** Double-clicking the row opens the combatant's character sheet. */
   hasSheet: boolean;
-  /** Open the row's menu at a point; `byKeyboard` puts the cursor in it; `fromMore` is the row's ... button, where the cursor comes back. */
-  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean, fromMore?: boolean) => void;
-  /** On a touch screen the GM's die and bin are one ... button, which opens the row's menu (the tracker's `phoneActions`, 'menu' by default). */
-  moreButton: boolean;
+  /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
+  onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
   onOpenSheet: (tokenId: string) => void;
-  /** Given (the GM, on a creature with a stat block), a press on the name opens its stat block card. */
-  onOpenStatBlock?: () => void;
-  /** Who controls the creature now through an effect (Dominate Person): a badge after the name (ctrl mock 12). */
+  /** Who controls the creature now through an effect (Dominate Person). */
   controller?: string;
-}
-
-interface MoveButtonsProps {
-  tokenId: string;
-  name: string;
-  isFirst: boolean;
-  isLast: boolean;
-  onMove: CombatantRowProps['onMove'];
-  className: string;
-}
-
-/** The grip's Up and Down arrow keys, as buttons. */
-function MoveButtons({ tokenId, name, isFirst, isLast, onMove, className }: MoveButtonsProps) {
-  return (
-    <>
-      <button
-        type="button"
-        data-move-token={tokenId}
-        data-move="up"
-        onClick={() => onMove(tokenId, -1, 'up')}
-        disabled={isFirst}
-        aria-label={`Move ${name} up`}
-        title="Move up one place"
-        className={className}
-      >
-        <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        data-move-token={tokenId}
-        data-move="down"
-        onClick={() => onMove(tokenId, 1, 'down')}
-        disabled={isLast}
-        aria-label={`Move ${name} down`}
-        title="Move down one place"
-        className={className}
-      >
-        <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-    </>
-  );
+  states: TokenState[];
+  /** The GM's opened row: the hit points under it, with the row's whole menu behind "...". */
+  open: boolean;
+  /** Given where a press on the row opens its hit points (the GM, a token with them on this map). */
+  onToggle?: () => void;
+  /** The rest of the opened row's "..." menu. */
+  more: MenuItem[];
+  /** The menu's "Set initiative": the value's box opens. */
+  editRequested: boolean;
+  onEditStarted: () => void;
 }
 
 /**
@@ -268,13 +288,10 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
-  onSetInitiative, onRoll, onRemove,
-  onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
-  hasMenu, hasSheet, onOpenMenu, moreButton, onOpenSheet, onOpenStatBlock, controller,
+  onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
+  hasMenu, hasSheet, onOpenMenu, onOpenSheet, controller, states, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
-  // The GM's hit points by hand under the row, opened from its HP (the token card's form).
-  const [hpOpen, setHpOpen] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
   const inputRef = useRef<HTMLInputElement>(null);
   const valueButtonRef = useRef<HTMLButtonElement>(null);
@@ -282,9 +299,9 @@ function CombatantRow({
   // (the input's blur) leaves it where the click put it.
   const refocusValue = useRef(false);
   const name = tokenDisplayName(entry);
-  const scrollInPadding = /(^|\s)\S{1,9}$/.test(name);
   // From the hit points this viewer sees, else from what the server says in their place.
   const down = combatantDown(entry);
+  const hidden = isGM && token?.visible === false;
   // A finger held on the row opens its menu, as a right-click does; the grip
   // and an input being typed in never long-press.
   const longPress = useLongPress((at) => onOpenMenu(entry.tokenId, at.clientX, at.clientY, false));
@@ -302,6 +319,12 @@ function CombatantRow({
     }
   }, [editing]);
 
+  useEffect(() => {
+    if (!editRequested) return;
+    setEditing(true);
+    onEditStarted();
+  }, [editRequested, onEditStarted]);
+
   // Sync external changes (e.g. another GM updates value)
   useEffect(() => {
     if (!editing) setInputVal(entry.initiative !== null ? String(entry.initiative) : '');
@@ -316,51 +339,7 @@ function CombatantRow({
     }
   }
 
-  /** Rolling and removing are gated separately: a player may roll for their own combatant, but only the DM decides who is in the fight. */
-  const actions = (canRoll || isGM) && (moreButton ? (
-    // One button for the GM's whole menu (Move up and down, roll, remove).
-    <button
-      type="button"
-      data-combatant-more={entry.tokenId}
-      aria-haspopup="menu"
-      aria-label={`Actions for ${name}`}
-      title="Move, roll initiative or remove"
-      onClick={(e) => {
-        const rect = e.currentTarget.getBoundingClientRect();
-        onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0, true);
-      }}
-      className={MORE_BUTTON}
-    >
-      <Ellipsis className="size-5" aria-hidden="true" />
-    </button>
-  ) : (
-    <>
-      {canRoll && (
-        <button
-          type="button"
-          onClick={() => onRoll(entry.tokenId)}
-          aria-label={`Roll initiative for ${name}`}
-          title={isGM ? 'Roll initiative for this token' : 'Roll your initiative'}
-          className={cn(ACTION_BUTTON, 'hover:bg-moss-green/10 hover:text-brand-ink')}
-        >
-          <Dices className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      )}
-      {isGM && (
-        <button
-          type="button"
-          onClick={() => onRemove(entry.tokenId)}
-          aria-label={`Remove ${name} from initiative`}
-          title="Remove from initiative"
-          className={cn(ACTION_BUTTON, 'hover:bg-danger/10 hover:text-danger-ink')}
-        >
-          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      )}
-    </>
-  ));
-
-  /** Drag handle (GM). The handle also takes the Up and Down arrow keys, which move the row one place. It drags with every pointer, and is the only part of the row a finger drags. */
+  /** Drag handle (GM): shown to a finger, and to a keyboard while it has the focus. Its Up and Down arrow keys move the row one place. */
   const grip = isGM && (
     <button
       type="button"
@@ -369,6 +348,7 @@ function CombatantRow({
       draggable
       aria-label={`Move ${name}`}
       aria-describedby={reorderHintId}
+      title="Drag to reorder."
       onKeyDown={(e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           // The map nudges selected walls on these keys at the window.
@@ -377,17 +357,30 @@ function CombatantRow({
           onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
         }
       }}
-      // Its box on the row's left line; a finger's 44 px overhang the slot: 15 px past the line on the left, and on the right (-mr)
-      // over the gap and 11 px of the picture, which the grip is drawn over, so the dots stand as far from the picture as a mouse's.
-      className="-ml-1 pointer-coarse:-ml-[0.9375rem] pointer-coarse:-mr-[0.9375rem] pointer-coarse:relative pointer-coarse:z-10 pointer-coarse:-my-2 [.finger-controls_&]:-my-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+      className={cn(
+        'shrink-0 inline-flex items-center justify-center rounded-sm text-ink-muted cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50',
+        coarsePointer ? '-my-0.5 -ml-4 -mr-5 size-11' : 'absolute inset-y-0 -left-4 w-4 opacity-0 focus-visible:opacity-100',
+      )}
     >
-      <GripVertical className="w-3.5 h-3.5 text-stone-gray hover:text-stone-gray transition-colors" aria-hidden="true" />
+      <GripVertical className="size-4" aria-hidden="true" />
     </button>
   );
 
-  const nameClasses = isActive ? 'text-accent-ink' : 'text-brand-ink';
+  const nameButton = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button
+      type="button"
+      data-combatant-name={entry.tokenId}
+      {...props}
+      className="max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+    >
+      {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
+      <span className={cn('block', NAME_TRIM)}>{name}</span>
+    </button>
+  );
+
+  const shown = entry.hp && (entry.hp.form ?? entry.hp);
   return (
-    <div data-row-item="">
+    <div data-row-item="" className={cn(open ? cn(OPEN_ROW, '[.group-head+&]:mt-2 [--turn-gap:var(--color-fill-on)]') : isActive && ACTIVE_ROW)}>
     <Row
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
@@ -403,6 +396,10 @@ function CombatantRow({
       onPointerMove={hasMenu ? longPress.onPointerMove : undefined}
       onPointerUp={hasMenu ? longPress.onPointerUp : undefined}
       onPointerCancel={hasMenu ? longPress.onPointerCancel : undefined}
+      onClick={onToggle ? (e) => {
+        // The value, the die, the grip, a symbol's tooltip and the name keep their own press.
+        if (!(e.target as Element).closest('input, button, [role="img"]')) onToggle();
+      } : undefined}
       // With nothing to offer, the browser keeps its own menu, as it does in
       // a value being typed. Android's own long-press is the hook's.
       onContextMenu={hasMenu ? (e) => {
@@ -412,164 +409,141 @@ function CombatantRow({
         const at = menuPoint(e);
         onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard);
       } : undefined}
-      // The value, the die, the bin and the grip keep their own clicks.
+      // The value, the die and the grip keep their own clicks.
       onDoubleClick={hasSheet ? (e) => {
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
       // No text selection or callout from a held finger; a value being
-      // typed stays selectable. "Down" and the hit points stay on one line.
+      // typed stays selectable.
       className={cn(
-        'group/combatant select-none [-webkit-touch-callout:none] [&_input]:select-text [&_.row-line]:whitespace-nowrap',
+        'relative select-none [-webkit-touch-callout:none] [&_input]:select-text',
         isDragOver && 'shadow-[inset_0_2px_0_0_var(--color-moss-green)]',
         rowDrags && 'cursor-grab active:cursor-grabbing',
-        // The hit points are a control for the GM: 16 px under a finger, the whole line with them, so its air stays 12 px.
-        isGM && 'pointer-coarse:[&_.row-line]:text-base',
       )}
       aria-current={isActive ? 'true' : undefined}
-      fill={isDragOver
+      fill={isDragOver || open
         ? ''
-        : isActive
-          // Whose turn it is: the whole row on the lighter fill, no tint and no frame; the picture's ring (TURN_RING) and the banner say it too.
-          ? 'before:bg-fill-on'
-          : isPeeked
-            // Mirrors the map: hovering a token there tints its row here.
-            ? 'before:bg-moss-green/10 before:ring-1 before:ring-inset before:ring-moss-green/40'
-            : 'hover:before:bg-moss-green/5'}
-      grip={isGM}
+        : isPeeked
+          // Mirrors the map: hovering a token there tints its row here.
+          ? 'before:bg-moss-green/10 before:ring-1 before:ring-inset before:ring-moss-green/40'
+          : isActive ? '' : 'hover:before:bg-moss-green/5'}
+      grip={isGM && coarsePointer}
       lead={(
-        <div className="flex items-center gap-1">
-        {grip}
-        {/* Token image. */}
-        <div className="relative shrink-0">
-          <CombatantPicture entry={entry} token={token} active={isActive} down={down} coarsePointer={coarsePointer} />
-          {/* With a mouse, the GM's Up and Down buttons cover the picture while
-              a button in the row has the keyboard's focus, so they take no room
-              and nothing moves when they show. A mouse click gives a button no
-              visible focus, so it brings no arrows; on a touch screen they sit
-              beside the die. They stay in the tab order while unseen, and show
-              as the Tab key reaches them. */}
-          {isGM && !coarsePointer && (
-            <div className="absolute inset-x-0 -inset-y-1 z-10 flex flex-col rounded-sm bg-soft-cream opacity-0 pointer-events-none group-has-[button:focus-visible]/combatant:opacity-100 group-has-[button:focus-visible]/combatant:pointer-events-auto">
-              <MoveButtons
-                tokenId={entry.tokenId}
-                name={name}
-                isFirst={isFirst}
-                isLast={isLast}
-                onMove={onMove}
-                className="flex-1 inline-flex items-center justify-center rounded-sm text-stone-gray hover:bg-moss-green/10 hover:text-brand-ink transition-colors disabled:opacity-40 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
-              />
-            </div>
-          )}
-        </div>
-        </div>
-      )}
-      // The name; a long name wraps, never cut off. The active turn shows in the row's lighter fill and the picture's ring (and the banner above the list).
-      title={onOpenStatBlock ? (
-        // Dotted, with a scroll, so it reads as a way in; its menu stays on a right-click or a long-press.
-        <button
-          type="button"
-          data-combatant-name={entry.tokenId}
-          title="Open the stat block"
-          onClick={onOpenStatBlock}
-          className={`${controller ? 'inline-block' : 'block'} max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
-        >
-          {/* The scroll stands in the name's end padding, so it never wraps away from the last word; after a long last word it may
-              take the next line instead, as the padding would break that word in a narrow rail. */}
-          <span className={`block ${NAME_TRIM}`}>
-            <span className={cn('underline decoration-dotted underline-offset-4', scrollInPadding && 'pr-5')}>{name}</span>{!scrollInPadding && ' '}
-            <ScrollText className={cn('inline-block w-4 h-4 align-[-0.125rem] text-ink-muted', scrollInPadding && '-ml-4')} aria-hidden="true" />
+        <span className="flex items-center gap-3">
+          {grip}
+          <span className={cn('block rounded-full', hidden && 'opacity-55')}>
+            <CombatantPicture entry={entry} token={token} active={isActive} down={down} coarsePointer={coarsePointer} slot />
           </span>
-        </button>
-      ) : hasMenu ? (
-        // A button, so the menu opens from a click, a tap or the keyboard,
-        // under the name. From the keyboard (a click with no mouse button
-        // count) the cursor goes into the menu. The second click of a
-        // double-click opens nothing: the double-click opens the sheet.
-        <button
-          type="button"
-          data-combatant-name={entry.tokenId}
-          title={hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls.'}
-          onClick={(e) => {
-            if (e.detail > 1) return;
-            const rect = e.currentTarget.getBoundingClientRect();
-            onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
-          }}
-          className={`${controller ? 'inline-block' : 'block'} max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${nameClasses}`}
-        >
-          {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
-          <span className={`block ${NAME_TRIM}`}>{name}</span>
-        </button>
-      ) : (
-        <span className={nameClasses}>{name}</span>
+        </span>
       )}
-      pill={controller && <StatusPill size="md" tone="warn" className="font-semibold">{controller}</StatusPill>}
-      // Whole parts (the hit points, then the state word Down): one that does not fit beside the other wraps to the next line, never into the symbols.
-      line={(down || entry.hp) && (
+      // The name; a long name wraps, never cut off. Behind it: Down, then the state symbols.
+      title={(
+        <span className={cn('flex flex-wrap items-center gap-x-2 gap-y-3', hidden && 'text-ink-muted')}>
+          {onToggle
+            ? nameButton({ 'aria-expanded': open, onClick: onToggle })
+            : hasMenu
+              // From the keyboard (a click with no mouse button count) the cursor goes into the menu. The second click of a
+              // double-click opens nothing: the double-click opens the sheet.
+              ? nameButton({
+                title: hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls.',
+                onClick: (e) => {
+                  if (e.detail > 1) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
+                },
+              })
+              : <span className={NAME_TRIM}>{name}</span>}
+          {down && <span className={cn('text-sm font-semibold text-danger-ink', TRIM)}>Down</span>}
+          <StateMarks states={states} />
+        </span>
+      )}
+      line={(shown || hidden || controller) && (
         <span className="library-row-parts">
-          {entry.hp && <span>{isGM && token ? (
-            <button type="button" aria-expanded={hpOpen} onClick={() => setHpOpen(!hpOpen)} title="Damage, heal or temporary hit points"
-              className="touch-hit min-h-0! whitespace-nowrap leading-5 [text-box:trim-both_cap_alphabetic] rounded-sm hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand">
-              {`HP ${(entry.hp.form ?? entry.hp).current}/${(entry.hp.form ?? entry.hp).max}`}
-            </button>
-          ) : `HP ${(entry.hp.form ?? entry.hp).current}/${(entry.hp.form ?? entry.hp).max}`}</span>}
+          {shown && (
+            <span title={entry.hp!.form ? 'Hit points of the Wild Shape form.' : undefined}>
+              {entry.hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
+              <span aria-hidden="true" className={cn('mr-1.5 inline-block size-2.5 rounded-full', TIER_DOT[hpTier(shown.max > 0 ? shown.current / shown.max : 0)])} />
+              {shown.current}{entry.hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{entry.hp!.temp}</span>} / {shown.max}
+            </span>
+          )}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
-          {entry.hp?.form && <span>{`${entry.hp.current} own`}</span>}
-          {down && <span className="font-semibold text-danger-ink">Down</span>}
+          {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
+          {hidden && <span>Hidden</span>}
+          {controller && <span>Controlled by {controller}</span>}
         </span>
       )}
       trailing={(
-        <div className="flex items-center">
-          {/* Disposition icon */}
-          <span className={`shrink-0 ${dispositionColor(entry)}`}>
-            {dispositionIcon(entry)}
-          </span>
-
-          {/* Initiative value: editable for the GM; 20 px, as large as the side symbol (ctrl mock 12) */}
-          <div className="shrink-0 w-8 text-right">
-            {isGM && editing ? (
-              <input
-                ref={inputRef}
-                type="number"
-                value={inputVal}
-                onChange={(e) => setInputVal(e.target.value)}
-                onBlur={commitEdit}
-                onKeyDown={(e) => {
-                  // Else the same press clicks the value it hands the cursor to and opens the field again, empty.
-                  if (e.key === 'Enter') { e.preventDefault(); refocusValue.current = true; commitEdit(); }
-                  if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
-                }}
-                aria-label={`Initiative for ${name}`}
-                className="input-field-number w-8 text-center text-xl font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
-              />
-            ) : isGM ? (
-              <button
-                ref={valueButtonRef}
-                type="button"
-                className={`touch-hit min-h-0! inline-flex items-center justify-center text-xl font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-warning-ink' : 'text-stone-gray'}`}
-                onClick={() => setEditing(true)}
-                aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
-                title="Click to edit initiative value."
-              >
-                {entry.initiative !== null ? entry.initiative : '—'}
-              </button>
-            ) : (
-              <span className={`text-xl font-bold cursor-default ${isActive ? 'text-warning-ink' : 'text-stone-gray'}`}>
-                {entry.initiative !== null ? entry.initiative : '—'}
-              </span>
-            )}
-          </div>
-        </div>
+        <span className="-my-0.5 flex min-h-11 w-11 items-center justify-center">
+          {isGM && editing ? (
+            <input
+              ref={inputRef}
+              type="number"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={(e) => {
+                // Else the same press clicks the value it hands the cursor to and opens the field again, empty.
+                if (e.key === 'Enter') { e.preventDefault(); refocusValue.current = true; commitEdit(); }
+                if (e.key === 'Escape') { e.stopPropagation(); refocusValue.current = true; setEditing(false); }
+              }}
+              aria-label={`Initiative for ${name}`}
+              className="input-field-number h-10 w-11 rounded-lg border-2 border-brand bg-well p-0 text-center text-xl font-bold text-ink focus:outline-hidden"
+            />
+          ) : entry.initiative === null && canRoll ? (
+            <button
+              type="button"
+              onClick={() => onRoll(entry.tokenId)}
+              aria-label={`Roll initiative for ${name}`}
+              title={isGM ? 'Roll initiative for this token.' : 'Roll your initiative.'}
+              className="touch-target inline-grid size-9 place-items-center rounded-lg bg-fill hover:bg-hover focus-visible:outline-2 focus-visible:outline-brand"
+            >
+              <DieIcon face={20} size={24} className="text-ink!" />
+            </button>
+          ) : isGM ? (
+            <button
+              ref={valueButtonRef}
+              type="button"
+              className="touch-target min-h-11 w-11 rounded-sm text-xl font-bold tabular-nums text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+              onClick={() => setEditing(true)}
+              aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
+              title="Click to edit initiative value."
+            >
+              <span className={cn('block', TRIM)}>{entry.initiative ?? '–'}</span>
+            </button>
+          ) : (
+            <span className={cn('text-xl font-bold tabular-nums', TRIM, entry.initiative === null ? 'font-normal text-ink-muted' : 'text-ink')}>{entry.initiative ?? '–'}</span>
+          )}
+        </span>
       )}
-      actions={actions}
     />
-    {hpOpen && token && (
-      // In the text column (the grip, the picture and the gap before it); on a touch screen, where that leaves too little, the row's full width.
-      <div className="ml-[3.625rem] pointer-coarse:ml-0 pb-u12">
-        <HitPointsControl token={token} startMode="damage" />
-      </div>
-    )}
+    {open && token && <CombatantHp token={token} mapId={entry.mapId} more={more} />}
     </div>
+  );
+}
+
+/** The lair's turn in the order (GM only, SRD 5.1: initiative count 20, losing ties): its own row, no ring, no hit points. */
+function LairRow({ names, current }: { names: string[]; current: boolean }) {
+  return (
+    <div data-row-item="" data-lair-row="" className={cn(current && ACTIVE_ROW)}>
+      <Row
+        aria-current={current ? 'true' : undefined}
+        lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Castle className="size-5" /></span>}
+        title="Lair actions"
+        line={names.join(', ')}
+        trailing={<span className={cn('w-11 text-center text-xl font-bold tabular-nums text-ink', TRIM)}>20</span>}
+      />
+    </div>
+  );
+}
+
+/** Over the foot's button: who acts, the ring and the words large (Robin 25.12.). */
+function TurnLine({ ring, children }: { ring: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <p data-turn-line="" className="mb-4 flex items-center justify-center gap-3 text-xl font-bold text-warning-ink">
+      <span aria-hidden="true" className="shrink-0 rounded-full p-1 [--turn-gap:var(--color-surface)]">{ring}</span>
+      <span className={cn('min-w-0 [overflow-wrap:anywhere]', TRIM)}>{children}</span>
+    </p>
   );
 }
 
@@ -577,14 +551,7 @@ function CombatantRow({
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
 
-export default function InitiativeTracker({ phoneActions = 'menu' }: {
-  /**
-   * Where a touch screen puts the GM's die and bin: in one ... button at the row's end that opens the row's menu ('menu'),
-   * or beside the value there as with a mouse ('row'). Both leave the row one line; /dev/combat?look=row shows the second.
-   * 'menu' is the app's: at 360 px, 'row' leaves the name about 70 px, so an 18-letter name takes three lines or breaks inside a word.
-   */
-  phoneActions?: 'row' | 'menu';
-} = {}) {
+export default function InitiativeTracker() {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -601,6 +568,11 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const peekTokenId = usePeekTokenId();
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [showPassTime, setShowPassTime] = useState(false);
+  // The GM's one opened row (its hit points), and the row whose value the menu asked to type.
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [typeValueFor, setTypeValueFor] = useState<string | null>(null);
+  const valueTyped = useCallback(() => setTypeValueFor(null), []);
   // Start combat (5E 2014 surprise): the dialog's surprised combatants, null while it is closed.
   const [surprisePick, setSurprisePick] = useState<Set<string> | null>(null);
   // The turn this page has asked to end: the button waits for the next turn, so a second tap sends nothing. A refusal,
@@ -641,7 +613,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
   // the one open.
-  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; fromMore: boolean; opening: number } | null>(null);
+  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
   const menuOpenings = useRef(0);
   const [sheet, setSheet] = useState<{ character: Character; tokenId: string } | null>(null);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
@@ -664,41 +636,54 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const offersCreatureRolls = (token: Token | undefined): boolean =>
     !!token && isGM && !token.characterId && (token.type ?? TokenType.NPC) === TokenType.NPC;
 
+  /** Where a roll picker opens: where the menu was, or under the row whose "..." asked. */
+  const pickerAt = (tokenId: string): { x: number; y: number } => {
+    if (menu?.tokenId === tokenId) return { x: menu.x, y: menu.y };
+    const rect = listRef.current?.querySelector(`[data-combatant-name="${CSS.escape(tokenId)}"]`)?.getBoundingClientRect();
+    return { x: rect?.left ?? 0, y: rect?.bottom ?? 0 };
+  };
+
   /**
    * What a combatant's menu offers this viewer, in order. A row has a menu
-   * when this holds anything, so its right-click, long-press and name open
-   * exactly the menus there are. A roll picker opens where the menu is open.
+   * when this holds anything, so its right-click and long-press open exactly
+   * what the opened row's "..." holds. A roll picker opens where the menu is open.
    */
   const combatantMenuItems = (entry: CombatantEntry): FlatMenuItem[] => {
     const items: FlatMenuItem[] = [];
-    if (offersSheet(entry)) {
-      items.push({ kind: 'command', id: 'view-sheet', icon: Eye, label: 'View Character Sheet', run: () => { void openSheet(entry.tokenId); } });
-    }
     const token = tokenOf(entry.tokenId);
+    if (isGM && token?.statBlock && !token.characterId) {
+      items.push({ kind: 'command', id: 'stat-block', label: 'Stat block', run: () => useStatBlockCards.getState().open(entry.tokenId) });
+    }
+    if (offersSheet(entry)) {
+      items.push({ kind: 'command', id: 'view-sheet', label: 'View character sheet', run: () => { void openSheet(entry.tokenId); } });
+    }
     if (token && (offersCharacterRolls(token) || offersCreatureRolls(token))) {
       items.push({
-        kind: 'command', id: 'roll', icon: Dices, label: 'Roll...',
+        kind: 'command', id: 'roll', label: 'Roll attack, check or save',
         run: () => {
-          if (!menu) return;
-          const { x, y } = menu;
+          const at = pickerAt(token.id);
           if (offersCharacterRolls(token) && token.characterId) {
-            setCharacterRolls({ tokenId: token.id, characterId: token.characterId, x, y });
+            setCharacterRolls({ tokenId: token.id, characterId: token.characterId, ...at });
           } else {
-            setCreatureRolls({ tokenId: token.id, x, y });
+            setCreatureRolls({ tokenId: token.id, ...at });
           }
         },
       });
     }
-    // Where a finger has no arrows and no mouse to drag with, the GM's row actions too: one menu, as a long-press opens it.
-    if (isGM && coarsePointer) {
+    if (isGM) {
       const index = combatState.combatants.findIndex((c) => c.tokenId === entry.tokenId);
-      if (items.length > 0) items.push({ kind: 'separator', id: 'row-sep' });
       items.push(
-        { kind: 'command', id: 'move-up', icon: ArrowUp, label: 'Move up', disabled: index <= 0, run: () => moveCombatant(entry.tokenId, -1, 'menu') },
-        { kind: 'command', id: 'move-down', icon: ArrowDown, label: 'Move down', disabled: index === combatState.combatants.length - 1, run: () => moveCombatant(entry.tokenId, 1, 'menu') },
-        { kind: 'command', id: 'roll-initiative', icon: Dices, label: 'Roll initiative', run: () => handleRollForToken(entry.tokenId) },
+        { kind: 'command', id: 'move-up', label: 'Move up', disabled: index <= 0, run: () => moveCombatant(entry.tokenId, -1, 'menu') },
+        { kind: 'command', id: 'move-down', label: 'Move down', disabled: index === combatState.combatants.length - 1, run: () => moveCombatant(entry.tokenId, 1, 'menu') },
+      );
+    }
+    if (canRollFor(entry.tokenId)) items.push({ kind: 'command', id: 'roll-initiative', label: 'Roll initiative', run: () => handleRollForToken(entry.tokenId) });
+    if (isGM) {
+      // The die stands where the value would be: typing one by hand is a row of the menu.
+      if (entry.initiative === null) items.push({ kind: 'command', id: 'set-initiative', label: 'Set initiative', run: () => setTypeValueFor(entry.tokenId) });
+      items.push(
         { kind: 'separator', id: 'remove-sep' },
-        { kind: 'command', id: 'remove', icon: Trash2, label: 'Remove from initiative', tone: 'danger', run: () => handleRemove(entry.tokenId) },
+        { kind: 'command', id: 'remove', label: 'Remove from initiative', tone: 'danger', run: () => handleRemove(entry.tokenId) },
       );
     }
     return items;
@@ -721,10 +706,8 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   const closeMenu = () => {
     const opened = menu;
     setMenu(null);
-    // From the keyboard, the cursor goes back to the name or the ... button it came from.
-    if (opened?.byKeyboard) {
-      listRef.current?.querySelector<HTMLElement>(`[${opened.fromMore ? 'data-combatant-more' : 'data-combatant-name'}="${CSS.escape(opened.tokenId)}"]`)?.focus();
-    }
+    // From the keyboard, the cursor goes back to the name it came from.
+    if (opened?.byKeyboard) listRef.current?.querySelector<HTMLElement>(`[data-combatant-name="${CSS.escape(opened.tokenId)}"]`)?.focus();
   };
 
   /**
@@ -918,9 +901,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
     if (!moved) return;
     refocusAfterMove.current = null;
     const id = CSS.escape(moved.tokenId);
-    const button = moved.from === 'grip' || moved.from === 'menu' ? null
-      : listRef.current?.querySelector<HTMLButtonElement>(`[data-move-token="${id}"][data-move="${moved.from}"]`);
-    const target = button && !button.disabled ? button : listRef.current?.querySelector<HTMLElement>(`[data-grip-token="${id}"]`);
+    const target = listRef.current?.querySelector<HTMLElement>(`[data-grip-token="${id}"]`);
     if (target && document.activeElement !== target) target.focus();
   }, [combatState.combatants]);
 
@@ -948,196 +929,139 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
   // ── Render ───────────────────────────────────────────────────────────────
 
   const hasCombatants = combatState.combatants.length > 0;
-  /** Where the fight is: its round, or how many are ready before it starts. */
-  const statusBadges = (
-    <>
-      {combatState.active && (
-        <span className="text-xs font-bold text-accent-ink bg-warm-amber/10 border border-warm-amber/20 rounded-sm px-1.5 py-0.5">
-          Round {combatState.round}
-        </span>
-      )}
-      {hasCombatants && !combatState.active && (
-        <span className="text-xs text-stone-gray bg-stone-gray/10 rounded-sm px-1.5 py-0.5">
-          {combatState.combatants.length} ready
-        </span>
-      )}
-    </>
-  );
+  const lairStop = isGM ? combatState.lairStop : undefined;
+  const lairs = isGM ? combatState.combatants.filter((c) => combatState.lairs?.[c.tokenId]) : [];
+  /** Initiative count 20, losing ties: before the first combatant below 20. */
+  const lairAt = lairs.length === 0 ? -1 : (() => {
+    const below = combatState.combatants.findIndex((c) => c.initiative === null || c.initiative < 20);
+    return below === -1 ? combatState.combatants.length : below;
+  })();
+  const activeId = combatState.active && !lairStop ? combatState.currentTokenId : null;
+
+  // A long order scrolls: the row whose turn it is stays in sight.
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [combatState.currentTokenId, combatState.lairStop]);
+
+  const note = !hasCombatants
+    ? (isGM ? 'No combatants yet. Add tokens from the map to begin.' : 'No combatants yet.')
+    : combatState.active ? undefined
+      : isGM ? 'Drag to reorder. Tap a value to edit it.'
+        : playerNeedsToRoll ? 'Tap the die to roll your initiative.' : undefined;
+
+  const lairRow = lairAt >= 0 && <LairRow key="lair" names={lairs.map((c) => tokenDisplayName(c))} current={!!lairStop} />;
+  const rows = combatState.combatants.map((entry) => {
+    const token = tokenOf(entry.tokenId);
+    const items = combatantMenuItems(entry);
+    const opens = isGM && !!token && !!entry.hp;
+    return (
+      <CombatantRow
+        token={token}
+        key={entry.tokenId}
+        entry={entry}
+        isActive={entry.tokenId === activeId}
+        isPeeked={entry.tokenId === peekTokenId}
+        isGM={isGM}
+        coarsePointer={coarsePointer}
+        canRoll={canRollFor(entry.tokenId)}
+        isDragOver={isGM && dragOverTokenId === entry.tokenId}
+        reorderHintId={reorderHintId}
+        onSetInitiative={handleSetInitiative}
+        onRoll={handleRollForToken}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+        onDragEnd={handleDragEnd}
+        onMove={moveCombatant}
+        hasMenu={items.length > 0}
+        hasSheet={offersSheet(entry)}
+        onOpenMenu={(tokenId, x, y, byKeyboard) => {
+          menuOpenings.current += 1;
+          setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
+        }}
+        controller={controllerOf(entry)}
+        onOpenSheet={(tokenId) => {
+          // A double-click on the name: its first click opened the menu.
+          setMenu(null);
+          void openSheet(tokenId);
+        }}
+        states={token ? tokenStates(token, effects) : []}
+        open={opens && openRow === entry.tokenId}
+        onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
+        more={items}
+        editRequested={typeValueFor === entry.tokenId}
+        onEditStarted={valueTyped}
+      />
+    );
+  });
+  if (lairRow) rows.splice(lairAt, 0, lairRow);
+
+  const fightItems: MenuItem[] = [
+    ...(combatState.active ? [{ kind: 'command', id: 'next-round', label: 'Next round', run: handleNextRound } as const] : []),
+    { kind: 'command', id: 'pass-time', label: 'Pass time', run: () => setShowPassTime(true) },
+    ...(combatState.active ? [
+      { kind: 'separator', id: 'end-sep' } as const,
+      { kind: 'command', id: 'end', label: 'End combat', tone: 'danger', run: handleEnd } as const,
+    ] : []),
+  ];
+  const turnName = currentCombatant ? tokenDisplayName(currentCombatant) : '';
+  const turnLine = combatState.active && (lairStop
+    ? <TurnLine ring={<span className="grid size-8 place-items-center"><Castle className="size-6" /></span>}>Lair’s turn</TurnLine>
+    : currentCombatant && (
+      <TurnLine ring={<CombatantPicture entry={currentCombatant} token={currentToken} active down={combatantDown(currentCombatant)} decorative />}>
+        {ownTurn ? 'Your turn' : `${turnName}’s turn`}
+      </TurnLine>
+    ));
+  const primary = isGM
+    ? (combatState.active
+      ? <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>Next turn</Button>
+      : hasCombatants && <Button variant="soft-accent" icon={Play} className="min-w-0" onClick={handleStart}>Start combat</Button>)
+    : ownTurn && <Button variant="soft-accent" icon={SkipForward} className="w-full" disabled={endingTurnId === combatState.turnId} onClick={handleEndTurn}>End turn</Button>;
+  const foot = isGM
+    ? (
+      <>
+        {turnLine}
+        {primary ? (
+          <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
+            {primary}
+            <ScenesMenu label="More for the fight" title="More for the fight." buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink!')} asPanel items={fightItems}>
+              <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
+            </ScenesMenu>
+          </div>
+        ) : <Button variant="soft" className="w-full" onClick={() => setShowPassTime(true)}>Pass time</Button>}
+      </>
+    )
+    : (turnLine || primary) && <>{turnLine}{primary}</>;
 
   return (
-    <>
-      <div>
-        {isGM && (
-          <>
-            <p id={reorderHintId} className="sr-only">
-              Use the Up and Down arrow keys to move this combatant one place in the order.
-            </p>
-            <p role="status" aria-live="polite" className="sr-only">{moveAnnouncement}</p>
-          </>
-        )}
-        {/* The panel's header names it (DesktopTable); the round, or the
-            count ready, stands alone above the list. */}
-        {(combatState.active || hasCombatants) && (
-          <div className="flex items-center gap-2 pb-3">
-            {statusBadges}
-            {isGM && combatState.active && (
-              <Button
-                variant="soft"
-                iconOnly
-                icon={XCircle}
-                className="ml-auto text-danger-ink"
-                onClick={handleEnd}
-                aria-label="End combat"
-              />
-            )}
-          </div>
-        )}
-
-        {(
-          <div className="space-y-3">
-            {/* Active turn banner: the palette's plain fill, gold dot and words like the map's ring (lilac means selected, so no lilac frame or tint) */}
-            {combatState.active && currentCombatant && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-fill rounded-lg">
-                <div className="w-2 h-2 rounded-full bg-warning-ink animate-pulse shrink-0" />
-                <span className="text-xs font-semibold text-warning-ink truncate">
-                  {tokenDisplayName(currentCombatant)}'s turn
-                </span>
-              </div>
-            )}
-
-            {/* The player's own End turn: the same pass as the GM's Next */}
-            {ownTurn && (
-              <Button
-                variant="soft-accent"
-                icon={SkipForward}
-                className="w-full"
-                disabled={endingTurnId === combatState.turnId}
-                onClick={handleEndTurn}
-              >
-                End turn
-              </Button>
-            )}
-
-            {/* Combatant list */}
-            {hasCombatants ? (
-              <div ref={listRef} className="row-list row-list-note">
-                {combatState.combatants.map((entry, index) => (
-                  <CombatantRow
-                    token={tokenOf(entry.tokenId)}
-                    key={entry.tokenId}
-                    isFirst={index === 0}
-                    isLast={index === combatState.combatants.length - 1}
-                    entry={entry}
-                    isActive={combatState.active && entry.tokenId === combatState.currentTokenId}
-                    isPeeked={entry.tokenId === peekTokenId}
-                    isGM={isGM}
-                    coarsePointer={coarsePointer}
-                    canRoll={canRollFor(entry.tokenId)}
-                    mapId={mapId}
-                    isDragOver={isGM && dragOverTokenId === entry.tokenId}
-                    reorderHintId={reorderHintId}
-                    onSetInitiative={handleSetInitiative}
-                    onRoll={handleRollForToken}
-                    onRemove={handleRemove}
-                    onDragStart={handleDragStart}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
-                    onDragEnd={handleDragEnd}
-                    onMove={moveCombatant}
-                    hasMenu={combatantMenuItems(entry).length > 0}
-                    hasSheet={offersSheet(entry)}
-                    onOpenStatBlock={(() => {
-                      const combatant = tokenOf(entry.tokenId);
-                      return isGM && combatant?.statBlock && !combatant.characterId
-                        ? () => useStatBlockCards.getState().open(entry.tokenId) : undefined;
-                    })()}
-                    moreButton={isGM && coarsePointer && phoneActions === 'menu'}
-                    onOpenMenu={(tokenId, x, y, byKeyboard, fromMore = false) => {
-                      menuOpenings.current += 1;
-                      setMenu({ tokenId, x, y, byKeyboard, fromMore, opening: menuOpenings.current });
-                    }}
-                    controller={controllerOf(entry)}
-                    onOpenSheet={(tokenId) => {
-                      // A double-click on the name: its first click opened the menu.
-                      setMenu(null);
-                      void openSheet(tokenId);
-                    }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-3 py-4 text-center text-stone-gray">
-                <Swords className="w-8 h-8 opacity-30" />
-                <div className="flex flex-col gap-3">
-                  <Hint>No combatants yet</Hint>
-                  {isGM && <Hint>Add tokens from the map to begin.</Hint>}
-                </div>
-              </div>
-            )}
-
-            {/* GM controls */}
-            {isGM && (
-              <div>
-                {(viewedMapId || hasCombatants) && <RowGroup as="div" className="row-group-ruled space-y-2">
-                {/* Add combatant */}
-                {viewedMapId && (
-                  <button
-                    onClick={() => setShowAddModal(true)}
-                    className="touch-target w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-dashed border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Add Combatant
+    <div className="flex h-full min-h-0 flex-col">
+      {isGM && (
+        <>
+          <p id={reorderHintId} className="sr-only">
+            Use the Up and Down arrow keys to move this combatant one place in the order.
+          </p>
+          <p role="status" aria-live="polite" className="sr-only">{moveAnnouncement}</p>
+        </>
+      )}
+      <div data-initiative-scroll="" className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 px-4 pt-6 pb-4">
+        <div className="[&>.row-group:first-child>.group-head]:[--sub-above:1.5rem] [&_.group-note]:text-center">
+          <RowGroup as="div" title={combatState.active ? `Round ${combatState.round}` : 'Ready'} count={!combatState.active && hasCombatants ? combatState.combatants.length : undefined} note={note}>
+            <div ref={listRef} className="row-list row-list-note">
+              {rows}
+              {isGM && viewedMapId && (
+                <div data-row-item="">
+                  <button type="button" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" onClick={() => setShowAddModal(true)}>
+                    <AddLine>Add combatant</AddLine>
                   </button>
-                )}
-
-                {/* Start, or Next and Next round sharing the width: 44 px buttons. End combat is beside the round, above. */}
-                {hasCombatants && (
-                  !combatState.active ? (
-                    <Button variant="soft-accent" icon={Play} className="w-full" onClick={handleStart}>
-                      Start Combat
-                    </Button>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button variant="soft-accent" className="min-w-0" onClick={handleNext}>
-                        Next Turn
-                      </Button>
-                      <Button variant="soft" className="min-w-0" onClick={handleNextRound}>
-                        Next Round
-                      </Button>
-                    </div>
-                  )
-                )}
-
-                </RowGroup>}
-
-                {/* Time outside a fight: counts the rounds of the table's effects */}
-                <PassTime rules={campaign?.rules} />
-              </div>
-            )}
-
-            {/* Initiative hint for GM */}
-            {isGM && hasCombatants && !combatState.active && (
-              // Parts wrap whole and carry no separator, so none can dangle at a line's end or start.
-              <Hint className="flex flex-wrap justify-center gap-x-u16 text-center">
-                <span>Drag to reorder</span>
-                <span>Click a value to edit.</span>
-                {coarsePointer && phoneActions === 'menu'
-                  // The die is in the row's menu there.
-                  ? <span><Ellipsis className="w-3 h-3 inline" /> Actions on a row: move, roll or remove</span>
-                  : <span><Dices className="w-3 h-3 inline" /> to roll</span>}
-              </Hint>
-            )}
-
-            {/* The same nudge for a player who has a combatant of their own and
-                has not rolled yet — the die is small and easy to miss. */}
-            {!isGM && hasCombatants && !combatState.active && playerNeedsToRoll && (
-              <Hint className="text-center">
-                <Dices className="w-3 h-3 inline" /> to roll your initiative
-              </Hint>
-            )}
-          </div>
-        )}
+                </div>
+              )}
+            </div>
+          </RowGroup>
+        </div>
       </div>
+      {foot && <div data-initiative-foot="" className="shrink-0 border-t border-hairline p-4">{foot}</div>}
+
+      {isGM && <PassTime open={showPassTime} rules={campaign?.rules} onClose={() => setShowPassTime(false)} />}
 
       {/* Add combatant modal */}
       <AddCombatantModal
@@ -1214,13 +1138,13 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
       <Modal
         open={surprisePick !== null}
         onClose={() => setSurprisePick(null)}
-        title="Start Combat"
+        title="Start combat"
         icon={Swords}
         size="sm"
         footer={(
           <>
             <Button variant="soft" onClick={() => setSurprisePick(null)}>Cancel</Button>
-            <Button variant="soft-accent" icon={Play} onClick={handleStartConfirmed}>Start Combat</Button>
+            <Button variant="soft-accent" icon={Play} onClick={handleStartConfirmed}>Start combat</Button>
           </>
         )}
       >
@@ -1235,7 +1159,7 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
                   key={c.tokenId}
                   // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
                   lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
-                  title={<span className="text-brand-ink">{tokenDisplayName(c)}</span>}
+                  title={tokenDisplayName(c)}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
                   // The dimmed picture says why, as the list's second line does.
                   line={combatantDown(c) ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
@@ -1261,9 +1185,9 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
       {/* Next round: the turns left, passed as Next passes them */}
       <ConfirmDialog
         isOpen={showNextRoundConfirm}
-        title="Next Round"
+        title="Next round"
         message={`Pass the ${turnsLeft} ${turnsLeft === 1 ? 'turn' : 'turns'} left and start round ${combatState.round + 1}?`}
-        confirmLabel="Next Round"
+        confirmLabel="Next round"
         variant="warning"
         onConfirm={handleNextRoundConfirmed}
         onCancel={() => setShowNextRoundConfirm(false)}
@@ -1283,13 +1207,13 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
       {/* End combat confirmation */}
       <ConfirmDialog
         isOpen={showEndConfirm}
-        title="End Combat"
+        title="End combat"
         message="End combat and clear initiative order?"
-        confirmLabel="End Combat"
+        confirmLabel="End combat"
         variant="danger"
         onConfirm={handleEndConfirmed}
         onCancel={() => setShowEndConfirm(false)}
       />
-    </>
+    </div>
   );
 }

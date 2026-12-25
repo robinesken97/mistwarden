@@ -31,24 +31,53 @@ beforeEach(() => {
 });
 
 describe('hit points in the initiative list', () => {
-  it('opens the damage form under the row from the HP, and closes it again', () => {
+  it('opens the one hit point row under the row from a press on the name, and closes it again', () => {
     seat.role = 'GM';
     render(<InitiativeTracker />);
-    const hp = screen.getByRole('button', { name: 'HP 7/7' });
-    expect(hp).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(hp);
-    expect(screen.getByLabelText('Amount and type')).toBeInTheDocument();
+    const name = screen.getByRole('button', { name: 'Goblin' });
+    expect(name).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(name);
+    expect(name).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hit points of Goblin' }), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    // Damage asks for the type, so the creature's defenses act.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Damage for Goblin' })).toBeInTheDocument();
-    fireEvent.click(hp);
-    expect(screen.queryByRole('button', { name: 'Damage for Goblin' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+    expect(screen.getByRole('menuitem', { name: 'Remove from initiative' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Goblin' }));
+    expect(screen.queryByRole('button', { name: 'More for the hit points' })).not.toBeInTheDocument();
   });
 
-  it('is plain text for a player', () => {
+  it('opens nothing for a player, who reads the figures', () => {
     seat.role = 'PLAYER';
     render(<InitiativeTracker />);
-    expect(screen.queryByRole('button', { name: 'HP 7/7' })).not.toBeInTheDocument();
-    expect(screen.getByText('HP 7/7')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Goblin' })).not.toBeInTheDocument();
+    expect(screen.getByText('7 / 7')).toBeInTheDocument();
+  });
+});
+
+describe('what stands behind a name, and the lair', () => {
+  it('shows three state symbols and counts the rest', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setTokens([{ ...goblin, conditions: ['poisoned', 'prone', 'stunned', 'deafened', 'blinded'] }], 'map-1');
+    render(<InitiativeTracker />);
+    const marks = document.querySelector('[data-states]')!;
+    expect(marks.querySelectorAll('svg')).toHaveLength(3);
+    expect(marks).toHaveTextContent('+2');
+  });
+
+  it("gives the lair a row of its own at count 20, and its turn in the foot", () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, tokenId: 'fast', name: 'Fast', initiative: 22 }, entry],
+      lairs: { g: {} }, lairStop: { turnId: 't', round: 1 },
+    } as never);
+    render(<InitiativeTracker />);
+    const rows = [...document.querySelectorAll('[data-row-item] .row')].map((r) => r.querySelector('.row-title')!.textContent);
+    expect(rows).toEqual(['Fast', 'Lair actions', 'Goblin']);
+    expect(screen.getByText('Lair’s turn')).toBeInTheDocument();
+    expect(document.querySelector('[aria-current="true"]')).toHaveTextContent('Lair actions');
   });
 });
 
@@ -57,9 +86,9 @@ describe('a combatant in a form', () => {
     seat.role = 'PLAYER';
     useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp: { current: 31, max: 31, temp: 0, form: { current: 26, max: 34 } } }] });
     render(<InitiativeTracker />);
-    expect(screen.getByText('HP 26/34')).toBeInTheDocument();
-    expect(screen.getByText('31 own')).toBeInTheDocument();
-    expect(screen.queryByText('HP 31/31')).not.toBeInTheDocument();
+    expect(screen.getByText('26 / 34')).toBeInTheDocument();
+    expect(screen.getByText('Own 31')).toBeInTheDocument();
+    expect(screen.queryByText('31 / 31')).not.toBeInTheDocument();
   });
 });
 
@@ -72,6 +101,6 @@ describe('a combatant whose hit points a player is not sent', () => {
     useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, characterId: 'npc-sheet', hp: null }] });
     const { container } = render(<InitiativeTracker />);
     expect(screen.getByText('Goblin')).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/HP|NaN/);
+    expect(container.textContent).not.toMatch(/\d \/ \d|NaN/);
   });
 });

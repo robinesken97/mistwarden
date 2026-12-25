@@ -7,9 +7,8 @@
 // own area for the DM tools, a dialog for the party overview and Campaign
 // info. The socket is never connected: buttons that send over it do nothing.
 //
-//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started; ?open=start: not started and the Start Combat dialog (who is surprised) open;
-//                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
-//                                           die and bin beside the row's end, else one ... menu)
+//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end | pass; ?open=prepared: not started; ?open=start: not started and the Start Combat dialog (who is surprised) open;
+//                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them)
 //   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog (?points: inspiration as points, the − count + in the row)
@@ -51,8 +50,6 @@ const ROLE_LOOKS = ['plain', 'pill-baseline', 'pill-up1', 'pill-up2'] as const;
 const ROLE_LOOK = ROLE_LOOKS.find((look) => look === params.get('role')) ?? 'pill';
 /** ?n=24: that many fighters, whatever the state holds. */
 const COUNT = Number(params.get('n')) || 0;
-/** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */
-const LOOK = params.get('look') === 'row' ? 'row' : 'menu';
 /** ?pics: every other fighter (the second, the one in turn, included) has a picture (a drawn disc) instead of the token's symbol. */
 const PICS = params.has('pics');
 /** ?sheet: the tracker in the phone's real panel (see Sheet below), not in the dev rail. */
@@ -89,13 +86,13 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }], start: [{ name: 'Start Combat' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End session' }], add: [{ name: 'Add combatant' }], endCombat: [{ name: 'More for the fight' }, { name: 'End combat' }], skip: [{ name: 'Next turn' }], start: [{ name: 'Start combat' }], pass: [{ name: 'More for the fight' }, { name: 'Pass time' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
   return (
     <Rail label={`Combat tab, ${PLAYER ? 'player' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
-      <PanelBody scrolls><InitiativeTracker phoneActions={LOOK} /></PanelBody>
+      <div className="absolute inset-0"><InitiativeTracker /></div>
     </Rail>
   );
 }
@@ -103,7 +100,7 @@ function Initiative() {
 /**
  * The phone's panel as DesktopTable draws it on layout 'phone': a section from the screen's top to the 57 px tab row, full
  * width (SHEET_WIDTH), rounded top, the tall header with the fold button, and under it the session slot (`finger-controls`)
- * holding the Initiative tab's panel as SessionPanels draws it (`absolute inset-0 p-4 overflow-y-auto scroll-py-u8`; SessionPanels itself
+ * holding the Initiative tab's panel as SessionPanels draws it (`absolute inset-0 overflow-hidden`; SessionPanels itself
  * cannot be mounted here: its panels read the server). The tab row is an empty bar of its
  * height. Mock-only: the bar's tabs.
  */
@@ -132,7 +129,7 @@ function Sheet() {
         />
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0 finger-controls">
-            <div id="session-tabpanel-initiative" role="tabpanel" aria-labelledby="session-tab-initiative" className="absolute inset-0 p-4 overflow-y-auto scroll-py-u8"><InitiativeTracker phoneActions={LOOK} /></div>
+            <div id="session-tabpanel-initiative" role="tabpanel" aria-labelledby="session-tab-initiative" className="absolute inset-0 overflow-hidden"><InitiativeTracker /></div>
           </div>
         </div>
       </section>

@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (Party and Initiative in the new look)
 - The Party panel stands in its groups under lined heads, hit points at the row's end with the bar under the name. A press on the figure opens one row: number, Damage, Heal and "..." (half damage, temporary hit points, set). The one-point steppers are gone.
 - The overview is a button in the panel's head, the invitation the last row under Players, and Leave campaign stays at the foot.
+- The Initiative panel has the new look: rows with the ring, the hit points and up to three state symbols behind the name, a ring in the turn's gold, a row of its own for a lair's turn, and whose turn it is large over the button at the panel's foot, which stays in place while the list scrolls.
+- A press on a row opens its hit points for the DM (number, Damage, Heal and "..."). "..." and a right click or long press offer the stat block or sheet, rolls, Move up, Move down, Roll initiative and Remove.
+- Next round, Pass time and End combat stand behind "..." at the foot, and Pass time is a window of its own.
 
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
