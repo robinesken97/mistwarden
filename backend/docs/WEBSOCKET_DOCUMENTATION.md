@@ -1079,7 +1079,7 @@ A spell area is a template placed on a map for the table, a row of its own besid
 
 Four events, the GM's alone and each answered through its acknowledgement (services/trapDetection.ts). A member who is no GM gets the same refusal whatever they name.
 
-- `trap.notice` `{ areaId }` → `{ areaId, mapId, detectDc, characters, checks }`: every player's creature on the trap's map as `{ tokenId, name, passive, light, notices, distanceFt, inSight }`. `passive` is its passive Perception, less 5 where the trap's square is dim to it and conditions on rolls are automatic; `light` is `clear`, `dim` or `dark`; `notices` is true at the DC or above, false, or null where nobody can say (no passive, no DC, or a square it cannot see). Distance and sight are told and decide nothing. `checks` are the SRD's checks to work it out and disarm it, as labels.
+- `trap.notice` `{ areaId }` → `{ areaId, mapId, detectDc, characters, checks }`: every player's creature on the trap's map as `{ tokenId, name, passive, light, notices, distanceFt, inSight, reasons? }`. `passive` is its passive Perception, less 5 where the trap's square is dim to it or the scene has a condition on sight, and conditions on rolls are automatic; `reasons` names those conditions, which count neither in darkness nor within its blindsight; `light` is `clear`, `dim` or `dark`; `notices` is true at the DC or above, false, or null where nobody can say (no passive, no DC, or a square it cannot see). Distance and sight are told and decide nothing. `checks` are the SRD's checks to work it out and disarm it, as labels.
 - `trap.state` `{ areaId, hidden?, disabled? }` → `{ areaId, hidden, disabled }`. A trap is found while it is not hidden: the players are then sent `area:added`, and `area:removed` once it is hidden again. Any other change reaches the GMs alone, as `areas:state`.
 - `trap.disarm` `{ areaId, tokenId, total, how, setsOff? }` → `{ areaId, disabled, setOff, checks }`: the total of a check against `disableDc` (`how` `tools`, or `arcana` for a magical trap) or `dispelDc` (`dispel`). At the DC it is disabled; below, it stays armed, or with `setsOff` goes off at that creature as `trigger.fire` would.
 - `trap.sense` `{ tokenId }` → `{ line, traps }`: Find Traps cast by that creature. `traps` are the armed ones within 120 feet with no wall between, for the GM's own view; `line` is to read out, and names each general nature once, without count, distance or place.
@@ -1727,6 +1727,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `map.pinged` | Map readers | `pings.ts` |
 | `map:difficult:updated` | Map readers | `maps.ts` |
 | `map:pinned` | Members the handler picks | `maps.ts` |
+| `map:scene:updated` | Members the handler picks | `maps.ts` |
 | `map:settings:updated` | Map readers | `maps.ts` |
 | `pong` | The sender | `events.ts` |
 | `presence.state` | The campaign; the sender | `events.ts` |
