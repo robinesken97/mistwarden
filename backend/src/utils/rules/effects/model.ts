@@ -167,7 +167,7 @@ export type Modifier =
    * attack (the sheet's own where absent).
    */
   | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey }
-  | { kind: 'rider'; rider: DamageRider }
+  | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
   | { kind: 'attack'; attack: FeatureAttack }
@@ -330,12 +330,34 @@ export type HookAction =
   | { damage: DiceFormula; type: DamageType }
   | { save: { ability: AbilityKey; dc: Formula | 'sourceSpellDC' }; onSuccess: 'end' | 'none' }
   | { tempHp: Formula | DiceFormula }
-  | { prompt: string };
+  | { prompt: string }
+  /**
+   * The effect is over: "until the end of the wolf's next turn" is `{ rounds: 2 }` on that creature's clock with this at its
+   * turn's end, which waits until the clock has counted that turn (its last round), so the turn it was put on in does not end it.
+   */
+  | { end: true };
 /** `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 
-/** Declared now so stored data needs no migration later; not evaluated yet. */
-export interface Trigger { on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea'; reaction?: boolean; action: HookAction | { modifiers: Modifier[] } }
+/**
+ * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits
+ * (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others are declared so stored data needs no migration later.
+ *
+ * On a hit, `modifiers` go on the creature hit as an effect of their own (for `duration`, with `hooks`), and `damage` is
+ * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
+ * for (a heal), and one that takes a reaction. `when`: the states the holder must be in (states.ts).
+ * `save`: the creature hit makes it first, and nothing follows a success but half the damage (`half`). Its `dc`, and one of
+ * `hooks`, is read off the holder's sheet.
+ */
+export interface Trigger {
+  on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
+  reaction?: boolean;
+  action: HookAction | { modifiers: Modifier[] };
+  when?: StateTag[];
+  save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
+  duration?: EffectDuration;
+  hooks?: TurnHook[];
+}
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */
 export const EFFECT_SOURCE_KINDS = ['feature', 'spell', 'item', 'condition', 'manual', 'area'] as const;
@@ -394,6 +416,11 @@ export interface Effect {
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. */
   inState?: Pick<FeatureState, 'key' | 'ends'>;
+  /**
+   * Instances: the check that frees the creature from it (SRD 5.1: "escape DC 14"). Without an `ability`, a grapple's: Strength
+   * (Athletics) or Dexterity (Acrobatics) against the DC. A player is sent it for their own creature, else as a DC is.
+   */
+  escape?: { dc: number; ability?: AbilityKey };
 }
 
 /**

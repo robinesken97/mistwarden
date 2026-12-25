@@ -149,7 +149,7 @@ export type CombatConsequence = (
   | { kind: 'down' }
   | { kind: 'killed' }
   | { kind: 'concentrationBroken'; spell: string }
-) & { status: 'applied' | 'proposed'; effectId?: string; hidden?: true };
+) & { status: 'applied' | 'proposed'; effectId?: string; hidden?: true; /** GMs only: it comes from this one of the target's `followUps` (its place in the list), not from the event's spell. */ followUp?: number };
 
 export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transformed', 'banished', 'down', 'killed', 'concentrationBroken'] as const;
 
@@ -168,6 +168,32 @@ export interface CombatReaction {
   damage?: 'half' | 'none';
   cancels?: true;
   rollId?: string;
+}
+
+/**
+ * What came of a follow-up: `takes`, the creature takes what it gives (its conditions stand among the `consequences`, its
+ * damage in the event's); `saved`; `immune`, to every condition it gives; `notFor`, the text leaves such a creature out;
+ * `byHand`, the server ran none of it (`automation.effects` manual, or what it does is not the server's to run).
+ */
+export const FOLLOW_UP_RESULTS = ['takes', 'saved', 'immune', 'notFor', 'byHand'] as const;
+
+/**
+ * GMs only: what a hit or a failed save causes besides the attack (services/hitFollowUps.ts), from the stat block entry the
+ * creature acts with (`action`) or a feature, item or effect of its sheet (`feature`). `does` is it in words, `notes` what is
+ * left to the DM. `effect` is what applying the event puts on the creature (rules/effects/model.ts Effect, read back through
+ * readEffects), on the turns of `clock`.
+ */
+export interface CombatFollowUp {
+  name: string;
+  from: 'action' | 'feature';
+  result: (typeof FOLLOW_UP_RESULTS)[number];
+  does: string;
+  notes?: string[];
+  save?: { ability: AbilityKey; dc: number; roll?: CombatRoll };
+  /** What it dealt before the creature's defenses, after its save; in the event's `damage` too. */
+  damage?: { rollId: string | null; parts: HitPart[] };
+  effect?: unknown;
+  clock?: 'source' | 'target';
 }
 
 /** One target of the event and what happened to it. */
@@ -214,6 +240,8 @@ export interface CombatTarget {
   byTraits?: string[];
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
+  /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
+  followUps?: CombatFollowUp[];
 }
 
 /** The `reason` of a critical hit the request asked for and the server did not find. */
@@ -312,6 +340,8 @@ export interface CombatEvent {
   spell?: { id: string | null; name: string; slotLevel: number | null };
   /** The weapon an attack is made with, by the name the sheet gives it (the log: "attacks with Longsword"). Sent as the spell's name is: a secret event's to its actor's controller and the GMs only. */
   weapon?: { name: string };
+  /** GMs only: the stat block entry that asks for these saves, by name (CombatSaveRequest `action`). */
+  action?: { name: string };
   /** The casting options the cast was made with, by name (Metamagic, Sculpt Spells, Overchannel). */
   options?: string[];
   onSuccess?: CombatOnSuccess;
@@ -361,7 +391,9 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action'> & {
+  /** GMs only. */
+  action?: CombatEvent['action'];
   /**
    * With `awaitsDamage`, to who may answer it (the actor's controller and the GMs). `turnId`: the turn of the hit, for uses
    * once per turn. `targetType`: the target's creature type, only where this viewer may know it (a GM; a character's sheet
@@ -417,7 +449,7 @@ export interface CombatAttackRequest {
    * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
   weaponAttack?: { range?: number | null; properties?: string[]; ability?: AbilityKey; twoHanded?: boolean };
-  /** The weapon's name, for the log; stored on the event as `weapon`. */
+  /** The weapon's name, for the log; stored on the event as `weapon`. A stat block's action goes by its entry's name: what follows its hit is read there. */
   weapon?: { name: string };
   /**
    * The attack is the actor's reaction (an opportunity attack), taken by hand: only where the campaign's
@@ -460,6 +492,8 @@ export interface CombatSaveRequest {
   damage?: { expression: string; parts?: DamageRollPart[] };
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none';
+  /** The stat block entry of the actor that asks for the save, by name: what else a failed one does follows from its text. */
+  action?: { name: string };
   spell?: { id?: string; name: string; slotLevel?: number };
   casting?: CombatCasting;
   secret?: boolean;

@@ -11,7 +11,7 @@ import path from 'path';
 import { ADULT_RED_DRAGON, HYDRA, TROLL, VAMPIRE } from '../../__tests__/helpers/srdCreatures';
 import { effectSchema } from '../../validators/effects';
 import { ENTRY_LISTS, entriesOf, type NameDescription } from '../creatureActions';
-import { riderEffect, ridersOf, type CreatureRider } from '../creatureRiders';
+import { riderClock, riderEffect, ridersOf, type CreatureRider } from '../creatureRiders';
 
 /** Wolf. */
 const WOLF_BITE = { name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' };
@@ -210,24 +210,42 @@ describe('a rider as an effect', () => {
 
   it('gives the conditions, the duration and the repeat save', () => {
     expect(effectOf(GHOUL_CLAWS)).toEqual({
-      name: 'Claws',
-      source: { kind: 'feature', name: 'Claws' },
+      // Named after the condition: every player sent the creature reads it.
+      name: 'Paralyzed',
+      source: { kind: 'condition', name: 'Paralyzed' },
       modifiers: [{ kind: 'condition', condition: 'paralyzed' }],
       duration: { rounds: 10 },
       hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 10 }, onSuccess: 'end' } }],
+      tone: 'harmful',
     });
   });
 
-  it('keeps a grapple until it is ended by hand, and gives no duration where the text has none', () => {
-    expect(effectOf(CONSTRICT)?.duration).toEqual({ until: 'manual' });
+  it('keeps a grapple until it is ended by hand, as a contest\'s with its escape DC, and gives no duration where the text has none', () => {
+    expect(effectOf(CONSTRICT)).toMatchObject({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, duration: { until: 'manual' }, escape: { dc: 14 } });
+    expect(effectOf(SPIDER_WEB)).toMatchObject({ name: 'Restrained', escape: { dc: 12, ability: 'str' } });
     expect(effectOf(WOLF_BITE)).not.toHaveProperty('duration');
   });
 
-  it('is null where the model cannot say it', () => {
-    // A save made once that leads to another condition, damage alone, and an end with a creature's turn.
-    expect(effectOf(PETRIFYING_GAZE)).toBeNull();
+  it('is null where nothing stays on the creature', () => {
     expect(riderEffect(ridersOf(SPIDER_BITE).riders[0])).toBeNull();
-    expect(riderEffect(rider('Screech', 'failedSave', { conditions: ['stunned'], duration: { until: 'turnEnd', of: 'source' } }))).toBeNull();
+  });
+
+  it('says a save made once that leads to another condition when it is due', () => {
+    expect(effectOf(PETRIFYING_GAZE)?.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { prompt: 'repeats the saving throw once: petrified on a failure, a success ends it' } }]);
+  });
+
+  it('ends with a creature\'s turn on that creature\'s clock', () => {
+    const until = (at: 'turnStart' | 'turnEnd', of: 'target' | 'source') => rider('Screech', 'failedSave', { conditions: ['stunned'], duration: { until: at, of } });
+    expect(riderEffect(until('turnEnd', 'source'))).toMatchObject({ duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }] });
+    expect(riderEffect(until('turnStart', 'target'))).toMatchObject({ duration: { rounds: 1 } });
+    expect([riderClock(until('turnEnd', 'source')), riderClock(until('turnStart', 'target'))]).toEqual(['source', 'target']);
+  });
+
+  it('deals ongoing damage at the turn\'s start beside the condition', () => {
+    expect(effectOf(PIT_FIEND_BITE)?.hooks).toEqual([
+      { at: 'turnStart', of: 'target', action: { damage: { count: 6, sides: 6 }, type: 'poison' } },
+      { at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 21 }, onSuccess: 'end' } },
+    ]);
   });
 
   it('passes the effect check of the table', () => {

@@ -31,11 +31,11 @@ import {
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './formula';
-import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
-import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
+import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
-import { isRageName, stateEffect, statesOn, unconscious, whileInState } from './states';
+import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
 /** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
 export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
@@ -187,6 +187,12 @@ export function switchableStates(data: unknown): Array<{ key: string; name: stri
   return [...out.values()];
 }
 
+/** The table's effects without a rage, or another state that ends so, on a holder who fell unconscious: over, also before the row is gone. */
+const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
+  const down = unconscious(data);
+  return applied.filter((e) => !(down && endsUnconscious(e)));
+};
+
 /**
  * Every modifier the sheet carries, in this order: class features by the
  * sheet's classes, the listed features' own effects (or their SRD mapping),
@@ -210,7 +216,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const entries = listedFeatures(data);
   const features = featureEffects(data, entries);
   const out: SourcedModifier[] = sourced(features);
-  const applied = counting(input.applied);
+  const applied = stillOn(data, counting(input.applied));
   out.push(...activeEffectModifiers(data, applied));
   for (const row of rowsInUse(data)) {
     const rowName = named(row.name, 'Item');
@@ -229,24 +235,48 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   return whileInState([...out.filter(counts), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features }));
 }
 
+/** A trigger with the effect and source it comes from. `weapon`: carried by a weapon in use, whose name this is. `applied`: from an effect of the table. */
+export interface SourcedTrigger { source: EffectSource; effectName: string; trigger: Trigger; weapon?: string; applied?: true }
+
+/**
+ * What the creature's features, items in use and the table's effects on it do when `on` happens (model.ts Trigger): the
+ * triggers `collectModifiers` leaves out, from the same sources, with its `mind`. One that waits for a state is in the list
+ * only while the creature is in it.
+ */
+export function collectTriggers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form' }, on: Trigger['on']): SourcedTrigger[] {
+  const { sheet, mind } = input;
+  const features = featureEffects(sheet, listedFeatures(sheet));
+  const applied = stillOn(sheet, counting(input.applied));
+  const states = statesOn({ sheet, applied, defined: features });
+  const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more }] : []));
+  const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
+    const name = named(row.name, 'Item');
+    return of(SRD_FEATURES[itemMappingKey(name)]?.effects, rowWeaponStats(row) ?? srdWeaponByName(name) ? { weapon: name } : {});
+  });
+  return [...(mind === 'form' ? [] : of(features)), ...items, ...of(applied, { applied: true })];
+}
+
 /**
  * A typed hit on this sheet after its defenses: resistance, immunity and
  * vulnerability from its features, active effects, items in use and the
- * table's effects on it (`applied`). See res.ts.
+ * table's effects on it (`applied`). See res.ts. `attacker`: the attacker's
+ * modifiers, where one may ignore a resistance (res.ts defensesAgainst).
  */
-export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, hit?: boolean | HitTraits): DefenseResult {
-  return damageAfterDefenses(amount, type, hit, type ? collectModifiers({ sheet, applied }) : []);
+export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, hit?: boolean | HitTraits, attacker: readonly SourcedModifier[] = []): DefenseResult {
+  return damageAfterDefenses(amount, type, hit, type ? defensesAgainst(attacker, collectModifiers({ sheet, applied })) : []);
 }
 
 /**
  * A hit of one or more typed parts on a creature with a stat block and no
  * sheet (an NPC token): the stat block's defenses (res.ts statBlockDefenses)
  * and the table's effects on it. `unread` is the stat block's defense text
- * the rules could not read, for the GM to weigh by hand.
+ * the rules could not read, for the GM to weigh by hand. `attacker` as
+ * defendedDamage's.
  */
-export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits): { amount: number; parts: PartDefense[]; unread: string[] } {
+export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits, attacker: readonly SourcedModifier[] = []): { amount: number; parts: PartDefense[]; unread: string[] } {
   const own = statBlockDefenses(statBlock);
-  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...collectModifiers({ applied })]), unread: own.unread };
+  return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...collectModifiers({ applied })])), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */

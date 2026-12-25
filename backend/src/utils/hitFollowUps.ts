@@ -1,0 +1,185 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What follows a hit or a failed save, planned before anything is rolled: the riders of the stat block entry a creature
+ * acts with (creatureRiders.ts) and the triggers of a sheet's features, items and effects (rules/effects/model.ts Trigger)
+ * as one list of the same shape, which services/hitFollowUps.ts runs. Pure.
+ *
+ * What the SRD text says and no field holds is never dropped: it is in `notes`, for the DM.
+ */
+
+import { ENTRY_LISTS, baseEntryName, entriesOf } from './creatureActions';
+import { followUpEffectName, followUpEffectSource, riderClock, riderEffect, ridersOf, type CreatureRider } from './creatureRiders';
+import { ABILITY_LABELS, fifthEditionSpellSaveDC } from './rules/fifthEdition';
+import { formulaValue } from './rules/effects/formula';
+import type { DamageRollPart } from './rules/effects/damageParts';
+import type { SourcedTrigger } from './rules/effects/evaluate';
+import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
+
+export interface PlannedFollowUp {
+  /** The entry's or the feature's name: the DM's to read. */
+  name: string;
+  from: 'action' | 'feature';
+  /** Made by the creature hit, before anything else; none after a save that failed already. */
+  save?: { ability: AbilityKey; dc: number; half: boolean };
+  maxSize?: CreatureRider['maxSize'];
+  targetFilter?: CreatureRider['targetFilter'];
+  /** What it leaves on the creature. */
+  effect: Effect | null;
+  /** Whose turns count the effect down. */
+  clock: 'source' | 'target';
+  /** Damage behind the save. */
+  damage: DamageRollPart[];
+  /** Damage of the hit itself, with no save: rolled with the attack's own (plainDamage). */
+  plain: DamageRollPart[];
+  /** What it does, in words. */
+  does: string;
+  /** What is left to the DM. */
+  notes: string[];
+}
+
+/** The most follow-ups of one hit, and the most characters of one text. */
+export const FOLLOW_UPS_MAX = 10;
+export const FOLLOW_UP_TEXT_MAX = 500;
+export const FOLLOW_UP_NOTES_MAX = 12;
+const cut = (text: string): string => (text.length > FOLLOW_UP_TEXT_MAX ? `${text.slice(0, FOLLOW_UP_TEXT_MAX - 1)}…` : text);
+
+const partsText = (parts: readonly DamageRollPart[]): string => parts.map((p) => `${p.expression} ${p.type ?? 'untyped'} damage`).join(' plus ');
+
+function lastsText(effect: Effect, clock: PlannedFollowUp['clock']): string {
+  const whose = clock === 'target' ? 'its' : "the attacker's";
+  if (effect.hooks?.some((h) => 'end' in h.action)) return ` until the end of ${whose} next turn`;
+  if (!effect.duration || !('rounds' in effect.duration)) return '';
+  return effect.duration.rounds === 1 ? ` until the start of ${whose} next turn` : ` for ${effect.duration.rounds} rounds`;
+}
+
+function effectText(effect: Effect, clock: PlannedFollowUp['clock']): string {
+  const conditions = effect.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition] : []));
+  const repeats = effect.hooks?.some((h) => 'save' in h.action);
+  return [
+    conditions.join(' and ') || effect.name.toLowerCase(),
+    lastsText(effect, clock),
+    effect.escape ? ` (escape DC ${effect.escape.dc}${effect.escape.ability ? ` ${ABILITY_LABELS[effect.escape.ability]}` : ''})` : '',
+    repeats ? ', saving again each turn' : '',
+  ].join('');
+}
+
+/** "Constitution saving throw, DC 11: 2d8 poison damage, half on a success". */
+function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain'>): string {
+  const gives = [
+    ...(plan.plain.length ? [`${partsText(plan.plain)} with the hit`] : []),
+    ...(plan.damage.length ? [`${partsText(plan.damage)}${plan.save?.half ? ', half on a success' : ''}`] : []),
+    ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
+  ].join('; ');
+  const save = plan.save ? `${ABILITY_LABELS[plan.save.ability]} saving throw, DC ${plan.save.dc}` : '';
+  return cut([save, gives].filter(Boolean).join(': '));
+}
+
+// ── A stat block's entry ──
+
+/** The entry a creature acts with: its full name, else the one entry of that name without its notes ("Web (Recharge 5–6)"). Null where none or several fit. */
+function entryNamed(statBlock: unknown, name: string) {
+  const key = (n: string) => n.trim().toLowerCase();
+  const all = ENTRY_LISTS.flatMap((list) => entriesOf(statBlock, list));
+  const exact = all.filter((e) => key(e.name) === key(name));
+  const found = exact.length ? exact : all.filter((e) => key(baseEntryName(e.name)) === key(baseEntryName(name)));
+  return found.length === 1 ? found[0] : null;
+}
+
+const MAX_WORDS = { longRest: ' until it finishes a long rest', manual: ' until magic ends that' } as const;
+
+function hpMaxNote({ hpMaxReduction: r }: CreatureRider): string[] {
+  if (!r) return [];
+  return [`Its hit point maximum is reduced by the ${r.type ? `${r.type} ` : ''}damage it took${r.until ? MAX_WORDS[r.until] : ''}${r.diesAtZero ? '; at 0 it dies' : ''}: set it by hand`];
+}
+
+/**
+ * The follow-ups of the entry `name` of a stat block. `after`: a hit, or a failed save with this ability and DC, which stands
+ * for the rider's own; where several differ, only those of that DC. The entry's text no rider holds goes with the last
+ * one, or alone. Empty for an entry with no rider.
+ */
+export function actionFollowUps(statBlock: unknown, name: string | undefined, after: 'hit' | { ability: AbilityKey; dc: number }): PlannedFollowUp[] {
+  const entry = name ? entryNamed(statBlock, name) : null;
+  if (!entry) return [];
+  const { riders, unread } = ridersOf(entry);
+  const own = riders.filter((r) => (after === 'hit' ? r.trigger === 'hit' : r.trigger === 'failedSave' && r.save?.ability === after.ability));
+  const fits = after === 'hit' || new Set(own.map((r) => r.save!.dc)).size <= 1 ? own : own.filter((r) => r.save!.dc === after.dc);
+  if (!fits.length) return [];
+  const plans = fits.map((rider): PlannedFollowUp => {
+    const damage = rider.damage.map((d): DamageRollPart => ({ expression: d.dice ?? String(d.average), type: d.type }));
+    const effect = riderEffect(rider);
+    const plan = {
+      name: rider.name, from: 'action' as const,
+      ...(after === 'hit' && rider.save && { save: rider.save }),
+      ...(rider.maxSize && { maxSize: rider.maxSize }), ...(rider.targetFilter && { targetFilter: rider.targetFilter }),
+      effect, clock: riderClock(rider),
+      // A failed save's damage is the request's own.
+      damage: after === 'hit' && rider.save ? damage : [], plain: after === 'hit' && !rider.save ? damage : [],
+      notes: [...hpMaxNote(rider), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
+    };
+    return { ...plan, does: wordsOf(plan) };
+  });
+  const last = plans[plans.length - 1];
+  last.notes = [...last.notes, ...unread.map(cut)].slice(0, FOLLOW_UP_NOTES_MAX);
+  return plans.slice(0, FOLLOW_UPS_MAX);
+}
+
+// ── A feature's, an item's or an effect's trigger ──
+
+/** A DC as the holder's sheet gives it, or null. An effect of the table was cast by somebody else: the holder's spell save DC is not its. */
+function dcOf(dc: Formula | 'sourceSpellDC', sheet: unknown, applied: boolean): number | null {
+  const value = dc === 'sourceSpellDC' ? (applied || !sheet ? null : fifthEditionSpellSaveDC(sheet)) : formulaValue(dc, sheet);
+  return value !== null && Number.isInteger(value) && value >= 1 && value <= 40 ? value : null;
+}
+
+const diceText = (dice: DiceFormula, sheet: unknown): string => `${Math.max(1, Math.min(100, formulaValue(dice.count, sheet)))}d${dice.sides}`;
+
+/** Whether an attack is made with this weapon of the sheet: its row's name, or one that begins with it ("Longsword (off-hand)"). */
+const withWeapon = (attack: string | undefined, weapon: string): boolean => {
+  const [a, w] = [attack, weapon].map((n) => (n ?? '').trim().toLowerCase());
+  return a === w || a.startsWith(`${w} (`);
+};
+
+/** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it. */
+export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined): PlannedFollowUp[] {
+  return triggers.filter((t) => t.weapon === undefined || withWeapon(attack, t.weapon)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+    const base = { name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [] };
+    const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
+    if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction');
+    const dc = t.save ? dcOf(t.save.dc, sheet, applied === true) : null;
+    if (t.save && dc === null) return byHand(`${ABILITY_LABELS[t.save.ability]} saving throw`, 'Its DC is not known: roll it by hand');
+    const save = t.save && dc !== null ? { save: { ability: t.save.ability, dc, half: t.save.half === true } } : {};
+    const a = t.action;
+    if ('damage' in a) {
+      const parts = [{ expression: diceText(a.damage, sheet), type: a.type }];
+      const plan = { ...base, ...save, damage: t.save ? parts : [], plain: t.save ? [] : parts };
+      return { ...plan, does: wordsOf(plan), notes: [] };
+    }
+    if ('modifiers' in a) {
+      const conditions = a.modifiers.flatMap((m): EffectCondition[] => (m.kind === 'condition' ? [m.condition] : []));
+      const hooks = (t.hooks ?? []).flatMap((h): TurnHook[] => {
+        if (!('save' in h.action)) return [h];
+        // Read off the holder's sheet now: the hook would read the creature's it is on (services/effectClock.ts saveDc).
+        const again = dcOf(h.action.save.dc, sheet, applied === true);
+        return again === null ? [] : [{ ...h, action: { ...h.action, save: { ...h.action.save, dc: again } } }];
+      });
+      const effect: Effect = {
+        name: followUpEffectName(conditions), source: followUpEffectSource(conditions), modifiers: a.modifiers,
+        duration: t.duration ?? { until: 'manual' }, ...(hooks.length > 0 && { hooks }), tone: 'harmful',
+      };
+      const plan = { ...base, ...save, effect };
+      const lost = (t.hooks?.length ?? 0) - hooks.length;
+      return { ...plan, does: wordsOf(plan), notes: lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand'] : [] };
+    }
+    if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
+    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand' : 'Run it by hand'] };
+  }).slice(0, FOLLOW_UPS_MAX);
+}
+
+/**
+ * The follow-ups' plain damage that the attack's own roll does not hold yet. An entry's ("plus 10 (3d6) necrotic damage") is
+ * in it where the roll has a part of that type, or does not say its types; a feature's never is.
+ */
+export function missingPlainDamage(plans: readonly PlannedFollowUp[], own: readonly DamageRollPart[] | undefined): DamageRollPart[] {
+  const holds = (type: DamageRollPart['type']) => !own || own.some((p) => p.type === null || p.type === type);
+  return plans.flatMap((p) => p.plain.filter((d) => p.from === 'feature' || !holds(d.type)));
+}

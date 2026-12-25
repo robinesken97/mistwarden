@@ -18,7 +18,7 @@ import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
 import { storedCreatureState, withDamageTaken } from '../../utils/creatureState';
-import { defendedNpcHit } from '../../utils/rules/effects/evaluate';
+import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
 import { fortitudeDc } from '../../utils/rules/creatureTraits';
@@ -123,7 +123,7 @@ export async function damageToken(
   io: Server,
   campaignId: string,
   /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean },
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers: one may ignore a resistance. */ attacker?: readonly SourcedModifier[] },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
   /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
@@ -143,7 +143,7 @@ export async function damageToken(
     const hp = token.hp;
     if (!hp) return { error: 'That token keeps no hit points' } as const;
     const held = await heldEffectsOn(tx, campaignId, { tokenId });
-    const hitBy = defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits);
+    const hitBy = defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, hit.attacker);
     const sent = parts.reduce((sum, p) => sum + p.amount, 0);
     const amount = acts ? hitBy.amount : sent;
     const after = applyHitPointChange(hp, -amount);

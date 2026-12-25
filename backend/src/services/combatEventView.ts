@@ -43,6 +43,8 @@
  *   open. What is still to be answered (`damageQuestion`) goes to the actor's controller and the GMs, with the target's
  *   creature type only where they may know it (`knowsType`). What the roll needs (`hit`) and what was added to it with
  *   the player's word on the target (`additions`) go to the GMs only: what the server knows of it is never told.
+ * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
+ *   (`action`) go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -121,7 +123,7 @@ function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReac
 function consequencesFor(hp: boolean, down: boolean, list: readonly CombatConsequence[]): CombatConsequence[] {
   return list
     .filter((c) => c.status === 'applied' && !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp || down))
-    .map(({ effectId: _effectId, ...c }) => (c.kind === 'killed' && !hp ? { ...c, kind: 'down' } : c) as CombatConsequence);
+    .map(({ effectId: _effectId, followUp: _followUp, ...c }) => (c.kind === 'killed' && !hp ? { ...c, kind: 'down' } : c) as CombatConsequence);
 }
 
 /** The target fields a player may be sent as they are (the others are shaped above or withheld): a new field of CombatTarget reaches no player until it is listed here. */
@@ -205,7 +207,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
