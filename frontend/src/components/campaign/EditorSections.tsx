@@ -17,8 +17,8 @@ export default function EditorSections<T extends string>({ label, sections, valu
   return (
     <BlockStack>
       <ChoiceSegments hideLabel label={label} value={value} options={sections} onChange={onChange} />
-      {/* Its own stack: the first group head stands 24 px under the segments, as under any block. */}
-      <BlockStack>{children}</BlockStack>
+      {/* Its own stack. A first group head that stands a box or two deep counts the 24 px above it in its own 28. */}
+      <BlockStack className="[&>:first-child>.group-head:first-child]:[--sub-above:1.5rem] [&>:first-child>:first-child>.group-head:first-child]:[--sub-above:1.5rem]">{children}</BlockStack>
     </BlockStack>
   );
 }

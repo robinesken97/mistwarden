@@ -159,9 +159,11 @@ export default function StatBlockEditor({
           <div className="field-row grid grid-cols-6 gap-x-2">
             {ABILITY_KEYS.map((ab) => (
               <div key={ab} className="min-w-0 text-center">
-                <FieldLabel as="div" className="mb-3 justify-center! gap-1!">
-                  <AbilityIcon ability={ABILITY_OF[ab]} size={14} />
-                  <span className="text-xs font-bold tracking-[.05em] uppercase">{isFantasyD20 ? ab : scoreLabel(gameSystem, ab)}</span>
+                <FieldLabel as="div" className="mb-3 justify-center!">
+                  <span className="flex flex-col items-center gap-1">
+                    <AbilityIcon ability={ABILITY_OF[ab]} size={14} />
+                    <span className="text-xs font-bold tracking-[.05em] uppercase [text-box:trim-both_cap_alphabetic]">{isFantasyD20 ? ab : scoreLabel(gameSystem, ab)}</span>
+                  </span>
                 </FieldLabel>
                 {isFantasyD20 ? (
                   <NumberField
@@ -269,7 +271,7 @@ export default function StatBlockEditor({
             className={AREA_BOX}
           />
 
-          <EditorHead>Notes</EditorHead>
+          <EditorHead>Stat block notes</EditorHead>
           <textarea
             aria-label="Stat block notes"
             value={statBlock.notes || ''}
@@ -306,7 +308,8 @@ function ActionLists({ statBlock, update }: { statBlock: NpcStatBlock; update: (
   const [open, setOpen] = useState<string | null>(null);
   const id = useId();
 
-  return LISTS.map(([field, title, word]) => {
+  // One box without a gap of its own: each group head brings its 28 px.
+  return <div>{LISTS.map(([field, title, word]) => {
     const items = statBlock[field] ?? [];
     const change = (index: number, changes: Partial<ActionEntry>) =>
       update({ [field]: items.map((item, i) => (i === index ? { ...item, ...changes } : item)) });
@@ -370,5 +373,5 @@ function ActionLists({ statBlock, update }: { statBlock: NpcStatBlock; update: (
         </div>
       </RowGroup>
     );
-  });
+  })}</div>;
 }

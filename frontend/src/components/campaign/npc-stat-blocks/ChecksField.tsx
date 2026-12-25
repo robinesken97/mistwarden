@@ -50,17 +50,18 @@ export default function ChecksField({ label, value, onChange, words, maxLength, 
   return (
     <>
       {field(
-        <Select multiple aria-label={label} value={entries} autoFocus={mode === 'entered'} className={cn(SELECT_BOX, 'h-auto! min-h-11 py-2.5! text-left')}
+        <Select multiple aria-label={label} value={entries} autoFocus={mode === 'entered'} className={cn(SELECT_BOX, 'h-auto! min-h-11 py-3! text-left')}
           menuLook={{ search: { label: `Search ${label.toLowerCase()}`, air: 12 } }}
           // A row without a symbol keeps its place, so all words stand in one column.
-          optionIcon={(v) => (v === OTHER || !words.some((w) => w.icon) ? null : wordOf(v)?.icon ?? <span aria-hidden="true" className="size-4 shrink-0" />)}
+          // Closed, `display` names every entry with its own symbol.
+          optionIcon={(v, closed) => (closed || v === OTHER || !words.some((w) => w.icon) ? null : wordOf(v)?.icon ?? <span aria-hidden="true" className="size-4 shrink-0" />)}
           display={
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className={cn('flex flex-wrap items-center gap-y-2', words.some((w) => w.icon) ? 'gap-x-3' : 'gap-x-1')}>
               {entries.length === 0 && <span className="text-ink-muted [text-box:trim-both_cap_alphabetic]">None</span>}
               {entries.map((entry, i) => (
                 <span key={i} className="flex min-w-0 items-center gap-1.5">
                   {wordOf(entry)?.icon}
-                  <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{wordOf(entry)?.label ?? entry}</span>
+                  <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{wordOf(entry)?.label ?? entry}{!wordOf(entry)?.icon && i < entries.length - 1 && ','}</span>
                 </span>
               ))}
             </span>
@@ -76,9 +77,9 @@ export default function ChecksField({ label, value, onChange, words, maxLength, 
           <option value={OTHER} data-rule="">Other</option>
         </Select>,
       )}
-      {distance && known.some((w) => entries.includes(w.value)) && (
+      {distance && entries.some(wordOf) && (
         <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6">
-          {known.filter((w) => entries.includes(w.value)).map((w) => (
+          {entries.flatMap((entry) => wordOf(entry) ?? []).map((w) => (
             <EditorField key={w.word} label={`${w.label} (ft.)`}>
               <input type="number" min={0} aria-label={`${w.label} distance in feet`} value={distanceOf(w.value)} className={cn(NUMBER_BOX, 'w-full')}
                 onChange={(e) => onChange(writeChecks(entries.map((entry) => (entry === w.value ? withDistance(entry, e.target.value) : entry))))} />
