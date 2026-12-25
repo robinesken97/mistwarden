@@ -4,8 +4,26 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (a creature's traits count on their own)
+- Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
+
+### Added (material components)
+- The SRD 5.1 rule for material components exists as a tested function; nothing on screen uses it yet.
+
+### Added (groundwork for creature hits)
+- A reader for what a stat block action does besides damage (conditions, saves, escape DC, extra damage, areas). Nothing uses it yet: the table behaves as before
+
 ### Added (rules of the world)
 - The SRD 5.1 rules for suffocating, fighting under water, high and long jumps, travel pace and objects are in the code. Nothing uses them yet.
+
+### Added (monsters that cast)
+- The server reads a stat block's Spellcasting and Innate Spellcasting traits, counts the spell slots and uses a day of each creature for the DM and gives them back on a long rest (no card on the table yet).
+
+### Changed (Help, grapple size and Flyby)
+- **Help** can name a creature: an enemy within 5 feet then gives attacks against it advantage, or an ally gets advantage on ability checks, until the helper's next turn (the DM ends it by hand once used). **Grapple** and **Shove** reach at most one size larger. A flying creature with **Flyby** provokes no opportunity attack.
+
+### Added (experience points for the party)
+- In a 5E campaign that levels by experience, the server works out what defeated creatures are worth and awards experience points to several characters at once, naming who has enough for the next level. The API only so far; no screen for it yet.
 
 ### Changed (Session, Notes and leaving a campaign)
 - **Notes** has two tabs, **My notes** and, for everyone, **Sessions** with the recaps of past sessions. The **Session** tab is the DM's: the session with Start, Pause, Resume and End, and the time of day, which everyone sees in the top bar. **Leave campaign** is in the **⋯** menu and in Campaign info.

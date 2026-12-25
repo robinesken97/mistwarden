@@ -71,7 +71,7 @@ export const SIZE_MAP: Record<string, { width: number; height: number }> = Objec
 
 // ─── CR to XP lookup (SRD standard) ────────────────────────────
 
-const CR_XP: Record<string, number> = {
+export const CR_XP: Record<string, number> = {
   '0': 10, '1/8': 25, '1/4': 50, '1/2': 100,
   '1': 200, '2': 450, '3': 700, '4': 1100, '5': 1800,
   '6': 2300, '7': 2900, '8': 3900, '9': 5000, '10': 5900,

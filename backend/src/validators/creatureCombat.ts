@@ -25,9 +25,11 @@ export const TokenCreatureUpdateSchema = z.object({
   legendaryMax: z.number().int().min(1).max(CREATURE_COUNT_MAX).nullable().optional(),
   resistance: z.union([z.object({ spend: z.literal(true) }).strict(), z.object({ used }).strict(), z.object({ step }).strict()]).optional(),
   daily: z.union([z.object({ key, used }).strict(), z.object({ key, step }).strict()]).optional(),
+  slot: z.union([z.object({ level: z.number().int().min(1).max(9), used }).strict(), z.object({ level: z.number().int().min(1).max(9), step }).strict()]).optional(),
+  spell: z.union([z.object({ key, used }).strict(), z.object({ key, step }).strict()]).optional(),
   clearDamage: z.literal(true).optional(),
 }).strict().refine(
-  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.clearDamage !== undefined,
-  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily or clearDamage' },
+  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.slot !== undefined || u.spell !== undefined || u.clearDamage !== undefined,
+  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily, slot, spell or clearDamage' },
 );
 export type TokenCreatureUpdate = z.infer<typeof TokenCreatureUpdateSchema>;
