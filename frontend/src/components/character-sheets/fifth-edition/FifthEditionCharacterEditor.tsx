@@ -2930,22 +2930,6 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 // (3.5 rem and the 0.75 rem gap), so the tick boxes go under.
                 className="min-w-0 flex-1 basis-[calc(100%-4.25rem)] sm:basis-0 px-2 py-1 border border-ink/20 rounded-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-brand"
               />
-              {/* A choice's spell (Pact of the Tome) has the class of its choice. */}
-              {casting.length > 1 && !spell.fromChoice && (
-                <Select
-                  value={casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase())?.name ?? ''}
-                  onChange={(e) => {
-                    const picked = casting.find((c) => c.name === e.target.value);
-                    // The row's own ability would win over its class; one the SRD does not name keeps it there.
-                    updateField(`spellcasting.spells.${index}`, { ...spell, class: picked?.name, ability: picked && !classSpellAbility(picked.name) ? picked.ability : undefined });
-                  }}
-                  aria-label={`Class of spell ${index + 1}`}
-                  className="w-auto text-sm"
-                >
-                  <option value="">{spell.ability && !spell.class ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
-                  {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                </Select>
-              )}
               <CheckChip
                 checked={spell.prepared || false}
                 onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)}
@@ -2987,6 +2971,25 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 ×
               </button>
             </div>
+            {/* A choice's spell (Pact of the Tome) has the class of its choice. */}
+            {casting.length > 1 && !spell.fromChoice && (
+              <label className="flex items-center gap-2 text-sm">
+                <span>Class</span>
+                <Select
+                  value={casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase())?.name ?? ''}
+                  onChange={(e) => {
+                    const picked = casting.find((c) => c.name === e.target.value);
+                    // The row's own ability would win over its class; one the SRD does not name keeps it there.
+                    updateField(`spellcasting.spells.${index}`, { ...spell, class: picked?.name, ability: picked && !classSpellAbility(picked.name) ? picked.ability : undefined });
+                  }}
+                  aria-label={`Class of spell ${index + 1}`}
+                  className="w-auto text-sm"
+                >
+                  <option value="">{spell.ability && !spell.class ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
+                  {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </Select>
+              </label>
+            )}
             {spell.description !== undefined && (
               <textarea
                 value={spell.description}
