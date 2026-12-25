@@ -886,7 +886,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
           <h4 className={cn('leading-6', CARD_TITLE_CLASS)}>{c.name}</h4>
           {/* Open5e texts are Markdown (bold, tables), shown as the notes show it. */}
           <div className="prose-notes mt-[0.375rem] text-sm leading-[1.3125rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}>
-            <Markdown>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
+            <Markdown terms>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
           </div>
           {'next' in c && <div className="mt-[0.375rem] text-[0.8125rem] leading-[1.125rem] text-brand-ink">Chosen in the next step.</div>}
           {c.offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}

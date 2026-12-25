@@ -26,8 +26,8 @@ interface ChoiceProps {
 interface RadioRowProps extends ChoiceProps {
   name: string;
   value: string;
-  /** Only the picked row carries a mark, a plain check: no empty circles. */
-  quiet?: boolean;
+  /** Only the picked row carries a mark, a plain check: no empty circles. 'brand': the check in lilac, as a menu's. */
+  quiet?: boolean | 'brand';
 }
 
 /**
@@ -82,7 +82,7 @@ function ChoiceRow({ type, name, value, mark, checked, onChange, title, pill, li
 
 export default function RadioRow({ checked, quiet, ...rest }: RadioRowProps) {
   const off = quiet ? null : <span className="size-5 rounded-full border border-ink/40" />;
-  return <ChoiceRow type="radio" checked={checked} mark={checked ? <Check className={cn('size-5', quiet ? 'text-ink' : 'text-brand-ink')} /> : off} {...rest} />;
+  return <ChoiceRow type="radio" checked={checked} mark={checked ? <Check className={cn('size-5', quiet === true ? 'text-ink' : 'text-brand-ink')} /> : off} {...rest} />;
 }
 
 /** A row that goes along or not, among several: an empty rounded square when it is not chosen, a filled one with a check when it is. */

@@ -51,6 +51,14 @@ describe.each([['the corner card', false], ['the docked card', true]])('%s', (_n
     expect(screen.getByText('Bane')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Bane/ })).toBeNull();
   });
+
+  // The hover card came up over a token in the map's corner and took the press meant for the token.
+  it('lets a press on the hover card through to the map', () => {
+    useGameStore.setState({ effects: [effect('e1', 'Bane')] });
+    const { container } = show(token(), { docked });
+    expect(container.querySelector('.pointer-events-none')).toBeTruthy();
+    expect(container.querySelector('.pointer-events-auto')).toBeNull();
+  });
 });
 
 describe('what the card lists', () => {

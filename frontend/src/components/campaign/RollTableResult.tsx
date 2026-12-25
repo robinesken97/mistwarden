@@ -157,7 +157,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
               ),
             }))} />
         )}
-        <ListGroup name="Items" note={nobodys > 0 ? `Nobody gets ${nobodys === 1 ? '1 thing' : `${nobodys.toLocaleString()} things`}.` : undefined} rows={items.map((item, i) => ({
+        <ListGroup name="Items" note={nobodys > 0 ? nobodys === 1 ? '1 thing goes to nobody yet.' : `${nobodys.toLocaleString()} things go to nobody yet.` : undefined} rows={items.map((item, i) => ({
           id: String(i),
           title: item.name,
           symbol: item.value === undefined ? <Package className="size-5" aria-hidden="true" /> : <Coins className="size-5" aria-hidden="true" />,

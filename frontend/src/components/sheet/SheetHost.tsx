@@ -127,7 +127,10 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
     if (how === 'raise') useOpenSheet.setState((s) => ({ raised: s.raised + 1 }));
   };
 
+  // The ask of this very commit: a press asks and selects in one event.
+  const justAsked = useRef<SheetRef | null>(null);
   const onAsked = useEffectEvent(() => {
+    justAsked.current = asked;
     if (!asked) return;
     const { quiet, ...ref } = asked;
     void show(ref, quiet ? 'quiet' : 'raise');
@@ -139,9 +142,13 @@ function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: strin
   const onSelected = useEffectEvent(() => {
     const characterId = selectedTokenId ? useGameStore.getState().tokens[selectedTokenId]?.characterId : null;
     if (isGM || !hasPlace || !viewedMap || !mine.some((c) => c.id === characterId)) return;
+    // Its turn stands: this quiet one would overtake it, and the panel would never be raised.
+    if (justAsked.current?.tokenId === selectedTokenId && justAsked.current?.characterId === characterId) return;
     void show({ characterId: characterId!, tokenId: selectedTokenId!, mapId: viewedMap.id }, 'quiet');
   });
   useEffect(() => { onSelected(); }, [selectedTokenId]);
+  // After the two above.
+  useEffect(() => { justAsked.current = null; });
 
   // A character that left the campaign or changed hands is not the one that was opened: it is read again, where it still may be.
   if (open && ownerOf(open.character.id) !== open.owner) setOpen(null);
@@ -204,6 +211,8 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
             onRoll={rollHandler}
             onRollForResult={host.onRollForResult}
             {...actions.sheetProps}
+            tokenId={shown.ref.tokenId}
+            viewerId={user?.id}
             onRollModeChange={offersRollMode ? actions.setRollMode : undefined}
             onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`)}
             switchTo={hasPlace && own.some((c) => c.id === id) ? own.filter((c) => c.id !== id).map((c) => ({ name: c.name, run: () => onSwitch(c.id) })) : undefined}

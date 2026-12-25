@@ -31,6 +31,7 @@ import { Button, Modal } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { FilterSelect, SourceFilter, metaNodes, useLibrarySources } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
+import { ItemEffects } from './ItemEffects';
 import { SymbolDisc, SymbolGlyph } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
@@ -299,6 +300,7 @@ function ItemLibraryContent() {
       )}
       {editing && (
         <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance} campaignName={campaign?.name}
+          extra={({ name, effects, setEffects }) => <ItemEffects name={name} effects={effects} onChange={setEffects} />}
           onSave={save} onClose={() => setEditing(null)} />
       )}
       {giving && campaignId && (
@@ -368,7 +370,7 @@ export const itemSourceLine = (i: ItemSummary, titles: Parameters<typeof itemSou
 export function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
   const full = useFullItem(campaignId, item);
   if (full.isLoading) return <p className="text-ink-muted">Loading description.</p>;
-  return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown>{full.data.description}</Markdown></div> : null;
+  return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown terms>{full.data.description}</Markdown></div> : null;
 }
 
 const WORD = '[text-box:trim-both_cap_alphabetic]';
@@ -457,7 +459,7 @@ export function ItemDescription({ campaignId, item, showWeight = true }: { campa
       {extra.map((part) => <Hint key={part}>{part === item.damage && dice.length ? <DiceTerm groups={dice} size={18} /> : part}</Hint>)}
       {full.isLoading && <Hint>Loading description</Hint>}
       {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
-      {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
+      {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown terms>{full.data.description}</Markdown></Hint>}
     </Block>
   );
 }

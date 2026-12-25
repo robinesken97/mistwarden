@@ -16,11 +16,11 @@ import { AutomationHint, Block, BlockStack, Button, DamageTypeIcon, Hint, OnOff,
 import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts, { PartsLine } from '@/components/ui/TermParts';
 import CastPopover from './CastPopover';
-import CastMenu, { type CastRow } from './castMenu';
+import CastMenu, { slotRow, type CastRow } from './castMenu';
 import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
-import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
+import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
@@ -66,7 +66,7 @@ export function spellCost(castingTime: string | null | undefined): { cost: Cost 
 export const castingTimeOf = (row: { spell: Spell; linked: SpellSummary | null }) => row.linked?.castingTime ?? row.spell.castingTime;
 
 
-/** A slot level, the ritual, or nothing to choose (a cantrip, an innate spell). */
+/** A slot level, a pact slot, the ritual, or nothing to choose (a cantrip, an innate spell). */
 type Choice = CastRow['choice'] | null;
 /** What a cast may still ask after its level, in the order it asks. */
 const STEPS = ['armor', 'material', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
@@ -84,7 +84,6 @@ const METAMAGIC_DOES: Partial<Record<Metamagic, string>> = {
   'Quickened Spell': 'cast as a bonus action',
   'Subtle Spell': 'no words or gestures',
 };
-const slotLevelOf = (choice: Choice) => (typeof choice === 'number' ? choice : null);
 
 const signed = (n: number) => `${n < 0 ? '-' : '+'}${Math.abs(n)}`;
 
@@ -124,8 +123,8 @@ export function DamageTypeName({ type }: { type: string }) {
  * What a cast still asks after its level, in the same small window: the armor, the casting options and the heal to roll by hand, the innate
  * use, the slot (suggest) and the concentration held. Its buttons stand in a dialog's footer.
  */
-function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armor, material, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
-  step: Step; choice: Choice; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
+function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, left, armor, material, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
+  step: Step; choice: Choice; /** The slot's level; null where none is spent. */ level: number | null; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
   /** The material component that is missing, and whether the cast may go on without it. */
   material: { missing: string; refused: boolean } | null;
   /** The slot that would be spent is a pact slot; `left` how many of its kind are free at this level. */
@@ -142,7 +141,6 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
   // Focus goes to the window when it opens, and again when a question replaces what was focused.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), [step]);
-  const level = slotLevelOf(choice);
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   const slotName = `${level === null ? '' : levelName(level).replace(' level', '-level')}${pact ? ' pact' : ''} slot`;
   // Which slot goes, of how many, before the rule that says who spends it.
@@ -441,7 +439,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const auto = live?.slotsOnCast === 'auto';
   // A cantrip and a spell a feature gives without a slot have no level to choose.
   const slotless = spell.level === 0 || !!innate;
-  const free = slotless ? [] : castLevels({ spellcasting }, spell.level).filter(({ left }) => mode === 'leave' || left > 0);
+  const free = slotless ? [] : castSlots({ spellcasting }, spell.level, mode === 'leave');
+  // A pact slot is chosen as one only where the sheet has ordinary slots too (castSlots); its level is the pact slots'.
+  const slotLevelOf = (choice: Choice) => (choice === 'pact' ? spellcasting.pactSlots?.level ?? null : typeof choice === 'number' ? choice : null);
+  const choiceOf = (slot: CastSlot): Choice => (slot.pool === 'pact' ? 'pact' : slot.level);
+  const slotAt = (choice: Choice) => free.find((slot) => choiceOf(slot) === choice);
+  /** The rows a press can take: of a level with both kinds of slot the empty one stands in the menu, off. */
+  const usable = free.filter(({ left }) => mode === 'leave' || left > 0);
   // A ritual only where the sheet's class casts it as one (castingOptions.ts ritualCastable); kept by hand (manual) or without the sheet, as the spell says.
   const ritual = !slotless && !!(sheet && mode !== 'leave' ? ritualCastable(sheet, spell) : spell.ritual);
   const noSlot = !slotless && !free.length && !ritual;
@@ -467,7 +471,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   };
   // The menu wherever there is a choice (a level, a Metamagic option), and where one press must not cast: only a higher slot is free, or the
   // spell is not prepared.
-  const hasMenu = ritual || free.length > 1 || (free.length === 1 && (unprepared || free[0].level !== spell.level || castingOptions(free[0].level).fitting.length > 0));
+  const hasMenu = ritual || usable.length > 1 || (usable.length === 1 && (unprepared || usable[0].level !== spell.level || castingOptions(choiceOf(usable[0])).fitting.length > 0));
   // The material component the campaign asks for and the caster lacks (rules/effects/castMaterials.ts): refused in auto but to the DM,
   // asked about in suggest, said with the cast by hand.
   const missing = live?.materials && sheet ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
@@ -476,7 +480,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     if (step === 'armor') return castBlock?.mode === 'suggest';
     if (step === 'material') return !!lacks;
     if (step === 'use') return innateAsks;
-    if (step === 'slot') return mode === 'ask' && typeof choice === 'number';
+    if (step === 'slot') return mode === 'ask' && slotLevelOf(choice) !== null;
     if (step === 'concentration') return asksToEnd;
     // A concentration kept starts nothing (castEffect.ts), so it is not asked about.
     if (step === 'effect') return !!live?.effectAsks?.(build(slotLevelOf(choice), false, keep));
@@ -495,8 +499,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // Also where no window opened: the second tap of a double tap casts nothing more.
     justShown();
     // A ritual spends no slot, but the sorcery points and Overchannel use picked for it are spent (by hand: by the player).
-    const byDefault = choice === 'ritual' ? mode !== 'leave' && (picked.length > 0 || overchanneled) : (typeof choice === 'number' || !!innate) && mode === 'spend';
-    void casting.run('cast', () => live?.cast({ ...build(slotLevelOf(choice), spend ?? byDefault, keep, { metamagic: picked, overchannel: overchanneled }), ...(!effect && { noEffect: true }) }));
+    const byDefault = choice === 'ritual' ? mode !== 'leave' && (picked.length > 0 || overchanneled) : (slotLevelOf(choice) !== null || !!innate) && mode === 'spend';
+    const pool = slotAt(choice)?.pool;
+    void casting.run('cast', () => live?.cast({ ...build(slotLevelOf(choice), spend ?? byDefault, keep, { metamagic: picked, overchannel: overchanneled }), ...(pool !== undefined && { slotPool: pool }), ...(!effect && { noEffect: true }) }));
   };
   /** On to the next question after `after`, or the cast. */
   const advance = (choice: Choice, after: Step | null, spend?: boolean, keep = false) => {
@@ -509,14 +514,14 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const pressCast = () => {
     setMetamagic([]);
     setOverchannel(false);
-    if (!hasMenu) return advance(slotless ? null : spell.level, null);
+    if (!hasMenu) return advance(slotless ? null : usable.length ? choiceOf(usable[0]) : spell.level, null);
     single?.claim();
     toMenu();
   };
 
   // A level spent elsewhere while its question stood open goes back to the menu; with nothing left to choose the window closes.
   let at = mine ? flow : null;
-  if (at && at.step !== 'menu' && typeof at.choice === 'number' && at.spend !== false && !free.some(({ level }) => level === flow!.choice)) at = { choice: null, step: 'menu' };
+  if (at && at.step !== 'menu' && slotLevelOf(at.choice) !== null && at.spend !== false && !usable.some((slot) => choiceOf(slot) === flow!.choice)) at = { choice: null, step: 'menu' };
   if (at?.step === 'menu' && !free.length && !ritual) at = null;
   // Settled in the state too, or the window would open by itself once a rest brings the slot back.
   useLayoutEffect(() => {
@@ -555,20 +560,21 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     }
     return rises && upcast ? { text: upcast } : null;
   };
-  // The pact slots free at a level: a cast there spends one of them first (sheetAfterCast), so the count names them.
-  const pactLeft = (level: number) => (spellcasting.pactSlots?.level === level ? remainingSlots({ spellcasting }, 'pact') : 0);
-  const leftAt = (level: number, left: number) => {
-    const pact = pactLeft(level);
-    return !pact ? `${left} left` : pact === left ? `${left} pact left` : `${pact} pact + ${left - pact} left`;
+  /** The slot goes from the pact slots, and how many of its kind are left. Where the sheet has only pact slots at the level, they are the ones. */
+  const slotSpent = (choice: Choice) => {
+    const slot = slotAt(choice);
+    if (!slot) return { pact: false, left: 0 };
+    const pact = spendsPact({ spellcasting }, slot);
+    return { pact, left: pact ? remainingSlots({ spellcasting }, 'pact') : slot.left };
   };
   const rows = (): CastRow[] => {
     const all: CastRow[] = [
-      ...free.map(({ level, left }) => ({ choice: level, label: levelName(level), what: whatAt(level), left: leftAt(level, left) })),
+      ...free.map((slot) => slotRow(slot, whatAt(slot.level), mode !== 'leave')),
       ...(ritual ? [{ choice: 'ritual' as const, label: 'Ritual', what: { symbol: <CircleStar aria-hidden="true" className="size-4.5" strokeWidth={1.8} />, text: '10 minutes longer' }, left: 'no slot' }] : []),
     ];
     // Where another row says what it does, the spell's own level without dice does not stay empty.
-    const says = all.some((row) => row.what);
-    return all.map((row) => (says && !row.what && row.choice === spell.level ? { ...row, what: { text: <span className="text-ink-muted">base effect</span> } } : row));
+    const says = all.some((row) => row.what?.text);
+    return all.map((row) => (says && !row.what?.text && slotLevelOf(row.choice) === spell.level ? { ...row, what: { ...row.what, text: <span className="text-ink-muted">base effect</span> } } : row));
   };
 
   const questions = (step: Step, choice: Choice) => {
@@ -576,12 +582,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const asked = hasMenu ? [] : fitting;
     const cost = hasMenu ? 0 : metamagicTotal(picked, level);
     const selfDice = overchanneled ? overchannelSelfDamage(level, sheet?.overchannelUsed ?? 0) : null;
-    const freeHere = free.find((slot) => slot.level === choice)?.left ?? 0;
     const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice));
     return (
-      <CastQuestions step={step} choice={choice} spell={spell} held={held} mode={mode} auto={auto} pact={pactLeft(level) > 0} armor={castBlock?.reason ?? ''} material={lacks}
-        // The pact slots go first, so where there are some the count is theirs.
-        left={pactLeft(level) || freeHere}
+      <CastQuestions step={step} choice={choice} level={slotLevelOf(choice)} spell={spell} held={held} mode={mode} auto={auto} {...slotSpent(choice)} armor={castBlock?.reason ?? ''} material={lacks}
         heal={step === 'options' ? healAt(slotLevelOf(choice)) : null}
         options={step === 'options' && (asked.length > 0 || overchannels) ? {
           fitting: asked, picked, overchannels, overchannel,
@@ -615,7 +618,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       return short && (mode === 'spend' || (choice === 'ritual' && mode === 'ask')) ? short : undefined;
     };
     return (
-      <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={list.map((row) => ({ ...row, off: offAt(row.choice) }))} onChoose={(choice) => advance(choice, null)}
+      <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={list.map((row) => ({ ...row, off: row.off ?? offAt(row.choice) }))} onChoose={(choice) => advance(choice, null)}
         head={offered.length > 0 && (
           <ChoiceSegments<Metamagic | 'none'> label="Metamagic" hideLabel fit value={pick ?? 'none'} onChange={(o) => setMetamagic(o === 'none' ? [] : [o])}
             chosenClass={Object.fromEntries(['none', ...offered].map((o) => [o, 'bg-brand-ink/22 font-semibold text-ink']))}
@@ -648,7 +651,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadDescription} />}
       {live && at && (
         <CastPopover anchor={trigger} title={`Cast ${spell.name}`} symbol={spellSymbol({ ...spell, ...linked, school: linked?.school ?? spell.school })} menu={at.step === 'menu'} shows={at.step} onClose={close}
-          subtitle={at.step === 'menu' ? undefined : at.choice === 'ritual' ? 'Ritual' : spell.level === 0 ? 'Cantrip' : levelName(slotLevelOf(at.choice) ?? innate?.level ?? spell.level)}>
+          subtitle={at.step === 'menu' ? undefined : at.choice === 'ritual' ? 'Ritual' : spell.level === 0 ? 'Cantrip' : at.choice === 'pact' ? castSlotName({ level: slotLevelOf(at.choice)!, pool: 'pact' }) : levelName(slotLevelOf(at.choice) ?? innate?.level ?? spell.level)}>
           {at.step === 'menu' ? menu() : questions(at.step, at.choice)}
         </CastPopover>
       )}

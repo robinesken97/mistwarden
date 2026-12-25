@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-14 (p05b): a combatant's hit points open damage by hand under its row, for the GM only.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
+import { useTargets, type TargetChoice } from '@/stores/targetStore';
 
 const seat = vi.hoisted(() => ({ role: 'GM' }));
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -66,6 +67,27 @@ describe('hit points in the initiative list', () => {
     render(<InitiativeTracker />);
     expect(screen.queryByRole('button', { name: 'Goblin' })).not.toBeInTheDocument();
     expect(screen.getByText('7 / 7')).toBeInTheDocument();
+  });
+});
+
+describe('while an action’s targets are chosen', () => {
+  const choice = { mapId: 'map-1', actorTokenId: 'pc', source: { key: 'bless', name: 'Bless', symbol: null }, need: { kind: 'several', max: 3 }, self: false } as unknown as TargetChoice;
+
+  it.each(['GM', 'PLAYER'])('a press on a row takes its creature and opens nothing, for a %s', (role) => {
+    seat.role = role;
+    useTargets.setState({ choice, marks: [], drawn: new Set(['g']) });
+    render(<InitiativeTracker />);
+    const name = screen.getByRole('button', { name: 'Goblin' });
+    fireEvent.click(name);
+    expect(useTargets.getState().marks).toEqual(['g']);
+    fireEvent.click(name.closest('.row')!);
+    expect(useTargets.getState().marks).toEqual([]);
+    expect(screen.queryByRole('textbox', { name: 'Hit points of Goblin' })).toBeNull();
+    // One the map does not show this viewer cannot be taken here either.
+    act(() => useTargets.setState({ drawn: new Set() }));
+    fireEvent.click(name);
+    expect(useTargets.getState().marks).toEqual([]);
+    act(() => useTargets.setState({ choice: null }));
   });
 });
 

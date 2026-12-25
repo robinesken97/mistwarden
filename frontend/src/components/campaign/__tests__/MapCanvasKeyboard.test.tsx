@@ -1188,7 +1188,9 @@ describe('with part of the map covered', () => {
     mouse.move(surface(), { clientX: page.left + 300, clientY: page.top + 300 });
 
     const panel = document.querySelector<HTMLElement>('.glass-panel.bottom-2.left-2')!;
-    expect(panel.parentElement).toHaveStyle({ top: '60px', right: '200px', bottom: '40px', left: '100px' });
+    // And left of the rail, which stands 8 px in from the free part's edge.
+    expect(panel.parentElement).toHaveStyle({ top: '60px', right: `${200 + 8 + useTableChrome.getState().rail}px`, bottom: '40px', left: '100px' });
+    expect(useTableChrome.getState().rail).toBeGreaterThan(0);
   });
 
   it('stands the stat block cards clear of all four sides', () => {

@@ -4,15 +4,16 @@
  * carries of them is shown, the rest is left out. Pure, over the rolls the viewer was sent.
  */
 
-import type { DiceRollDetail, DiceRolledEvent } from '@/types';
+import type { DiceMacro, DiceRollDetail, DiceRolledEvent } from '@/types';
 import { dieForExpression } from '@/utils/rollFormula';
 import { autoFailed, damageTermTypes, displayExpression, KIND_WORD, keptD20, rollKindLabel, rollMode, rollParts, splitReason, type RollKind } from '@/utils/rollKinds';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { damageByType, soundDamageParts } from '@/utils/rules/effects/damageParts';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
 import { ABILITY_KEYS, ABILITY_LABELS, findSkill, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { SRD_SPELL_KINDS, spellKey } from '@/utils/spellKinds';
-import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogTerm } from './model';
+import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogSymbol, LogTerm } from './model';
 
 type D20State = 'critical' | 'fumble' | null;
 
@@ -153,7 +154,7 @@ function saveRow(what: string, purpose: string): Pick<LogRow, 'ring' | 'name' | 
 }
 
 /** Ring, name and second line of a roll by its kind. */
-function subject(kind: RollKind | null, what: string, roll: DiceRolledEvent): Pick<LogRow, 'ring' | 'name' | 'second'> {
+function subject(kind: RollKind | null, what: string, roll: Pick<DiceRolledEvent, 'expression' | 'purpose' | 'breakdown' | 'result'>): Pick<LogRow, 'ring' | 'name' | 'second'> {
   const word: LogPart[] = [{ kind: 'text', text: KIND_WORD[kind ?? 'custom'] }];
   if (kind === 'save') return saveRow(what, roll.purpose ?? '');
   if (kind === 'initiative') return { ring: symbol({ kind: 'initiative' }), name: { text: KIND_WORD.initiative }, second: [] };
@@ -174,6 +175,42 @@ function subject(kind: RollKind | null, what: string, roll: DiceRolledEvent): Pi
     return { ring: symbol(skill ? { kind: 'skill', name: skill.label } : ability ? { kind: 'ability', ability } : { kind: 'die', faces }), name, second: word };
   }
   return { ring: symbol({ kind: 'die', faces }), name, second: word };
+}
+
+/**
+ * A saved roll's symbol, before it is rolled: what its purpose, else its name, says it is, read as the log reads a roll's. A bare name counts
+ * where it is an SRD weapon's, a skill's or a spell's ("Longsword", "Stealth"); anything else has the die of its dice.
+ */
+export function savedRollSymbol({ name, purpose, expression }: Pick<DiceMacro, 'name' | 'purpose' | 'expression'>): LogSymbol {
+  for (const said of [purpose, name]) {
+    const text = said?.trim();
+    if (!text) continue;
+    const { kind, label } = rollKindLabel({ purpose: text });
+    const { what } = rollParts(kind, splitReason(label, text).what);
+    const read = (kind === null || kind === 'damage') && srdWeaponByName(what) ? 'attack' : kind ?? (findSkill(what) ? 'check' : null);
+    const { ring } = subject(read, what, { expression, purpose: text, breakdown: undefined as never, result: 0 });
+    if (ring.kind === 'symbol' && ring.symbol.kind !== 'die' && !(ring.symbol.kind === 'damage' && ring.symbol.type === null)) return ring.symbol;
+  }
+  return { kind: 'die', faces: dieForExpression(expression) };
+}
+
+/** A try to break free, as the server names it (backend services/escape.ts): "Escape (Strength)", its label "Escape · DC 10" where the DC is told. */
+const ESCAPE = /^Escape \((Athletics|Acrobatics|Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\)/;
+function escapeRow(roll: DiceRolledEvent): Pick<LogRow, 'ring' | 'name' | 'second' | 'middle' | 'result'> | null {
+  const by = roll.kind === 'check' ? ESCAPE.exec(roll.purpose ?? '')?.[1] : undefined;
+  if (!by) return null;
+  const ability = abilityNamed(by);
+  const word = `${ability ? ability.toUpperCase() : by} check`;
+  const said = /DC (\d+)$/.exec(roll.label ?? '');
+  const face = keptD20(roll.breakdown);
+  return {
+    ring: symbol(ability ? { kind: 'ability', ability } : { kind: 'skill', name: by }), name: { text: 'Escape' }, second: [],
+    middle: d20Middle(roll, { total: roll.result, face }, d20State('check', roll), muted(word)),
+    // Whether it got free is told where the DC is; else the total alone, as any check's.
+    result: said
+      ? { kind: 'word', word: roll.result >= Number(said[1]) ? 'Free' : 'Held', tone: roll.result >= Number(said[1]) ? 'success' : 'danger', caption: `DC ${said[1]}` }
+      : resultOf('check', roll),
+  };
 }
 
 /** What a roll came to, in the right column. */
@@ -221,6 +258,7 @@ export function rollEntry(key: string, roll: DiceRolledEvent, damage?: DiceRolle
     tint: natural?.tint ?? null,
     middle: natural && middle ? { ...middle, caption: natural.caption } : middle,
     result: resultOf(kind, roll),
+    ...escapeRow(roll),
     details: diceGroups(roll).length > 0 ? { kind: 'roll', of: kind === 'damage' || kind === 'heal' || kind === 'save' ? kind : 'roll', roll: line, notes: [] } : null,
   }] };
 }

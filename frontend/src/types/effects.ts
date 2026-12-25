@@ -7,6 +7,9 @@ import type { PartDefense } from '@/utils/rules/effects/res';
  * on the server): on a character or on a token that has none, with what is
  * left of its rounds. The GM's copy also says where it came from.
  */
+/** `effect.escape`: whether the creature is free, and the check's total against its `dc` (none for a grapple's contest). `local`: no answer came, so it may have been rolled. */
+export type EscapeAck = { ok: true; free: boolean; total: number; dc?: number; warning?: string } | { ok: false; error: string; local?: true };
+
 export interface EffectView {
   id: string;
   targetCharacterId?: string;

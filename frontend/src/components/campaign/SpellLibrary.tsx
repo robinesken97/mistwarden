@@ -339,8 +339,8 @@ export function SpellText({ campaignId, spell }: { campaignId: string | null; sp
   return (
     <>
       {full.isLoading && <p>Loading description.</p>}
-      {description && <div className={prose} data-spell-description=""><Markdown>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
-      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></>}
+      {description && <div className={prose} data-spell-description=""><Markdown terms>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
+      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown terms>{higher}</Markdown></div></>}
       {full.data && description === null && <p>{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
     </>
   );
@@ -425,7 +425,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
       {full.isLoading && <p className="text-ink-muted">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
+      {full.data?.description && <div className="prose-notes text-sm leading-5 text-ink! [&_p]:my-3" data-spell-description=""><Markdown terms>{leavesOut(withoutHigherLevelText, full.data.description) ? withoutHigherLevels(full.data.description) : full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM' : 'Description available to an administrator'}</p>}
       {children}
     </div>
@@ -452,14 +452,14 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
   const [saving, setSaving] = useState(false);
   const id = useId();
   const set = <K extends keyof SpellDraft>(key: K, value: SpellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
-  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
+  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string, Icon: LucideIcon) => (
+    <EditorField label={label} icon={<Icon />} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
     </EditorField>
   );
   const feet = (key: 'sizeFt' | 'widthFt', label: string, min: number, max: number) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
-      <input id={`${id}-${key}`} type="number" inputMode="numeric" min={min} max={max} step={5} value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(NUMBER_BOX, 'w-18!')} />
+    <EditorField label={label} icon={<Ruler />} htmlFor={`${id}-${key}`}>
+      <input id={`${id}-${key}`} type="number" inputMode="numeric" min={min} max={max} step={5} value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
     </EditorField>
   );
   const pill = (key: 'concentration' | 'ritual', label: string, icon: ReactNode) => (
@@ -495,7 +495,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           <Hint id={`${id}-for`}>All campaigns means every campaign on this server.</Hint>
         </Block>
       )}
-      <div className="grid grid-cols-2 gap-x-2">
+      <div className="field-row grid grid-cols-[2fr_3fr] gap-x-2">
         <EditorField label="Level">
           <Select aria-label="Level" value={draft.level} onChange={(e) => set('level', e.target.value)} className={SELECT_BOX}>
             {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
@@ -509,16 +509,16 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           </Select>
         </EditorField>
       </div>
-      <div className="grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time')}{text('range', 'Range')}</div>
-      <div className="grid grid-cols-2 gap-x-2">{text('components', 'Components')}{text('duration', 'Duration')}</div>
-      <div className="flex flex-wrap gap-2">
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time', Clock)}{text('range', 'Range', Ruler)}</div>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components', Hand)}{text('duration', 'Duration', Hourglass)}</div>
+      <div className="flex flex-wrap justify-center gap-2">
         {pill('concentration', 'Concentration', <StateIcon name="concentrating" size={16} />)}
         {pill('ritual', 'Ritual', <CircleStar aria-hidden="true" className="size-4" strokeWidth={1.8} />)}
       </div>
 
       <EditorHead>On the map</EditorHead>
-      <div className="flex items-start gap-x-2">
-        <div className="min-w-0 flex-1">
+      <div className="field-row grid auto-cols-fr grid-flow-col items-start gap-x-2">
+        <div className="min-w-0">
           <EditorField label="Area">
             <Select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className={SELECT_BOX}>
               <option value="">No area</option>

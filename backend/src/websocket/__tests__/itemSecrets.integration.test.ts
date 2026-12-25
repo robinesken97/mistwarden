@@ -465,4 +465,61 @@ describe('the effects of an item', () => {
     expect((await identify(hidden.body.secret.id, { how: 'dm', inventoryIndex: 0, expectedName: SLIM })).status).toBe(200);
     expect((await inventoryNow())[0]).toMatchObject({ name: BELT, effects: effects(BELT) });
   });
+
+  describe('of a library item', () => {
+    const items = () => `/api/campaigns/${campaignId}/items`;
+    const write = async (name: string, more: object) => {
+      const res = await gm.agent.post(items()).send({ name, kind: 'wondrous', ...more });
+      if (res.status === 201) await prisma.itemTemplate.updateMany({ where: { id: res.body.id }, data: { createdById: null } });
+      return res;
+    };
+    afterEach(() => prisma.itemTemplate.deleteMany({ where: { campaignId, name: { startsWith: 'Fx' } } }));
+
+    it('are checked, kept, listed, taken off by an empty list and left alone by a change that does not name them', async () => {
+      const made = await write('Fx cloak', { effects: effects('Fx cloak', 2) });
+      expect([made.status, made.body.effects]).toEqual([201, effects('Fx cloak', 2)]);
+      const listed = async () => ((await player.agent.get(items())).body.items as Row[]).find((i) => i.id === made.body.id)?.effects;
+      expect(await listed()).toEqual(effects('Fx cloak', 2));
+      const put = (body: object) => gm.agent.put(`${items()}/${made.body.id}`).send(body);
+      expect((await put({ costCp: 5 })).body.effects).toEqual(effects('Fx cloak', 2));
+      expect((await put({ effects: [{ name: 'X', source: { kind: 'item', name: 'X' }, modifiers: [{ kind: 'unknown' }] }] })).status).toBe(400);
+      expect((await player.agent.put(`${items()}/${made.body.id}`).send({ effects: [] })).status).toBe(403);
+      expect((await put({ effects: [] })).body.effects).toBeNull();
+    });
+
+    it('go onto the row given, before the instance\'s mapping for the name', async () => {
+      const own = await prisma.itemTemplate.create({ data: { campaignId, name: BELT, kind: 'wondrous', effects: toJson(effects('Own', 4)) } });
+      expect((await give({ itemId: own.id })).status).toBe(200);
+      expect((await inventoryNow())[0]).toMatchObject({ name: BELT, effects: effects('Own', 4) });
+      await prisma.itemTemplate.delete({ where: { id: own.id } });
+    });
+
+    it('of a magic variant are its base\'s and its entry\'s, and stay with the item while it is unidentified', async () => {
+      const base = await write('Fx mail', { kind: 'armor', armorCategory: 'heavy', baseAc: 16, effects: effects('Base') });
+      const entry = await prisma.itemTemplate.create({ data: { campaignId, name: 'Fx Adamantine Armor', kind: 'armor', subtype: 'Armor (medium or heavy, but not hide)', rarity: 'uncommon', effects: toJson(effects('Entry')) } });
+      const given = await give({ itemId: entry.id, baseItemId: base.body.id });
+      expect(given.status).toBe(200);
+      expect((await inventoryNow())[0].effects).toEqual([...effects('Base'), ...effects('Entry')]);
+      const hidden = await give({ itemId: base.body.id, unidentified: { name: SLIM } });
+      expect((await inventoryNow())[1]).not.toHaveProperty('effects');
+      expect(hidden.body.secret.trueRow.effects).toEqual(effects('Base'));
+    });
+
+    it('go with the campaign\'s own version of a server item', async () => {
+      const server = await prisma.itemTemplate.create({ data: { name: `Fx server ${run}`, kind: 'ring', effects: toJson(effects('Server')) } });
+      const res = await gm.agent.post(`${items()}/${server.id}/override`).send({});
+      expect([res.status, res.body.effects]).toEqual([201, effects('Server')]);
+      await prisma.itemTemplate.deleteMany({ where: { name: `Fx server ${run}` } });
+    });
+
+    it('taken off as the row follows its library item leave the instance\'s mapping, taken off by hand they leave none', async () => {
+      const row = { name: BELT, librarySyncedAt: '2026-12-01T00:00:00.000Z', effects: effects('Own', 4) };
+      await setSheet([row]);
+      expect((await save(sheet([{ ...row, effects: [] }]))).status).toBe(200);
+      expect((await inventoryNow())[0].effects).toEqual([]);
+      await setSheet([row]);
+      expect((await save(sheet([{ ...row, librarySyncedAt: '2026-12-02T00:00:00.000Z', effects: [] }]))).status).toBe(200);
+      expect((await inventoryNow())[0].effects).toEqual(effects(BELT));
+    });
+  });
 });

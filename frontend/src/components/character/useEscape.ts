@@ -1,0 +1,67 @@
+// Added for Mistwarden on 2026-12-26.
+/**
+ * Breaking free of an effect (`effect.escape`, backend services/escape.ts): which effects offer it, and the one press that
+ * asks. The server rolls, takes the action and ends the effect; the roll is in the log and the row goes as the table is
+ * sent the effects again. `say` is told what came of it, for the line or toast the place has.
+ */
+
+import { useContext, useRef } from 'react';
+import { AuthContext } from '@/contexts/AuthContext';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey, type FifthEditionAbilityName } from '@/utils/rules/fifthEdition';
+import { usePending } from '@/hooks/usePending';
+import type { EffectView } from '@/types/effects';
+import { asSentence } from '@/utils/format';
+import { randomId } from '@/utils/uuid';
+
+/** A DcPart names the ability in full. */
+export const ABILITY_NAME = Object.fromEntries(ABILITY_KEYS.map((key, i) => [key, FIFTH_EDITION_ABILITY_NAMES[i]])) as Record<AbilityKey, FifthEditionAbilityName>;
+
+/** The token of a character this viewer may act for: the one in the fight, else one on the map. */
+export function useOwnToken(characterId: string): string | undefined {
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  const userId = useContext(AuthContext)?.user?.id;
+  return useGameStore((s) => {
+    if (!characterId) return undefined;
+    const own = Object.values(s.tokens).filter((t) => t.characterId === characterId && (isGm || (!!userId && t.controlledBy === userId)));
+    return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own[0])?.id;
+  });
+}
+
+/** A grapple won in a contest, which names no DC. A player who may not know who holds them reads its source as "Unknown". */
+const isGrapple = ({ effect }: EffectView) => effect.source.kind === 'condition' && ['grapple', 'unknown'].includes(effect.source.name.trim().toLowerCase())
+  && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
+
+/** Whether a check frees from it: it says so, or it is a grapple. */
+export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || isGrapple(view));
+
+/** "Escape the net", or "Escape" where the source is only the condition's name. */
+export function escapeWords(view: EffectView): string {
+  const { source } = view.effect;
+  return isGrapple(view) ? 'Escape the grapple' : source.kind === 'item' || source.kind === 'spell' ? `Escape the ${source.name.toLowerCase()}` : 'Escape';
+}
+
+export interface EscapeSaid { text: string; refused?: true; free?: true }
+
+export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, view: EffectView) => void) {
+  const socket = useOptionalWebSocket()?.socket;
+  const inFlight = usePending();
+  // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
+  const open = useRef<{ effectId: string; turn: string; requestId: string } | null>(null);
+  const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
+  const escape = (view: EffectView) => {
+    if (!socket || !tokenId) return;
+    void inFlight.run('escape', async () => {
+      const requestId = open.current?.effectId === view.id && open.current.turn === turn ? open.current.requestId : randomId();
+      open.current = { effectId: view.id, turn, requestId };
+      const answer = await socket.escapeEffect({ effectId: view.id, tokenId, requestId });
+      if (answer.ok || !answer.local) open.current = null;
+      if (!answer.ok) { say({ text: asSentence(answer.error), refused: true }, view); return; }
+      const against = answer.dc === undefined ? '' : ` against DC ${answer.dc}`;
+      say({ text: `${answer.warning ? `${answer.warning} ` : ''}${answer.free ? 'Free' : 'Still held'}: ${answer.total}${against}.`, ...(answer.free && { free: true }) }, view);
+    });
+  };
+  return { can: (view: EffectView) => !!socket && !!tokenId && mayEscape(view), escape, pending: inFlight.pending('escape') };
+}

@@ -31,7 +31,7 @@ import { playedGameSystem } from '@/constants/game-systems';
 import type { TokenTemplate, NpcStatBlock, Campaign } from '@/types';
 import { TokenType, AssetType, AssetScope, CampaignRole } from '@/types';
 import type { TokenDisplayMode } from '@/types';
-import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
+import StatBlockEditor, { type StatSection } from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
@@ -510,6 +510,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
     (editingTemplate?.statBlock as NpcStatBlock | null) ?? null
   );
   const [showStatBlock, setShowStatBlock] = useState(false);
+  const statSection = useState<StatSection>('stats');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -624,12 +625,12 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       </Block>
 
       <EditorHead>On the map</EditorHead>
-      <div className="flex gap-x-2">
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
         <EditorField label="Width">
-          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className={cn(NUMBER_BOX, 'w-18')} />
+          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         <EditorField label="Height">
-          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className={cn(NUMBER_BOX, 'w-18')} />
+          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         <EditorField label="Max HP" htmlFor="template-hp-max">
           <input
@@ -640,7 +641,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
             onChange={(e) => setHpMaxText(e.target.value)}
             min={1}
             max={MAX_TEMPLATE_HP}
-            className={cn(NUMBER_BOX, 'w-18 placeholder:font-bold')}
+            className={cn(NUMBER_BOX, 'w-full placeholder:font-bold')}
             placeholder="None"
           />
         </EditorField>
@@ -677,7 +678,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
           </Button>
           {showStatBlock && statBlock && (
             <div className="pt-3">
-              <StatBlockEditor statBlock={statBlock} onChange={setStatBlock} gameSystem={playedGameSystem(campaign?.gameSystem)} />
+              <StatBlockEditor statBlock={statBlock} onChange={setStatBlock} gameSystem={playedGameSystem(campaign?.gameSystem)} sectionState={statSection} />
               <Button type="button" variant="soft" className="mt-2 w-full text-danger-ink!" onClick={() => { setStatBlock(null); setShowStatBlock(false); }}>
                 <Trash2 aria-hidden="true" className="size-4" /> Clear stat block
               </Button>

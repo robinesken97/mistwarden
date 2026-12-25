@@ -23,6 +23,9 @@ import { useState, useEffect, useEffectEvent, useCallback, useId, useRef, type R
 import {
   BookOpen,
   Image,
+  Footprints,
+  Heart,
+  Shield,
   Skull,
   Plus,
   Copy,
@@ -49,8 +52,11 @@ import { changeAbilitiesOrRating } from './npc-stat-blocks/statBlockProficiency'
 import { FANTASY_D20_ATTRIBUTE_LABELS, readAttributeModifiers } from './npc-stat-blocks/fantasyD20StatBlock';
 import PrintedSkillsEditor from './npc-stat-blocks/PrintedSkillsEditor';
 import { creatureModel, scoreLabel, withGameSystem } from './npc-stat-blocks/creatureModel';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import type { Ability } from '@/utils/levelUp';
 import NumberField from '@/components/ui/NumberField';
-import { ABILITY_KEYS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, ABILITY_LABELS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
@@ -909,8 +915,8 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   };
 
   const entries = [traits, actions, bonusActions, reactions, legendaryActions].reduce((n, list) => n + list.length, 0);
-  const text = (key: string, label: string, value: string, set: (value: string) => void, placeholder: string, maxLength: number) => (
-    <EditorField label={label} htmlFor={`${id}-${key}`}>
+  const text = (key: string, label: string, value: string, set: (value: string) => void, placeholder: string, maxLength: number, icon?: ReactNode) => (
+    <EditorField label={label} icon={icon} htmlFor={`${id}-${key}`}>
       <input id={`${id}-${key}`} type="text" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} maxLength={maxLength} className={cn(FIELD_BOX, 'w-full')} />
     </EditorField>
   );
@@ -937,16 +943,16 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
           emptyMessage="No token images yet. Upload one to get started."
         />
       </Block>
-      <div className="grid grid-cols-2 gap-x-2">
+      <div className="field-row grid grid-cols-2 gap-x-2">
         {text('type', 'Creature type', creatureType, setCreatureType, 'Small humanoid', STAT_BLOCK_LIMITS.maxCreatureTypeLength)}
         {text('alignment', 'Alignment', alignment, setAlignment, 'neutral evil', STAT_BLOCK_LIMITS.maxAlignmentLength)}
       </div>
-      <div className="flex gap-x-2">
-        <EditorField label="AC" htmlFor={`${id}-ac`}>
-          <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-18')} />
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
+        <EditorField label="AC" icon={<Shield />} htmlFor={`${id}-ac`}>
+          <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
-        <EditorField label="HP max" htmlFor={`${id}-hp`}>
-          <NumberField id={`${id}-hp`} value={hpMax} onChange={setHpMax} min={1} className={cn(NUMBER_BOX, 'w-18')} />
+        <EditorField label="HP max" icon={<Heart />} htmlFor={`${id}-hp`}>
+          <NumberField id={`${id}-hp`} value={hpMax} onChange={setHpMax} min={1} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         {isFantasyD20 ? (
           <EditorField label="Level" htmlFor="creature-level">
@@ -961,7 +967,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
                 setLevel(Number.isFinite(parsed) ? parsed : undefined);
               }}
               placeholder="5"
-              className={cn(NUMBER_BOX, 'w-18')}
+              className={cn(NUMBER_BOX, 'w-full')}
             />
           </EditorField>
         ) : model === 'derived' ? (
@@ -975,7 +981,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
                 setCr(e.target.value);
                 changeNumbers({ challengeRating: e.target.value || undefined });
               }}
-              className={cn(SELECT_BOX, 'w-20')}
+              className={SELECT_BOX}
             >
               <option value="">—</option>
               {CR_OPTIONS.map((option) => (
@@ -985,7 +991,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
           </EditorField>
         ) : null}
       </div>
-      {text('speed', 'Speed', speed, setSpeed, '30 ft.', STAT_BLOCK_LIMITS.maxSpeedLength)}
+      {text('speed', 'Speed', speed, setSpeed, '30 ft.', STAT_BLOCK_LIMITS.maxSpeedLength, <Footprints />)}
       <Block>
         <ChoiceSegments
           label="Disposition"
@@ -1002,7 +1008,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
       <Block className="grid grid-cols-6 gap-x-2">
         {ABILITY_KEYS.map((ability) => (
           <div key={ability} className="min-w-0 text-center">
-            <FieldLabel as="div" className="mb-3 justify-center!">{isFantasyD20 ? FANTASY_D20_ATTRIBUTE_LABELS[ability] : scoreLabel(gameSystem, ability)}</FieldLabel>
+            <FieldLabel as="div" className="mb-3 justify-center!">{isFantasyD20 ? FANTASY_D20_ATTRIBUTE_LABELS[ability] : <><AbilityIcon ability={ABILITY_LABELS[ability].toLowerCase() as Ability} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{scoreLabel(gameSystem, ability)}</>}</FieldLabel>
             {isFantasyD20 ? (
               <NumberField
                 aria-label={FANTASY_D20_ATTRIBUTE_LABELS[ability]}

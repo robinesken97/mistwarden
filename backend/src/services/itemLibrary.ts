@@ -18,6 +18,7 @@ import { CreateItemSchema, UpdateItemSchema } from '../validators/items';
 import { issueMessages } from '../validators/issueMessages';
 import { campaignItem } from './itemLinks';
 import { withItemFields } from '../utils/rules/effects/itemFields';
+import { withEffectsColumn } from '../utils/prisma-json';
 
 /** A campaign's id, or null for the instance's own items. */
 export type ItemScope = string | null;
@@ -78,7 +79,7 @@ export async function createItem(scope: ItemScope, userId: string, input: unknow
   const tooMany = await full(scope);
   if (tooMany) return tooMany;
   const item = await prisma.itemTemplate.create({
-    data: { ...data, id: randomUUID(), source: 'custom', campaignId: scope, createdById: userId },
+    data: { ...withEffectsColumn(data), id: randomUUID(), source: 'custom', campaignId: scope, createdById: userId },
   });
   return { status: 201, body: item };
 }
@@ -92,7 +93,7 @@ export async function updateItem(scope: ItemScope, itemId: string, input: unknow
   if (typeof fields === 'string') return refused(fields);
   const data = scope === null ? { ...fields, hidden: undefined } : fields;
   if (data.name !== undefined && await nameTaken(scope, data.name, itemId)) return nameTakenOutcome(scope);
-  const item = await prisma.itemTemplate.update({ where: { id: itemId }, data });
+  const item = await prisma.itemTemplate.update({ where: { id: itemId }, data: withEffectsColumn(data) });
   return { status: 200, body: item };
 }
 
@@ -123,7 +124,7 @@ export async function overrideItem(campaignId: string, userId: string, baseId: s
   const { id: _id, campaignId: _c, createdById: _by, createdAt: _at, updatedAt: _up, baseItemId: _b, hidden: _h, ...fields } = base;
   try {
     const item = await prisma.itemTemplate.create({
-      data: { ...fields, id: randomUUID(), campaignId, createdById: userId, baseItemId: baseId, hidden: parsed.data?.hidden ?? false },
+      data: { ...withEffectsColumn(fields), id: randomUUID(), campaignId, createdById: userId, baseItemId: baseId, hidden: parsed.data?.hidden ?? false },
     });
     return { status: 201, body: item };
   } catch (error) {

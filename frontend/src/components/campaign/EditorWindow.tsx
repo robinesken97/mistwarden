@@ -2,11 +2,13 @@
 // ============================================
 // EditorWindow: the one frame of the Library's editors (sketch bibliothek 9-editors): a 384 px window,
 // groups under lined heads, label 14/600, 12 to the box, 24 to the next label, Cancel beside the verb.
-// A form that was typed in asks before it is thrown away.
+// A form that was typed in asks before it is thrown away. One opened from another's form (an item's effect) is inside it for
+// React, so a submit stays with its own form.
 // ============================================
 
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
@@ -54,9 +56,9 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
           <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={busy} disabled={!canSubmit}>{verb}</Button>
         </>}
       >
-        <form id={formId} noValidate onSubmit={(e) => { e.preventDefault(); onSubmit(); }} className={
+        <form id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
           // The 4 px at the foot keep a last note's descenders in sight: its box ends at the baseline.
-          cn('-mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
+          cn('fields-mid -mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
           // A first group head brings the whole 28 px under the window's line.
           'has-[>*>.group-head:first-child]:-mt-u16')}>
           <BlockStack>{children}</BlockStack>
@@ -82,11 +84,11 @@ export function EditorHead({ children }: { children: ReactNode }) {
   return <BlockHeader tone="sub" className="[--sub-above:1.5rem] [--sub-has:1.5rem]">{children}</BlockHeader>;
 }
 
-/** A label over its control, with an optional note under it. */
-export function EditorField({ label, htmlFor, hint, hintId, children }: { label: string; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
+/** A label over its control, with an optional note under it. `icon`: the symbol of the game element the field holds, 14 px before the label. */
+export function EditorField({ label, icon, htmlFor, hint, hintId, children }: { label: string; icon?: ReactNode; htmlFor?: string; hint?: ReactNode; hintId?: string; children: ReactNode }) {
   return (
     <Block className="min-w-0">
-      <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'}>{label}</FieldLabel>
+      <FieldLabel htmlFor={htmlFor} as={htmlFor ? 'label' : 'div'}>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{label}</FieldLabel>
       {children}
       {hint && <Hint id={hintId}>{hint}</Hint>}
     </Block>

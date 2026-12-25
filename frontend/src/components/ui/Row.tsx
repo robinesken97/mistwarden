@@ -87,6 +87,8 @@ export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; 
 export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, actions, fill, stack, flush, off, as: Tag = 'div', htmlFor, className, children, ...rest }: RowProps) {
   return (
     <Tag
+      // A row in a form is no submit button.
+      {...(Tag === 'button' ? { type: 'button' } : {})}
       {...rest}
       {...(Tag === 'label' ? { htmlFor } : {})}
       className={cn('row', lead !== undefined && 'row-lead', grip && 'row-grip', fill !== undefined && `row-fill ${fill}`, stack === 'always' && 'row-stack', stack === 'phone' && 'row-stack-phone', flush && 'row-flush', off && 'row-off', className)}

@@ -113,6 +113,8 @@ export function useFocusTrap(isOpen: boolean, onClose?: () => void, options: Foc
       const container = containerRef.current;
       if (!container) return;
       if (keepFocusInsideRef.current && container.contains(document.activeElement)) return;
+      // Mistwarden, 2026-12-25: a field entered before this frame came keeps the focus, or the next key typed is lost.
+      if (document.activeElement !== previousFocusRef.current && container.contains(document.activeElement)) return;
 
       const first =
         container.querySelector<HTMLElement>('[data-autofocus]') ??

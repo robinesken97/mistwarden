@@ -17,7 +17,7 @@ import {
 } from '../rules/fifthEdition';
 import { ASI_FEATURE, levelUp, type ClassProgression, type LibraryClass } from '../levelUp';
 import { CreatedSlotsHook, addFeaturesWithUses, takeRest } from '../featureUses';
-import { castLevels, markSlot, recoverSlots, arcaneRecovery, sheetAfterCast } from '../sheetMechanics';
+import { castLevels, castSlots, recordRiderUses, markSlot, recoverSlots, arcaneRecovery, sheetAfterCast } from '../sheetMechanics';
 import { createSlotFromPoints, slotToPoints } from '../featureBlocks';
 
 // Each row's counts from 1st level, "-" for none: SRD 5.1 and 5.2 Multiclass Spellcaster (also every full caster's own table).
@@ -365,5 +365,35 @@ describe('the slot chips and the prepared maximum', () => {
     expect(limit.max).toBe(3 + 3 + 2 + 3); // the sum, as before
     expect(limit.byClass).toEqual([{ name: 'Cleric', max: 6, prepared: 1 }, { name: 'Wizard', max: 5, prepared: 1 }]);
     expect(fifthEditionPreparedMax({ ...data, spellcasting: { spells: spells.map(({ class: _c, ...s }) => s) } }).byClass).toBeUndefined();
+  });
+});
+
+describe('castSlots', () => {
+  const slot = (total: number, expended = 0) => ({ total, expended });
+  const sheet = (slots: Record<string, { total: number; expended: number }>, pactSlots?: { level: number; total: number; expended: number }) =>
+    ({ spellcasting: { slots, ...(pactSlots && { pactSlots }) } }) as unknown as FifthEditionCharacterData;
+
+  it('leaves a sheet with one kind of slot as it was', () => {
+    expect(castSlots(sheet({ 1: slot(4), 2: slot(2, 2) }), 1, false)).toEqual([{ level: 1, left: 4 }]);
+    expect(castSlots(sheet({}, { level: 3, total: 2, expended: 1 }), 1, false)).toEqual([{ level: 3, left: 1, pactOnly: true }]);
+  });
+
+  it('gives the pact slots a row of their own, and keeps the empty kind of a level that has some left', () => {
+    const both = sheet({ 1: slot(4, 4), 2: slot(3), 3: slot(2, 2) }, { level: 3, total: 2, expended: 0 });
+    expect(castSlots(both, 1, false)).toEqual([{ level: 2, left: 3, pool: 2 }, { level: 3, left: 0, pool: 3 }, { level: 3, left: 2, pool: 'pact' }]);
+    expect(castSlots(both, 1, true).map((s) => s.pool)).toEqual([1, 2, 3, 'pact']);
+    // By hand, with no slot of the spell's level or above: its own level, as before.
+    expect(castSlots(sheet({ 1: slot(4) }, { level: 1, total: 1, expended: 0 }), 5, true)).toEqual([{ level: 5, left: 0 }]);
+  });
+
+  it('spends the kind chosen, and refuses one that is gone', () => {
+    const both = sheet({ 3: slot(2) }, { level: 3, total: 2, expended: 1 });
+    expect(sheetAfterCast(both, 3, true, 3).spellcasting).toMatchObject({ slots: { 3: slot(2, 1) }, pactSlots: { expended: 1 } });
+    const pact = sheetAfterCast(both, 3, true, 'pact');
+    expect(pact.spellcasting).toMatchObject({ slots: { 3: slot(2) }, pactSlots: { expended: 2 } });
+    expect(() => sheetAfterCast(pact, 3, true, 'pact')).toThrow('No pact spell slot left.');
+    const smite = recordRiderUses(both, [{ id: 'a', name: 'Divine Smite', spend: 3, pool: 3 }]);
+    expect(smite.spellcasting).toMatchObject({ slots: { 3: slot(2, 1) }, pactSlots: { expended: 1 } });
+    expect(smite.riderUses).toEqual([{ id: 'a', name: 'Divine Smite' }]);
   });
 });
