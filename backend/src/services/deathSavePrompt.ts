@@ -19,7 +19,7 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { makesDeathSave as sheetMakesDeathSave, type DeathSaves } from '../utils/rules/hitPoints';
-import { dropDeathSaveOwed, getState as getCombatState, oweDeathSave } from '../websocket/initiativeState';
+import { deathSaveRolledNow, dropDeathSaveOwed, getState as getCombatState, oweDeathSave } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 
@@ -81,6 +81,8 @@ export async function promptDeathSave(io: Server, campaignId: string, passed = f
     if (!found) return;
     const now = getCombatState(campaignId);
     if (now.currentTokenId !== found.prompt.tokenId || now.round !== found.prompt.round) return;
+    // The order brought a turn of this round back whose save is made: neither asked nor owed again.
+    if (deathSaveRolledNow(campaignId)) return;
     if (passed) oweDeathSave(campaignId, found.prompt.characterId);
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;

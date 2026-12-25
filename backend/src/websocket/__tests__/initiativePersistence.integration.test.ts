@@ -11,8 +11,9 @@
 
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
+import { toJson } from '../../utils/prisma-json';
 import {
-  clearAllState, clearState, deathSavesOwedNow, flushCombatStates, getState, loadCombatStates, markPlayerRolled, oweDeathSave, playerHasRolled, setState,
+  clearAllState, clearState, deathSaveRolledNow, deathSavesOwedNow, flushCombatStates, getState, loadCombatStates, markDeathSaveRolled, markPlayerRolled, oweDeathSave, playerHasRolled, setState,
   WRITE_DELAY_MS, type CombatState,
 } from '../initiativeState';
 
@@ -101,6 +102,37 @@ it('keeps a death save owed from a passed turn across a restore, and forgets it 
   expect(getState(campaignId)).toEqual(fight);
   clearState(campaignId);
   expect(deathSavesOwedNow(campaignId)).toEqual([]);
+});
+
+it('stores the death saves made in the round, reads the one an older fight kept, and drops one of a token gone since', async () => {
+  const back = async (stored?: object) => {
+    if (stored) await prisma.campaign.update({ where: { id: campaignId }, data: { combatState: toJson(stored) } });
+    else await flushCombatStates();
+    clearAllState();
+    await loadCombatStates();
+  };
+  const turn = (currentTokenId: string) => setState(campaignId, { ...getState(campaignId), currentTokenId });
+  setState(campaignId, structuredClone(fight));
+  expect(markDeathSaveRolled(campaignId, 'c1')).toBe('marked');
+  turn('a');
+  await back();
+  expect(getState(campaignId)).toEqual({ ...fight, currentTokenId: 'a' });
+  expect(deathSaveRolledNow(campaignId)).toBe(false);
+  turn('b');
+  expect(deathSaveRolledNow(campaignId)).toBe(true);
+
+  await back({ ...fight, playerRolls: [], deathSaveTurn: '3/b' });
+  expect(getState(campaignId)).toEqual(fight);
+  expect(deathSaveRolledNow(campaignId)).toBe(true);
+
+  await back({ ...fight, playerRolls: [] });
+  expect(deathSaveRolledNow(campaignId)).toBe(false);
+
+  await back({ ...fight, playerRolls: [], deathSaveTurns: ['3/b', '3/gone', '2/b'] });
+  await flushCombatStates();
+  turn('b');
+  await flushCombatStates();
+  expect(await storedValue()).toMatchObject({ deathSaveTurns: ['3/b'] });
 });
 
 it('gives a fight stored before turns had ids a turn id, so its player can end the turn', async () => {

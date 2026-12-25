@@ -46,6 +46,7 @@ import {
   deathSaveRolledNow,
   deathSavesOwedNow,
   dropDeathSaveOwed,
+  clearDeathSaves,
   getVersion,
   startSend,
   latestSend,
@@ -710,6 +711,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   state.currentTokenId = state.combatants[0].tokenId;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
+  clearDeathSaves(actor.campaignId);
   setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
   await onCreatureCombatStart(io, actor.campaignId);
