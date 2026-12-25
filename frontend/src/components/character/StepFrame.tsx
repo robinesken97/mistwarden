@@ -174,7 +174,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
                 {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
                 <span className={cn('flex items-center', phoneFact === undefined && 'max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3')}>
                   {facts.map((fact, i) => (
-                    <span key={i} className={cn(CAP, 'overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2',
+                    <span key={i} className={cn(CAP, 'min-w-0 overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2',
                       phoneFact === undefined ? 'max-sm:border-l max-sm:border-hairline max-sm:pl-2 max-sm:mr-2' : i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
                   ))}
                 </span>

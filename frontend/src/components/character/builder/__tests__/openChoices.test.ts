@@ -41,4 +41,9 @@ describe('openChoices', () => {
     expect(open({ lore: { spells: [fireball] }, ten: { spells: [fireball] } })).toBe(3);
     expect(open({ ten: { spells: [{ name: 'Glimmer', level: 0 }] } })).toBe(2);
   });
+
+  it('does not count a class spell that another lesson teaches already', () => {
+    const state = { ...emptyBuilderState(), cls, spells: [{ name: 'Shield', level: 1 }], lessons: { lore: { spells: [{ name: 'shield', level: 1 }] } } };
+    expect(openChoices(state, numbers, prog, [], 0, [], [{ key: 'lore', pick: { count: 1, level: 9 } } as never]).spells).toBe(2 + 3);
+  });
 });
