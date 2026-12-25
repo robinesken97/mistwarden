@@ -36,7 +36,7 @@ function Window({ state }: { state: 'usual' | 'march' | 'check' }) {
   return (
     <Modal open onClose={nothing} title="Travel day" icon={Footprints} size="sm" phoneSheet fitContent footer={<Footer primary="Travel" />}>
       <ListBody lead={lead}>
-        <div className="mt-5">
+        <div className="mt-6">
           <ChoiceSegments label="Pace" value={pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={setPace} />
         </div>
         <div className="mt-3">

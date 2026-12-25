@@ -67,7 +67,7 @@ function Panel({ state, onRoll }: { state: string; onRoll: () => void }) {
                       <ul aria-label="Rows">
                         {ENTRIES.map(([range, text, gives]) => (
                           <li key={range} data-row-item="">
-                            <Row className="grid-cols-[3rem_minmax(0,1fr)_auto]! [&>.row-ring]:w-12" lead={<span className="text-sm font-bold whitespace-nowrap text-ink tabular-nums lining-nums">{range}</span>} title={<span className="font-normal">{text}</span>} line={gives} />
+                            <Row className="[--row-ring:3rem]" lead={<span className="text-sm font-bold whitespace-nowrap text-ink tabular-nums lining-nums">{range}</span>} title={<span className="font-normal">{text}</span>} line={gives} />
                           </li>
                         ))}
                       </ul>

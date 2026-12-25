@@ -11,7 +11,7 @@ import { FieldLabel, SettingsGroup, SettingsRow } from '@/components/ui/Settings
 import { Row } from '@/components/ui/Row';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { ItemForm } from '@/components/campaign/ItemEditor';
-import { GHOST_IN_BLOCK, NUMBER_BOX } from '@/components/campaign/map/SpellAreaCard';
+import { NUMBER_BOX } from '@/components/campaign/map/SpellAreaCard';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { Footer, nothing, Num } from './kit';
 
@@ -44,10 +44,9 @@ const STATS = ['Armor Class', 'Initiative', 'Every save', 'STR save', 'DEX save'
 const opts = (list: string[]) => list.map((o) => <option key={o} value={o}>{o}</option>);
 function Pick({ label, list, value, onChange }: { label: string; list: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <div>
-      <FieldLabel as="div">{label}</FieldLabel>
-      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={GHOST_IN_BLOCK}>{opts(list)}</Select>
-    </div>
+    <SettingsRow label={label} bare>
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="w-auto">{opts(list)}</Select>
+    </SettingsRow>
   );
 }
 
@@ -92,10 +91,9 @@ function EffectWindow({ state, onClose }: { state: string; onClose: () => void }
           <>
             <ChoiceSegments label="Resistance level" value={level} onChange={setLevel}
               options={lasting ? [['resistance', 'Resistance'], ['immunity', 'Immunity']] : [['resistance', 'Resistance'], ['immunity', 'Immunity'], ['vulnerability', 'Vulnerability']]} />
-            <div>
-              <FieldLabel as="div">Damage</FieldLabel>
-              <DamageTypeSelect aria-label="Damage type" value={type} onChange={(t) => t && setType(t)} className={GHOST_IN_BLOCK} />
-            </div>
+            <SettingsRow label="Damage" bare>
+              <DamageTypeSelect aria-label="Damage type" value={type} onChange={(t) => t && setType(t)} className="w-auto" />
+            </SettingsRow>
           </>
         )}
         {lasting ? <Pick label="Ends" list={ENDS} value={ends} onChange={setEnds} /> : <Pick label="When" list={WHEN} value={when} onChange={setWhen} />}
