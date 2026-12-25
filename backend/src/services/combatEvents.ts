@@ -1542,10 +1542,11 @@ async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Ef
  * save (Bless), to every target.
  */
 async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promise<void> {
-  // What a success against a feature leaves (safe from it for 24 hours): a line for the DM, told to nobody else.
+  // What a success against a feature leaves (safe from it for 24 hours): a line for the DM, told to nobody else. One left out gets it
+  // too, as it reads as a success: a second use that is not refused would tell the player that it was left out.
   const safe = readEffects([event.feature?.immunity])?.[0];
   if (safe && event.against) {
-    for (const t of event.targets) if (t.outcome === 'success' && !t.leftOut) t.consequences = [...(t.consequences ?? []), { kind: 'effect', name: safe.name, status: 'proposed', hidden: true }];
+    for (const t of event.targets) if (t.outcome === 'success') t.consequences = [...(t.consequences ?? []), { kind: 'effect', name: safe.name, status: 'proposed', hidden: true }];
   }
   const caught = event.targets.filter((t) => (!event.against || t.outcome === (event.against.kind === 'dc' ? 'fail' : 'hit')) && !t.consequences?.some((c) => c.kind === 'killed'));
   const effect = caught.length > 0 ? await spellEffectOf(campaignId, event) : null;
