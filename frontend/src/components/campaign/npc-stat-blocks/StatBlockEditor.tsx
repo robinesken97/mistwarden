@@ -218,7 +218,7 @@ export default function StatBlockEditor({
             {text('creatureType', 'Creature type', STAT_BLOCK_LIMITS.maxCreatureTypeLength, 'Medium humanoid')}
             {text('alignment', 'Alignment', STAT_BLOCK_LIMITS.maxAlignmentLength, 'neutral evil')}
           </div>
-          <div className="field-row grid grid-cols-4 gap-x-2">
+          <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
             {isFantasyD20 ? (
               // Fantasy d20 rates creatures by Level, not Challenge Rating.
               <EditorField label="Level" htmlFor="statblock-level">

@@ -53,14 +53,14 @@ export default function ChecksField({ label, value, onChange, words, maxLength, 
         <Select multiple aria-label={label} value={entries} autoFocus={mode === 'entered'} className={cn(SELECT_BOX, 'h-auto! min-h-11 py-3! text-left')}
           menuLook={{ search: { label: `Search ${label.toLowerCase()}`, air: 12 } }}
           // A row without a symbol keeps its place, so all words stand in one column.
-          // Closed, `display` names every entry with its own symbol.
-          optionIcon={(v, closed) => (closed || v === OTHER || !words.some((w) => w.icon) ? null : wordOf(v)?.icon ?? <span aria-hidden="true" className="size-4 shrink-0" />)}
+          // Closed, one entry's symbol is the select's own (at its left edge); of several, `display` names each with its symbol.
+          optionIcon={(v, closed) => (v === OTHER || !words.some((w) => w.icon) || (closed && entries.length > 1) ? null : wordOf(v)?.icon ?? <span aria-hidden="true" className="size-4 shrink-0" />)}
           display={
-            <span className={cn('flex flex-wrap items-center gap-y-2', words.some((w) => w.icon) ? 'gap-x-3' : 'gap-x-1')}>
+            <span className={cn('flex flex-wrap items-center gap-y-2 [.fields-mid_&]:justify-center', words.some((w) => w.icon) ? 'gap-x-3' : 'gap-x-1')}>
               {entries.length === 0 && <span className="text-ink-muted [text-box:trim-both_cap_alphabetic]">None</span>}
               {entries.map((entry, i) => (
                 <span key={i} className="flex min-w-0 items-center gap-1.5">
-                  {wordOf(entry)?.icon}
+                  {entries.length > 1 && wordOf(entry)?.icon}
                   <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{wordOf(entry)?.label ?? entry}{!wordOf(entry)?.icon && i < entries.length - 1 && ','}</span>
                 </span>
               ))}
@@ -77,8 +77,9 @@ export default function ChecksField({ label, value, onChange, words, maxLength, 
           <option value={OTHER} data-rule="">Other</option>
         </Select>,
       )}
+      {/* Two boxes to a row; an odd last one takes the whole row. */}
       {distance && entries.some(wordOf) && (
-        <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6">
+        <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6 [&>:last-child:nth-child(odd)]:col-span-2">
           {entries.flatMap((entry) => wordOf(entry) ?? []).map((w) => (
             <EditorField key={w.word} label={`${w.label} (ft.)`}>
               <input type="number" min={0} aria-label={`${w.label} distance in feet`} value={distanceOf(w.value)} className={cn(NUMBER_BOX, 'w-full')}
