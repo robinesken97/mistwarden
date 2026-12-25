@@ -140,6 +140,32 @@ describe('a written backstory draft', () => {
     expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
   });
 
+  it('lets Escape close the open question, keeping the draft', async () => {
+    await drafted();
+    fireEvent.keyDown(screen.getByLabelText('Draft'), { key: 'Escape' });
+    const keepButton = await screen.findByRole('button', { name: 'Keep editing' });
+    fireEvent.keyDown(keepButton, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull());
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+  });
+
+  it.each(['Use draft', 'Discard'])('counts the typed keywords as written no longer after "%s"', async (button) => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    const onWritten = vi.fn();
+    render(<BackstoryHelp campaignId="c1" fieldId="bs" facts={FACTS} onUse={vi.fn()} onWritten={onWritten} />);
+    await open();
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'lost a brother' } });
+    expect(onWritten).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    await screen.findByLabelText('Draft');
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(onWritten).toHaveBeenLastCalledWith(false);
+    // Typed anew they count again.
+    await open();
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'an old debt' } });
+    expect(onWritten).toHaveBeenLastCalledWith(true);
+  });
+
   it('asks nothing on its own Discard', async () => {
     await drafted();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));

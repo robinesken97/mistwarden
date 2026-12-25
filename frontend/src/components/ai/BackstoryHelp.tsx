@@ -38,9 +38,12 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
   const askClose = () => (drafted ? setAsking(true) : close());
   const [keywords, setKeywords] = useState('');
   const [length, setLength] = useState<BackstoryRequest['length']>('medium');
+  // Keywords whose draft was used or thrown away are written off: they no longer hold the builder.
+  const [spent, setSpent] = useState('');
+  const done = () => { setSpent(keywords); close(); };
   const keywordsId = useId();
   const offId = useId();
-  const written = drafted || keywords.trim() !== '';
+  const written = drafted || (keywords.trim() !== '' && keywords !== spent);
   useEffect(() => {
     onWritten?.(written);
     return () => onWritten?.(false);
@@ -53,8 +56,9 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
   if (!campaignId || failed) return label;
 
   return (
-    // Escape is the panel's while a draft stands, not the builder's around it.
-    <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape' && drafted) { e.stopPropagation(); askClose(); } }}>
+    // Escape is the panel's while a draft stands, not the builder's around it. The open question has its own: it is a
+    // portal, whose keys still pass through here.
+    <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape' && drafted && !asking) { e.stopPropagation(); askClose(); } }}>
       <div className="flex min-h-11 items-center justify-between gap-3">
         {label}
         <AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? askClose() : setOpen(true))} describedBy={offId} />
@@ -84,9 +88,9 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
           onDrafted={afterDraft}
           useLabel="Use draft"
           useHint="Edit the text freely. Nothing is saved until you press Use draft. Your own text in the field is kept if you discard."
-          onUse={(text) => { onUse(text); close(); }}
+          onUse={(text) => { onUse(text); done(); }}
           onClose={askClose}
-          onDiscard={close}
+          onDiscard={done}
           onDraftChange={setDrafted}
           privacy="your keywords and your character's name, species, class, background and alignment. Nothing else."
         >
@@ -108,7 +112,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
           confirmLabel="Discard draft"
           cancelLabel="Keep editing"
           variant="quiet"
-          onConfirm={close}
+          onConfirm={done}
           onCancel={() => setAsking(false)}
         />
       )}

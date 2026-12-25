@@ -4689,6 +4689,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const x = rect.left + centre.x * mapControls.zoom + mapControls.panOffset.x + dx;
     const y = rect.top + centre.y * mapControls.zoom + mapControls.panOffset.y + dy;
     rememberMenuPoint(x, y);
+    setTokenMenuTall(false);
     setContextMenu({ token, x, y, fromKeyboard: true });
   };
 
@@ -5087,6 +5088,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       }
       // A new menu opens with its submenu shut, as Enter's does, whatever was open in the last.
       setTokenMenuSubmenu(null);
+      setTokenMenuTall(false);
       setContextMenu({ token, x: clientX, y: clientY });
       return true;
     }
