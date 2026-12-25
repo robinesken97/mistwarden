@@ -36,9 +36,8 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
  * Whether the modifier's school, class list and spell name this spell; a spell that does not say what it is fits none that asks.
  * A spell known to belong to one of several classes is that class's alone, whatever other lists have it.
  */
-const fits = (mod: { school?: string; list?: string; ofClass?: string; cantrip?: true; spell?: string }, cast: SpellCastFacts): boolean =>
+const fits = (mod: { school?: string; list?: string; cantrip?: true; spell?: string }, cast: SpellCastFacts): boolean =>
   (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || (cast.class ? [cast.class] : cast.classes ?? []).some((c) => same(c, mod.list!)))
-  && (!mod.ofClass || !cast.class || same(cast.class, mod.ofClass))
   && (!mod.spell || (!!cast.name && same(cast.name, mod.spell)));
 
 /** The damage type of the sheet's draconic ancestry, read from a listed feature named for it ("Dragon Ancestor (Red)", "Elemental Affinity (Fire)"). */

@@ -24,6 +24,9 @@ const CLASS_ABILITY: Record<string, AbilityKey> = {
   cleric: 'wis', druid: 'wis', ranger: 'wis', wizard: 'int', bard: 'cha', paladin: 'cha', sorcerer: 'cha', warlock: 'cha',
 };
 
+/** SRD 5.1, their tables: no spell slot at 1st level. */
+const FROM_SECOND_LEVEL: ReadonlySet<string> = new Set(['paladin', 'ranger']);
+
 /** What a spell says of its ability: a row of `spellcasting.spells`, an innate spell, or nothing (a cantrip kept by name). */
 export interface AbilitySpell {
   /** Its own: a feature's, a feat's, or a class's the table above lacks. */
@@ -54,12 +57,13 @@ export interface CastingClass { name: string; ability: AbilityKey }
 /**
  * The character's classes that cast, each with its ability: the sheet's for the
  * class it names, else the table's, else what a spell row of the class says.
- * shortcut: a paladin or ranger counts from its 1st level, though it casts from the 2nd in 2014; read the class's level once a table minds.
+ * shortcut: a paladin or ranger casts from its 2nd level, as in SRD 5.1; from the 1st under the 2024 rules, once the app plays them.
  */
 export function castingClasses(data: unknown): CastingClass[] {
   const casting = rec(rec(data).spellcasting);
   const rows = list(casting.spells).map(rec);
-  return sheetClassLevels(data).flatMap(({ name }) => {
+  return sheetClassLevels(data).flatMap(({ name, level }) => {
+    if (level < 2 && FROM_SECOND_LEVEL.has(lower(name))) return [];
     const said = rows.find((r) => same(r.class, name) && isKey(r.ability))?.ability as AbilityKey | undefined;
     const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? classSpellAbility(name) ?? said;
     return ability ? [{ name, ability }] : [];

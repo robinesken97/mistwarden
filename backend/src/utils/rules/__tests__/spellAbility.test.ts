@@ -76,6 +76,13 @@ it('casts from an item with the best ability of its casting classes, the sheet\'
   expect(spellcastingAbilityModifier(withBestSpellAbility(sheetOf('wizardFighter')))).toBe(2);
 });
 
+it.each(['Paladin', 'Ranger'])('a %s casts from its 2nd level: before it, an item too is cast with the other class\'s ability', (name) => {
+  const sheet = (level: number) => ({ level: 3 + level, classes: [{ name: 'Cleric', level: 3 }, { name, level }], stats: { wisdom: { score: 14 }, charisma: { score: 18 } }, spellcasting: { class: 'Cleric', ability: 'wisdom' } });
+  expect(castingClasses(sheet(1)).map((c) => c.name)).toEqual(['Cleric']);
+  expect(castingClasses(sheet(2)).map((c) => c.name)).toEqual(['Cleric', name]);
+  expect(numbers(withBestSpellAbility(sheet(1)))).toEqual(['wis', 12, 4]);
+});
+
 describe('Spiritual Weapon', () => {
   const attack = (sheet: unknown) => deriveAttacks(sheet, collectModifiers({ sheet, applied: [srdSpellEffect('Spiritual Weapon')!] })).find((a) => a.name === 'Spiritual Weapon');
   it.each([

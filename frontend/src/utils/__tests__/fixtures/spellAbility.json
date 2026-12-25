@@ -15,6 +15,8 @@
     "warlockWizard": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Warlock", "level": 3 }], "casting": { "class": "Wizard", "ability": "intelligence" } },
     "pactCleric": { "classes": [{ "name": "Warlock", "level": 3 }, { "name": "Cleric", "level": 3 }], "casting": { "class": "Warlock", "ability": "charisma" } },
     "wizardOnly": { "classes": [{ "name": "Wizard", "level": 6 }], "casting": { "class": "Wizard", "ability": "intelligence" } },
+    "clericPaladin1": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Paladin", "level": 1 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
+    "clericPaladin2": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Paladin", "level": 2 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
     "wizardFighter": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Fighter", "level": 3 }], "casting": { "class": "Wizard", "ability": "wisdom" } }
   },
   "cases": [
@@ -33,6 +35,8 @@
     { "name": "a row's own ability with one casting class", "sheet": "wizardOnly", "spell": { "name": "Mage Hand", "level": 0, "ability": "wis" }, "ability": "wis", "dc": 13, "attack": 5 },
     { "name": "an ability changed by hand holds for the class the sheet names", "sheet": "changedByHand", "spell": { "name": "Sacred Flame", "level": 0, "class": "Cleric" }, "ability": "cha", "dc": 12, "attack": 4 },
     { "name": "and not for the other", "sheet": "changedByHand", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard" }, "ability": "int", "dc": 15, "attack": 7 },
-    { "name": "one casting class: the ability changed by hand holds", "sheet": "wizardFighter", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard", "librarySpellId": "fire-bolt" }, "ability": "wis", "dc": 13, "attack": 5 }
+    { "name": "one casting class: the ability changed by hand holds", "sheet": "wizardFighter", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard", "librarySpellId": "fire-bolt" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "a paladin of 1st level does not cast yet", "sheet": "clericPaladin1", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "a paladin of 2nd level does", "sheet": "clericPaladin2", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "cha", "dc": 12, "attack": 4 }
   ]
 }

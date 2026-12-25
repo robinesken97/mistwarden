@@ -2899,7 +2899,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         </div>
         <ListLimitNote full={listIsFull(formData.spellcasting?.spells)} />
         {casting.length > 1 && (
-          <p className="text-xs text-ink-muted mb-3">
+          <p className="text-sm text-ink-muted mb-3">
             Each spell uses the spellcasting ability of its class. One without a class follows the class spell lists.
           </p>
         )}
@@ -2973,8 +2973,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             </div>
             {/* A choice's spell (Pact of the Tome) has the class of its choice. */}
             {casting.length > 1 && !spell.fromChoice && (
-              <label className="flex items-center gap-2 text-sm">
-                <span>Class</span>
+              <label className="-mb-1 flex items-center gap-2 text-sm">
+                <span className="font-semibold">Class</span>
                 <Select
                   value={casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase())?.name ?? ''}
                   onChange={(e) => {
