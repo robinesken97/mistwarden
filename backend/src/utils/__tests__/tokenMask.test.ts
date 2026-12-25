@@ -165,6 +165,14 @@ describe('tokenSentTo', () => {
     expect(hiddenByInvisibility(tokenSentTo(ally, false))).toBe(false);
   });
 
+  it('tells the controller which spell summoned it, never who cast it, and nobody else anything', () => {
+    const stored = { casterCharacterId: 'char-9', casterTokenId: 'tok-9', spell: 'Conjure Animals', slotLevel: 5, concentration: true, effectId: 'row-9', castAt: '2026-12-01', released: true };
+    const summoned = { ...token, summon: stored as unknown };
+    expect(tokenSentTo(summoned, true).summon).toEqual({ spell: 'Conjure Animals', slotLevel: 5, concentration: true });
+    for (const t of [summoned, { ...summoned, obscured: true }]) for (const revealed of [true, false]) expect(tokenSentTo(t, false, true, revealed, true)).not.toHaveProperty('summon');
+    for (const none of [null, undefined, 'x', {}]) expect(tokenSentTo({ ...token, summon: none as unknown }, true)).not.toHaveProperty('summon');
+  });
+
   it('carries the creature template link to the controller only', () => {
     // The link resolves to the library entry, whose stat block and true name
     // the GM may have renamed the token to hide.

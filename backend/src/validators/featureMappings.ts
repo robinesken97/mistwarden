@@ -109,6 +109,8 @@ export const FeatureMappingWriteSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['mapping'], message: 'A spell maps to effects: [one effect] and nothing else' });
   } else if (w.mapping.effects[0].source.kind !== 'spell') {
     ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', 0, 'source', 'kind'], message: 'A spell\'s effect has source kind spell' });
+  } else if (w.mapping.effects[0].state) {
+    ctx.addIssue({ code: 'custom', path: ['mapping', 'effects', 0, 'state'], message: 'Only a feature names a state it can switch on: a spell\'s effect puts its target in one with inState' });
   }
 }).transform((w) => ({ ...w, owner: w.kind === 'spell' ? '*' : (w.owner as string) }));
 export type FeatureMappingWrite = z.infer<typeof FeatureMappingWriteSchema>;

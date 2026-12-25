@@ -45,14 +45,16 @@ import { aurasAfterEffects } from './areaZones';
 import { effectGivesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
+// A cycle (summons.ts imports this file), used at call time only.
+import { isSummonClock, summonsOfEndedRows } from './summons';
 
 /** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
 /** `remainingRounds` (Mistwarden, 2026-12-18): at 0, its rounds ran out, which a form reads (services/transform.ts). */
 export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect' | 'concentrationOf' | 'pending' | 'createdAt'> & { remainingRounds?: number | null };
 export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true, remainingRounds: true, concentrationOf: true, pending: true, createdAt: true } as const;
 
-/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end. */
-export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || givesAura(row) || row.concentrationOf !== null;
+/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature whose time it counted. */
+export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || givesAura(row) || row.concentrationOf !== null || isSummonClock(row);
 
 /** Whether an ended row gave its creature an aura (a generic aura from a spell): the map's zones are worked out again once it is gone. */
 const givesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && effectGivesAura(e); };
@@ -230,6 +232,8 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   if (opts.concentration !== false) await endConcentrationOfEffects(rows, opts.spellOver);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
+  // A summoned creature goes with the row that counted its time (services/summons.ts).
+  await summonsOfEndedRows(rows);
   // An aura that ended with its effect (its concentration, its duration) takes its zone rows with it (services/areaZones.ts).
   if (rows.some(givesAura)) await bestEffort('areas.auras', () => aurasAfterEffects(getSocketInstance(), rows[0].campaignId, rows));
   // End hooks (Haste's lethargy): their rows go in first, so a condition they give is not cleared below.
