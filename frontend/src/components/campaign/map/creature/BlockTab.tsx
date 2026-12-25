@@ -33,7 +33,8 @@ interface Entry { name: string; description: string }
 interface Props {
   statBlock: NpcStatBlock;
   creature?: CreatureParts;
-  onRoll: (expression: string, purpose: string) => void;
+  /** Left out, the block only reads (the library): no dice, each attack's figures stand in its second line. */
+  onRoll?: (expression: string, purpose: string) => void;
   /** Dash, Disengage, Dodge and the rest, under the entries of "Actions". */
   standard?: ReactNode;
 }
@@ -81,7 +82,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
     const reach = reachParts(item.description);
     const save = saveOf(item.description);
     const cost = list === 'legendaryActions' ? Number(/\(Costs (\d+)/i.exec(item.name)?.[1] ?? 1) : undefined;
-    const roll = (option: RollOption) => { onRoll(option.expression, option.purpose); if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
+    const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); if (list !== 'lairActions' && list !== 'regionalEffects') creature?.rolled(list, item); };
     const buttons = counted?.buttons ?? [];
     const recharge = buttons.find((b) => b.die);
     const rest = buttons.filter((b) => !b.die);
@@ -92,7 +93,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
       <><ShieldCheck aria-hidden="true" className={cn(INLINE, '-ml-0.5 mr-[0.125rem]')} />DC {save.dc}
         <AbilityIcon ability={ABILITY_OF[save.ability]} size={15} className={cn('mr-1.5 ml-1.5 inline-block text-ink-secondary', ICON_ON_CAPS_14)} />{abilityCode(ABILITY_OF[save.ability])}</>
     );
-    const quiet = !rolls.attack && groups.length === 0;
+    const quiet = !onRoll || (!rolls.attack && groups.length === 0);
     const recharges = /\(Recharge ([^)]*)\)/i.exec(item.name)?.[1];
     // A bracket leaves the name only for the fact the row shows instead; "(Bat or Vampire Form Only)" stays.
     const shown = [
@@ -108,6 +109,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
       counted?.spent && <span className="text-warning-ink">Spent</span>,
       reach.reach && <span><ArrowRightFromLine aria-hidden="true" className={REACH} />{reach.reach}</span>,
       reach.range && <span><Ruler aria-hidden="true" className={INLINE} />{reach.range}</span>,
+      !onRoll && rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
+      !onRoll && groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
       counted?.count && <Pips {...counted.count} word="today" />,
       quiet && saveMark && <span>{saveMark}</span>,
       counted?.note,
@@ -220,11 +223,12 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
           {skills.map((row) => {
             const name = row.isCustomSkill ? skillLabel(row.key) : row.label;
             const Icon = SKILL_ICONS[row.key as keyof typeof SKILL_ICONS];
+            const SkillRow = onRoll ? 'button' : 'div';
             return (
-              <button
-                key={row.key} type="button" aria-label={`${name} ${formatModifier(row.bonus)}`}
+              <SkillRow
+                key={row.key}
+                {...(onRoll && { type: 'button' as const, 'aria-label': `${name} ${formatModifier(row.bonus)}`, onClick: () => onRoll(`1d20${formatModifier(row.bonus)}`, `${name} Check`) })}
                 data-roll-parts={workingsAttribute(proficiencyWorkings(statBlock, 'skills', row))}
-                onClick={() => onRoll(`1d20${formatModifier(row.bonus)}`, `${name} Check`)}
                 className="flex min-h-11 w-full select-none items-center gap-3 border-t border-hairline text-left first-of-type:border-t-0 [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-brand"
               >
                 <ProficiencyPip level={row.level === 'custom' ? 'proficient' : row.level} />
@@ -232,7 +236,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
                 <span className="min-w-0 flex-1 text-base leading-5 break-words [text-box:trim-both_cap_alphabetic]">{name}</span>
                 {row.ability && <span className="w-8 shrink-0 text-xs font-bold tracking-[0.05em] text-ink-muted uppercase [text-box:trim-both_cap_alphabetic]">{row.ability}</span>}
                 <span className="w-7 shrink-0 text-center font-bold text-brand-ink [text-box:trim-both_cap_alphabetic]">{formatModifier(row.bonus)}</span>
-              </button>
+              </SkillRow>
             );
           })}
           </div>

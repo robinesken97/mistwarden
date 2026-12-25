@@ -4,28 +4,29 @@
  * names and tags, the names two books share, and the counts after those.
  */
 
-import { Backpack, GraduationCap, ScrollText, Skull, Sparkles, Star, Users, type LucideIcon } from 'lucide-react';
+import { Backpack, Dices, GraduationCap, ScrollText, Skull, Sparkles, Star, Users, type LucideIcon } from 'lucide-react';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { LibraryDuplicate, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
 
-export type LibraryKind = keyof LibrarySourceCounts;
+/** `tables`: the random tables, which an older server's counts leave out. */
+export type LibraryKind = keyof LibrarySourceCounts | 'tables';
 
-export const LIBRARY_KINDS: readonly LibraryKind[] = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'];
+export const LIBRARY_KINDS: readonly LibraryKind[] = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats', 'tables'];
 
 export const KIND_LABELS: Record<LibraryKind, string> = {
   creatures: 'Creatures', spells: 'Spells', items: 'Items', classes: 'Classes',
-  subclasses: 'Subclasses', species: 'Species', backgrounds: 'Backgrounds', feats: 'Feats',
+  subclasses: 'Subclasses', species: 'Species', backgrounds: 'Backgrounds', feats: 'Feats', tables: 'Tables',
 };
 
 /** Each kind's symbol in a row's ring (design rules 5), the ones the app uses for it elsewhere. */
 export const KIND_ICONS: Record<LibraryKind, LucideIcon> = {
   creatures: Skull, spells: Sparkles, items: Backpack, classes: GraduationCap,
-  subclasses: GraduationCap, species: Users, backgrounds: ScrollText, feats: Star,
+  subclasses: GraduationCap, species: Users, backgrounds: ScrollText, feats: Star, tables: Dices,
 };
 
 const ONE: Record<LibraryKind, string> = {
   creatures: 'creature', spells: 'spell', items: 'item', classes: 'class',
-  subclasses: 'subclass', species: 'species', backgrounds: 'background', feats: 'feat',
+  subclasses: 'subclass', species: 'species', backgrounds: 'background', feats: 'feat', tables: 'table',
 };
 
 /** "12 classes", "1 background". */
@@ -73,9 +74,9 @@ export function duplicateRows(duplicates: LibraryDuplicate[]): Array<{ label: st
     .map((g) => ({ label: countOf(g.kind, g.n), detail: g.detail }));
 }
 
-export function totalCounts(sources: LibrarySource[]): LibrarySourceCounts {
-  const total = Object.fromEntries(LIBRARY_KINDS.map((k) => [k, 0])) as unknown as LibrarySourceCounts;
-  for (const s of sources) for (const k of LIBRARY_KINDS) total[k] += s.counts[k];
+export function totalCounts(sources: LibrarySource[]): Record<LibraryKind, number> {
+  const total = Object.fromEntries(LIBRARY_KINDS.map((k) => [k, 0])) as Record<LibraryKind, number>;
+  for (const s of sources) for (const k of LIBRARY_KINDS) total[k] += s.counts[k] ?? 0;
   return total;
 }
 

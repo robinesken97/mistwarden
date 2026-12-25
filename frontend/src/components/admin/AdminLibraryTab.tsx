@@ -24,7 +24,7 @@ import Modal from '@/components/ui/Modal';
 import { ListGroup, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import type { LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
+import type { LibraryEdition, LibrarySource } from '@/types/librarySources';
 import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
@@ -45,8 +45,8 @@ const CARD = 'flex flex-col';
 const H3 = 'font-body text-base font-semibold leading-6 text-ink';
 const SUB = 'mt-1.5 text-sm text-ink-muted';
 const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-hairline" />;
-/** The Books grid from 1024 px: icon, name, rule, eight counts, rule, actions. */
-const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3';
+/** The Books grid from 1024 px: icon, name, rule, nine counts, rule, actions. */
+const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(9,minmax(0,1fr))_1px_44px] items-center gap-x-3';
 const ROW = 'min-h-[60px] py-2 border-t border-hairline';
 /** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
 const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-hairline bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
@@ -78,12 +78,12 @@ const Count = ({ n }: { n: number }) => (
   <span className={cn('text-center text-[1rem] font-semibold tabular-nums', n === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{n === 0 ? '–' : n}</span>
 );
 
-function Tiles({ counts }: { counts: LibrarySourceCounts }) {
+function Tiles({ counts }: { counts: LibrarySource['counts'] }) {
   return (
-    <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
       {LIBRARY_KINDS.map((k) => (
         <span key={k} className={TILE}>
-          <b className={cn('text-[1rem] font-semibold tabular-nums', counts[k] === 0 ? 'text-ink-muted opacity-50' : 'text-ink')}>{counts[k] === 0 ? '–' : counts[k]}</b>
+          <b className={cn('text-[1rem] font-semibold tabular-nums', counts[k] ? 'text-ink' : 'text-ink-muted opacity-50')}>{counts[k] || '–'}</b>
           <span className="order-first whitespace-nowrap text-[13px] text-ink-muted min-[480px]:order-none">{KIND_LABELS[k]}</span>
         </span>
       ))}
@@ -98,14 +98,14 @@ function bookMeta(s: LibrarySource, phone: boolean): string {
 }
 
 /** What deleting a book does (services/librarySources.ts deleteLibrarySource), as the groups of its question. */
-function BookLoses({ counts }: { counts: LibrarySourceCounts }) {
+function BookLoses({ counts }: { counts: LibrarySource['counts'] }) {
   return (
     <>
       <ListGroup
         name="Deleted"
-        rows={LIBRARY_KINDS.filter((k) => counts[k] > 0).map((k) => {
+        rows={LIBRARY_KINDS.filter((k) => (counts[k] ?? 0) > 0).map((k) => {
           const Icon = KIND_ICONS[k];
-          return { id: k, symbol: <Icon aria-hidden="true" />, title: KIND_LABELS[k], trailing: <Value>{counts[k]}</Value> };
+          return { id: k, symbol: <Icon aria-hidden="true" />, title: KIND_LABELS[k], trailing: <Value>{counts[k]!}</Value> };
         })}
       />
       <ListGroup name="Changes" rows={[{ id: 'campaigns', symbol: <Castle aria-hidden="true" />, title: 'Campaigns', parts: ['Book no longer listed'] }]} />
@@ -212,7 +212,7 @@ export default function AdminLibraryTab() {
                   <BookIcon builtIn={s.builtIn} />
                   <span role="rowheader"><NameCell name={sourceName(s)} meta={bookMeta(s, false)} /></span>
                   {SEP}
-                  {LIBRARY_KINDS.map((k) => <span key={k} role="cell" className="text-center"><Count n={s.counts[k]} /></span>)}
+                  {LIBRARY_KINDS.map((k) => <span key={k} role="cell" className="text-center"><Count n={s.counts[k] ?? 0} /></span>)}
                   {SEP}
                   <span role="cell"><button
                     type="button"

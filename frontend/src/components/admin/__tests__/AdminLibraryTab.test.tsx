@@ -35,7 +35,7 @@ const source = (tag: string, name: string | null, counts: Partial<typeof ZERO>, 
 const LIBRARY: AdminLibrary = {
   sources: [
     source('custom:zed', 'Zed Almanac', { creatures: 4 }),
-    source('custom:abc', 'The Amber Codex', { classes: 1, feats: 2 }),
+    source('custom:abc', 'The Amber Codex', { classes: 1, feats: 2, tables: 3 }),
     source('srd', null, { classes: 2, species: 1 }, true),
     source('custom:mid', null, { spells: 3 }),
   ],
@@ -92,7 +92,9 @@ describe('Administration › Library', () => {
       'Zed AlmanacZED · 2014 · Imported 28 Nov',
       'All booksafter duplicates: 2 classes, 1 species',
     ]);
-    expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
+    expect(within(rows[2]).getAllByRole('cell').slice(0, 9).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2', '3']);
+    // A source of an older server's answer has no count of tables: none.
+    expect(within(rows[1]).getAllByRole('cell')[8].textContent).toBe('–');
     expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
   });
 
@@ -101,7 +103,7 @@ describe('Administration › Library', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Actions for The Amber Codex' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     // Each kind the book brought is a row with its count; a kind it has none of is left out.
-    expect(within(screen.getByRole('list', { name: 'Deleted' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Classes1', 'Feats2']);
+    expect(within(screen.getByRole('list', { name: 'Deleted' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Classes1', 'Feats2', 'Tables3']);
     expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Copied content kept');
     expect(screen.getByText(/This cannot be undone\./)).toBeInTheDocument();
     expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();

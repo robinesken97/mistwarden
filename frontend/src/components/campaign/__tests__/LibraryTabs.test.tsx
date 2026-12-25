@@ -9,6 +9,9 @@ const chosen = (list: HTMLElement) => within(list).getAllByRole('tab').filter((t
 
 beforeEach(() => useTableChrome.setState({ library: 'tokens', libraryTab: 'tokens' }));
 
+/** The arrow, on the tab that is open (where the focus is). */
+const right = () => fireEvent.keyDown(within(screen.getByRole('tablist', { name: 'Library' })).getByRole('tab', { selected: true }), { key: 'ArrowRight' });
+
 describe('the Library tab’s sub-tabs', () => {
   it('give the DM Tokens, Creatures, Spells, Items and Options, and under Tokens the Manager and Templates', () => {
     render(<LibraryTabs isGM />);
@@ -30,15 +33,15 @@ describe('the Library tab’s sub-tabs', () => {
 
   it('drop the Tokens row on another sub-tab, and move with the arrows', () => {
     render(<LibraryTabs isGM />);
-    fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
+    right();
     expect(useTableChrome.getState().library).toBe('creatures');
     expect(screen.queryByRole('tablist', { name: 'Tokens' })).toBeNull();
     act(() => useTableChrome.setState({ library: 'spells' }));
-    fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
+    right();
     expect(useTableChrome.getState().library).toBe('items');
-    fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
+    right();
     expect(useTableChrome.getState().library).toBe('options');
-    fireEvent.keyDown(screen.getByRole('tablist', { name: 'Library' }), { key: 'ArrowRight' });
+    right();
     expect(useTableChrome.getState().library).toBe('tokens');
   });
 
