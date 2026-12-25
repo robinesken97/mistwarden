@@ -4,7 +4,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRightFromLine, Check, Clock, Hand, Hourglass, Ruler, Shield, ShieldCheck, Undo2 } from 'lucide-react';
+import { ArrowRightFromLine, Check, Clock, Hand, Hourglass, RotateCcw, Ruler, Shield, ShieldCheck } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import api from '@/services/api';
@@ -43,7 +43,7 @@ import { PART, ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLi
 import { reachFtOf, spellReach } from '@/components/sheet/target/reach';
 import { sendPress, spellPress, withBeams, type SpellPressInput } from '@/components/sheet/target/request';
 import type { CreatureCasting, CreatureParts, CreatureSpell } from '../creatureParts';
-import { BUTTON } from './entryParts';
+import { BUTTON, UNDO_ICON } from './entryParts';
 import { useCreaturePlace } from './useCreatureAim';
 
 /** One spell of a list: at `level` 0 a cantrip or "at will"; `uses`: its own "x/day". */
@@ -162,7 +162,8 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     const { mapId, attacker, secret, ask: request } = place;
     chooseTargets({
       mapId, actorTokenId: attacker.id, secret, source: { key, name: title, symbol: <SpellSymbol row={row} />, sheet: attacker.id }, mode: 'normal',
-      need: decision.pressed.need!, reachFt: reachFtOf(reach === 'self' ? null : reach), self: decision.pressed.self, without: () => void plain(),
+      need: decision.pressed.need!, reachFt: reachFtOf(reach === 'self' ? null : reach), self: decision.pressed.self,
+      without: () => void (spend && !stillLeft(slot) ? said(refusal) : plain()),
       send: sendPress({
         pressed: decision.pressed, ask: request,
         ...(spend && { cast: { spell: () => ({ name: title, spellLevel, slotLevel: at(slot), ritual: false, spend: true }), run: take, problem: () => (stillLeft(slot) ? null : refusal) } }),
@@ -198,7 +199,12 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
   const touch = reach === 'Touch' || reach === 'Self';
   const Reach = touch ? ArrowRightFromLine : Ruler;
   const lasts = !dice && !healed && !save && !linked?.concentration && duration && !/instant/i.test(duration) ? duration : null;
-  const ac = (srdSpellEffect(title)?.modifiers ?? []).flatMap((m) => (m.kind === 'bonus' && typeof m.amount === 'number' && m.target === 'ac' ? [`+${m.amount} AC`] : []));
+  // Shield adds to the AC, Mage Armor sets it (13 + DEX): the number as it would be on this creature.
+  const ac = (srdSpellEffect(title)?.modifiers ?? []).flatMap((m) => {
+    if (m.kind === 'bonus' && typeof m.amount === 'number' && m.target === 'ac') return [`+${m.amount} AC`];
+    if (m.kind !== 'set' || m.target !== 'ac' || typeof m.value !== 'number') return [];
+    return [`AC ${m.value + (m.plusAbility ? abilityModifier(statBlock.abilities?.[m.plusAbility] ?? 10) : 0)}`];
+  });
   const parts: ReactNode[] = [
     uses && uses.used > 0 && (uses.max > 1 ? `${uses.used} of ${uses.max} used` : 'Used'),
     spell.note && capital(spell.note),
@@ -220,7 +226,8 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
   /** A spell of "x/day" with none left gives back and casts no more; a slot spell stays pressable (the DM casts anyway). */
   const out = !!uses && uses.left === 0;
   const spent = !uses && mode !== 'leave' && none;
-  const count = (step: 1 | -1) => void busy.run('count', () => creature.stepSpell(spell.name, step));
+  // "Undo" appears where "Cast" stood and the other way round: the second click of a double click takes nothing.
+  const count = (step: 1 | -1) => { justShown(); void busy.run('count', () => creature.stepSpell(spell.name, step)); };
 
   return (
     <>
@@ -231,13 +238,13 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
         trailing={(
           <span className="flex items-center gap-2">
             {uses && uses.used > 0 && (
-              <button type="button" aria-label={`Undo: ${title}`} title="Give back" onClick={() => count(-1)} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5', !out && 'w-10 px-0 pointer-coarse:w-11')}>
-                <Undo2 aria-hidden="true" className="size-4" />{out && 'Undo'}
+              <button type="button" aria-label={`Undo: ${title}`} title="Give back" onClickCapture={holdEarlyPress} onClick={() => count(-1)} className={cn(BUTTON, 'px-0! text-brand-ink hover:bg-ink/5', out ? 'w-18' : 'w-10 pointer-coarse:w-11')}>
+                <RotateCcw {...UNDO_ICON} />{out && 'Undo'}
               </button>
             )}
             {/* By hand the app spends nothing: a use is marked here. */}
             {uses && !out && mode === 'leave' && (
-              <button type="button" aria-label={`Mark ${title} used`} title="Mark used" onClick={() => count(1)} className={cn(BUTTON, 'w-10 px-0 text-ink-secondary hover:bg-ink/5 pointer-coarse:w-11')}>
+              <button type="button" aria-label={`Mark ${title} used`} title="Mark used" onClickCapture={holdEarlyPress} onClick={() => count(1)} className={cn(BUTTON, 'w-10 px-0! text-ink-secondary hover:bg-ink/5 pointer-coarse:w-11')}>
                 <Check aria-hidden="true" className="size-4" />
               </button>
             )}

@@ -4,7 +4,7 @@
 // edge, facts, text, source). Values: nacht/skizzen/bogen-zustaende (.row, .opn, .det). Controlled: the tab holds
 // which row is open (TabProps.openRow).
 
-import { Fragment, useId, type HTMLAttributes, type ReactElement, type Ref, type ReactNode } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, type HTMLAttributes, type ReactElement, type Ref, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Hourglass } from 'lucide-react';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
@@ -94,6 +94,22 @@ const VALUE = cn(TRIM, 'block supports-[text-box:trim-both_cap_alphabetic]:py-[c
 // Static: the button's ::after has to go on covering the row, and the bubble stands under the row.
 const hinted = (hint: string | undefined, button: ReactElement) => (hint ? <Tooltip className="static! block! min-w-0" side="bottom" content={hint}>{button}</Tooltip> : button);
 
+// A text block taller than the ring (a wrapped name or second line) has nothing to centre in: marked, index.css keeps 12 px of
+// ink under its last line's symbols too, which reach 4 px under the baseline.
+function useTallText() {
+  const parts = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = parts.current;
+    const text = el?.closest<HTMLElement>('.row-text');
+    const ring = text?.previousElementSibling as HTMLElement | null | undefined;
+    if (!el || !text || !ring || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => el.toggleAttribute('data-tall', text.offsetHeight > ring.offsetHeight));
+    watch.observe(text);
+    return () => watch.disconnect();
+  });
+  return parts;
+}
+
 /** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
 export function SheetRowButton({ className, ...rest }: ButtonProps & { ref?: Ref<HTMLButtonElement> }) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
@@ -101,6 +117,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps & { ref?: Ref
 
 export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey, rowProps, aiming }: SheetRowProps) {
   const panel = useId();
+  const line = useTallText();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
   const Chevron = shown ? ChevronDown : ChevronRight;
@@ -159,7 +176,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
         ) : title}
         line={parts?.length || dice || chips ? (
           <>
-            {!!parts?.length && <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
+            {!!parts?.length && <span ref={line} className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
             {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
             {chips && <span className="mt-1.5 flex gap-1.5">{chips}</span>}
           </>

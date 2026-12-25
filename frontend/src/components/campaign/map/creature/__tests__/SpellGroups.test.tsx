@@ -8,6 +8,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { cancelTargets, pressTarget, useTargets } from '@/stores/targetStore';
 import type { CreatureCasting, CreatureParts } from '../../creatureParts';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
 
 const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
@@ -24,6 +25,7 @@ const library = vi.hoisted(() => [
   { id: 'fs', name: 'Fire Shield', level: 4, school: 'Evocation', castingTime: '1 action', range: 'Self', damage: '2d8 fire' },
   { id: 'is', name: 'Ice Storm', level: 4, school: 'Evocation', castingTime: '1 action', range: '300 feet', saveAbility: 'dexterity', damage: '2d8 bludgeoning;4d6 cold' },
   { id: 'cc', name: 'Cone of Cold', level: 5, school: 'Evocation', castingTime: '1 action', range: 'Self', area: { shape: 'cone', sizeFt: 60 }, saveAbility: 'constitution', damage: '8d8 cold', concentration: true },
+  { id: 'ma', name: 'Mage Armor', level: 1, school: 'Abjuration', castingTime: '1 action', range: 'Touch', duration: '8 hours' },
   { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
@@ -74,6 +76,7 @@ beforeEach(() => {
   cleanup();
   vi.clearAllMocks();
   cancelTargets();
+  settle.ms = 0;
   useGameStore.getState().clearGameState();
   useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)]);
   useTargets.setState({ choice: null, refusal: null, sent: {} });
@@ -177,6 +180,46 @@ describe('a creature\'s spells in its block', () => {
     await press('Cast Shield');
     await press('Cast Shield');
     expect(stepSlot).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no second click on "Undo" where "Cast" stood: a double click keeps the use', async () => {
+    const view = show(fog(0, 1));
+    await press('Cast Fog Cloud');
+    settle.ms = 10_000;
+    view.change(fog(1, 1));
+    await press('Undo: Fog Cloud');
+    expect(stepSpell.mock.calls).toEqual([['fog cloud', 1]]);
+    settle.ms = 0;
+    await press('Undo: Fog Cloud');
+    expect(stepSpell).toHaveBeenLastCalledWith('fog cloud', -1);
+  });
+
+  it('takes no second click where "Undo" left "Cast" and "Mark used" behind', async () => {
+    campaign.campaign.automation = { slotsOnCast: 'manual' };
+    const view = show(fog(1, 1));
+    await press('Undo: Fog Cloud');
+    settle.ms = 10_000;
+    view.change(fog(0, 1));
+    await press('Mark Fog Cloud used');
+    await press('Cast Fog Cloud');
+    expect(stepSpell.mock.calls).toEqual([['fog cloud', -1]]);
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('refuses "Without target" once the last slot went while the target was chosen', async () => {
+    const view = show(first);
+    await press('Cast Guiding Bolt');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    view.change({ ...first, levels: [{ level: 1, spells: [{ name: 'guiding bolt' }], slots: { max: 4, used: 4, left: 0 } }] });
+    await act(async () => { useTargets.getState().choice!.without!(); });
+    expect(useTargets.getState().refusal?.text).toBe('No spell slot left.');
+    expect(stepSlot).not.toHaveBeenCalled();
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('writes Mage Armor\'s AC from the creature\'s DEX', () => {
+    show(list('mage armor'));
+    expect(document.body.textContent).toContain('AC 15');
   });
 
   const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });

@@ -2,7 +2,7 @@
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
 import { useState, type ReactNode } from 'react';
-import { ArrowRightFromLine, Ban, Eye, Ruler, Undo2 } from 'lucide-react';
+import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
 import { actionRolls } from '@/utils/npcRolls';
@@ -24,7 +24,7 @@ import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
-import { BUTTON, entrySymbol, INLINE, REACH, saveMark } from './entryParts';
+import { BUTTON, entrySymbol, INLINE, REACH, saveMark, UNDO_ICON } from './entryParts';
 import type { CreatureAim } from './useCreatureAim';
 
 interface Entry { name: string; description: string }
@@ -163,7 +163,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
         <span className="flex items-center gap-2">
           {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
             <button key={i} type="button" aria-label={undoName(b.name)} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
-              <Undo2 aria-hidden="true" className="size-4" />Undo
+              <RotateCcw {...UNDO_ICON} />Undo
             </button>
           ) : (
             <button key={i} type="button" aria-label={b.name} disabled={b.disabled} onClick={b.onClick} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}>Use</button>
@@ -228,7 +228,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
           note={legendary ? undefined : statBlock.legendaryDescription}
         >
           {creature?.legendaryButtons.map((b) => (
-            <button key={b.name} type="button" aria-label={undoName(b.name)} onClick={b.onClick} className={cn(BUTTON, 'ml-auto flex text-brand-ink hover:bg-ink/5')}><Undo2 aria-hidden="true" className="size-4" />Undo</button>
+            <button key={b.name} type="button" aria-label={undoName(b.name)} onClick={b.onClick} className={cn(BUTTON, 'ml-auto flex text-brand-ink hover:bg-ink/5')}><RotateCcw {...UNDO_ICON} />Undo</button>
           ))}
           {statBlock.legendaryActions.map((item, i) => entry('legendaryActions', item, i, 'Legendary Action'))}
         </RowGroup>
