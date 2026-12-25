@@ -60,6 +60,14 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
           {!core.formView && ' Its page and hit points are at the table.'}
         </Hint>
       )}
+      {/* The form's page says the reverse: which scores are the form's and which the character's own (Polymorph leaves none). */}
+      {core.form && (
+        <Hint className="mt-3">
+          {core.form.mind === 'own'
+            ? <><AbilityWord ability="strength" />, <AbilityWord ability="dexterity" /> and <AbilityWord ability="constitution" /> are the {held.name}&apos;s, <AbilityWord ability="intelligence" />, <AbilityWord ability="wisdom" /> and <AbilityWord ability="charisma" /> are {name}&apos;s own.</>
+            : <>All six abilities are the {held.name}&apos;s, none are {name}&apos;s own.</>}
+        </Hint>
+      )}
     </div>
   );
 };
