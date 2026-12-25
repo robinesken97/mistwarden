@@ -121,6 +121,8 @@ export interface TriggerFiredEvent {
   /** The condition it gives whatever the save says, and the check to get free. */
   conditionAlways?: EffectCondition;
   escape?: { ability: AbilityKey; dc: number };
+  /** Feet it drops the creature. */
+  fallFt?: number;
   /**
    * A crossing of a zone that only a pathless move's straight line shows (areaZones.ts enterDamage), proposed on this
    * turn of the fight (areaZones.ts turnKey): Resolve counts it as that turn's entry, Skip leaves the entry unused.
@@ -310,6 +312,7 @@ function cardFor(area: MapArea, token: Token | null, mode: TriggerFiredEvent['mo
     ...(area.extraDamageOnSave && { extraDamageOnSave: area.extraDamageOnSave as DamageOnSave }),
     ...(area.conditionAlways && { conditionAlways: area.conditionAlways as EffectCondition }),
     ...(area.escapeAbility && area.escapeDc !== null && { escape: { ability: area.escapeAbility as AbilityKey, dc: area.escapeDc } }),
+    ...(area.fallFt && { fallFt: area.fallFt }),
   };
 }
 
@@ -505,7 +508,7 @@ export async function openTriggers(campaignId: string, mapId: string): Promise<T
 function areaOf(stored: Prisma.JsonValue): MapArea {
   const area = readJsonObject(stored) ?? {};
   // A card from before these fields has none of them.
-  const unsaid = { attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null };
+  const unsaid = { attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null };
   return { ...unsaid, ...area, createdAt: new Date(String(area.createdAt)) } as unknown as MapArea;
 }
 
@@ -552,7 +555,7 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   }
   // A spell glyph deals no dice of its own: the GM casts the spell it holds. A crossing resolved is its turn's entry, and
   // deals nothing where that turn has met the creature on entering already, nor where its zone or creature is gone.
-  if (choice === 'resolve' && (area.damage || area.condition || area.extraDamage || area.conditionAlways) && !card.storedSpell && held) {
+  if (choice === 'resolve' && (area.damage || area.condition || area.extraDamage || area.conditionAlways || area.fallFt) && !card.storedSpell && held) {
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile (a crossing's is not dealt to then).
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
     const found = map && readTokens(map.tokens).find((t) => t.id === card.tokenId);

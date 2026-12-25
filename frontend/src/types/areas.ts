@@ -97,6 +97,8 @@ export interface MapArea {
   conditionAlways?: string | null;
   escapeDc?: number | null;
   escapeAbility?: string | null;
+  /** Feet it drops a creature. */
+  fallFt?: number | null;
   createdAt: string;
 }
 
@@ -175,6 +177,8 @@ export interface NewArea {
   conditionAlways?: EffectCondition | null;
   escapeDc?: number | null;
   escapeAbility?: AbilityKey | null;
+  /** Feet it drops a creature, 10 to 200, on a trap without `attack`: falling damage no save lessens, and prone. */
+  fallFt?: number | null;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
@@ -281,6 +285,8 @@ export interface TriggerFiredEvent {
   /** The condition it gives whatever the save says, and the check to get free. */
   conditionAlways?: EffectCondition;
   escape?: { ability: AbilityKey; dc: number };
+  /** Feet it drops the creature. */
+  fallFt?: number;
   /** A creature crossed a zone with dice (a drag names no path, so only the straight line shows it): Resolve if its way led through. One card per zone, creature and turn; it drops with the turn. */
   crossingTurn?: string;
 }
