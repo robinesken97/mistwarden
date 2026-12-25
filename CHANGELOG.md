@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (conditions that bind)
+- A character at 0 hit points is unconscious and prone, and the first healing wakes it. Who is incapacitated loses concentration and lets go of a grapple, takes no action (the DM is only told), and a stunned, paralyzed, petrified or unconscious creature has a speed of 0. A petrified creature takes half damage, and a poison or disease in it waits.
+
 ### Added (a creature's traits count on their own)
 - Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
 

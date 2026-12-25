@@ -60,7 +60,8 @@ const place = async (summon: object, extra: object = {}, mapId = table): Promise
 };
 const tokensOn = async (mapId = table): Promise<Token[]> => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
 const find = async (id: string, mapId = table) => (await tokensOn(mapId)).find((t) => t.id === id);
-const clocks = () => prisma.activeEffect.findMany({ where: { campaignId } });
+/** The rows on tokens: the summons' clocks, not the caster's own at 0 hit points. */
+const clocks = () => prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: { not: null } } });
 const spellHeld = async (who = caster) => ((await prisma.character.findUniqueOrThrow({ where: { id: who } })).data as { concentration?: { spell: string } | null }).concentration?.spell ?? null;
 const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<{ ok: boolean; error?: string }>((resolve) => { socket.emit(event, payload, resolve); });
 const until = async (what: string, test: () => Promise<boolean> | boolean) => {

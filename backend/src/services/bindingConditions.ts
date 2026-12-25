@@ -75,20 +75,29 @@ const tokenOut = (token: Token): string | null =>
 
 // ── Hit points ──
 
+/** One change at a time per character: a path that waits for it answers with the sheet settled, also where the sheet's own send (registerBindingHooks) began it. */
+const busy = new Map<string, Promise<void>>();
+async function inTurn(characterId: string, work: () => Promise<void>): Promise<void> {
+  const run = (busy.get(characterId) ?? Promise.resolve()).then(work);
+  busy.set(characterId, run);
+  await run;
+  if (busy.get(characterId) === run) busy.delete(characterId);
+}
+
 /**
  * A 5E character's hit points were written and sent. `before`: its own current hit points until then, null where the
  * sheet kept none; left out where the change can only have healed. True where the sheet changed again here.
  */
 export async function settleHitPoints(campaignId: string, characterId: string, before?: number | null): Promise<boolean> {
   let changed = false;
-  await bestEffort('conditions.hitPoints', async () => {
+  await inTurn(characterId, () => bestEffort('conditions.hitPoints', async () => {
     const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return;
     const sheet = sheetAsRead(character.gameSystem, character.data);
     if (!sheetAtZero(sheet)) changed = await wake(campaignId, characterId);
     else if (before !== undefined && (before === null || before > 0) && !isDead(sheet)) changed = await fall(campaignId, character);
     changed = (await settleIncapacitated(campaignId, { characterId })) || changed;
-  });
+  }));
   return changed;
 }
 
@@ -103,16 +112,17 @@ async function fall(campaignId: string, character: { id: string; userId: string;
   let made = false;
   const written = await onCharacter(campaignId, character.id, async (tx, have, _applied, { sheet }) => {
     const none = { next: [...have] };
-    if (!sheetAtZero(sheet) || isDead(sheet) || (await tx.activeEffect.findFirst({ where: atZeroRows(campaignId, character.id), select: { id: true } }))) return none;
+    if (!sheetAtZero(sheet) || isDead(sheet)) return none;
+    // Healed and down again before the healing was settled: its row still stands, and goes on.
+    const standing = await tx.activeEffect.findFirst({ where: atZeroRows(campaignId, character.id), select: { id: true } });
     const missing = ['Unconscious', 'Prone'].filter((c) => !have.includes(c));
-    made = true;
+    const setConditions = missing.includes('Unconscious') ? ['unconscious'] : [];
+    made = !standing;
     return {
       next: [...have, ...missing],
       after: async (t) => {
-        await t.activeEffect.create({ data: {
-          campaignId, targetCharacterId: character.id, effect: AT_ZERO as unknown as Prisma.InputJsonValue,
-          setConditions: missing.includes('Unconscious') ? ['unconscious'] : [],
-        } });
+        if (!standing) await t.activeEffect.create({ data: { campaignId, targetCharacterId: character.id, effect: AT_ZERO as unknown as Prisma.InputJsonValue, setConditions } });
+        else if (setConditions.length > 0) await t.activeEffect.update({ where: { id: standing.id }, data: { setConditions } });
       },
     };
   });
