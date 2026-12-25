@@ -72,10 +72,10 @@ it('fetches the library again once the move goes through', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'List view' }));
   await userEvent.click(await screen.findByRole('button', { name: /^View / }));
   // The panel's Move section, apart from the page's own scope filter.
-  const move = within((await screen.findByRole('heading', { name: 'Move to…' })).parentElement!);
+  const move = within((await screen.findByRole('heading', { name: 'Move to' })).closest('section')!);
   await userEvent.click(await move.findByRole('button', { name: 'Campaign' }));
   chooseOption(move.getByRole('combobox'), 'c1');
-  await userEvent.click(move.getByRole('button', { name: 'Move to Campaign' }));
+  await userEvent.click(move.getByRole('button', { name: 'Move to campaign' }));
 
   expect(await screen.findByText('Asset moved successfully.')).toBeInTheDocument();
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['assets'] }));
@@ -94,11 +94,11 @@ it('slides the detail panel out when it is closed', async () => {
   );
   await userEvent.click(screen.getByRole('button', { name: 'List view' }));
   await userEvent.click(await screen.findByRole('button', { name: /^View / }));
-  expect(await screen.findByText('Move to…')).toBeInTheDocument();
+  expect(await screen.findByText('Move to')).toBeInTheDocument();
 
   await userEvent.click(screen.getByRole('button', { name: 'Close' }));
 
   // Still on screen as it leaves, then gone.
-  expect(screen.getByText('Move to…')).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByText('Move to…')).not.toBeInTheDocument(), { timeout: 3000 });
+  expect(screen.getByText('Move to')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('Move to')).not.toBeInTheDocument(), { timeout: 3000 });
 });

@@ -15,6 +15,8 @@ import { RowGroup } from '@/components/ui/Row';
 import SettingsLoadFailed from './SettingsLoadFailed';
 import { LoadingRows } from './adminShared';
 
+const NOTE = 'The default theme shows on the sign-in page and is applied to new users. Each user can pick their own theme in their profile.';
+
 interface AppearanceColors {
   primary: string;
   accent: string;
@@ -95,32 +97,30 @@ export default function AppearanceTab({ active, settings, settingsLoading, setti
 
   if (!active) return null;
 
+  if (!settings) {
+    return (
+      <RowGroup title="Color theme" icon={Palette} headAs="h2" note={NOTE}>
+        {settingsLoading ? <LoadingRows label="Loading settings" /> : <SettingsLoadFailed message={settingsLoadError} onRetry={onRetry} />}
+      </RowGroup>
+    );
+  }
+
   return (
-    <RowGroup
-      title="Default theme and branding"
-      icon={Palette}
-      headAs="h2"
-      note="The default theme shows on the sign-in page and is applied to new users. Each user can pick their own theme in their profile. Logo, favicon, and mascot remain instance-wide."
-    >
-      {settingsLoading && !settings ? (
-        <LoadingRows label="Loading settings" />
-      ) : !settings ? (
-        <SettingsLoadFailed message={settingsLoadError} onRetry={onRetry} />
-      ) : (
+    <ThemePicker
+      themeId={appearanceForm.themeId}
+      fontId={appearanceForm.fontId}
+      customColors={appearanceForm.customColors}
+      onChange={(next) => setAppearanceForm((f) => ({ ...f, themeId: next.themeId, fontId: next.fontId, customColors: next.customColors }))}
+      note={NOTE}
+      actions={
         <>
-          <ThemePicker
-            themeId={appearanceForm.themeId}
-            fontId={appearanceForm.fontId}
-            customColors={appearanceForm.customColors}
-            onChange={(next) => setAppearanceForm((f) => ({ ...f, themeId: next.themeId, fontId: next.fontId, customColors: next.customColors }))}
-          />
           {appearanceError && <p role="alert" className="mt-3 text-sm text-danger-ink">{appearanceError}</p>}
-          <div className="mt-4 flex flex-col gap-2 md:ml-auto md:max-w-md">
+          <div className="mt-4 flex flex-col gap-2">
             <Button variant="primary" className="h-11" onClick={() => void save()} loading={appearanceSaving} disabled={appearanceSaving}>Save default theme</Button>
             <Button variant="soft" className="h-11" icon={RotateCcw} onClick={reset}>Reset to default</Button>
           </div>
         </>
-      )}
-    </RowGroup>
+      }
+    />
   );
 }

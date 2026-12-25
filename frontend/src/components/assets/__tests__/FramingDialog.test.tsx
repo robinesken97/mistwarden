@@ -54,10 +54,10 @@ it('opens on the saved framing and saves a drag and a zoom', async () => {
   await waitFor(() => expect(slider().value).toBe('2'));
   expect(getAssetFramings).toHaveBeenCalledWith([ID]);
 
-  // A 192-px circle at zoom 2 lets the picture travel 192 px: a 48-px drag left shows a quarter more on the right.
+  // A 240-px circle at zoom 2 lets the picture travel 240 px: a 60-px drag left shows a quarter more on the right.
   fireEvent.pointerDown(preview(), { clientX: 100, clientY: 100, pointerId: 1, pointerType: 'touch' });
-  fireEvent.pointerMove(preview(), { clientX: 52, clientY: 100, pointerId: 1, pointerType: 'touch' });
-  fireEvent.pointerUp(preview(), { clientX: 52, clientY: 100, pointerId: 1, pointerType: 'touch' });
+  fireEvent.pointerMove(preview(), { clientX: 40, clientY: 100, pointerId: 1, pointerType: 'touch' });
+  fireEvent.pointerUp(preview(), { clientX: 40, clientY: 100, pointerId: 1, pointerType: 'touch' });
   fireEvent.change(slider(), { target: { value: '3' } });
 
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
