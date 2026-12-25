@@ -17,6 +17,7 @@ import BackstoryHelp from '@/components/ai/BackstoryHelp';
 import { StepColumns } from '@/components/character/StepFrame';
 import { useCampaignItemsQuery } from '@/hooks/queries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
@@ -151,7 +152,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
   const [level, setLevel] = useState(0);
   const [description, setDescription] = useState('');
-  const wide = useMediaQuery('(min-width: 1024px)');
+  const wide = !useMediaQuery(COMPACT_LAYOUT_QUERY);
   const classLevel = state.cls?.level ?? 1;
   const pools = prog && state.cls ? spellSlotsFor([{ name: state.cls.name, level: classLevel }], () => prog, edition) : null;
   const highest = Math.max(pools?.slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) ?? 0, pools?.pact?.level ?? 0);
