@@ -1449,6 +1449,8 @@ model ClassTemplate {
   description  String      @default("")
   /// Feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   /// A key of the class symbols (validators/classes.ts CLASS_ICONS); null shows the name's own or the generic one
   icon         String?
   createdAt    DateTime    @default(now())
@@ -1475,6 +1477,8 @@ model SubclassTemplate {
   progression  Json
   description  String      @default("")
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1801,6 +1805,8 @@ model SpeciesTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   /// A key of the species symbol an administrator picked (validators/characterOptions.ts, SPECIES_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
   icon         String?
   createdAt    DateTime    @default(now())
@@ -1829,6 +1835,8 @@ model BackgroundTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1855,6 +1863,8 @@ model FeatTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   /// A key of the feat symbol an administrator picked (validators/characterOptions.ts, FEAT_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
   icon         String?
   createdAt    DateTime    @default(now())
