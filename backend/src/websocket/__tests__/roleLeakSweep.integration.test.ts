@@ -1632,6 +1632,43 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
 });
 
 /**
+ * A disease the DM keeps hidden (services/afflictions.ts), on the orc and on Alice's wizard, then a long rest each with the
+ * save rolled by the server: no member is told its name, its state or the save, their own creature's included.
+ */
+describe('a hidden disease put on a creature and advanced', () => {
+  const DISEASE_FORMS: Forms = { name: /Cackle Fever/i, state: /aff:cackle/ };
+  const sick = {} as Record<Who, Array<[string, unknown]>>;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const put = (await ask('gm', 'affliction.apply', { affliction: 'cackle-fever', targets: [{ tokenId: 'orc' }, { characterId: wizardId }] })) as Reply & { targets: Array<{ id: string }> };
+    expect(put).toMatchObject({ ok: true });
+    for (const target of put.targets) expect(await ask('gm', 'affliction.advance', { id: target.id })).toMatchObject({ ok: true, save: expect.anything() });
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); }
+    await barrier();
+    for (const who of WHO) sick[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('sends the GM the name, the state and both secret saves', () => {
+    expect(found(JSON.stringify(sick.gm), DISEASE_FORMS)).toEqual(every(DISEASE_FORMS));
+    expect(sick.gm.filter(([e, p]) => e.startsWith('dice.rolled') && (p as { kind?: string }).kind === 'save')).toHaveLength(2);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of it', (who) => {
+    expect(found(JSON.stringify(sick[who]), DISEASE_FORMS)).toEqual([]);
+    expect(sick[who].filter(([e, p]) => e.startsWith('dice.rolled') && (p as { kind?: string }).kind === 'save')).toEqual([]);
+    expect(sick[who].filter(([e]) => e === 'effects.state').flatMap(([, p]) => (p as { effects: unknown[] }).effects)).toEqual([]);
+    expect(sick[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+});
+
+/**
  * Casts with neither an attack nor a save (`heal`, `effect`, `cast`), asked by the GM: Aldra heals Bob's rogue, the orc and
  * the hidden creature with one roll; the hidden creature then puts Shield of Faith on the orc and makes a cast with no
  * target. Members are sent what was rolled, never what the orc gained (its hit points are nobody's to read), nothing of the

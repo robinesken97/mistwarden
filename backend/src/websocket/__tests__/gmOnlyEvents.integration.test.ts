@@ -44,6 +44,8 @@ const tokenC = randomUUID();
 const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+/** A disease on token C for affliction.advance, made fresh before each test. */
+let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
@@ -76,6 +78,8 @@ const MAP_CONTENTS = {
 
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
+  'affliction.advance': () => ({ id: afflictionRowId, result: 'failure' }),
+  'affliction.apply': () => ({ affliction: 'sewer-plague', targets: [{ tokenId: tokenB }] }),
   'atmosphere.audio.set': () => ({ assetId: null }),
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
@@ -120,6 +124,8 @@ const PAYLOADS: Record<string, () => unknown> = {
  * here, so a payload that the handler refuses from the GM too fails below.
  */
 const REACHES_TABLE_AS: Record<string, string> = {
+  'affliction.advance': 'effects.state',
+  'affliction.apply': 'effects.state',
   'atmosphere.audio.set': 'atmosphere.audio.updated',
   'atmosphere.control': 'atmosphere.state',
   'atmosphere.effect.set': 'atmosphere.effect.updated',
@@ -230,6 +236,9 @@ beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
+  })).id;
+  afflictionRowId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenC, hidden: true, effect: { name: 'Sewer Plague', source: { kind: 'condition', name: 'Sewer Plague', id: 'aff:sewer-plague;x=1' }, modifiers: [] } },
   })).id;
   await prisma.combatEvent.deleteMany({ where: { campaignId } });
   const combatEvent = (id: string, stage: string, target: object) => ({
