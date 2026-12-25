@@ -75,6 +75,7 @@ import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrar
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
+import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
 import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
@@ -435,7 +436,9 @@ export default function DesktopTable({
   // The same for an action's targets (TargetFoot.tsx), whose bar stands in the sheet, in another tab's panel or over the map.
   const targeting = useTargetFold({ open: panel.open, over: layout !== 'wide', fold, unfold: () => panel.choose({ open: true, part: panel.part }) });
   const panelShown = panel.open && library === null;
-  const targetsInPanel = targeting && panelShown && part !== 'sheet';
+  // A creature's bar stands in its block; where that is folded or closed, here, whatever the panel shows.
+  const creatureBar = useCreatureBar();
+  const targetsInPanel = targeting && panelShown && (part !== 'sheet' || !!creatureBar);
   const targetsOnMap = targeting && !panelShown;
   const targetCard = useRef<HTMLDivElement>(null);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
@@ -509,8 +512,8 @@ export default function DesktopTable({
       if (drag.current) return;
       const next = { ...NO_COVER };
       const sheet = docked && dock.open ? dockPanel.current : null;
-      // A choice's bar over the tabs covers the map as a sheet does.
-      const foot = docked ? targetCard.current : null;
+      // A choice's bar over the tabs covers the map as a sheet does; empty, it is hidden and covers nothing.
+      const foot = docked && targetCard.current?.offsetHeight ? targetCard.current : null;
       const lying = sheet ?? foot;
       // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;

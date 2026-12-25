@@ -4,7 +4,7 @@
 // edge, facts, text, source). Values: nacht/skizzen/bogen-zustaende (.row, .opn, .det). Controlled: the tab holds
 // which row is open (TabProps.openRow).
 
-import { Fragment, useId, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useId, type HTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Hourglass } from 'lucide-react';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
@@ -74,6 +74,8 @@ export interface SheetRowProps {
   chevron?: boolean;
   /** The key of its list's menu (useRowMenu): right click, long press and the context menu key on the row open it. */
   menuKey?: string;
+  /** For the row's outer box: a mark on it, or the hold that opens a row whose name starts an action. */
+  rowProps?: HTMLAttributes<HTMLDivElement>;
 }
 
 const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
@@ -95,7 +97,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey, rowProps }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -107,10 +109,12 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
       data-row-item=""
       data-open={shown || undefined}
       data-menu={menuKey}
+      {...rowProps}
       className={cn(
         PLUS,
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
         shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 [.group-head+&]:mt-4 [.group-head+[data-attack-entry]>&:first-child]:mt-3 [.row-group>&:last-child]:mb-7 rounded-xl bg-fill-on px-2 pb-3 [&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
+        rowProps?.className,
       )}
     >
       <Row

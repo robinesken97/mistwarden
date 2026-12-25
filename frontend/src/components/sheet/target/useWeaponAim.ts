@@ -43,7 +43,7 @@ export type Aim = (
 ) => void;
 
 /** The table as the map shows it (targetStore `drawn`); the attacker is on it whatever the map shows. */
-const drawnTable = (table: RollTable): RollTable => {
+export const drawnTable = (table: RollTable): RollTable => {
   const { drawn } = useTargets.getState();
   return drawn ? { ...table, map: { ...table.map, tokens: table.map.tokens.filter((t) => t.id === table.attacker.id || drawn.has(t.id)) } } : table;
 };

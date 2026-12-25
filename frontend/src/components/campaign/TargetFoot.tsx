@@ -6,6 +6,7 @@
 // ============================================
 
 import { useCallback, useEffect, useEffectEvent, useRef, type CSSProperties, type Ref } from 'react';
+import { cn } from '@/utils/cn';
 import { TARGET_BAR } from '@/components/campaign/map/useTargetTool';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useTargets } from '@/stores/targetStore';
@@ -67,5 +68,6 @@ export default function TargetFoot({ className, style, ref }: { className?: stri
     if (el) useTableChrome.setState({ targetFootSlot: el });
     return () => useTableChrome.setState((s) => (s.targetFootSlot === el ? { targetFootSlot: null } : s));
   }, []);
-  return <div ref={ref} style={style} className={className}><div ref={slot} /></div>;
+  // Nothing in it (a creature's bar stands in its block): no edge and no card of its own.
+  return <div ref={ref} style={style} className={cn('[&:has(>div:only-child:empty)]:hidden', className)}><div ref={slot} /></div>;
 }

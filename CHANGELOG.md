@@ -19,6 +19,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (symbols in rule texts)
 - The opened text of a spell, feature, item, feat, condition or 5E stat block shows a small symbol before each clear rule term (damage type, distance, saving throw, action, condition, hit points, rest and others) and its dice as dice terms. The words stay as written. Notes, chat, handouts and the print sheet are unchanged.
 
+### Added (first the attack, then the target: creatures and the DM's cards)
+- A creature's attack, save action and breath in its stat block, and a summon's attack on its player's token card, ask for their target on the map like a character's weapon, with the bar at the foot of the block. A hidden creature's attack stays secret. Without a map or with damage by hand they roll as before.
+- A hit that waits for its damage has a card for the DM with **Resolve**, the result card says what a hit brings besides, **Damage** in the log works for creatures too, and a creature's opportunity attack goes at the one who left in one press.
+
 ### Added (a day of travel, roll tables and treasure)
 - **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
 - **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.

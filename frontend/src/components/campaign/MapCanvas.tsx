@@ -229,6 +229,7 @@ import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import StatBlockCards from './map/StatBlockCards';
+import CreatureBar from './map/creature/CreatureBar';
 import { tokenPressOpens } from './map/tokenPress';
 import { useStatBlockCards } from './map/statCardSlots';
 import { resizeUpdate } from './map/tokenResize';
@@ -6499,6 +6500,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           />
         );
       })()}
+
+      {/* A creature's target bar, apart from its block: a choice stands while that is folded or closed. */}
+      {!previewing && <CreatureBar />}
 
       {/* The GM's stat block cards, left of the rail, or a phone's sheet; on a phone also the head of a pressed token, a player's own too. */}
       {!previewing && (isGM || compact) && (

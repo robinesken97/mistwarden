@@ -29,7 +29,7 @@ export interface TargetChoice {
   mapId: string;
   actorTokenId: string;
   secret: boolean;
-  /** `key` marks the pressed row. `ask`: what is still to be asked once it has hit (Divine Smite). `sheet`: the character whose bar asks it. */
+  /** `key` marks the pressed row. `ask`: what is still to be asked once it has hit (Divine Smite). `sheet`: whose bar asks it, a character's id or, for a creature without a sheet, its token's. */
   source: { key: string; name: string; symbol: ReactNode; ask?: HitAsk; sheet?: string };
   need: TargetNeed;
   /** Null: no reach is judged. */
@@ -62,7 +62,7 @@ interface TargetState {
   /** Sent and not answered: nothing can be marked. */
   sending: boolean;
   /** Said in the bar, in the server's words. With `anyway` the same can be sent again. It may outlive its choice. */
-  refusal: { text: string; anyway: boolean } | null;
+  refusal: { text: string; anyway: boolean; sheet?: string } | null;
   result: TargetResult | null;
   /** The one target of the last action sent, for "again". */
   last: { mapId: string; actorTokenId: string; key: string; target: string } | null;
@@ -89,6 +89,10 @@ export function chooseTargets(choice: TargetChoice): void {
   if (now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
   set({ ...EMPTY, choice, result: null, aside: [] });
 }
+
+/** Whose bar speaks (TargetChoice source.sheet); undefined for none and for a note any sheet shows. */
+export const barOf = ({ choice, result, refusal }: Pick<TargetState, 'choice' | 'result' | 'refusal'>): string | undefined =>
+  choice?.source.sheet ?? result?.source.sheet ?? refusal?.sheet;
 
 /** End the choice, nothing sent or spent (X, Escape). One sent already goes on. */
 export const cancelTargets = (): void => set(EMPTY);
@@ -199,15 +203,16 @@ export async function sendTargets(anyway?: true): Promise<void> {
     if (open || !now) set({ ...EMPTY, result: { source: choice.source, actorTokenId: choice.actorTokenId, targets: marks, eventIds: sent.eventIds, ...(sent.warning && { warning: sent.warning }) } });
     return;
   }
+  const { sheet } = choice.source;
   if (sent.plain && choice.without && open) {
-    set({ ...EMPTY, refusal: { text: WITHOUT_TARGET, anyway: false } });
+    set({ ...EMPTY, refusal: { text: WITHOUT_TARGET, anyway: false, sheet } });
     choice.without();
     return;
   }
   // Nobody else says it: also where the choice has ended meanwhile, unless another stands in the bar.
-  if (open || !now) set({ sending: false, refusal: { text: sent.error, anyway: open && sent.anyway === true && get().marks.length === marks.length } });
+  if (open || !now) set({ sending: false, refusal: { text: sent.error, anyway: open && sent.anyway === true && get().marks.length === marks.length, sheet } });
   // Another row was pressed meanwhile: the first one's refusal is still said, under its name, and nothing of it can be cast anyway.
-  else set({ refusal: { text: `${choice.source.name}: ${sent.error}`, anyway: false } });
+  else set({ refusal: { text: `${choice.source.name}: ${sent.error}`, anyway: false, sheet: now.source.sheet } });
 }
 
 /** "Without target": today's plain roll, and the choice is over. */

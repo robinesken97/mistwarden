@@ -4,13 +4,28 @@
 
 import type { NpcStatBlock } from '@/types';
 import BlockTab from '../map/creature/BlockTab';
+import { CreatureFoot } from '../map/creature/CreatureBar';
+import { useCreatureAim } from '../map/creature/useCreatureAim';
 import type { TokenCardSlotProps } from './slotProps';
 
 const NONE = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
 
-export default function ActionsSlot({ token, interactive, onRoll }: TokenCardSlotProps) {
-  if (!interactive || !onRoll || !token.statActions?.length) return null;
+type Props = Pick<TokenCardSlotProps, 'token'> & { onRoll: NonNullable<TokenCardSlotProps['onRoll']> };
+
+function Actions({ token, onRoll }: Props) {
+  const aim = useCreatureAim(token.id);
   const of = (kind: string) => token.statActions!.filter((a) => a.kind === kind);
   const statBlock: NpcStatBlock = { ac: 0, speed: '', abilities: NONE, actions: of('action'), bonusActions: of('bonus'), reactions: of('reaction') };
-  return <div className="empty:hidden"><BlockTab statBlock={statBlock} onRoll={onRoll} /></div>;
+  return (
+    <div className="empty:hidden">
+      <BlockTab statBlock={statBlock} onRoll={onRoll} aim={aim} />
+      <CreatureFoot tokenId={token.id} />
+    </div>
+  );
+}
+
+export default function ActionsSlot({ token, interactive, onRoll }: TokenCardSlotProps) {
+  // The table is read (useCreatureAim) only for a card that has actions.
+  if (!interactive || !onRoll || !token.statActions?.length) return null;
+  return <Actions token={token} onRoll={onRoll} />;
 }
