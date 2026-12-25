@@ -60,7 +60,8 @@ export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore)
   const mapId = campaign?.viewedMap?.id;
   const automation = campaign?.campaign?.automation;
   const { rules, secret } = props.rollRules ?? {};
-  const available = !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
+  // With real dice nothing is sent for the server to roll.
+  const available = !props.realDice && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
 
   return useMemo(() => {
     if (!available || !table || !mapId || !socket) return null;

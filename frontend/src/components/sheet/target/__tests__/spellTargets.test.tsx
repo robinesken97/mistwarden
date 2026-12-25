@@ -131,6 +131,15 @@ describe('a press goes to the map first', () => {
     expect(ids[1]).not.toBe(ids[0]);
   });
 
+  it('with real dice no target is asked for and the server rolls nothing', async () => {
+    localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true }));
+    await open();
+    await press('Guiding Bolt');
+    expect([useTargets.getState().choice, socket.requestCombat.mock.calls.length]).toEqual([null, 0]);
+    expect(cast).toHaveBeenCalledTimes(1);
+    localStorage.removeItem('sheet-view:c1');
+  });
+
   it('pressed again the choice ends, and nothing is cast', async () => {
     await open();
     await press('Guiding Bolt');
