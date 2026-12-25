@@ -10,7 +10,8 @@
  */
 
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems';
-import { isPrepared } from '@/utils/rules/fifthEdition';
+import { ABILITY_LABELS, isPrepared } from '@/utils/rules/fifthEdition';
+import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
 
 export interface PrintSpellRow {
   name: string;
@@ -51,6 +52,14 @@ export function collectPrintSpells(data: FifthEditionCharacterData): PrintSpellR
   }
   // Array.prototype.sort is stable, so the sheet's own order holds within a level.
   return rows.sort((a, b) => a.level - b.level);
+}
+
+/** The casting classes beside the one the sheet names, each with its ability and the sheet as it casts that class's spells. */
+export function otherCastingSheets(data: FifthEditionCharacterData): Array<{ name: string; ability: string; sheet: FifthEditionCharacterData }> {
+  const named = data.spellcasting?.class?.trim().toLowerCase();
+  const casting = castingClasses(data);
+  return casting.length < 2 ? [] : casting.filter((c) => c.name.trim().toLowerCase() !== named)
+    .map(({ name, ability }) => ({ name, ability: ABILITY_LABELS[ability], sheet: withSpellAbility(data, { class: name }) }));
 }
 
 /** Groups of `size` (a printed page of cards). */

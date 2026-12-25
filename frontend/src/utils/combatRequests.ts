@@ -31,6 +31,7 @@ import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { sheetSpellAbility, spellClass, withSpellAbility, type AbilitySpell } from '@/utils/rules/spellAbility';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { srdSpellVariants } from '@/utils/rules/effects/srdSpells';
@@ -402,7 +403,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
 
 export interface SpellCastInput {
   /** The spell as the sheet lists it. */
-  spell: { name: string; level: number; school?: string | null };
+  spell: { name: string; level: number; school?: string | null } & AbilitySpell;
   /** Its library row: the mechanics are read from it (types/spells.ts); without one nothing is known of it. */
   linked: SpellSummary | null;
   /** The slot it is cast at; null for a cantrip or a ritual. */
@@ -412,7 +413,7 @@ export interface SpellCastInput {
   /** The sheet and its modifiers: Empowered Evocation and the like join the damage (spellMods.ts). */
   sheet?: FifthEditionCharacterData;
   mods: readonly SourcedModifier[];
-  /** The spell attack bonus the sheet rolls with (fifthEditionSpellAttackBonus, or innateAttack). */
+  /** The spell attack bonus the sheet rolls with (fifthEditionSpellAttackBonus of withSpellAbility). */
   attackBonus: number;
   /** One target per attack for a spell attack (a ray each), all the creatures for a save. */
   targets: readonly string[];
@@ -421,8 +422,6 @@ export interface SpellCastInput {
   casting?: CombatCasting;
   /** A save's area: the server adds every creature whose centre is in it, those the caster is not sent included; `targets` may then be empty. */
   area?: CombatArea;
-  /** A spell a feature gives: a player's DC is their sheet's, which may not be its own. */
-  innate?: boolean;
   /** The GM's DC; ignored for a player (the server reads the sheet's). */
   dc?: number;
 }
@@ -448,7 +447,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const level = i.slotLevel ?? i.spell.level;
   const parts = withSpellDamageMods(
     spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
-    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name },
+    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, class: spellClass(i.sheet, i.spell, linked.classes), name: i.spell.name },
   );
   // Several entries may be alternatives (Chromatic Orb) or one hit (Flame Strike): only the SRD spells known to add up are read.
   const grows = ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase());
@@ -468,10 +467,12 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const casting = i.casting ? { casting: i.casting } : {};
 
   if (linked.saveAbility) {
-    if (i.innate && !ctx.gm) return refused('A player\'s DC is the sheet\'s, which is not this spell\'s');
+    // The server reads the DC from the sheet's own row; the ability only says which one, where the sheet has the name twice.
+    const castAbility = sheetSpellAbility(withSpellAbility(i.sheet, i.spell, linked.classes));
+    const other = castAbility && castAbility !== sheetSpellAbility(i.sheet) ? { castAbility } : {};
     const request: CombatSaveRequest = {
       kind: 'save', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...i.targets], ability: ABILITY_BY_WORD[linked.saveAbility],
-      ...(i.area && { area: i.area }), ...(damage && { damage }), ...(ctx.gm && i.dc !== undefined && { dc: i.dc }), spell, ...casting, ...secretOf(ctx),
+      ...(i.area && { area: i.area }), ...(damage && { damage }), ...(ctx.gm && i.dc !== undefined && { dc: i.dc }), spell: { ...spell, ...other }, ...casting, ...secretOf(ctx),
     };
     return { ok: true, requests: [request], notCarried };
   }

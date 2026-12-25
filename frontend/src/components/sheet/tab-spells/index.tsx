@@ -136,7 +136,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
     return (
-      <SpellLine key={key} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId} saveDC={saveDC} attackBonus={attackBonus}
+      <SpellLine key={key} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} open={openRow.key === key} onToggle={() => openRow.toggle(key)}
         onRollAttack={props.onRoll ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
         prepare={preparing ? {

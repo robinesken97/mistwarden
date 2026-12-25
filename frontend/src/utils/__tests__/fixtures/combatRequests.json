@@ -313,6 +313,32 @@
       }
     }
   ],
+  "spellSaveOtherClass": [
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenIds": [
+        "tok-orc"
+      ],
+      "ability": "dex",
+      "damage": {
+        "expression": "8d6",
+        "parts": [
+          {
+            "expression": "8d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "f",
+        "name": "Fireball",
+        "slotLevel": 3,
+        "castAbility": "int"
+      }
+    }
+  ],
   "spellRays": [
     {
       "kind": "attack",

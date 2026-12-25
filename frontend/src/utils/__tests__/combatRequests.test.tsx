@@ -536,7 +536,21 @@ describe('spellRequests', () => {
     const input: SpellCastInput = { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['a'], dc: 15 };
     expect(spellRequests(ctx, input)).toMatchObject({ requests: [expect.not.objectContaining({ dc: 15 })] });
     expect(spellRequests(gm, input)).toMatchObject({ requests: [expect.objectContaining({ dc: 15 })] });
-    expect(spellRequests(ctx, { ...input, innate: true })).toMatchObject({ ok: false });
+  });
+
+  // A cleric and wizard, the sheet Wisdom's.
+  const twoClasses = { level: 6, stats: {}, classes: [{ name: 'Cleric', level: 3 }, { name: 'Wizard', level: 3 }], spellcasting: { class: 'Cleric', ability: 'wisdom' } } as unknown as FifthEditionCharacterData;
+  const clericCast: SpellCastInput = { spell: { name: 'Fireball', level: 3, class: 'Wizard' }, linked: FIREBALL, slotLevel: 3, characterLevel: 6, sheet: twoClasses, mods: [], attackBonus: 0, targets: ['tok-orc'] };
+
+  it('a save names the ability of its spell only where it is not the sheet\'s, an innate spell\'s too', () => {
+    const sent = (spell: Partial<SpellCastInput['spell']>, sheet = twoClasses) => {
+      const b = spellRequests(ctx, { ...clericCast, sheet, spell: { name: 'Fireball', level: 3, ...spell } });
+      return b.ok && b.requests[0].kind === 'save' ? b.requests[0].spell?.castAbility : 'refused';
+    };
+    expect(sent({ class: 'Wizard' })).toBe('int');
+    expect(sent({ class: 'Cleric' })).toBeUndefined();
+    expect(sent({ ability: 'cha' })).toBe('cha');
+    expect(sent({ class: 'Wizard' }, { ...twoClasses, classes: [{ name: 'Wizard', level: 6 }] } as FifthEditionCharacterData)).toBeUndefined();
   });
 
   const scorching: SpellSummary = { id: 'sr', name: 'Scorching Ray', level: 2, school: 'Evocation', attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 } as SpellSummary;
@@ -634,6 +648,10 @@ describe('the stored requests', () => {
   keep('spellSave', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc', 'tok-goblin'], casting: { metamagic: ['Heightened Spell'], heightened: 'tok-orc' } }));
   keep('spellSaveTwoParts', spellRequests(ctx, { spell: { name: 'Flame Strike', level: 5 }, linked: { id: 'fs', name: 'Flame Strike', level: 5, school: 'Evocation', saveAbility: 'dexterity', damage: '4d6 fire; 4d6 radiant' } as SpellSummary, slotLevel: 5, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-orc'] }));
   keep('spellSaveArea', spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['tok-goblin'], area: { shape: 'sphere', anchorX: 300, anchorY: 450, sizeFt: 20 } }));
+  keep('spellSaveOtherClass', spellRequests(ctx, {
+    spell: { name: 'Fireball', level: 3, class: 'Wizard' }, linked: FIREBALL, slotLevel: 3, characterLevel: 6, mods: [], attackBonus: 0, targets: ['tok-orc'],
+    sheet: { classes: [{ name: 'Cleric', level: 3 }, { name: 'Wizard', level: 3 }], spellcasting: { class: 'Cleric', ability: 'wisdom' } } as unknown as FifthEditionCharacterData,
+  }));
   keep('spellRays', spellRequests(ctx, {
     spell: { name: 'Scorching Ray', level: 2 }, linked: { id: 'sr', name: 'Scorching Ray', level: 2, school: 'Evocation', attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 } as SpellSummary,
     slotLevel: 2, characterLevel: 5, mods: [], attackBonus: 7, targets: ['tok-orc', 'tok-orc', 'tok-goblin'], situations: { 'tok-goblin': { cover: 'threeQuarters' } },

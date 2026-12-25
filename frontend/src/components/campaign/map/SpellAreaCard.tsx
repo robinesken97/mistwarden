@@ -25,6 +25,8 @@ import { AREA_ELEMENTS, AREA_LIMITS, type AreaDamageWhen, type AreaElement, type
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { ABILITY_KEYS, ABILITY_LABELS, fifthEditionSpellSaveDC, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { castingClasses, sheetSpellsNamed, withNamedSpellAbility } from '@/utils/rules/spellAbility';
+import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types/gameSystem';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
@@ -273,7 +275,7 @@ export default function SpellAreaCard({
   const followed = followable.find((t) => t.id === choices.followTokenId);
   // Whose concentration may hold it: a character's token, a player's own only (the server's rule, services/areaConcentration.ts).
   const casters = followable.filter((t, i, all) => !!t.characterId && all.findIndex((o) => o.characterId === t.characterId) === i);
-  const casterDc = useCasterDc(followed);
+  const casterDc = useCasterDc(followed, campaignId, { name: choices.label, id: choices.spellId });
   // The DM's list holds the triggers too, so a kept one can be ended (p10).
   const placed = areas.areas;
   const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
@@ -568,20 +570,23 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
   );
 }
 
-/** The followed character's spell save DC, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
-export function useCasterDc(token: Token | undefined): number | null {
+/** The followed character's save DC for the area's spell, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
+export function useCasterDc(token: Token | undefined, campaignId?: string, spell?: { name: string; id: string | null }): number | null {
   const id = token?.characterId ?? null;
-  const [found, setFound] = useState<{ id: string; dc: number | null } | null>(null);
+  const [found, setFound] = useState<{ id: string; sheet: unknown } | null>(null);
   useEffect(() => {
     if (!id) return;
     let live = true;
     // Read once per character the area follows; a sheet the viewer may not read leaves it null ("Type the DC").
     api.getCharacter(id)
-      .then(({ character }) => { if (live) setFound({ id, dc: character.gameSystem === GameSystem.FIFTH_EDITION ? fifthEditionSpellSaveDC(character.data) : null }); })
-      .catch(() => { if (live) setFound({ id, dc: null }); });
+      .then(({ character }) => { if (live) setFound({ id, sheet: character.gameSystem === GameSystem.FIFTH_EDITION ? character.data : null }); })
+      .catch(() => { if (live) setFound({ id, sheet: null }); });
     return () => { live = false; };
   }, [id]);
-  return id && found?.id === id ? found.dc : null;
+  const sheet = id && found?.id === id ? found.sheet : null;
+  const spells = sheet && (spell?.name || spell?.id) ? sheetSpellsNamed(sheet, spell) : [];
+  const { linked } = useLinkedSpells(campaignId ?? null, castingClasses(sheet).length > 1 ? spells : []);
+  return sheet ? fifthEditionSpellSaveDC(withNamedSpellAbility(sheet, spells, linked.map((s) => s?.classes))) : null;
 }
 
 /** The DM's "Areas on this scene": each area's spell symbol in its school's ring, its label, the meta line and End. */

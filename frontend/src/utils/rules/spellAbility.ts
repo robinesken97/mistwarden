@@ -46,6 +46,9 @@ export function sheetSpellAbility(data: unknown): AbilityKey | undefined {
   return name ? ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName)] : undefined;
 }
 
+/** The ability a class casts with; undefined for one the SRD does not name. */
+export const classSpellAbility = (name: string): AbilityKey | undefined => CLASS_ABILITY[lower(name)];
+
 export interface CastingClass { name: string; ability: AbilityKey }
 
 /**
@@ -58,7 +61,7 @@ export function castingClasses(data: unknown): CastingClass[] {
   const rows = list(casting.spells).map(rec);
   return sheetClassLevels(data).flatMap(({ name }) => {
     const said = rows.find((r) => same(r.class, name) && isKey(r.ability))?.ability as AbilityKey | undefined;
-    const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? CLASS_ABILITY[lower(name)] ?? said;
+    const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? classSpellAbility(name) ?? said;
     return ability ? [{ name, ability }] : [];
   });
 }
