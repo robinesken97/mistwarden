@@ -273,9 +273,9 @@ export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQU
  * stay where they are whatever is chosen. On a phone too narrow for every slot the slots give way evenly, and a long value
  * reaches into its neighbour's free space.
  */
-export function FilterSelect({ short, widest, className, ...props }: SelectProps & { short: string; widest: readonly string[] }) {
+export function FilterSelect({ short, widest, plain, className, ...props }: SelectProps & { short: string; widest: readonly string[]; /** A choice that is always made (Options' category): never marked as a filter that narrows. */ plain?: boolean }) {
   // With `multiple` a list holding only '' (All sources) is nothing chosen.
-  const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
+  const set = !plain && (Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '');
   return (
     <div className="library-filter" data-set={set || undefined}>
       {/* Drawn by the stylesheet (attr), so no second copy of a word is in the page. */}
