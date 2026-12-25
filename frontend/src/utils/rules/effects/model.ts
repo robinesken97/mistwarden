@@ -538,8 +538,11 @@ export type HookAction =
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true }
 
 /**
- * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits
- * (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others are declared so stored data needs no migration later.
+ * What a feature or an item does when something happens. Evaluated: `on: 'hit'`, an attack of the holder hits, and
+ * `on: 'natural1'`, the d20 of its weapon attack comes up 1 (evaluate.ts collectTriggers, services/hitFollowUps.ts); the others
+ * are declared so stored data needs no migration later.
+ *
+ * On a natural 1 all of it falls on the holder: `damage`, `modifiers` and the `save` against them are its own (a weapon's drawback).
  *
  * On a hit, `modifiers` go on the creature hit as an effect of their own (for `duration`, with `hooks`), and `damage` is
  * dealt to it: with the attack's own, or after `save`. `prompt` is said to the DM; so is every action that names nobody it is
@@ -553,7 +556,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
-  on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
+  on: 'hit' | 'natural1' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
   reaction?: boolean;
   action: HookAction | { modifiers: Modifier[] };
   when?: StateTag[];

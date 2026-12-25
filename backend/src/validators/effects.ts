@@ -376,7 +376,7 @@ const hookAction = z.union([
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional() });
 const duration = z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
 const trigger = z.object({
-  on: z.enum(['hit', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
+  on: z.enum(['hit', 'natural1', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
   reaction: z.boolean().optional(),
   action: z.union([hookAction, z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict()]),
   when: stateWhen,

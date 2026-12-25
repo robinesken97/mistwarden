@@ -164,7 +164,7 @@ import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { bestSaveAbility, playerController, rollRowSave, saveTags, skillCheck } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
-import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
@@ -1146,6 +1146,7 @@ async function carryOut(
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The attack could not be rolled');
   }
+  if (request.kind === 'attack') await onNaturalOne(io, campaignId, event, asked.actor);
   if (extendsEffect) await settle(io, campaignId, event);
   else if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast, atOnce);
   return { ok: true };
