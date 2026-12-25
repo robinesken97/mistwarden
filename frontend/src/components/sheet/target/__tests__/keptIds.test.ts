@@ -9,10 +9,10 @@ describe('the id of a request that got no answer', () => {
     vi.useFakeTimers();
     const first = sending('ttl', ['orc']);
     first.answered({ lost: true });
-    vi.advanceTimersByTime(9 * 60_000);
+    vi.advanceTimersByTime(8 * 60_000);
     const again = sending('ttl', ['orc']);
     expect(again).toMatchObject({ id: first.id, again: true });
-    // Lost once more: the time runs from the first sending, as the server's does.
+    // Lost once more: the time runs from the first sending, as the server's does, and ends a minute before it.
     again.answered({ lost: true });
     vi.advanceTimersByTime(60_000);
     expect(sending('ttl', ['orc'])).toMatchObject({ again: false });

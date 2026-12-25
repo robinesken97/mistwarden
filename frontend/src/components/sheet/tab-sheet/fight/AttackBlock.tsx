@@ -7,7 +7,6 @@
 
 import { createElement, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
-import { useGameStore } from '@/stores/gameStore';
 import { useTargets } from '@/stores/targetStore';
 import type { Aim, AimedRow } from '../../target/useWeaponAim';
 import { ChevronDown } from 'lucide-react';
@@ -41,8 +40,9 @@ import { alwaysPicks } from '@/utils/featureBlocks';
 import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { attackFits, type HitItem } from '@/utils/rules/effects/attacks';
-import { riderUsed, ownTurnRider, spendsOnCast } from '@/utils/sheetMechanics';
+import { levelName, riderUsed, ownTurnRider, spendsOnCast, spendsPact } from '@/utils/sheetMechanics';
 import { classPicture, itemDisplayName, smiteIcon, spellSymbol } from '@/utils/libraryRowContent';
+import { choiceSymbol } from '@/utils/optionIcons';
 import { featureSourceOf } from '@/utils/termElement';
 import { effectState } from '@/utils/tokenStates';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
@@ -66,6 +66,8 @@ export interface RiderContext {
 }
 
 export interface AttackBlockProps {
+  /** Real dice (useSheetView). */
+  realDice?: boolean | undefined;
   attack: Omit<FifthEditionAttack, 'mode'>;
   derived?: DerivedAttack;
   glyph: string;
@@ -81,7 +83,7 @@ export interface AttackBlockProps {
   reckless?: { on: boolean; held: boolean; refused: string | null; set: (on: boolean) => void };
   sheet?: FifthEditionCharacterData;
   hints?: string[];
-  live?: Pick<SheetLive, 'recordRiders' | 'resetRider' | 'slotsOnCast'>;
+  live?: Pick<SheetLive, 'recordRiders' | 'resetRider' | 'takeBackRider' | 'slotsOnCast'>;
   turnKey: string | null;
   othersTurn: boolean;
   targetType?: string;
@@ -106,20 +108,26 @@ export interface AttackBlockProps {
 
 /** The sketch's 40 px die: the soft fill, a 24 px drawing in ink. */
 const DIE = 'touch-hit size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-6!';
+/** The same square where the player rolls at the table: nothing to press. */
+const STILL = 'grid size-10 shrink-0 place-items-center rounded-lg bg-fill text-ink [&_svg]:size-6!';
 const CRIT_WORD = 'Critical';
 const DIM = 'opacity-[.42]';
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
 /** One die and its dice, in a line of two or three. Without a handler (view only) the die is a muted drawing, no button. */
-function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, dim, disabled, first, lit }: {
-  expression: string; groups: DiceGroup[]; /** A named line's name, a critical hit's word. */ caption?: string; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean; /** On the opened attack's lighter surface. */ lit: boolean;
+function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, dim, disabled, first, lit, still }: {
+  expression: string; groups: DiceGroup[]; /** A named line's name, a critical hit's word. */ caption?: string; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean; /** On the opened attack's lighter surface. */ lit: boolean; still?: boolean | undefined;
 }) {
   const face = dieForExpression(expression);
   // View only, the line is as high as its drawing: a tile's height would add air no viewer sees a reason for.
   return (
-    <div className={cn('flex min-w-0 items-center', (onRoll || disabled) && 'min-h-10', first ? 'gap-3' : 'gap-2')}>
+    <div className={cn('flex min-w-0 items-center', (onRoll || disabled || still) && 'min-h-10', first ? 'gap-3' : 'gap-2')}>
       {onRoll || disabled ? (
         <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, lit && 'bg-hover!', dim && DIM)} />
+      ) : still ? (
+        <span role="img" aria-label={label} className={cn(STILL, lit && 'bg-hover', dim && DIM)}>
+          {face === null ? symbol : <DieIcon face={face} size={28} className="text-ink!" />}
+        </span>
       ) : (
         <span className={cn('grid h-6 w-10 shrink-0 place-items-center text-ink-muted', dim && DIM)}>
           {face === null ? symbol : <DieIcon face={face} size={24} className="text-ink-muted!" />}
@@ -160,7 +168,9 @@ export default function AttackBlock(p: AttackBlockProps) {
   const held = derived?.spellAttack ? [] : heldRiders;
   const weapon = derived ?? typedWeaponAttack(attack.name);
   const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
-  const added = alwaysPicks(p.added, menu); // Improved Divine Smite is on without a press
+  // Real dice: no damage roll spends a pick, so its switch does, and the pick holds for the turn it was made in.
+  const byHand = !!p.realDice && !!live?.recordRiders;
+  const added = alwaysPicks(byHand ? p.added.filter((a) => a.turn === undefined || a.turn === turnKey) : p.added, menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
   const usedUp = (name: string, oncePer?: string) => oncePer === 'turn' && !!live?.recordRiders && !!sheet && riderUsed(sheet, name, turnKey)
@@ -176,6 +186,32 @@ export default function AttackBlock(p: AttackBlockProps) {
   });
   const addedDamage = addedFor(targetType);
 
+  // Real dice: the use the switch saved for this pick, since no damage roll will save it.
+  const spentBySwitch = (name: string) => (byHand && sheet?.riderUses?.some((u) => u.id === pickOf(name)?.id) ? pickOf(name) : undefined);
+  const spentSaid = (name: string) => {
+    const spent = spentBySwitch(name);
+    return spent && (spent.spend && spent.level !== undefined ? `${spent.pool === 'pact' ? 'Pact' : levelName(spent.level).replace(' ', '-')} slot spent` : turnKey === null ? 'Used' : 'Used this turn');
+  };
+  /** A feature's switch going on. With real dice it spends here, and only here. */
+  const addPick = (option: (typeof menu)[number], slot?: Pick<Pick_, 'level' | 'spend' | 'pool' | 'versus' | 'versusShown'>) => {
+    // Real dice: which kind of slot is settled now, so that the same one can be given back.
+    const pool = byHand && slot?.spend && slot.level !== undefined && sheet ? (spendsPact(sheet, { level: slot.level, pool: slot.pool }) ? 'pact' as const : slot.level) : slot?.pool;
+    const pick: Pick_ = { name: option.name, id: randomId(), ...slot, ...(pool !== undefined && { pool }), ...(byHand && { turn: turnKey }) };
+    setAdded([...added.filter((a) => a.name !== option.name), pick]);
+    const uses = byHand ? riderSpends([{ option, pick }], turnKey) : [];
+    if (uses.length) void live!.recordRiders!(uses).then((saved) => { if (!saved) setAdded((now) => now.filter((a) => a.id !== pick.id)); });
+  };
+  /** Off again. With app dice the pick is kept for its id, with real dice what it spent comes back within its turn. */
+  const undoPick = (name: string) => {
+    if (!byHand) return setAdded(added.map((a) => (a.name === name ? { ...a, undone: true } : a)));
+    const spent = spentBySwitch(name);
+    setAdded(added.filter((a) => a.name !== name));
+    // Out of a fight there is no turn, so the switch only goes off.
+    if (spent && turnKey !== null) live?.takeBackRider?.(spent.id, spent.spend ? spent.pool : undefined);
+  };
+  /** Real dice: the kind answered under the switch. It changes the dice, never the slot. */
+  const answerKind = (name: string, kind: boolean) => setAdded(added.map((a) => (a.name === name && !a.undone ? { ...a, versus: kind } : a)));
+
   /** A damage line's roll with the riders that are on, after a natural 20 every die twice. */
   const rolledLine = ({ roll, label, type }: DamageLine, adds = addedDamage) => {
     const forRoll = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders] };
@@ -184,15 +220,14 @@ export default function AttackBlock(p: AttackBlockProps) {
   };
   // A roll that uses something waits for the save and the roll: a second press meanwhile does nothing.
   const saving = useRef(false);
-  // A smite's extra die (Undead or Fiend) nobody has answered for, at a target of unknown kind: asked before the roll
-  // (`line`), or, without one, before the target is chosen.
-  const [kindAsk, setKindAsk] = useState<{ line?: DamageLine; option: (typeof menu)[number] } | null>(null);
+  // A smite's extra die (Undead or Fiend) nobody has answered for, at a target of unknown kind: asked before the roll.
+  const [kindAsk, setKindAsk] = useState<{ line: DamageLine; option: (typeof menu)[number]; level?: number } | null>(null);
   const unanswered = (a: (typeof addedDamage)[number]) => !!a.option.rider.versus && a.pick.versus === undefined && !a.pick.versusShown;
   const damageColumn = useRef<HTMLDivElement>(null);
   const rollDamage = async (line: DamageLine, kind?: boolean) => {
     const adds = kind === undefined ? addedDamage : addedFor(targetType, kind);
     const open = kind === undefined && !creatureTypeWord(targetType) && adds.find(unanswered);
-    if (open) return void setKindAsk({ line, option: open.option });
+    if (open) return void setKindAsk({ line, option: open.option, level: open.pick.level });
     const rolled = rolledLine(line, adds);
     const uses = riderSpends(adds, turnKey);
     if (!uses.length || !live?.recordRiders) return void sendDamage(rolled, line.label);
@@ -224,14 +259,18 @@ export default function AttackBlock(p: AttackBlockProps) {
   const firstLine = firstRollable(lines);
   // What a slot adds at the hit (Divine Smite) is asked there.
   const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
-  const atHitPick = atHit && pickOf(atHit.name);
+  // A smite that is on with no slot left to list (taken off by hand): the hit asks its kind alone, the answer for that hit only.
+  const noSlot = atHit ? undefined : addedDamage.find((a) => a.option.rider.slot && !a.option.slotLevels.length && !a.pick.spend && unanswered(a))?.option;
+  const asked = atHit ?? noSlot;
+  const askedPick = asked && pickOf(asked.name);
   const bonus = bonusOf(derived);
   /** The row as it goes to a target, read when the request is sent. */
   const aimed = (targetId: string | null): AimedRow => {
     const there = targetId === null || !p.against ? { targetType, riders } : p.against(targetId);
     const effective = there.riders.filter((r) => r.effectId);
     // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
-    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && !a.pick.spend);
+    const asksKind = targetId !== null && !creatureTypeWord(there.targetType) ? noSlot : undefined;
+    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && !a.pick.spend);
     const line = firstLine;
     return {
       attack: {
@@ -243,7 +282,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       options: {
         item: p.item, options: onOffers, on: Object.fromEntries(effective.map((r) => [r.name, isOn(r)])),
         added: extra.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })),
-        stopAfterHit: !!atHit,
+        stopAfterHit: !!atHit || !!asksKind,
       },
       ...(bonus && { turn: { bonus } }),
       once: riderSpends(extra, turnKey),
@@ -257,23 +296,14 @@ export default function AttackBlock(p: AttackBlockProps) {
   const rowNow = useRef(aimed);
   rowNow.current = aimed;
   const aim = locked || !onRollAttack ? null : p.aim;
-  const rollToHit = () => void onRollAttack?.(expression, purpose);
-  const choose = () => aim!(
+  const startAim = (today: () => void) => aim!(
     {
       key: p.rowKey, name: itemDisplayName(attack.name), symbol: <SymbolGlyph src={p.glyph} />,
-      ...(atHit && { ask: { option: atHit, answered: () => setAdded((now) => now.filter((a) => a.name !== atHit.name)), ...(atHitPick && { picked: { id: atHitPick.id, level: atHitPick.level ?? atHit.slotLevel!, spend: atHitPick.spend } }) } }),
+      ...(asked && { ask: { option: asked, answered: () => setAdded((now) => now.filter((a) => a.name !== asked.name)), ...(askedPick && { picked: { id: askedPick.id, level: askedPick.level ?? asked.slotLevel!, spend: askedPick.spend } }) } }),
     },
-    reachAndRange, (targetId) => rowNow.current(targetId), rollToHit,
+    reachAndRange, (targetId) => rowNow.current(targetId), today,
   );
-  /** A creature that may be aimed at shows this viewer no kind; a character is taken to be none of a smite's. */
-  const unseenKind = () => Object.values(useGameStore.getState().tokens).some((t) => !t.characterId && t.type !== 'object'
-    && (t.layer ?? 'token') === 'token' && !creatureTypeWord(p.against?.(t.id).targetType));
-  const startAim = () => {
-    // A pick the hit will not ask about (the last slot gone since the switch) goes with the attack: its kind is asked first.
-    const unasked = addedFor(undefined).find((a) => a.name !== atHit?.name && !a.pick.spend && unanswered(a));
-    if (unasked && unseenKind()) return void setKindAsk({ option: unasked.option });
-    choose();
-  };
+  const rollToHit = () => void onRollAttack?.(expression, purpose);
   // The row whose attack is under way is marked; the rest is as before.
   const aiming = useTargets((t) => t.choice?.source.key === p.rowKey);
   // With a target to choose, the name starts the attack; holding it or a right click opens the row instead.
@@ -289,14 +319,15 @@ export default function AttackBlock(p: AttackBlockProps) {
 
   const toHitDice = rollDiceTerms([`attack.${attackFits(asOption, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, sheet);
   const toHitGroups: DiceGroup[] = [
-    { expression: `${formatBonus(toHit)}${toHitDice.filter((d) => d.dice.startsWith('-')).map((d) => d.dice).join('')}` },
+    // With real dice the line says the whole roll, its d20 too.
+    { expression: `${p.realDice ? '1d20' : ''}${formatBonus(toHit)}${toHitDice.filter((d) => d.dice.startsWith('-')).map((d) => d.dice).join('')}` },
     ...toHitDice.filter((d) => !d.dice.startsWith('-')).map((d) => ({ expression: d.dice, symbol: <span className="text-brand-ink"><SpellMark name={d.label} sheet={sheet} /></span> })),
   ];
   const toHitBlock = (
-    <RollBlock key="hit" first lit={open || aiming} expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
-      onRoll={onRollAttack ? (aim ? startAim : rollToHit) : undefined}
+    <RollBlock key="hit" first still={p.realDice} lit={open || aiming} expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
+      onRoll={onRollAttack ? () => (aim ? startAim(rollToHit) : rollToHit()) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
-      attrs={onRollAttack ? { className: 'select-none [-webkit-touch-callout:none]', ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
+      attrs={onRollAttack ? { ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
   );
   const damageBlock = (line: DamageLine, key: number) => {
     const problem = diceExpressionProblem(line.roll);
@@ -317,7 +348,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     const word = `${crit ? `${CRIT_WORD} ` : ''}${line.label ?? 'damage'} ${rolled.expression}`;
     const type = readDamageType(rolled.damageParts[0]?.type ?? undefined);
     return (
-      <RollBlock key={key} lit={open} expression={rolled.expression} groups={groups} caption={caption} label={`${attack.name}: ${word}`} dim={dim} disabled={locked}
+      <RollBlock key={key} still={p.realDice} lit={open} expression={rolled.expression} groups={groups} caption={caption} label={`${attack.name}: ${word}`} dim={dim} disabled={locked}
         symbol={type && <DamageTypeIcon type={type} size={18} />}
         onRoll={onRollDamage ? () => void rollDamage(line) : undefined}
         attrs={{ title: `Click to roll ${line.label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }} />
@@ -354,7 +385,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={itemDisplayName(attack.name)} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
         openHint={aim ? `Shift+Enter or a right click ${open ? 'closes' : 'opens'} the details.` : undefined}
-        details={details} open={open} onToggle={aim && !open ? startAim : toggle}>
+        details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
       {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}
       <div className="flex flex-wrap items-start gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">
@@ -366,13 +397,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       {kindAsk && (
         <KindAsk anchor={damageColumn} option={kindAsk.option} onClose={() => setKindAsk(null)}
           extra={`+${kindAsk.option.rider.versus!.dice}d${kindAsk.option.rider.dice?.sides}`}
-          onAnswer={(kind) => {
-            setKindAsk(null);
-            if (kindAsk.line) return void rollDamage(kindAsk.line, kind);
-            // Kept on the pick: after "No" a type known later still counts.
-            setAdded((now) => now.map((a) => (a.name === kindAsk.option.name && !a.undone ? { ...a, ...(kind ? { versus: true } : { versusShown: true }) } : a)));
-            choose();
-          }} />
+          onAnswer={(kind) => { setKindAsk(null); void rollDamage(kindAsk.line, kind); }} />
       )}
       {critNotes.map((line) => <p key={line} className="mt-2 text-sm text-ink-muted">{line}</p>)}
       {hit && firstLine && onRollDamage && (
@@ -392,11 +417,12 @@ export default function AttackBlock(p: AttackBlockProps) {
       {/* Who only looks sees no row for what could be added (a smite). */}
       {!quiet && menu.map((o) => (
         <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
-          aimed={!!aim && atHit?.name === o.name} pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
+          atOnce={byHand} said={spentSaid(o.name)} onVersus={(kind) => answerKind(o.name, kind)}
+          aimed={!!aim} pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
           onReset={() => { setAdded(added.filter((a) => a.name !== o.name)); if (usedUp(o.name, o.rider.oncePer)) live?.resetRider?.(o.name, turnKey); else setAllowed({ ...allowed, [o.name]: turnKey }); }}
-          onAdd={(slot) => setAdded([...added.filter((a) => a.name !== o.name), { name: o.name, id: randomId(), ...slot }])}
-          onUndo={() => setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: true } : a)))}
+          onAdd={(slot) => addPick(o, slot)}
+          onUndo={() => undoPick(o.name)}
           onRestore={() => setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: false } : a)))} />
       ))}
       {[...shown, ...held].map((rider) => {
@@ -435,9 +461,11 @@ export default function AttackBlock(p: AttackBlockProps) {
   );
 }
 
-/** Where no hit will ask: is the target one of the kinds the smite's extra die is for. Closed, nothing is rolled or chosen. */
+const kindsOf = (types: readonly string[]) => types.join(' or ').replace(/^./, (c) => c.toUpperCase());
+
+/** At the damage roll where no target was chosen: is it one of the kinds the smite's extra die is for. Closed, nothing is rolled. */
 function KindAsk({ anchor, option, extra, onAnswer, onClose }: { anchor: RefObject<HTMLElement | null>; option: ReturnType<typeof addableRiders>[number]; extra: string; onAnswer: (kind: boolean) => void; onClose: () => void }) {
-  const kinds = option.rider.versus!.types.join(' or ').replace(/^./, (c) => c.toUpperCase());
+  const kinds = kindsOf(option.rider.versus!.types);
   return (
     <CastPopover anchor={anchor} title={option.name} symbol={spellSymbol({ name: option.name })} menu={false} shows="kind" onClose={onClose}>
       <div data-autofocus role="group" aria-label={`${kinds}?`} tabIndex={-1} className="text-sm text-ink outline-none">
@@ -478,10 +506,13 @@ function Switch({ name, symbol, line, quiet, dim, children }: { name: string; sy
 }
 
 /** A class feature that can come on top of the damage (Sneak Attack, Divine Smite): a switch, for a smite with its slot level. */
-function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, aimed, pick, spentPick, used, onReset, onAdd, onUndo, onRestore }: {
+function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, aimed, pick, spentPick, used, onReset, onAdd, onUndo, onRestore,
+  said, atOnce, onVersus }: {
   quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
   /** A target can still be chosen: what depends on its kind is asked at the hit, not here. */
   aimed: boolean;
+  /** Real dice: what switching it on spent, and the kind asked under the switch. */
+  said?: string; atOnce?: boolean; onVersus: (kind: boolean) => void;
   pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool' | 'versus' | 'versusShown'>) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
@@ -494,6 +525,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
   const [byHand, setByHand] = useState<boolean>();
   const versus = aimed ? undefined : option.rider.versus;
   const type = creatureTypeWord(targetType);
+  const kinds = versus && kindsOf(versus.types);
   const toggle = (on: boolean) => {
     // What the window at the button leaves behind takes no second tap (justShown.ts).
     justShown();
@@ -502,7 +534,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
     if (!slot) return onAdd();
     // An empty kind of slot is a row of the menu, but no choice.
     const open = levels?.filter((l) => mode === 'leave' || l.left > 0);
-    if (open && (open.length > 1 || mode === 'ask' || (versus && type === null))) { setByHand(undefined); return setAsking(true); }
+    if (open && (open.length > 1 || mode === 'ask' || (!atOnce && versus && type === null))) { setByHand(undefined); return setAsking(true); }
     onAdd({ level: state.level, spend: !!levels && mode === 'spend', ...(open?.[0]?.pool !== undefined && { pool: open[0].pool }) });
   };
   const warning = state.warning;
@@ -511,7 +543,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
       <Switch name={option.name} quiet={quiet} dim={dim} symbol={<Glyph name={option.name} />}
         line={[
           ...(state.dice && !slot ? [<DiceTerm key="dice" groups={[{ expression: state.dice, type: state.type }]} size={18} tap={false} />] : []),
-          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : !slot && state.fact ? [state.fact] : state.spent ? ['Slot already spent'] : []),
+          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : said ? [said] : !slot && state.fact ? [state.fact] : state.spent ? ['Slot already spent'] : []),
         ]}>
         <span className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
           {slot && state.level !== undefined && !used && (
@@ -527,8 +559,15 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
             : <OnOff label={`${option.name} on ${attackName}`} checked={state.on} disabled={(state.noSlot && !pick) || locked} onChange={toggle} />}
         </span>
       </Switch>
+      {/* Real dice: the slot went with the switch, so the kind is asked under it (where the slot window came up, it was asked there). */}
+      {atOnce && state.on && versus && type === null && !pick?.versusShown && (
+        <Switch name={kinds!} quiet={quiet} dim={dim} symbol={<SymbolGlyph src={choiceSymbol(undefined, 'class:ranger:favored enemy', versus.types[0]).src} />}
+          line={[<DiceTerm key="dice" groups={[{ expression: `${versus.dice}d${option.rider.dice?.sides}`, type: state.type }]} size={18} tap={false} />]}>
+          <OnOff label={kinds!} checked={!!pick?.versus} disabled={locked} onChange={onVersus} />
+        </Switch>
+      )}
       {asking && levels && sheet && (
-        <SlotAdd anchor={anchor} name={option.name} sheet={sheet} mode={mode} levels={levels} onClose={() => setAsking(false)}
+        <SlotAdd anchor={anchor} name={option.name} sheet={sheet} mode={mode} levels={levels} atOnce={atOnce} onClose={() => setAsking(false)}
           versus={versus && { types: versus.types, dice: `${versus.dice}d${option.rider.dice?.sides}`, on: byHand ?? (!!type && versus.types.includes(type)), onChange: setByHand }}
           adds={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} /> : null; }}
           what={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null; }}

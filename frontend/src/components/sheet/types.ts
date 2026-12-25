@@ -1,18 +1,101 @@
 // Added for Mistwarden on 2026-12-23.
-/** What the new sheet takes and what its four tabs get. The sheet's input is the old view's, so a host swaps one for the other. */
+/** What the sheet takes and what its tabs get. */
 
-import type { ComponentProps } from 'react';
-import type { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import type { HitDieRoll } from '@/utils/hitDice';
+import type { Character, DiceRolledEvent, InspirationEffect } from '@/types';
+import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import type { SheetForetold } from '@/components/character-sheets/fifth-edition/components/ForetoldRolls';
+import type { RestKind } from '@/utils/featureUses';
+import type { DieUse, HeldDie } from '@/utils/featureBlocks';
+import type { Advancement } from '@/types/librarySources';
+import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
+import type { RollMode } from '@/utils/rollModes';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
 
-export type SheetProps = ComponentProps<typeof FifthEditionCharacterView> & {
+export interface SheetProps {
+  /** "One column" (useSheetView) where this browser chose neither way. */
+  oneColumnByDefault?: boolean;
+  /** Set by the Sheet for its tabs: everything in one column, and nothing rolls (real dice). */
+  column?: boolean;
+  /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
+  realDice?: boolean;
+  character: Character;
+  /**
+   * The form's values while the sheet holds one (`hp.form`): the sheet opens on the form's stat block, the character's own sheet one tap
+   * beside it (sheetForm.ts). Without it the sheet is the character's own.
+   */
+  form?: SheetForm;
+  /** Ends the form the sheet holds, where its values are not here (`form` absent). */
+  onRevertForm?: () => void;
+  /**
+   * The campaign's rule `castInForm` (Rules tab, later from the server; like `playersPushFreely` a boolean): a new cast in a form goes through. Off, the default,
+   * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
+   */
+  castInForm?: boolean;
+  onEdit?: () => void;
+  /** Called when the user clicks a rollable stat. Omit outside campaign context. */
+  onRoll?: SheetRollHandler;
+  /**
+   * Rolls at the table and gives back whether the roll was made and its
+   * result: an attack is rolled through it, so a natural 20 turns its damage
+   * chips into the critical hit's. Without it attacks roll through `onRoll`.
+   */
+  onRollForResult?: (expression: string, purpose: string) => Promise<{ made: boolean; result: DiceRolledEvent | null }>;
+  /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
+  rollMode?: RollMode;
+  /** Changes the Roll mode; given, the header offers Normal, Advantage and Disadvantage. */
+  onRollModeChange?: (mode: RollMode) => void;
+  /** Spends a hit die and rolls it, once: at the table the server rolls and heals (character.hitdice.spend), off it the page rolls `roll` itself. */
+  onSpendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
+  /** Offers Print (the print view in a new tab): for a stored character, not a template. */
+  printable?: boolean;
+  /** Opens the level-up assistant: for the owner and the GM (Mistwarden, 2026-12-06). */
+  onLevelUp?: () => void;
+  /** Disables the Level up button when the campaign requires GM approval and this character is not yet approved. */
+  levelUpDisabled?: boolean;
+  /** Short hint shown beside the disabled Level up button (e.g. "Waiting for your GM"). */
+  levelUpHint?: string;
+  /** Takes back the last level-up; offered while the sheet keeps one. */
+  onUndoLevelUp?: () => void;
+  /**
+   * Ticks a feature's uses: its position as collectSheetFeatures lists them,
+   * its name, and how many are now spent. For the owner and the GM; without
+   * it the uses are shown and not changed (Mistwarden, 2026-12-06).
+   */
+  onSetFeatureUses?: (index: number, name: string, used: number) => void;
+  /** Given, a feature that offers a choice (Fighting Style, Invocations, Metamagic ...) has its Choose button; it takes in the character a pick saved. For the owner and the GM. */
+  onChoicesChanged?: (character: Character) => void;
+  /** Offers Short rest and Long rest, each confirmed before it changes anything. */
+  onRest?: (kind: RestKind) => void;
+  /** What the owner and the GM do with the d20s a foretelling feature rolled; without it they are shown to nobody who may not read them. */
+  foretold?: SheetForetold;
+  /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
+  rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
+  /** Gives up a granted die whose time is over; without it the menu only rolls them. */
+  onDropDie?: (die: HeldDie) => void;
+  /** The campaign tracks what a character carries; off, the Inventory hides the carried weight and capacity. Default on, as for a sheet without a campaign. */
+  trackEncumbrance?: boolean;
+  /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
+  inspirationAsPoints?: boolean;
+  /** What spending inspiration does; with advantage, the roll menu offers "Advantage (use Inspiration)" to whoever may Use it. */
+  inspirationEffect?: InspirationEffect;
+  /** Spends one inspiration: for the owner (Mistwarden, 2026-12-07). */
+  onUseInspiration?: () => void;
+  /** Gives (+1) or takes (-1) one inspiration: for the GM. */
+  onAdjustInspiration?: (delta: number) => void;
+  /** Hit points, death saves, slots, casting, items, coins, conditions and XP by tap: for the owner and the GM (slice 2a). */
+  live?: SheetLive;
+  /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */
+  advancement?: Advancement;
+  /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
+  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
   /** The table's: the token the sheet was opened from, and whom it is shown to. */
   tokenId?: string;
   viewerId?: string;
-};
+}
 
 export type SheetTabId = 'sheet' | 'inventory' | 'spells' | 'effects';
 

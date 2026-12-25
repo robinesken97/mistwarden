@@ -80,6 +80,9 @@ function termsOf(roll: DiceRolledEvent, state: D20State): LogTerm[] {
   return at === groups.length && sum === roll.result ? terms : [];
 }
 
+/** "typed", "typed, natural 20": the total of real dice (backend services/typedRolls.ts typedWords); null for a roll of the app's. */
+const typedNote = (purpose: string | null | undefined): string | null => / \((typed(?:, natural (?:1|20))?)\)$/.exec(purpose ?? '')?.[1] ?? null;
+
 /** A roll as its own equation. `state`: the d20's, where something else than its face decided (a critical range, a condition). */
 export function rollLine(roll: DiceRolledEvent, state?: D20State): LogRollLine {
   const { kind, label } = rollKindLabel(roll);
@@ -89,7 +92,7 @@ export function rollLine(roll: DiceRolledEvent, state?: D20State): LogRollLine {
     total: roll.result,
     expression: displayExpression(roll.expression, roll.breakdown),
     mode: rollMode(roll.breakdown),
-    reason: reason ?? null,
+    reason: reason ?? typedNote(roll.purpose),
     added: rollParts(kind, what).terms,
   };
 }
@@ -224,7 +227,9 @@ export function rollEntry(key: string, roll: DiceRolledEvent, damage?: DiceRolle
   const { kind, label } = rollKindLabel(roll);
   const { what: said, reason } = splitReason(label, roll.purpose);
   const { what, at } = rollParts(kind, said);
-  const row = { key, ...subject(kind, what, roll), states: [], tint: null };
+  const of = subject(kind, what, roll);
+  const typed = typedNote(roll.purpose);
+  const row = { key, ...of, ...(typed && { second: [...of.second, { kind: 'text' as const, text: typed }] }), states: [], tint: null };
   const entry = { key, at: roll.timestamp, who: null, dmOnly: roll.secret === true || damage?.secret === true, joined: false, status: null, head: null };
 
   if (autoFailed(roll.purpose)) {

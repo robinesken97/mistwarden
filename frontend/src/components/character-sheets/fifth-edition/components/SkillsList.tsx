@@ -4,7 +4,7 @@
  * The eighteen 5E skills, alphabetical down one column and then the next
  * (one column where the section is narrow), each with its proficiency pip,
  * dice mark and bonus; then the player's own. A row rolls its check where the
- * sheet rolls. Passive scores are with the senses (FifthEditionCharacterView).
+ * sheet rolls. Passive scores are with the senses.
  */
 
 import React from 'react';

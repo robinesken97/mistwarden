@@ -90,7 +90,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const edition = props.rollRules?.edition;
   const castBlock = castBlockOf(data, live, armorNote, core.castOutOfUse?.off ? { id: formNote } : undefined);
   const casting = live && props.onRoll && !(core.onOwnPage && core.locked) && hasSpellcasting(data)
-    ? { live, campaignId: props.character.campaignId ?? null, edition, block: castBlock, onRollDamage: roll.roll, owner: castOwner, claim: setCastOwner } : undefined;
+    ? { live, campaignId: props.character.campaignId ?? null, edition, block: castBlock, onRollDamage: props.realDice ? undefined : roll.roll, owner: castOwner, claim: setCastOwner } : undefined;
   const offersCast = !!casting && [...list, ...derived].length > 0 && castableExtras(data, [...riders, ...heldRiders].flatMap((r) => (r.effectId ? [r.name] : [])), edition).length > 0;
   const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
   const rows = attackOrder([
@@ -118,7 +118,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             targetType={target?.masked ? undefined : target?.creatureType}
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
-            onRollAttack={props.onRoll ? roll.rollAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+            onRollAttack={props.onRoll && !props.realDice ? roll.rollAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined} realDice={props.realDice}
             aim={worked?.spellAttack ? null : aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
             dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} casting={casting} />
         );

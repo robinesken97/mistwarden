@@ -2,7 +2,7 @@
 /**
  * The Inventory tab (5d S3): worn and held, attuned, carried and the purse, as the approved sheet sketches draw them
  * (nacht/skizzen/bogen-offen, "3 inventory"). A row opens to its facts, its place, its actions and its source.
- * What each control does is the old sheet's (InventoryList.tsx, EquipmentPlaces.tsx), through the same `live`.
+ * Every control writes through `live`.
  * "Add item" ends Carried; a row's menu ("..." on the opened row, right click, long press, the context menu key) edits or
  * removes it (ItemWindows.tsx). An opened row shows at most three buttons, the others stand in that menu.
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
@@ -46,6 +46,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { equipProficiency } from '@/utils/equipProficiency';
+import { equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
@@ -65,6 +66,8 @@ import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
+import HandRollField from '@/components/ui/HandRollField';
+import { typedTotal } from '@/utils/typedTotal';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
 import type { TabProps } from '../types';
@@ -242,6 +245,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
   const [askingGear, setAskingGear] = useState<{ index: number; was: string } | null>(null);
+  // A scroll's check rolled with real dice, typed in its opened row; for the row named alone, as the list may move.
+  const [check, setCheck] = useState({ name: '', text: '' });
   const placeBar = useRef<HTMLDivElement>(null);
   const dm = kit?.isDm ? kit : undefined;
   const [identifying, setIdentifying] = useState<{ entry: ItemSecretEntry; row: RowRef | null } | null>(null);
@@ -314,7 +319,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     .flatMap((group) => group.entries.map((entry) => entry.index));
   const mainHand = equipPlaces(inventory).main;
   const slotWarnings = equipSlotWarnings(inventory);
-  const onAttack = props.onRoll && !core.locked ? roll.rollItemAttack : undefined;
+  const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
 
   const warningsOf = (group: GroupId, index: number): string[] => {
     if (group === 'attuned') return groups.attuned.indexOf(index) >= attunementMax ? [`${groups.attuned.length} of ${attunementMax} attuned.`] : [];
@@ -365,6 +370,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     }];
   };
 
+  /** What is typed of the check to read this scroll; nothing without the switch for real dice. */
+  const typesCheck = !!props.realDice && !!live?.items?.table?.atTable;
+  const checkOf = (name: string) => {
+    const text = typesCheck && check.name === name ? check.text : '';
+    return { text, total: typedTotal(text) };
+  };
+
   /** Everything a press does with the row, the first ones as its buttons. The DM's come first: they are what the DM opened it for. */
   const actsOf = (index: number): RowAct[] => {
     if (!live) return [];
@@ -409,7 +421,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         },
       });
     } });
-    if (quantity >= 1 && scrollSpellOf(row) && table) acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
+    if (quantity >= 1 && scrollSpellOf(row) && table) {
+      const { text, total } = checkOf(name);
+      acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy || (!!text && total === null), run: () => { setCheck({ name: '', text: '' }); table.read(index, name, ...(total !== null ? [{ total }] : [])); } });
+    }
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     const thrown = onAttack && thrownOf(index);
@@ -600,6 +615,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       ...pressed,
       // The link's own box is lower than the words around it: the margin keeps its ink off what follows.
       live && charges && !scales && <div key="charges-hint" className="mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
+      scroll && typesCheck && <HandRollField key="scroll-check" label={`Check to read ${name}, rolled by hand`} placeholder="Total" maxLength={3} value={checkOf(name).text}
+        onChange={(text) => setCheck({ name, text })} onEnter={() => { const act = acts.find((a) => a.id === 'read'); if (act && !act.disabled) act.run(); }}
+        hint={checkOf(name).text && checkOf(name).total === null ? 'A whole number, -20 to 99.' : 'Real dice? Type the total with your bonus.'} />,
       scroll && <Hint key="scroll">{table ? 'A spell above the highest slot takes an ability check, and a failed one loses the scroll.' : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>,
       ammo && spent > 0 && <Hint key="ammo">{`${spent} spent, ${Math.floor(spent / 2)} to recover.`}{table?.noSearch ? ` ${table.noSearch}` : ''}</Hint>,
       ammo && !spent && table && <Hint key="ammo-none">Nothing spent to recover yet.</Hint>,
@@ -806,7 +824,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
                   row
                   aria-label="Attune an item"
                   value=""
-                  note={groups.attuned.length >= attunementMax ? 'Limit reached.' : undefined}
+                  note={groups.attuned.length >= attunementMax ? 'Limit reached.' : live!.equipFoot?.(attunable.map((i) => equipKindOf(inventory[i])).filter((kind) => kind === 'worn'))}
                   onOpen={() => { opened.current = { rows: inventory }; }}
                   onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, refSeen({ index, name: (opened.current?.rows ?? inventory)[index].name })); }}
                   display={(
