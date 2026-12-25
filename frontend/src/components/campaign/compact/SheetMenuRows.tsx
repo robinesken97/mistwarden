@@ -9,7 +9,7 @@
 // menu built once is offered the same way in either.
 // ============================================
 
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import { commandLook, type MenuAction, type MenuCommand, type MenuItem, type MenuSubmenu, type SubmenuChoice } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
 import { Select } from '@/components/ui/Input';
@@ -84,6 +84,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                 key={item.id}
                 type="button"
                 title={item.title}
+                aria-pressed={item.checked}
                 data-tour={`menu-${item.id}`}
                 disabled={!opens && (item.busy?.active || item.disabled)}
                 onClick={() => {
@@ -96,6 +97,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                 {item.note
                   ? <MenuNote label={item.label} note={item.note} />
                   : <span className="min-w-0 flex-1">{!opens && item.busy?.active ? item.busy.label : item.label}</span>}
+                {item.checked && <Check className="h-5 w-5 shrink-0 text-brand-ink" aria-hidden="true" />}
                 {(opens || chevrons) && <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />}
               </button>
             );

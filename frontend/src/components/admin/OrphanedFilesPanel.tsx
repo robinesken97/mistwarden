@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
 import { formatFileSize } from '@/utils/format';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -112,13 +113,12 @@ export default function OrphanedFilesPanel() {
           {report.total > listed && ` The first ${listed.toLocaleString()} are listed; delete them, then check again for the rest.`}
         </p>
       )}
-      {listed > 0 ? (
-        <Button onClick={() => setConfirming(true)} disabled={deleting} variant="soft" icon={Trash2} className="mt-3 h-11 w-full text-danger-ink">
+      <Button onClick={() => void check()} disabled={checking || deleting} loading={checking} variant="soft" icon={Search} className={cn('h-11 w-full', listed > 0 ? 'mt-3' : 'mt-1')}>
+        {report ? 'Check again' : 'Check for leftover files'}
+      </Button>
+      {listed > 0 && (
+        <Button onClick={() => setConfirming(true)} disabled={checking || deleting} variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink">
           {`Delete ${plural(listed, 'file', 'files')}`}
-        </Button>
-      ) : (
-        <Button onClick={() => void check()} disabled={checking || deleting} loading={checking} variant="soft" icon={Search} className="mt-1 h-11 w-full">
-          {report ? 'Check again' : 'Check for leftover files'}
         </Button>
       )}
       {!!report?.recent && (

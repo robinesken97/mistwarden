@@ -1160,7 +1160,7 @@ describe('when a menu opens beside the map', () => {
     show(goblin());
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(row, point);
-    await choose('Roll...');
+    await choose('Roll');
     expect(screen.getByText('Loading rolls')).toBeInTheDocument();
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

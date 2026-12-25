@@ -37,7 +37,7 @@ interface ConfirmDialogProps {
   children?: React.ReactNode;
   /** The dialog lists what happens: `message` is its lead line, `children` the groups (common/ChangeList), which scroll above the buttons. */
   list?: boolean;
-  /** Why the confirm was refused, over the buttons (a `list` dialog). */
+  /** Why the confirm was refused, over the buttons. */
   problem?: string | null;
   onConfirm: () => void;
   onCancel: () => void;
@@ -142,6 +142,7 @@ export default function ConfirmDialog({
           ? 'text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]'
           : 'text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]')}>{message}</p>
         {children}
+        {problem && <p role="alert" className="text-sm text-danger-ink">{problem}</p>}
       </div>
       )}
     </Modal>
