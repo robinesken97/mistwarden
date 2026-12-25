@@ -93,6 +93,7 @@ export default function SheetFrame({ wide, head, foot, headTabs, tabs, seen, act
  */
 export function useTabFoot(root: HTMLElement | null): HTMLElement | null {
   const [foot, setFoot] = useState<HTMLElement | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- every draw on purpose; the same element again changes nothing
   useLayoutEffect(() => setFoot(root?.closest('[role=tabpanel]')?.parentElement ?? null));
   return foot;
 }

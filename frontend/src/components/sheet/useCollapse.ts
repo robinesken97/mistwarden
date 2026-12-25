@@ -5,7 +5,7 @@
  * `hold` keeps it open on every tab: what only the open head has (the form's switch, the hit point panel) must stay in sight.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
 import type { SheetTabId } from './types';
 
 const SHORT = 800;

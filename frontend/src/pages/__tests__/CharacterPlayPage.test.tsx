@@ -235,6 +235,17 @@ describe('a character in a campaign', () => {
     act(() => useCombatEvents.getState().reset());
   });
 
+  it('asks a player for their own save while another player\'s sheet is open', async () => {
+    server({ ...inCampaign(), userId: 'user-2' });
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    mocks.ws.current = { socket: socket(), status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    act(() => useCombatEvents.getState().promptArrived({ eventId: 'e1', tokenId: 't1', mapId: 'm1', name: 'Brannoc', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' }));
+    expect(screen.getByRole('region', { name: 'Saving throw' })).toBeInTheDocument();
+    act(() => useCombatEvents.getState().reset());
+  });
+
   it('rolls at the table and says a cast in its chat, as well as in the log', async () => {
     server(inCampaign());
     mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
@@ -303,7 +314,73 @@ describe('a character in a campaign', () => {
   });
 });
 
+/** A window of one width that can be turned to another: the width queries answer for it and say when they change. */
+function screenOf(width: number) {
+  let now = width;
+  const heard = new Set<() => void>();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      const [, side, px] = /(min|max)-width: (\d+)px/.exec(query) ?? [];
+      return side === 'min' ? now >= Number(px) : side === 'max' && now <= Number(px);
+    },
+    media: query,
+    addEventListener: (_: string, heed: () => void) => heard.add(heed),
+    removeEventListener: (_: string, heed: () => void) => heard.delete(heed),
+  }));
+  return (next: number) => act(() => { now = next; heard.forEach((heed) => heed()); });
+}
+
 describe('a wide window', () => {
+  it('keeps what is typed, and the focus, when the screen is turned', async () => {
+    const turn = screenOf(820);
+    server(sheet({ class: 'Wizard', level: 3, spellcasting: {
+      class: 'Wizard', ability: 'Intelligence', cantrips: [], slots: { 1: { total: 2, expended: 0 } },
+      spells: [{ name: 'Shield', level: 1, prepared: false, ritual: false, concentration: false }],
+    } }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    // Across 1100 px and 1400 px, both ways: the same element, still focused.
+    const turned = (field: HTMLElement) => {
+      field.focus();
+      for (const width of [1180, 1440, 1180, 820]) {
+        turn(width);
+        expect(field).toBeInTheDocument();
+        expect(field).toHaveFocus();
+      }
+    };
+
+    await user.click(screen.getAllByRole('button', { name: /hit points/i })[0]!);
+    const amount = screen.getByLabelText('Amount');
+    await user.type(amount, '7');
+    turned(amount);
+    expect(amount).toHaveValue('7');
+
+    await user.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    await user.click(screen.getByRole('button', { name: /^Add item/ }));
+    const window_ = screen.getByRole('dialog');
+    const field = within(window_).getAllByRole('textbox')[0]!;
+    await user.type(field, 'rope');
+    turned(field);
+    expect(field).toHaveValue('rope');
+    await user.click(within(window_).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await user.click(screen.getByRole('button', { name: /Prepared$/ }));
+    const choice = screen.getByRole('switch', { name: 'Prepare Shield' });
+    await user.click(choice);
+    turned(choice);
+    expect(choice).toBeChecked();
+
+    // Turned back, the panel shows the block last touched side by side.
+    turn(1180);
+    fireEvent.pointerDown(screen.getByRole('region', { name: 'Inventory' }));
+    turn(820);
+    expect(screen.getByRole('tab', { name: /^Inventory/ })).toHaveAttribute('aria-selected', 'true');
+    vi.unstubAllGlobals();
+    // Long: three windows typed into, each turned four times. Over the default 5 s on a loaded machine.
+  }, 20_000);
+
   it('stands the blocks side by side, each once and with no tabs', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     server(sheet());
@@ -311,7 +388,7 @@ describe('a wide window', () => {
     await screen.findByText('Hit Dice');
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect([...document.querySelectorAll('[data-sheet-column]')].map((column) => column.getAttribute('data-sheet-column')))
-      .toEqual(['head', 'effects', 'sheet', 'inventory', 'spells']);
+      .toEqual(['head', 'sheet', 'inventory', 'spells', 'effects']);
     vi.unstubAllGlobals();
   });
 });
