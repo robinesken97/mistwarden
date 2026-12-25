@@ -16,6 +16,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { saveRoller, saveTags } from '../../services/effectClock';
+import { RateLimiter } from '../shared';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState } from '../initiativeState';
 
@@ -80,6 +81,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // The suite uses items faster than any player: on a quick machine more than the 50 a second one user may.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   await automation({});
   await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, inventory: INVENTORY }) } });
 });
