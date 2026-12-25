@@ -716,9 +716,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     /** Of the rows it can be cast at; of all it fits where the points reach none. */
     const costsOf = (o: Metamagic) => {
       const fits = list.filter((row) => !row.off && castingOptions(row.choice).fitting.includes(o));
-      const paid = fits.filter((row) => !shortAt(o, row.choice));
-      const costs = (paid.length ? paid : fits.length ? fits : list).map((row) => metamagicCost(o, levelAt(row.choice)));
-      return { least: Math.min(...costs), most: Math.max(...costs), short: paid.length ? null : shortAt(o, (fits[0] ?? list[0]).choice) };
+      const covered = fits.filter((row) => !shortAt(o, row.choice));
+      const costs = (covered.length ? covered : fits.length ? fits : list).map((row) => metamagicCost(o, levelAt(row.choice)));
+      return { least: Math.min(...costs), most: Math.max(...costs), short: covered.length ? null : shortAt(o, (fits[0] ?? list[0]).choice) };
     };
     const costs = pick && costsOf(pick);
     const left = sheet && offered.length ? namedLeft(collectSheetFeatures(sheet), SORCERY_POINTS, sheet) : undefined;
