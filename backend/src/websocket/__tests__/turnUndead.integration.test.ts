@@ -428,7 +428,9 @@ describe('who may ask', () => {
 
   it('the same request twice at once is one', async () => {
     await place(undead('wight', 'Wight', 2, FAILS));
-    expect(await Promise.all([turn(), turn()])).toEqual([{ ok: true }, { ok: true, repeated: true }]);
+    // Either may come first: each reads the map and the sheet before the server looks for a repeat.
+    const answers = await Promise.all([turn(), turn()]);
+    expect(answers.sort((a, b) => Object.keys(a).length - Object.keys(b).length)).toEqual([{ ok: true }, { ok: true, repeated: true }]);
     await told();
     await barrier();
     expect(await saves()).toHaveLength(1);
