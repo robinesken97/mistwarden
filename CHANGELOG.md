@@ -13,6 +13,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (groundwork for creature hits)
 - A reader for what a stat block action does besides damage (conditions, saves, escape DC, extra damage, areas). Nothing uses it yet: the table behaves as before
 
+### Added (summoned creatures)
+- A token can be marked as summoned: by which character and with which spell. It leaves the map and the turn order when the caster's concentration ends, its time is over or it drops to 0 hit points. A creature of Conjure Elemental or Conjure Fey stays and turns hostile when the concentration is broken, for the rest of its hour. The DM sets and clears the mark over the API; there is no screen for it yet.
+
 ### Added (rules of the world)
 - The SRD 5.1 rules for suffocating, fighting under water, high and long jumps, travel pace and objects are in the code. Nothing uses them yet.
 
