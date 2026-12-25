@@ -13,6 +13,7 @@ import type { TokenSummon } from '../validators/tokens';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
+import type { ChangedOnly } from './changedOnly';
 import type { Map as MapRow } from '@prisma/client';
 import { getSpiritVisibilityBatch, filterMapData, TIME_OF_DAY_SELECT } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -751,13 +752,15 @@ export interface HandlerContext {
  * back on, and a light, wall or door change on a lit map,
  * so a player is never left holding a token the server would no longer send
  * them, or missing one it now would. `players` leaves out the GM, who is
- * sent everything whatever the light.
+ * sent everything whatever the light. `changed`: a member is sent it only
+ * where their copy changed (websocket/changedOnly.ts).
  */
 export async function broadcastMapData(
   io: Server,
   campaignId: string,
   map: MapRow,
-  audience: 'everyone' | 'players' = 'everyone'
+  audience: 'everyone' | 'players' = 'everyone',
+  changed?: ChangedOnly
 ): Promise<void> {
   const members = await campaignSockets(io, campaignId);
   const visibility = await getSpiritVisibilityBatch(
@@ -780,13 +783,18 @@ export async function broadcastMapData(
   const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
   // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
   const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as Array<{ characterId?: string | null }>) : []);
+  let sent = 0;
   for (const s of stillInCampaign(members, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
     const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
+    if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
+    if (member.role !== 'GM') sent += 1;
   }
+  // No member's tokens changed, so no area that follows one did.
+  if (changed && sent === 0) return;
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
   await resendFollowingAreas(campaignId, map.id);
 }

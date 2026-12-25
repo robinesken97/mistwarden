@@ -15,7 +15,8 @@
  *   (endTurnedOnDamage) and that takes its reactions. How it must move and act the server does not enforce: the DM reads it as each of its turns starts.
  * - Who is told: the DMs all of it (`undead.turned`). A player or spectator is told only which creatures they are sent whole
  *   were turned or destroyed, and only where they are sent the cleric too. Of one that stood its ground they are told
- *   nothing: that would say it is undead. The saves are secret rolls (effectClock.ts rollRowSave).
+ *   nothing: that would say it is undead. The saves are secret rolls (effectClock.ts rollRowSave). The map, the order and the
+ *   effects go to a member only where their own copy changed (viewsBefore), or an arrival would tell of a hidden creature.
  * - The sheet spends the use of Channel Divinity on an ok answer, as it spends what a combat event is asked with; a player
  *   with none left is refused here.
  *
@@ -41,12 +42,14 @@ import type { UndeadTurn, UndeadTurnResolve, UndeadWeakness } from '../validator
 import { damageToken } from '../websocket/handlers/damage';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import type { AuthenticatedFields } from '../websocket/auth';
-import type { Token } from '../websocket/shared';
+import { broadcastMapData, type Token } from '../websocket/shared';
+import { ChangedOnly } from '../websocket/changedOnly';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
+import { sendInitiativeState, type Recipient } from './initiative';
 import { canControlToken, canReadMap } from './permissions';
 import { canReact } from './reactions';
 import { formOf } from './transform';
@@ -92,7 +95,7 @@ export interface UndeadResult extends UndeadTarget {
 interface Turning extends UndeadTurnCard { campaignId: string; clericCharacterId: string; askedBy: string }
 
 const cards = new Map<string, Turning>();
-/** When each cleric's token was last asked for: the same request again (a double tap) is answered and does nothing. */
+/** When each cleric's token was last asked for: the same request again (a double tap) does nothing and is answered so (`repeated`). */
 const asked = new Map<string, number>();
 
 /** Forget the last requests, and the open cards unless they are to stay (tests). */
@@ -154,7 +157,7 @@ function channelSpent(sheet: unknown): boolean {
 }
 
 /** A cleric turns undead: checked and answered, then asked for as the head of this file says. */
-export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTurn, answer: (outcome: Outcome) => void): Promise<void> {
+export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTurn, answer: (outcome: Outcome<{ repeated?: true }>) => void): Promise<void> {
   const { campaignId } = actor;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = canReadMap(actor.role, data.mapId, campaign?.currentMapId) ? await mapTokens(campaignId, data.mapId) : null;
@@ -174,7 +177,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
 
   const key = `${campaignId}:${cleric.id}`;
   const now = Date.now();
-  if (now - (asked.get(key) ?? -Infinity) < APPLY_REPEAT_MS) return answer({ ok: true });
+  if (now - (asked.get(key) ?? -Infinity) < APPLY_REPEAT_MS) return answer({ ok: true, repeated: true });
   for (const [k, at] of asked) if (now - at >= APPLY_REPEAT_MS) asked.delete(k);
   asked.set(key, now);
   answer({ ok: true });
@@ -209,25 +212,53 @@ export async function resolveTurning(io: Server, actor: EconomyActor, { id, choi
 
 // ── What comes of it ──
 
-/** The saves, then what a failure does, then who is told. */
+/** Every member's copy of the map, the order and the effects as they stand, for what follows to be sent only where one changes. */
+async function viewsBefore(io: Server, campaignId: string): Promise<ChangedOnly> {
+  const changed = new ChangedOnly();
+  await changed.prime(async () => {
+    const members = await campaignSockets(io, campaignId);
+    await sendEffectsState(io, campaignId, members as unknown as EffectsRecipient[], changed);
+    await sendInitiativeState(io, campaignId, members as unknown as Recipient[], changed);
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+    const map = campaign?.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId } }) : null;
+    if (map) await broadcastMapData(io, campaignId, map, 'players', changed);
+  });
+  return changed;
+}
+
+/** One Turn Undead at a time per campaign, so that none is compared with copies another is changing. */
+const rolling = new Map<string, Promise<void>>();
 async function rollTurning(io: Server, turning: Turning, targets: readonly UndeadTarget[]): Promise<void> {
+  const { campaignId } = turning;
+  const mine = (rolling.get(campaignId) ?? Promise.resolve()).catch(() => {}).then(() => rollAll(io, turning, targets));
+  rolling.set(campaignId, mine);
+  try {
+    await mine;
+  } finally {
+    if (rolling.get(campaignId) === mine) rolling.delete(campaignId);
+  }
+}
+
+/** The saves, then what a failure does, then who is told. */
+async function rollAll(io: Server, turning: Turning, targets: readonly UndeadTarget[]): Promise<void> {
   const { campaignId, mapId, dc } = turning;
+  const changed = await viewsBefore(io, campaignId);
   const results: UndeadResult[] = [];
   for (const target of targets) {
     try {
-      const result = await rollOne(io, turning, target);
+      const result = await rollOne(io, turning, target, changed);
       if (result) results.push(result);
     } catch (err) {
       logger.warn('turn undead: a creature was left to the DM', { err, campaignId, tokenId: target.tokenId });
       results.push({ ...target, outcome: 'byHand', total: null, note: 'That did not work: make its save by hand' });
     }
   }
-  await putTurned(io, turning, results.filter((r) => r.outcome === 'turned'));
+  await putTurned(io, turning, results.filter((r) => r.outcome === 'turned'), changed);
   await tellTurned(io, turning, { mapId, clericTokenId: turning.clericTokenId, dc, results });
 }
 
 /** One creature's save, and its end where it is destroyed; null for one no longer there. */
-async function rollOne(io: Server, { campaignId, mapId, dc }: Turning, target: UndeadTarget): Promise<UndeadResult | null> {
+async function rollOne(io: Server, { campaignId, mapId, dc }: Turning, target: UndeadTarget, changed: ChangedOnly): Promise<UndeadResult | null> {
   const token = (await mapTokens(campaignId, mapId))?.tokens.find((t) => t.id === target.tokenId);
   if (!token || !isUp(token)) return null;
   // "Using that energy to fuel magical effects" (SRD 5.1, Channel Divinity): Magic Resistance counts.
@@ -238,7 +269,7 @@ async function rollOne(io: Server, { campaignId, mapId, dc }: Turning, target: U
   const total = saved.total;
   if (saved.passed) return { ...target, outcome: 'stands', total };
   if (!target.destroyedOnFail) return { ...target, outcome: 'turned', total };
-  return await destroy(io, campaignId, mapId, token)
+  return await destroy(io, campaignId, mapId, token, changed)
     ? { ...target, outcome: 'destroyed', total }
     : { ...target, outcome: 'byHand', total, note: DESTROY_BY_HAND };
 }
@@ -246,22 +277,22 @@ async function rollOne(io: Server, { campaignId, mapId, dc }: Turning, target: U
 const DESTROY_BY_HAND = 'Destroyed: take it to 0 hit points by hand';
 
 /** Destroyed: every hit point it has, of no type, so nothing lessens it. False where the token keeps none. */
-async function destroy(io: Server, campaignId: string, mapId: string, token: Token): Promise<boolean> {
+async function destroy(io: Server, campaignId: string, mapId: string, token: Token, changed?: ChangedOnly): Promise<boolean> {
   if (!token.hp) return false;
   const amount = Math.max(0, token.hp.current) + Math.max(0, token.hp.temp ?? 0);
   // Destroyed is no damage survived: as with a critical hit, Undead Fortitude has no save against it.
-  const done = await damageToken(io, campaignId, { mapId, tokenId: token.id, parts: [{ amount, type: null }], traits: {}, critical: true });
+  const done = await damageToken(io, campaignId, { mapId, tokenId: token.id, parts: [{ amount, type: null }], traits: {}, critical: true }, undefined, undefined, changed);
   return !('error' in done) && done.hp.current <= 0;
 }
 
 /** Those that failed are turned; one of this cleric's turnings takes the place of the last. A refusal is written into the result, for the DM. */
-async function putTurned(io: Server, turning: Turning, turned: UndeadResult[]): Promise<void> {
+async function putTurned(io: Server, turning: Turning, turned: UndeadResult[], changed: ChangedOnly): Promise<void> {
   if (turned.length === 0) return;
   const { campaignId, clericCharacterId, clericTokenId } = turning;
-  await endOwn(io, campaignId, turned.map((r) => r.tokenId), TURNED.name, clericCharacterId);
+  await endOwn(io, campaignId, turned.map((r) => r.tokenId), TURNED.name, clericCharacterId, changed);
   // The rule's own effect, put on with the DM's reach (services/turnEconomy.ts asRules).
   const member: EffectMember = { campaignId, userId: turning.askedBy, role: 'GM' };
-  const put = (some: UndeadResult[]) => applyEffect(io, member, { targets: some.map((r) => ({ tokenId: r.tokenId })), effect: TURNED, sourceCharacterId: clericCharacterId, clockTokenId: clericTokenId });
+  const put = (some: UndeadResult[]) => applyEffect(io, member, { targets: some.map((r) => ({ tokenId: r.tokenId })), effect: TURNED, sourceCharacterId: clericCharacterId, clockTokenId: clericTokenId }, undefined, changed);
   for (let i = 0; i < turned.length; i += EFFECT_TARGETS_MAX) {
     const some = turned.slice(i, i + EFFECT_TARGETS_MAX);
     if ((await put(some)).ok) continue;
@@ -289,23 +320,23 @@ async function tellTurned(io: Server, { campaignId }: Turning, told: { mapId: st
 }
 
 /** End this service's own effect of that name on these tokens (and from that cleric, where one is named). */
-async function endOwn(io: Server, campaignId: string, tokenIds: string[], name: string, sourceCharacterId?: string): Promise<void> {
+async function endOwn(io: Server, campaignId: string, tokenIds: string[], name: string, sourceCharacterId?: string, changed?: ChangedOnly): Promise<void> {
   const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: { in: tokenIds }, ...(sourceCharacterId && { sourceCharacterId }), effect: { path: ['name'], equals: name } }, select: { id: true, effect: true } });
   const own = rows.filter((r) => readEffects([r.effect])?.[0]?.source.kind === 'feature').map((r) => r.id);
   if (own.length === 0) return;
   const ended: EndedRow[] = [];
   await endRows(prisma, { id: { in: own } }, ended);
-  await sendEffectsState(io, campaignId);
+  await sendEffectsState(io, campaignId, undefined, changed);
   await clearEffectConditions(ended);
 }
 
 /** A creature took damage: turned, it is so no longer. Called where damage is (services/effectControl.ts); never throws into it. */
-export async function endTurnedOnDamage(io: Server, campaignId: string, target: { characterId: string } | { tokenId: string }): Promise<void> {
+export async function endTurnedOnDamage(io: Server, campaignId: string, target: { characterId: string } | { tokenId: string }, changed?: ChangedOnly): Promise<void> {
   await bestEffort('undead.turned.damage', async () => {
     const where = { ...inForce(campaignId), ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }), effect: { path: ['source', 'name'], equals: TURN_UNDEAD } };
     const ended: EndedRow[] = [];
     if ((await endRows(prisma, where, ended)) === 0) return;
-    await sendEffectsState(io, campaignId);
+    await sendEffectsState(io, campaignId, undefined, changed);
     await clearEffectConditions(ended);
   });
 }

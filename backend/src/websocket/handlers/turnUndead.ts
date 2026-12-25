@@ -45,7 +45,7 @@ export function registerTurnUndeadHandlers(io: Server, socket: AuthenticatedSock
     }
   }
 
-  /** UNDEAD.TURN — a cleric's Turn Undead, by the token's player or the DM (UndeadTurnSchema); answered before the undead are looked for, the same whatever is there. */
+  /** UNDEAD.TURN — a cleric's Turn Undead, by the token's player or the DM (UndeadTurnSchema); answered before the undead are looked for, the same whatever is there; `repeated: true` where it only repeats the last request and does nothing. */
   socket.on('undead.turn', (data: unknown, ack?: unknown) => handle('undead.turn', UndeadTurnSchema, data, ack, (actor, d, answer) => turnUndead(io, actor, d, answer)));
 
   /** UNDEAD.TURN.RESOLVE — the DM answers a Turn Undead card: roll the saves, less the creatures left out, or let it pass (UndeadTurnResolveSchema). */

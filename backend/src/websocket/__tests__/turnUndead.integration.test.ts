@@ -6,18 +6,22 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { createTestUser } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { SRD_UNDEAD } from '../../__tests__/helpers/srdUndead';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { EffectApplySchema } from '../../validators/effects';
-import { clearState } from '../initiativeState';
+import { clearState, setState } from '../initiativeState';
+import { ChangedOnly } from '../changedOnly';
+import { sendEffectsState, type EffectsRecipient } from '../../services/effects';
 import { onTurnChange } from '../../services/effectClock';
 import { reactionsBarred } from '../../services/reactions';
 import { clearTurnings, destroysUpTo, TURNED_TEXT, type UndeadResult, type UndeadTurnCard } from '../../services/turnUndead';
-import { getSocketInstance } from '../utils';
+import { campaignSockets, getSocketInstance } from '../utils';
 
 jest.setTimeout(60000);
 
@@ -250,6 +254,19 @@ describe('a turned creature', () => {
     expect((await effectsNow()).map((r) => r.targetTokenId)).toEqual(['other']);
   });
 
+  it('is so no longer once damage the DM types in on the token took temporary hit points alone', async () => {
+    await place(undead('wight', 'Wight', 2, FAILS, { hp: { current: 45, max: 45, temp: 10 } }));
+    await turn();
+    await told();
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `turning-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    const hp = (current: number, temp: number) => agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/wight`).send({ hp: { current, max: 45, temp } });
+    expect((await hp(45, 12)).status).toBe(200);
+    expect(await effectsNow()).toHaveLength(1);
+    expect((await hp(45, 7)).status).toBe(200);
+    expect(await effectsNow()).toEqual([]);
+  });
+
   it('turned again by the same cleric carries one effect, renewed', async () => {
     await place(undead('wight', 'Wight', 2, FAILS));
     await turn();
@@ -319,6 +336,71 @@ describe('the automation of saves', () => {
   });
 });
 
+describe('what a member\'s socket hears', () => {
+  const MEMBERS = ['alice', 'bob', 'spec'] as const;
+  const unseen = (id: string, x: number, kind: Kind) => undead(id, kind, x, FAILS, { visible: false });
+  const entry = (tokenId: string, initiative: number) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId: null });
+  const fight = (...tokenIds: string[]) => setState(campaignId, { active: true, round: 1, currentTokenId: 'cleric', combatants: ['cleric', ...tokenIds].map((id, i) => entry(id, 20 - i)) });
+  /** Every event at each member's socket, from the request to well after everything it caused. */
+  const run = async (mode: string, tokens: object[]) => {
+    clearTurnings();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await setSheet(5);
+    await automation(mode);
+    await place(...tokens);
+    fight(...tokens.slice(0, 1).map((t) => (t as { id: string }).id));
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await turn()).toEqual({ ok: true });
+    if (mode === 'suggest') {
+      const { id } = await card();
+      if (id) expect(await ask('undead.turn.resolve', { id, choice: 'resolve' })).toEqual({ ok: true });
+    }
+    if (tokens.length > 0) await told();
+    await barrier();
+    return Object.fromEntries(MEMBERS.map((who) => [who, heard[who].map(([event]) => event)]));
+  };
+
+  afterEach(() => clearState(campaignId));
+
+  it.each(['auto', 'suggest'])('%s: the same for no undead, a hidden one turned and three hidden ones destroyed', async (mode) => {
+    const none = await run(mode, []);
+    const one = await run(mode, [unseen('wight', 2, 'Wight')]);
+    expect((await effectsNow()).map((r) => r.targetTokenId)).toEqual(['wight']);
+    const three = await run(mode, [unseen('a', 2, 'Skeleton'), unseen('b', 3, 'Skeleton'), unseen('c', 4, 'Zombie')]);
+    expect((await Promise.all(['a', 'b', 'c'].map(tokenNow))).map((t) => t.hp!.current)).toEqual([0, 0, 0]);
+    // The barrier's own roll, and nothing else.
+    expect(none).toEqual({ alice: ['dice.rolled'], bob: ['dice.rolled'], spec: ['dice.rolled'] });
+    expect(one).toEqual(none);
+    expect(three).toEqual(none);
+    // The DM is sent each of them.
+    expect(of('gm', 'map.changed').length).toBeGreaterThan(0);
+    expect(of('gm', 'initiative.state').length).toBeGreaterThan(0);
+  });
+
+  it('one in plain sight is sent, and once: hidden ones beside it add nothing', async () => {
+    const seen = [undead('wight', 'Wight', 2, FAILS), undead('bones', 'Skeleton', 3, FAILS)];
+    const alone = await run('auto', seen);
+    for (const who of MEMBERS) expect(alone[who]).toEqual(expect.arrayContaining(['map.changed', 'effects.state', 'undead.turned']));
+    expect(await run('auto', [...seen, unseen('a', 2, 'Skeleton'), unseen('b', 3, 'Wight')])).toEqual(alone);
+  });
+
+  it('a send to everyone that one of these overtakes still reaches everyone', async () => {
+    await place();
+    await barrier();
+    const io = getSocketInstance();
+    const changed = new ChangedOnly();
+    await changed.prime(async () => sendEffectsState(io, campaignId, await campaignSockets(io, campaignId) as unknown as EffectsRecipient[], changed));
+    for (const who of WHO) heard[who] = [];
+    await sendEffectsState(io, campaignId, undefined, changed);
+    await barrier();
+    expect(MEMBERS.map((who) => of(who, 'effects.state').length)).toEqual([0, 0, 0]);
+    await Promise.all([sendEffectsState(io, campaignId), sendEffectsState(io, campaignId, undefined, changed)]);
+    await barrier();
+    for (const who of MEMBERS) expect(of(who, 'effects.state').length).toBeGreaterThan(0);
+  });
+});
+
 describe('who may ask', () => {
   it('the cleric\'s player and the DM; no other player, no spectator', async () => {
     await place(undead('wight', 'Wight', 2, FAILS));
@@ -346,7 +428,7 @@ describe('who may ask', () => {
 
   it('the same request twice at once is one', async () => {
     await place(undead('wight', 'Wight', 2, FAILS));
-    expect(await Promise.all([turn(), turn()])).toEqual([{ ok: true }, { ok: true }]);
+    expect(await Promise.all([turn(), turn()])).toEqual([{ ok: true }, { ok: true, repeated: true }]);
     await told();
     await barrier();
     expect(await saves()).toHaveLength(1);
