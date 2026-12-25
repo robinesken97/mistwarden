@@ -9,7 +9,7 @@
 // ============================================
 
 import { useId, useRef, useState } from 'react';
-import { EyeOff, ShieldCheck } from 'lucide-react';
+import { EyeOff } from 'lucide-react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { Token } from '@/types';
@@ -23,7 +23,7 @@ import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { DC_BOX, GHOST_IN_ROW } from './SpellAreaCard';
-import { playersHave, trapName, TrapNoticeCard } from './TrapNotices';
+import { playersHave, TrapDc, trapName, TrapNoticeCard } from './TrapNotices';
 
 export interface TrapControlsProps {
   area: MapArea;
@@ -89,7 +89,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
         {parts.length > 0 && (
           <p className="parts-line text-sm">
             <span className="library-row-parts">
-              {parts.map(([word, dc]) => <span key={word} className="whitespace-nowrap">{word} <ShieldCheck aria-hidden="true" className="mr-1 inline-block size-4 text-ink-secondary [vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]" />DC {dc}</span>)}
+              {parts.map(([word, dc]) => <span key={word} className="whitespace-nowrap">{word} <TrapDc dc={dc!} /></span>)}
             </span>
           </p>
         )}

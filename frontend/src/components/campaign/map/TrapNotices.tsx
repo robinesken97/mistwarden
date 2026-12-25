@@ -9,7 +9,7 @@
 // ============================================
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Search } from 'lucide-react';
+import { Search, ShieldCheck } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -18,7 +18,7 @@ import type { MapArea, TrapCharacter, TrapNoticedEvent, TrapSenseAck } from '@/t
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
 import PromptCard from '@/components/ui/PromptCard';
-import DcPart from '@/components/ui/DcPart';
+import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { What, Who } from '@/components/ui/FeedLine';
 import { Row } from '@/components/ui/Row';
 import { trapChecks } from '@/utils/rules/traps';
@@ -29,6 +29,9 @@ import { isBurningSide } from './spellWalls';
 export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trigger';
 /** Whether the players have this trap on their map (the server's areaSentTo). */
 export const playersHave = (area: Pick<MapArea, 'audience' | 'hiddenFromPlayers'>) => area.audience === 'ALL' && !area.hiddenFromPlayers;
+
+/** "[shield] DC 15", as the damage and save cards say a DC. */
+export const TrapDc = ({ dc }: { dc: number }) => <span className="whitespace-nowrap"><ShieldCheck aria-hidden="true" className={`mr-1 inline-block size-4 text-ink-secondary ${ICON_ON_CAPS_16}`} />DC {dc}</span>;
 
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 
@@ -69,7 +72,7 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
       lead={unasked && characters.length === 1
         ? <><Who>{first.name}</Who> {first.notices ? 'notices' : 'may notice'} <What>{name}</What>.</>
         : <>Who notices <What>{name}</What> in passing.</>}
-      note={detectDc === undefined ? undefined : detectDc === null ? 'It has no DC to notice it.' : <DcPart dc={detectDc} />}
+      note={detectDc === undefined ? undefined : detectDc === null ? 'It has no DC to notice it.' : <TrapDc dc={detectDc} />}
       leadAir
       row={characters.length > 0 ? characters.map((c) => <CharacterRow key={c.tokenId} character={c} />) : undefined}
       primary={{ label: 'Done', onClick: onClose }}

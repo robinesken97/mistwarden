@@ -200,6 +200,7 @@ describe('how the items look', () => {
       ['Roll...', 'plain', false, null],
       ['Rotate Left', 'plain', false, 'Turn 45 degrees anticlockwise'],
       ['Rotate Right', 'plain', false, 'Turn 45 degrees clockwise'],
+      ['Sense traps', 'plain', false, null],
       ['Edit Token', 'brand', true, null],
       ['Add to Initiative', 'accent', false, null],
       ['Duplicate Token', 'plain', false, null],

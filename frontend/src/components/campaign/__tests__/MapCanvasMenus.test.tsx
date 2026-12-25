@@ -328,6 +328,7 @@ const GM_ROTATE = [...ROTATE, TELEPORT, PUSH, 'Size [1 × 1]'];
 const MOUNT = 'Mount on…▶ (accent, opens a submenu)';
 /** The GM's items after any Roll... of the creature's, for a creature on the material plane. */
 const GM_ITEMS = [
+  'Sense traps',
   'Edit Token (brand, bold)',
   'Add to Initiative (accent)',
   'Duplicate Token',
@@ -420,7 +421,7 @@ describe("the DM's token menu", () => {
     rightClick(0, 19);
 
     // An object is never pushed (D2).
-    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => !r.startsWith('Send to Spirit Realm'))]);
+    expect(rows()).toEqual([...GM_ROTATE.filter((r) => r !== PUSH), ...GM_ITEMS.filter((r) => r !== 'Sense traps' && !r.startsWith('Send to Spirit Realm'))]);
   });
 
   it('on a token with no type: a creature without a character, a player with one', () => {
@@ -443,6 +444,7 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual([
       ...GM_ROTATE,
       'Roll...',
+      'Sense traps',
       'Edit Token (brand, bold)',
       'Add to Initiative (accent)',
       'Duplicate Token',

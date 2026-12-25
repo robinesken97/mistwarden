@@ -68,7 +68,7 @@ function DetectionFold({ choices }: { choices: AreaChoices }) {
           <BlockRow label="Disarm" hint="With thieves' tools."><OptionalNumber label="DC to disarm" value={disableDc} onChange={choices.setDisableDc} {...dc} /></BlockRow>
           <BlockRow label="Falls" hint="Feet it drops the creature."><OptionalNumber label="Feet it drops the creature" value={fallFt} onChange={choices.setFallFt} min={AREA_LIMITS.minFallFt} max={AREA_LIMITS.maxFallFt} placeholder="ft" /></BlockRow>
         </BlockRows>
-        <FieldLabel as="div">Kind of trap</FieldLabel>
+        <FieldLabel as="div" className="mt-3">Kind of trap</FieldLabel>
         <Seg
           size="field"
           label="Kind of trap"

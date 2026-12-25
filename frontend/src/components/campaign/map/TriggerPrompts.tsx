@@ -293,11 +293,14 @@ export function TriggerCard({ card, onClose }: { card: TriggerCardState; onClose
     );
   }
 
-  const tile = fired.mode === 'auto'
-    ? `Resolve rolls the damage and ${fired.tokenName}'s save, and applies them.`
+  // What Resolve rolls: the attacks, the damage, the creature's save.
+  const rolled = [fired.attack && 'the attacks', (fired.dice || fired.extra || fired.fallFt) && 'the damage', fired.save && `${fired.tokenName}'s save`].filter(Boolean) as string[];
+  const rolls = rolled.length > 1 ? `${rolled.slice(0, -1).join(', ')} and ${rolled[rolled.length - 1]}` : rolled[0];
+  const tile = !rolls ? 'Resolve gives the condition.' : fired.mode === 'auto'
+    ? `Resolve rolls ${rolls}, and applies ${rolled.length > 1 ? 'them' : 'it'}.`
     : fired.mode === 'suggest'
-      ? `Resolve rolls the damage and ${fired.tokenName}'s save, you apply them.`
-      : 'Resolve tells you the dice and the DC to roll.';
+      ? `Resolve rolls ${rolls}, you apply ${rolled.length > 1 ? 'them' : 'it'}.`
+      : fired.save ? 'Resolve tells you the dice and the DC to roll.' : 'Resolve tells you what to roll.';
   const symbol = spellSymbol(spell);
   return (
     <PromptCard
