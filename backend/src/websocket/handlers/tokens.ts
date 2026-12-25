@@ -918,9 +918,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // Stored and told; a mount's riders move with it, each its own move.
       const changed = changedPositions(before, moved);
       const group = changed.map((c) => c.token.id);
+      const groupFrom = new Map(changed.map((c) => [c.token.id, c.from]));
       for (const { token: t, from } of changed) {
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
-        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group });
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom });
       }
       if (spent) await resendInitiativeState(io, campaignId);
       await tellMove(campaignId, told);

@@ -2723,8 +2723,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);
+    const groupFrom = new Map(moves.map((m) => [m.token.id, m.from]));
     for (const { token: t, from, fromElevation } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group, groupFrom });
     }
     await tellMove(campaignId, told);
 

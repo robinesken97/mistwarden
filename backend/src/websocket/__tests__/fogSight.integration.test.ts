@@ -21,6 +21,7 @@ import { passAreaTime } from '../../services/areaZones';
 import { getSocketInstance } from '../utils';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers } from '../../services/reactions';
+import { whoSees } from '../../services/stealth';
 import * as shared from '../shared';
 
 jest.setTimeout(30000);
@@ -104,7 +105,7 @@ const setUp = async (...more: unknown[]) => {
   heard = [];
   gm.emit('map.change', { mapId });
   await until(() => heard.some(([e]) => e === 'map.changed'), 'the map');
-  await holds('scout', 'goblin', 'ogre', 'wolf');
+  await holds(...(place(...more) as Array<{ id: string; visible: boolean; layer: string }>).filter((t) => t.visible && t.layer === 'token').map((t) => t.id));
   heard = [];
 };
 beforeEach(() => setUp());
@@ -280,8 +281,7 @@ describe.each(['heavilyObscured', 'magicalDarkness'])('%s on a token that moves'
   });
 
   it('on the player\'s own token: it takes the cloud along, so what stood in the old one is seen by their other token, and the bearer sees nothing out of its own', async () => {
-    await setUp(tok('mate', 5, 17, { controlledBy: playerId, type: 'player', disposition: null }), tok('imp', 3, 10)).catch(() => undefined);
-    await holds('scout', 'goblin', 'ogre', 'wolf', 'mate', 'imp');
+    await setUp(tok('mate', 5, 17, { controlledBy: playerId, type: 'player', disposition: null }), tok('imp', 3, 10));
     // About the scout at (2, 10): the imp stands in it.
     await fog({ effect, followTokenId: 'scout' });
     await until(() => !page.has('imp'), 'the imp to go');
@@ -356,6 +356,33 @@ describe('an opportunity attack on a creature that leaves reach', () => {
     await walkOff({ blindsightRadius: 2 });
     expect(offers()).toBe(1);
     await walkOff({ truesightRadius: 12 });
+    expect(offers()).toBe(0);
+  });
+  /** walkOff with these tokens beside the usual ones; `move` is the token dragged off. */
+  const walkOffAmong = async (more: unknown[], tokenId = 'wolf', wolf: Record<string, unknown> = {}) => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...place().map((t) => ((t as { id: string }).id === 'wolf' ? { ...(t as object), position: { x: 3, y: 10 }, ...wolf } : t)), ...more]) } });
+    clearOffers();
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'wolf', combatants: [combatant('scout', 'player'), combatant('wolf', 'npc')] });
+    heard = [];
+    await drop(gm, tokenId, 3, 17);
+  };
+  it.each([['the DM hides', { visible: false }], ['on the other plane', { layer: 'spirit' }]])('is offered to a player\'s creature whatever darkness lies on a token %s', async (_what, unseen) => {
+    const lurker = tok('lurker', 2, 12, unseen);
+    await setUp(lurker);
+    expect((await cloud('magicalDarkness', { followTokenId: 'lurker' })).ok).toBe(true);
+    await walkOffAmong([lurker]);
+    expect(offers()).toBe(1);
+    // The DM's own creature is kept from seeing by a hidden one's darkness, not by the other plane's.
+    const tokens = readTokens(toJson([tok('guard', 2, 10), tok('scout', 3, 10, { controlledBy: playerId }), lurker]) as never);
+    const seeing = await whoSees(campaignId, mapId, tokens, [tokens[0]], tokens[1]);
+    expect([...seeing!]).toEqual('layer' in unseen ? ['guard'] : []);
+  });
+  it('is judged with what moved along put back too: the fog on its mount', async () => {
+    const horse = tok('horse', 3, 10, { size: { width: 2, height: 2 } });
+    await setUp(horse);
+    await fog({ followTokenId: 'horse' });
+    await walkOffAmong([horse], 'horse', { mountedOn: 'horse' });
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'wolf')?.position.y).toBeGreaterThan(14);
     expect(offers()).toBe(0);
   });
   it('is not in plain darkness, but with darkvision', async () => {

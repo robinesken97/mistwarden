@@ -380,7 +380,7 @@ export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
 }
 
 /**
- * The foes whose reach the mover left in this move: on the other side, able
+ * The foes whose reach the mover left in this move: on the other side and the same plane, able
  * to react, within reach where it started (`from`) and out of it where it stopped, noticing it there. `bodies`: each
  * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block. `seeing`: who has the mover in sight
  * where it started; null where the map does not say.
@@ -393,7 +393,7 @@ export function reachesLeft(mover: Token, from: { x: number; y: number; elevatio
   return reactors.filter((r) => {
     const side = sideOf(r);
     if (r.id === mover.id || !side || side === moverSide || !canReact(r)) return false;
-    if (r.mountedOn === mover.id || mover.mountedOn === r.id) return false;
+    if (r.mountedOn === mover.id || mover.mountedOn === r.id || (r.layer ?? 'token') !== (mover.layer ?? 'token')) return false;
     const body = bodies.get(r.id) ?? { reachFt: reachFt(r), senses: (r.statBlock as { senses?: unknown } | null | undefined)?.senses };
     return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses, !seeing || seeing.has(r.id));
   });
@@ -444,7 +444,9 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const near = reachesLeft(mover, from, reactors, map, bodies);
   // Sight is worked out only where a reach was left, on the map as it stood before the move.
   const stood = { ...mover, position: { x: from.x, y: from.y } };
-  const seeing = near.length ? await whoSees(event.campaignId, event.mapId, map.tokens.map((t) => (t.id === mover.id ? stood : t)), near, stood) : null;
+  // What moved with it too: a rider's torch, the fog on its mount.
+  const before = map.tokens.map((t) => { const was = event.groupFrom?.get(t.id); return t.id === mover.id ? stood : was ? { ...t, position: { x: was.x, y: was.y } } : t; });
+  const seeing = near.length ? await whoSees(event.campaignId, event.mapId, before, near, stood) : null;
   const foes = reachesLeft(mover, from, near, map, bodies, seeing);
   const barred = await reactionsBarred(event.campaignId, foes);
   let offered = 0;

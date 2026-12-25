@@ -318,7 +318,7 @@ const DIM_LIGHT: RollModeReason = { label: 'Dim light', effect: 'dis' };
 const DARKNESS: RollModeReason = { label: 'Darkness', effect: 'fail', conditional: 'for what can only be seen' };
 
 /** The map as light and sight are judged on it, the time of day and its areas counted; null where its lighting is off. `tokens`: as they stood at another moment. */
-async function litMap(campaignId: string, mapId: string, tokens?: readonly Token[]) {
+async function litMap(campaignId: string, mapId: string, { tokens }: { tokens?: readonly Token[] } = {}) {
   const map = await prisma.map.findFirst({
     where: { id: mapId, campaignId },
     select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT, campaign: { select: TIME_OF_DAY_SELECT } },
@@ -326,7 +326,7 @@ async function litMap(campaignId: string, mapId: string, tokens?: readonly Token
   if (!map?.lightingEnabled) return null;
   return { ...(await withAreaWalls(tokens ? { ...map, tokens: toJson(tokens) as Prisma.JsonValue } : map)), globalIllumination: effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
 }
-type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { everyBearer?: boolean };
+type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string> };
 
 /** Magical darkness doesn't impede a devil's darkvision (SRD 5.1, Monsters: Devils); the warlock's invocation of that name does more (`normalInDark`). */
 const seesThroughDarkness = (statBlock: unknown): boolean => {
@@ -358,11 +358,12 @@ function sightOf(map: LitMap, token: Token, { character, applied }: Pick<Creatur
 }
 
 /** How a creature sees the squares of `judged`, for the DM. Lights are carried by the tokens shown on its plane, as the map draws them, and by those asked about, hidden or not. */
-function sightForDm(map: LitMap, creature: Creature, judged: ReadonlySet<string>): (tokenId: string) => PlaceSeen {
+function sightForDm(map: LitMap, creature: Creature, judged: ReadonlySet<string>, shownBearers = false): (tokenId: string) => PlaceSeen {
   const tokens = readTokens(map.tokens);
   const viewer = tokens.find((t) => t.id === creature.token.id);
   if (!viewer) return () => 'clear';
-  const sees = sightOf({ ...map, everyBearer: true }, withBlockSenses(viewer, map.feetPerSquare), creature, tokens.filter((t) => t.layer === viewer.layer && (t.visible || judged.has(t.id))));
+  const bearers = new Set(tokens.filter((t) => t.layer === viewer.layer && (!shownBearers || t.visible !== false)).map((t) => t.id));
+  const sees = sightOf({ ...map, bearers }, withBlockSenses(viewer, map.feetPerSquare), creature, tokens.filter((t) => t.layer === viewer.layer && (t.visible || judged.has(t.id))));
   return (tokenId) => {
     const at = tokens.find((t) => t.id === tokenId);
     return at ? sees(tokenCentre(at, map)) : 'clear';
@@ -371,13 +372,14 @@ function sightForDm(map: LitMap, creature: Creature, judged: ReadonlySet<string>
 
 /**
  * Which of `viewers` can see `target` on the map with its tokens as given (before a move, services/reactions.ts): light, walls, darkness
- * and fog, each with its own senses. Null where the map's lighting is off and nothing says. For the server's own decisions: what is hidden counts.
+ * and fog, each with its own senses. Null where the map's lighting is off and nothing says. For the server's own decisions: what is hidden counts,
+ * but not the darkness or fog on a hidden token for a creature a player controls, who would miss a card and not be told why.
  */
 export async function whoSees(campaignId: string, mapId: string, tokens: readonly Token[], viewers: readonly Token[], target: Token): Promise<ReadonlySet<string> | null> {
-  const map = await litMap(campaignId, mapId, tokens);
+  const map = await litMap(campaignId, mapId, { tokens });
   if (!map) return null;
   const creatures = await creaturesOf(campaignId, viewers, true);
-  return new Set(creatures.filter((c) => ['clear', 'dim'].includes(sightForDm(map, c, new Set([target.id]))(target.id))).map((c) => c.token.id));
+  return new Set(creatures.filter((c) => ['clear', 'dim'].includes(sightForDm(map, c, new Set([target.id]), !!c.token.controlledBy)(target.id))).map((c) => c.token.id));
 }
 
 /**

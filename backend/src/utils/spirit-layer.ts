@@ -520,11 +520,11 @@ export interface PlayerSight {
  * areaLights), counted as map lights; the browser reads the same from the areas it holds.
  * `heavilyObscured` is the fog no line of sight crosses (areaGeometry.ts fogAreas).
  * `borneAt` gives the darkness and the fog with the areas that follow this token about another place, or null where none
- * does: a token asked about where a drag has it takes its cloud along. `everyBearer`: areas on tokens that are not among
- * the ones handed in count too, for what the DM alone reads.
+ * does: a token asked about where a drag has it takes its cloud along. `bearers`: the tokens whose darkness and fog
+ * count, where that is not the tokens handed in: what the server decides for itself knows of hidden ones too.
  */
 export type SightAreas = { magicalDarkness?: readonly DarknessOutline[]; heavilyObscured?: readonly FogArea[] };
-export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; everyBearer?: boolean; areaLights?: readonly AreaLight[] };
+export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; bearers?: ReadonlySet<string>; areaLights?: readonly AreaLight[] };
 
 /** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
 function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown) {
@@ -570,7 +570,7 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
   const inside: InsideFn = (p, poly) => isPointVisible(p, poly);
   // Darkness and fog on a token these viewers may not have at all (hidden, or on the other plane) are never sent to them,
   // so they hide nothing from them either. On one they only do not see, the bearer inside its own cloud, they still count.
-  const counts = (a: { follows?: string }) => !a.follows || map.everyBearer === true || tokens.some((t) => t.id === a.follows);
+  const counts = (a: { follows?: string }) => !a.follows || (map.bearers ? map.bearers.has(a.follows) : tokens.some((t) => t.id === a.follows));
   const darkOf = (areas: SightAreas) => sightTest((areas.magicalDarkness ?? []).filter(counts), (areas.heavilyObscured ?? []).filter(counts));
   const dark = darkOf(map);
   /** The same for a token asked about at a place of its own, its darkness and fog with it. */
