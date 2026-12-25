@@ -15,6 +15,7 @@ import FloatingLayer from '@/components/ui/FloatingLayer';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
+import { MenuNote } from '@/components/campaign/compact/SheetMenuRows';
 import { cn } from '@/utils/cn';
 
 interface CharacterContextMenuProps {
@@ -152,7 +153,9 @@ export default function CharacterContextMenu({
             case 'heading':
               return <p key={item.id} className={MENU_ROW_CLASSES.heading}>{item.label}</p>;
             case 'text':
-              return <p key={item.id} className={look === 'panel' ? 'px-3 py-1.5 text-sm text-ink select-none' : MENU_ROW_CLASSES.text}>{item.label}{item.note && <span className="block text-ink-muted">{item.note}</span>}</p>;
+              return item.note
+                ? <div key={item.id} className="px-3 py-3 text-base text-ink select-none"><MenuNote label={item.label} note={item.note} /></div>
+                : <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
             case 'command': {
               const Icon = item.icon;
               return (

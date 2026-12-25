@@ -222,18 +222,18 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       row={(
         <>
           {options.length > 1 && (
-            <li className={cn('list-none pt-2.5', !shown && 'pb-2.5')}>
+            <li className={cn('list-none pt-3', !shown && 'pb-3')}>
               <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />
             </li>
           )}
           {weapons.length > 1 && (
-            <li className="list-none pt-2.5">
+            <li className="list-none pt-3">
               <ChoiceSegments label="Weapon" hideLabel value={weapon!.name} onChange={setWeaponPicked} disabled={busy} wraps className={TRACK_SEG} options={weapons.map((w) => [w.name, w.name] as const)} />
             </li>
           )}
           {shown}
           {slots.length > 1 && (
-            <li className="list-none pb-2.5">
+            <li className="list-none pb-3">
               <Select aria-label={`Slot for ${option!.name}`} value={String(slot)} disabled={busy} onChange={(e) => setSlotPicked(Number(e.target.value))}>
                 {slots.map((level) => <option key={level} value={level}>{`${levelLabel(level)} slot`}</option>)}
               </Select>
