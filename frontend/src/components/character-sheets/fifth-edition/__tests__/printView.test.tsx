@@ -4,7 +4,7 @@
  * it to this reader. The spells are SRD 5.1 ones plus one invented "imported"
  * spell whose text the server keeps from a player.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -14,6 +14,8 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
 import { cardText, collectPrintSpells, defaultPaper, inPages, packPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import { flowRows } from '@/utils/printFeatures';
+import { section } from '../print/PrintPages';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -110,6 +112,7 @@ describe('the spells a spellbook prints', () => {
 });
 
 describe('the artwork of the printed sheet', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
   it('packs blocks onto pages without splitting one, and takes the frame off a block taller than a page', () => {
     expect(packPages([50, 40, 40], [true, false, false], 100)).toEqual([{ blocks: [0, 1], framed: true }, { blocks: [2], framed: true }]);
     expect(packPages([10, 10], [true, true], 100)).toHaveLength(2);
@@ -121,6 +124,8 @@ describe('the artwork of the printed sheet', () => {
   });
 
   it('stands behind every sheet page, hidden from readers, the night scene only on the first', async () => {
+    // With nothing measured a page is one flow, and the spellbook alone is no sheet page: two groups come from a tall block.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('pp-room') ? 100 : this.dataset.block ? 60 : 0; });
     renderPage('?show=sheet');
     await screen.findByRole('switch', { name: 'Artwork' });
     const pages = [...document.querySelectorAll('section.print-page')];
@@ -139,7 +144,7 @@ describe('the artwork of the printed sheet', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(document.querySelector('.print-root')).not.toHaveAttribute('data-art');
     expect(document.querySelector('.pp-framed, .pp-block')).toBeNull();
-    expect(document.querySelectorAll('section.print-page')).toHaveLength(2);
+    expect(document.querySelectorAll('section.print-page')).toHaveLength(1);
   });
 
   it('sets the paper and the frame from the address, Letter by default where it is the office paper', async () => {
@@ -186,7 +191,7 @@ describe('a feature the sheet holds as a pointer to the library', () => {
 });
 
 describe('the print view', () => {
-  it('prints the sheet with what the player typed by hand, each part on its own page', async () => {
+  it('prints the sheet with what the player typed by hand, one part right under another', async () => {
     const { container } = renderPage('?show=sheet');
     expect(await screen.findByText('Ilsa')).toBeInTheDocument();
     expect(screen.getByText('Cartography')).toBeInTheDocument();
@@ -194,19 +199,18 @@ describe('the print view', () => {
     expect(screen.getByText('Arcane Recovery.')).toBeInTheDocument();
     expect(screen.getByText('Rope')).toBeInTheDocument();
     const pages = container.querySelectorAll('section.print-page');
-    expect(pages.length).toBe(2); // no biography written, so no third page
+    expect(pages.length).toBe(1); // nothing starts a page of its own (jsdom has no heights to fill one)
     pages.forEach((page) => expect(page.getAttribute('data-print-part')).toBe('sheet'));
     expect(container.querySelectorAll('.print-heading').length).toBeGreaterThan(4);
     expect(container.querySelector('[data-print-hide]')).not.toBeNull();
   });
 
-  it('prints the spellbook as cards, nine to a page, a new page for the spellbook', async () => {
+  it('prints the spells as cards under a head a level, in the sheet’s own pages when both are chosen', async () => {
     const { container } = renderPage('?show=both&layout=cards');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
-    const spellbook = container.querySelector('section[data-print-part="spells"]')!;
-    expect(spellbook.classList.contains('print-page')).toBe(true);
-    expect(spellbook.querySelectorAll('.print-card-page').length).toBe(1);
-    const cards = spellbook.querySelectorAll('[data-spell-card]');
+    expect(container.querySelector('section[data-print-part="spells"]')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Cantrips' }).closest('section')).toHaveAttribute('data-print-part', 'sheet');
+    const cards = container.querySelectorAll('section.print-page [data-spell-card]');
     expect(cards.length).toBe(6);
     const missile = within(cards[2] as HTMLElement);
     expect(missile.getByText('Magic Missile')).toBeInTheDocument();
@@ -227,7 +231,7 @@ describe('the print view', () => {
     expect(within(entry).getByText('concentration')).toBeInTheDocument();
     expect(screen.getByText(TEXT.mm!)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Cantrips' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Level 2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^2nd level/ })).toBeInTheDocument();
     // Read through the campaign's spell endpoints, once per linked spell.
     expect(api.getCampaignSpell.mock.calls.map((c) => c[1]).sort()).toEqual(['glimmer', 'mm', 'shield']);
     expect(api.getCampaignSpell.mock.calls.every((c) => c[0] === 'c1')).toBe(true);
@@ -411,14 +415,43 @@ describe('page one of the printed sheet', () => {
     expect(bard(5)).toContain('short');
   });
 
+  it('gives each class its own hit die and as many circles as it has levels', () => {
+    const container = printed({
+      class: 'Paladin',
+      level: 12,
+      classes: [{ name: 'Paladin', level: 7 }, { name: 'Sorcerer', level: 5 }],
+      hitDice: [{ die: 'd10', maximum: 7, remaining: 7, class: 'Paladin' }, { die: 'd6', maximum: 5, remaining: 5, class: 'Sorcerer' }],
+    });
+    expect(container.querySelector('[aria-label="7 hit dice"]')!.parentElement).toHaveTextContent(/d10.*Paladin/);
+    expect(container.querySelector('[aria-label="5 hit dice"]')!.parentElement).toHaveTextContent(/d6.*Sorcerer/);
+  });
+
   it('puts race, class and the rest on one line and leaves fields to write into', () => {
     const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
-    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5 Human Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5 Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500', 'Player Sam']);
     const tiles = [...container.querySelectorAll('.pp-tile')];
     expect(tiles.find((t) => t.textContent!.startsWith('Hit Points'))).toHaveTextContent(/^Hit Pointsof 44Temp$/);
     expect(container.querySelector('[aria-label="5 hit dice"]')!.children).toHaveLength(5);
     expect(container.querySelector('[aria-label="6 levels of exhaustion"]')!.children).toHaveLength(6);
     expect(container.querySelector('[aria-label="1 inspiration"]')).not.toBeNull();
     expect(container.textContent).not.toContain('Blinded');
+  });
+});
+
+describe('a group on the printed pages', () => {
+  it('keeps its head with two rows and says "continued" over the rows a next page takes', () => {
+    const made = section('gear', 'Equipment', ['Rope', 'Torch', 'Flint', false]);
+    expect(made.blocks).toHaveLength(2);
+    const first = render(<>{made.blocks[0]}</>).container;
+    expect(first.textContent).toBe('EquipmentRopeTorch');
+    expect(made.heads.has(made.blocks[0])).toBe(false);
+    expect(render(<>{made.heads.get(made.blocks[1])}</>).container.textContent).toBe('Equipment continued');
+    expect(section('none', 'Equipment', []).blocks).toEqual([]);
+  });
+
+  it('flows page one’s features into the columns, a head never alone with one row', () => {
+    // Room for the head and one row at the left: nothing goes there. All feats fit at the right, two class rows under them.
+    expect(flowRows({ left: 25, right: 100 }, 10, [12, 12, 12], [12, 12, 12], [20, 20])).toEqual({ left: 0, other: 2, over: 3 });
+    expect(flowRows({ left: 40, right: 45 }, 10, [12, 12, 12, 12], [12, 12, 12, 12], [20, 20, 20])).toEqual({ left: 2, other: 0, over: 0 });
   });
 });

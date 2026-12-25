@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** /dev/print/:id (small | large | caster | veteran | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
 
+import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
 import { api } from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
@@ -76,12 +77,15 @@ const CHARACTERS: Record<string, Character> = {
   } as Character,
 };
 
+const SECOND_DIE: Record<string, number> = { Fighter: 10, Sorcerer: 6 };
+
 /** A feature as the builder stores it: the SRD mapping's uses and dice on the entry. */
 function classSample(id: string, name: string, race: string, classes: Array<[string, number]>, features: Array<[string, FeatureOrigin['kind'], string, number?]>, scores: number[], saves: number[], die: number, more: object = {}): Character {
   const level = classes.reduce((sum, [, n]) => sum + n, 0);
   const base = sheet(name, classes.map(([cls]) => cls).join(' / '), level, scores, saves, {
-    race, classes: classes.map(([cls, n]) => ({ name: cls, level: n })), background: 'Acolyte', alignment: 'Neutral good', playerName: 'Sam', experiencePoints: 6500,
-    armorClass: 16, hp: { current: 0, maximum: level * (die / 2 + 3), temporary: 0 }, hitDice: hitDice(`d${die}`, level, classes[0]![0]),
+    race, classes: classes.map(([cls, n]) => ({ name: cls, level: n })), background: 'Acolyte', alignment: 'Neutral good', playerName: 'Sam', experiencePoints: XP_BY_LEVEL[level - 1],
+    // `die` is the first class's; a second class brings its own.
+    armorClass: 16, hp: { current: 0, maximum: level * (die / 2 + 3), temporary: 0 }, hitDice: classes.flatMap(([cls, n], i) => hitDice(`d${i === 0 ? die : SECOND_DIE[cls]}`, n, cls)),
     skills: { athletics: { proficient: true }, insight: { proficient: true }, perception: { proficient: true } },
     attacks: [attack('Longsword', 6, '1d8+3', 'slashing'), attack('Javelin', 6, '1d6+3', 'piercing', { properties: ['thrown 30/120'] })],
     proficiencies: { armor: 'Light armor, medium armor', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Dwarvish' }, ...more,
@@ -149,7 +153,18 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
   ['Grappler', 'feat', 'Grappler'], ['Shelter of the Faithful', 'background', 'Acolyte'],
 ], [16, 10, 14, 10, 12, 18], [4, 5], 10, {
   classes: [{ name: 'Paladin', level: 7, subclass: 'Oath of Devotion' }, { name: 'Sorcerer', level: 5, subclass: 'Draconic Bloodline' }],
-  spellcasting: { class: 'Paladin', ability: 'charisma', slots: slots([4, 3, 3, 2]), spells: [] },
+  spellcasting: {
+    class: 'Paladin', ability: 'charisma', slots: slots([4, 3, 3, 2]),
+    spells: ([[0, 'Fire Bolt', 'Light', 'Mage Hand', 'Prestidigitation'], [1, 'Bless', 'Cure Wounds', 'Divine Favor', 'Magic Missile', 'Shield'], [2, 'Aid', 'Lesser Restoration', 'Misty Step', 'Scorching Ray'], [3, 'Fireball', 'Revivify']] as const)
+      .flatMap(([level, ...names]) => names.map((name, i) => ({ name, level, prepared: level > 0 && i < 2, description: `${name}: a sample line about what it does, its target and how long it lasts, long enough to take a second line on the paper.` }))),
+  },
+  inventory: ['Longsword', 'Javelin', 'Chain Mail', 'Shield', 'Holy Symbol', 'Backpack', 'Bedroll', 'Mess Kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Potion of Healing']
+    .map((name, i) => item(name, { quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }) })),
+  currency: { pp: 2, gp: 145, ep: 0, sp: 30, cp: 12 },
+  appearance: { age: 34, height: '3 ft 2', weight: '42 lb', eyes: 'green', hair: 'brown' },
+  personality: { traits: 'I keep a list of every debt.', ideals: 'Nobody is left behind.', bonds: 'The lantern of my temple.', flaws: 'I trust too fast.' },
+  backstory: 'Tamsin grew up in a river town and served its temple as a lamplighter.\n\nWhen the river took the lower streets, she swore her oath on the last lantern still burning.\n\nShe has walked the roads since, looking for those the water carried off.',
+  treasure: 'A silver locket with a river stone in it.',
 });
 (veteran.data as { featuresAndTraits: unknown[] }).featuresAndTraits.push(
   { name: 'Lantern Vigil', source: 'Feat', level: 4, description: 'You have advantage on saving throws against being frightened while you carry a lit lantern.', origin: { kind: 'feat', owner: 'Lantern Vigil' } },

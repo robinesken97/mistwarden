@@ -181,3 +181,21 @@ export function printFeatures(data: FifthEditionCharacterData, found: ReadonlyAr
   own.sort((a, b) => weight(a) - weight(b) || order.indexOf(a.group!) - order.indexOf(b.group!) || a.index - b.index);
   return { own, other: rows.filter((r) => RIGHT.includes(kind(r))).sort((a, b) => weight(a) - weight(b) || RIGHT.indexOf(kind(a)) - RIGHT.indexOf(kind(b)) || a.index - b.index) };
 }
+
+/**
+ * Page one where not everything fits side by side: how many class rows stand under the left column (`own`), how many
+ * feat and trait rows under the right one (`other`), and how many more class rows under those (`over`, only once all
+ * of `other` stands there). All are heights; `head` is a group head's, which a list with no row does without.
+ */
+export function flowRows(free: { left: number; right: number }, head: number, own: readonly number[], ownRight: readonly number[], other: readonly number[]): { left: number; other: number; over: number } {
+  // A head stands with at least two rows.
+  const fit = (room: number, heights: readonly number[]) => {
+    let count = 0;
+    let used = head;
+    while (count < heights.length && used + heights[count]! <= room) used += heights[count++]!;
+    return count < Math.min(2, heights.length) ? { count: 0, used: 0 } : { count, used: count ? used : 0 };
+  };
+  const left = fit(free.left, own).count;
+  const feats = fit(free.right, other);
+  return { left, other: feats.count, over: feats.count === other.length ? fit(free.right - feats.used, ownRight.slice(left)).count : 0 };
+}

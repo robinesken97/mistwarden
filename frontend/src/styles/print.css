@@ -6,8 +6,7 @@
  * are glyphs and borders, as a browser leaves backgrounds out by default.
  *
  * Page breaks: a part starts a new page (.print-page), a box never splits
- * (.print-keep), a heading stays with what follows (.print-heading), and a
- * page of nine cards ends its page (.print-card-page). Sizes are in mm; the
+ * (.print-keep), and a heading stays with what follows (.print-heading). Sizes are in mm; the
  * paper's measures and the @page rule of the chosen paper come from the page
  * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter at a 10 mm
  * margin with room to spare.
@@ -169,10 +168,13 @@
   height: calc(var(--pp-height, 279mm) - 21mm);
 }
 /* The head a next page repeats, measured unseen. */
+/* Laid out to be measured, at no height of its own: it would add empty sheets at the end. */
 .pp-framed.pp-lead-room {
   position: absolute;
   visibility: hidden;
-  height: auto;
+  height: 0;
+  overflow: hidden;
+  padding-block: 0;
 }
 .pp-pages + .print-page {
   break-before: page;
@@ -223,9 +225,6 @@
 }
 .print-heading {
   break-after: avoid;
-}
-.print-card-page:not(:last-child) {
-  break-after: page;
 }
 
 /* Type: the app's own, in black. */
@@ -424,6 +423,14 @@
 }
 .pp-columns[data-single] {
   grid-template-columns: 1fr;
+}
+.pp-flowroot,
+.pp-list {
+  display: flow-root;
+}
+/* A head under a column's own content stands 28 px of ink clear of it. */
+.pp-list > .pp-h {
+  margin: 5mm 0 0.7mm;
 }
 p.pp-marks.pp-marks-left {
   justify-content: flex-start;
@@ -668,6 +675,10 @@ p.pp-marks-grid {
 .pp-table tr {
   break-inside: avoid;
 }
+/* The inventory's rows are a table each. */
+.pp-items {
+  table-layout: fixed;
+}
 .pp-dl {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -694,20 +705,16 @@ p.pp-marks-grid {
   color: var(--pp-muted);
 }
 
-/* Spellbook: cards, nine to a page, about 61 by 66 mm (three rows fit an iPad's print). */
-.print-card-page {
+/* Spellbook: cards, three to a row. */
+.pp-card-row {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 66mm;
   gap: 3mm;
-}
-/* A narrow screen scrolls the card sheet inside its paper instead of squeezing the cards. */
-@media screen {
-  .print-card-page {
-    min-width: 190mm;
-  }
+  margin-bottom: 3mm;
 }
 .pp-card {
+  /* As high as the row's longest text, 66 mm at the most. */
+  max-height: 66mm;
   display: flex;
   flex-direction: column;
   overflow: hidden;

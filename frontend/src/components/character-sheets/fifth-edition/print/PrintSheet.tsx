@@ -7,15 +7,15 @@
  * black. Styles: styles/print.css.
  */
 
-import { Fragment, createElement, type CSSProperties } from 'react';
+import { Fragment, createElement, type CSSProperties, type ReactNode } from 'react';
 import { Check, Circle, CircleCheckBig, Coins, Crosshair, Eye, Footprints, Heart, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
-import { FeatureSymbol, featureBlocks as pageOneBlocks } from './PrintFeatures';
+import { FeatureSymbol, usePageOne } from './PrintFeatures';
 import Markdown from '@/components/common/Markdown';
 import { paperText, type Found } from '../components/FeaturePointer';
-import { PrintPages } from './PrintPages';
+import { joinSections, PrintPages, section, type Section } from './PrintPages';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
@@ -50,6 +50,7 @@ import {
   fifthEditionArmorClass,
   fifthEditionPreparedMax,
   slotChips,
+  sheetClassLevels,
   fifthEditionSpeed,
   fifthEditionOtherSpeeds,
   sheetAbilityModifier,
@@ -118,7 +119,7 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency: 'Prof.' };
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4' }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize }) {
+export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4', after }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize; after?: Section }) {
   const data = character.data as FifthEditionCharacterData;
   // Weight only where the character's campaign tracks encumbrance (p12).
   const weighs = showsItemWeight(character.campaign);
@@ -151,7 +152,6 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     .map((key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${data.appearance![key]}`);
   const traits = (['traits', 'ideals', 'bonds', 'flaws'] as const).filter((key) => data.personality?.[key]?.trim());
   const allies = data.alliesAndOrganizations?.name?.trim() || data.alliesAndOrganizations?.description?.trim();
-  const bio = looks.length > 0 || traits.length > 0 || data.backstory?.trim() || allies || data.treasure?.trim();
 
   const mods = standingModifiers(data);
   const immune = conditionImmunities(mods).map((c) => c.condition.replace(/^./, (letter) => letter.toUpperCase()));
@@ -181,15 +181,15 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   if ((data.darkvisionFeet ?? 0) > 0) tiles.push(['Darkvision', Eye, `${data.darkvisionFeet} ft`]);
 
   const identity = [
-    <>Level {data.level} {data.race} <PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</>,
+    <>Level {data.level} {data.race}</>,
+    data.class && <><PrintPicture src={classPicture({ name: classNames[0]! })} />{classNames.length > 1 ? sheetClassLevels(data).map((c) => `${c.name} ${c.level}`).join(' / ') : data.class}</>,
     data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>{data.background}</>,
     data.alignment,
     data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
     data.playerName && `Player ${data.playerName}`,
   ];
 
-  const pageOne = pageOneBlocks(feats, classNames.length === 1 ? classNames[0] : undefined);
-  const first = [
+  const headBlock = (
         <header key="head" className="print-keep pp-head">
           <div className="pp-title">{data.characterName || character.name || 'Unnamed Character'}</div>
           <div className="pp-subtitle"><Parts parts={identity} /></div>
@@ -209,7 +209,9 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
               </div>
             ))}
           </div>
-        </header>,
+        </header>
+  );
+  const abilitiesBlock = (
         <Fragment key="abilities">
         {stats && (
           <>
@@ -237,9 +239,10 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
             </div>
           </>
         )}
-        </Fragment>,
-        <div key="columns" className="pp-columns pp-fight">
-          <div>
+        </Fragment>
+  );
+  const skillsColumn = (
+    <>
             <h2 className="pp-h print-heading">Skills</h2>
             <ul className="pp-checklist print-keep" style={{ columns: 1 }}>
               {FIFTH_EDITION_SKILLS.map((skill) => {
@@ -264,8 +267,10 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
             </ul>
             <p className="pp-marks" aria-hidden="true"><span><Mark on />Proficient</span><span><Mark on expert />Expertise</span></p>
             {lines.map(([label, value]) => <p key={label} className="pp-line-mid"><strong>{label} </strong>{value}</p>)}
-          </div>
-          <div>
+    </>
+  );
+  const combatColumn = (
+    <>
             <h2 className="pp-h print-heading">Combat</h2>
             <div className="print-keep pp-mid">
               <p className="pp-castline">
@@ -320,42 +325,13 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
             ) : (
               <p className="pp-muted">None recorded</p>
             )}
-          </div>
-        </div>,
-        ...pageOne.blocks,
-        <Fragment key="casting">
-        {caster && (
-          <>
-            <h2 className="pp-h print-heading">Spellcasting</h2>
-            <div className="print-keep pp-mid">
-              {[
-                { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
-                ...others.map((other) => ({ ...other, extra: false as const })),
-              ].map(({ name, ability, sheet, extra }, at) => (
-                <p key={name ?? ''}>
-                  {(name || (at === 0 && slots.length > 0)) && (
-                    <span className="pp-castline">
-                      {name && <strong><PrintPicture src={classPicture({ name })} />{name}</strong>}
-                      {/* The slots are of all classes together: beside the first class. */}
-                      {at === 0 && slots.length > 0 && (
-                        <span className="pp-slots"><strong>Slots </strong><Parts parts={slots.map(([level, total]) => <>{level} <Circles count={Math.min(total, 9)} label={`${level} level slots`} /></>)} /></span>
-                      )}
-                    </span>
-                  )}{' '}
-                  <Parts parts={[
-                    <>Ability <Ability name={ability} /></>,
-                    <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
-                    <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
-                    extra,
-                  ]} />
-                </p>
-              ))}
-              {/* The count is of all classes together. */}
-              {others.length > 0 && prepared && <p>{prepared}</p>}
-            </div>
-          </>
-        )}
-        </Fragment>,
+    </>
+  );
+  const pageOne = usePageOne({ lists: feats, fallback: classNames.length === 1 ? classNames[0] : undefined, lead: [headBlock, abilitiesBlock], skills: skillsColumn, combat: combatColumn });
+  const first = [
+        headBlock,
+        abilitiesBlock,
+        <Fragment key="columns">{pageOne.columns}</Fragment>,
   ];
   // One block per feature, so that a long list runs on a next page between two of them.
   const onPageOne = new Map([...feats.own, ...feats.other].map((f) => [f.index, f]));
@@ -373,81 +349,100 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
       </div>,
     ];
   });
-  const featureBlocks = featureText.length > 0 ? featureText : features.length > 0 ? [] : [<p key="none" className="pp-muted">None recorded</p>];
-  const second = [
-        <Fragment key="proficiencies">
-        <h2 className="pp-h print-heading">Proficiencies &amp; Languages</h2>
-        <dl className="pp-dl print-keep">
-          {([['Armor', proficiencies.armor], ['Weapons', proficiencies.weapons], ['Tools', proficiencies.tools], ['Languages', proficiencies.languages]] as const).map(([label, value]) => (
-            <div key={label} style={{ display: 'contents' }}>
-              <dt>{label === 'Languages' ? <Ico><ElementIcon name="languages" /></Ico> : <PrintPicture src={itemSymbol(label === 'Armor' ? 'shield' : label === 'Weapons' ? 'weapon' : 'tool').src} />}{label}</dt>
-              <dd>{value.trim() || '—'}</dd>
-            </div>
-          ))}
-        </dl>
-        </Fragment>,
-        featureBlocks.length > 0 && <Fragment key="features">
-        <h2 className="pp-h print-heading">Features &amp; Traits</h2>
-        {featureBlocks[0]}
-        </Fragment>,
-        ...featureBlocks.slice(1),
-        data.additionalFeaturesAndTraits && <p key="more" className="pp-text">{data.additionalFeaturesAndTraits}</p>,
-        <Fragment key="equipment">
-        <h2 className="pp-h print-heading">Equipment</h2>
-        {inventory.length > 0 ? (
-          <table className="pp-table">
-            <thead><tr><th>Qty</th><th>Item</th>{weighs && <th>Weight</th>}<th>Notes</th></tr></thead>
-            <tbody>
-              {inventory.map(({ item, linked: entry }, idx) => (
-                <tr key={idx}>
-                  <td>{item.quantity ?? 1}</td>
-                  <td>
-                    <PrintPicture src={carriedGlyph(item, entry)} />
-                    {itemDisplayName(item.name)}
-                    {item.equipped && <span className="pp-tag">equipped</span>}
-                    {item.requiresAttunement && <span className="pp-tag">{item.attuned ? 'attuned' : 'attunement'}</span>}
-                  </td>
-                  {weighs && <td>{item.weight != null ? `${item.weight} lb` : ''}</td>}
-                  <td className="pp-text">{item.notes ?? ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : <p className="pp-muted">None recorded</p>}
-        {currency && (
-          <p className="print-keep" style={{ marginTop: '2mm' }}>
-            <Ico><Coins /></Ico><strong>Coins </strong>
-            <Parts parts={(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => `${currency[coin] ?? 0} ${coin}`)} />
-          </p>
-        )}
-        </Fragment>,
-  ];
-  const story = bio ? [
-        looks.length > 0 && (
-          <Fragment key="looks">
-            <h2 className="pp-h print-heading">Appearance</h2>
-            <p className="print-keep"><Parts parts={looks} /></p>
-          </Fragment>
-        ),
-        traits.length > 0 && (
-          <Fragment key="traits">
-            <h2 className="pp-h print-heading">Personality</h2>
-            <dl className="pp-dl print-keep">
-              {traits.map((key) => (
-                <div key={key} style={{ display: 'contents' }}><dt>{key.charAt(0).toUpperCase() + key.slice(1)}</dt><dd className="pp-text">{data.personality![key]}</dd></div>
-              ))}
-            </dl>
-          </Fragment>
-        ),
-        data.backstory?.trim() && (<Fragment key="backstory"><h2 className="pp-h print-heading">Backstory</h2><p className="pp-text">{data.backstory}</p></Fragment>),
-        allies && (
-          <Fragment key="allies">
-            <h2 className="pp-h print-heading">Allies &amp; Organizations</h2>
-            <p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>
-          </Fragment>
-        ),
-        data.treasure?.trim() && (<Fragment key="treasure"><h2 className="pp-h print-heading">Treasure</h2><p className="pp-text">{data.treasure}</p></Fragment>),
-  ] : [];
+  if (data.additionalFeaturesAndTraits) featureText.push(<p key="more" className="pp-text">{data.additionalFeaturesAndTraits}</p>);
+  if (featureText.length === 0 && features.length === 0) featureText.push(<p key="none" className="pp-muted">None recorded</p>);
+  // A table a row, so that a long one runs on between two: fixed widths keep the columns one under another.
+  const table = (part: 'thead' | 'tbody', key: number | string, row: ReactNode) => (
+    <table key={key} className="pp-table pp-items">
+      <colgroup>
+        <col style={{ width: '9%' }} />
+        <col style={{ width: weighs ? '43%' : '46%' }} />
+        {weighs && <col style={{ width: '12%' }} />}
+        <col />
+      </colgroup>
+      {part === 'thead' ? <thead>{row}</thead> : <tbody>{row}</tbody>}
+    </table>
+  );
+  const items = inventory.map(({ item, linked: entry }, idx) => table('tbody', idx, (
+    <tr>
+      <td>{item.quantity ?? 1}</td>
+      <td>
+        <PrintPicture src={carriedGlyph(item, entry)} />
+        {itemDisplayName(item.name)}
+        {item.equipped && <span className="pp-tag">equipped</span>}
+        {item.requiresAttunement && <span className="pp-tag">{item.attuned ? 'attuned' : 'attunement'}</span>}
+      </td>
+      {weighs && <td>{item.weight != null ? `${item.weight} lb` : ''}</td>}
+      <td className="pp-text">{item.notes ?? ''}</td>
+    </tr>
+  )));
+  const coins = currency && (
+    <p key="coins" className="print-keep" style={{ marginTop: '2mm' }}>
+      <Ico><Coins /></Ico><strong>Coins </strong>
+      <Parts parts={(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => `${currency[coin] ?? 0} ${coin}`)} />
+    </p>
+  );
+  const paragraphs = (text: string) => text.split(/\n{2,}/).map((part, i) => <p key={i} className="pp-text">{part}</p>);
+  const later = joinSections([
+    pageOne,
+    { blocks: caster ? [
+        <div key="casting" className="print-keep pp-flowroot">
+          <h2 className="pp-h print-heading">Spellcasting</h2>
+          <div className="print-keep pp-mid">
+            {[
+              { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
+              ...others.map((other) => ({ ...other, extra: false as const })),
+            ].map(({ name, ability, sheet, extra }, at) => (
+              <p key={name ?? ''}>
+                {(name || (at === 0 && slots.length > 0)) && (
+                  <span className="pp-castline">
+                    {name && <strong><PrintPicture src={classPicture({ name })} />{name}</strong>}
+                    {/* The slots are of all classes together: beside the first class. */}
+                    {at === 0 && slots.length > 0 && (
+                      <span className="pp-slots"><strong>Slots </strong><Parts parts={slots.map(([level, total]) => <>{level} <Circles count={Math.min(total, 9)} label={`${level} level slots`} /></>)} /></span>
+                    )}
+                  </span>
+                )}{' '}
+                <Parts parts={[
+                  <>Ability <Ability name={ability} /></>,
+                  <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
+                  <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
+                  extra,
+                ]} />
+              </p>
+            ))}
+            {/* The count is of all classes together. */}
+            {others.length > 0 && prepared && <p>{prepared}</p>}
+          </div>
+        </div>,
+    ] : [], heads: new Map() },
+    section('proficiencies', 'Proficiencies & Languages', [
+      <dl key="list" className="pp-dl print-keep">
+        {([['Armor', proficiencies.armor], ['Weapons', proficiencies.weapons], ['Tools', proficiencies.tools], ['Languages', proficiencies.languages]] as const).map(([label, value]) => (
+          <div key={label} style={{ display: 'contents' }}>
+            <dt>{label === 'Languages' ? <Ico><ElementIcon name="languages" /></Ico> : <PrintPicture src={itemSymbol(label === 'Armor' ? 'shield' : label === 'Weapons' ? 'weapon' : 'tool').src} />}{label}</dt>
+            <dd>{value.trim() || '—'}</dd>
+          </div>
+        ))}
+      </dl>,
+    ]),
+    section('features', 'Features & Traits', featureText),
+    section('equipment', 'Equipment', inventory.length > 0 ? [...items, coins] : [<p key="none" className="pp-muted">None recorded</p>, coins],
+      inventory.length > 0 ? table('thead', 'head', <tr><th>Qty</th><th>Item</th>{weighs && <th>Weight</th>}<th>Notes</th></tr>) : undefined),
+    section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep"><Parts parts={looks} /></p>] : []),
+    section('traits', 'Personality', traits.length > 0 ? [
+      <dl key="traits" className="pp-dl print-keep">
+        {traits.map((key) => (
+          <div key={key} style={{ display: 'contents' }}><dt>{key.charAt(0).toUpperCase() + key.slice(1)}</dt><dd className="pp-text">{data.personality![key]}</dd></div>
+        ))}
+      </dl>,
+    ] : []),
+    section('backstory', 'Backstory', data.backstory?.trim() ? paragraphs(data.backstory) : []),
+    section('allies', 'Allies & Organizations', allies ? [<p key="allies" className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>] : []),
+    section('treasure', 'Treasure', data.treasure?.trim() ? paragraphs(data.treasure) : []),
+    ...(after ? [after] : []),
+  ]);
 
-  return <PrintPages art={art} paper={paper} groups={[first, second, story]} heads={new Map(pageOne.blocks.slice(1).map((block, i) => [block, pageOne.heads[i + 1]]))} />;
+  // One flow: every block right under the one before, a new page only where the old one is full.
+  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={pageOne.probe} />;
 }

@@ -1,6 +1,6 @@
 /**
- * A 5E character's spellbook as paper: cards, nine to a page, or a list by
- * level with the full text.
+ * A 5E character's spellbook as paper: cards, three to a row, or a list with
+ * the full text, under a head a level.
  *
  * A spell added from the library prints the library's stats and text, read
  * through the campaign's spell endpoints as this reader: an imported text the
@@ -14,7 +14,10 @@ import { useQueries } from '@tanstack/react-query';
 import { ArrowRightFromLine, CircleStar, Clock, Hand, Hourglass, Ruler } from 'lucide-react';
 import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
-import { Ico, Parts, PrintPicture } from './PrintSymbol';
+import { joinSections, section, type Section } from './PrintPages';
+import { Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { ORDINAL } from '@/utils/featureUses';
+import { slotChips } from '@/utils/rules/fifthEdition';
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CARD_TEXT_MAX, cardText, collectPrintSpells, inPages, type PrintSpellRow } from '@/utils/printSpells';
@@ -154,37 +157,25 @@ function SpellEntry({ spell }: { spell: PrintSpell }) {
   );
 }
 
+/** The spells under a head a level, its slots beside it: a list's entries or rows of three cards. */
+export function spellSections(data: FifthEditionCharacterData, spells: PrintSpell[], layout: SpellbookLayout): Section {
+  const chips = slotChips(data);
+  return joinSections([...new Set(spells.map((s) => s.row.level))].map((level) => {
+    const at = spells.filter((s) => s.row.level === level);
+    const slots = chips.filter((chip) => chip.level === level).reduce((sum, chip) => sum + chip.total, 0);
+    const title = level === 0 ? 'Cantrips' : <span>{ORDINAL[level - 1]} level{slots > 0 && <> <Circles count={Math.min(slots, 9)} label={`${ORDINAL[level - 1]} level slots`} /></>}</span>;
+    return section(`spells-${level}`, title, layout === 'cards'
+      ? inPages(at, 3).map((row, i) => <div key={i} className="pp-card-row print-keep">{row.map((spell, j) => <SpellCard key={j} spell={spell} />)}</div>)
+      : at.map((spell, i) => <SpellEntry key={i} spell={spell} />));
+  }));
+}
+
 export function PrintSpellbook({ character, spells, layout }: { character: Character; spells: PrintSpell[]; layout: SpellbookLayout }) {
-  const name = (character.data as FifthEditionCharacterData).characterName || character.name;
-  if (spells.length === 0) {
-    return (
-      <section className="print-page print-paper" data-print-part="spells">
-        <h2 className="pp-h">Spellbook of {name}</h2>
-        <p className="pp-muted">No spells recorded.</p>
-      </section>
-    );
-  }
-  if (layout === 'cards') {
-    return (
-      <section className="print-page" data-print-part="spells" data-layout="cards">
-        {inPages(spells, 9).map((page, i) => (
-          <div key={i} className="print-card-page print-paper">
-            {page.map((spell, j) => <SpellCard key={j} spell={spell} />)}
-          </div>
-        ))}
-      </section>
-    );
-  }
-  const levels = [...new Set(spells.map((s) => s.row.level))];
+  const data = character.data as FifthEditionCharacterData;
   return (
-    <section className="print-page print-paper" data-print-part="spells" data-layout="list">
-      <div className="pp-title">Spellbook of {name}</div>
-      {levels.map((level) => (
-        <div key={level}>
-          <h2 className="pp-h print-heading">{level === 0 ? 'Cantrips' : `Level ${level}`}</h2>
-          {spells.filter((s) => s.row.level === level).map((spell, i) => <SpellEntry key={i} spell={spell} />)}
-        </div>
-      ))}
+    <section className="print-page print-paper" data-print-part="spells" data-layout={layout}>
+      <div className="pp-title">Spellbook of {data.characterName || character.name}</div>
+      {spells.length === 0 ? <p className="pp-muted">No spells recorded.</p> : spellSections(data, spells, layout).blocks}
     </section>
   );
 }

@@ -22,7 +22,7 @@ import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
-import { PrintSpellbook, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
+import { PrintSpellbook, spellSections, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -175,8 +175,9 @@ function PrintView({ character }: { character: Character }) {
             data-art={art || undefined}
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
           >
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} />}
-            {part !== 'sheet' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
+            {/* With both, the spells flow on in the sheet's pages. */}
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} after={part === 'both' && spells.length > 0 ? spellSections(data, spells, layout) : undefined} />}
+            {part === 'spells' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
           </div>
         </div>
       </div>
