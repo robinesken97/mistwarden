@@ -27,6 +27,8 @@ const summary = {
   createdBy: { id: 'someone', displayName: 'Someone' },
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
+  classes: [{ name: 'Fighter', level: 1 }],
+  level: 1,
 } as unknown as CharacterTemplateSummary;
 const template = { ...summary, data: { characterName: 'Level 1 Fighter' } } as unknown as CharacterTemplate;
 
@@ -70,6 +72,12 @@ function renderPage(client: QueryClient) {
 }
 
 describe('using a template', () => {
+  it('shows the class and level the list carries', async () => {
+    renderPage(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await screen.findByRole('button', { name: /^Use$/ });
+    expect(document.body).toHaveTextContent('Fighter 1');
+  });
+
   it('adds the new character to the Characters page list', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData<Character[]>(queryKeys.characters, [existing]);

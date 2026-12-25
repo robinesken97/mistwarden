@@ -10,6 +10,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Dragging a creature in a fight sends the players the initiative order only where their own copy changed, so a hidden creature's move tells them nothing.
 - A trap's proposed hit is dealt once, also where two DM windows apply it.
 - Cackle Fever's third failed save names the token menu entry, and Affliction with more than 20 creatures selected puts it on all of them.
+- Character templates show their classes and levels with the class symbol, as the character lists do.
 
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
