@@ -36,7 +36,7 @@ const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 b
 export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush, wrap }: HeadTabsProps<Id>) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   return (
-    <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-surface-dark px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:p-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-surface-dark px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:px-1 max-sm:py-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
       {tabs.map(({ id: tab, label: word, icon: Icon, badge }, index) => {
         const on = tab === active;
         return (

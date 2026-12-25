@@ -63,6 +63,7 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
   if (!active) return null;
 
   const uploads = stats?.uploadsDisk;
+  const storage = stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014';
   const count = (value: number | undefined, name: string, line?: string) => (
     <Row lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{value ?? '\u2014'}</span>} title={name} line={line} />
   );
@@ -71,15 +72,15 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
     <>
       <HeadRefresh slot={headSlot} onRefresh={() => void loadStats()} busy={statsLoading} />
       {statsError && (stats
-        ? <p role="alert" className="mb-3 text-sm text-danger-ink">{statsError}</p>
-        : <LoadError message={statsError} onRetry={() => void loadStats()} />)}
+        ? <p role="alert" className="pt-4 text-sm text-danger-ink">{statsError}</p>
+        : <div className="pt-4"><LoadError message={statsError} onRetry={() => void loadStats()} /></div>)}
       {statsLoading && !stats ? (
         <RowGroup title="System overview" icon={BarChart3} headAs="h2"><LoadingRows label="Loading the dashboard" count={6} /></RowGroup>
       ) : (
         <>
           {/* No per-user storage quota is enforced: this warning is the check, before uploads, backups or the database fail. */}
           {uploads?.warning && (
-            <div role="alert" aria-label="Disk nearly full" className="flex gap-3 rounded-ui border border-danger/50 bg-fill px-4 py-4">
+            <div role="alert" aria-label="Disk nearly full" className="mt-4 flex gap-3 rounded-ui border border-danger/50 bg-fill px-4 py-4">
               <HardDrive className="size-5 shrink-0 text-danger-ink" aria-hidden="true" />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-danger-ink">The disk that holds your uploads is {uploads.usedPercent}% full ({formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free).</p>
@@ -91,15 +92,16 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
             </div>
           )}
           <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
-            {/* The figures' column is wider than a ring: it fits "185.5 MB" (rules §2, a value column takes the leading slot). */}
-            <RowGroup title="System overview" icon={BarChart3} headAs="h2" className="[&_.row]:grid-cols-[4.5rem_minmax(0,1fr)_auto]! [&_.row-ring]:w-18!">
+            {/* The figures take the leading slot as a column of their own width (rules §2), 56 px, 72 for a size such as "590.0 MB";
+                they are words, not rings, so a row is as tall as its ink. */}
+            <RowGroup title="System overview" icon={BarChart3} headAs="h2" className={cn('[&_.row-ring]:h-auto! [&_.row-ring]:w-auto! [&_.row-text]:min-h-0!', storage.length > 6 ? '[&_.row]:grid-cols-[4.5rem_minmax(0,1fr)_auto]!' : '[&_.row]:grid-cols-[3.5rem_minmax(0,1fr)_auto]!')}>
               {count(stats?.userCount, 'Users')}
               {count(stats?.campaignCount, 'Campaigns', stats ? `${stats.activeCampaignCount} active` : undefined)}
               {count(stats?.sessionCount, 'Sessions', stats ? `${stats.activeSessionCount} live` : undefined)}
               {count(stats?.characterCount, 'Characters')}
               {count(stats?.mapCount, 'Maps')}
               <Row
-                lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014'}</span>}
+                lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{storage}</span>}
                 title="Storage"
                 line={uploads && <span className={cn(uploads.warning && 'text-danger-ink')}>{formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free on disk</span>}
               />
@@ -119,7 +121,7 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
                     <tbody>
                       {stats.assetBreakdown.map((row) => (
                         <tr key={row.type} className="border-b border-hairline">
-                          <td className="py-3.5">{typeName(row.type)}</td>
+                          <td className="py-3">{typeName(row.type)}</td>
                           <td className="text-right">{row.count}</td>
                           <td className="text-right">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
                         </tr>
@@ -127,7 +129,7 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
                     </tbody>
                     <tfoot className="font-bold">
                       <tr>
-                        <td className="py-3.5">Total</td>
+                        <td className="py-3">Total</td>
                         <td className="text-right">{stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}</td>
                         <td className="text-right">{formatFileSize(stats.totalStorageBytes, ADMIN_SIZES)}</td>
                       </tr>
@@ -199,7 +201,7 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   const [heard, setHeard] = useState<PartState | null>(null);
   if (live !== 'checking' && live !== heard) setHeard(live);
 
-  const word = (text: string, colour: string) => <span className={cn('text-sm font-semibold whitespace-nowrap', colour)}>{text}</span>;
+  const word = (text: string, colour: string) => <span className={cn('text-sm font-semibold whitespace-nowrap [text-box:trim-both_cap_alphabetic]', colour)}>{text}</span>;
   const guide = live === 'polling only'
     ? { section: 'minimum-proxy-requirements', words: "Check your proxy's WebSocket settings" }
     : live === 'down' ? { section: 'live-features-dont-work-dice-token-movement-chat', words: 'Troubleshoot live connections' } : null;

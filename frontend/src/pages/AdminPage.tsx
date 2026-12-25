@@ -24,6 +24,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { adminService } from '@/services/admin.service';
 import type { AdminSystemSettings, AdminServerConfig } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
 import PageFrame from '@/components/ui/PageFrame';
 import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
@@ -48,6 +49,8 @@ const TABS: HeadTab<Tab>[] = [
   { id: 'backups', label: 'Backups', icon: HardDrive },
   { id: 'activity', label: 'Activity', icon: Activity },
 ];
+/** The tabs whose first element is a group head. */
+const GROUPS_FIRST: Tab[] = ['dashboard', 'settings', 'appearance', 'activity'];
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -105,7 +108,8 @@ export default function AdminPage() {
       headActions={<span ref={setHeadSlot} className="contents" />}
       tabs={<HeadTabs id="admin" label="Admin tabs" flush wrap tabs={TABS} active={activeTab} onSelect={setActiveTab} />}
     >
-      <div {...sheetTabPanel('admin', activeTab)} className="py-4">
+      {/* A tab that opens with a group head takes its 28 px from the head alone; search and note rows get 16. */}
+      <div {...sheetTabPanel('admin', activeTab)} className={cn('pb-4', !GROUPS_FIRST.includes(activeTab) && 'pt-4')}>
         <DashboardTab active={activeTab === 'dashboard'} {...shared} />
         <UsersTab active={activeTab === 'users'} {...shared} userId={user?.id} serverConfig={serverConfig} onOpenAssets={() => setActiveTab('assets')} />
         {activeTab === 'library' && <AdminLibraryTab />}

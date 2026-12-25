@@ -103,7 +103,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
 
   if (!active) return null;
 
-  const mono = (text: string) => <span className="font-mono text-xs break-all">{text}</span>;
+  const mono = (text: string) => <span className="font-mono text-xs break-words">{text}</span>;
   const value = (text: string) => <span className="text-sm whitespace-nowrap text-ink-secondary">{text}</span>;
   const READ_ONLY = 'Read only, set by environment variables.';
   const configLost = (words: string) => <p className="text-sm text-ink-muted">{words}</p>;
@@ -122,7 +122,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
             <>
               <FieldLabel htmlFor="admin-instance-name">Instance name</FieldLabel>
               <Input id="admin-instance-name" className="mt-3 h-11 text-base" value={settingsForm.instanceName} maxLength={100} onChange={(e) => setSettingsForm((f) => ({ ...f, instanceName: e.target.value }))} placeholder="Mistwarden" />
-              <p className="mt-3 mb-1 text-sm text-ink-muted">Shown in the browser tab and in the emails the instance sends.</p>
+              <p className="my-3 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Shown in the browser tab and in the emails the instance sends.</p>
               <SettingsRow label="Allow public registration" hint="Anyone can create an account on the registration page." hintId="allowRegistration-help">
                 <OnOff label="Allow public registration" checked={settingsForm.allowRegistration} onChange={(v) => setSettingsForm((f) => ({ ...f, allowRegistration: v }))} describedBy="allowRegistration-help" />
               </SettingsRow>

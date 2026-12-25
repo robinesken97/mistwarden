@@ -138,7 +138,7 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
             key={b.filename}
             data-menu={b.filename}
             lead={<RingSymbol grey><HardDrive aria-hidden="true" /></RingSymbol>}
-            title={<span className="break-all">{b.filename}</span>}
+            title={<span className="break-words">{b.filename}</span>}
             line={facts(formatFileSize(b.sizeBytes, ADMIN_SIZES), formatRelativeTime(b.createdAt))}
             trailing={(
               <>
