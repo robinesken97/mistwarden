@@ -210,8 +210,10 @@ function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] 
 /** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
 /** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
-export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', action, chosenId, toggles, rowState }: PickerProps<SpellSummary> & {
+export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
   maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
+  /** Off over a phone sheet (the level-up), as Modal's: that one already shows its grab handle. */
+  phoneSheetHandle?: boolean;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
   rowState?: (spell: SpellSummary) => Pick<Row, 'chosen' | 'disabled' | 'describedBy'>;
 }) {
@@ -234,6 +236,7 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
   return (
     <PickerDialog
       campaignId={campaignId}
+      phoneSheetHandle={phoneSheetHandle}
       title={title}
       icon={icon}
       action={action}
@@ -281,7 +284,7 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles, summary = toggles?.summary, noSearch = toggles?.noSearch, size }: {
+export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles, summary = toggles?.summary, noSearch = toggles?.noSearch, size, phoneSheetHandle }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
@@ -312,6 +315,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   noSearch?: boolean;
   /** A wider dialog, for rows whose facts need it (beasts and their speeds). */
   size?: 'lg';
+  phoneSheetHandle?: boolean;
 }) {
   const [said, setSaid] = useState<PickReply>('');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -408,6 +412,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       layer="overlay"
       fitContent
       phoneSheet
+      phoneSheetHandle={phoneSheetHandle}
       closeDisabled={toggles?.busy}
       footer={<>
         <Button type="button" variant="soft" disabled={toggles?.busy} onClick={onClose}>Cancel</Button>

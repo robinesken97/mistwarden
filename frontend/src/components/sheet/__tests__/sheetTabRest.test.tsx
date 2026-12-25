@@ -68,6 +68,12 @@ describe('Features', () => {
     expect(props.onSetFeatureUses).toHaveBeenLastCalledWith(0, 'Second Wind', 0);
   });
 
+  it('says what a feature gives where the rules know it', () => {
+    show(props, { ...data, featuresAndTraits: [{ name: 'Divine Health' }, { name: 'Extra Attack' }] });
+    expect(tab().getByText('Immune to disease')).toBeTruthy();
+    expect(tab().getByText('2 attacks per action')).toBeTruthy();
+  });
+
   it('shows a pick that is still open', () => {
     choices.list = [{ feature: 'Metamagic', name: 'Metamagic', className: 'Sorcerer', count: 2, open: 2, picked: [], options: [] }];
     show();
@@ -89,13 +95,16 @@ describe('the controls of a feature', () => {
   });
 
   it('opens the forms for Wild Shape, and says why it is off in one', async () => {
-    const options = vi.fn().mockResolvedValue({ ok: true, limit: { types: ['beast'], maxCr: 0.25, noSpeeds: [] }, options: [] });
+    const wolf = { id: 'wolf', name: 'Wolf', challengeRating: '1/4', creatureType: 'Medium beast', speed: '40 ft.' };
+    const options = vi.fn().mockResolvedValue({ ok: true, limit: { types: ['beast'], maxCr: 0.25, noSpeeds: [] }, options: [wolf] });
     const shape = { held: false, busy: false, unlimited: false, options, take: vi.fn() };
     const druid = [{ name: 'Wild Shape', uses: { max: 2, used: 0, recharge: 'short' } }];
     const view = withPools(druid, pools({ shape }));
     await userEvent.click(tab().getByRole('button', { name: 'Use Wild Shape' }));
     expect(screen.getByRole('dialog').textContent).toContain('Wild Shape');
     expect(options).toHaveBeenCalled();
+    await userEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: /Wolf/ }));
+    expect(shape.take).toHaveBeenCalledWith('wolf');
     view.unmount();
     withPools(druid, pools({ shape: { ...shape, held: true } }));
     expect(tab().getByRole('button', { name: 'Use Wild Shape' })).toHaveProperty('disabled', true);
@@ -108,6 +117,10 @@ describe('the controls of a feature', () => {
     await userEvent.click(tab().getByRole('combobox', { name: 'Sorcery points and spell slots' }));
     await userEvent.click(screen.getAllByRole('option', { name: 'Level 1 slot' })[0]!);
     expect(live.convert).toHaveBeenCalledWith(0, 'Font of Magic', 'create', 1);
+    // The second "Level 1 slot" stands under "Turn a slot into points".
+    await userEvent.click(tab().getByRole('combobox', { name: 'Sorcery points and spell slots' }));
+    await userEvent.click(screen.getAllByRole('option', { name: 'Level 1 slot' })[1]!);
+    expect(live.convert).toHaveBeenLastCalledWith(0, 'Font of Magic', 'turn', 1);
   });
 
   it('opens Lay on Hands on Use and spends the amount typed', async () => {
@@ -127,7 +140,12 @@ describe('the controls of a feature', () => {
     await userEvent.click(tab().getByRole('button', { name: 'Foretold 17' }));
     await userEvent.click(tab().getByRole('button', { name: "Use foretold 17 on someone else's roll" }));
     expect(foretold.spend).toHaveBeenCalledWith(17);
-    expect(tab().getByRole('button', { name: 'Enter the foretold d20s by hand' })).toBeTruthy();
+    await userEvent.click(tab().getByRole('button', { name: 'Enter the foretold d20s by hand' }));
+    const typed = tab().getByRole('textbox', { name: 'Foretold d20s, separated by commas' });
+    await userEvent.clear(typed);
+    await userEvent.type(typed, '3, 9');
+    await userEvent.click(tab().getByRole('button', { name: 'Save the foretold rolls' }));
+    expect(foretold.set).toHaveBeenCalledWith([3, 9]);
   });
 });
 

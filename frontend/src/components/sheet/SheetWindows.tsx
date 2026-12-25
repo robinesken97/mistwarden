@@ -150,8 +150,21 @@ function XpWindow({ props, core, head, onClose }: WindowProps) {
 const LOOKS = ['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const;
 const cap = (word: string) => word[0].toUpperCase() + word.slice(1);
 
-/** Everything about the character that no tab holds, the old sheet's Notes and its head line. */
 function NotesWindow({ props, core, onClose }: WindowProps) {
+  const { onEdit } = props;
+  return (
+    <Modal open onClose={onClose} title="Notes" icon={NotebookPen} size="sm" phoneSheet
+      footer={onEdit && <Button variant="soft" onClick={() => { onClose(); onEdit(); }}>Edit</Button>}>
+      <NotesContent props={props} core={core} />
+    </Modal>
+  );
+}
+
+/**
+ * Everything about the character that no tab holds, the old sheet's Notes and its head line. In the Notes window, and as the
+ * Sheet tab's last group (`title`) for a viewer, whose sheet has no menu. It reads named fields of what the server sent, never `notes`.
+ */
+export function NotesContent({ props, core, title }: { props: SheetProps; core: SheetCore; title?: string }) {
   const [large, setLarge] = useState(false);
   const { character, advancement, onEdit } = props;
   const data = core.stored;
@@ -179,39 +192,39 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
     ['Treasure', [{ text: data.treasure?.trim() }]],
     ['Additional features and traits', [{ text: data.additionalFeaturesAndTraits?.trim() }]],
   ] as Array<[string, Array<{ label?: string; text?: string }>]>).filter(([, lines]) => lines.some((l) => l.text));
+  const about = (
+    <div className="flex gap-4">
+      {portrait ? (
+        <button type="button" aria-label={`Portrait of ${name}`} title="Show the portrait large." onClick={() => setLarge(true)}
+          className="h-30 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-fill">
+          <img src={portrait} alt="" className="size-full object-cover" />
+        </button>
+      ) : (
+        <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" strokeWidth={0.96} aria-hidden="true" /></div>
+      )}
+      <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:last-child>*]:[text-box:trim-end_cap_alphabetic]">
+        {facts.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-muted">{label}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
   return (
     <>
-      <Modal open onClose={onClose} title="Notes" icon={NotebookPen} size="sm" phoneSheet
-        footer={onEdit && <Button variant="soft" onClick={() => { onClose(); onEdit(); }}>Edit</Button>}>
-        <div className="flex gap-4">
-          {portrait ? (
-            <button type="button" aria-label={`Portrait of ${name}`} title="Show the portrait large." onClick={() => setLarge(true)}
-              className="h-30 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-fill">
-              <img src={portrait} alt="" className="size-full object-cover" />
-            </button>
-          ) : (
-            <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" strokeWidth={0.96} aria-hidden="true" /></div>
-          )}
-          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:last-child>*]:[text-box:trim-end_cap_alphabetic]">
-            {facts.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-ink-muted">{label}</dt>
-                <dd className="break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        {parts.map(([title, lines]) => (
-          <RowGroup key={title} title={title}>
-            {lines.filter((l) => l.text).map((l) => (
-              <p key={l.label ?? title} className={cn(TRIM, 'whitespace-pre-wrap text-sm leading-5 text-ink-secondary [&+p]:mt-4')}>
-                {l.label && <span className="font-semibold text-ink">{l.label}: </span>}{l.text}
-              </p>
-            ))}
-          </RowGroup>
-        ))}
-        {parts.length === 0 && <p className={cn(HINT, 'mt-6')}>No biography yet.{onEdit ? ' Use Edit to write one.' : ''}</p>}
-      </Modal>
+      {title ? <RowGroup as="div" title={title}>{about}</RowGroup> : about}
+      {parts.map(([head, lines]) => (
+        <RowGroup key={head} title={head}>
+          {lines.filter((l) => l.text).map((l) => (
+            <p key={l.label ?? head} className={cn(TRIM, 'whitespace-pre-wrap text-sm leading-5 text-ink-secondary [&+p]:mt-4')}>
+              {l.label && <span className="font-semibold text-ink">{l.label}: </span>}{l.text}
+            </p>
+          ))}
+        </RowGroup>
+      ))}
+      {parts.length === 0 && <p className={cn(HINT, 'mt-6')}>No biography yet.{onEdit ? ' Use Edit to write one.' : ''}</p>}
       {large && portrait && (
         <Modal open onClose={() => setLarge(false)} title={name} icon={Image} size="sm" phoneSheet>
           <img src={portrait} alt={`Portrait of ${name}`} className="max-h-[27.5rem] w-full rounded-xl object-contain" />

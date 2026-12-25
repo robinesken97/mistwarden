@@ -65,8 +65,8 @@ const COINS: Array<{ key: Coin; name: string }> = [
 const key = (name: string) => name.trim().toLowerCase();
 
 
-/** What "Use" does on a row. `off`: no charge left. `opens`: the opened row holds the choice. */
-interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; opens?: boolean; press: () => void }
+/** What "Use" does on a row. `off`: no charge left. */
+interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; press: () => void }
 
 /** A healing item's dice carry the sketch's green heart (rules §5 "Dice terms"). */
 function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
@@ -140,7 +140,7 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
         <form className="mt-3 grid grid-cols-[5.5rem_1fr_1fr] gap-2" onSubmit={(e) => { e.preventDefault(); if (typed) change(typed); }}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPicked(null); } }}>
           <input autoFocus aria-label={`${coin.name} coins`} placeholder="Amount" inputMode="numeric" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)}
-            className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-well text-center text-base font-bold text-ink tabular-nums placeholder:font-normal placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-brand" />
+            className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-fill text-center text-base font-bold text-ink tabular-nums placeholder:font-normal placeholder:text-ink-muted focus:outline-2 focus:-outline-offset-1 focus:outline-brand" />
           <Button type="submit" variant="soft" disabled={!typed}>Add</Button>
           <Button type="button" variant="soft" disabled={!typed || typed > (currency[coin.key] ?? 0)} onClick={() => change(-typed!)}>Spend</Button>
         </form>
@@ -190,8 +190,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const placeBar = useRef<HTMLDivElement>(null);
   useEffect(() => { if (askingPlace) placeBar.current?.focus({ preventScroll: true }); }, [askingPlace]);
   // The row a question was asked on takes the focus back once it is answered, and again if the answer moves it.
-  const back = useRef<{ name: string; from: InventoryItem[] } | null>(null);
-  const answered = (name: string) => { back.current = { name, from: inventory }; };
+  const back = useRef<{ name: string; from: InventoryItem[] | null } | null>(null);
+  // `saves`: the answer changes the list, which may move the row. Cancel, Back and "just roll" save nothing.
+  const answered = (name: string, saves = false) => { back.current = { name, from: saves ? inventory : null }; };
   useLayoutEffect(() => {
     const to = back.current;
     if (!to) return;
@@ -200,7 +201,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         .filter((title) => title.textContent === itemDisplayName(to.name));
       (titles.find((title) => title.closest('[data-open]')) ?? titles[0])?.focus({ preventScroll: true });
     }
-    if (inventory !== to.from) back.current = null;
+    if (!to.from || inventory !== to.from) back.current = null;
   });
   const [kept, setSort] = useInventorySort(props.character.id);
   const sort = effectiveSort(kept, showWeight);
@@ -233,7 +234,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   };
 
   /** Drink or use one up, and spend a charge (asking first under Suggest) or open a wand's spells: an item may do both. */
-  const pressesOf = (group: GroupId, index: number): Press[] => {
+  const pressesOf = (index: number): Press[] => {
     if (!live) return [];
     const row = inventory[index];
     const link = linked[index];
@@ -252,11 +253,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     if (!charges) return presses;
     const left = charges.max - charges.used;
     const use = { label: consumable ? `Use ${name}, ${left} charge${left === 1 ? '' : 's'} left` : `Use ${name}`, verb: 'Use' as const, off: left <= 0 };
-    const rowKey = `${group}:${index}`;
-    // A roll that grows with each charge past the first, or an item whose charges go on its Cast rows: the opened row holds both.
-    if ((row.useRoll && row.useRollPerCharge) || (live.items?.table && itemSpellsOf(row)?.spells.length && !row.useRoll)) {
-      return [...presses, { ...use, opens: true, press: () => openRow.toggle(rowKey) }];
-    }
+    // A roll that grows with each charge past the first, or an item whose charges go on its Cast rows: those take the charges, no "Use".
+    if ((row.useRoll && row.useRollPerCharge) || (live.items?.table && itemSpellsOf(row)?.spells.length && !row.useRoll)) return presses;
     return [...presses, {
       ...use,
       press: () => {
@@ -264,7 +262,6 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         const choice = chargeSpendChoice(live.ammoCharges ?? 'auto');
         if (choice !== 'ask') return live.useItem(index, name, 1, choice === 'spend');
         setAskingUse({ index, was: JSON.stringify(row) });
-        if (openRow.key !== rowKey) openRow.toggle(rowKey);
       },
     }];
   };
@@ -336,18 +333,18 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const left = max ? max.max - max.used : 0;
     const attack = attackOf(name);
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
-    // A carried row's first Use stands at its end.
-    const presses = pressesOf(group, index).slice(group === 'carried' ? 1 : 0);
+    const presses = pressesOf(index);
     // A row whose item changed since the question was asked shows its buttons again.
     const usesAsk = askingUse?.index === index && askingUse.was === JSON.stringify(row);
     const castAsk = askingCast?.index === index && askingCast.was === JSON.stringify(row) ? askingCast.spell : null;
-    const buttons: ReactNode[] = presses.filter((p) => !p.opens).map((p) => (
+    const buttons: ReactNode[] = presses.map((p) => (
       <Button key={p.label} variant="soft" disabled={p.off} aria-label={p.label} onClick={p.press}>{presses.length > 1 ? p.verb : 'Use'}</Button>
     ));
     if (scroll && table) buttons.push(<Button key="read" variant="soft" loading={items!.busy === `read ${index}`} disabled={!!items!.busy} aria-label={`Read ${name}`} onClick={() => table.read(index, name)}>Read</Button>);
     if (ammo) buttons.push(<Button key="spend" variant="soft" disabled={quantity < 1} aria-label={`Spend one of ${name}`} onClick={() => items!.fire(index, name)}>Spend</Button>);
     if (ammo && table) buttons.push(<Button key="recover" variant="soft" loading={items!.busy === 'recover' && !!spent} disabled={!spent || !!table.noSearch || !!items!.busy} aria-label={`Recover ${name}`} onClick={() => table.recover()}>Recover</Button>);
     if (onAttack && attack && row.equipped) buttons.push(<Button key="attack" variant="soft" aria-label={`Attack with ${name}`} onClick={() => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name))}>Attack</Button>);
+    if (live && row.attuned) buttons.push(<Button key="unattune" variant="soft" aria-label={`Unattune ${name}`} onClick={() => live.pickEquipment('attuned', { index, name }, null)}>Unattune</Button>);
     if (live && row.requiresAttunement && !row.attuned) buttons.push(<Button key="attune" variant="soft" aria-label={`Attune to ${name}`} onClick={() => live.pickEquipment('attuned', null, { index, name })}>Attune</Button>);
 
     const choose = (value: string) => {
@@ -359,8 +356,29 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     };
     const notes = row.notes && (link ? row.notes : noSemicolons(row.notes));
     const all = [
-      // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
-      (notes || link) && <div key="text">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
+      // What is pressed stands first under the facts, then place and quantity, then the text.
+      usesAsk && <SpendAsk key="ask-use" count={1} onBack={() => { answered(name); setAskingUse(null); }}
+        onAnswer={(spend) => { answered(name, spend); setAskingUse(null); live!.useItem(index, name, 1, spend); }} />,
+      castAsk && (
+        <SpendAsk key="ask-cast" count={castAsk.charges} without="Just cast" onBack={() => { answered(name); setAskingCast(null); }}
+          onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend); }} />
+      ),
+      buttons.length > 0 && !usesAsk && <div key="buttons" className="flex flex-wrap gap-2">{buttons}</div>,
+      spells.length > 0 && !castAsk && (
+        <ul key="spells" aria-label={`Spells of ${name}`}>
+          {spells.map((spell) => (
+            <li key={spell.name} className="flex min-h-11 items-center justify-between gap-3">
+              <span>
+                {spell.name}
+                <span className="text-ink-muted">, {left < spell.charges ? 'needs ' : ''}{spell.charges} charge{spell.charges === 1 ? '' : 's'}</span>
+              </span>
+              <SheetRowButton loading={items!.busy === `cast ${index} ${spell.name}`} disabled={left < spell.charges || !!items!.busy} aria-label={`Cast ${spell.name} from ${name}`}
+                onClick={() => (chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask' && spell.charges ? setAskingCast({ index, was: JSON.stringify(row), spell }) : table!.cast(index, name, spell.name))}>Cast</SheetRowButton>
+            </li>
+          ))}
+        </ul>
+      ),
+      scales && <ChargeSpend key="scales" item={row} index={index} charges={charges!} live={live!} />,
       live && spots.length > 0 && (
         <div key="place" className="flex min-h-11 items-center justify-between gap-3">
           <span className={cn(CAP, 'font-semibold')}>Place</span>
@@ -381,28 +399,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
           {quantityControl(index, '-mr-2 flex [&_[role=combobox]]:text-sm! pointer-coarse:[&_[role=combobox]]:text-base! [&_[role=combobox]]:text-ink-secondary! [&_[role=combobox]_svg]:size-3.5!')}
         </div>
       ),
-      usesAsk && <SpendAsk key="ask-use" count={1} onBack={() => { answered(name); setAskingUse(null); }}
-        onAnswer={(spend) => { answered(name); setAskingUse(null); live!.useItem(index, name, 1, spend); }} />,
-      castAsk && (
-        <SpendAsk key="ask-cast" count={castAsk.charges} without="Just cast" onBack={() => { answered(name); setAskingCast(null); }}
-          onAnswer={(spend) => { answered(name); setAskingCast(null); table!.cast(index, name, castAsk.name, spend); }} />
-      ),
-      buttons.length > 0 && !usesAsk && <div key="buttons" className="flex flex-wrap gap-2">{buttons}</div>,
-      spells.length > 0 && !castAsk && (
-        <ul key="spells" aria-label={`Spells of ${name}`}>
-          {spells.map((spell) => (
-            <li key={spell.name} className="flex min-h-11 items-center justify-between gap-3">
-              <span>
-                {spell.name}
-                <span className="text-ink-muted">, {left < spell.charges ? 'needs ' : ''}{spell.charges} charge{spell.charges === 1 ? '' : 's'}</span>
-              </span>
-              <SheetRowButton loading={items!.busy === `cast ${index} ${spell.name}`} disabled={left < spell.charges || !!items!.busy} aria-label={`Cast ${spell.name} from ${name}`}
-                onClick={() => (chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask' && spell.charges ? setAskingCast({ index, was: JSON.stringify(row), spell }) : table!.cast(index, name, spell.name))}>Cast</SheetRowButton>
-            </li>
-          ))}
-        </ul>
-      ),
-      scales && <ChargeSpend key="scales" item={row} index={index} charges={charges!} live={live!} />,
+      // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
+      (notes || link) && <div key="text" className="last:[text-box:trim-end_cap_alphabetic]">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
       // Last in the row, the link keeps 16 px of ink to "Source:" (its own box is lower than the words around it).
       live && charges && !scales && <div key="charges-hint" className="last:mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
       scroll && <Hint key="scroll">{table ? 'A spell above the highest slot takes an ability check, and a failed one loses the scroll.' : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>,
@@ -420,16 +418,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const rowKey = `${group}:${index}`;
     const open = openRow.key === rowKey;
     const name = row.name;
-    const use = group === 'carried' ? pressesOf(group, index)[0] : undefined;
-    const counted = counts(group, index);
-    const trailing = group === 'attuned' ? live && (
-      <SheetRowButton className="w-[4.875rem]" aria-label={`Unattune ${name}`} onClick={() => live.pickEquipment('attuned', { index, name }, null)}>Unattune</SheetRowButton>
-    ) : (use || counted) && (
-      <span className="flex items-center gap-2">
-        {use && <SheetRowButton disabled={use.off} aria-label={use.label} aria-expanded={use.opens ? open : undefined} onClick={use.press}>Use</SheetRowButton>}
-        {counted && quantityControl(index, 'slot-quantity mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]! [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!')}
-      </span>
-    );
+    // Only the amount stands at a closed row's end; what is pressed is in the opened row (Robin 23.12.).
+    const trailing = counts(group, index) && quantityControl(index, 'slot-quantity mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]! [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!');
     return (
       <SheetRow
         key={rowKey}
@@ -475,7 +465,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="primary" className="rounded-[10px]! text-sm! font-semibold!" onClick={() => { answered(row.name); setAskingPlace(null); live.pickEquipment(spot.place, spot.from, spot.pick, true); }}>
+          <Button variant="primary" className="rounded-[10px]! text-sm! font-semibold!" onClick={() => { answered(row.name, true); setAskingPlace(null); live.pickEquipment(spot.place, spot.from, spot.pick, true); }}>
             {conflict.takeOff.length ? `Take off ${conflict.takeOff.map((t) => t.name).join(' and ')}` : 'One hand'}
           </Button>
           <Button variant="soft" className="bg-fill-on!" onClick={() => { answered(row.name); setAskingPlace(null); }}>Cancel</Button>

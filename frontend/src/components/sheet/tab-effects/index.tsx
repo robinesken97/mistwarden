@@ -5,6 +5,7 @@
  */
 
 import { type FC, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Heart, Hourglass, PawPrint, Star } from 'lucide-react';
 import type { TabProps } from '../types';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../SheetRow';
@@ -20,8 +21,9 @@ import StateIcon from '@/components/ui/StateIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import Markdown from '@/components/common/Markdown';
-import { SpellSymbols } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
-import { classSymbol, spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
+import { SpellSymbols, useLinkedSpells, type SpellLinkRow } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { classSymbol, spellSource, spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
+import { api } from '@/services/api';
 import type { EffectView } from '@/types/effects';
 import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
@@ -53,9 +55,8 @@ function SpellGlyph({ spec: { icon: Icon, src, damage } }: { spec: SpellSymbolSp
 }
 
 // A symbol in the second line: on the words' line, so it never moves their baseline.
-// shortcut: an opened first row keeps 16 px under its group head; this belongs in SheetRow, closed to this package.
 // The opened surface stands 12 px over the next row's ring, like a row: that ring is 14 into its row, an add row's 12.
-const GROUP = '[&>.group-head+[data-row-item].bg-fill-on]:mt-4 [&>.bg-fill-on:has(+[data-row-item]:not([data-add]))]:mb-[-0.125rem] [&>.bg-fill-on:has(+[data-add])]:mb-0';
+const GROUP = '[&>.bg-fill-on:has(+[data-row-item]:not([data-add]))]:mb-[-0.125rem] [&>.bg-fill-on:has(+[data-add])]:mb-0';
 const IN_LINE = 'mr-1 inline size-4.5 align-[-0.28rem] [stroke-width:1.6]';
 
 const summaryParts = (summary: Summary[]): ReactNode[] => summary.map(({ heart, text, dice }) => (dice
@@ -75,10 +76,44 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
 
   /** What opens a row: the key, and whether it is open. */
   const opening = (key: string, details: SheetDetails | undefined) => ({ details, open: openRow.key === key, onToggle: details ? () => openRow.toggle(key) : undefined });
+  const campaignId = props.character.campaignId ?? null;
+  const sheetSpell = (name: string) => spells.find((s) => s.name?.toLowerCase() === name.toLowerCase());
+  // The spells behind the rows. The library is read for one the sheet links, or (by name) holds no text of: someone else's.
+  const spellNames = [...new Set([spellName, ...views.flatMap((v) => (v.effect.source.kind === 'spell' ? [v.effect.source.name] : []))].flatMap((name) => (name ? [name] : [])))];
+  const { linked } = useLinkedSpells(campaignId, spellNames.map((name): SpellLinkRow => {
+    const spell = sheetSpell(name);
+    const id = spell?.librarySpellId ?? (name === spellName ? data.concentration?.librarySpellId : undefined);
+    return id ? { librarySpellId: id } : spell?.description ? {} : { byName: name };
+  }));
+  const linkedOf = (name: string) => linked[spellNames.indexOf(name)] ?? null;
+  const openName = openRow.key === 'concentration' ? spellName
+    : views.find((v) => `effect:${v.id}` === openRow.key && v.effect.source.kind === 'spell')?.effect.source.name;
+  const openSpell = openName ? linkedOf(openName) : null;
+  // Read once its row opens, as the Spells tab does.
+  const full = useQuery({
+    queryKey: ['campaign-spell', campaignId, openSpell?.id],
+    queryFn: () => api.getCampaignSpell(campaignId, openSpell!.id),
+    enabled: !!openSpell,
+  });
   const spellDetails = (name: string, facts: SheetDetails['facts']): SheetDetails | undefined => {
-    const spell = spells.find((s) => s.name?.toLowerCase() === name.toLowerCase());
-    // shortcut: a library spell's text is not read here, only what the sheet holds; read it where the Spells tab does, if it is missed.
-    return spell?.description ? { facts, text: spell.description, source: SOURCE } : undefined;
+    const library = linkedOf(name);
+    const own = sheetSpell(name)?.description;
+    if (!library) return own ? { facts, text: own, source: SOURCE } : undefined;
+    const read = name === openName ? full : undefined;
+    const source = spellSource(library).label;
+    return {
+      facts,
+      source: source === 'SRD' ? SOURCE : source,
+      // In the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
+      actions: (
+        <div className="flex flex-col gap-3">
+          {read?.isLoading && <p className="text-ink-muted">Loading description...</p>}
+          {read?.data?.description && <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0 last:[text-box:trim-end_cap_alphabetic]"><Markdown>{read.data.description}</Markdown></div>}
+          {own && <p className="whitespace-pre-wrap">{own}</p>}
+          {read?.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
+        </div>
+      ),
+    };
   };
   const trailing = (label: string, name: string, onClick: () => void, pending = false) => (
     <SheetRowButton loading={pending} aria-label={`${label} ${name}`} onClick={onClick}>{label}</SheetRowButton>
@@ -129,7 +164,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         <ChoiceSegments label="Spell slot" hideLabel value={actions.dispelling.level} onChange={(level) => actions.setDispelling({ id: view.id, level })}
           options={dispel.levels.map(({ level }) => [String(level), levelName(level).replace(' level', '')])} />
         <Hint>{`Pick the spell slot. Left: ${dispel.levels.map(({ level, left: n }) => `${n} of ${levelName(level)}`).join(', ')}.`}</Hint>
-        <div className="flex gap-2 [&>button]:flex-1">
+        <div className="mt-1 flex gap-2 [&>button]:flex-1">
           <Button type="button" variant="soft" onClick={() => actions.setDispelling(null)}>Cancel</Button>
           <Button type="button" variant="soft-accent" loading={actions.pending('dispel', view.id)} onClick={() => actions.sendDispel(view, Number(actions.dispelling!.level), false)}>Dispel</Button>
         </div>
@@ -148,7 +183,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const hasExtra = (view.canAccept && view.canEnd) || move || canDispel || actions.problem?.id === view.id;
     const facts = [{ label: 'Duration', value: left }, ...(fromName ? [{ label: 'From', value: fromName }] : [])].filter((f) => f.value);
     const own = effect.source.kind === 'spell' ? spellDetails(effect.source.name, facts) : undefined;
-    const details = hasExtra ? { ...own, facts: own?.facts ?? facts, actions: <div className="flex flex-col gap-3">{extra}</div> } : own;
+    const details = hasExtra ? { ...own, facts: own?.facts ?? facts, actions: <div className="flex flex-col gap-3">{own?.actions}{extra}</div> } : own;
     const action = !connected ? idle
       : view.canAccept ? trailing('Accept', effect.name, () => actions.accept(view), actions.pending('accept', view.id))
         : view.canEnd ? trailing(endLabel, effect.name, () => actions.end(view), actions.pending('end', view.id))
@@ -230,7 +265,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   if (!spellName && !form && !live && !inspiration && helpingCount === 0 && againstCount === 0 && !showExhaustion) return <Hint className="pt-6">No effects.</Hint>;
 
   return (
-    <SpellSymbols campaignId={props.character.campaignId ?? null} data={data}>
+    <SpellSymbols campaignId={campaignId} data={data}>
       {(sheetSymbol) => {
         // A spell from someone else is not on the sheet: its symbol by name.
         const symbolOf = (name: string): SpellSymbolSpec => sheetSymbol(name) ?? spellSymbol({ name });
@@ -244,7 +279,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             const move = self && movable(self);
             const text = spellDetails(spellName, left ? [{ label: 'Duration', value: left }] : []);
             const details = move
-              ? { ...text, facts: text?.facts ?? (left ? [{ label: 'Duration', value: left }] : []), actions: <div className="flex flex-col gap-3">{moveBlock(self)}{problemLine(self)}</div> }
+              ? { ...text, facts: text?.facts ?? (left ? [{ label: 'Duration', value: left }] : []), actions: <div className="flex flex-col gap-3">{text?.actions}{moveBlock(self)}{problemLine(self)}</div> }
               : text;
             return (
               <RowGroup as="div" className={GROUP}>

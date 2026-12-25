@@ -27,6 +27,8 @@ import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import type { DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
+import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
+import { conditionImmunities } from '@/utils/rules/effects/res';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
@@ -62,6 +64,8 @@ interface Shared {
   spellcasting: TabProps['data']['spellcasting'];
   openRow: TabProps['openRow'];
   onChoose: (feature: string, option?: string) => void;
+  /** What the rules give by the feature of this name, for its second line. */
+  rules: (name: string) => string[];
 }
 
 interface RowProps extends Shared {
@@ -73,7 +77,7 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose }: RowProps) {
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose, rules }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
@@ -140,7 +144,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     </div>
   ) : undefined;
   const details = body || facts.length ? { facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
-  const parts = [count.text, count.recharge, control?.part].filter((part): part is string => !!part);
+  const parts = [...rules(feature.name), count.text, count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
       <SheetRow symbol={glyphOf(group, feature.name, symbol)} tone={featureHelps(feature) ? 'helps' : undefined} title={feature.name} parts={parts}
@@ -173,7 +177,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
   );
 }
 
-const Features: FC<TabProps> = ({ data, live, openRow, props }) => {
+const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const { character, onSetFeatureUses, onChoicesChanged, foretold } = props;
   const campaignId = character.campaignId ?? null;
   const features = collectSheetFeatures(data);
@@ -188,6 +192,8 @@ const Features: FC<TabProps> = ({ data, live, openRow, props }) => {
   // A choice with picks to make or made that no feature row carries: its own row, so it stays reachable.
   const orphans = (choices?.list ?? []).filter((c) => (c.open > 0 || c.picked.length > 0) && !groups.some((g) => g.items.some(({ feature }) => choiceOfFeature(choices!.list, feature) === c)));
   const pools = sheetPools(data);
+  const attacks = attacksPerActionOf(core.mods.table, data);
+  const immunities = conditionImmunities(core.mods.table);
   const gifts = grantOptions(data);
   // Font of Magic and Sorcery Points are one pool: the first of them counts and pays.
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
@@ -195,6 +201,12 @@ const Features: FC<TabProps> = ({ data, live, openRow, props }) => {
     campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
     foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools,
+    // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.
+    rules: (name) => {
+      const own = (source: string) => mappingName(source) === mappingName(name);
+      const to = immunities.filter((c) => c.sources.some(own)).map((c) => c.condition);
+      return [...(to.length ? [`Immune to ${to.join(', ')}`] : []), ...(attacks && own(attacks.from) ? [`${attacks.count} attacks per action`] : [])];
+    },
   };
   return (
     <>
