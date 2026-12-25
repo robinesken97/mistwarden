@@ -379,7 +379,9 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
       .catch(() => setError('Could not load your audio.'));
   }, [userId, campaignId, isGM]);
 
-  const toggle = (assetId: string) => setQueued((q) => (q.some((x) => x.assetId === assetId) ? q.filter((x) => x.assetId !== assetId) : [...q, { assetId, at }]));
+  // A track chosen for the other place as well stays chosen there: it is queued twice, as with the two buttons before.
+  const picked = (assetId: string) => queued.some((x) => x.assetId === assetId && x.at === at);
+  const toggle = (assetId: string) => setQueued((q) => (picked(assetId) ? q.filter((x) => x.assetId !== assetId || x.at !== at) : [...q, { assetId, at }]));
   const done = () => {
     if (sent.current) return;
     if (!socket || status !== 'connected') { setError('Not connected to the table. Your choice is kept, try Done again once it is back.'); return; }
@@ -408,7 +410,7 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
         {audio && audio.length > 0 && (
           <RowGroup title="Your audio" count={audio.length}>
             {audio.map((a) => (
-              <PickRow key={a.id} name={a.name} on={queued.some((q) => q.assetId === a.id)} onToggle={() => toggle(a.id)}
+              <PickRow key={a.id} name={a.name} on={picked(a.id)} onToggle={() => toggle(a.id)}
                 label={at === 'end' ? `Add ${a.name} to the end of the queue` : `Play ${a.name} next`} />
             ))}
           </RowGroup>

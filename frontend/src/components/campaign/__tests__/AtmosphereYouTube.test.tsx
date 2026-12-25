@@ -156,7 +156,7 @@ describe('the Music section\'s YouTube tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(lookupYouTube).toHaveBeenCalledWith('c1', 'https://youtu.be/Ab3_-xYz012');
     expect(await screen.findByText('Night rain')).toBeInTheDocument();
-    expect(screen.getByText(/it may show ads/)).toBeInTheDocument();
+    expect(screen.getByText(/may show ads/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Play for everyone/ }));
     expect(socket.emitAtmosphereControl).toHaveBeenCalledWith({ action: 'youtube', videoId: 'Ab3_-xYz012', title: 'Night rain' });
   });

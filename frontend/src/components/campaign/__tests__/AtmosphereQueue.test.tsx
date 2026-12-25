@@ -68,14 +68,18 @@ describe('the queue', () => {
     render(<AtmospherePanel isOpen onClose={() => {}} />);
     const open = async () => { fireEvent.click(screen.getByRole('button', { name: /Queue a track from your audio/ })); return screen.findByRole('dialog', { name: 'Add to the queue' }); };
     let dialog = await open();
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Play Rain next' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Rain to the end of the queue' }));
+    const pick = async (where: 'Add to end' | 'Play next', name: string) => {
+      fireEvent.click(within(dialog).getByRole('radio', { name: where }));
+      fireEvent.click(await within(dialog).findByRole('button', { name }));
+    };
+    await pick('Play next', 'Play Rain next');
+    await pick('Add to end', 'Add Rain to the end of the queue');
     expect(emitAtmosphereQueue).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(emitAtmosphereQueue).not.toHaveBeenCalled();
     dialog = await open();
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Play Rain next' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Rain to the end of the queue' }));
+    await pick('Play next', 'Play Rain next');
+    await pick('Add to end', 'Add Rain to the end of the queue');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     expect(emitAtmosphereQueue.mock.calls).toEqual([[{ action: 'add', assetId: 'a1', at: 'next' }], [{ action: 'add', assetId: 'a1', at: 'end' }]]);
   });
@@ -96,6 +100,7 @@ describe('the queue', () => {
     expect(within(screen.getByRole('dialog', { name: 'Add to the queue' })).getByRole('alert')).toHaveTextContent(/not connected/i);
     wsStatus = 'connected';
     // The mock is read at render: one more pick re-renders the dialog with the socket back.
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Play next' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Play Rain next' }));
     const doneButton = within(screen.getByRole('dialog', { name: 'Add to the queue' })).getByRole('button', { name: 'Done' });
     fireEvent.click(doneButton);
@@ -107,10 +112,10 @@ describe('the queue', () => {
     role = 'PLAYER';
     useAtmosphereStore.getState().setNowPlaying(state(), Date.now());
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    const queue = screen.getByRole('region', { name: 'Queue' });
+    const queue = screen.getByRole('region', { name: /^Up next/ });
     expect(queue).toHaveTextContent('Storm');
     expect(queue).toHaveTextContent('Lute');
-    expect(queue).toHaveTextContent('added by Ana');
+    expect(queue).toHaveTextContent('Added by Ana');
     expect(queue).toHaveTextContent('Then back to Crypt');
     expect(screen.queryByRole('button', { name: /Take .* out of the queue/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
@@ -157,7 +162,7 @@ describe('the queue', () => {
     role = 'PLAYER';
     useAtmosphereStore.getState().setNowPlaying(state({ source: 'playlist', playlistId: 'pl', playlistName: 'Crypt', fromQueue: false, resume: null }), Date.now());
     render(<AtmospherePanel isOpen onClose={() => {}} />);
-    expect(screen.getByRole('region', { name: 'Queue' })).toHaveTextContent('Then back to Crypt');
+    expect(screen.getByRole('region', { name: /^Up next/ })).toHaveTextContent('Then back to Crypt');
   });
 
   it('says the queue waits for Next while a looping single track plays, and only then', () => {
@@ -165,12 +170,12 @@ describe('the queue', () => {
     const hint = 'Waits for Next: the track loops.';
     useAtmosphereStore.getState().setNowPlaying(state({ source: 'track', loop: true, fromQueue: false, resume: null }), Date.now());
     const { unmount } = render(<AtmospherePanel isOpen onClose={() => {}} />);
-    expect(screen.getByRole('region', { name: 'Queue' })).toHaveTextContent(hint);
+    expect(screen.getByRole('region', { name: /^Up next/ })).toHaveTextContent(hint);
     unmount();
     for (const over of [{ loop: false }, { loop: true, queue: [] }, { loop: true, source: 'playlist' as const, playlistId: 'pl' }]) {
       useAtmosphereStore.getState().setNowPlaying(state({ source: 'track', fromQueue: false, resume: null, ...over }), Date.now());
       const view = render(<AtmospherePanel isOpen onClose={() => {}} />);
-      expect(screen.getByRole('region', { name: 'Queue' })).not.toHaveTextContent(hint);
+      expect(screen.getByRole('region', { name: /^Up next/ })).not.toHaveTextContent(hint);
       view.unmount();
     }
   });

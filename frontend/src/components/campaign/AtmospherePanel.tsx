@@ -60,9 +60,8 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
   // Handlers
   // ============================================
 
-  // The chosen weather again clears it.
-  const handleEffectSelect = (effectId: string | null) => {
-    socket?.emitAtmosphereEffectSet({ effect: effectId === activeAtmosphereEffect ? null : effectId });
+  const handleEffectSelect = (effect: string | null) => {
+    socket?.emitAtmosphereEffectSet({ effect });
   };
 
   // ============================================
