@@ -10,8 +10,10 @@
  * User.preferences).
  */
 
-import { AlertTriangle, Check } from 'lucide-react';
-import { RowGroup } from '@/components/ui/Row';
+import { BookOpen, Check, Palette, Plus, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { Select } from '@/components/ui/Input';
 import {
   PRESET_THEMES,
   FONT_OPTIONS,
@@ -44,6 +46,8 @@ interface ThemePickerProps {
   onChange: (next: ThemePickerValue) => void;
   /** When true (default), clicking a swatch immediately re-paints the page. */
   livePreview?: boolean;
+  /** A line under the "Color theme" head: what the choice here does. */
+  note?: ReactNode;
 }
 
 export const DEFAULT_CUSTOM_COLORS: ThemePickerColors = {
@@ -59,6 +63,7 @@ export default function ThemePicker({
   customColors,
   onChange,
   livePreview = true,
+  note,
 }: ThemePickerProps) {
   // A retired theme's id is shown, and sent back with a new font, as the theme that took its place (themes.ts RETIRED_THEMES).
   const themeId = currentThemeId(storedThemeId);
@@ -96,167 +101,102 @@ export default function ThemePicker({
     onChange({ themeId, fontId: font.id, customColors });
   };
 
+  const font = FONT_OPTIONS.find((f) => f.id === fontId) ?? FONT_OPTIONS[0];
+  const rgb = (channels: string) => `rgb(${channels.split(' ').join(',')})`;
+  const chosen = (selected: boolean) => (
+    <span className="flex w-5 justify-center">{selected && <Check className="size-5 text-brand-ink" aria-hidden="true" />}</span>
+  );
+
   return (
-    // One child of the page's column, so the group break alone parts the two groups.
+    // One child of the page's column, so the group break alone parts the groups.
     <div>
-      {/* Theme Picker */}
-      <RowGroup title="Color Theme">
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {PRESET_THEMES.map(theme => {
-            const isSelected = themeId === theme.id;
-            const [brandR, brandG, brandB] = theme.colors.brand.split(' ');
-            const [accentR, accentG, accentB] = theme.colors.accent.split(' ');
-            const [bgR, bgG, bgB] = theme.colors.bgBase.split(' ');
-            const [inkR, inkG, inkB] = theme.colors.ink.split(' ');
-            return (
-              <button
-                key={theme.id}
-                type="button"
-                onClick={() => handlePreset(theme.id)}
-                className={`relative p-3 rounded-ui border-2 text-left transition-all ${
-                  isSelected
-                    ? 'border-moss-green shadow-md ring-2 ring-moss-green/30'
-                    : 'border-warm-gray/20 hover:border-warm-gray/40'
-                }`}
-                style={{ backgroundColor: `rgb(${bgR},${bgG},${bgB})` }}
-                aria-pressed={isSelected}
-              >
-                <div className="flex gap-2 mb-2">
-                  <span
-                    className="w-5 h-5 rounded-full border border-black/10"
-                    style={{ backgroundColor: `rgb(${brandR},${brandG},${brandB})` }}
-                  />
-                  <span
-                    className="w-5 h-5 rounded-full border border-black/10"
-                    style={{ backgroundColor: `rgb(${accentR},${accentG},${accentB})` }}
-                  />
-                  <span
-                    className="w-5 h-5 rounded-full border border-black/10"
-                    style={{ backgroundColor: `rgb(${inkR},${inkG},${inkB})` }}
-                  />
-                </div>
-                <p
-                  className="text-xs font-medium"
-                  style={{ color: `rgb(${inkR},${inkG},${inkB})` }}
-                >
-                  {theme.name}
-                </p>
-                <p
-                  className="text-xs mt-0.5 leading-tight"
-                  style={{ color: `rgb(${inkR},${inkG},${inkB}, 0.6)` }}
-                >
-                  {theme.description}
-                </p>
-                {isSelected && (
-                  <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-xs">
-                    ✓
-                  </span>
-                )}
-              </button>
-            );
-          })}
-
-          {/* Custom theme option */}
-          <button
-            type="button"
-            onClick={handleCustom}
-            className={`relative p-3 rounded-ui border-2 border-dashed text-left transition-all ${
-              themeId === 'custom'
-                ? 'border-moss-green shadow-md ring-2 ring-moss-green/30'
-                : 'border-warm-gray/30 hover:border-warm-gray/50'
-            }`}
-            aria-pressed={themeId === 'custom'}
-          >
-            <div className="flex gap-2 mb-2">
+      <RowGroup title="Color theme" icon={Palette} headAs="h2" note={note}>
+        {PRESET_THEMES.map(theme => (
+          <Row
+            key={theme.id}
+            as="button"
+            className="w-full text-left"
+            fill="hover:before:bg-fill"
+            onClick={() => handlePreset(theme.id)}
+            aria-pressed={themeId === theme.id}
+            lead={(
               <span
-                className="w-5 h-5 rounded-full border border-black/10"
-                style={{ backgroundColor: customColors.primary }}
+                className="size-10 rounded-full border border-ink/20"
+                style={{ background: `linear-gradient(135deg, ${rgb(theme.colors.bgBase)} 50%, ${rgb(theme.colors.brand)} 50%)` }}
               />
-              <span
-                className="w-5 h-5 rounded-full border border-black/10"
-                style={{ backgroundColor: customColors.accent }}
-              />
-              <span
-                className="w-5 h-5 rounded-full border border-black/10"
-                style={{ backgroundColor: customColors.text }}
-              />
-            </div>
-            <p className="text-xs font-medium text-charcoal">Custom</p>
-            <p className="text-xs mt-0.5 text-warm-gray leading-tight">
-              Pick your own colors
-            </p>
-            {themeId === 'custom' && (
-              <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-xs">
-                ✓
-              </span>
             )}
-          </button>
-        </div>
+            title={theme.name}
+            line={theme.description}
+            trailing={chosen(themeId === theme.id)}
+          />
+        ))}
+        <Row
+          as="button"
+          className="w-full text-left"
+          fill="hover:before:bg-fill"
+          onClick={handleCustom}
+          aria-pressed={themeId === 'custom'}
+          lead={(
+            <span className="grid size-10 place-items-center rounded-full border border-dashed border-ink/30 text-ink-muted">
+              <Plus className="size-5" aria-hidden="true" />
+            </span>
+          )}
+          title="Custom"
+          line="Pick your own colors"
+          trailing={chosen(themeId === 'custom')}
+        />
+      </RowGroup>
 
-        {/* Custom color pickers */}
-        {themeId === 'custom' && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3 pt-3 border-t border-hairline">
+      {themeId === 'custom' && (
+        <>
+          <RowGroup title="Custom colors" icon={Palette} headAs="h2">
             {([
               ['primary', 'Primary'],
               ['accent', 'Accent'],
               ['background', 'Background'],
               ['text', 'Text'],
             ] as const).map(([key, label]) => (
-              <div key={key}>
-                <label className="block text-xs text-warm-gray mb-1">{label}</label>
-                <div className="flex items-center gap-2">
+              <Row
+                key={key}
+                as="label"
+                lead={(
                   <input
                     type="color"
                     value={customColors[key]}
                     onChange={e => handleCustomColor(key, e.target.value)}
-                    className="w-8 h-8 rounded-sm cursor-pointer border border-hairline"
+                    className="size-10 cursor-pointer appearance-none overflow-hidden rounded-full border border-ink/20 bg-transparent p-0 [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                     aria-label={`${label} color`}
                   />
-                  <span className="text-xs text-warm-gray font-mono">
-                    {customColors[key]}
-                  </span>
-                </div>
-              </div>
+                )}
+                title={label}
+                trailing={<span className="text-sm text-ink-muted tabular-nums">{customColors[key]}</span>}
+              />
             ))}
-            <ContrastReport colors={customColors} />
-          </div>
-        )}
-      </RowGroup>
+          </RowGroup>
+          <ContrastReport colors={customColors} />
+        </>
+      )}
 
-      {/* Font Picker */}
-      <RowGroup title="Font Family">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {FONT_OPTIONS.map(font => {
-            const isSelected = fontId === font.id;
-            return (
-              <button
-                key={font.id}
-                type="button"
-                onClick={() => handleFont(font)}
-                className={`p-3 rounded-ui border-2 text-left transition-all ${
-                  isSelected
-                    ? 'border-moss-green shadow-md ring-2 ring-moss-green/30'
-                    : 'border-warm-gray/20 hover:border-warm-gray/40'
-                }`}
-                aria-pressed={isSelected}
-              >
-                <p className="text-sm font-medium text-charcoal">{font.name}</p>
-                <p
-                  className="text-xs text-warm-gray mt-1"
-                  style={{ fontFamily: font.heading }}
-                >
-                  The quick brown fox — Heading
-                </p>
-                <p
-                  className="text-xs text-warm-gray"
-                  style={{ fontFamily: font.body }}
-                >
-                  The quick brown fox — Body
-                </p>
-              </button>
-            );
-          })}
-        </div>
+      <RowGroup title="Font" icon={BookOpen} headAs="h2">
+        <Row
+          title="Font family"
+          trailing={(
+            <Select
+              aria-label="Font family"
+              value={font.id}
+              onChange={(e) => {
+                const next = FONT_OPTIONS.find((f) => f.id === e.target.value);
+                if (next) handleFont(next);
+              }}
+              className="w-auto!"
+            >
+              {FONT_OPTIONS.map((f) => <option key={f.id} value={f.id} data-short={f.name.split(' (')[0]}>{f.name}</option>)}
+            </Select>
+          )}
+        />
+        <p className="pt-3 text-xl leading-7 text-ink-secondary" style={{ fontFamily: font.heading }}>
+          The quick brown fox jumps over the lazy dog.
+        </p>
       </RowGroup>
     </div>
   );
@@ -288,30 +228,30 @@ function ContrastReport({ colors }: { colors: ThemePickerColors }) {
   const failing = checks.filter((c) => c.ratio < AA_TEXT);
 
   return (
-    <div className="col-span-2 sm:col-span-4 pt-3 border-t border-hairline">
-      <p className="text-xs font-medium text-charcoal mb-2">Readability</p>
-      <ul className="space-y-1">
-        {checks.map((check) => (
-          <li key={check.label} className="flex items-center gap-2 text-[11px]">
-            {check.ratio >= AA_TEXT ? (
-              <Check className="w-3 h-3 text-success-ink shrink-0" aria-hidden="true" />
-            ) : (
-              <AlertTriangle className="w-3 h-3 text-warning-ink shrink-0" aria-hidden="true" />
-            )}
-            <span className="text-warm-gray">{check.label}</span>
-            <span className={`font-mono ml-auto ${check.ratio >= AA_TEXT ? 'text-warm-gray' : 'text-warning-ink'}`}>
-              {check.ratio.toFixed(1)}:1
-            </span>
-          </li>
-        ))}
+    <RowGroup title="Readability" headAs="h2">
+      <ul>
+        {checks.map((check) => {
+          const passes = check.ratio >= AA_TEXT;
+          return (
+            <li key={check.label} data-row="">
+              <Row
+                lead={passes
+                  ? <Check className="size-5 text-success-ink" role="img" aria-label="Readable" />
+                  : <X className="size-5 text-danger-ink" role="img" aria-label="Too faint" />}
+                title={check.label}
+                trailing={<span className={`text-sm tabular-nums ${passes ? 'text-ink-muted' : 'font-semibold text-danger-ink'}`}>{check.ratio.toFixed(1)}:1</span>}
+              />
+            </li>
+          );
+        })}
       </ul>
       {failing.length > 0 && (
-        <p className="text-[11px] text-warning-ink mt-2">
+        <p className="pt-3 text-sm text-ink-muted">
           {failing.length === 1 ? 'One combination falls' : `${failing.length} combinations fall`} below the
           4.5:1 minimum for readable text. Mistwarden adjusts these automatically where it can, but picking a
           darker text color or a lighter background gives a better result.
         </p>
       )}
-    </div>
+    </RowGroup>
   );
 }

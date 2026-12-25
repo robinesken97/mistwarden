@@ -1,32 +1,24 @@
 // ============================================
 // MFA Section
 //
-// Embedded in ProfilePage > Security section.
-// Shows MFA status and provides enable/disable/regenerate actions.
+// ProfilePage's Security group: the MFA row (and the page's rows after it),
+// the disable or new-codes form as a group of its own under it.
 // ============================================
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  Shield,
-  ShieldCheck,
-  ShieldOff,
-  RefreshCw,
-  AlertTriangle,
-  CheckCircle,
-  Copy,
-  Loader2,
-  ChevronDown,
-  ChevronUp,
-} from 'lucide-react';
+import { Copy, Shield, Check } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
 import { BACKUP_CODE_COUNT } from '@/constants/accountLimits';
-import { Block, BlockHeader } from '@/components/ui/Block';
-import { RowText } from '@/components/ui/Row';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { FIELD, SettingsField } from '@/components/ui/SettingsBlocks';
+import PasswordInput from '@/components/profile/PasswordInput';
+import { useRowMenu } from '@/components/campaign/panelList';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { EndMore, facts } from '@/components/common/rowParts';
 
 // ============================================
 // Inline Disable Form
@@ -43,14 +35,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
   const isAdmin = user?.platformRole === 'ADMIN';
 
   if (isAdmin) {
-    return (
-      <div className="mt-4 p-4 rounded-lg bg-warm-amber/10 border border-warm-amber/30 flex gap-3">
-        <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
-        <p className="text-sm text-stone-gray">
-          Admin accounts are required to keep MFA enabled and cannot disable it.
-        </p>
-      </div>
-    );
+    return <p className="text-sm text-ink-muted">Admin accounts are required to keep MFA enabled and cannot disable it.</p>;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -73,38 +58,26 @@ function DisableForm({ onClose }: { onClose: () => void }) {
   };
 
   if (success) {
-    return (
-      <div className="mt-4 flex items-center gap-2 text-sm text-brand-ink">
-        <CheckCircle className="w-4 h-4" />
-        MFA disabled successfully.
-      </div>
-    );
+    return <p role="status" className="text-sm text-success-ink">MFA disabled successfully.</p>;
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-6 border-t border-hairline pt-4">
-      {error && (
-        <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">
-          {error}
-        </div>
-      )}
-      <Block>
-        <FieldLabel>Current Password</FieldLabel>
-        <input
-          type="password"
+    <form onSubmit={handleSubmit}>
+      {error && <p role="alert" className="pb-6 text-sm text-danger-ink">{error}</p>}
+      <SettingsField label="Current password" htmlFor="mfa-disable-password">
+        <PasswordInput
+          id="mfa-disable-password"
+          what="current password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={submitting}
-          className="input-field w-full text-sm"
           placeholder="Enter your password"
           autoComplete="current-password"
         />
-      </Block>
-      <Block>
-        <FieldLabel>
-          Authentication Code
-        </FieldLabel>
+      </SettingsField>
+      <SettingsField label="Authentication code" htmlFor="mfa-disable-code">
         <input
+          id="mfa-disable-code"
           type="text"
           inputMode="numeric"
           pattern="[0-9]*"
@@ -112,23 +85,16 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           value={token}
           onChange={(e) => setToken(e.target.value.replace(/[^0-9]/g, ''))}
           disabled={submitting}
-          className="input-field w-full text-sm font-mono tracking-widest text-center"
+          className={`input-field ${FIELD}`}
           placeholder="000000"
           autoComplete="one-time-code"
         />
-      </Block>
-      <div className="flex gap-2">
-        <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
-          Cancel
+      </SettingsField>
+      <div className="flex gap-2 pt-4 *:flex-1">
+        <Button type="button" onClick={onClose} disabled={submitting} variant="soft">Cancel</Button>
+        <Button type="submit" variant="soft" loading={submitting} disabled={!password || token.length !== 6} className="text-danger-ink!">
+          {submitting ? 'Disabling' : 'Disable MFA'}
         </Button>
-        <button
-          type="submit"
-          disabled={submitting || !password || token.length !== 6}
-          className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-danger-fill hover:bg-danger-fill text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldOff className="w-3.5 h-3.5" />}
-          {submitting ? 'Disabling...' : 'Disable MFA'}
-        </button>
       </div>
     </form>
   );
@@ -177,67 +143,42 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
 
   if (newCodes.length > 0) {
     return (
-      <div className="mt-4 space-y-4 border-t border-hairline pt-4">
-        <div className="flex items-center gap-2 p-3 rounded-lg bg-warm-amber/10 border border-warm-amber/30">
-          <AlertTriangle className="w-4 h-4 text-accent-ink shrink-0" />
-          <p className="text-xs text-stone-gray font-medium">
-            Your old codes are now invalid. Save these new codes securely.
-          </p>
+      <div>
+        <p className="pb-6 text-sm text-warning-ink">Your old codes are now invalid. Save these new codes securely.</p>
+        <div className="grid grid-cols-2 gap-y-3 rounded-xl bg-surface-dark px-4 py-4 text-center">
+          {newCodes.map((code, i) => (
+            <code key={i} className="font-mono text-sm text-ink">{code}</code>
+          ))}
         </div>
-        <div>
-          <div className="group-head-row">
-            <BlockHeader as="div" tone="sub">New backup codes</BlockHeader>
-            <button onClick={copyAll} className="flex items-center gap-1 text-xs text-brand-ink hover:underline">
-              {copyState === 'copied' ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copyState === 'copied' ? 'Copied!' : 'Copy all'}
-            </button>
-          </div>
-          {copyState === 'failed' && (
-            <p role="status" className="mb-2 text-xs text-danger-ink">
-              Copy failed. Select the codes and copy them by hand.
-            </p>
-          )}
-          <div className="grid grid-cols-2 gap-1.5 p-3 rounded-lg bg-parchment/60 border border-hairline">
-            {newCodes.map((code, i) => (
-              <code key={i} className="text-xs font-mono text-brand-ink text-center py-1 px-1.5 rounded-sm bg-paper/60 border border-hairline">
-                {code}
-              </code>
-            ))}
-          </div>
+        {copyState === 'failed' && <p role="status" className="pt-3 text-sm text-danger-ink">Copy failed. Select the codes and copy them by hand.</p>}
+        <div className="flex flex-col gap-2 pt-4">
+          <Button variant="soft" icon={copyState === 'copied' ? Check : Copy} onClick={copyAll}>
+            {copyState === 'copied' ? 'Copied' : 'Copy all'}
+          </Button>
+          <Button onClick={onClose} variant="soft">Done</Button>
         </div>
-        <Button onClick={onClose} variant="secondary" className="w-full text-sm">Done</Button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-4 space-y-6 border-t border-hairline pt-4">
-      {error && (
-        <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
-      )}
-      <Block>
-        <FieldLabel>Current Password</FieldLabel>
-        <input
-          type="password"
+    <form onSubmit={handleSubmit}>
+      {error && <p role="alert" className="pb-6 text-sm text-danger-ink">{error}</p>}
+      <SettingsField label="Current password" htmlFor="mfa-codes-password">
+        <PasswordInput
+          id="mfa-codes-password"
+          what="current password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={submitting}
-          className="input-field w-full text-sm"
           placeholder="Enter your password"
           autoComplete="current-password"
         />
-      </Block>
-      <div className="flex gap-2">
-        <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
-          Cancel
-        </Button>
-        <Button
-          type="submit"
-          disabled={submitting || !password}
-          className="flex-1 flex items-center justify-center gap-2 text-sm"
-        >
-          {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          {submitting ? 'Regenerating...' : 'Regenerate'}
+      </SettingsField>
+      <div className="flex gap-2 pt-4 *:flex-1">
+        <Button type="button" onClick={onClose} disabled={submitting} variant="soft">Cancel</Button>
+        <Button type="submit" variant="soft-accent" loading={submitting} disabled={!password}>
+          {submitting ? 'Regenerating' : 'Regenerate'}
         </Button>
       </div>
     </form>
@@ -248,95 +189,71 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
 // MFA Section (main export)
 // ============================================
 
-export default function MFASection() {
+export default function MFASection({ children }: { children?: ReactNode }) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeForm, setActiveForm] = useState<'disable' | 'regenerate' | null>(null);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
   const isEnabled = user?.mfaEnabled ?? false;
   const isAdmin = user?.platformRole === 'ADMIN';
-
-  const closeForm = () => setActiveForm(null);
+  const left = user?.mfaBackupCodesRemaining;
 
   return (
-    <div className="space-y-4">
-      {/* Status Row: the buttons go under the words where both do not fit (a phone) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {isEnabled ? (
-            <ShieldCheck className="w-5 h-5 shrink-0 text-brand-ink" />
-          ) : (
-            <Shield className="w-5 h-5 shrink-0 text-stone-gray" />
-          )}
-          <RowText
-            title={<span role="heading" aria-level={3}>Two-Factor Authentication</span>}
-            line={<>
-              {isEnabled ? (
-                <>
-                  <span className="text-brand-ink font-medium">Enabled</span>
-                  {typeof user?.mfaBackupCodesRemaining === 'number' && (
-                    <span className={`ml-2 ${user.mfaBackupCodesRemaining <= 3 ? 'text-warning-ink font-medium' : ''}`}>
-                      {user.mfaBackupCodesRemaining} of {BACKUP_CODE_COUNT} backup codes left
-                    </span>
-                  )}
-                </>
-              ) : (
-                'Not enabled'
-              )}
-              {!isEnabled && isAdmin && (
-                <span className="ml-2 text-accent-ink font-medium">Admin accounts should enable MFA.</span>
-              )}
-            </>}
-          />
-        </div>
-
-        {/* Action buttons */}
-        <div className="flex items-center gap-2">
-          {!isEnabled && (
-            <Button
-              onClick={() => navigate('/auth/mfa-setup')}
-              className="text-sm py-1.5 px-3"
-            >
-              Enable
-            </Button>
-          )}
-          {isEnabled && (
+    <>
+      <RowGroup title="Security" icon={Shield} headAs="h2" {...handlers}>
+        <Row
+          data-menu={isEnabled ? 'mfa' : undefined}
+          title={<span role="heading" aria-level={3}>Two-factor authentication</span>}
+          line={(
             <>
-              <Button
-                onClick={() => setActiveForm(activeForm === 'regenerate' ? null : 'regenerate')}
-                variant="secondary" className="text-sm py-1.5 px-3 flex items-center gap-1.5"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Backup Codes
-                {activeForm === 'regenerate' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-              </Button>
-              {!isAdmin && (
-                <button
-                  onClick={() => setActiveForm(activeForm === 'disable' ? null : 'disable')}
-                  className="text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium flex items-center gap-1.5"
-                >
-                  <ShieldOff className="w-3.5 h-3.5" />
-                  Disable
-                </button>
+              {isEnabled
+                ? facts(
+                  <span className="font-semibold text-ink">Enabled</span>,
+                  typeof left === 'number' && (
+                    <span className={left <= 3 ? 'font-semibold text-warning-ink' : undefined}>
+                      {left} of {BACKUP_CODE_COUNT} backup codes left
+                    </span>
+                  ),
+                )
+                : 'Not enabled'}
+              {isAdmin && (
+                <span className="row-line block">
+                  {isEnabled ? 'MFA is required for admin accounts and cannot be disabled.' : 'Admin accounts should enable MFA.'}
+                </span>
               )}
             </>
           )}
-        </div>
-      </div>
+          trailing={isEnabled
+            ? <EndMore name="two-factor authentication" menuKey="mfa" open={menu !== null} onPress={toggleMenu} />
+            : <Button onClick={() => navigate('/auth/mfa-setup')} variant="soft-accent" className="touch-hit h-10!">Enable</Button>}
+        />
+        {children}
+      </RowGroup>
 
-      {/* Admin MFA notice */}
-      {isEnabled && isAdmin && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-moss-green/5 border border-hairline">
-          <ShieldCheck className="w-4 h-4 text-brand-ink shrink-0 mt-0.5" />
-          <p className="text-xs text-stone-gray">
-            MFA is required for admin accounts and cannot be disabled.
-          </p>
-        </div>
+      {activeForm && (
+        <RowGroup title={activeForm === 'disable' ? 'Disable MFA' : 'New backup codes'} icon={Shield} headAs="h2">
+          {activeForm === 'disable'
+            ? <DisableForm onClose={() => setActiveForm(null)} />
+            : <RegenerateForm onClose={() => setActiveForm(null)} />}
+        </RowGroup>
       )}
 
-      {/* Expanded forms */}
-      {activeForm === 'disable' && <DisableForm onClose={closeForm} />}
-      {activeForm === 'regenerate' && <RegenerateForm onClose={closeForm} />}
-    </div>
+      {menu && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label="More for two-factor authentication"
+          sheetTitle="Two-factor authentication"
+          asPanel
+          items={[
+            { kind: 'command', id: 'codes', label: 'New backup codes', run: () => setActiveForm('regenerate') },
+            ...(isAdmin ? [] : [{ kind: 'command' as const, id: 'disable', label: 'Disable MFA', tone: 'danger' as const, run: () => setActiveForm('disable') }]),
+          ]}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
+    </>
   );
 }
