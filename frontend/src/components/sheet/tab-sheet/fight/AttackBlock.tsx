@@ -61,6 +61,8 @@ export interface RiderContext {
 }
 
 export interface AttackBlockProps {
+  /** Real dice (useSheetView). */
+  realDice?: boolean | undefined;
   attack: Omit<FifthEditionAttack, 'mode'>;
   derived?: DerivedAttack;
   glyph: string;
@@ -266,7 +268,8 @@ export default function AttackBlock(p: AttackBlockProps) {
 
   const toHitDice = rollDiceTerms([`attack.${attackFits(asOption, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, sheet);
   const toHitGroups: DiceGroup[] = [
-    { expression: `${formatBonus(toHit)}${toHitDice.filter((d) => d.dice.startsWith('-')).map((d) => d.dice).join('')}` },
+    // With real dice the line says the whole roll, its d20 too.
+    { expression: `${p.realDice ? '1d20' : ''}${formatBonus(toHit)}${toHitDice.filter((d) => d.dice.startsWith('-')).map((d) => d.dice).join('')}` },
     ...toHitDice.filter((d) => !d.dice.startsWith('-')).map((d) => ({ expression: d.dice, symbol: <span className="text-brand-ink"><SpellMark name={d.label} sheet={sheet} /></span> })),
   ];
   const toHitBlock = (

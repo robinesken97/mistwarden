@@ -140,7 +140,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     return (
       <SpellLine key={key} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} open={openRow.key === key} onToggle={() => openRow.toggle(key)}
-        onRollAttack={props.onRoll ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+        onRollAttack={props.onRoll && !props.realDice ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined}
         prepare={preparing ? {
           on: !!row.spell.alwaysPrepared || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
           locked: !!row.spell.alwaysPrepared,

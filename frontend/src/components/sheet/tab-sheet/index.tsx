@@ -19,12 +19,12 @@ const SheetTab: FC<TabProps> = (props) => (
     <Actions {...props} />
     <Reactions {...props} />
     <FormTraits {...props} />
-    <Skills {...props} />
-    <Features {...props} />
+    {/* One column (brief): the features with their uses before the skills. */}
+    {props.props.column ? <><Features {...props} /><Skills {...props} /></> : <><Skills {...props} /><Features {...props} /></>}
     <Rest {...props} />
     <Senses {...props} />
     {/* A viewer's sheet has no "..." and so no Notes window: its content is the last group. */}
-    {!props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
+    {!props.props.column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
   </>
 );
 

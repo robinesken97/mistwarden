@@ -58,11 +58,11 @@ const Actions: FC<TabProps> = ({ props, core }) => {
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} />
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} realDice={props.realDice} />
         : (
           <>
             <StandardActionParts dim={!!core.down} />
-            {own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} />}
+            {own && socket && props.onRoll && !props.realDice && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} />}
           </>
         )}
     </RowGroup>
@@ -86,7 +86,7 @@ function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; m
 }
 
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
-function Turn({ characterId, combatant, socket, dim = false, rollMode }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
+function Turn({ characterId, combatant, socket, dim = false, rollMode, realDice }: { realDice?: boolean | undefined; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -110,7 +110,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode }: { chara
     const slot = bonus ? 'bonus' : 'action';
     const before = economy[slot];
     const after = await turn.take(action, bonus);
-    if (after && action === 'hide' && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
+    if (after && action === 'hide' && !realDice && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
   };
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
   const actionGone = economy.action && mode !== 'manual';

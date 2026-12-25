@@ -401,3 +401,102 @@ describe('another game system', () => {
     expect(screen.getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/characters');
   });
 });
+
+// The view for an analog table (useSheetView): one column, and real dice.
+describe('the sheet in one column, with real dice', () => {
+  const look = (choice: { oneColumn?: boolean; realDice?: boolean }) => localStorage.setItem('sheet-view:char-1', JSON.stringify(choice));
+  const blocks = () => [...document.querySelectorAll('[data-sheet-block]')].map((b) => b.getAttribute('data-sheet-block'));
+  const log = () => screen.getByRole('button', { name: /^Roll log/ });
+
+  it('is a phone\'s default for a character without a campaign, and the menu switches it off for good', async () => {
+    const turn = screenOf(390);
+    server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(blocks()).toEqual(['sheet', 'spells', 'effects', 'inventory']);
+    await user.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'One column' }));
+    expect(blocks()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem('sheet-view:char-1')!)).toEqual({ oneColumn: false });
+    turn(820);
+  });
+
+  it('shows every block once without a press, and the tab bar jumps to one', async () => {
+    look({ oneColumn: true });
+    server(sheet());
+    const jumped: Element[] = [];
+    Element.prototype.scrollIntoView = function into(this: Element) { jumped.push(this); };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await screen.findByText('Fire Bolt');
+    for (const once of ['Hit Dice', 'Fire Bolt', 'Skills']) expect(screen.getAllByText(once)).toHaveLength(1);
+    expect(blocks()).toEqual(['sheet', 'spells', 'effects', 'inventory']);
+    await user.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(jumped[jumped.length - 1]).toHaveAttribute('data-sheet-block', 'spells');
+    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Hit Dice')).toBeInTheDocument();
+  });
+
+  it('rolls nothing on a press', async () => {
+    look({ realDice: true });
+    server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    const rolls = () => screen.queryAllByRole('button', { name: /(Strength|Intelligence) saving throw|^Roll (?!log)/ });
+    expect(rolls()).toEqual([]);
+    await user.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await screen.findByText('Fire Bolt');
+    expect(rolls()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
+    expect(log()).toHaveTextContent('casts Fire Bolt');
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+    // The same rows roll again with the switch off.
+    await user.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Roll real dice' }));
+    expect(rolls().length).toBeGreaterThan(0);
+  });
+
+  it('asks for the number of a hit die, and saves nothing where the question is closed', async () => {
+    look({ realDice: true });
+    const stored = server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+    const done = within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' });
+    expect(done).toBeDisabled();
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '4{Enter}');
+    await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
+    expect(stored().hp.current).toBe(14);
+    expect(log()).toHaveTextContent('No rolls yet');
+  });
+
+  it('spends a use by its pip as before', async () => {
+    look({ oneColumn: true, realDice: true });
+    const stored = server(sheet({ featuresAndTraits: [{ name: 'Second Wind', uses: { max: 1, used: 0, recharge: 'short' } }] }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getByRole('button', { name: 'Use Second Wind' }));
+    await waitFor(() => expect((stored() as unknown as { featuresAndTraits: { uses: { used: number } }[] }).featuresAndTraits[0]!.uses.used).toBe(1));
+  });
+
+  // No offline store: a tap that does not get through must not stay on the sheet.
+  it('takes a use back where neither the save nor the reading again gets through', async () => {
+    server(sheet({ featuresAndTraits: [{ name: 'Second Wind', uses: { max: 1, used: 0, recharge: 'short' } }] }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    mocks.apiGetCharacter.mockRejectedValue(new Error('Network Error'));
+    mocks.getCharacter.mockRejectedValue(new Error('Network Error'));
+    await user.click(screen.getByRole('button', { name: 'Use Second Wind' }));
+    expect(await screen.findByText(/Network Error/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Use Second Wind' })).toBeEnabled());
+  });
+});

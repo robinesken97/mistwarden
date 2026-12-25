@@ -4,7 +4,7 @@
  * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1100 px (SheetFrame).
  */
 
-import { useId, useState, type FC, type MouseEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FC, type MouseEvent, type ReactNode, type UIEvent } from 'react';
 import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadFacts from '@/components/sheet-head/HeadFacts';
@@ -33,7 +33,8 @@ import HeadDown from './states/HeadDown';
 import HitPointPanel from './HitPointPanel';
 import SheetMenu from './SheetMenu';
 import SheetFrame from './SheetFrame';
-import SheetWindows, { type SheetWindow } from './SheetWindows';
+import { useSheetView } from './useSheetView';
+import SheetWindows, { NotesContent, type SheetWindow } from './SheetWindows';
 import EffectsTab from './tab-effects';
 import InventoryTab from './tab-inventory';
 import SheetTab from './tab-sheet';
@@ -71,19 +72,22 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
   const { core, head, tabs } = useSheetModel(props, !!formKey && ownShownIn === formKey);
   const showPage = (own: boolean) => { setOwnShownIn(own ? formKey : null); setHpOpen(false); };
-  const sheetRoll = useSheetRoll(props, core);
+  const view = useSheetView(props.character.id);
+  const realDice = !!view.realDice;
+  const column = !wide && (view.oneColumn ?? !!props.oneColumnByDefault);
+  const sheetRoll = useSheetRoll({ ...props, realDice }, core);
   const [picked, setTab] = useState<SheetTabId>('sheet');
   // The Spells tab goes when the last spell does.
   const tab = tabs.some((t) => t.id === picked) ? picked : 'sheet';
   const [openRows, setOpenRows] = useState<Partial<Record<SheetTabId, string | null>>>({});
   // Side by side every tab is shown, and stays once the screen is turned.
   const [seen, setSeen] = useState<ReadonlySet<SheetTabId>>(() => new Set([tab]));
-  const shown = wide ? tabs.map((t) => t.id) : [tab];
+  const shown = wide || column ? tabs.map((t) => t.id) : [tab];
   if (shown.some((t) => !seen.has(t))) setSeen(new Set([...seen, ...shown]));
   const [hpOpen, setHpOpen] = useState(false);
   // In a form, with the hit point panel open and while a death save is due (its button is in the whole head) the head stays whole.
   const pinned = !!core.held || hpOpen || !!props.live?.deathSave?.due;
-  const { root, head: headBox, body, collapsed: scrolledAway, low, onScroll, open } = useCollapse(tab, pinned, wide);
+  const { root, head: headBox, body, collapsed: scrolledAway, low, onScroll, open } = useCollapse(column ? 'sheet' : tab, pinned, wide);
   const collapsed = !wide && scrolledAway;
   // In a form, with the hit point panel open, at 0 hit points and in a box too low for it (a phone held sideways) the
   // full head scrolls with the sheet.
@@ -92,9 +96,33 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
   const id = useId();
 
+  // One column: the tab bar jumps to a block and marks the block in view.
+  const jumped = useRef<SheetTabId | null>(null);
+  const jump = (to: SheetTabId) => {
+    jumped.current = to;
+    setTab(to);
+    body.current?.querySelector(`[data-sheet-block="${to}"]`)?.scrollIntoView?.({ block: 'start' });
+  };
+  const forget = () => { jumped.current = null; };
+  const spy = (e: UIEvent<HTMLDivElement>) => {
+    onScroll(e);
+    const box = e.currentTarget;
+    const blocks = [...box.querySelectorAll<HTMLElement>('[data-sheet-block]')];
+    const order = blocks.map((b) => b.dataset.sheetBlock as SheetTabId);
+    const line = box.getBoundingClientRect().top + 48;
+    let at = Math.max(0, blocks.filter((b) => b.getBoundingClientRect().top <= line).length - 1);
+    // At the end the last blocks never reach the top: the one jumped to stays marked, else the last.
+    if (box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2) at = Math.max(at, jumped.current ? order.indexOf(jumped.current) : order.length - 1);
+    if (order[at]) setTab(order[at]!);
+  };
+  const toggles = [
+    ...(wide ? [] : [{ label: 'One column', checked: column, run: () => view.set({ oneColumn: !column }) }]),
+    ...(props.onRoll ? [{ label: 'Roll real dice', checked: realDice, run: () => view.set({ realDice: !realDice }) }] : []),
+  ];
+
   const [dialog, setDialog] = useState<SheetWindow | null>(null);
   // Someone who only looks finds Notes and Print there: no handler, no entry.
-  const menu = <><SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} />{end}</>;
+  const menu = <><SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} toggles={toggles} />{end}</>;
   // A roll mode left on is seen, and ended, in the head.
   const { rollMode = 'normal', onRollModeChange } = props;
   const mode = onRollModeChange && rollMode !== 'normal' ? { label: getModeLabels(props.character.gameSystem)[rollMode], onEnd: () => onRollModeChange('normal') } : undefined;
@@ -105,7 +133,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     : core.onOwnPage ? `Damage goes to ${core.held.name} first. Change hit points ${props.form ? 'there' : 'at the table'}.`
     : `Damage past 0 goes to ${core.data.characterName || props.character.name}, and the form ends.`;
 
-  const showEffects = () => (wide ? root.current?.querySelector('[data-sheet-column="effects"]')?.scrollIntoView({ block: 'nearest' }) : setTab('effects'));
+  const showEffects = () => (wide ? root.current?.querySelector('[data-sheet-column="effects"]')?.scrollIntoView({ block: 'nearest' }) : column ? jump('effects') : setTab('effects'));
   // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
   const fullHead = (
     <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'pb-4')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
@@ -126,12 +154,12 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
         return {
           id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
           ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
-          ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }),
+          ...(f.parts && { parts: f.parts }), ...(f.roll && !realDice && { buttonProps: initiative(sheetRoll, f.roll, props) }),
         };
       })} />
-      <HeadAbilities quiet={!props.onRoll}
-        abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
-        saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && { buttonProps: press(sheetRoll, save, props) }) }))}
+      <HeadAbilities quiet={!props.onRoll || realDice}
+        abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && !realDice && { buttonProps: press(sheetRoll, a.check, props) }) }))}
+        saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && !realDice && { buttonProps: press(sheetRoll, save, props) }) }))}
       />
       {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
     </div>
@@ -144,7 +172,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const bodyOf = (tabId: SheetTabId) => {
     const Body = content?.[tabId] ?? TABS[tabId];
     return (
-      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={props}
+      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={{ ...props, column, realDice }}
         openRow={{ key: openRows[tabId] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [tabId]: rows[tabId] === key ? null : key })) }} />
     );
   };
@@ -163,8 +191,9 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
       {sheetRoll.menu}
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
       <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={bodyOf} onUse={setTab}
-        headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />}
-        scroller={{ ref: fadeRef, onScroll, ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
+        headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={column ? jump : setTab} flush={collapsed} />}
+        {...(column && { column, tail: <NotesContent props={props} core={core} title="Notes" /> })}
+        scroller={{ ref: fadeRef, ...(column ? { onScroll: spy, onTouchStart: forget, onWheel: forget } : { onScroll }), ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
     </div>
   );
 }

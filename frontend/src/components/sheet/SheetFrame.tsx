@@ -25,8 +25,14 @@ const STACKED = 'shrink-0 [&>[role=tabpanel]~*]:sticky [&>[role=tabpanel]~*]:bot
 
 type Tab = { id: SheetTabId; label: string; icon: LucideIcon; badge?: number };
 
-export default function SheetFrame({ wide, head, foot, headTabs, tabs, seen, active, body, onUse, scroller }: {
+/** One column: the tabs' bodies under each other, in this order. */
+const COLUMN: readonly SheetTabId[] = ['sheet', 'spells', 'effects', 'inventory'];
+
+export default function SheetFrame({ wide, column, tail, head, foot, headTabs, tabs, seen, active, body, onUse, scroller }: {
   wide: boolean;
+  /** The panel's form with every body in one scroll, `tail` under them; the tab bar jumps there (Sheet.tsx). */
+  column?: boolean;
+  tail?: ReactNode;
   head: ReactNode;
   /** What the sheet asks at its foot: under the head's block, which stays in view, or at the panel's foot. */
   foot: ReactNode;
@@ -75,12 +81,19 @@ export default function SheetFrame({ wide, head, foot, headTabs, tabs, seen, act
       </section>
       {!wide && headTabs}
       <div {...(!wide && scroller)} className={wide ? 'contents' : scroller.className}>
+        {column ? (
+          <>
+            {COLUMN.flatMap((id) => tabs.filter((t) => t.id === id)).map(({ id, label }) => <section key={id} data-sheet-block={id} aria-label={label}>{body(id)}</section>)}
+            {tail}
+          </>
+        ) : (<>
         {sheet.map((t) => card(t, 'col-start-2 row-span-2 row-start-1 max-h-full min-h-0 self-start'))}
         <Pane scrolls={stacked} className={stacked ? 'col-start-3 row-span-2 row-start-1 flex max-h-full flex-col gap-2 self-start' : 'contents'}>
           {rest.map((t, i) => card(t, stacked ? STACKED : cn('row-span-2 row-start-1 max-h-full min-h-0 self-start', i ? 'col-start-4' : 'col-start-3')))}
         </Pane>
         {/* As tall as it needs, and never so short that its list cannot be read. */}
         {effects.map((t) => card(t, 'col-start-1 row-start-2 max-h-full min-h-48 self-start'))}
+        </>)}
       </div>
       {!wide && foot}
     </div>
@@ -93,8 +106,9 @@ export default function SheetFrame({ wide, head, foot, headTabs, tabs, seen, act
  */
 export function useTabFoot(root: HTMLElement | null): HTMLElement | null {
   const [foot, setFoot] = useState<HTMLElement | null>(null);
+  // In one column the buttons stay under their own block.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every draw on purpose; the same element again changes nothing
-  useLayoutEffect(() => setFoot(root?.closest('[role=tabpanel]')?.parentElement ?? null));
+  useLayoutEffect(() => setFoot(root?.closest<HTMLElement>('[data-sheet-block]') ?? root?.closest('[role=tabpanel]')?.parentElement ?? null));
   return foot;
 }
 

@@ -8,6 +8,7 @@
  * once and only on an answer that says it was used.
  */
 
+import { useSheetView } from '../useSheetView';
 import { useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -71,6 +72,7 @@ function unlistedTurnings(sheet: FifthEditionCharacterData): Turning[] {
 }
 
 export interface FeatureTable {
+  realDice?: boolean;
   characterId: string;
   campaignId: string;
   socket: typeof socketClient;
@@ -85,9 +87,10 @@ export function useFeatureTable(characterId: string, campaignId: string | null, 
   const socket = useOptionalWebSocket()?.socket;
   const campaign = useOptionalCampaign();
   const own = useOwnToken(characterId);
+  const { realDice } = useSheetView(characterId);
   const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === characterId));
   if (!socket || !campaignId || !may) return null;
-  return { characterId, campaignId, socket, isGm: campaign?.userRole === 'GM', own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
+  return { characterId, campaignId, socket, realDice: !!realDice, isGm: campaign?.userRole === 'GM', own, counts: fighting && campaign?.campaign?.automation?.standardActions !== 'manual' };
 }
 
 interface UseProps {
@@ -107,6 +110,8 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
   const spent = !!feature.uses && feature.uses.used >= feature.uses.max;
   if (use.kind === 'heal') {
     const { heal } = use;
+    // The server rolls a heal's dice and takes no typed ones: with real dice the hit points and the use are tapped by hand.
+    if (heal.dice && table.realDice) return undefined;
     const left = heal.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(heal.cost), sheet) : heal.points === 'pool' ? healPointsLeft(heal, feature, sheet) : undefined;
     const off = left === 0 || (left === undefined && !healsNothing(heal) && spent);
     return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };

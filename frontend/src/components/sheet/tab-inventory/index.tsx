@@ -289,7 +289,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     .flatMap((group) => group.entries.map((entry) => entry.index));
   const mainHand = equipPlaces(inventory).main;
   const slotWarnings = equipSlotWarnings(inventory);
-  const onAttack = props.onRoll && !core.locked ? roll.rollItemAttack : undefined;
+  const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
 
   const warningsOf = (group: GroupId, index: number): string[] => {
     if (group === 'attuned') return groups.attuned.indexOf(index) >= attunementMax ? [`${groups.attuned.length} of ${attunementMax} attuned.`] : [];
