@@ -11,6 +11,12 @@ const tokenId = z.string({ error: 'Name a creature on the map' }).min(1, { error
 export const TrapNoticeSchema = z.object({ areaId }, { error: TRAP_NOT_FOUND }).strict();
 export type TrapNotice = z.infer<typeof TrapNoticeSchema>;
 
+export const DOOR_NOT_SECRET = 'That is no secret door on this map';
+
+/** `door.notice`: who would notice this secret door in passing. */
+export const DoorNoticeSchema = z.object({ mapId: z.uuid({ error: DOOR_NOT_SECRET }), wallId: z.uuid({ error: DOOR_NOT_SECRET }) }, { error: DOOR_NOT_SECRET }).strict();
+export type DoorNotice = z.infer<typeof DoorNoticeSchema>;
+
 /** `trap.state`: hide or show a trap, arm or disarm it. */
 export const TrapStateSchema = z.object({ areaId, hidden: z.boolean().optional(), disabled: z.boolean().optional() }, { error: TRAP_NOT_FOUND }).strict()
   .refine((d) => d.hidden !== undefined || d.disabled !== undefined, { error: 'Say whether the trap is hidden or disabled' });

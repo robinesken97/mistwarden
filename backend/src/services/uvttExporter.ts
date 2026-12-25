@@ -165,9 +165,12 @@ export function buildUVTT(input: UVTTExportInput): Buffer {
   // Separate walls from doors/portals. A window does not block sight, so it
   // goes out as an open portal: written into line_of_sight it would come back
   // as a solid wall. A locked door has no UVTT form and goes out closed.
-  const wallSegs = wallSegments.filter((s) => s.type === 'wall');
+  // The file has no secret doors either: one that is shut goes out as the wall
+  // it looks like, since whoever is handed the file reads every portal in it.
+  const secretShut = (s: WallSegment) => s.secret === true && (s.type === 'door-closed' || s.type === 'door-locked');
+  const wallSegs = wallSegments.filter((s) => s.type === 'wall' || secretShut(s));
   const doorSegs = wallSegments.filter(
-    (s) => s.type === 'door-closed' || s.type === 'door-open' || s.type === 'door-locked' || s.type === 'window'
+    (s) => !secretShut(s) && (s.type === 'door-closed' || s.type === 'door-open' || s.type === 'door-locked' || s.type === 'window')
   );
 
   // Convert wall segments to grid-square coordinates

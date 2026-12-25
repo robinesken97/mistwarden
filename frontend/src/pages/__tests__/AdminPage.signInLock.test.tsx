@@ -67,7 +67,8 @@ async function usersTab() {
     </MemoryRouter>
   );
   await userEvent.click(screen.getByRole('tab', { name: 'Users' }));
-  const row = (name: string) => screen.getByText(name).closest('tr')!;
+  // The open question names the account too: the row is the match inside the table.
+  const row = (name: string) => screen.getAllByText(name).map((e) => e.closest('tr')).find(Boolean)!;
   await screen.findByText('Sam Player');
   return row;
 }
@@ -89,6 +90,7 @@ describe('a sign-in lock in the user list', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Sam Player');
     expect(dialog).toHaveTextContent('sam@example.test');
+    expect(within(dialog).getByRole('list', { name: 'Locked' })).toHaveTextContent(`Until ${lockedTime}`);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     expect(adminService.clearSignInLock).not.toHaveBeenCalled();

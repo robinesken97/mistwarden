@@ -252,6 +252,13 @@ describe("an imported map's glyph on a door (D3)", () => {
   const prepared = (raw: object) =>
     prepareMap(raw, { index: 0, importTokens: true, remapAsset: () => null, isMapPicture: () => true, isTokenPicture: () => true, report: new ImportReport() });
 
+  it('keeps a secret door as the archive has it, and a door from before as it was', () => {
+    const held = { type: 'door-locked', lockDc: 15, secret: true, findDc: 17, breakDc: 20, stuck: true };
+    const walls = (wallSegments: object[]) => prepared({ ...map([]), wallSegments })!.data.wallSegments as unknown as object[];
+    const place = { id: OLD_DOOR, x1: 100, y1: 100, x2: 100, y2: 150 };
+    expect(walls([{ ...place, ...held }, { ...place, type: 'door-locked', lockDc: 15 }])).toEqual([{ ...place, ...held, id: expect.any(String) }, { ...place, type: 'door-locked', lockDc: 15, id: expect.any(String) }]);
+  });
+
   it('follows its door to the id the door gets', () => {
     const out = prepared(map([glyph(OLD_DOOR)]))!;
     const door = (out.data.wallSegments as Array<{ id: string; lockDc?: number }>)[0];
