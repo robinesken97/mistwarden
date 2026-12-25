@@ -68,6 +68,7 @@ import {
   fifthEditionSpeed,
   loadedSpeed,
   sheetSpeedLoad,
+  sheetAbilityModifier,
   sheetAbilityScore,
   exhaustionHitPointMaximum,
   exhaustionRuleOf,
@@ -626,7 +627,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // ── The vital numbers ──
   const renderTiles = () => {
     const formFacts = !!form;
-    const con = data.stats?.constitution?.modifier ?? 0;
+    const con = sheetAbilityModifier(data, 'constitution');
     const pools = (data.hitDice ?? []).map((hd, index) => {
       const die = hitDieExpression(hd, con);
       return { hd, index, die, max: hitDiceMaximum(hd), spendable: !!onRoll && canSpendHitDie(hd, con), expr: die === null ? '' : spendRoll(die, con), purpose: `Spend a Hit Die${hd.class ? ` (${hd.class})` : ''}` };
@@ -925,9 +926,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           {ABILITIES.map(([label, fullName, key]) => {
             const stat = data.stats[key];
             if (!stat) return null;
-            // The stored modifier plus what features add to a check of this ability (a half proficiency, a bonus to all checks).
+            const score = sheetAbilityScore(data, key, stat.score);
+            const modifier = sheetAbilityModifier(data, key);
+            // The modifier, with what items in use make of the score, plus what features add to a check of this ability (a half proficiency, a bonus to all checks).
             const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)];
-            const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, rolledMods)]);
+            const checkWorked = breakdown([{ label: fullName, amount: modifier }, ...checkTerms(data, abilityKey, rolledMods)]);
             const check = `1d20${bonusDice(`check.${abilityKey}`, 'check.all')}${formatModifier(checkWorked.total)}`;
             const save = data.savingThrows?.[key];
             // A form's own proficiency has no proficiency term of the character's in its total, yet it is one.
@@ -950,7 +953,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 <b className={cn('flex h-[1.2em] items-center gap-1 text-[13px] font-semibold tracking-[.08em]', taken ? 'text-check-ink' : 'text-(--sheet-accent)')} title={fullName}>
                   <AbilityIcon ability={key} size={14} className="shrink-0" /><span className={CAP}>{label}</span>
                 </b>
-                <span className={cn('text-lg leading-[1.2] lining-nums tabular-nums', taken ? 'text-check-ink' : 'text-ink')}>{stat.score} <span className={taken ? undefined : 'text-ink-secondary'}>({formatModifier(stat.modifier)})</span></span>
+                <span className={cn('text-lg leading-[1.2] lining-nums tabular-nums', taken ? 'text-check-ink' : 'text-ink')}>{score} <span className={taken ? undefined : 'text-ink-secondary'}>({formatModifier(modifier)})</span></span>
               </>
             );
             const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm @max-[6.5rem]/save:gap-1 whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
@@ -1079,7 +1082,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             </section>
           )}
           <EquipmentPlaces note={onOwnPage ? `Worn and held items are out of use until you revert from ${held.name}.` : undefined} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
-          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance} coinWeight={tableRules.coinWeight}
+          <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score === undefined ? undefined : strengthScore} showWeight={trackEncumbrance} coinWeight={tableRules.coinWeight}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
             characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollItemAttack : undefined} live={live} weaponMarks={weaponMarksOf(data)} restsWhileWorn={onOwnPage} />
         </div>

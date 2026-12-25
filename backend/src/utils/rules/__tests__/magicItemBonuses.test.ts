@@ -2,6 +2,7 @@
 /** Magic items' flat bonuses: "+N" in a name or the library's bonus, on attacks and Armor Class, and the SRD items with fixed bonuses. */
 import { collectModifiers, collectTriggers, hpMaxBonus, deriveAttacks, magicNameBonus, type LibraryWeapon } from '../effects';
 import { CreateItemSchema } from '../../../validators/items';
+import { resolveCharacterInitiative } from '../initiative';
 import { armorOf, sheetAbilityModifier, sheetAbilityScore, sheetProficiencyBonus, fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown } from '../fifthEdition';
 
 const scores = { strength: { score: 16 }, dexterity: { score: 14 }, constitution: { score: 10 }, intelligence: { score: 10 }, wisdom: { score: 12 }, charisma: { score: 10 } };
@@ -231,5 +232,14 @@ describe("an Item Library item's bonus", () => {
     const parse = (bonus: unknown) => CreateItemSchema.safeParse({ name: 'Blade', bonus }).success;
     expect([parse(-5), parse(0), parse(5), parse(null), parse(undefined)]).toEqual([true, true, true, true, true]);
     expect([parse(6), parse(-6), parse(1.5), parse('1')]).toEqual([false, false, false, false]);
+  });
+});
+
+describe('a form and the items worn', () => {
+  it('rolls initiative with the form\'s Dexterity, which no item changes', () => {
+    const stone = worn('Ioun Stone of Agility');
+    const bear = { hp: { form: { current: 5, creature: { statBlock: { abilities: { dex: 10 } } } } } };
+    expect(resolveCharacterInitiative('FIFTH_EDITION', sheet([stone]))).toMatchObject({ expression: '1d20+3' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', { ...sheet([stone]), ...bear })).toMatchObject({ expression: '1d20+0' });
   });
 });

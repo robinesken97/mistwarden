@@ -497,8 +497,12 @@ export function spellcastingAbilityModifier(data: unknown): number {
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
-/** An ability's score as the sheet reads it: the stored one with the bonuses of items in use (an Ioun Stone). `name` is the stats key ("dexterity"). */
+/** An ability as a form gives it (Wild Shape, Polymorph), for a copy of the sheet that is never stored: `ofForm` keeps the items worn, which merge or fall, from changing it. */
+export const formAbility = (score: number): { score: number; modifier: number; ofForm: true } => ({ score, modifier: abilityModifier(score), ofForm: true });
+
+/** An ability's score as the sheet reads it: the stored one with what items in use make of it (an Ioun Stone, an Amulet of Health); a form's as it is. `name` is the stats key ("dexterity"). */
 export function sheetAbilityScore(data: unknown, name: string, stored: number): number {
+  if ((data as { stats?: Record<string, { ofForm?: unknown } | undefined> } | null | undefined)?.stats?.[name]?.ofForm === true) return stored;
   const i = FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName);
   return i < 0 ? stored : modifiedStat(data, `score.${ABILITY_KEYS[i]}`, stored);
 }

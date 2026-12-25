@@ -21,6 +21,7 @@ import {
   type D20RollKind,
   type FifthEditionAbilityName,
   ABILITY_KEYS,
+  sheetAbilityModifier,
 } from '@/utils/rules/fifthEdition';
 import { checkTerms, readDamageType } from '@/utils/rules/effects';
 import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
@@ -36,7 +37,6 @@ import {
 import { horrorD100NamedSkills } from '@/constants/horrorD100SkillNames';
 import type {
   FifthEditionCharacterData,
-  FifthEditionStats,
   FifthEditionSkills,
   FifthEditionSavingThrows,
   FantasyD20CharacterData,
@@ -197,8 +197,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
   // Ability checks
   if (data.stats) {
     for (const [key, name] of Object.entries(FIFTH_EDITION_ABILITY_NAMES)) {
-      // The stored modifier plus what features add to a check of this ability.
-      const mod = (data.stats[key as keyof FifthEditionStats]?.modifier ?? 0)
+      // The modifier, with what items in use make of the score, plus what features add to a check of this ability.
+      const mod = sheetAbilityModifier(data, key)
         + checkTerms(data, abilityKey(key), mods).reduce((total, t) => total + t.amount, 0);
       const expr = `1d20${bonusDice(`check.${abilityKey(key)}`, 'check.all')}${fmt(mod)}`;
       abilities.push({
@@ -322,7 +322,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
   // that is not a die, offers nothing rather than a roll that cannot be made.
   const hitDice: RollOption[] = [];
   if (Array.isArray(data.hitDice)) {
-    const con = data.stats?.constitution?.modifier ?? 0;
+    const con = sheetAbilityModifier(data, 'constitution');
     data.hitDice.forEach((hd, index) => {
       if (!canSpendHitDie(hd, con)) return;
       const die = hitDieExpression(hd, con);
