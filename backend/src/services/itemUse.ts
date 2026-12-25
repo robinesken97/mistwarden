@@ -45,12 +45,8 @@ import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
-import { campaignSettings, emitToTokenPeople, surpriseRefusal } from './turnEconomy';
-import { currentHpInPlay } from '../utils/characterHp';
-import { INCAPACITATING } from '../utils/creatureState';
-import { sheetConditions } from '../utils/sheetConditions';
+import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { ANTITOXIN } from '../utils/rules/gearRules';
-import { deathSaveStatus } from '../utils/rules/hitPoints';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
@@ -261,11 +257,13 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   if (!at.ok) return at;
   const gear = usedGearOf(at.row);
   if (!gear) return refuse(`${at.row.name} is not used this way`);
-  // Surprised, it takes no action before its first turn ends (turnEconomy.ts); what its sheet says is read under the lock (takeGear).
+  // Either takes an action: refused as one is (turnEconomy.ts), surprised or unable to act.
   const fight = getState(actor.campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.characterId === character.id) : undefined;
   const surprised = entry?.surprised ? surpriseRefusal(entry, (await campaignSettings(actor.campaignId)).rules, 'act') : null;
   if (surprised && actor.role !== 'GM') return refuse(surprised);
+  const { refusal, warning: unable } = await incapacitatedRefusal(actor.campaignId, actor.role, await actingToken(actor.campaignId, character.id, entry?.tokenId));
+  if (refusal) return refuse(refusal);
   // Who it is used on, as an effect's target is read: a player names only a creature they are sent.
   const found = data.targetTokenId ? await resolveTargets(actor, [{ tokenId: data.targetTokenId }]) : null;
   if (found && !found.ok) return found;
@@ -274,35 +272,29 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   // The row checked before its first use is the row spent from.
   const named = { ...data, itemName: at.row.name };
   const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending) : drinkAntitoxin(io, actor, character, named, target, spending));
-  return used.ok && surprised ? { ...used, warning: warnings(surprised, used.warning)! } : used;
+  const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
+  return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
 }
 
-const warnings = (...said: Array<string | null | undefined>): string | undefined => said.filter(Boolean).join('. ') || undefined;
-
-/** Why the sheet's character can take no action, or null (SRD 5.1): at 0 hit points in play, dead, or under a condition that incapacitates. */
-function cannotAct(sheet: Sheet): string | null {
-  if (currentHpInPlay(sheet.hp) === 0) return 'At 0 hit points: no actions';
-  if (deathSaveStatus(undefined, sheet.exhaustionLevel).dead) return 'Dead: no actions';
-  const held = sheetConditions('FIFTH_EDITION', sheet).map((c) => c.trim().toLowerCase());
-  const why = INCAPACITATING.find((c) => held.includes(c));
-  return why ? `${why[0]!.toUpperCase()}${why.slice(1)}: no actions` : null;
+/** The token the character acts by: the one in the fight, else one on the map shown; none of its own where it has none, its sheet then says it all. */
+async function actingToken(campaignId: string, characterId: string, inFight: string | undefined): Promise<Parameters<typeof incapacitatedRefusal>[2]> {
+  const found = inFight ? await campaignToken(campaignId, inFight) : undefined;
+  if (found) return found;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { tokens: true } }) : null;
+  return readTokens(map?.tokens ?? []).find((t) => t.characterId === characterId) ?? { id: '', characterId, conditions: [] };
 }
 
 type GearTarget = { characterId: string } | { tokenId: string };
 
-/** One use of the row taken under the lock by a character that can act; the DM goes on where it cannot, or with an empty row, told so. */
+/** One use of the row taken under the lock; the DM goes on with an empty one, told so. */
 function takeGear(actor: ItemActor, sheet: Sheet, data: ItemUse, spending: boolean): Outcome<{ inventory: UseRow[] | null; spent: boolean; left: number; warning?: string }> {
   const inventory = inventoryOf(sheet);
   const at = rowAt(inventory, data.itemIndex, data.itemName);
   if (!at.ok) return at;
-  const unable = cannotAct(sheet);
-  if (unable && actor.role !== 'GM') return refuse(unable);
   const spent = spendGear(inventory, data.itemIndex);
-  if (!spent.ok && actor.role !== 'GM') return spent;
-  const warning = warnings(unable, spent.ok ? null : spent.error);
-  const told = warning ? { warning } : {};
-  if (!spent.ok) return { ok: true, inventory: null, spent: false, left: 0, ...told };
-  return spending ? { ...spent, spent: true, ...told } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row), ...told };
+  if (!spent.ok) return actor.role === 'GM' ? { ok: true, inventory: null, spent: false, left: 0, warning: spent.error } : spent;
+  return spending ? { ...spent, spent: true } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row) };
 }
 
 async function useHealersKit(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, spending: boolean): Promise<Outcome<GearAnswer>> {

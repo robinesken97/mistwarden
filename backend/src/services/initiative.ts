@@ -58,6 +58,7 @@ import {
 } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
@@ -121,6 +122,9 @@ function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisi
   return forRole.map((t) => (sent.has(t.id) ? t : { ...t, characterId: null }));
 }
 
+/** Campaigns with a send to everyone started and not yet made, as services/effects.ts keeps them. */
+const owedToAll = new Set<string>();
+
 /**
  * Send the order to the given sockets, or to every socket in the campaign,
  * each as they may see it. The combatants' tokens are read as they are now,
@@ -129,19 +133,26 @@ function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisi
  * token's entry, one on a map the campaign is not showing, and hit points
  * behind a bar the GM keeps off, never reach them, nor the character of a
  * combatant the map does not send them (tokensForOrder). The stored state is the GM's view and is not changed.
+ * `changed`: a member is sent it only where their copy changed (websocket/changedOnly.ts).
  */
-export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[]): Promise<void> {
+export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[], changed?: ChangedOnly): Promise<void> {
   const state = getCombatState(campaignId);
   const version = getVersion(campaignId);
   // A send to everyone is numbered; a reply to one socket takes the number
   // of the last send to everyone.
   const sendNumber = only ? latestSend(campaignId) : startSend(campaignId);
+  if (!only && !changed) owedToAll.add(campaignId);
   // A change that lands while this send is still reading starts its own
   // send with the newer state or tokens; this one would arrive after it and
   // show the older, so it is dropped instead. Checked before every emit.
   const overtaken = () => getVersion(campaignId) !== version || latestSend(campaignId) !== sendNumber;
   const recipients: Recipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as Recipient);
+  if (recipients.length === 0 && !only) owedToAll.delete(campaignId);
   if (recipients.length === 0 || overtaken()) return;
+  const send = (r: Recipient, order: CombatState) => {
+    const passes = !changed || changed.passes(r, 'initiative.state', order);
+    if (passes || (!changed?.priming && owedToAll.has(campaignId))) r.emit('initiative.state', order);
+  };
 
   // Nothing in the order means nothing to look up: every client asks for
   // the state when it opens a campaign, and a reply that costs several
@@ -150,8 +161,9 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   if (state.combatants.length === 0) {
     const nothing = new Map<string, CombatantSource>();
     for (const r of stillInCampaign(recipients, campaignId)) {
-      r.emit('initiative.state', projectCombatState(state, nothing, r.role === 'GM', deathSaveRolledNow(campaignId)));
+      send(r, projectCombatState(state, nothing, r.role === 'GM', deathSaveRolledNow(campaignId)));
     }
+    if (!only) owedToAll.delete(campaignId);
     return;
   }
 
@@ -192,14 +204,15 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      r.emit('initiative.state', projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets, owed));
+      send(r, projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets, owed));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
     const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
-    r.emit('initiative.state', projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
+    send(r, projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
   }
+  if (!only) owedToAll.delete(campaignId);
 }
 
 /**
@@ -210,9 +223,9 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
  * duplicate. The next change, or a client's request on reconnect, catches
  * everyone up.
  */
-export async function resendInitiativeState(io: Server, campaignId: string): Promise<void> {
+export async function resendInitiativeState(io: Server, campaignId: string, changed?: ChangedOnly): Promise<void> {
   try {
-    await sendInitiativeState(io, campaignId);
+    await sendInitiativeState(io, campaignId, undefined, changed);
   } catch (error) {
     logger.warn('initiative.state fan-out failed; the change stands', { err: error, campaignId });
   }

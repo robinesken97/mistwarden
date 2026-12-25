@@ -462,21 +462,21 @@ export const ANTITOXIN_EFFECT = {
 // ---------------------------------------------------------------------------
 
 /**
- * The attuned rows, each with what tells one item from another: its library item (and its "+N", as every variant of a base
- * links to that base), or its name where it has no link.
+ * The attuned rows, each with what tells one item from another: its name, and its library item where it is linked (one
+ * library entry can hold several items by name, "Ioun Stone (Agility)" and "Ioun Stone (Strength)").
  */
 const attunedRows = (inventory: unknown): Array<{ name: string; item: string }> => (Array.isArray(inventory) ? inventory : [])
-  .flatMap((row: { name?: unknown; attuned?: unknown; libraryItemId?: unknown; libraryBonus?: unknown } | null) => {
+  .flatMap((row: { name?: unknown; attuned?: unknown; libraryItemId?: unknown } | null) => {
     if (row?.attuned !== true || typeof row.name !== 'string') return [];
     const name = straight(row.name).trim().replace(/\s+/g, ' ');
-    return [{ name, item: typeof row.libraryItemId === 'string' ? `library:${row.libraryItemId}+${Number(row.libraryBonus ?? 0)}` : `name:${lower(name)}` }];
+    return [{ name, item: `${typeof row.libraryItemId === 'string' ? row.libraryItemId : ''}:${lower(name)}` }];
   });
 
 /**
  * SRD 5.1, Attunement: "a creature can't attune to more than one copy of an item". The name of an item `after` attunes one
  * copy more of than `before` did, a second or later one; null for none. Two copies `before` held already are left alone.
  *
- * shortcut: a row linked to the library and one typed by hand are never copies, nor is one without a link that was renamed; the table says so.
+ * shortcut: a row linked to the library and one typed by hand are never copies, nor is a renamed one; the table says so.
  */
 export function secondCopyAttuned(before: unknown, after: unknown): string | null {
   const [had, has] = [attunedRows(before), attunedRows(after)];

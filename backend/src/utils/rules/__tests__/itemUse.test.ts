@@ -300,12 +300,12 @@ describe('attunement to a second copy', () => {
     expect(secondCopyAttuned([ring(true)], [ring(true), ring(true, 'Cloak of Protection'), ring(false)])).toBeNull();
     expect(secondCopyAttuned(undefined, null)).toBeNull();
   });
-  it('tells copies by the library item where the rows are linked, by the name only where neither is', () => {
-    const linked = (libraryItemId: string, name = 'Ring of Protection', more = {}) => ({ name, attuned: true, libraryItemId, ...more });
+  it('tells copies by their name, and by the library item too where the rows are linked', () => {
+    const linked = (libraryItemId: string, name = 'Ring of Protection') => ({ name, attuned: true, libraryItemId });
     expect(secondCopyAttuned([], [linked('a'), linked('b')])).toBeNull();
     expect(secondCopyAttuned([], [linked('a'), ring(true)])).toBeNull();
-    expect(secondCopyAttuned([linked('a')], [linked('a'), linked('a', 'My other ring')])).toBe('Ring of Protection');
-    // Variants of one base are different items.
-    expect(secondCopyAttuned([], [linked('a', '+1 Rod', { libraryBonus: 1 }), linked('a', '+2 Rod', { libraryBonus: 2 })])).toBeNull();
+    expect(secondCopyAttuned([linked('a')], [linked('a'), linked('a', ' ring of  PROTECTION')])).toBe('Ring of Protection');
+    // One library entry, two items by their names.
+    expect(secondCopyAttuned([], [linked('a', 'Ioun Stone (Agility)'), linked('a', 'Ioun Stone (Strength)')])).toBeNull();
   });
 });

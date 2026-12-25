@@ -76,6 +76,8 @@ import { dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+// A cycle (afflictions.ts rolls its saves here), used at call time only.
+import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
@@ -89,7 +91,7 @@ export interface TurnChange {
 }
 
 /** What a hook reads of the row it is on. A stat block's own trait has no row: services/creatureCombat.ts gives one of these. */
-export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'sourceTokenId' | 'hidden'>;
+export type HookRow = Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId' | 'sourceTokenId' | 'hidden'> & Partial<Pick<ActiveEffect, 'remainingRounds'>>;
 
 export interface Hooked { row: HookRow; effect: Effect; hook: TurnHook }
 
@@ -168,6 +170,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   const a = hook.action;
   if ('prompt' in a) return tellIt(a.prompt);
+  if ('end' in a) return endHook(io, campaignId, row);
   if ('tempHp' in a) {
     // "Your spellcasting ability modifier": the source's sheet where there is one.
     const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true } }) : null;
@@ -196,6 +199,18 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+}
+
+/**
+ * An effect that ends with a creature's turn ("until the end of its next turn"; model.ts HookAction `end`): over once its
+ * clock is in its last round. The clock counts as that creature's turn starts, so the turn the effect was put on in passes by.
+ */
+async function endHook(io: Server, campaignId: string, row: HookRow): Promise<void> {
+  if ((row.remainingRounds ?? 0) > 1) return;
+  const ended: EndedRow[] = [];
+  if ((await prisma.$transaction((tx) => endRows(tx, { id: row.id, campaignId, pending: false }, ended))) === 0) return;
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
 }
 
 /** Whether a creature has 0 hit points: a character's sheet, else a token's own (one that keeps none is never at 0). */
@@ -345,8 +360,9 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
  * dice effects add, and where `conditionsOnRolls` is auto the advantage or disadvantage of conditions, effects, exhaustion
  * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects and conditions only the GM knows of do not count,
  * unless `hiddenToo`: a roll the GMs alone read. `floor` is the least its d20 counts as (Reliable Talent), for rollForMember.
+ * `more`: reasons only the caller knows of (the light on what is looked at), weighed with the others; `ruled` is what came of them all, absent where nothing counts.
  */
-export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false): Promise<{ expression: string; floor?: D20Floor }> {
+export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = []): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult }> {
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
   if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
@@ -364,13 +380,14 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
   const conditions = sheet ? sheet.conditions : (token.conditions ?? []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
   const strength = sheet?.stats?.strength?.score;
-  const { mode, modifier } = rollModeFor({
+  const ruled = rollModeFor({
     kind: 'check', ability: abilityName(ability), conditions: Array.isArray(conditions) ? conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
     chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
     heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-    extra: reasons,
+    extra: [...reasons, ...more],
   });
-  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor };
+  const { mode, modifier } = ruled;
+  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled };
 }
 
 /**
@@ -416,9 +433,9 @@ export async function rollRowSave(
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
    * `tags`: what the save is against (saveTags).
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
-  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : [], hiddenToo, asked?.tags);
+  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, asked?.tags);
   let roller = await rollerWith(true);
   if (!roller) return null;
   // A plain creature's save outside a combat event (a trigger's, a zone's, a turn hook's) is a secret roll, made as its
@@ -533,7 +550,7 @@ async function npcDamageText(campaignId: string, tokenId: string, amount: number
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical);
+  const hit = defendedNpcHit(token?.statBlock, rows.flatMap((r) => readEffects([r.effect]) ?? []), [{ amount, type }], magical, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
@@ -558,7 +575,10 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     const combatants = getCombatState(campaignId).combatants;
     const inOrder = new Set(combatants.map((c) => c.tokenId));
     const { rows, ticked, expired, ended } = await prisma.$transaction(async (tx) => {
-      const rows = await tx.activeEffect.findMany({ where: inForce(campaignId) });
+      const all = await tx.activeEffect.findMany({ where: inForce(campaignId) });
+      // A poison or disease in a petrified creature stands still: no clock, no hook (services/afflictions.ts).
+      const suspended = new Set(await suspendedRows(tx, campaignId, all));
+      const rows = all.filter((r) => !suspended.has(r.id));
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
       if (ticking.length === 0) return { rows, ticked: 0, expired: [] as string[], ended: [] as EndedRow[] };
@@ -602,7 +622,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
   const ended = await prisma.$transaction(async (tx) => {
-    await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
+    const suspended = await suspendedRows(tx, campaignId, await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } }));
+    await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (rest) {
       const untils = rest === 'short' ? ['short'] : ['short', 'long', 'dawn'];

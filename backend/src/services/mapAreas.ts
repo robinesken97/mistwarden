@@ -20,8 +20,9 @@ import { drawingShare } from '../validators/drawings';
 import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, type NewArea } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
-import { SIGHT_EFFECTS, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
+import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
+import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
@@ -61,6 +62,12 @@ export interface AreaSent {
   damageType: string | null;
   saveAbility: string | null;
   saveDc: number | null;
+  /** The condition a failed save gives (services/areaConditions.ts). */
+  condition?: string | null;
+  /** How long it lasts (areaLimits.ts AREA_CONDITION_LASTS), its rounds, and the ability of the save that ends it. */
+  conditionLasts?: string | null;
+  conditionRounds?: number | null;
+  conditionSave?: string | null;
   /** A wall (a line) that blocks sight, or movement. */
   blocksSight: boolean;
   blocksMovement: boolean;
@@ -247,6 +254,8 @@ export function areaSent(row: MapArea): AreaSent {
     damageType: row.damageType,
     saveAbility: row.saveAbility,
     saveDc: row.saveDc,
+    // Only an area that gives a condition carries them.
+    ...(row.condition && { condition: row.condition, conditionLasts: row.conditionLasts, conditionRounds: row.conditionRounds, conditionSave: row.conditionSave }),
     blocksSight: row.blocksSight,
     blocksMovement: row.blocksMovement,
     difficultTerrain: row.difficultTerrain,
@@ -393,6 +402,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
       dispelled = plan.ends;
       if (dispelled.length > 0) await tx.mapArea.deleteMany({ where: { mapId, id: { in: dispelled.map((d) => d.id) } } });
     }
+    // What the SRD gives the spell's area on a failed save (services/areaConditions.ts).
+    if (placed.spellId) placed = withSpellCondition(placed, await areaSpellName(tx, { spellId: placed.spellId, label: placed.label }));
     // The id is the server's, so no client's id ever meets another campaign's row.
     const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId } });
     return { done: { row, dispelled } };
@@ -409,6 +420,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters, seeNumbers), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
+  await bestEffort('areas.appear', () => appearSaves(io, actor.campaignId, row.id));
   // After the area is out: what it dispelled ends its caster's concentration.
   await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, dispelled));
   return { ok: true, id: row.id };

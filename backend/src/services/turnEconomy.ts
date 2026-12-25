@@ -53,6 +53,8 @@
  *   contest, and gets no reaction (services/reactions.ts) until its first turn
  *   ends (surpriseRefusal), and its turn says so (services/surprise.ts).
  *   shortcut: under 2024-disadvantage-initiative the mark is kept and does nothing; roll the initiative with disadvantage by hand until the 2024 rules are wired.
+ * - An incapacitated creature takes no action, bonus action or reaction and starts no contest (incapacitatedRefusal); the
+ *   DM is told and not refused.
  *
  * Who may: the GM, or the player who controls the token (canControlToken).
  */
@@ -68,7 +70,10 @@ import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { applyEffect, seenBy, sendEffectsState, type EffectMember } from './effects';
-import { takeOffCondition } from './effectConditions';
+import { secretConditions, takeOffCondition } from './effectConditions';
+import { incapacitating, sheetAtZero } from './bindingConditions';
+import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '../utils/movementCost';
 import { rollForMember } from './dice';
@@ -121,6 +126,27 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
   return what === 'react'
     ? 'Surprised: no reaction until its first turn ends'
     : 'Surprised: no move and no action on its first turn';
+}
+
+/**
+ * Why a creature can take no action, bonus action or reaction and start no contest now, or null (SRD 5.1, Incapacitated;
+ * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points or dead of exhaustion. A
+ * player is refused (`refusal`), and not told a condition only the DM knows of (effectConditions.ts secretConditions);
+ * the DM acts all the same and is only told (`warning`). An end of turn, a saving throw and a death save are no actions
+ * and never ask here, nor does standing up: a speed of 0 decides that.
+ */
+export async function incapacitatedRefusal(campaignId: string, role: string | undefined, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>): Promise<{ refusal?: string; warning?: string }> {
+  const sheet = await tokenSheet(campaignId, token);
+  const conditions = [...(token.conditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])];
+  const why = incapacitating(conditions);
+  const down = !!sheet && sheetAtZero(sheet);
+  const dead = !!sheet && diedOfExhaustion((sheet as { exhaustionLevel?: unknown }).exhaustionLevel);
+  if (!why && !down && !dead) return {};
+  const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : dead ? 'Dead: no actions' : 'It cannot act now');
+  if (role === 'GM') return { warning: said(why) };
+  const held = [...await heldEffectsOn(prisma, campaignId, { tokenId: token.id }), ...(token.characterId ? await heldEffectsOn(prisma, campaignId, { characterId: token.characterId }) : [])];
+  const secret = secretConditions(held, token.hiddenConditions);
+  return { refusal: said(incapacitating(conditions.filter((c) => !secret.has(c.trim().toLowerCase())))) };
 }
 
 /** A combatant of the fight now, or undefined. */
@@ -240,13 +266,15 @@ async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string):
 const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.campaignId, userId: actor.userId, role: 'GM' });
 
 /** Take a standard action (the file's head says what each does). */
-export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy }>> {
+export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
   const settings = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
   if (data.action === 'standUp') return standUp(io, actor, found.token, settings);
+  const { refusal, warning } = await incapacitatedRefusal(actor.campaignId, actor.role, found.token);
+  if (refusal) return refuse(refusal);
   const help = data.targetTokenId ? await helpEffect(actor, data, found.mapId) : null;
   if (help && !help.ok) return help;
   const mode = modeOf(settings.automation, 'standardActions');
@@ -284,7 +312,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     });
     if (!applied.ok) return refuse(`The action is marked, but ${help.effect.name} was not set: ${applied.error}`);
   }
-  return changed;
+  return { ...changed, ...(warning && { warning }) };
 }
 
 /** What `economy.equip` answers besides the economy. */
@@ -302,6 +330,7 @@ export async function equipItem(io: Server, actor: EconomyActor, data: EconomyEq
   const rules = equipRulesOf(settings.rules);
   const mode = modeOf(settings.automation, 'standardActions');
   const spend = spendsSlot(mode, data.spend);
+  const incapacitated = await incapacitatedRefusal(actor.campaignId, actor.role, found.token);
   let answer: Omit<EquipAnswer, 'economy'> = { cost: 'none', spent: false };
   let changed = false;
   const done = changeEconomy(actor.campaignId, data.tokenId, (e) => {
@@ -320,6 +349,8 @@ export async function equipItem(io: Server, actor: EconomyActor, data: EconomyEq
     if (!ownTurn) { warnings.push("It is not this creature's turn, so nothing is marked"); return finish(null); }
     const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
     if (surprised) { warnings.push(surprised); return finish(null); }
+    if (incapacitated.refusal) { warnings.push(incapacitated.refusal); return finish(null); }
+    if (incapacitated.warning) warnings.push(incapacitated.warning);
     if (cost === 'free') return finish(mode === 'manual' ? null : { ...e, weaponChanges: (e.weaponChanges ?? 0) + 1 });
     if (!spend) return finish(null);
     if (e[cost]) { warnings.push(cost === 'bonus' ? 'The bonus action is already used this turn' : 'The action is already used this turn'); return finish(null); }
@@ -533,6 +564,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
 
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), rules, 'act');
   if (surprised) return refuse(surprised);
+  const { refusal, warning } = await incapacitatedRefusal(actor.campaignId, actor.role, attacker);
+  if (refusal) return refuse(refusal);
   // A player is told no more than that: a size or a species may be the DM's secret.
   const outsized = await tooLarge(actor.campaignId, attacker, target, map!);
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
@@ -563,7 +596,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  return { ok: true, contest: held.contest, ...(outsized && { warning: `The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.` }) };
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 
 /** One side rolls its check on the server, as any roll is made and logged; with both in, the contest is decided. */

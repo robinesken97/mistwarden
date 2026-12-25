@@ -18,7 +18,8 @@
  *   `automation.attackDamage` (the tile the mock names, TRIGGER_RULE):
  *   `manual` says the dice and the DC, `suggest` rolls both and proposes the
  *   damage, `auto` also applies it. Told as `area.damage` with
- *   `when: 'trigger'`. Skip lets it pass. Either way `trigger.resolved` goes
+ *   `when: 'trigger'`. A trigger with a `condition` gives it on a failed save,
+ *   with dice or without (services/areaConditions.ts). Skip lets it pass. Either way `trigger.resolved` goes
  *   to the GMs, so every DM page closes the card.
  *
  * - A zone crossing (proposeCrossing): a creature crossed a zone with dice on
@@ -57,7 +58,7 @@ import { areaHitFor, areaHitsToken, areaPath, pointInArea, tokensInArea, type Ar
 import { cellAt, cellCentre, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
 import { creatureTypeWord } from '../utils/rules/fifthEdition';
-import type { AbilityKey, DamageType } from '../utils/rules/effects/model';
+import type { AbilityKey, DamageType, EffectCondition } from '../utils/rules/effects/model';
 import type { TriggerOn } from '../validators/areaLimits';
 import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
@@ -94,6 +95,8 @@ export interface TriggerFiredEvent {
   damageType: DamageType | null;
   /** The save; `dc` null where the trigger has none. */
   save?: { ability: AbilityKey; dc: number | null };
+  /** The condition a failed save gives (services/areaConditions.ts). */
+  condition?: EffectCondition;
   /** It was hidden from the players until now. */
   hidden: boolean;
   /** It is gone (once only), or stays on the map. */
@@ -283,6 +286,7 @@ function cardFor(area: MapArea, token: Token | null, mode: TriggerFiredEvent['mo
     id: randomUUID(), areaId: area.id, mapId: area.mapId, tokenId: token?.id ?? null, ...(token?.characterId && { characterId: token.characterId }),
     tokenName: token?.name ?? '', name: area.label ?? 'Trigger', spellId: area.spellId,
     dice: area.damage, damageType: (area.damageType as DamageType | null) ?? null, ...(ability && { save: { ability, dc: area.saveDc } }),
+    ...(area.condition && { condition: area.condition as EffectCondition }),
     hidden: area.hiddenFromPlayers, onceOnly: area.onceOnly, mode, triggerOn: (area.triggerOn as TriggerOn) ?? 'enter',
     ...(area.burstFt && { burstFt: area.burstFt }),
     ...(area.storedSpellName && { storedSpell: { id: area.storedSpellId, name: area.storedSpellName, level: area.storedSpellLevel } }),
@@ -503,7 +507,7 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
   await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
   // A spell glyph deals no dice of its own: the GM casts the spell it holds. A crossing resolved is its turn's entry, and
   // deals nothing where that turn has met the creature on entering already, nor where its zone or creature is gone.
-  if (choice === 'resolve' && area.damage && !card.storedSpell && held) {
+  if (choice === 'resolve' && (area.damage || area.condition) && !card.storedSpell && held) {
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile (a crossing's is not dealt to then).
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
     const found = map && readTokens(map.tokens).find((t) => t.id === card.tokenId);

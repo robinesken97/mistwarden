@@ -7,11 +7,14 @@
  * state is in `effect.source.id`. Nothing advances by itself.
  *
  * Immunity (SRD 5.1) keeps one off: to disease, to being poisoned or to poison
- * damage, a petrified creature to both, and a gnome to Cackle Fever.
+ * damage, a petrified creature to both, and a gnome to Cackle Fever. One already
+ * in a creature that is petrified is "suspended, not neutralized": its clock
+ * stands (suspendedRows, services/effectClock.ts) and it is not stepped on; both go
+ * on once the petrification ends.
  */
 
 import type { Server } from 'socket.io';
-import type { Prisma } from '@prisma/client';
+import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { rollDice } from '../utils/dice-parser';
@@ -21,7 +24,7 @@ import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { damageAfterDefenses, statBlockDefenses } from '../utils/rules/effects/res';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import {
-  MADNESS, afflictionById, afflictionEffect, afterPoisonSave, afterRest, madnessRow, poisonLasts, readStateId, roundsOf, saveOwed, startState,
+  MADNESS, afflictionById, afflictionEffect, afterPoisonSave, afterRest, isPoisonOrDisease, madnessRow, poisonLasts, readStateId, roundsOf, saveOwed, startState,
   type Affliction, type SaveResult,
 } from '../utils/afflictions';
 import type { AfflictionAdvance, AfflictionApply } from '../validators/afflictions';
@@ -88,6 +91,25 @@ async function immunitiesOf(campaignId: string, target: Resolved): Promise<Immun
     gnome,
     otherSystem,
   };
+}
+
+/** Of these rows, the ids of the poisons and diseases on a creature that is petrified now: their clocks and hooks stand still. */
+export async function suspendedRows(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, rows: ReadonlyArray<Pick<ActiveEffect, 'id' | 'targetCharacterId' | 'targetTokenId' | 'effect'>>): Promise<string[]> {
+  const candidates = rows.filter((r) => isPoisonOrDisease(readEffects([r.effect])?.[0]));
+  if (candidates.length === 0) return [];
+  const petrified = (conditions: readonly unknown[] | undefined) => (conditions ?? []).some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'petrified');
+  const stone = new Set<string>();
+  const characterIds = candidates.flatMap((r) => r.targetCharacterId ?? []);
+  if (characterIds.length > 0) {
+    for (const c of await tx.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } })) {
+      if (petrified(sheetConditions(c.gameSystem, sheetAsRead(c.gameSystem, c.data)))) stone.add(c.id);
+    }
+  }
+  if (candidates.some((r) => r.targetTokenId)) {
+    const maps = await tx.map.findMany({ where: { campaignId }, select: { tokens: true } });
+    for (const t of maps.flatMap((m) => readTokens(m.tokens))) if (petrified(t.conditions)) stone.add(t.id);
+  }
+  return candidates.filter((r) => stone.has((r.targetCharacterId ?? r.targetTokenId)!)).map((r) => r.id);
 }
 
 /** Why the affliction does not take on this creature, or null; a poison may still hurt where it can't poison. */
@@ -235,6 +257,9 @@ export async function advanceAffliction(io: Server, member: EffectMember, data: 
   if (!row || !stored || !read) return refuse('Effect not found');
   const { affliction, state } = read;
   if (affliction.kind === 'madness' || (affliction.kind === 'poison' && !affliction.repeat)) return refuse(`${affliction.name} has nothing to advance; end it when it is over`);
+
+  // Nothing is rolled or written: the DM who wants it to go on all the same ends the petrification or the effect.
+  if ((await suspendedRows(prisma, campaignId, [row])).length > 0) return { ok: true, recovered: false, id: row.id, text: [`Petrified: ${affliction.name} is suspended and goes on when the petrification ends.`] };
 
   const owed = saveOwed(affliction, state);
   let result: SaveResult | null = null;

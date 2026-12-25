@@ -272,6 +272,19 @@ describe('adventuring gear used (item.use)', () => {
     expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
   });
 
+  it('reads the conditions of its token too, and does not name one only the DM knows of', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    const mirela = (more: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'mirela' ? { ...t, ...more } : t))) } });
+    try {
+      await mirela({ conditions: ['paralyzed'] });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'Paralyzed: no actions' });
+      await mirela({ conditions: ['paralyzed'], hiddenConditions: ['paralyzed'] });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'It cannot act now' });
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(map.tokens) } });
+    }
+  });
+
   it('reads the hit points of the form it is in', async () => {
     await own([KIT], { hp: { ...dying.hp, form: { current: 5, maximum: 11 } } });
     expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
