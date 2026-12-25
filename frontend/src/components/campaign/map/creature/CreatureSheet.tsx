@@ -173,7 +173,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
           creature
           name={name}
           type={[...typeParts(statBlock), ...(square ? [square] : [])]}
-          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>*]:size-5!" />}
+          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
           buttons={buttons}
         />
         {max != null && (

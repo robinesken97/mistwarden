@@ -205,7 +205,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           {symbol('w-11 h-11')}
           <div className="min-w-0 flex-1">
             <div className="truncate text-base leading-5 font-semibold text-brand-ink">{tokenDisplayName(token)}</div>
-            <div className="flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
+            <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
               {hp && (
                 <span className="whitespace-nowrap">
                   HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>

@@ -43,6 +43,9 @@ export function barPlace(
 export const barFits = (width: number, bounds: BarBounds, height = 0) =>
   width + 2 * GAP <= bounds.width - (bounds.left ?? 0) && height + 2 * GAP <= bounds.height - (bounds.top ?? 0);
 
+/** Whether the bar still stands at its token: over one that lies under its own stat block or card it would point at another. A button's width of slack at each end, for a token half under the rail. */
+export const barAtToken = (x: number, left: number, width: number) => x >= left - 44 && x <= left + width + 44;
+
 /** A box on the map, in the map's pixels. */
 export interface Box { left: number; top: number; right: number; bottom: number }
 
@@ -89,7 +92,7 @@ export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
       data-token-bar=""
       className={`absolute z-30 flex gap-1 p-1 ${TABLE_CARD}`}
       // Faded in once measured, so it never shows first at the wrong place.
-      style={{ left: place.left, top: place.top, opacity: size.width ? 1 : 0, visibility: size.width && !barFits(size.width, free, size.height) ? 'hidden' : undefined }}
+      style={{ left: place.left, top: place.top, opacity: size.width ? 1 : 0, visibility: size.width && !(barFits(size.width, free, size.height) && barAtToken(anchor.x, place.left, size.width)) ? 'hidden' : undefined }}
       // The map under it takes no press from the bar.
       onPointerDown={(e) => e.stopPropagation()}
     >

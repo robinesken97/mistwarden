@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barFits, barPlace, boundsBeside } from '../TokenActionBar';
+import { barAtToken, barFits, barPlace, boundsBeside } from '../TokenActionBar';
 
 describe('where the token bar stands', () => {
   const bar = { width: 200, height: 44 };
@@ -55,5 +55,11 @@ describe('the bar beside the token card', () => {
   it('has no room where the card takes the map', () => {
     const at = { x: 300, top: 400, bottom: 440 };
     expect(barFits(bar.width, boundsBeside({ ...card, right: 640 }, at, bar, bounds), bar.height)).toBe(false);
+  });
+
+  it('is gone where its token lies under the block, and stays for one half under the rail', () => {
+    expect(barAtToken(700, 300, 200)).toBe(false);
+    expect(barAtToken(200, 300, 200)).toBe(false);
+    expect(barAtToken(540, 300, 200)).toBe(true);
   });
 });
