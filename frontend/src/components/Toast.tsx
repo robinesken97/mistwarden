@@ -11,6 +11,7 @@ import { useMotionExit } from '@/utils/motion';
 import { useToastHost } from '@/components/common/toastHost';
 import { TABLE_CARD } from '@/constants/layout';
 import { cn } from '@/utils/cn';
+import Button from '@/components/ui/Button';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -23,12 +24,18 @@ const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
 };
 
 /** A notice as a card of the table's family: only its symbol carries the kind's colour. One look for this toast and ToastContainer's. */
-export function ToastFace({ type, message, onClose, closeLabel }: { type: ToastType; message: string; onClose: () => void; closeLabel: string }) {
+export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice. */ action?: { label: string; onClick: () => void }; onClose: () => void; closeLabel: string }) {
   const [Icon, tone] = TOAST_KIND[type] ?? TOAST_KIND.info;
   return (
     <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-1 pr-1 pl-4 text-ink')}>
       <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>
+      {action ? (
+        // Beside the words where they keep 12 rem, else under them (a phone).
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 py-1">
+          <p className="min-w-48 flex-1 text-sm wrap-break-word">{message}</p>
+          <Button variant="soft" className="shrink-0" onClick={() => { onClose(); action.onClick(); }}>{action.label}</Button>
+        </div>
+      ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>}
       <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
         <X className="size-5" aria-hidden="true" />
       </button>

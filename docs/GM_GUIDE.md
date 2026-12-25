@@ -1384,6 +1384,18 @@ The ring uses a gold band edged in black so it stays visible over any map image,
 
 Players who have the operating system's *reduce motion* setting turned on get the same ring without the pulse.
 
+### Cards the Table Asks You
+
+What waits for you comes up as a card over the map. The newest stands open, the older ones are one line each; press one to open it.
+
+- **A check you asked for**: who has rolled and who has not. The die beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
+- **A reminder** of one of your own rules: **Ask for the save** sends the save to the creature's player, **Roll on table** rolls on the table you chose and shows the result to you alone.
+- **A lair action** on initiative count 20, for a creature in its lair: pick what the lair does and press **Use**. The action of the round before is marked. Mistwarden only notes it; play what it does yourself.
+- **Legendary actions left**: one line after each turn, for the creatures that still have some.
+- **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed; players are told of the creatures they see.
+
+Some notices at the top of the screen carry a button: **Apply fall damage** when a flying creature falls, and **End concentration** when a creature can no longer concentrate.
+
 ### Finding a Combatant on the Map
 
 Turn order and map don't always line up in your head — especially with a row of identical monsters. Hover to connect the two:
