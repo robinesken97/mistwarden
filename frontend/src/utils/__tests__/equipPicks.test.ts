@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import {
-  equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takeOffQuestion, takenOffLine,
+  consumeItem, equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takeOffQuestion, takenOffLine,
   toggleAttune, toggleEquip, type HandPick,
 } from '../sheetMechanics';
 
@@ -205,6 +205,20 @@ describe('the attuned places', () => {
     expect(toggleAttune(sheet(two), 1, { overrule: true }).inventory!.map((r) => r.attuned)).toEqual([true, true]);
     // One for the other is no second copy.
     expect(after(two, (s) => pickAttuned(s, ref(two, 0), ref(two, 1))).map((r) => r.attuned)).toEqual([false, true]);
+  });
+  it('refuses whatever breaks free of a curse the row shows, as the server does, unless the DM overrules', () => {
+    const curse = { text: 'Kept close', bindsAttunement: true, bindsWearing: true };
+    const rows = [on('Demon Armor', { attuned: true, requiresAttunement: true, curse, kind: 'armor', armor: { kind: 'heavy', base: 18 } }), pack('Leather', { kind: 'armor', armor: { kind: 'light', base: 11 } })];
+    const held = ref(rows, 0);
+    for (const move of [
+      (o?: object) => toggleAttune(sheet(rows), 0, o), (o?: object) => toggleEquip(sheet(rows), 0, o), (o?: object) => consumeItem(sheet(rows), 0, o),
+      (o?: object) => pickAttuned(sheet(rows), held, null, o), (o?: object) => pickArmor(sheet(rows), held, null, o), (o?: object) => pickArmor(sheet(rows), null, ref(rows, 1), { makeRoom: true, ...o }),
+    ]) {
+      expect(() => move()).toThrow('Demon Armor is cursed');
+      expect(() => move({ overrule: true })).not.toThrow();
+    }
+    const freed = [{ ...rows[0], curse: { ...curse, lifted: true as const } }];
+    expect(toggleEquip(sheet(freed), 0).inventory![0].equipped).toBe(false);
   });
   it('lets a sheet that holds two attuned copies change, one of them ended', () => {
     const two = [on('Ring of Protection', { attuned: true }), on('Ring of Protection', { attuned: true }), pack('Cloak of Protection', { requiresAttunement: true })];

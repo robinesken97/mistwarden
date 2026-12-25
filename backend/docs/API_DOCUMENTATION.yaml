@@ -7948,6 +7948,19 @@ paths:
           copy of an item answers 403 with the `code` `ATTUNED_TO_A_COPY`: the
           same name, and the same library item where the rows are linked to
           the library. Two copies attuned before stay as they are.
+        - In a campaign, a 5E save by anyone but the GM that attunes more
+          items than the sheet may hold (three, and what its features and the
+          effects its player is shown add) answers 403 with the `code`
+          `ATTUNEMENT_FULL`. More attuned before stay as they are.
+        - An inventory row may show a `curse` (`text`, `bindsAttunement`,
+          `bindsWearing`, `lifted`). In a campaign, a save by anyone but the GM
+          keeps the stored one, whatever it sends; while it binds (attuned or
+          equipped, as it says, and not `lifted`), a save that ends the
+          attunement or takes the item off, sets its quantity 0, renames or
+          deletes it answers 403 with the `code` `ITEM_CURSED`. Attuning or
+          wearing a lifted one again binds it again. A curse only the GM knows
+          of refuses nothing; the owner's save that attunes the item, or puts
+          it on, may reveal it, and the answer's sheet then shows it.
         - When the saved `tokenImageUrl` actually changes, every map token
           bound to this character (found by its `characterId`, in any
           campaign, not only this character's own) has its picture set to the
@@ -15836,6 +15849,8 @@ paths:
                 expectedName:
                   type: string
                   description: The name of the row at `inventoryIndex`.
+                curse:
+                  $ref: '#/components/schemas/ItemCurseInput'
       responses:
         '200':
           description: Given
@@ -15855,6 +15870,15 @@ paths:
                     type: object
                   secret:
                     $ref: '#/components/schemas/ItemSecret'
+                  matchingEntries:
+                    type: array
+                    description: Entries of the GM's list that would be taken for the new row, left out when there are none.
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        kind: { type: string }
+                        visibleName: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -15950,6 +15974,12 @@ paths:
                 asNewRow:
                   type: boolean
                   enum: [true]
+                curseToo:
+                  type: boolean
+                  description: >-
+                    Whether a curse on the item is shown with it. Default false;
+                    true for the Armor of Vulnerability by `spell` or `attuned`,
+                    as its SRD text says.
       responses:
         '200':
           description: Identified
@@ -15978,6 +16008,9 @@ paths:
                           type: string
                         note:
                           type: string
+                  curse:
+                    type: object
+                    description: The item's curse, for the GM; `revealed` is false where its player was not told.
                   chatError:
                     type: string
                     description: Why the chat line was not sent; the item is identified all the same.
@@ -16029,6 +16062,218 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Items]
+      summary: Set or change the curse of an item
+      description: >-
+        GM only. Names the item by its row, or by its entry in the list with `secretId`. A curse its player does not know of writes nothing to the character and sends them nothing; one the row shows is changed on the sheet. 409 where several rows or entries have the name. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: setItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [curse]
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+                secretId: { type: string, format: uuid }
+                curse:
+                  $ref: '#/components/schemas/ItemCurseInput'
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses/remove:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Take the curse of an item away
+      description: >-
+        GM only. Names the item as the PUT does. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: removeItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+                secretId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses/reveal:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Show the curse of an item on its row
+      description: >-
+        GM only. Sent as `character.updated` and `item.curse.revealed`. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: revealItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secretId, inventoryIndex, expectedName]
+              properties:
+                secretId: { type: string, format: uuid }
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-curses/lift:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Lift the curse of an item (Remove Curse)
+      description: >-
+        GM only. The curse stays on the row with `lifted: true`, the attunement ends, and an item it kept on comes off. 409 for a row that shows no curse, or a lifted one. Shares the GM's table-action limit (120 requests a
+        minute per user).
+      operationId: liftItemCurse
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inventoryIndex, expectedName]
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+      responses:
+        '200':
+          description: Done
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string }
+                  character: { type: object, description: Where the sheet was written }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -19816,12 +20061,26 @@ components:
         to: { type: integer }
         text: { type: string }
         tableId: { type: string, format: uuid, description: 'Another table of the campaign that this row rolls on.' }
+    ItemCurseInput:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string, maxLength: 5000 }
+        bindsAttunement: { type: boolean, default: false }
+        bindsWearing: { type: boolean, default: false }
+        revealOn: { type: string, enum: [attune, equip, dm], default: attune, description: When it shows itself by the owner's save }
+
     ItemSecret:
       type: object
-      description: What an unidentified item truly is, sent to the GM alone.
+      description: >-
+        What an unidentified item truly is, sent to the GM alone; or, of kind
+        `curse`, a curse its player does not know of, with `id`, `kind`,
+        `visibleName`, `curse` and `rows`.
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [unidentified] }
+        kind: { type: string, enum: [unidentified, curse] }
+        curse:
+          $ref: '#/components/schemas/ItemCurseInput'
         visibleName: { type: string }
         trueName: { type: string, description: "Name and rarity" }
         trueRow: { type: object, description: The inventory row Identify writes }

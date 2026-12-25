@@ -346,6 +346,12 @@
       "hands": 2,
       "hand": "off",
       "ammoSpent": 4,
+      "curse": {
+        "text": "text 5e curse",
+        "bindsAttunement": true,
+        "bindsWearing": false,
+        "lifted": true
+      },
       "itemSpells": {
         "spells": [
           {
