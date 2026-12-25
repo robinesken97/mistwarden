@@ -33,6 +33,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
 
+### Added (Spells tab with several casting classes)
+- A character with more than one casting class sees a row per class (ability, save DC, attack, prepared), the class on every spell, and prepares each class up to its own maximum.
+- The class rows stand under five column heads and show the ability with its modifier. Class symbols sit on the line of their words, a level with pact slots keeps one head line, and the slot picker of a recovery has a group head.
+
 ### Fixed (Divine Smite keeps its die)
 - Divine Smite no longer loses its extra die against Undead and Fiends when the target is picked after the smite, or when slots are taken off by hand and none is left to ask about at the hit.
 
@@ -81,6 +85,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
 
 ### Added (one line per feature)
+- **An opened spell says its numbers in its description**: behind "your spellcasting ability modifier", "ranged spell attack" and the saving throw stand the sheet's own numbers ("WIS +3 | Disciple of Life +3", "DC 14"). A healing spell has its die in the opened row. A subclass's feature carries its class's symbol.
+
 - **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. The app's text stays flush left.
 - Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
 - A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.

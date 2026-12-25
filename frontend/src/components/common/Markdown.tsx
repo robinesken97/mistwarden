@@ -45,7 +45,7 @@ import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { RulePart } from '@/components/ui/RuleText';
 import { PICTURE_VERSION_QUERY } from '@/constants/assetLimits';
-import type { RuleTextPart } from '@/utils/ruleTerms';
+import type { RuleFigures, RuleTextPart } from '@/utils/ruleTerms';
 import rehypeRuleTerms, { RULE_TERM_TAG } from '@/utils/ruleTermsMarkdown';
 
 const plugins = [remarkGfm, remarkBreaks];
@@ -98,13 +98,15 @@ interface MarkdownProps {
   children: string;
   /** A symbol before every clear rule term. */
   terms?: boolean;
+  /** With `terms`: the reader's own numbers behind the words they belong to. Keep the object while they stay. */
+  figures?: RuleFigures;
 }
 
-export default function Markdown({ children, terms = false }: MarkdownProps) {
+export default function Markdown({ children, terms = false, figures }: MarkdownProps) {
   // The same element again while the text stays, so an opened text is read once however often its row is drawn.
   return useMemo(() => (
-    <ReactMarkdown remarkPlugins={plugins} rehypePlugins={terms ? termPlugins : undefined} components={terms ? termComponents : components}>
+    <ReactMarkdown remarkPlugins={plugins} rehypePlugins={!terms ? undefined : figures ? [[rehypeRuleTerms, figures]] : termPlugins} components={terms ? termComponents : components}>
       {children}
     </ReactMarkdown>
-  ), [children, terms]);
+  ), [children, terms, figures]);
 }
