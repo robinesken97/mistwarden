@@ -175,10 +175,10 @@ export function ConcentrationHint({ check, live, holding }: {
         <b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
-            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && <> against <DcPart save said dc={dc} /></>}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.</span>}
+          : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save said dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
         <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>

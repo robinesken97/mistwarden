@@ -48,7 +48,7 @@ export function changedOnto(latest: SceneCondition, before: SceneCondition, afte
 const factsOf = (c: SceneCondition): ReactNode[] => [
   c.shown === false ? 'DM only' : 'Players see it',
   ...EFFECTS.filter(([e]) => c.effects.includes(e)).map(([, , short]) => short),
-  ...(c.save ? [<>{c.save.ability.toUpperCase()} save <DcPart save dc={c.save.dc} /><span className="ml-1">every {c.save.everyMinutes} min</span></>] : []),
+  ...(c.save ? [<>{c.save.ability.toUpperCase()} save <DcPart save said dc={c.save.dc} /><span className="ml-1">every {c.save.everyMinutes} min</span></>] : []),
 ];
 
 const messageOf = (err: unknown) =>
