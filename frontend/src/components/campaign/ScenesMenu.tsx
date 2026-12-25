@@ -17,6 +17,7 @@ import { ChevronRight } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { moveFocus, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
+import { MenuNote } from '@/components/campaign/compact/SheetMenuRows';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
@@ -172,11 +173,13 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   onKeyDown={(e) => {
                     if (item.children && e.key === 'ArrowRight') { e.preventDefault(); e.currentTarget.click(); }
                   }}
-                  className={cn(ROW, asPanel ? PANEL_ROW_SIZE : ROW_SIZE, item.tone === 'danger' && 'text-danger-ink!', opened && 'bg-brand/10 text-brand-ink')}
+                  className={cn(ROW, item.note ? (asPanel ? 'rounded-lg px-3 py-3 text-base' : 'px-4 py-3 text-sm') : asPanel ? PANEL_ROW_SIZE : ROW_SIZE, item.tone === 'danger' && 'text-danger-ink!', opened && 'bg-brand/10 text-brand-ink')}
                 >
                   {Icon && <Icon className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                   {/* The panel's words stand on their capitals, as the sketch's; its few labels are never cut. */}
-                  <span className={cn('flex-1', asPanel ? '[text-box:trim-both_cap_alphabetic]' : 'truncate')}>{busy ? item.busy?.label : item.label}</span>
+                  {item.note
+                    ? <MenuNote label={item.label} note={item.note} />
+                    : <span className={cn('flex-1', asPanel ? '[text-box:trim-both_cap_alphabetic]' : 'truncate')}>{busy ? item.busy?.label : item.label}</span>}
                   {item.children && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                 </button>
               );

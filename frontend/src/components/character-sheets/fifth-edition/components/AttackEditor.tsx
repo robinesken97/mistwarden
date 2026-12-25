@@ -5,10 +5,10 @@
 // every value as a field, on one grid (symbol, field, symbol, field) whose lines run through every row.
 // ============================================
 
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { Ellipsis, Plus, Ruler, X } from 'lucide-react';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
@@ -91,7 +91,7 @@ function NumberBox({ value, shown, suffix, label, signed, min, onChange }: {
 }) {
   return (
     <label className={BOX}>
-      <span className="relative min-w-[2ch] font-bold">
+      <span className="relative min-w-[1ch] font-bold">
         <span aria-hidden="true" className="invisible block whitespace-pre">{shown}</span>
         <NumberField aria-label={label} value={value} min={min} signed={signed} fallback={0} onChange={onChange} className={NUMBER} />
       </span>
@@ -101,6 +101,14 @@ function NumberBox({ value, shown, suffix, label, signed, min, onChange }: {
 }
 
 const capitalise = (property: string) => (isCanonicalWeaponProperty(property) ? property.charAt(0).toUpperCase() + property.slice(1).toLowerCase() : property);
+
+/** Runs `run` as it goes away. In a menu's footer that is the menu closing, however it closes. */
+function AsItCloses({ run }: { run: () => void }) {
+  const latest = useRef(run);
+  useLayoutEffect(() => { latest.current = run; });
+  useEffect(() => () => latest.current(), []);
+  return null;
+}
 
 /** An attack's properties as chips, each removable, and "+ Property": the 11 of the rules (checked = on) and an own one. */
 function Properties({ properties, number, onChange }: { properties: string[]; number: number; onChange: (properties: string[]) => void }) {
@@ -122,6 +130,8 @@ function Properties({ properties, number, onChange }: { properties: string[]; nu
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
         className="h-11 min-w-0 flex-1 rounded-[10px] border border-ink/20 bg-surface-dark px-3 text-base text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50" />
       <Button variant="soft" disabled={full} onClick={commit}>Add</Button>
+      {/* What is still typed is added, not lost, when the menu closes. */}
+      <AsItCloses run={commit} />
     </div>
   );
   return (
@@ -162,8 +172,8 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
   const extraFull = listIsFull(extra, FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX);
   const symbol = attackSymbol(attack.name || '', attack.derivedFrom?.inventoryIndex, data.inventory ?? [], undefined, attack.properties);
   return (
-    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] items-start gap-x-3 gap-y-2 max-[389px]:gap-x-2 rounded-xl bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
-      <Symbol><Tooltip content="Weapon." tap><span className="flex"><SymbolDisc src={symbol.src} ring={symbol.ring} className="size-10" /></span></Tooltip></Symbol>
+    <div className="-mx-2 grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 max-[389px]:grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)] max-[389px]:gap-x-2 rounded-xl bg-fill-on px-2 pt-3 pb-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]">
+      <Symbol><Tooltip content="Weapon." tap><span className="flex"><SymbolDisc ring={symbol.ring} className="size-10"><SymbolGlyph src={symbol.src} className="size-6" /></SymbolDisc></span></Tooltip></Symbol>
       <label className={cn(BOX, SPAN)}>
         <input type="text" value={attack.name || ''} onChange={(e) => onChange(at('name'), e.target.value)} placeholder="Attack Name"
           aria-label={`Name of attack ${number}`} aria-invalid={!!error} maxLength={SHEET_SHORT_TEXT_MAX} className={cn(INPUT, 'w-full font-bold')} />
@@ -194,9 +204,9 @@ function OwnAttack({ attack, index, data, error, onChange, onRemove }: {
                 aria-label={`Damage roll ${i + 1}`} maxLength={FIFTH_EDITION_DAMAGE_ROLL_TEXT_MAX} className={cn(INPUT, 'w-full font-bold')} />
             </label>
             <TypeSymbol value={entry.damageType} />
-            <div className="flex items-center gap-2 max-sm:flex-col max-sm:items-end max-sm:gap-0">
+            <div className="flex items-center gap-2 max-[389px]:flex-col max-[389px]:items-end max-[389px]:gap-0">
               <DamageTypeField aria-label={`Damage type of roll ${i + 1}`} value={entry.damageType ?? ''} maxLength={FIFTH_EDITION_DAMAGE_TYPE_MAX}
-                onChange={(v) => onChange(of('damageType'), v)} className="sm:flex-1" />
+                onChange={(v) => onChange(of('damageType'), v)} className="min-[390px]:flex-1" />
               <button type="button" aria-label={`Remove damage roll ${i + 1}`} title="Remove this damage roll." className={ICON_BUTTON}
                 onClick={() => onChange(at('additionalDamage'), extra.filter((_, j) => j !== i))}>
                 <X aria-hidden="true" className="size-5" />
@@ -239,7 +249,8 @@ export default function AttackEditor({ data, worked, errors, onChange, newRow }:
   const attacks = data.attacks ?? [];
   const full = listIsFull(attacks);
   return (
-    <div>
+    // Where this is the first thing in its container, the first head stands 16 under the top, as the sketch draws it; after other content it has its 28.
+    <div className="[&:first-child>:first-child_.group-head]:[--sub-above:0.75rem]">
       {worked.length > 0 && (
         <div data-worked-out-attacks="">
           <RowGroup title="Attacks from gear and features">
@@ -257,7 +268,7 @@ export default function AttackEditor({ data, worked, errors, onChange, newRow }:
                   </span>}
                   trailing={
                     <ScenesMenu label={`More for ${attack.name}`} title="More." sheetTitle={attack.name} asPanel
-                      items={[{ kind: 'command', id: 'own', label: 'Own values', title: 'Writes it into your own attacks, to change by hand.', disabled: full, run: () => onChange('attacks', addManualAttack(data, attack).attacks) }]}
+                      items={[{ kind: 'command', id: 'own', label: 'Own values', note: 'Writes it into your own attacks, to change by hand.', disabled: full, run: () => onChange('attacks', addManualAttack(data, attack).attacks) }]}
                       buttonClassName="-my-0.5 -mr-[14.5px] inline-flex size-11 items-center justify-center rounded-[10px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
                       <Ellipsis aria-hidden="true" className="size-5" />
                     </ScenesMenu>

@@ -68,7 +68,7 @@ export default function DiceTerm({ groups, size, tap = true, after, className, f
         const type = readDamageType(g.type);
         const term = (
           <span className={cn('whitespace-nowrap', stacked && CAP)}>
-            {formatFormula(g.expression).split(/(d\d+)/i).map((s, k) => s && (
+            {formatFormula(g.expression).replace(/ - /g, ' − ').split(/(d\d+)/i).map((s, k) => s && (
               <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>
                 {/* The space before a modifier is the sketch's 4 px in every font, unless `fontSpace`; copied text keeps it. */}
                 {!fontSpace && s.startsWith(' ') ? <><span className="inline-block w-0 whitespace-pre"> </span><span className="ml-1">{s.slice(1)}</span></> : s}

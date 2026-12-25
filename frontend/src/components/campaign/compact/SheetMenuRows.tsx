@@ -31,13 +31,23 @@ export const SHEET_ROW =
 
 function commandClass(item: MenuCommand): string {
   const { text, hover, dims } = commandLook(item);
-  return cn(SHEET_ROW, text, hover, dims);
+  return cn(SHEET_ROW, item.note && 'py-3', text, hover, dims);
 }
 
 /** Runs a pressed action or submenu choice, closing the sheet first unless it keeps the menu open. */
 export function pressRow(item: MenuAction | SubmenuChoice, onClose: () => void): void {
   if (!('keepsOpen' in item && item.keepsOpen)) onClose();
   item.run();
+}
+
+/** A command's words with their second line (`note`): 12 px of ink under the label, its own lines 10 apart. */
+export function MenuNote({ label, note }: { label: string; note: string }) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block [text-box:trim-both_cap_alphabetic]">{label}</span>
+      <span className="mt-3 block text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{note}</span>
+    </span>
+  );
 }
 
 export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons = false }: SheetMenuRowsProps) {
@@ -83,7 +93,9 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                 className={commandClass(item)}
               >
                 {Icon && <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />}
-                <span className="min-w-0 flex-1">{!opens && item.busy?.active ? item.busy.label : item.label}</span>
+                {item.note
+                  ? <MenuNote label={item.label} note={item.note} />
+                  : <span className="min-w-0 flex-1">{!opens && item.busy?.active ? item.busy.label : item.label}</span>}
                 {(opens || chevrons) && <ChevronRight className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />}
               </button>
             );

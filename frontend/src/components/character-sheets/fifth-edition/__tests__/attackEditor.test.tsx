@@ -91,6 +91,23 @@ describe('an attack in the editor', () => {
     expect((await save())[0].properties).toEqual(['Homebrew', 'thrown', 'Brine-forged']);
   });
 
+  it('adds an own property still typed when the menu closes, but not one over the limit', async () => {
+    const save = open([full, { ...full, name: 'Second', properties: Array.from({ length: 20 }, (_, i) => `p${i}`) }]);
+    const type = (number: number, text: string) => {
+      const combobox = screen.getByRole('combobox', { name: `Add property to attack ${number}` });
+      fireEvent.click(combobox);
+      const own = screen.getByLabelText('Add a custom weapon property');
+      fireEvent.change(own, { target: { value: text } });
+      fireEvent.keyDown(own, { key: 'Escape' });
+      expect(screen.queryByLabelText('Add a custom weapon property')).toBeNull();
+    };
+    type(1, 'Brine-forged');
+    type(2, 'One too many');
+    const saved = await save();
+    expect(saved[0].properties).toEqual([...full.properties, 'Brine-forged']);
+    expect(saved[1].properties).toHaveLength(20);
+  });
+
   it('adds an extra damage roll and removes it and the attack', async () => {
     const save = open([full, { ...full, name: 'Second' }]);
     fireEvent.click(screen.getAllByRole('button', { name: 'Add damage roll' })[1]!);
