@@ -110,6 +110,28 @@ const imported = () => prisma.creatureTemplate.findMany({ where: { source: `cust
 const importFile = (agent: request.Agent, body: Record<string, unknown>) =>
   agent.post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014', ...body });
 
+describe('a creature whose numbers are sentences', () => {
+  it('is stored with them empty, kept on a second import, and placed on a map', async () => {
+    const markdown = block(`Lamp Pebble ${run}`)
+      .replace(/\*\*Armor Class:?\*\* .*/, "**Armor Class** equal to its keeper's").replace(/\*\*Hit Points:?\*\* .*/, "**Hit Points** equal to its keeper's level").replace(/\*\*Challenge:?\*\* .*/, '**Challenge** — (0 XP)');
+    const own = { markdown, sourceTag: `${tag}s` };
+    const res = await importFile(admin.agent, own);
+    expect(res.body.counts).toMatchObject({ imported: 1, errors: 0 });
+    expect(res.body.rows[0].warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Hit Points: no number/), expect.stringMatching(/^Armor Class: no number/), expect.stringMatching(/^Challenge: no number/)]));
+    const stored = await prisma.creatureTemplate.findFirstOrThrow({ where: { source: `custom:${tag}s` } });
+    expect(stored.challengeRating).toBeNull();
+    expect(stored.statBlock).not.toHaveProperty('hpMax');
+    expect(stored.statBlock).not.toHaveProperty('ac');
+    expect((await importFile(admin.agent, own)).body.counts).toMatchObject({ kept: 1, errors: 0 });
+
+    const map = await prisma.map.create({ data: { campaignId, name: 'Lamp Road', imageUrl: '', baseLayerUrl: '', width: 20, height: 20, annotations: [], tokens: [] } });
+    const placed = await gm.agent.post(`/api/campaigns/${campaignId}/maps/${map.id}/tokens`).send({
+      name: 'Pebble', imageUrl: '', position: { x: 2, y: 2 }, size: { width: 1, height: 1 }, type: 'npc', hp: { current: 10, max: 10, temp: 0 }, statBlock: stored.statBlock, creatureTemplateId: stored.id,
+    });
+    expect([placed.status, placed.body.token?.statBlock?.traits?.map((t: { name: string }) => t.name)]).toEqual([201, expect.arrayContaining(['Hit Points', 'Armor Class', 'Challenge'])]);
+  });
+});
+
 describe('POST /api/creatures/import-markdown', () => {
   it('is an administrator\'s alone', async () => {
     expect((await request(app).post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014' })).status).toBe(401);

@@ -160,8 +160,10 @@ describe('the worked examples in docs/API_REFERENCE.md', () => {
     const res = await gm.get('/api/assets');
 
     expect(res.status).toBe(200);
-    expect(res.body.assets.some((asset: { id: string }) => asset.id === assetId)).toBe(true);
-    expect(missingFields(exampleUnder('### `GET /api/assets`'), res.body)).toEqual([]);
+    // Its own asset: another suite's, such as a starter track with no uploader, may be the newest on the server.
+    const own = res.body.assets.filter((asset: { id: string }) => asset.id === assetId);
+    expect(own).toHaveLength(1);
+    expect(missingFields(exampleUnder('### `GET /api/assets`'), { ...res.body, assets: own })).toEqual([]);
   });
 
   it('shows GET /api/setup/status', async () => {

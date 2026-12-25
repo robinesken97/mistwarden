@@ -8,6 +8,7 @@
 import type { NpcStatBlock } from '@/types';
 import { abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
+import { runInName } from './buildStatBlock';
 import { xpText } from '@/utils/sheetMechanics';
 
 interface Props {
@@ -31,7 +32,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
 
       {/* Core stats */}
       <div className="flex gap-4 flex-wrap">
-        <div><span className="font-semibold text-brand-ink">AC</span> {statBlock.ac}</div>
+        {statBlock.ac != null && <div><span className="font-semibold text-brand-ink">AC</span> {statBlock.ac}</div>}
         {statBlock.hpMax != null && (
           <div>
             <span className="font-semibold text-brand-ink">HP</span> {statBlock.hpMax}
@@ -115,7 +116,7 @@ function ActionList({ title, items }: { title: string; items: Array<{ name: stri
       <div className="space-y-1.5">
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
-            <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
+            <span className="font-semibold italic text-ink">{runInName(item.name)}</span>{' '}
             <span className="text-ink-secondary">{item.description}</span>
           </div>
         ))}
