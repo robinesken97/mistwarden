@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-18.
 /**
  * projectCombatEvent: the one place a combat event (utils/rules/effects/combatEvent.ts) is shaped for one viewer.
- * Pure: services/combatEvents.ts reads what the viewer is sent of the map (services/effects.ts seenBy) and whose hit
+ * Pure: services/combatEvents.ts reads what the viewer is sent of the map and shown (services/effects.ts drawnBy: a creature
+ * under the manual fog is to them as one they are not sent, here and below) and whose hit
  * points they may read (sentTokenHp and services/sheetHp.ts, the L2 rule), and passes them in.
  *
  * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
@@ -87,7 +88,7 @@ import type {
 /** Who looks, and what the campaign lets them know. */
 export interface CombatViewer {
   isGm: boolean;
-  /** What the map sends them (seenBy); null for a GM, or a member sent nothing. */
+  /** What the map sends them and draws (drawnBy); null for a GM, or a member sent nothing. */
   seen: Seen | null;
   /** They control the actor's token: their own roll. */
   controlsActor: boolean;

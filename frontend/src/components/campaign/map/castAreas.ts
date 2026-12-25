@@ -10,7 +10,7 @@ import type { AreaElement } from '@/constants/areaLimits';
 import type { CombatEventsState } from '@/stores/combatEventsStore';
 import type { MapArea } from '@/types/areas';
 import type { SpellSummary } from '@/types/spells';
-import type { CombatAreaMoment, CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { SHAPE_LONGEST_MS, type CombatAreaMoment } from '@/utils/rules/effects/combatEvent';
 import { durationInBrief } from '@/utils/spells';
 import { srdAreaPreset } from '@/utils/spellAreaPresets';
 import { AREA_ELEMENT_STYLES, type AreaSpell } from './layers/drawAreas';
@@ -25,12 +25,10 @@ export function elementByName(name: string | undefined, spells: readonly Spell[]
 }
 
 /**
- * An event nobody applied, or whose end this viewer was not sent (its caster went out of their sight), leaves the map by
- * itself: two rounds on, or after this long.
+ * An event nobody applied leaves the map by itself: two rounds on, or this long after it came here. Only this device's
+ * clock counts, against itself; by its own the server sends no area older than that (combatEvent.ts shapeStands).
  * shortcut: the clock is read as the areas are worked out, so a map where nothing changes keeps it a while longer; a timer if that shows.
  */
-const LONGEST_MS = 10 * 60_000;
-
 /** What a cast's area is not: a zone. */
 const PLAIN = {
   kind: 'area', animated: true, authorId: null, followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null,
@@ -43,7 +41,13 @@ export interface CastAreas {
   areas: MapArea[];
   /** Their looks and kinds, as drawAreas reads a placed area's by its `spellId`. */
   spells: Map<string, AreaSpell>;
+  /** Their casters' tokens, by the area's id. */
+  casters: Map<string, string>;
 }
+
+/** The areas in the DM's preview of a player: without a cast whose caster that player is not drawn, as the server sends them none. */
+export const shownInPreview = (areas: readonly MapArea[], casters: ReadonlyMap<string, string>, drawn: ReadonlyArray<{ id: string }>): MapArea[] =>
+  areas.filter((a) => !casters.has(a.id) || drawn.some((t) => t.id === casters.get(a.id)));
 
 export function castAreas(
   { events, moments }: Pick<CombatEventsState, 'events' | 'moments'>,
@@ -51,9 +55,9 @@ export function castAreas(
   placed: readonly MapArea[],
   library: readonly Spell[],
 ): CastAreas {
-  const out: CastAreas = { areas: [], spells: new Map() };
+  const out: CastAreas = { areas: [], spells: new Map(), casters: new Map() };
   const now = at.now ?? Date.now();
-  const stands = (e: CombatEventSent) => now - Date.parse(e.createdAt) < LONGEST_MS
+  const stands = (e: CombatEventsState['events'][string]) => now - (e.at ?? now) < SHAPE_LONGEST_MS
     && (typeof e.round !== 'number' || at.round === null || at.round < e.round + 2);
   const shapes = new Map<string, Pick<CombatAreaMoment, 'spell' | 'feature' | 'secret'> & { area?: CombatAreaMoment['area'] }>();
   for (const e of Object.values(events)) if (e.area && stands(e)) shapes.set(e.id, e);
@@ -69,6 +73,9 @@ export function castAreas(
     if (placedToo && !(instant && moments[id])) continue;
     const key = `cast:${name ?? ''}`;
     out.spells.set(key, { name: name ?? '', instant });
+    const actor = events[id]?.actor;
+    const caster = moments[id]?.actorTokenId ?? (actor && 'tokenId' in actor ? actor.tokenId : undefined);
+    if (caster) out.casters.set(`cast:${id}`, caster);
     out.areas.push({
       ...PLAIN, id: `cast:${id}`, spellId: key, label: name ?? null, audience: secret ? 'GM' : 'ALL',
       shape: area.shape, anchorX: area.anchorX, anchorY: area.anchorY, angle: area.angle ?? 0, sizeFt: area.sizeFt, widthFt: area.widthFt ?? null, exact: area.exact ?? false,

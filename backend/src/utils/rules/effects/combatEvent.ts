@@ -673,12 +673,16 @@ export interface CombatArea {
 /** Where a cast's area lies, for the maps (`CombatEvent.area`): the request's own, on its map, and what it deals first. */
 export type CombatShape = CombatArea & { mapId: string; damageType?: DamageType };
 
+/** An area nobody ended leaves the maps after this long. */
+export const SHAPE_LONGEST_MS = 10 * 60_000;
+
 /**
- * An event's area still stands on the maps: until its damage is applied; with none to apply, until its saves are in. It goes
- * by what everyone sent the event knows, so that its end says nothing of a creature kept from them.
+ * An event's area still stands on the maps: until its damage is applied; with none to apply, until its saves are in; never
+ * longer than SHAPE_LONGEST_MS by the server's clock. It goes by what everyone sent the event knows, so that its end says
+ * nothing of a creature kept from them.
  */
-export const shapeStands = (event: Pick<CombatEvent, 'stage' | 'damage'>): boolean =>
-  event.stage !== 'applied' && (event.stage !== 'resolved' || !!event.damage);
+export const shapeStands = (event: Pick<CombatEvent, 'stage' | 'damage' | 'createdAt'>): boolean =>
+  event.stage !== 'applied' && (event.stage !== 'resolved' || !!event.damage) && Date.now() - Date.parse(event.createdAt) < SHAPE_LONGEST_MS;
 
 /**
  * `combat.area`: the moment a save's area goes off, once and never again on a reload. To each who sees the caster (an area on
@@ -690,6 +694,8 @@ export interface CombatAreaMoment {
   spell?: CombatEventSent['spell'];
   feature?: CombatEventSent['feature'];
   secret: boolean;
+  /** GMs only: the caster's token, for their preview of a player who is not sent it. */
+  actorTokenId?: string;
 }
 
 /**

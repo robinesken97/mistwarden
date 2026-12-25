@@ -54,7 +54,7 @@ import type { Token } from '../websocket/shared';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { gmRoller, rollForMember } from './dice';
-import { applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
+import { applyEffect, campaignEffectsMode, drawnBy, endRows } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
@@ -249,7 +249,7 @@ export async function offerFollowUps(io: Server, campaignId: string, event: Comb
   event.offered = [...(event.offered ?? []), { name: next.name, spent: false }];
   event.stage = 'awaitingReaction';
   await waits();
-  const seen = actor.controlledBy ? (await seenBy(campaignId, [{ userId: actor.controlledBy, role: 'PLAYER' }])).get(actor.controlledBy) : undefined;
+  const seen = actor.controlledBy ? (await drawnBy(campaignId, [{ userId: actor.controlledBy, role: 'PLAYER' }])).get(actor.controlledBy) : undefined;
   const known = !actor.controlledBy || seen?.tokenIds.has(target.creature.tokenId) === true;
   const words = (who: string, name: string | undefined): OfferWords => ({
     triggerTokenId: name ? target.creature.tokenId : null, triggerName: name ?? UNKNOWN_CREATURE, text: `${who} hit ${name ?? UNKNOWN_CREATURE}: ${next.name}${next.price ? ` for ${next.price}` : ''}?`,

@@ -548,13 +548,26 @@ async function campaignCharacters(campaignId: string, ids: string[]): Promise<Ma
  * Which of the tokens a player is sent are drawn for them: not those under the map's manual fog, which their page holds and
  * does not show (movement.ts underFog), save the ones they control and those of their own characters. What they may name.
  */
-export async function drawnFor(member: { campaignId: string; userId: string }, seen: Seen | null | undefined): Promise<(tokenId: string) => boolean> {
+export async function drawnFor(member: { campaignId: string; userId: string }, seen: Seen | null | undefined, fog = underFogNow(member.campaignId)): Promise<(tokenId: string) => boolean> {
   const [fogged, own] = await Promise.all([
-    underFogNow(member.campaignId),
+    fog,
     prisma.character.findMany({ where: { campaignId: member.campaignId, userId: member.userId }, select: { id: true } }),
   ]);
   const mine = new Set(own.map((c) => c.id));
   return (tokenId) => !fogged.has(tokenId) || seen?.controlled.has(tokenId) === true || mine.has(seen?.raw.get(tokenId)?.characterId ?? '');
+}
+
+/**
+ * seenBy, its `tokenIds` only the tokens drawn for each (drawnFor): whom a message about a creature may name to them. One
+ * under the manual fog is to them as one they are not sent. The same work whether anything lies under it or not.
+ */
+export async function drawnBy(campaignId: string, players: ReadonlyArray<{ userId: string; role: string }>): Promise<Map<string, Seen>> {
+  const fog = underFogNow(campaignId);
+  const [seen] = await Promise.all([seenBy(campaignId, players), fog]);
+  return new Map(await Promise.all([...seen].map(async ([userId, s]) => {
+    const drawn = await drawnFor({ campaignId, userId }, s, fog);
+    return [userId, { ...s, tokenIds: new Set([...s.tokenIds].filter(drawn)) }] as const;
+  })));
 }
 
 /** Whether a member may name this token of the map shown: the GM any, anyone else one they are sent, as a shape too, and drawn. The same work whatever the id is. */
