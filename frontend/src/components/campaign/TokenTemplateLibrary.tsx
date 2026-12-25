@@ -270,7 +270,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* Header */}
-      <SlideOverHeader icon={Stamp} title="Token Templates" count={total} countLabel={`${total} template${total !== 1 ? 's' : ''}`} />
+      <SlideOverHeader icon={Stamp} title="Token Templates" />
 
       {/* The list, with its search and filters: out of sight while the form
           is a step of its own, and kept mounted, so the control that opened

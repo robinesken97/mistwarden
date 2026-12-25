@@ -60,12 +60,12 @@ export const OPTION_SEGMENTS = [
 ] as const;
 export type OptionSegment = (typeof OPTION_SEGMENTS)[number][0];
 
-const NOUNS: Record<OptionSegment, { noun: string; singular: string; kind: OptionKind }> = {
-  species: { noun: 'species', singular: 'species', kind: 'species' },
-  classes: { noun: 'classes', singular: 'class', kind: 'class' },
-  backgrounds: { noun: 'backgrounds', singular: 'background', kind: 'background' },
-  feats: { noun: 'feats', singular: 'feat', kind: 'feat' },
-  conditions: { noun: 'conditions', singular: 'condition', kind: 'condition' },
+const NOUNS: Record<OptionSegment, { noun: string; kind: OptionKind }> = {
+  species: { noun: 'species', kind: 'species' },
+  classes: { noun: 'classes', kind: 'class' },
+  backgrounds: { noun: 'backgrounds', kind: 'background' },
+  feats: { noun: 'feats', kind: 'feat' },
+  conditions: { noun: 'conditions', kind: 'condition' },
 };
 
 const FEAT_TYPES = [['feat', 'Feat'], ['half', 'Half-feat']] as const;
@@ -226,14 +226,14 @@ function OptionsLibraryContent() {
 
   const scopes = FILTER_SCOPES.filter((k) => rows.some((e) => spellScope(e.from) === k));
   const srd = segment === 'conditions' || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
-  const { noun, singular, kind } = NOUNS[segment];
+  const { noun, kind } = NOUNS[segment];
   const loading = query?.isLoading ?? false;
   const category = OPTION_SEGMENTS.find(([v]) => v === segment)![1];
   const sourceOf = (from: OptionEntry['from']) => (from.source === 'srd' && from.campaignId === null ? 'SRD 5.1' : itemSourceTitle(from, titles));
 
   return (
     <>
-      <SlideOverHeader icon={ScrollText} title="Character Options" count={shown.length} countLabel={`${shown.length} ${shown.length === 1 ? singular : noun}`} />
+      <SlideOverHeader icon={ScrollText} title="Character Options" />
 
       <LibrarySearch
         noun={noun}
