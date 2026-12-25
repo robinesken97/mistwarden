@@ -1746,8 +1746,9 @@ describe('a hidden trap a player passes, then found', () => {
   const DISPEL = 19;
   const DISABLE = 23;
   const LABEL = `Dart trap ${runId}`;
+  // `9d10` is hex too: inside a random id ("4f9d10c2") it is no dice.
   const RULES: Forms = {
-    'a dc': new RegExp(`Dc":(${DETECT}|${DISPEL}|${DISABLE})\\b`), 'a field of it': /detectDc|disableDc|dispelDc|"disabled"/, dice: /9d10|"necrotic"/, condition: /"condition"|poisoned/, kind: /"undead"/, 'the save': /"saveDc":\d|"saveAbility":"con"/,
+    'a dc': new RegExp(`Dc":(${DETECT}|${DISPEL}|${DISABLE})\\b`), 'a field of it': /detectDc|disableDc|dispelDc|"disabled"/, dice: /(?<![0-9a-f-])9d10(?![0-9a-f-])|"necrotic"/, condition: /"condition"|poisoned/, kind: /"undead"/, 'the save': /"saveDc":\d|"saveAbility":"con"/,
   };
   const quiet = {} as Record<Who, Array<[string, unknown]>>;
   const passing = {} as Record<Who, Array<[string, unknown]>>;
