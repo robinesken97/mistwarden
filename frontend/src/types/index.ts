@@ -1001,6 +1001,10 @@ export interface GmOverviewCharacter extends Character {
  */
 export type CharacterSummary = Omit<Character, 'data'> & {
   campaign?: { id: string; name: string } | null;
+  /** A 5E character's classes; absent where its sheet names none, and in other systems. */
+  classes?: Array<{ name: string; level: number }>;
+  /** The sum of their levels, absent with them. */
+  level?: number;
 };
 
 /**

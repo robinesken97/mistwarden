@@ -22,6 +22,7 @@ import {
   COMBAT_EVENT_STAGES,
   COMBAT_OUTCOMES,
   FOLLOW_UP_RESULTS,
+  SAVE_LEFT_OUT,
   type CombatConsequence,
   type CombatDamageAnswer,
   type CombatEvent,
@@ -86,7 +87,7 @@ export type CastFrom = (typeof CAST_FROM)[number];
 const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
 /** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `feature`, with `bonus` 'unlocked', the feature that opened it (economy.open) where several did; `haste`, Haste's extra action pays for it before the action is used up. */
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
-export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string }
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
 
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),
@@ -123,6 +124,9 @@ const area = z.object({
   exact: z.boolean().optional(),
 }).strict().refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: 'Only a line has a width' });
 
+/** What a request with a `feature` may not carry (CombatSaveRequest). */
+const FROM_THE_SHEET = ['area', 'ability', 'abilities', 'dc', 'damage', 'onSuccess', 'action', 'spell', 'casting', 'castFrom', 'goesOn'] as const;
+
 const CombatSaveRequestSchema = z.object({
   kind: z.literal('save'),
   ...turnFields,
@@ -130,7 +134,9 @@ const CombatSaveRequestSchema = z.object({
   actorTokenId: id.nullable(),
   targetTokenIds: tokenIds,
   area: area.optional(),
-  ability,
+  ability: ability.optional(),
+  feature: z.object({ index: whole(0, 10_000), name: z.string().min(1).max(200) }).strict().optional(),
+  place: z.object({ anchorX: coordinate, anchorY: coordinate, angle: z.number().finite().min(-2 * Math.PI).max(2 * Math.PI).optional() }).strict().optional(),
   abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
@@ -140,8 +146,12 @@ const CombatSaveRequestSchema = z.object({
   casting: casting.optional(),
   secret: z.boolean().optional(),
 }).strict()
-  .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' })
-  .refine((r) => !r.abilities || r.abilities.includes(r.ability), { error: 'The ability must be one of the abilities' });
+  .refine((r) => !r.feature || FROM_THE_SHEET.every((key) => r[key] === undefined), { error: 'What a feature does is read from the sheet: name the feature alone' })
+  .refine((r) => !r.feature || (r.actorTokenId !== null && r.requestId !== undefined), { error: 'A feature needs the creature that uses it and a requestId' })
+  .refine((r) => r.feature !== undefined || r.place === undefined, { error: 'Only a feature is placed so' })
+  .refine((r) => r.feature !== undefined || r.ability !== undefined, { error: 'A save names its ability' })
+  .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined || r.feature !== undefined, { error: 'A save needs a target or an area' })
+  .refine((r) => !r.abilities || (r.ability !== undefined && r.abilities.includes(r.ability)), { error: 'The ability must be one of the abilities' });
 
 const plainRequest = { ...turnFields, mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
 const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
@@ -221,6 +231,7 @@ const reactions = z.array(z.object({
   rollId: id.optional(),
 }).strict()).max(8);
 
+const storedEffect = z.unknown().refine((e) => e === undefined || JSON.stringify(e).length <= EFFECT_JSON_MAX, { error: 'Effect too large' }).optional();
 const followUpText = z.string().max(FOLLOW_UP_TEXT_MAX);
 const followUp = z.object({
   name,
@@ -231,7 +242,7 @@ const followUp = z.object({
   save: z.object({ ability, dc: whole(1, 40), roll: roll.optional() }).strict().optional(),
   damage: z.object({ rollId: id.nullable(), parts: z.array(z.object({ amount, type: storedType }).strict()).max(8) }).strict().optional(),
   // Read back through readEffects where it is put on.
-  effect: z.unknown().refine((e) => e === undefined || JSON.stringify(e).length <= EFFECT_JSON_MAX, { error: 'Effect too large' }).optional(),
+  effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
 }).strict();
 
@@ -264,6 +275,7 @@ const target = z.object({
   byTraits: z.array(name).max(20).optional(),
   traitsNotRolled: z.array(name).max(20).optional(),
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
+  leftOut: z.enum(SAVE_LEFT_OUT).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -301,9 +313,10 @@ export const CombatEventSchema = z.object({
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
   melee: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
-  onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
+  onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),
@@ -324,7 +337,8 @@ export const CombatEventSchema = z.object({
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 /** The request without what it says of the turn. */
-type Rolled<T> = T extends unknown ? Omit<T, keyof TurnFields> : never;
+/** On a save `feature` is the request's own: the feature that asks for it. On an attack it names what opened it. */
+type Rolled<T> = T extends { kind: 'save' } ? Omit<T, Exclude<keyof TurnFields, 'feature'>> : T extends unknown ? Omit<T, keyof TurnFields> : never;
 /** The request schema takes exactly what the client's type sends, and what a request says of its turn. */
 export const requestInStep: Same<Rolled<z.infer<typeof CombatRequestSchema>>, CombatRequest> = true;
 export const turnFieldsInStep: z.infer<typeof CombatRequestSchema> extends TurnFields ? true : false = true;

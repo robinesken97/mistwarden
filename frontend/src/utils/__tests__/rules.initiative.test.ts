@@ -17,6 +17,7 @@ import {
   fantasyD20InitiativeBonus,
   resolveCharacterInitiative,
   resolveStatBlockInitiative,
+  initiativeGroups,
 } from '../rules/initiative';
 
 // ---------------------------------------------------------------------------
@@ -391,5 +392,31 @@ describe('5E initiative with the table\'s rules (the tracker\'s roll)', () => {
 
   it('leaves conditions out when conditionsOnRolls is not auto', () => {
     expect(resolveCharacterInitiative('FIFTH_EDITION', at({ conditions: ['poisoned'] }), table({ automation: { conditionsOnRolls: 'manual' } }))).toMatchObject({ expression: '1d20+2' });
+  });
+});
+
+describe('a stat block creature\'s conditions', () => {
+  const block = { gameSystem: 'FIFTH_EDITION', abilities: { dex: 14 } };
+  const roll = (tokenConditions: string[], extra: object = {}) => resolveStatBlockInitiative('FIFTH_EDITION', block, { tokenConditions, ...extra });
+
+  it('give disadvantage where conditions on rolls are automatic, and nothing where they are not', () => {
+    expect(roll(['Poisoned'])).toMatchObject({ expression: '2d20kl1+2' });
+    expect(roll(['Prone'])).toMatchObject({ expression: '1d20+2' });
+    expect(roll(['Poisoned'], { automation: { conditionsOnRolls: 'manual' } })).toMatchObject({ expression: '1d20+2' });
+    expect(resolveStatBlockInitiative('FIFTH_EDITION', block)).toMatchObject({ expression: '1d20+2' });
+  });
+});
+
+describe('initiativeGroups', () => {
+  const one = (tokenId: string, creatureTemplateId: string | null, expression = '1d20+2', characterId: string | null = null) => ({ tokenId, creatureTemplateId, expression, characterId });
+  const ids = (members: ReturnType<typeof one>[]) => initiativeGroups(members).map((g) => g.map((m) => m.tokenId));
+
+  it('puts the same creature with the same dice together, in the order given', () => {
+    expect(ids([one('g1', 'goblin'), one('o', 'ogre', '1d20-1'), one('g2', 'goblin'), one('g3', 'goblin', '2d20kl1+2'), one('g4', 'goblin')])).toEqual([['g1', 'g2', 'g4'], ['o'], ['g3']]);
+  });
+
+  it('leaves a character, and a token of no library creature, alone', () => {
+    expect(ids([one('a', 'goblin', '1d20+2', 'c1'), one('b', 'goblin'), one('c', 'goblin', '1d20+2', 'c1'), one('d', null), one('e', null)])).toEqual([['a'], ['b'], ['c'], ['d'], ['e']]);
+    expect(ids([])).toEqual([]);
   });
 });
