@@ -83,7 +83,7 @@ describe('the ruleset', () => {
 
     fireEvent.click(ruleset('2024 rules'));
     const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });
-    expect(dialog).toHaveTextContent('All 2024 books become allowed and 2014 books stay as the fallback');
+    expect(dialog).toHaveTextContent(/2024 books.*Allowed.*2014 books.*Where no 2024 book has the name.*Fallback/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(updateCampaign).not.toHaveBeenCalled();
 

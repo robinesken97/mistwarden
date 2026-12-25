@@ -11,38 +11,29 @@
  */
 
 import { Download, Paintbrush } from 'lucide-react';
+import SceneThumb from '@/components/campaign/SceneThumb';
+import { PictureGroup } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
+import type { CampaignMap } from '@/types';
 import { leavingQuestion, type PaintLeaveAnswer, type PaintLeaving } from './map/paint/usePaintGuards';
 import type { PaintLeftover } from './map/paint/usePaintSurface';
 
 const DISCARD_LINK = 'touch-target text-sm text-danger-ink underline underline-offset-2 hover:no-underline disabled:opacity-50';
-
-/** Names as a sentence lists them: "A", "A and B", "A, B and C". */
-function listed(names: readonly string[]): string {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 /** What Save asks before it writes over the picture of `mapName`. */
 export function saveQuestion(mapName: string): string {
   return `Saving will overwrite the current picture of ${mapName}, and no earlier version is kept. Are you sure you want to continue?`;
 }
 
-/** What the question adds of the other maps using the picture, by name, or null for none. */
-export function sharingWords(sharing: readonly string[]): string | null {
-  if (sharing.length === 0) return null;
-  return `${listed(sharing)} ${sharing.length === 1 ? 'uses' : 'use'} the same picture and will change too.`;
-}
-
 export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: {
   open: boolean;
   mapName: string;
-  /** The names of the other maps of the campaign using the picture. */
-  sharing: readonly string[];
+  /** The other maps of the campaign using the picture. */
+  sharing: readonly CampaignMap[];
   onSave: () => void;
   onCancel: () => void;
 }) {
-  const alsoChanging = sharingWords(sharing);
   return (
     <ConfirmDialog
       isOpen={open}
@@ -53,8 +44,13 @@ export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: 
       variant="warning"
       onConfirm={onSave}
       onCancel={onCancel}
+      list={sharing.length > 0}
     >
-      {alsoChanging && <p className="text-sm text-ink-secondary">{alsoChanging}</p>}
+      <PictureGroup
+        name="Also changes"
+        count={sharing.length}
+        rows={sharing.map((map) => ({ id: map.id, lead: <SceneThumb map={map} className="size-10 rounded-lg" />, title: map.name }))}
+      />
     </ConfirmDialog>
   );
 }

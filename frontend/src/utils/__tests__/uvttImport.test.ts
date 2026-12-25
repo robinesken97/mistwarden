@@ -11,7 +11,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   uvttImportDecision,
-  describeOutOfBounds,
   uvttImportMessage,
   uvttImportTitle,
   hasOutOfBounds,
@@ -66,22 +65,21 @@ describe('what the dialog asks', () => {
 
   it('leads with the picture problem when there is one', () => {
     expect(uvttImportTitle(outOfBoundsOnly)).toMatch(/outside this map's picture/);
-    expect(uvttImportMessage(outOfBoundsOnly)).toContain('79 walls and 20 doors');
     expect(uvttImportMessage(outOfBoundsOnly)).toContain('imports normally');
   });
 
   it('asks only about the furniture when the picture is fine', () => {
     expect(uvttImportTitle(furnitureOnly)).toMatch(/furniture/i);
     const message = uvttImportMessage(furnitureOnly);
-    expect(message).toContain('12 walls for its furniture');
+    expect(message).toContain('walls of their own');
     // Nothing about cropping, because nothing was cropped.
-    expect(message).not.toMatch(/outside its map picture/);
+    expect(message).not.toMatch(/cropped the picture/);
   });
 
   it('covers both when both apply', () => {
     const message = uvttImportMessage(both);
-    expect(message).toContain('4 walls in this file sit outside');
-    expect(message).toContain('12 walls for its furniture');
+    expect(message).toContain('cropped the picture');
+    expect(message).toContain('walls of their own');
   });
 
   it('says whether the picture is the problem', () => {
@@ -91,20 +89,5 @@ describe('what the dialog asks', () => {
 
   it('still asks when the counts did not come through', () => {
     expect(uvttImportMessage(undefined)).toMatch(/Import it anyway\?$/);
-  });
-});
-
-describe('describeOutOfBounds', () => {
-  it.each([
-    [{ walls: 79, doors: 20, lights: 0 }, '79 walls and 20 doors'],
-    [{ walls: 4, doors: 0, lights: 0 }, '4 walls'],
-    [{ walls: 0, doors: 0, lights: 3 }, '3 lights'],
-    [{ walls: 12, doors: 2, lights: 1 }, '12 walls, 2 doors and 1 light'],
-  ])('%o reads as "%s"', (counts, expected) => {
-    expect(describeOutOfBounds(counts)).toBe(expected);
-  });
-
-  it('says one wall, not 1 walls', () => {
-    expect(describeOutOfBounds({ walls: 1, doors: 1, lights: 1 })).toBe('1 wall, 1 door and 1 light');
   });
 });

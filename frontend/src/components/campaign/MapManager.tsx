@@ -39,7 +39,10 @@ import { useState, useEffect, useCallback, useId, useRef, type KeyboardEvent, ty
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import {
-  MapPin,
+  Armchair,
+  BrickWall,
+  DoorOpen,
+  Lightbulb,
   Loader2,
   Pencil,
   Trash2,
@@ -67,6 +70,8 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
+import SceneThumb from '@/components/campaign/SceneThumb';
+import { ListGroup, Value, type ListRow } from '@/components/common/ChangeList';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
@@ -89,7 +94,7 @@ import StatusPill from '@/components/ui/StatusPill';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { ROW_LINE, ROW_TITLE, RowGroup } from '@/components/ui/Row';
 import { optionalStorage } from '@/utils/optionalStorage';
-import { assetAddressVersion, extractAssetId } from '@/utils/assetUrl';
+import { extractAssetId } from '@/utils/assetUrl';
 import { pictureIsDrawn, rememberPictureAsset } from './map/paint/mapPicture';
 import { usePaintStore } from '@/stores/paintStore';
 import { dropDrafts, paintDraftStore } from './map/paint/paintDrafts';
@@ -126,29 +131,11 @@ const foldedFoldersKey = (campaignId: string) => `mistwarden.sceneFolders.${camp
 // Scene card
 // ============================================
 
-/** A scene's picture, or a map pin where it has none. */
-function SceneThumb({ map, className }: { map: CampaignMap; className: string }) {
-  const thumbnailId = extractAssetId(map.imageUrl);
-  return (
-    <div className={cn('shrink-0 overflow-hidden bg-canvas', className)}>
-      {thumbnailId ? (
-        <img
-          src={api.getAssetThumbnailUrl(thumbnailId, 'maps') + assetAddressVersion(map.imageUrl)}
-          alt=""
-          className="h-full w-full object-cover"
-          onError={(e) => {
-            const t = e.target as HTMLImageElement;
-            t.onerror = null;
-            t.style.display = 'none';
-          }}
-        />
-      ) : (
-        <div className="flex h-full w-full items-center justify-center">
-          <MapPin className="w-6 h-6 text-ink-muted/40" aria-hidden="true" />
-        </div>
-      )}
-    </div>
-  );
+/** The counts of an import's geometry outside its picture, as rows. */
+function uvttOutsideRows({ outOfBounds }: UvttImportDecision): ListRow[] {
+  return ([['Walls', outOfBounds.walls, BrickWall], ['Doors', outOfBounds.doors, DoorOpen], ['Lights', outOfBounds.lights, Lightbulb]] as const)
+    .filter(([, n]) => n > 0)
+    .map(([title, n, Icon]) => ({ id: title, symbol: <Icon aria-hidden="true" />, title, trailing: <Value>{n}</Value> }));
 }
 
 interface SceneCardProps {
@@ -1057,14 +1044,25 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         variant="warning"
         onConfirm={handleConfirmUVTTImport}
         onCancel={() => setUvttToConfirm(null)}
+        list={!!uvttToConfirm}
       >
-        {uvttToConfirm && uvttToConfirm.decision.objectWalls > 0 && (
-          <ChoiceSegments
-            label="Furniture"
-            value={includeObjectWalls ? 'block' : 'through'}
-            onChange={(v) => setIncludeObjectWalls(v === 'block')}
-            options={[['through', 'Sight passes'], ['block', 'Blocks sight']]}
-          />
+        {uvttToConfirm && (
+          <>
+            <ListGroup name="Outside the picture" rows={uvttOutsideRows(uvttToConfirm.decision)} />
+            {uvttToConfirm.decision.objectWalls > 0 && (
+              <>
+                <ListGroup name="Furniture" rows={[{ id: 'furniture', symbol: <Armchair aria-hidden="true" />, title: 'Walls', trailing: <Value>{uvttToConfirm.decision.objectWalls}</Value> }]} />
+                <ChoiceSegments
+                  label="Furniture"
+                  hideLabel
+                  value={includeObjectWalls ? 'block' : 'through'}
+                  onChange={(v) => setIncludeObjectWalls(v === 'block')}
+                  options={[['through', 'Sight passes'], ['block', 'Blocks sight']]}
+                  className="mt-3"
+                />
+              </>
+            )}
+          </>
         )}
       </ConfirmDialog>
       <ConfirmDialog

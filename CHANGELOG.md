@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (dialogs that list things)
+- Questions that list what happens or changes (remove several tokens, leave or hand over a campaign, reset, switch rules, import a map with walls outside its picture, undo a level-up, delete a file in use or a character, save over a shared map picture, ZIP import results) show it as grouped rows with symbols and pictures instead of long sentences and bullet lists.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 

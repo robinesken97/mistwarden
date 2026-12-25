@@ -22,11 +22,11 @@ import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
 import RestWindow from './RestWindow';
 import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
+import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
@@ -791,13 +791,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       )}
 
       {undoOpen && (
-        <ConfirmDialog
-          isOpen
-          title="Undo level-up?"
-          message={undoMessage(character)}
-          confirmLabel="Undo level-up"
-          variant="warning"
-          isLoading={undoing}
+        <UndoLevelUpDialog
+          data={character.data as FifthEditionCharacterData}
+          problem={undoProblem}
+          busy={undoing}
           onCancel={() => setUndoOpen(false)}
           onConfirm={() => {
             setUndoing(true);
@@ -815,9 +812,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .catch((error: unknown) => setUndoProblem(saveProblem(error, 'The level-up could not be undone.')))
               .finally(() => setUndoing(false));
           }}
-        >
-          {undoProblem && <p role="alert" className="mt-2 text-sm text-danger-ink">{undoProblem}</p>}
-        </ConfirmDialog>
+        />
       )}
 
       {rest && preview && (
@@ -856,16 +851,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   );
 
   return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: showLevelUp || undoOpen || rest !== null || itemActions.open, dialogs };
-}
-
-/** What undoing the last level-up will do, said before it is done: fields changed by hand since stay. */
-export function undoMessage(character: Character): string {
-  const data = character.data as FifthEditionCharacterData;
-  const last = data.levelUps?.[data.levelUps.length - 1];
-  const undone = undoLastLevelUp(data);
-  if (!last || !undone) return 'This character has no level-up to undo.';
-  const kept = undone.kept.length ? ` These fields were changed since and stay as they are: ${undone.kept.join(', ')}.` : '';
-  return `This takes back level ${last.level} (${last.className} ${last.classLevel}): every field it wrote goes back to what it held before.${kept}`;
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken: the sheet before and after it, and takeRest's words. */

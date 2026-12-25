@@ -8,6 +8,7 @@
 import { useCallback } from 'react';
 import { AlertTriangle, AlertCircle, HelpCircle, Trash2, type LucideIcon } from 'lucide-react';
 import { Button, Modal, type ButtonVariant } from '@/components/ui';
+import { ListBody } from '@/components/common/ChangeList';
 import { cn } from '@/utils/cn';
 
 export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'quiet';
@@ -34,6 +35,8 @@ interface ConfirmDialogProps {
    * confirm should carry. Sits under the message, inside the dialog body.
    */
   children?: React.ReactNode;
+  /** The dialog lists what happens: `message` is its lead line, `children` the groups (common/ChangeList), which scroll above the buttons. */
+  list?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -82,6 +85,7 @@ export default function ConfirmDialog({
   variant = 'danger',
   isLoading = false,
   children,
+  list,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -102,6 +106,8 @@ export default function ConfirmDialog({
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
+      fitContent={list}
+      phoneSheet={list}
       // Laid out by the footer's rule (DIALOG_ACTIONS): Cancel, then the confirm at the right.
       footer={
         <>
@@ -125,6 +131,7 @@ export default function ConfirmDialog({
         </>
       }
     >
+      {list ? <ListBody lead={message}>{children}</ListBody> : (
       <div className="space-y-u12">
         {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
         {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}
@@ -133,6 +140,7 @@ export default function ConfirmDialog({
           : 'text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]')}>{message}</p>
         {children}
       </div>
+      )}
     </Modal>
   );
 }

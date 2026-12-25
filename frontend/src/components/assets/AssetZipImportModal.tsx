@@ -8,7 +8,8 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { FileArchive } from 'lucide-react';
+import { Copy, FileArchive, FileX } from 'lucide-react';
+import { ListGroup } from '@/components/common/ChangeList';
 import { api } from '@/services/api';
 import campaignService from '@/services/campaign.service';
 import { useAuth } from '@/contexts/AuthContext';
@@ -298,27 +299,18 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
               {job.skippedCount > 0 && `, ${job.skippedCount.toLocaleString()} skipped`}
             </p>
             {job.message && <p className="alert-danger">{job.message}</p>}
-            {job.duplicates.length > 0 && (
-              <details>
-                <summary className="min-h-11 flex items-center cursor-pointer text-stone-gray">Already in the library (same name and tags)</summary>
-                <ul className="max-h-40 overflow-y-auto pl-4 list-disc text-stone-gray">
-                  {job.duplicates.map((d) => <li key={d} className="break-all">{d}</li>)}
-                </ul>
-              </details>
-            )}
-            {job.skipped.length > 0 && (
-              <details>
-                <summary className="min-h-11 flex items-center cursor-pointer text-stone-gray">Skipped files</summary>
-                <ul className="max-h-48 overflow-y-auto pl-4 list-disc text-stone-gray space-y-1">
-                  {job.skipped.map((s) => (
-                    <li key={s.file} className="break-all"><span className="text-brand-ink">{s.file}</span>: {s.reason}</li>
-                  ))}
-                </ul>
-                {job.skippedCount > job.skipped.length && (
-                  <p className="text-xs text-stone-gray mt-1">and {(job.skippedCount - job.skipped.length).toLocaleString()} more</p>
-                )}
-              </details>
-            )}
+            <ListGroup
+              name="Already in the library"
+              count={job.duplicateCount}
+              rows={job.duplicates.map((path) => ({ id: path, symbol: <Copy aria-hidden="true" />, title: path }))}
+            />
+            {job.duplicateCount > job.duplicates.length && <p className="text-stone-gray">and {(job.duplicateCount - job.duplicates.length).toLocaleString()} more</p>}
+            <ListGroup
+              name="Skipped"
+              count={job.skippedCount}
+              rows={job.skipped.map((skip) => ({ id: skip.file, symbol: <FileX aria-hidden="true" />, title: skip.file, parts: [skip.reason] }))}
+            />
+            {job.skippedCount > job.skipped.length && <p className="text-stone-gray">and {(job.skippedCount - job.skipped.length).toLocaleString()} more</p>}
           </div>
         )}
 

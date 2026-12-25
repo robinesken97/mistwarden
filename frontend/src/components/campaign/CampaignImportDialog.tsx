@@ -6,7 +6,7 @@
 // Multi-step modal: Upload → Preview → Options → Importing → Done
 // ============================================
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Upload,
@@ -18,6 +18,11 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  CircleUser,
+  File as FileIcon,
+  PawPrint,
+  Sparkles,
+  TriangleAlert,
 } from 'lucide-react';
 import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
@@ -25,6 +30,7 @@ import Button from '@/components/ui/Button';
 import Modal, { SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { Block, BlockStack, FactTile, FactTiles, Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
@@ -59,6 +65,15 @@ const SKIPPED_KIND: Record<CampaignImportSkipped['kind'], string> = {
   tokenTemplate: 'token template',
   spell: 'spell',
   asset: 'file',
+};
+
+const SKIPPED_SYMBOL: Record<CampaignImportSkipped['kind'], ReactNode> = {
+  map: <MapIcon />,
+  token: <CircleUser />,
+  creature: <PawPrint />,
+  tokenTemplate: <Stamp />,
+  spell: <Sparkles />,
+  asset: <FileIcon />,
 };
 
 /** What to tell the user about a refused preview or import. */
@@ -365,7 +380,7 @@ function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[];
         <RowGroup as="div" headAs="div" title="Left out">
           <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
             {skipped.map((item, i) => (
-              <Row key={i} as="li" title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
+              <Row key={i} as="li" lead={<RingSymbol>{SKIPPED_SYMBOL[item.kind]}</RingSymbol>} title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
             ))}
           </ul>
         </RowGroup>
@@ -374,7 +389,7 @@ function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[];
         <RowGroup as="div" headAs="div" title="Changed to fit">
           <ul aria-label="Changed to fit" className="row-list">
             {warnings.map((warning, i) => (
-              <Row key={i} as="li" title={warning} />
+              <Row key={i} as="li" lead={<RingSymbol><TriangleAlert /></RingSymbol>} title={warning} />
             ))}
           </ul>
         </RowGroup>

@@ -6,19 +6,25 @@
 // asks through this one dialog so the wording cannot drift.
 // ============================================
 
+import { PictureGroup } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
+import type { Token } from '@/types';
+import { groupCreatures } from '@/utils/creatureGroups';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 interface RemoveTokenDialogProps {
   /** The token about to be removed, or null while the dialog is closed. */
   token: { name: string } | null;
-  /** How many tokens the question is about, `token` the first of them; more than one asks about them all. */
-  count?: number;
+  /** All the tokens the question is about, `token` the first of them; more than one asks about them all, and lists them. */
+  several?: readonly Token[];
   isLoading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export default function RemoveTokenDialog({ token, count = 1, isLoading = false, onConfirm, onCancel }: RemoveTokenDialogProps) {
+export default function RemoveTokenDialog({ token, several = [], isLoading = false, onConfirm, onCancel }: RemoveTokenDialogProps) {
+  const count = several.length;
   return (
     <ConfirmDialog
       isOpen={token !== null}
@@ -31,6 +37,16 @@ export default function RemoveTokenDialog({ token, count = 1, isLoading = false,
       isLoading={isLoading}
       onConfirm={onConfirm}
       onCancel={onCancel}
-    />
+      list={count > 1}
+    >
+      {count > 1 && groupCreatures(several, (t) => ({ type: t.type, disposition: t.disposition, name: tokenDisplayName(t) })).map((group) => (
+        <PictureGroup
+          key={group.key}
+          name={group.label}
+          count={group.items.length}
+          rows={group.items.map((t) => ({ id: t.id, lead: <CombatantPicture entry={tokenPictureEntry(t)} token={t} down={false} slot decorative />, title: tokenDisplayName(t) }))}
+        />
+      ))}
+    </ConfirmDialog>
   );
 }

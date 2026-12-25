@@ -7,7 +7,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { Upload, AlertCircle, CheckCircle } from 'lucide-react';
+import { Upload, AlertCircle, CheckCircle, Dices } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
@@ -16,6 +16,7 @@ import { ModalLead } from '@/components/ui/Modal';
 import { BlockStack } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -343,6 +344,7 @@ export default function ImportCharacterModal({
 
               {/* Game System */}
               <Row
+                lead={<RingSymbol><Dices /></RingSymbol>}
                 title="Game System"
                 trailing={previewData.gameSystem ? <GameSystemBadge gameSystem={previewData.gameSystem} size="lg" /> : undefined}
                 line={previewData.gameSystem ? undefined : 'Flexible (No specific system)'}
