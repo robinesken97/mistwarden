@@ -30,4 +30,15 @@ describe('openChoices', () => {
     const lesson = (key: string, withinKnown?: true) => ({ key, pick: { count: 2, level: 9, ...(withinKnown && { withinKnown }) } }) as never;
     expect(openChoices(state, numbers, prog, [], 0, [], [lesson('secrets', true), lesson('lore')]).spells).toBe(2 + 1);
   });
+
+  it('counts a Magical Secrets name once, not one taught on top, and a cantrip among the spells known', () => {
+    const lesson = (key: string, withinKnown?: true) => ({ key, pick: { count: 2, level: 9, ...(withinKnown && { withinKnown }) } }) as never;
+    // 2 cantrips stay open throughout, 3 spells are known.
+    const open = (lessons: Record<string, { spells: Array<{ name: string; level: number }> }>) =>
+      openChoices({ ...emptyBuilderState(), cls, lessons }, numbers, prog, [], 0, [], [lesson('lore'), lesson('ten', true), lesson('fourteen', true)]).spells - 2;
+    const fireball = { name: 'Fireball', level: 3 };
+    expect(open({ ten: { spells: [fireball] }, fourteen: { spells: [{ name: 'fireball ', level: 3 }] } })).toBe(2);
+    expect(open({ lore: { spells: [fireball] }, ten: { spells: [fireball] } })).toBe(3);
+    expect(open({ ten: { spells: [{ name: 'Glimmer', level: 0 }] } })).toBe(2);
+  });
 });

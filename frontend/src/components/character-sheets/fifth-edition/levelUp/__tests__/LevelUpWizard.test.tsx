@@ -405,7 +405,7 @@ describe('the level-up under the table rules', () => {
       open(c);
       await screen.findByRole('heading', { name: 'Class' });
       await nextUntil('Hit points');
-      expect(screen.getByText('Roll at the table or here. A 1 is rolled once more.')).toBeInTheDocument();
+      expect(screen.getByText(/Roll at the table or here\. A 1 is rolled once more\./)).toBeInTheDocument();
       fireEvent.click(rollButton());
       await nextUntil('Summary');
       const saved = await finish(c);
@@ -688,7 +688,7 @@ describe('replacing a spell at the level', () => {
     await screen.findByRole('heading', { name: 'Class' });
     fireEvent.click(screen.getByRole('button', { name: /^Warlock/ }));
     await nextUntil('Spells');
-    fireEvent.click(screen.getByRole('button', { name: /Replace a spell you know/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Choose the spell to give up/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Hex/ }));
   }
 

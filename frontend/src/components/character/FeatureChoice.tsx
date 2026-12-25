@@ -4,7 +4,7 @@
  * offer (GrantPicker) or one of the sheet's choices (ChoicePart: Fighting Style, invocations, Metamagic and the rest),
  * with the sheet's own picker for the long lists.
  */
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
@@ -69,7 +69,7 @@ const WINDOW_FROM = 8;
  * takes a text or spells, or may replace a pick) shows what is chosen and opens the picker. Every change is held to the
  * rules on `sheet` (the sheet with the picks so far) before it is kept.
  */
-export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSteps, className }: {
+export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSteps, className, frame }: {
   choice: ChoiceView;
   sheet: unknown;
   rows: readonly MappingRow[];
@@ -77,6 +77,8 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
   campaignId: string | null;
   onSteps: (feature: string, steps: ChoiceStep[]) => void;
   className?: string;
+  /** The choice is all its feature asks: said once, in the feature's own row (`line`, `control`), with no head of its own. */
+  frame?: (line: string, control: ReactNode, below: ReactNode) => ReactNode;
 }) {
   const [picking, setPicking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -122,28 +124,29 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
     ]).catch((e: { response: { data: { message: string } } }) => setProblem(e.response.data.message));
   };
 
+  const open = choice.open > 0 ? 'Choose' : 'Change';
+  const button = (space?: string) => <Button type="button" variant="soft" aria-label={`${open} ${choice.name}`} className={space} onClick={() => setPicking(true)}>{open}</Button>;
+  const list = inline ? (
+    <div role="group" aria-label={choice.name} className="@container">
+      <TwoUp items={ids} render={(id) => <ChoiceRow key={id} lead={lead(id)} title={nameOf(id)} line={line(id)} selected={picked.has(id)} onClick={() => toggle(id)} />} />
+    </div>
+  ) : choice.picked.length > 0 ? (
+    <BlockRows>{choice.picked.map((p) => <ChoiceRow key={p.option} lead={lead(p.option)} title={p.name} line={line(p.option)} selected onClick={() => setPicking(true)} />)}</BlockRows>
+  ) : null;
+  const count = `${choice.picked.length} of ${choice.count}`;
+  const alert = problem && <p role="alert" className="mt-2 text-sm text-danger-ink">{problem}</p>;
+  const picker = picking && <ChoicePicker choice={choice} campaignId={campaignId} change={change} onSpell={(s) => spells.current.set(s.id, s)} onClose={() => setPicking(false)} />;
+
+  if (frame) return <>{frame(`${count} chosen`, inline ? undefined : button(), (list || alert) ? <>{list}{alert}</> : undefined)}{picker}</>;
   return (
-    <RowGroup as="div" headAs="h4" title="Options" count={`${choice.picked.length} of ${choice.count}`} className={className}>
-      {inline ? (
-        <div role="group" aria-label={choice.name} className="@container">
-          <TwoUp items={ids} render={(id) => <ChoiceRow key={id} lead={lead(id)} title={nameOf(id)} line={line(id)} selected={picked.has(id)} onClick={() => toggle(id)} />} />
-        </div>
-      ) : (
-        <>
-          {choice.picked.length > 0 ? (
-            <>
-              <BlockRows>{choice.picked.map((p) => <ChoiceRow key={p.option} lead={lead(p.option)} title={p.name} line={line(p.option)} selected onClick={() => setPicking(true)} />)}</BlockRows>
-              <Button type="button" variant="soft" aria-label={`${choice.open > 0 ? 'Choose' : 'Change'} ${choice.name}`} className="mt-2" onClick={() => setPicking(true)}>{choice.open > 0 ? 'Choose' : 'Change'}</Button>
-            </>
-          ) : (
-            // Nothing picked: a row like the short lists', never a lone button.
-            <Row lead={<ClassRing name={choice.className ?? ''} plain />} title={choice.name} line="None chosen"
-              trailing={<Button type="button" variant="soft" aria-label={`Choose ${choice.name}`} onClick={() => setPicking(true)}>Choose</Button>} />
-          )}
-        </>
-      )}
-      {problem && <p role="alert" className="mt-2 text-sm text-danger-ink">{problem}</p>}
-      {picking && <ChoicePicker choice={choice} campaignId={campaignId} change={change} onSpell={(s) => spells.current.set(s.id, s)} onClose={() => setPicking(false)} />}
+    <RowGroup as="div" headAs="h4" title="Options" count={count} className={className}>
+      {list}
+      {!inline && (choice.picked.length > 0 ? button('mt-2') : (
+        // Nothing picked: a row like the short lists', never a lone button.
+        <Row lead={<ClassRing name={choice.className ?? ''} plain />} title={choice.name} line="None chosen" trailing={button()} />
+      ))}
+      {alert}
+      {picker}
     </RowGroup>
   );
 }

@@ -35,7 +35,9 @@ describe('the skills step', () => {
 
   it('offers a feature\'s choice and records the pick', () => {
     const set = show([], vi.fn(), { classes: [{ name: 'Fighter', level: 1 }], level: 1, featuresAndTraits: [{ name: 'Fighting Style', description: '' }] });
-    expect(screen.getByRole('heading', { name: /Options.*0 of 1/ })).toBeInTheDocument();
+    // A choice that is all the feature asks is said once, in the feature's row: no head of its own.
+    expect(screen.queryByRole('heading', { name: /Options/ })).not.toBeInTheDocument();
+    expect(screen.getByText('0 of 1 chosen')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Archery/ }));
     expect(set).toHaveBeenCalledWith({ choicePicks: { 'class:fighter:fighting style': [{ action: 'pick', feature: 'class:fighter:fighting style', option: 'Archery' }] } });
   });
