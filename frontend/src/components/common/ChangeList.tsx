@@ -70,8 +70,8 @@ export function PictureGroup({ name, count, note, more, rows }: GroupProps & { r
 }
 
 /** A symbol in the ring of a row's leading slot, where the row is no SheetRow. */
-export function RingSymbol({ children, grey = false }: { children: ReactNode; /** A grey ring round a white symbol, for a row that names a thing (the dashboard's campaigns and playlists). */ grey?: boolean }) {
-  return <span aria-hidden="true" className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', grey ? 'border-ink-muted text-ink' : 'border-ink/22 text-ink-secondary')}>{children}</span>;
+export function RingSymbol({ children, grey = false, ring, className }: { children: ReactNode; /** A grey ring round a white symbol, for a row that names a thing (the dashboard's campaigns and playlists). */ grey?: boolean; /** Colour classes in place of the ring's own (cn does not merge, so a second colour in className would not win). */ ring?: string; className?: string }) {
+  return <span aria-hidden="true" className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', ring ?? (grey ? 'border-ink-muted text-ink' : 'border-ink/22 text-ink-secondary'), className)}>{children}</span>;
 }
 
 /** What scrolls between a dialog's head and its buttons, fading where there is more (the Modal takes `fitContent`). */
