@@ -55,9 +55,12 @@ export function isAmmunition(item: Pick<VariantSource, 'name' | 'kind' | 'subtyp
   return /\bammunition\b/i.test(item.subtype ?? '') || /^(arrows?|crossbow bolts?|sling bullets?|blowgun needles?)\b/i.test(item.name.trim());
 }
 
+/** Magic ammunition with no stats of its own (Arrow of Slaying, "Weapon (arrow)"): it stands on arrows. */
+const isArrowEntry = (item: VariantSource): boolean => item.kind === 'weapon' && !item.damage?.trim() && detailOf(item.subtype) === 'arrow';
+
 /** The family a mundane base row takes a bonus from, or null for a row that takes none. Armor must have an AC the sheet reads. */
 export function familyOfBase(item: VariantSource): ItemFamily | null {
-  if (magicNameBonus(item.name) !== 0 || isItemFamily(item.name)) return null;
+  if (magicNameBonus(item.name) !== 0 || isItemFamily(item.name) || isArrowEntry(item)) return null;
   if (isAmmunition(item)) return 'ammunition';
   if (item.kind === 'shield') return /^\+\d$/.test(item.armorClass?.trim() ?? '') ? 'shield' : null;
   if (item.kind === 'armor') return /^(light|medium|heavy) armor$/i.test(item.subtype?.trim() ?? '') && !!item.armorClass?.trim() ? 'armor' : null;
@@ -87,6 +90,7 @@ const detailOf = (subtype: string | null): string => /\(([^)]*)\)/.exec(subtype 
  * read: the GM picks the base.
  */
 export function baseFits(entry: VariantSource, base: VariantSource): boolean {
+  if (isArrowEntry(entry)) return familyOfBase(base) === 'ammunition' && /^arrows?\b/i.test(base.name.trim());
   if (entry.kind === 'weapon') return familyOfBase(base) === 'weapon';
   if (entry.kind !== 'armor' || familyOfBase(base) !== 'armor') return false;
   const detail = detailOf(entry.subtype);

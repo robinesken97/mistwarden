@@ -12,6 +12,7 @@ import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import fixture from '../../services/__tests__/fixtures/open5eSrdItems.json';
+import { MISSING_FAMILIES } from '../../services/itemSeed';
 
 const app = createTestApp();
 const run = randomUUID().slice(0, 8);
@@ -40,14 +41,17 @@ const open5e = (magicItems: () => Response = () => page(marked(fixture.magicitem
   });
 
 const mine = { name: { endsWith: run } };
-const srd = { ...mine, source: 'srd', campaignId: null };
-/** The fixture's entries without the one that is no armor. */
-const ITEMS = 8;
+/** The family entries the seed adds itself, which no mock can mark. */
+const families = { name: { in: MISSING_FAMILIES.map((f) => f.name) }, source: 'srd', campaignId: null };
+const srd = { OR: [{ ...mine, source: 'srd', campaignId: null }, families] };
+/** The fixture's entries without the one that is no armor, and the families. */
+const ITEMS = 8 + MISSING_FAMILIES.length;
 
 let admin: { id: string; agent: request.Agent };
 let gm: { id: string; agent: request.Agent };
 
 beforeAll(async () => {
+  await prisma.itemTemplate.deleteMany({ where: families });
   admin = await signIn('ADMIN');
   gm = await signIn();
 });
@@ -55,7 +59,7 @@ beforeAll(async () => {
 afterEach(() => jest.restoreAllMocks());
 
 afterAll(async () => {
-  await prisma.itemTemplate.deleteMany({ where: mine });
+  await prisma.itemTemplate.deleteMany({ where: { OR: [mine, families] } });
   await cleanupCampaigns(campaigns);
   await cleanupUsers(users);
   await prisma.$disconnect();
@@ -102,7 +106,7 @@ describe('POST /api/items/seed', () => {
     const campaign = await createTestCampaign(gm.id);
     campaigns.push(campaign.id);
     await prisma.campaignMembership.create({ data: { userId: gm.id, campaignId: campaign.id, role: 'GM', characterIds: [] } });
-    const sword = await prisma.itemTemplate.findFirstOrThrow({ where: { ...srd, name: `Longsword ${run}` } });
+    const sword = await prisma.itemTemplate.findFirstOrThrow({ where: { source: 'srd', campaignId: null, name: `Longsword ${run}` } });
     const override = await gm.agent.post(`/api/campaigns/${campaign.id}/items/${sword.id}/override`).send({});
     expect(override.status).toBe(201);
     expect((await gm.agent.put(`/api/campaigns/${campaign.id}/items/${override.body.id}`).send({ costCp: 1 })).status).toBe(200);

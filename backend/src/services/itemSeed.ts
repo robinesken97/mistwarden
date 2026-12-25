@@ -14,6 +14,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { fetchOpen5eList, OPEN5E_ORIGIN, type SeedOptions } from './creatureSeed';
 import { readItemMarkdown } from './itemMarkdown';
+import { isItemFamily } from '../utils/rules/effects/itemVariants';
 import { UpdateItemSchema, type CreateItem } from '../validators/items';
 import logger from '../utils/logger';
 import { sameFields } from '../utils/sameFields';
@@ -59,6 +60,39 @@ export interface Open5eMagicItem {
 /** Rows of Open5e's armor list that are no armor: ways to work out an AC without any. */
 const NOT_ARMOR = new Set(['Class Feature', 'Spell', 'No Armor']);
 
+/**
+ * Where Open5e's lists differ from SRD 5.1 or lack what it has, by name.
+ * The type lines, as Open5e's v2 SRD list bears them out: it has Armor of
+ * Resistance on every armor, hide included, and Adamantine Armor on every
+ * medium or heavy one but hide.
+ */
+const TYPE_CORRECTIONS: Record<string, string> = {
+  'Armor of Resistance': 'Armor (light, medium, or heavy)',
+  'Adamantine Armor': 'Armor (medium or heavy, but not hide)',
+};
+
+/** Pounds, from the SRD's Armor table (Open5e's "Armor" section); its armor list leaves every weight empty. */
+const ARMOR_WEIGHTS: Record<string, number> = {
+  padded: 8, leather: 10, 'studded leather': 13,
+  hide: 12, 'chain shirt': 20, 'scale mail': 45, breastplate: 20, 'half plate': 40,
+  'ring mail': 40, 'chain mail': 55, splint: 60, plate: 65,
+  shield: 6,
+};
+
+/** What any shield adds to AC (the SRD's "Armor", Shields), a magic one too. */
+const SHIELD_AC = 2;
+
+/**
+ * The family entries no Open5e list has (its weapon one it does). Their type
+ * lines are not read from the SRD itself: TO CONFIRM against its "Magic
+ * Items" entries. No description: none was fetched.
+ */
+export const MISSING_FAMILIES: Open5eMagicItem[] = [
+  { name: 'Armor, +1, +2, or +3', type: 'Armor (light, medium, or heavy)', rarity: 'rare (+1), very rare (+2), or legendary (+3)' },
+  { name: '+1, +2, or +3 Shield', type: 'Armor (shield)', rarity: 'uncommon (+1), rare (+2), or very rare (+3)' },
+  { name: 'Ammunition, +1, +2, or +3', type: 'Weapon (any ammunition)', rarity: 'uncommon (+1), rare (+2), or very rare (+3)' },
+].map((family) => ({ ...family, document__slug: DOCUMENT, requires_attunement: '', desc: '' }));
+
 const cell = (value: unknown) => String(value ?? '').replace(/[|\r\n]+/g, ' ').trim();
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -97,8 +131,10 @@ export function transformArmor(a: Open5eArmor): CreateItem | null {
   if (NOT_ARMOR.has(a.category)) return null;
   // A shield's is "0 +2": what it adds.
   const armorClass = a.category === 'Shield' ? /\+\d+$/.exec(a.ac_string)?.[0] ?? '' : a.ac_string;
+  const pounds = ARMOR_WEIGHTS[a.name.toLowerCase()];
   return tableRow('Armor', ['Armor', 'Cost', 'Armor Class', 'Strength', 'Stealth', 'Weight'], a.category,
-    [a.name, a.cost, armorClass, String(a.strength_requirement ?? ''), a.stealth_disadvantage ? 'Disadvantage' : '', a.weight]);
+    [a.name, a.cost, armorClass, String(a.strength_requirement ?? ''), a.stealth_disadvantage ? 'Disadvantage' : '',
+      a.weight || (pounds ? `${pounds} lb.` : '')]);
 }
 
 /**
@@ -109,9 +145,12 @@ export function transformArmor(a: Open5eArmor): CreateItem | null {
  */
 export function transformMagicItem(m: Open5eMagicItem): CreateItem {
   const attunement = m.requires_attunement ? ` (${cell(m.requires_attunement)})` : '';
-  const item = readOne(`## ${cell(m.name)}\n\n${cell(m.type)}, ${cell(m.rarity)}${attunement}\n`);
+  const type = TYPE_CORRECTIONS[m.name] ?? m.type;
+  const item = readOne(`## ${cell(m.name)}\n\n${cell(type)}, ${cell(m.rarity)}${attunement}\n`);
   const { description } = UpdateItemSchema.parse({ description: (m.desc ?? '').trim() });
-  return { ...item, description };
+  // A magic shield is a shield still: without an AC it would add nothing when worn.
+  const shield = item.kind === 'shield' && !isItemFamily(item.name) ? { armorClass: `+${SHIELD_AC}`, shieldAc: SHIELD_AC } : {};
+  return { ...item, ...shield, description };
 }
 
 /** Every column the seed decides, so a run that reads less than the last one clears what is gone. */
@@ -175,7 +214,8 @@ export async function seedSrdItems(prisma: PrismaClient, options: SeedOptions = 
   };
   read(weapons, transformWeapon);
   read(armor, transformArmor);
-  read(magicItems, transformMagicItem);
+  // After the list's own, which win by name should it ever carry them.
+  read([...magicItems, ...MISSING_FAMILIES], transformMagicItem);
 
   return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<ItemSeedResult> => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ITEM_SEED_LOCK_KEY})`;
