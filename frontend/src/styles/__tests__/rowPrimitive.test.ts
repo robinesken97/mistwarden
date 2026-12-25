@@ -39,7 +39,6 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 /** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
 const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
-  '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/StepFrame.tsx': [1, 'the builder footer (step buttons), not a row'],
 };
 

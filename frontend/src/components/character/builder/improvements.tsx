@@ -5,6 +5,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { PickerDialog, pickerSubtitle } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { SHORT } from './originSteps';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
@@ -63,9 +65,10 @@ export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
-        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className={cn(SELECT_BOX, 'sm:flex-1')}>
+        <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className={cn(SELECT_BOX, 'sm:flex-1')}
+          optionIcon={(v) => v && <AbilityIcon ability={v as Ability} size={14} />}>
           <option value="">+{bonus.value} to an ability</option>
-          {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
+          {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {SHORT[a]}</option>)}
         </Select>
       )}
       {picking && (

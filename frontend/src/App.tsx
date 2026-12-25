@@ -82,6 +82,7 @@ const LogFootDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Lo
 const DocumentsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DocumentsDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
 const BuilderDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Builder')) : null;
+const LevelUpDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LevelUp')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
 const HandoutsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandoutsDev')) : null;
 const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/GmDialogs')) : null;
@@ -272,6 +273,7 @@ function App() {
           {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
           {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
           {BuilderDev && <Route path="/dev/builder" element={<BuilderDev />} />}
+          {LevelUpDev && <Route path="/dev/levelup" element={<LevelUpDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {SphereSquare && <Route path="/dev/sphere-square" element={<SphereSquare />} />}
           {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
-  ASI_FEATURE, ClassSplitError, StaleLevelUpError, applyLevelUp, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
+  ASI_FEATURE, replaceableSpells, ClassSplitError, StaleLevelUpError, applyLevelUp, featureText, levelUp, prepareLevelUp, proposeClassSplit, sheetChanges, spellSlotsFor, undoLastLevelUp,
   type CasterKind, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '../levelUp';
 import { sheetFormValues } from '../sheetForm/sheetFormFields';
@@ -397,5 +397,58 @@ describe('sheetChanges and featureText', () => {
     expect(featureText(texts, 'Relentless')).toBe('b');
     expect(featureText(texts, 'Wild Shape Improvement')).toBe('c');
     expect(featureText(null, 'Anything')).toBeUndefined();
+  });
+});
+
+// SRD 5.1: a bard, ranger, sorcerer or warlock may change one spell it knows at each level it gains.
+describe('replacing a known spell', () => {
+  const row = (name: string, level: number, over = {}) => ({ name, level, prepared: false, ritual: false, concentration: false, ...over });
+  const known = [
+    row('Hex', 1, { class: 'Warlock' }),
+    row('Misty Step', 2, { class: 'Warlock' }),
+    row('Burning Hands', 1, { class: 'Warlock', alwaysPrepared: true }),
+    row('Faerie Fire', 1, { ability: 'cha' }),
+    row('Eldritch Blast', 0, { class: 'Warlock' }),
+  ];
+  const warlock = () => sheet({
+    class: 'Warlock', level: 3, classes: [{ name: 'Warlock', level: 3 }], hitDice: [{ class: 'Warlock', die: 'd8', maximum: 3, remaining: 3 }],
+    featuresAndTraits: [], spellcasting: { ...sheet().spellcasting!, class: 'Warlock', ability: 'Charisma', spells: known },
+  });
+  const swap = { index: 1, name: 'Misty Step', spell: { name: 'Invisibility', level: 2, concentration: true } };
+  const up = (from = warlock(), replaceSpell = swap) => levelUp(from, { cls: WARLOCK, hp: 'average', at: AT, replaceSpell });
+
+  it('offers the known spells of the class only: no cantrip, always prepared or feature spell', () => {
+    expect(replaceableSpells(warlock(), 'Warlock').map((r) => r.spell.name)).toEqual(['Hex', 'Misty Step']);
+    expect(replaceableSpells(warlock(), 'Wizard')).toEqual([]);
+    // A class taken now has none, not even the rows that name no class.
+    expect(replaceableSpells(sheet({ spellcasting: { ...sheet().spellcasting!, spells: [row('Sleep', 1)] } }), 'Bard')).toEqual([]);
+  });
+
+  it('puts the new spell in the old one’s place, with its class', () => {
+    const { sheet: after, entry } = up();
+    expect(after.spellcasting!.spells!.map((s) => s.name)).toEqual(['Hex', 'Invisibility', 'Burning Hands', 'Faerie Fire', 'Eldritch Blast']);
+    expect(after.spellcasting!.spells![1]).toEqual({ name: 'Invisibility', level: 2, prepared: false, ritual: false, concentration: true, class: 'Warlock' });
+    expect(entry.choices).toMatchObject({ replacedSpell: { from: 'Misty Step', to: 'Invisibility' } });
+  });
+
+  it('keeps the replacement beside spells learned at the same level', () => {
+    const { sheet: after } = levelUp(warlock(), { cls: WARLOCK, hp: 'average', at: AT, replaceSpell: swap, spells: [{ name: 'Shatter', level: 2 }] });
+    expect(after.spellcasting!.spells!.map((s) => s.name)).toEqual(['Hex', 'Invisibility', 'Burning Hands', 'Faerie Fire', 'Eldritch Blast', 'Shatter']);
+  });
+
+  it('brings the old spell back when the level is undone', () => {
+    expect(undoLastLevelUp(up().sheet)!.sheet.spellcasting!.spells).toEqual(known);
+  });
+
+  it('offers no Mystic Arcanum of a warlock, and a sorcerer row without a class beside another class', () => {
+    const arcanum = sheet({ classes: [{ name: 'Warlock', level: 11 }], spellcasting: { ...sheet().spellcasting!, spells: [row('Fireball', 3, { class: 'Warlock' }), row('Eyebite', 6, { class: 'Warlock' })] } });
+    expect(replaceableSpells(arcanum, 'Warlock').map((r) => r.spell.name)).toEqual(['Fireball']);
+    const two = sheet({ classes: [{ name: 'Fighter', level: 1 }, { name: 'Sorcerer', level: 1 }], spellcasting: { ...sheet().spellcasting!, class: 'Sorcerer', spells: [row('Sleep', 1), row('Faerie Fire', 1, { ability: 'cha' })] } });
+    expect(replaceableSpells(two, 'Sorcerer').map((r) => r.spell.name)).toEqual(['Sleep']);
+  });
+
+  it('refuses a spell the class may not give up', () => {
+    expect(() => up(warlock(), { ...swap, index: 2, name: 'Burning Hands' })).toThrow('cannot be replaced');
+    expect(() => up(warlock(), { ...swap, name: 'Hex' })).toThrow('cannot be replaced');
   });
 });
