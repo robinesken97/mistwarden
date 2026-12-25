@@ -233,7 +233,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
     <>
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Delete Asset"
+        title="Delete asset"
         message={`Are you sure you want to delete "${currentAsset.name}"? This action cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"
