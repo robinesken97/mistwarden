@@ -220,7 +220,7 @@ describe('deleting a backup', () => {
     renderPage();
     await openTab('Backups');
     await fromMenu('cozyvtt-backup-2026-01-01.zip', 'Delete backup');
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete Backup' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete backup' }));
 
     await waitFor(() => expect(adminService.deleteBackup).toHaveBeenCalledWith('cozyvtt-backup-2026-01-01.zip'));
     await waitFor(() => expect(screen.queryByText('cozyvtt-backup-2026-01-01.zip')).not.toBeInTheDocument());

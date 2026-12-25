@@ -1,0 +1,117 @@
+// Added for Mistwarden on 2026-12-25.
+/** The item editor's Effects group and its window: what the item's save sends, what is built in, and that the window is part of the item's form. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ItemForm } from '../ItemEditor';
+import { ItemEffects } from '../ItemEffects';
+import type { ItemInput, ItemSummary } from '@/types/items';
+import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
+import type { Effect, Modifier } from '@/utils/rules/effects/model';
+
+const mappings = vi.hoisted(() => ({ rows: [] as unknown[] }));
+vi.mock('@/hooks/useFeatureMappings', () => ({ useFeatureMappingsQuery: () => ({ data: mappings.rows }) }));
+afterEach(() => { cleanup(); mappings.rows = []; });
+
+const effect = (m: Modifier, name = 'Ring'): Effect => ({ name, source: { kind: 'item', name }, modifiers: [m] });
+const AC: Modifier = { kind: 'bonus', target: 'ac', amount: 1 };
+const item = (over: Partial<ItemSummary> = {}): ItemSummary => ({
+  ...EMPTY_STRUCTURE, id: 'i1', name: 'Ring', source: 'custom', gameSystem: null, campaignId: 'c1', kind: 'ring', subtype: null, rarity: 'rare', requiresAttunement: true, attunementNote: null, costCp: null, weightLb: null,
+  damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-25T00:00:00.000Z', ...over,
+});
+function show(over: Partial<ItemSummary> = {}, onSave = vi.fn<(input: ItemInput) => Promise<void>>().mockResolvedValue(undefined)) {
+  const onClose = vi.fn();
+  render(<ItemForm item={item(over)} description="" origin="campaign" showWeight={false} onSave={onSave} onClose={onClose}
+    extra={({ name, effects, setEffects }) => <ItemEffects name={name} effects={effects} onChange={setEffects} />} />);
+  return { onSave, onClose };
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const dialog = (name: string) => screen.getByRole('dialog', { name: new RegExp(name) });
+const pick = (box: string, option: string) => {
+  fireEvent.click(screen.getByRole('combobox', { name: box }));
+  fireEvent.click(screen.getByRole('option', { name: option }));
+};
+const save = async (onSave: ReturnType<typeof show>['onSave']) => {
+  fireEvent.click(within(dialog('Edit item')).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+  return onSave.mock.calls[0][0].effects;
+};
+
+describe('the Effects group', () => {
+  it('adds one in the window, which saves nothing itself, and the item\'s save sends it', async () => {
+    const { onSave } = show();
+    expect(button(/^Add effect/).textContent).toContain('What the item does while equipped or attuned.');
+    expect(button(/^Add effect/)).toHaveAttribute('type', 'button');
+    fireEvent.click(button(/^Add effect/));
+    pick('To', 'Every save');
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '2' } });
+    fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    expect(screen.queryByRole('dialog', { name: /New effect/ })).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(button(/\+2 to every save/).textContent).toContain('While in use');
+    expect(await save(onSave)).toEqual([effect({ kind: 'bonus', target: 'save.all', amount: 2 })]);
+  });
+
+  it('edits and removes one', async () => {
+    const { onSave } = show({ effects: [effect(AC), effect({ kind: 'sense', sense: 'darkvision', feet: 60 })] });
+    fireEvent.click(button(/Darkvision 60 ft/));
+    expect(screen.queryByRole('combobox', { name: 'When' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '120' } });
+    fireEvent.click(within(dialog('Edit effect')).getByRole('button', { name: 'Save' }));
+    fireEvent.click(button(/\+1 to Armor Class/));
+    fireEvent.click(button('Remove'));
+    expect(await save(onSave)).toEqual([effect({ kind: 'sense', sense: 'darkvision', feet: 120 })]);
+  });
+
+  it('cannot be added while something is missing, and says what', () => {
+    show();
+    fireEvent.click(button(/^Add effect/));
+    pick('What', 'Condition immunity');
+    expect(within(dialog('New effect')).getByRole('button', { name: 'Add' })).toBeDisabled();
+    expect(screen.getByText('Choose a condition.')).toBeInTheDocument();
+    pick('Conditions', 'Charmed');
+    expect(within(dialog('New effect')).getByRole('button', { name: 'Add' })).toBeEnabled();
+  });
+
+  it('an effect typed counts as a change of the item: closing the item asks first', () => {
+    const { onClose } = show({ effects: [effect(AC)] });
+    fireEvent.click(button(/\+1 to Armor Class/));
+    fireEvent.click(button('Remove'));
+    fireEvent.click(within(dialog('Edit item')).getByRole('button', { name: 'Cancel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+  });
+
+  it('shows the rules the app has by the name as built in, never as the item\'s own, and says when its own take their place', async () => {
+    const { onSave } = show({ name: 'Cloak of Protection' });
+    expect(screen.getByText('+1 to Armor Class')).toBeInTheDocument();
+    expect(screen.getAllByText('Built in')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /Armor Class/ })).toBeNull();
+    fireEvent.click(button(/^Add effect/));
+    fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    expect(screen.getAllByText('Off while the item has effects of its own.')).toHaveLength(2);
+    expect(await save(onSave)).toEqual([effect(AC, 'Cloak of Protection')]);
+  });
+
+  it('takes the instance\'s mapping for the name before the SRD\'s', () => {
+    mappings.rows = [{ kind: 'item', owner: '*', name: 'cloak of protection', mapping: { effects: [effect({ kind: 'sense', sense: 'blindsight', feet: 10 })] } }];
+    show({ name: 'Cloak of Protection' });
+    expect(screen.getByText('Blindsight 10 ft')).toBeInTheDocument();
+    expect(screen.queryByText('+1 to Armor Class')).toBeNull();
+  });
+
+  it('leaves one the window cannot show as it is stored, but for its removal, and stops at ten', async () => {
+    const odd = effect({ kind: 'speedScale', factor: 2 }, 'Quick');
+    const { onSave } = show({ effects: [odd, ...Array.from({ length: 9 }, () => effect(AC))] });
+    expect(screen.queryByRole('button', { name: /^Add effect/ })).toBeNull();
+    expect(screen.getByText('An item has at most 10 effects.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Quick/ })).toBeNull();
+    fireEvent.click(button('Remove Quick'));
+    expect(await save(onSave)).toEqual(Array.from({ length: 9 }, () => effect(AC)));
+  });
+
+  it('shows the server\'s refusal in the item\'s window', async () => {
+    show({}, vi.fn().mockRejectedValue({ response: { data: { message: 'Effect too large' } } }));
+    fireEvent.click(within(dialog('Edit item')).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Effect too large')).toBeInTheDocument();
+  });
+});

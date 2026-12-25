@@ -19,7 +19,7 @@ import { Select } from '@/components/ui/Input';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { CAP, FIELD, FieldLabel } from '@/components/ui/SettingsBlocks';
-import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON_LILAC, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 
 interface AssetDetailPanelProps {
@@ -266,7 +266,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                     type="button"
                     onClick={() => chooseScope(scope)}
                     aria-pressed={selected === scope}
-                    className={cn(SEGMENT_BUTTON, 'min-h-10', selected === scope ? SEGMENT_ON_LILAC : SEGMENT_OFF)}
+                    className={cn(SEGMENT_BUTTON, 'min-h-10', selected === scope ? SEGMENT_ON : SEGMENT_OFF)}
                   >
                     {assetScopeLabel(scope)}
                   </button>

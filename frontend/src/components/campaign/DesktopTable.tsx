@@ -87,6 +87,7 @@ import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
 import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
@@ -422,11 +423,12 @@ export default function DesktopTable({
     else panel.choose({ open: true, part: 'sheet' });
   });
   useEffect(() => { if (raised !== raisedSeen) onRaised(); }, [raised, raisedSeen]);
-  // An area is placed on the map: the panel beside it stays, one that lies over it folds.
+  // An area or a spell's creatures are placed on the map: the panel beside it stays, one that lies over it folds.
   const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) panel.choose({ open: false, part: panel.part }); });
   useEffect(() => {
-    window.addEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
-    return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
+    const events = [PLACE_SPELL_AREA_EVENT, PLACE_CREATURES_EVENT];
+    events.forEach((name) => window.addEventListener(name, onPlaceArea));
+    return () => events.forEach((name) => window.removeEventListener(name, onPlaceArea));
   }, []);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;

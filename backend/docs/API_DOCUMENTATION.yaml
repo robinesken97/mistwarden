@@ -15582,6 +15582,82 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/character-options/species/{speciesId}/icon:
+    patch:
+      tags: [Classes]
+      summary: Set a species' symbol
+      description: '**Platform admins only.** Picks the symbol the row wears, one of the known keys (dwarf, elf, halfling, human, dragonborn, gnome, half-elf, half-orc, tiefling); `null` clears the pick and the automatic symbol applies.'
+      operationId: setSpeciesIcon
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: speciesId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [icon]
+              additionalProperties: false
+              properties:
+                icon:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: '`{ id, icon }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/character-options/feats/{featId}/icon:
+    patch:
+      tags: [Classes]
+      summary: Set a feat's symbol
+      description: '**Platform admins only.** Picks the symbol the row wears, one of the known keys (weapon, armour, magic, skill, body, mind, luck, movement, other); `null` clears the pick and the automatic symbol applies.'
+      operationId: setFeatIcon
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: featId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [icon]
+              additionalProperties: false
+              properties:
+                icon:
+                  type: string
+                  nullable: true
+      responses:
+        '200':
+          description: '`{ id, icon }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/character-options/feats/imported/{sourceTag}:
     parameters:
       - name: sourceTag

@@ -6,6 +6,7 @@
 import { useId, useState } from 'react';
 import { FileText, MessagesSquare, Sparkles } from 'lucide-react';
 import api from '@/services/api';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
@@ -27,6 +28,11 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
   const [open, setOpen] = useState(false);
   const [useNotes, setUseNotes] = useState(true);
   const [useLog, setUseLog] = useState(true);
+  // A draft stands in the window: Escape, the X or the backdrop asks before it is lost.
+  const [drafted, setDrafted] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const close = () => { setOpen(false); setDrafted(false); setAsking(false); };
+  const askClose = () => (drafted ? setAsking(true) : close());
   const offId = useId();
   if (failed) return null;
   const off = unavailableReason(status);
@@ -38,19 +44,19 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
       </Button>
       <AiOffNotice status={status} id={offId} />
       {status && status.serverEnabled && status.allowed && (
-        <Modal open={open} onClose={() => setOpen(false)} title="Summarize session" icon={Sparkles} size="sm">
+        <Modal open={open} onClose={askClose} title="Summarize session" icon={Sparkles} size="sm">
           <AiHelpPanel
             inline
             title="Summarize session"
             status={status}
             writeLabel="Write summary"
             canWrite={useNotes || useLog}
-            write={async () => { await beforeWrite(); return api.summarizeSession(campaignId, { noteId, useNotes, useLog }); }}
-            onDrafted={afterDraft}
+            write={async () => { setDrafted(false); await beforeWrite(); return api.summarizeSession(campaignId, { noteId, useNotes, useLog }); }}
+            onDrafted={(left, limit) => { setDrafted(true); afterDraft(left, limit); }}
             useLabel="Add to notes"
             useHint="Add to notes puts the summary at the end of this note. Nothing is saved until you press it."
-            onUse={(text) => { onAdd(text); setOpen(false); }}
-            onClose={() => setOpen(false)}
+            onUse={(text) => { onAdd(text); close(); }}
+            onClose={askClose}
             privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
           >
             <Row lead={<RingSymbol><FileText aria-hidden="true" /></RingSymbol>} title="Your notes for this session" line="What you wrote in this note."
@@ -59,6 +65,18 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
               trailing={<OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />} />
           </AiHelpPanel>
         </Modal>
+      )}
+      {asking && (
+        <ConfirmDialog
+          isOpen
+          title="Discard the draft?"
+          message="It has not been added to your notes. If you close now, it is lost."
+          confirmLabel="Discard draft"
+          cancelLabel="Keep editing"
+          variant="quiet"
+          onConfirm={close}
+          onCancel={() => setAsking(false)}
+        />
       )}
     </div>
   );

@@ -481,6 +481,7 @@ export const SOCKET_CEILINGS = {
   'economy.equip': gmEvent('equipment changes'),
   'contest.start': gmEvent('contests'),
   'contest.roll': gmEvent('contest rolls'),
+  'effect.escape': gmEvent('tries to break free'),
   // Hiding and surprise (services/stealth.ts).
   'stealth.roll': gmEvent('Stealth rolls'),
   'stealth.clear': gmEvent('Stealth totals cleared'),

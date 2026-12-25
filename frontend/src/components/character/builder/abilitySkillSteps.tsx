@@ -140,7 +140,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           <div className="flex flex-col gap-6">
             <ChoiceSegments label="Species bonus split" hideLabel options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
             {/* One column per pick, so three fit one line at 360 px; a score already picked is not offered again. */}
-            <div className="field-row grid gap-2" style={{ gridTemplateColumns: `repeat(${flexibleValues(state).length}, minmax(0, 1fr))` }}>
+            <div className="fields-mid field-row grid gap-2" style={{ gridTemplateColumns: `repeat(${flexibleValues(state).length}, minmax(0, 1fr))` }}>
               {flexibleValues(state).map((v, i) => (
                 <EditorField key={i} label={`+${v} to`}>
                   <Select aria-label={`Species +${v}, pick ${i + 1}`} value={state.speciesChoices[i] ?? ''} className={SELECT} onChange={(e) => pick(i, e.target.value as Ability | '')}
@@ -162,7 +162,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           </Marks>
         )}
         {(freeChoices > 0 || state.customOrigin) && (
-          <div className="field-row mt-6 grid grid-cols-2 gap-2">
+          <div className="fields-mid field-row mt-6 grid grid-cols-2 gap-2">
             {Array.from({ length: freeChoices }, (_, i) => (
               <EditorField key={i} label="+1 to">
                 <Select aria-label={`Free +1, number ${i + 1}`} value={state.speciesChoices[i] ?? ''} className={SELECT} onChange={(e) => pick(i, e.target.value as Ability)}

@@ -57,6 +57,25 @@ describe('an item picked from the library', () => {
 });
 
 // Mistwarden, 2026-12-26: an item its player does not know is a row with the DM's name, linked to the plain item it looks like.
+describe('the effects of an item', () => {
+  const effects = (amount: number) => [{ name: 'Staff', source: { kind: 'item' as const, name: 'Staff' }, modifiers: [{ kind: 'bonus' as const, target: 'ac' as const, amount }] }];
+
+  it('come with the row, follow the library when it is applied, and are taken off where it has none any more', () => {
+    const [row] = withLibraryItem([], item({ effects: effects(1) }));
+    expect(row.effects).toEqual(effects(1));
+    expect(withLibraryItem([], item({ effects: null }))[0]).not.toHaveProperty('effects');
+    expect(appliedItem(row, item({ effects: effects(2) })).effects).toEqual(effects(2));
+    expect(appliedItem(row, item()).effects).toEqual([]);
+    // Set by hand on the row: the library's price does not cost it its effects.
+    expect(appliedItem({ ...row, libraryEffects: undefined }, item({ costCp: 300 })).effects).toEqual(effects(1));
+    expect(appliedItem({ name: 'Ironwood Staff' }, item())).not.toHaveProperty('effects');
+  });
+
+  it('of a magic variant stay its own: the linked item is only a part of it', () => {
+    expect(appliedItem({ name: '+1 Staff', libraryBonus: 1, effects: effects(3) }, item({ effects: effects(1) })).effects).toEqual(effects(3));
+  });
+});
+
 describe('a row that goes by a name of its own', () => {
   const [picked] = withLibraryItem([], item());
   const slim = { ...picked, name: 'Slim staff' };

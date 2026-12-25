@@ -7,12 +7,15 @@
 // a double tap pings nothing. Paint takes the keys as well. One value says
 // which it is, and every place that keeps the other tools out reads it.
 //
+// Placing summoned creatures (useSummon.ts) is one of them: every left press
+// takes a square, and the choice waits while a stronger tool is up.
+//
 // The Select tool is the lightest owner: a press on empty ground draws its
 // box, a press on a token still goes to the token tool, and the right button
 // pans, so no right-click menu opens; a finger's long-press still does.
 // ============================================
 
-export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'select' | null;
+export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'summon' | 'select' | null;
 
 export interface MapInputState {
   /** Paint is on. */
@@ -21,15 +24,18 @@ export interface MapInputState {
   drawing: boolean;
   /** The GM has a wall, fog or light tool armed. */
   gmTool: boolean;
+  /** The DM is choosing squares for summoned creatures. */
+  summoning?: boolean;
   /** The Select tool is on. */
   selecting?: boolean;
 }
 
-/** Paint first, then Draw, then a GM tool, then Select; null while none is up. */
+/** Paint first, then Draw, then a GM tool, then summoned creatures, then Select; null while none is up. */
 export function mapInputOwner(state: MapInputState): MapInputOwner {
   if (state.painting) return 'paint';
   if (state.drawing) return 'draw';
   if (state.gmTool) return 'gm-tool';
+  if (state.summoning) return 'summon';
   if (state.selecting) return 'select';
   return null;
 }

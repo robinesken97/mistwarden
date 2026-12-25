@@ -16,6 +16,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within, cleanup, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
 import { contact, mouse } from '@/test/pointer';
@@ -749,6 +750,58 @@ describe('what each item does', () => {
     expect(within(card).getByRole('button', { name: 'Teleport Goblin' })).toBeDisabled();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('region', { name: 'Teleport' })).toBeNull();
+  });
+
+  it('Place creatures: the window, then a press on the map takes a square, which goes out with Done', async () => {
+    const wolf = { id: 'wolf', name: 'Wolf', challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { hpMax: 11 } };
+    h.api.listCreatures = vi.fn().mockResolvedValue({ creatures: [wolf], total: 1, creatureKinds: ['Beast'] });
+    h.api.placeSummons = vi.fn().mockResolvedValue({ message: '', tokenIds: ['new'] });
+    h.api.getMap = vi.fn().mockResolvedValue({ map: { tokens: [] } });
+    h.set({ gameSystem: 'FIFTH_EDITION' });
+    render(<QueryClientProvider client={new QueryClient()}><MapCanvas /></QueryClientProvider>);
+    show(hero('char-alice', 'alice'));
+    fireEvent.contextMenu(surface(), at(2, 19));
+    await choose('Place creatures');
+    fireEvent.click(await screen.findByRole('button', { name: 'Place 8' }));
+
+    const bar = screen.getByRole('region', { name: 'Place Wolf' });
+    for (const square of [at(4, 17), at(4, 17), at(5, 17)]) {
+      mouse.down(surface(), square);
+      mouse.up(surface(), square);
+    }
+    expect(within(bar).getByRole('status')).toHaveTextContent('2 of 8 placed.');
+    // Nobody else hears of the choice.
+    expect(h.sent.map(([event]) => event).filter((event) => !event.endsWith(':request'))).toEqual([]);
+    expect(h.api.placeSummons).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(within(bar).getByRole('button', { name: 'Done' })); });
+    expect(h.api.placeSummons).toHaveBeenCalledWith('campaign-1', 'map-a', expect.objectContaining({ casterCharacterId: 'char-alice', casterTokenId: 'tok-hero', spell: 'Conjure Animals', slotLevel: 3, option: 3 }));
+    expect(h.api.placeSummons.mock.calls[0][2].tokens.map((t: Token) => t.position)).toEqual([{ x: 4, y: 17 }, { x: 5, y: 17 }]);
+    expect(screen.queryByRole('region', { name: 'Place Wolf' })).toBeNull();
+  });
+
+  it('Place creatures: Escape drops the choice and asks nothing; no player and no other system has it', async () => {
+    h.api.listCreatures = vi.fn().mockResolvedValue({ creatures: [{ id: 'wolf', name: 'Wolf', challengeRating: '1/4', creatureType: 'beast', statBlock: {} }], total: 1, creatureKinds: ['Beast'] });
+    h.api.placeSummons = vi.fn();
+    h.set({ gameSystem: 'FIFTH_EDITION' });
+    render(<QueryClientProvider client={new QueryClient()}><MapCanvas /></QueryClientProvider>);
+    show(hero('char-alice', 'alice'), hero('char-mine', 'me', { id: 'tok-mine', position: { x: 6, y: 19 } }));
+    fireEvent.contextMenu(surface(), at(2, 19));
+    await choose('Place creatures');
+    fireEvent.click(await screen.findByRole('button', { name: 'Place 8' }));
+    mouse.down(surface(), at(4, 17));
+    mouse.up(surface(), at(4, 17));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('region', { name: 'Place Wolf' })).toBeNull();
+    expect(h.api.placeSummons).not.toHaveBeenCalled();
+
+    act(() => h.set({ gameSystem: 'FANTASY_D20' }));
+    rightClick(2, 19);
+    expect(rows().join()).not.toMatch(/Place creatures/);
+    fireEvent.click(document.body);
+    act(() => h.set({ gameSystem: 'FIFTH_EDITION', userRole: 'PLAYER', memberships: [MEMBERS.me('PLAYER'), MEMBERS.alice] }));
+    rightClick(6, 19);
+    expect(rows().join()).toMatch(/Teleport/);
+    expect(rows().join()).not.toMatch(/Place creatures/);
   });
 
   it('View Character Sheet asks for the sheet and closes the menu', async () => {

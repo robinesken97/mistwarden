@@ -225,10 +225,6 @@ const APPEARANCE = [['age', 'Age'], ['height', 'Height'], ['weight', 'Weight'], 
 const ALIGNMENTS = ['Lawful good', 'Neutral good', 'Chaotic good', 'Lawful neutral', 'Neutral', 'Chaotic neutral', 'Lawful evil', 'Neutral evil', 'Chaotic evil'];
 
 /** One line of "What the sheet gets". */
-/** Below the second column, a field has its row to itself and keeps its label at the left (field-row centres it). */
-const STACKED_SM = 'max-sm:[&_.field-label]:justify-start! max-sm:[&_.field-label]:text-left!';
-const STACKED_MD = 'max-md:[&_.field-label]:justify-start! max-md:[&_.field-label]:text-left!';
-
 export interface SheetGets { key: string; lead: ReactNode; title: string; text: ReactNode }
 
 export function DetailsStep({ state, set, campaignId, picture, onPicture, summary }: StepProps & {
@@ -258,7 +254,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           </label>
           {picture && <button type="button" onClick={() => onPicture(null)} className="touch-target text-sm text-ink-muted underline">Remove picture</button>}
         </div>
-        <div className={cn('field-row grid w-full min-w-0 flex-1 gap-4 sm:grid-cols-2', STACKED_SM)}>
+        <div className="fields-mid field-row grid w-full min-w-0 flex-1 gap-4 sm:grid-cols-2">
           <EditorField label="Name" htmlFor="builder-name">
             <Input id="builder-name" value={state.name} onChange={(e) => set({ name: e.target.value })} maxLength={100} placeholder="Your character's name" className={FIELD_BOX} />
           </EditorField>
@@ -271,7 +267,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
         </div>
       </div>
       <RowGroup title="Personality" as="div">
-        <div className={cn('field-row grid gap-x-4 gap-y-6 md:grid-cols-2', STACKED_MD)}>
+        <div className="fields-mid field-row grid gap-x-4 gap-y-6 md:grid-cols-2">
           {PERSONALITY.map(([key, label]) => (
             <EditorField key={key} label={label} htmlFor={`builder-${key}`}>
               <textarea id={`builder-${key}`} rows={3} maxLength={2000} value={state.personality?.[key] ?? ''} onChange={(e) => set({ personality: { ...state.personality, [key]: e.target.value } })} className={AREA_BOX} />
@@ -287,7 +283,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           onUse={(text) => set({ backstory: text })}
         />
         <textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA_BOX} />
-        <div className="field-row mt-6 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3">
+        <div className="fields-mid field-row mt-6 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3">
           {APPEARANCE.map(([key, label]) => (
             <EditorField key={key} label={label} htmlFor={`builder-${key}`}>
               <Input id={`builder-${key}`} maxLength={60} value={state.appearance?.[key] ?? ''} onChange={(e) => set({ appearance: { ...state.appearance, [key]: e.target.value } })} className={FIELD_BOX} />

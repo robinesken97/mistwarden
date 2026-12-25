@@ -307,11 +307,26 @@ describe('Falling Net', () => {
     await until(async () => (await conditions()).length === 2, 'both');
     expect(await conditions()).toEqual(['prone', 'restrained']);
     // One row each, and the reminder on the net's own names the check without its DC.
-    const rows = (await prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: 'goblin' } })).map((r) => JSON.stringify(r.effect));
+    const effects = (await prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: 'goblin' } })).map((r) => r.effect as { hooks?: unknown; escape?: unknown });
+    const rows = effects.map((e) => JSON.stringify(e));
     expect(rows).toHaveLength(2);
     expect(rows.filter((r) => r.includes('Strength check to get free'))).toHaveLength(1);
     expect(rows.find((r) => r.includes('Strength check'))).toContain('"condition":"restrained"');
-    expect(rows.join()).not.toMatch(/\bDC\b|\b13\b/);
+    expect(JSON.stringify(effects.map((e) => e.hooks))).not.toMatch(/\bDC\b|\b13\b/);
+    // The one the check is for carries it, so the creature can try (`effect.escape`); the fall has none.
+    expect(effects.flatMap((e) => (e.escape ? [e.escape] : []))).toEqual([{ dc: 13, ability: 'str' }]);
+    expect(rows.find((r) => r.includes('"escape"'))).toContain('"condition":"restrained"');
+  });
+
+  it('tells the DC to who controls the creature it holds, and lets them try to get free', async () => {
+    await setTokens([tok('goblin', 10, 10, { controlledBy: playerId, statBlock: { abilities: { str: 30 } } }), tok('far', 2, 2)]);
+    const card = await fire(await trap({ ...net, condition: null, conditionLasts: null, saveAbility: null, saveDc: null, escapeDc: 10 }), 'goblin');
+    await resolve(card);
+    await until(async () => (await conditions()).includes('restrained'), 'restrained');
+    const row = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, targetTokenId: 'goblin' } });
+    await until(() => of<{ effects: Array<{ id: string; effect: { escape?: unknown } }> }>('effects.state', heard).some((s) => s.effects.some((e) => e.id === row.id && JSON.stringify(e.effect.escape) === '{"dc":10,"ability":"str"}')), 'the DC');
+    expect(await call(player, 'effect.escape', { effectId: row.id, tokenId: 'goblin', requestId: 'try-1' })).toMatchObject({ ok: true, free: true, dc: 10 });
+    expect(await conditions()).toEqual([]);
   });
 
   it('restrains whoever an attack hits, and nobody it misses', async () => {
@@ -463,6 +478,33 @@ describe('a pit', () => {
     const hit = (extra: object) => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 6, type: 'bludgeoning' }], magical: false, ...extra });
     expect(await hit({})).toMatchObject({ ok: true, amount: 0 });
     expect(await hit({ attack: false })).toMatchObject({ ok: true, amount: 6 });
+  });
+
+  it('takes a proposed hit once, however many DM windows apply it', async () => {
+    await setMode('suggest');
+    dice(d(6, 3));
+    await resolve(await fire(await pit({ fallFt: 10 }), 'goblin'));
+    await until(() => dealt().length === 1, 'the proposal');
+    const { shareId } = dealt()[0];
+    const apply = () => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 3, type: 'bludgeoning' }], magical: false, shareId });
+    expect((await Promise.all([apply(), apply()])).map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await hpOf('goblin')).toBe(57);
+    // On a character's sheet too, over its own event.
+    const onSheet = () => call(gm, 'character.hp.update', { characterId: heroId, delta: -3, shareId: `${shareId}-hero` });
+    expect((await Promise.all([onSheet(), onSheet()])).map((a) => a.ok).sort()).toEqual([false, true]);
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data).toMatchObject({ hp: { current: 57 } });
+  });
+
+  it('stays on offer where its write failed', async () => {
+    const apply = () => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 3, type: 'bludgeoning' }], magical: false, shareId: 'write-fails-once' });
+    const failing = jest.spyOn(prisma, '$transaction').mockRejectedValueOnce(new Error('the database is away'));
+    try {
+      expect(await apply()).toMatchObject({ ok: false });
+    } finally { failing.mockRestore(); }
+    expect(await hpOf('goblin')).toBe(60);
+    expect(await apply()).toMatchObject({ ok: true });
+    expect(await hpOf('goblin')).toBe(57);
+    expect(await apply()).toMatchObject({ ok: false });
   });
 
   it('knocks prone once where a failed save would too', async () => {

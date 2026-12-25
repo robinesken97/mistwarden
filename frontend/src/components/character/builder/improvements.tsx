@@ -153,7 +153,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
         <ChoiceSegments label={`Level ${level}`} hideLabel={levels.length === 1} wraps options={modes} value={chosen.mode} onChange={(mode) => change({ mode })} />
         {chosen.mode === 'feat' ? featField('Feat', chosen.feat, (feat) => change({ feat }))
           : chosen.mode === 'one' ? abilitySelect(0, '+2', '+2 to', '+2 to')
-            : <div className="field-row grid grid-cols-2 gap-2">{abilitySelect(0, '+1', '+1 to', 'first +1 to')}{abilitySelect(1, '+1', 'and +1 to', 'second +1 to')}</div>}
+            : <div className="fields-mid field-row grid grid-cols-2 gap-2">{abilitySelect(0, '+1', '+1 to', 'first +1 to')}{abilitySelect(1, '+1', 'and +1 to', 'second +1 to')}</div>}
       </div>
     );
   };

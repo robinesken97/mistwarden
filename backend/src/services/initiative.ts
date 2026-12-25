@@ -150,7 +150,8 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const version = getVersion(campaignId);
   // A send to everyone is numbered; a reply to one socket takes the number
   // of the last send to everyone.
-  const sendNumber = only ? latestSend(campaignId) : startSend(campaignId);
+  // Priming records copies and sends none, so it overtakes no send on its way.
+  const sendNumber = only || changed?.priming ? latestSend(campaignId) : startSend(campaignId);
   if (!only && !changed) owedToAll.add(campaignId);
   // A change that lands while this send is still reading starts its own
   // send with the newer state or tokens; this one would arrive after it and
@@ -173,7 +174,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     for (const r of stillInCampaign(recipients, campaignId)) {
       send(r, projectCombatState(state, nothing, r.role === 'GM', deathSaveRolledNow(campaignId)));
     }
-    if (!only) owedToAll.delete(campaignId);
+    if (!only && !changed?.priming) owedToAll.delete(campaignId);
     return;
   }
 
@@ -223,7 +224,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
     send(r, projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
   }
-  if (!only) owedToAll.delete(campaignId);
+  if (!only && !changed?.priming) owedToAll.delete(campaignId);
 }
 
 /**

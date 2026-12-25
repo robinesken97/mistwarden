@@ -108,7 +108,7 @@ function Notes() {
     await wait(400);
     if (has('edit')) await press('Edit');
     if (has('delete')) await press('Delete note');
-    if (has('move')) { const more = await waitFor(() => document.querySelector<HTMLElement>('[aria-label^="More for"]')); more?.click(); await wait(300); await press('Move to folder…'); }
+    if (has('move')) { const more = await waitFor(() => document.querySelector<HTMLElement>('[aria-label^="More for"]')); more?.click(); await wait(300); await press('Move to folder'); }
   });
   return <PanelFrame tab="notes"><PersonalNotes /></PanelFrame>;
 }

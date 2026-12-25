@@ -2,7 +2,7 @@
 /** Copies of the whole instance: make one, download or delete one, restore from one. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { HardDrive, Plus, RotateCcw } from 'lucide-react';
+import { HardDrive, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { adminService } from '@/services/admin.service';
 import type { AdminBackup } from '@/types';
@@ -225,9 +225,10 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
 
       <ConfirmDialog
         isOpen={backupToDelete !== null}
-        title="Delete Backup"
+        title="Delete backup"
+        icon={Trash2}
         message={`Delete the backup "${backupToDelete}"? The file is removed from the server and cannot be brought back.`}
-        confirmLabel="Delete Backup"
+        confirmLabel="Delete backup"
         variant="danger"
         onConfirm={() => { if (backupToDelete) void handleDeleteBackup(backupToDelete); }}
         onCancel={() => setBackupToDelete(null)}

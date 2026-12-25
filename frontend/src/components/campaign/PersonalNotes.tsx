@@ -51,7 +51,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { CalendarDays, ChevronLeft, Ellipsis, Eye, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Ellipsis, Eye, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
@@ -837,6 +837,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
       <ConfirmDialog
         isOpen={deleting !== null}
         title="Delete note"
+        icon={Trash2}
         message={`Delete "${deleting?.title ?? ''}"? This cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"

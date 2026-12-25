@@ -2,7 +2,7 @@
 /** "Update features" in the sheet's menu: first what the library would change (a dry run of the server's), then "Update" makes it so. */
 
 import { useEffect, useState } from 'react';
-import { Feather, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Feather, Package, PenLine, RefreshCw, TriangleAlert } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { ListGroup, type ListRow } from '@/components/common/ChangeList';
 import { api, type FeatureSync } from '@/services/api';
@@ -33,10 +33,12 @@ const conflictName = ({ kind, key }: FeatureSync['otherConflicts'][number]) => (
     : FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.label ?? key);
 
 function rowsOf({ changes, unmapped, otherConflicts }: FeatureSync): Record<'changes' | 'unmapped' | 'conflicts', ListRow[]> {
-  const byFeature = new Map<number, Change[]>();
-  for (const change of changes) byFeature.set(change.index, [...(byFeature.get(change.index) ?? []), change]);
+  // An item's place in the inventory is another list's than a feature's.
+  const placeOf = (change: Change) => `${change.item ? 'item' : 'change'}-${change.index}`;
+  const byPlace = new Map<string, Change[]>();
+  for (const change of changes) byPlace.set(placeOf(change), [...(byPlace.get(placeOf(change)) ?? []), change]);
   return {
-    changes: [...byFeature].map(([index, list]) => ({ id: `change-${index}`, symbol: <Feather aria-hidden="true" />, title: list[0].feature, parts: list.map(changeWords) })),
+    changes: [...byPlace].map(([id, list]) => ({ id, symbol: list[0].item ? <Package aria-hidden="true" /> : <Feather aria-hidden="true" />, title: list[0].feature, parts: list.map(changeWords) })),
     unmapped: unmapped.map((u) => ({ id: `unmapped-${u.index}`, symbol: <PenLine aria-hidden="true" />, title: u.feature, parts: [REASON[u.reason]] })),
     conflicts: otherConflicts.map((c) => ({
       id: `${c.kind}-${c.key}`, symbol: <TriangleAlert aria-hidden="true" />, title: conflictName(c), parts: [`Other ${c.other < 0 ? c.other : `+${c.other}`} beside ${c.effects.join(', ')}`],
