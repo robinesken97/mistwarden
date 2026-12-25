@@ -11,8 +11,8 @@
  * - Only said to the DM, for them to judge and roll: a gaze (its owner chooses, and sight and averted eyes are the table's), a
  *   save the text ties to anything else, and a trait whose consequence no area holds. Not while the text wants the creature able
  *   to act and it is incapacitated.
- * - A creature the players do not know of never acts by itself: a hidden one, or one the saving creature's player is not sent
- *   whole, is the DM's to run. What a player reads of any other names neither the trait nor its creature: the condition
+ * - A creature the players do not know of never acts by itself: a hidden one, or one that somebody who is sent the saving
+ *   creature is not sent whole (`openly`), is the DM's to run. What a player reads of any other names neither the trait nor its creature: the condition
  *   ("Poisoned"), or `EXPLOSION` for damage alone.
  * - Safe for 24 hours after a success: a DM-only effect on the creature, from that one source.
  */
@@ -34,9 +34,9 @@ import { bestEffort } from '../websocket/utils';
 import { unstoredArea, zoneDamage, type ZoneRow } from './areaZones';
 import { isStatBlockCreature } from './creatureCombat';
 import { gmRoller } from './dice';
-import { playerController, tell, type HookRow } from './effectClock';
+import { tell, type HookRow } from './effectClock';
 import { applyEffect, campaignEffectsMode, inForce } from './effects';
-import { memberSees } from './forcedMove';
+import { playersSeeing } from './forcedMove';
 import { canReact } from './reactions';
 import { mapTokens, tokenSheet } from './turnEconomy';
 
@@ -96,11 +96,14 @@ function wordsOf({ save, damage, conditions, repeatSave }: CreatureRider): strin
   return `${ABILITY_LABELS[save!.ability]} saving throw, DC ${save!.dc}: ${gives.join('; ')}${repeatSave ? ', and it saves again each turn' : ''}`;
 }
 
-/** Whether the players may see that this creature acts on that one: it is not hidden, and the player who plays the other is sent it whole. */
+/**
+ * Whether the players may see that this creature acts on that one: it is not hidden, and every player and spectator who is
+ * sent the other, if only as a shape, is sent it whole. They read the other's rolls and condition, whoever plays it.
+ */
 async function openly(campaignId: string, source: Token, token: Token): Promise<boolean> {
   if (source.visible === false) return false;
-  const player = await playerController(campaignId, token.controlledBy ?? null);
-  return !player || memberSees(campaignId, player, source.id);
+  const { seen } = await playersSeeing(campaignId, token.id);
+  return [...seen.values()].every((s) => !s.sent.has(token.id) || s.tokenIds.has(source.id));
 }
 
 const immunityName = (trait: string) => `Immune to ${trait}`;
@@ -167,7 +170,7 @@ export async function onTraitTurn(io: Server, campaignId: string, change: { next
   });
 }
 
-/** A hit took this token to 0 hit points: what it does as it dies, once, over the creatures in reach. `token` as it stood before the hit. Never throws. */
+/** A hit took this token to 0 hit points and killed it: what it does as it dies, once, over the creatures in reach. `token` as it stood before the hit. Never throws. */
 export async function onTraitDeath(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
   const traits = traitsAt(token, 'death');
   if (traits.length === 0) return;

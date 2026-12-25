@@ -1478,7 +1478,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));
-    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true }, undefined, (tx, amount, keptBy) => dealt(tx, amount, amount, keptBy));
+    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy) => dealt(tx, amount, amount, keptBy));
   }
 }
 

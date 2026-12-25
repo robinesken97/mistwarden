@@ -128,7 +128,7 @@ export async function damageToken(
   io: Server,
   campaignId: string,
   /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers: one may ignore a resistance. */ attacker?: readonly SourcedModifier[] },
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers: one may ignore a resistance. */ attacker?: readonly SourcedModifier[]; /** At 0 hit points it is knocked out, not dead: what it does as it dies does not come. */ knockOut?: boolean },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
   /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
@@ -198,7 +198,7 @@ export async function damageToken(
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io, changed);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });
   // What it does as it dies (Death Burst: services/monsterTraits.ts).
-  if (written.killed) await onTraitDeath(io, campaignId, mapId, written.token);
+  if (written.killed && !hit.knockOut) await onTraitDeath(io, campaignId, mapId, written.token);
   return outcome;
 }
 

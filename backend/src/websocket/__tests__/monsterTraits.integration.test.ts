@@ -20,12 +20,12 @@ jest.setTimeout(30000);
 
 const runId = randomUUID().slice(0, 8);
 type Extra = Record<string, unknown>;
-type Who = 'gm' | 'player';
+type Who = 'gm' | 'player' | 'other';
 let server: WsTestServer;
 let campaignId: string, mapId: string, heroId: string;
 const ids = {} as Record<Who, string>;
 const sockets = {} as Record<Who, ClientSocket>;
-const heard: Record<Who, Array<[string, unknown]>> = { gm: [], player: [] };
+const heard: Record<Who, Array<[string, unknown]>> = { gm: [], player: [], other: [] };
 
 const FAILS = -50;
 const PASSES = 50;
@@ -46,6 +46,10 @@ const tok = (id: string, x: number, save = FAILS, extra: Extra = {}, traits: obj
 const monster = (id: string, trait: keyof typeof TRAITS, x: number, extra: Extra = {}) => tok(id, x, PASSES, { hp: { current: 5, max: 5, temp: 0 }, ...extra }, [TRAITS[trait]]);
 const hero = (x: number) => ({ ...tok('hero', x), type: 'player', disposition: 'friendly', controlledBy: ids.player, characterId: heroId, hp: null, statBlock: null });
 const place = (...tokens: Extra[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+/** The second player's creature. */
+const scout = (x: number, y = 5) => tok('scout', x, FAILS, { position: { x, y }, type: 'player', disposition: 'friendly', controlledBy: ids.other });
+/** The map lit, with this wall on it: what stands behind it is not sent. */
+const wall = (x1: number, y1: number, x2: number, y2: number) => prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'w', x1, y1, x2, y2, type: 'wall' }]) } });
 const setHero = () => prisma.character.update({ where: { id: heroId }, data: { data: toJson({
   characterName: 'Hero', level: 1, classes: [{ name: 'Fighter', level: 1 }], hp: { current: 40, maximum: 40, temporary: 0 }, stats: { constitution: { score: 10, modifier: 0 }, dexterity: { score: 10, modifier: 0 } },
 }) } });
@@ -59,7 +63,7 @@ const barrier = async () => {
   const label = randomUUID();
   await call('dice.roll', { expression: '1d1', label });
   for (let i = 0; i < 200; i++) {
-    if ((['gm', 'player'] as const).every((w) => heard[w].some(([e, p]) => e === 'dice.rolled' && (p as { label?: string }).label === label))) return;
+    if ((['gm', 'player', 'other'] as const).every((w) => heard[w].some(([e, p]) => e === 'dice.rolled' && (p as { label?: string }).label === label))) return;
     await new Promise((r) => setTimeout(r, 25));
   }
   throw new Error('the barrier did not come');
@@ -75,14 +79,14 @@ const turn = async (next: string) => {
 const hit = async (tokenId: string, amount = 5) => { expect((await call('token.damage', { mapId, tokenId, parts: [{ amount }] })).ok).toBe(true); await barrier(); await new Promise((r) => setTimeout(r, 300)); await barrier(); };
 
 beforeAll(async () => {
-  for (const who of ['gm', 'player'] as const) ids[who] = (await prisma.user.create({ data: { email: `traits-${who}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: who } })).id;
+  for (const who of ['gm', 'player', 'other'] as const) ids[who] = (await prisma.user.create({ data: { email: `traits-${who}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: who } })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Traits ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   heroId = (await prisma.character.create({ data: { userId: ids.player, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: {} } })).id;
-  await prisma.campaignMembership.createMany({ data: [{ userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.player, campaignId, role: 'PLAYER', characterIds: [heroId] }] });
+  await prisma.campaignMembership.createMany({ data: [{ userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.player, campaignId, role: 'PLAYER', characterIds: [heroId] }, { userId: ids.other, campaignId, role: 'PLAYER', characterIds: [] }] });
   mapId = (await prisma.map.create({ data: { campaignId, name: 'Den', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 12, gridSize: 50, annotations: [], tokens: toJson([]) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
-  for (const who of ['gm', 'player'] as const) {
+  for (const who of ['gm', 'player', 'other'] as const) {
     sockets[who] = await server.connectAndAuth(await server.loginAs(ids[who]), campaignId);
     sockets[who].onAny((event: string, payload: unknown) => { heard[who].push([event, payload]); });
   }
@@ -92,9 +96,11 @@ beforeEach(async () => {
   clearState(campaignId);
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
   await mode('auto');
   await setHero();
-  for (const who of ['gm', 'player'] as const) heard[who] = [];
+  for (const who of ['gm', 'player', 'other'] as const) heard[who] = [];
 });
 
 afterAll(async () => {
@@ -102,6 +108,7 @@ afterAll(async () => {
   await server?.close();
   clearState(campaignId);
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
@@ -179,6 +186,45 @@ describe('Stench', () => {
   });
 });
 
+describe('a source that is not hidden, but that a player who is sent the target is not sent', () => {
+  /** What the players were sent on their own of it: nothing. */
+  const quiet = () => (['player', 'other'] as const).flatMap((who) => heard[who].filter(([e, p]) => e === 'effect.hook' || (e.startsWith('dice.rolled') && (p as { expression: string }).expression !== '1d1')));
+
+  it('leaves a creature nobody controls to the DM: the ghast is behind a wall for the players', async () => {
+    await place(monster('ghast', 'reek', 5), tok('wolf', 6), hero(8), scout(9));
+    await wall(300, 0, 300, 600);
+    await turn('wolf');
+    expect([await saves(), await rows(), quiet()]).toEqual([0, [], []]);
+    expect(lines().join('\n')).toMatch(/Stench: wolf starts its turn[\s\S]*Roll it by hand/);
+  });
+
+  it('leaves a character to the DM whose own player sees the ghast and another player does not', async () => {
+    await place(monster('ghast', 'reek', 5), hero(6), scout(8, 9));
+    // Between the scout and the ghast, and past the line from the scout to the hero.
+    await wall(200, 297, 331, 297);
+    await turn('hero');
+    expect(JSON.stringify(heard.player)).not.toBe('[]');
+    expect([await saves(), await rows(), quiet()]).toEqual([0, [], []]);
+    expect(lines().join('\n')).toMatch(/Stench: hero starts its turn[\s\S]*Roll it by hand/);
+    // Without the wall both see it, and it acts.
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]) } });
+    await turn('scout');
+    await turn('hero');
+    expect(await rows()).toMatchObject([{ name: 'Poisoned', on: heroId }]);
+  });
+
+  it('rolls a burst for those met in the open alone, and names the others to the DM', async () => {
+    await place(monster('mephit', 'magma', 5), tok('wolf', 4), tok('bear', 6), hero(8), scout(9));
+    await wall(300, 0, 300, 600);
+    await hit('mephit');
+    // Nobody is sent the wolf, on the mephit's side of the wall: its save is the DM's roll, and acts. The bear is seen without the mephit.
+    expect((await token('wolf')).hp!.current).toBeLessThan(60);
+    expect((await token('bear')).hp!.current).toBe(60);
+    expect(lines().join('\n')).toMatch(/Rolled for wolf\. Roll by hand for bear\./);
+    expect(quiet()).toEqual([]);
+  });
+});
+
 describe('a petrifying gaze', () => {
   it('is only said to the DM, with what they judge, and not while the basilisk is incapacitated', async () => {
     await place(monster('basilisk', 'gaze', 5), hero(9));
@@ -230,6 +276,21 @@ describe('Death Burst', () => {
     await hit('mephit');
     expect(lines().join('\n')).toMatch(/Death Burst: mephit dies\. Dexterity saving throw, DC 11: 2d6 fire damage, half on a success\. Roll by hand for wolf\./);
     expect([(await token('wolf')).hp!.current, (await rolls()).filter((r) => r.kind !== 'custom' && r.expression !== '1d1').length]).toEqual([60, 0]);
+  });
+
+  it.each([[true, 60], [undefined, 0]])('knocked out (%s), a creature does not die of a melee hit', async (knockOut, least) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' } } });
+    const mephit = monster('mephit', 'magma', 5);
+    await place({ ...mephit, statBlock: { ...mephit.statBlock, ac: 5 } }, tok('wolf', 6), tok('ogre', 4));
+    const answer = await call('combat.request', {
+      kind: 'attack', mapId, actorTokenId: 'ogre', targetTokenId: 'mephit', roll: { expression: '1d1+30' }, damage: { expression: '1d1+8', weapon: true }, weaponAttack: { range: 5 }, ...(knockOut && { knockOut }),
+    });
+    expect(answer.ok).toBe(true);
+    for (let i = 0; i < 40 && (await token('mephit')).hp!.current > 0; i++) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, 400));
+    expect((await token('mephit')).hp!.current).toBe(0);
+    expect((await token('wolf')).hp!.current === 60).toBe(least === 60);
+    expect(lines().some((l) => l.startsWith('Death Burst'))).toBe(!knockOut);
   });
 
   it('does nothing at hit points the DM types', async () => {
