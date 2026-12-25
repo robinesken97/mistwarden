@@ -11,6 +11,9 @@ import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import ActionIcon from '@/components/ui/ActionIcon';
+import StateIcon from '@/components/ui/StateIcon';
+import { effectState } from '@/utils/tokenStates';
+import { escapeWords, useEscape } from '@/components/character/useEscape';
 import MoveButton from '@/components/character/MoveButton';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
@@ -61,9 +64,11 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
   // A creature has no character (''): its effects and its Dodging stand on its token.
-  const dodging = useEffectsOfToken({ id: combatant.tokenId, characterId }).find((e) => e.effect.name === 'Dodging' && !e.pending);
+  const effects = useEffectsOfToken({ id: combatant.tokenId, characterId });
+  const dodging = effects.find((e) => e.effect.name === 'Dodging' && !e.pending);
   const target = useAttackTarget(characterId);
   const { showToast } = useToast();
+  const escape = useEscape(combatant.tokenId, ({ text, refused, free }) => showToast(text, refused ? 'error' : free ? 'success' : 'info'));
   const [asking, setAsking] = useState<'ready' | 'shove' | null>(null);
   const [trigger, setTrigger] = useState('');
   const [more, setMore] = useState<boolean | null>(null);
@@ -132,6 +137,11 @@ function Turn({ characterId, combatant, socket, dim = false }: { characterId: st
   return (
     <div data-turn-actions="">
       <div className="grid grid-cols-2 gap-2">
+        {effects.filter(escape.can).map((view) => (
+          <div key={view.id} className="col-span-2" data-turn-action="escape">
+            <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(<StateIcon name={effectState(view).icon} size={20} />, escapeWords(view), dim)}</Button>
+          </div>
+        ))}
         {FRONT.map((key) => {
           const name = TURN_ROWS.find((row) => row.key === key)!.name;
           return <div key={key} data-turn-action={key}>{button(key, name, face(<ActionIcon name={key as ActionIconName} size={20} />, name, dim))}</div>;

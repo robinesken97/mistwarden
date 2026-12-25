@@ -143,6 +143,7 @@ import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type 
 import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
 import { burningSideArea, isBurningSide } from './map/spellWalls';
+import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
@@ -5730,6 +5731,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
               snap={aoeSnap} setSnap={setAoESnap} persist={aoePersist} setPersist={setAoEPersist}
               choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)} feetPerSquare={currentMap.feetPerSquare ?? 5}
+              doors={isGM ? trapDoors(wallSegments, currentMap) : undefined}
             />
           </RailCard>
         );

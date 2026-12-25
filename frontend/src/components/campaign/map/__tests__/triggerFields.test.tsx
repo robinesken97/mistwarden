@@ -10,7 +10,7 @@ import TriggerFields from '../TriggerFields';
 let choices: AreaChoices;
 function Editor() {
   choices = useAreaChoices();
-  return <TriggerFields campaignId={undefined} choices={choices} />;
+  return <TriggerFields campaignId={undefined} choices={choices} doors={[]} />;
 }
 const fold = () => screen.getByRole('button', { name: /^Detection and disarming/ });
 

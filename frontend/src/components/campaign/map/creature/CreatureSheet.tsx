@@ -207,6 +207,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
             <EffectsSection
               {...slot}
               effects={effects}
+              escapes
               onEnd={(effectId) => socket?.emitEffectEnd(effectId)}
               onAccept={(effectId) => socket?.emitEffectAccept(effectId)}
               onHide={(effectId, hidden) => socket?.emitEffectHide(effectId, hidden)}

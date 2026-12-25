@@ -32,6 +32,8 @@ import { conditionKey } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
 import { effectLeft } from '@/utils/effectView';
+import { ABILITY_NAME, useEscape, useOwnToken } from '@/components/character/useEscape';
+import DcPart from '@/components/ui/DcPart';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
 import { hpMaxBonus } from '@/utils/rules/effects';
 import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
@@ -73,6 +75,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const prepares = fifthEditionPreparedMax(data, props.rollRules?.edition).prepares;
   const dispel = dispelOptions(data.spellcasting, prepares, live?.slotsOnCast, characterId || undefined);
   const actions = useEffectActions(characterId, dispel);
+  const escape = useEscape(useOwnToken(characterId), ({ text }, view) => actions.say(view, text));
 
   /** What opens a row: the key, and whether it is open. */
   const opening = (key: string, details: SheetDetails | undefined) => ({ details, open: openRow.key === key, onToggle: details ? () => openRow.toggle(key) : undefined });
@@ -147,7 +150,10 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName && !open ? [`from ${fromName}`] : [])];
     // The clock is always in sight; only "until ended" says nothing beside another fact.
     const clock = open ? undefined : marked ? rounds : (left !== effectUntil({ until: 'manual' }) || !said.length) && left;
-    const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [...said, clock].filter(Boolean);
+    const free = escape.can(view);
+    // What frees from it comes first: the DC, with its ability where only that one does.
+    const dc = effect.escape && <DcPart key="escape" save dc={effect.escape.dc} ability={effect.escape.ability && ABILITY_NAME[effect.escape.ability]} />;
+    const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [dc, ...said, clock].filter(Boolean);
     const connected = actions.connected;
     const move = movable(view);
     const canDispel = connected && dispel.can(view);
@@ -172,7 +178,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     );
     const extra = (
       <>
-        {view.canAccept && view.canEnd && <Button type="button" variant="soft" size="sm" loading={actions.pending('end', view.id)} aria-label={`${endLabel} ${effect.name}`} onClick={() => actions.end(view)}>{endLabel}</Button>}
+        {(view.canAccept || free) && view.canEnd && <Button type="button" variant="soft" size="sm" loading={actions.pending('end', view.id)} aria-label={`${endLabel} ${effect.name}`} onClick={() => actions.end(view)}>{endLabel}</Button>}
         {move && moveBlock(view)}
         {canDispel && view.canEnd && !picker && <div className="self-start">{dispelButton(true)}</div>}
         {canDispel && dispel.whyNot && <Hint>{dispel.whyNot}</Hint>}
@@ -180,12 +186,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         {problemLine(view)}
       </>
     );
-    const hasExtra = (view.canAccept && view.canEnd) || move || canDispel || actions.problem?.id === view.id;
+    const hasExtra = ((view.canAccept || free) && view.canEnd) || move || canDispel || actions.problem?.id === view.id;
     const facts = [{ label: 'Duration', value: left }, ...(fromName ? [{ label: 'From', value: fromName }] : [])].filter((f) => f.value);
     const own = effect.source.kind === 'spell' ? spellDetails(effect.source.name, facts) : undefined;
     const details = hasExtra ? { ...own, facts: own?.facts ?? facts, actions: <div className="flex flex-col gap-3">{own?.actions}{extra}</div> } : own;
     const action = !connected ? idle
       : view.canAccept ? trailing('Accept', effect.name, () => actions.accept(view), actions.pending('accept', view.id))
+        : free ? trailing('Escape', effect.name, () => { if (!open) openRow.toggle(key); escape.escape(view); }, escape.pending)
         : view.canEnd ? trailing(endLabel, effect.name, () => actions.end(view), actions.pending('end', view.id))
           : canDispel && !(open && picker) ? dispelButton(false) : idle;
     return (

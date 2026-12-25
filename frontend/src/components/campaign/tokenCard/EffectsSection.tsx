@@ -23,6 +23,9 @@ import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { afflictionStep } from '@/constants/afflictions';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import Button from '@/components/ui/Button';
+import DcPart from '@/components/ui/DcPart';
+import { ABILITY_NAME, useEscape } from '@/components/character/useEscape';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
@@ -62,9 +65,11 @@ export interface EffectsSectionProps extends TokenCardSlotProps {
   onEnd?: (id: string) => void | Promise<unknown>;
   onAccept?: (id: string) => void | Promise<unknown>;
   onHide?: (id: string, hidden: boolean) => void;
+  /** Whether its effects offer Escape: in the creature's own block, not on the token's card. */
+  escapes?: boolean;
 }
 
-export default function EffectsSection({ token, gmView, effects, interactive, onEnd, onAccept, onHide }: EffectsSectionProps) {
+export default function EffectsSection({ token, gmView, effects, interactive, onEnd, onAccept, onHide, escapes = false }: EffectsSectionProps) {
   // End, Decline and Accept wait for their answer, so a double click sends once.
   const inFlight = usePending();
   const tokens = useGameStore((s) => s.tokens);
@@ -73,6 +78,7 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
   const controllerName = (id: string | null) => (id === null ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : memberships?.find((m) => m.userId === id)?.user?.displayName ?? 'A player');
   // The answer to a step, of the token it was taken on: it outlives the row, which a step replaces or ends.
   const [said, setSaid] = useState<(AfflictionSaid & { tokenId: string }) | null>(null);
+  const escape = useEscape(escapes ? token.id : undefined, ({ text, refused }) => setSaid({ text, ...(refused && { refused }), tokenId: token.id }));
   const answer = said?.tokenId === token.id ? said : null;
   const note = answer && <Hint role={answer.refused ? 'alert' : 'status'} className={answer.refused && 'text-danger-ink'}>{answer.text}</Hint>;
   if (effects.length === 0) return note && <Block>{note}</Block>;
@@ -111,9 +117,9 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
               parts={zone && !view.pending
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
-                : [view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
+                : [view.effect.escape && !view.pending && <DcPart key="escape" save dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
               chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
-              under={step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
+              under={interactive && escape.can(view) ? <Button variant="soft" aria-label={`Escape, ${view.effect.name}`} disabled={escape.pending} onClick={() => escape.escape(view)}>Escape</Button> : step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
               actions={actionsOf(view)}
               slotWidth={widths}
             />

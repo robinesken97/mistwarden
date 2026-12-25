@@ -3313,6 +3313,8 @@ describe('a player\'s Help and contest against what they are not sent', () => {
 
     it('tells the DC to the player whose creature is held and the DM, never in the log or to another', async () => {
       const id = await put({ escape: { dc: DC, ability: 'str' } });
+      // The grapple above took her action, where the fight is still on.
+      await ask('gm', 'economy.set', { tokenId: 'pc', patch: { action: false } });
       const from = Object.fromEntries(WHO.map((who) => [who, heard[who].length])) as Record<Who, number>;
       expect(await free('alice', id)).toMatchObject({ ok: true, free: false, dc: DC });
       await barrier();

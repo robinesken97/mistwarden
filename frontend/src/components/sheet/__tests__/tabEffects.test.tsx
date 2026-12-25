@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthContext } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
@@ -19,7 +20,7 @@ import { api } from '@/services/api';
 import type { SheetProps } from '../types';
 import { aldric, bear, character } from './fixtures';
 
-const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn() };
+const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn(), escapeEffect: vi.fn() };
 let connected = true;
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (connected ? { socket } : undefined), useWebSocket: () => ({ socket }) }));
 
@@ -110,6 +111,61 @@ describe('the table\'s effects', () => {
   it('is not listed for another character', () => {
     useGameStore.setState({ effects: [{ ...shield, targetCharacterId: 'someone-else' }] });
     expect(show().queryByText('Shield of Faith')).toBeNull();
+  });
+});
+
+describe('breaking free', () => {
+  const net = (over: Partial<EffectView> = {}) => view('Net', { effect: { name: 'Net', source: { kind: 'item', name: 'Net' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], tone: 'harmful', escape: { dc: 10, ability: 'str' } } as never, ...over });
+  /** A page signed in as `userId`, with the character's token `controlledBy` them or another. */
+  const held = (effect: EffectView, controlledBy = 'me') => {
+    useGameStore.setState({ effects: [effect], tokens: { t1: { id: 't1', name: 'Aldric', characterId: 'c1', controlledBy } } as never });
+    render(
+      <AuthContext.Provider value={{ user: { id: 'me' } } as never}>
+        <QueryClientProvider client={new QueryClient()}><Sheet character={character(aldric)} live={live() as never} content={{ sheet: () => null }} /></QueryClientProvider>
+      </AuthContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Effects/ }));
+    return within(screen.getByRole('tabpanel'));
+  };
+
+  it('says the DC, asks for the token, and says a failure on the row', async () => {
+    socket.escapeEffect.mockResolvedValue({ ok: true, free: false, total: 7, dc: 10 });
+    const panel = held(net());
+    expect(row(panel, 'Net').textContent).toContain('DC 10');
+    await press(panel, 'Net', 'Escape Net');
+    expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'fx-Net', tokenId: 't1', requestId: expect.any(String) });
+    expect((await panel.findByRole('status')).textContent).toBe('Still held: 7 against DC 10.');
+    // Ending it by hand stays, in the opened row.
+    await press(panel, 'Net', 'Remove Net');
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-Net');
+  });
+
+  it('is offered on a grapple too, whoever holds them told or not', () => {
+    for (const name of ['Grapple', 'Unknown']) {
+      cleanup();
+      const panel = held(view('Grappled', { effect: { name: 'Grappled', source: { kind: 'condition', name }, modifiers: [{ kind: 'condition', condition: 'grappled' }], tone: 'harmful' } as never }));
+      expect(within(row(panel, 'Grappled')).getByRole('button', { name: 'Escape Grappled' })).toBeTruthy();
+    }
+  });
+
+  it('is not offered to who may not act for the character, on a proposal, or on an effect that says nothing of it', () => {
+    expect(within(row(held(net(), 'other'), 'Net')).queryByRole('button', { name: /^Escape/ })).toBeNull();
+    cleanup();
+    expect(within(row(held(net({ pending: true })), 'Net')).queryByRole('button', { name: /^Escape/ })).toBeNull();
+    cleanup();
+    expect(within(row(held(shield), 'Shield of Faith')).queryByRole('button', { name: /^Escape/ })).toBeNull();
+  });
+
+  it("says the server's refusal, and sends the same try again where no answer came", async () => {
+    socket.escapeEffect.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true }).mockResolvedValue({ ok: false, error: 'The action is used this turn.' });
+    const panel = held(net());
+    await press(panel, 'Net', 'Escape Net');
+    await press(panel, 'Net', 'Escape Net');
+    expect((await panel.findByRole('status')).textContent).toBe('The action is used this turn.');
+    await press(panel, 'Net', 'Escape Net');
+    const ids = socket.escapeEffect.mock.calls.map(([data]) => (data as { requestId: string }).requestId);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[1]);
   });
 });
 

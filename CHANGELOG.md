@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (more trap rules, and breaking free)
+- **More trap rules** on the trigger card opens a window for what a trap does beyond one save and one damage: attack rolls, extra damage, what a made save leaves, a condition with how long it lasts and the check to get free, a door or the DM's hand that sets it off, a burst, and a stored spell.
+- **Escape** on an effect that holds a creature (a net, a grapple) spends its action on the check to get free. The server rolls it, against the DC or against the creature that holds it, and a success ends the effect. The button stands on the effect and, in a fight, over the Actions.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 

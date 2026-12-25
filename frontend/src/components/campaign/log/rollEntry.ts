@@ -176,6 +176,25 @@ function subject(kind: RollKind | null, what: string, roll: DiceRolledEvent): Pi
   return { ring: symbol({ kind: 'die', faces }), name, second: word };
 }
 
+/** A try to break free, as the server names it (backend services/escape.ts): "Escape (Strength)", its label "Escape · DC 10" where the DC is told. */
+const ESCAPE = /^Escape \((Athletics|Acrobatics|Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\)/;
+function escapeRow(roll: DiceRolledEvent): Pick<LogRow, 'ring' | 'name' | 'second' | 'middle' | 'result'> | null {
+  const by = roll.kind === 'check' ? ESCAPE.exec(roll.purpose ?? '')?.[1] : undefined;
+  if (!by) return null;
+  const ability = abilityNamed(by);
+  const word = `${ability ? ability.toUpperCase() : by} check`;
+  const said = /DC (\d+)$/.exec(roll.label ?? '');
+  const face = keptD20(roll.breakdown);
+  return {
+    ring: symbol(ability ? { kind: 'ability', ability } : { kind: 'skill', name: by }), name: { text: 'Escape' }, second: [],
+    middle: d20Middle(roll, { total: roll.result, face }, d20State('check', roll), muted(word)),
+    // Whether it got free is told where the DC is; else the total alone, as any check's.
+    result: said
+      ? { kind: 'word', word: roll.result >= Number(said[1]) ? 'Free' : 'Held', tone: roll.result >= Number(said[1]) ? 'success' : 'danger', caption: `DC ${said[1]}` }
+      : resultOf('check', roll),
+  };
+}
+
 /** What a roll came to, in the right column. */
 function resultOf(kind: RollKind | null, roll: DiceRolledEvent): LogResult {
   const of = kind === 'damage' || kind === 'heal' ? kind : 'total';
@@ -221,6 +240,7 @@ export function rollEntry(key: string, roll: DiceRolledEvent, damage?: DiceRolle
     tint: natural?.tint ?? null,
     middle: natural && middle ? { ...middle, caption: natural.caption } : middle,
     result: resultOf(kind, roll),
+    ...escapeRow(roll),
     details: diceGroups(roll).length > 0 ? { kind: 'roll', of: kind === 'damage' || kind === 'heal' || kind === 'save' ? kind : 'roll', roll: line, notes: [] } : null,
   }] };
 }
