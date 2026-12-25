@@ -500,11 +500,12 @@ describe('Grapple and Shove', () => {
     }
   });
 
-  it('ends when the grappled creature is moved out of reach, not when the grappler moves', async () => {
+  it('ends when the grappled creature is out of reach after a move of either, not when the grappler takes it along', async () => {
     await automation({ effects: 'auto' });
     await contest('attacker');
-    await move('brann', 6); // the grappler drags it along
-    await move('brann', 1);
+    const along = async (x: number) => { gm.emit('token.move.end', { tokenId: 'brann', mapId, x, y: 1, drag: ['cultist'], placeAnyway: true }); await sleep(300); };
+    await along(6);
+    await along(1);
     expect(await effects()).toHaveLength(1);
     await move('cultist', 2); // still next to Brann
     expect(await effects()).toHaveLength(1);

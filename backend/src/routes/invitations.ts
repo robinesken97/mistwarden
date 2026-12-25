@@ -12,6 +12,7 @@ import logger from '../utils/logger';
 import { acceptInvitationSchema } from '../validators/invitations';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { clearGmNotes } from '../utils/gmNotes';
+import { dropItemSecretsOfOthers } from '../services/itemSecrets';
 import { dropLinksOnMove } from '../services/itemLinks';
 import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
@@ -178,6 +179,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
           forms.push(...(await endFormsLeaving(tx, { id: { in: characterIds }, userId, campaignId: null })));
           for (const characterId of characterIds) {
             await clearGmNotes(tx, characterId);
+            await dropItemSecretsOfOthers(tx, characterId, invitation.campaignId);
             await dropLinksOnMove(tx, characterId, invitation.campaignId, { userId, isGm: false });
           }
           const assigned = await tx.character.updateMany({

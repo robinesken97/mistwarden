@@ -129,7 +129,10 @@ describe('unseen in magical darkness', () => {
     ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], []],
     // What the players are not sent.
     ['darkness only the DM knows of', {}, {}, [darkness(10, { audience: 'GM' }), darkness(2, { hiddenFromPlayers: true })], []],
-    ['darkness a token carries, which not everyone is sent', {}, {}, [darkness(10, { followTokenId: 'orc' }), darkness(2, { followTokenId: 'hero' })], []],
+    ['darkness on a token the table is sent, where the token stands', {}, {}, [darkness(40, { followTokenId: 'orc' })], [unseen]],
+    ['darkness on a token nobody is sent', {}, {}, [darkness(10, { followTokenId: 'lurker' })], []],
+    ['darkness on a token the DM hides or masks', {}, { visible: false }, [darkness(10, { followTokenId: 'orc' })], []],
+    ['fog on the attacker', {}, {}, [darkness(40, { followTokenId: 'hero', effect: 'heavilyObscured' })], [unseen, hidden]],
     ['the DM\'s creature attacking out of it', { controlledBy: null }, {}, [darkness(2)], []],
     ['the DM\'s creature attacking into it', { controlledBy: null }, {}, [darkness(10)], []],
   ])('%s', (_name, attacker, target, areas, expected) => {

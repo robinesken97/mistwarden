@@ -89,6 +89,9 @@ describe('what the 5E editor writes', () => {
       deathSaves: { successes: 0, failures: 0 },
       conditions: ['poisoned'],
       exhaustionLevel: 1,
+      daysWithoutFood: 2.5,
+      needsExhaustion: 1,
+      lastTravelDay: 'day-1',
       attacks: [{
         name: 'Spear', attackBonus: 0, damageRoll: '1d6', damageType: 'piercing', range: 20,
         properties: ['thrown'], notes: '',

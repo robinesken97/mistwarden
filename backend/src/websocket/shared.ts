@@ -398,6 +398,7 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
   },
+  'condition.source': gmEvent('condition sources set'),
   'effect.mark': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many marks moved at once. Wait a moment, then try again.',
@@ -485,6 +486,7 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
+  'item.identify.ask': gmEvent('questions about items'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.
@@ -761,14 +763,16 @@ export interface HandlerContext {
  * so a player is never left holding a token the server would no longer send
  * them, or missing one it now would. `players` leaves out the GM, who is
  * sent everything whatever the light. `changed`: a member is sent it only
- * where their copy changed (websocket/changedOnly.ts).
+ * where their copy changed (websocket/changedOnly.ts). `plane`: of the players,
+ * only those who see this plane, where the change can reach nobody else.
  */
 export async function broadcastMapData(
   io: Server,
   campaignId: string,
   map: MapRow,
   audience: 'everyone' | 'players' = 'everyone',
-  changed?: ChangedOnly
+  changed?: ChangedOnly,
+  plane?: 'token' | 'spirit'
 ): Promise<void> {
   const members = await campaignSockets(io, campaignId);
   const visibility = await getSpiritVisibilityBatch(
@@ -796,6 +800,7 @@ export async function broadcastMapData(
     const member = s as unknown as AuthenticatedSocket;
     if (audience === 'players' && member.role === 'GM') continue;
     const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
+    if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
     const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
     if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
     s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
@@ -804,7 +809,7 @@ export async function broadcastMapData(
   // No member's tokens changed, so no area that follows one did.
   if (changed && sent === 0) return;
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
-  await resendFollowingAreas(campaignId, map.id);
+  await resendFollowingAreas(campaignId, map.id, plane);
 }
 
 /**
@@ -824,14 +829,20 @@ export async function broadcastMapData(
  * drag), so one re-send per map follows the last change of a burst by
  * SIGHT_RESEND_MS. Best-effort: the change is saved by then, so a failure is
  * logged and nothing else.
+ *
+ * `plane`: the change can reach only the players who see this plane (darkness
+ * or fog that moved with a token on it). A burst with any other change in it
+ * goes to everyone.
  */
 const SIGHT_RESEND_MS = 150;
-const pendingSightResends = new Map<string, WaitingWork>();
+const pendingSightResends = new Map<string, { work: WaitingWork; plane?: 'token' | 'spirit' }>();
 
-export function resendSightAfterChange(io: Server, campaignId: string, mapId: string): void {
+export function resendSightAfterChange(io: Server, campaignId: string, mapId: string, plane?: 'token' | 'spirit'): void {
   const key = `${campaignId}:${mapId}`;
-  pendingSightResends.get(key)?.cancel();
-  pendingSightResends.set(key, inBackgroundAfter('sight re-sent after a light or wall change', SIGHT_RESEND_MS, async () => {
+  const waiting = pendingSightResends.get(key);
+  waiting?.work.cancel();
+  const only = !waiting || waiting.plane === plane ? plane : undefined;
+  pendingSightResends.set(key, { ...(only && { plane: only }), work: inBackgroundAfter('sight re-sent after a light or wall change', SIGHT_RESEND_MS, async () => {
     pendingSightResends.delete(key);
     try {
       const [map, campaign] = await Promise.all([
@@ -839,9 +850,9 @@ export function resendSightAfterChange(io: Server, campaignId: string, mapId: st
         prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
       ]);
       if (!map || map.campaignId !== campaignId || !map.lightingEnabled || campaign?.currentMapId !== mapId) return;
-      await broadcastMapData(io, campaignId, map, 'players');
+      await broadcastMapData(io, campaignId, map, 'players', undefined, only);
     } catch (err) {
       logger.warn('Players not sent their sight after a light or wall change; the change stands', { err, mapId });
     }
-  }));
+  }) });
 }

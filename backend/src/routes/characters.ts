@@ -28,6 +28,7 @@ import { inspirationCount } from '../validators/game-systems/fifthEdition.schema
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
+import { dropItemSecretsOfOthers } from '../services/itemSecrets';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
 import { endAreas } from '../services/areaZones';
@@ -40,6 +41,7 @@ import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
+import { sheetKeepingTravelFields } from '../utils/travelFields';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -954,7 +956,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
-      return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
+      // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
       updateData.data = toJson(sheetToStore(character.data));
@@ -1835,6 +1839,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) {
         await clearGmNotes(tx, id);
+        await dropItemSecretsOfOthers(tx, id, campaignId);
         await dropLinksOnMove(tx, id, campaignId, { userId, isGm: membership.role === 'GM' });
       }
       const updatedCharacter = await tx.character.update({
