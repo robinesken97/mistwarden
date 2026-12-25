@@ -10,6 +10,8 @@ import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
+import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
+import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
 import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
@@ -1796,6 +1798,59 @@ class ApiClient {
   async deleteAdminLibrarySource(tag: string): Promise<{ tag: string; deleted: LibrarySourceCounts }> {
     const response = await this.client.delete(`/api/admin/library/${encodeURIComponent(tag)}`);
     return response.data;
+  }
+
+  /** The table encounters are rated by, null without one. Administrators only. */
+  async getEncounterTable(): Promise<StoredEncounterTable> {
+    const response = await this.client.get('/api/admin/encounter-table');
+    return response.data;
+  }
+
+  /** Stores the encounter table in place of the one there. Administrators only. */
+  async putEncounterTable(table: unknown): Promise<StoredEncounterTable> {
+    const response = await this.client.put('/api/admin/encounter-table', table);
+    return response.data;
+  }
+
+  /** Deletes the encounter table. Administrators only. */
+  async deleteEncounterTable(): Promise<void> {
+    await this.client.delete('/api/admin/encounter-table');
+  }
+
+  /** All roll tables of one book, in place of those stored; a dry run answers the same counts. Administrators only. */
+  async putLibraryTables(body: object): Promise<LibraryTablesReport> {
+    const response = await this.client.put('/api/admin/library-tables', body);
+    return response.data;
+  }
+
+  /** The instance's feature mappings with their sources and dates. Administrators only. */
+  async listAdminFeatureMappings(): Promise<AdminFeatureMapping[]> {
+    const response = await this.client.get<{ mappings: AdminFeatureMapping[] }>('/api/admin/feature-mappings');
+    return response.data.mappings;
+  }
+
+  /** Writes one feature mapping, or deletes it with `mapping` null. Administrators only. */
+  async putFeatureMapping(mapping: FeatureMappingInput): Promise<{ warnings?: string[] }> {
+    const response = await this.client.put('/api/admin/feature-mappings', mapping);
+    return response.data;
+  }
+
+  /** The DM's house rules. The DM only. */
+  async getEventPrompts(campaignId: string): Promise<EventPrompt[]> {
+    const response = await this.client.get<{ prompts: EventPrompt[] }>(`/api/campaigns/${campaignId}/event-prompts`);
+    return response.data.prompts;
+  }
+
+  /** Stores the whole list, and answers it as stored. The DM only. */
+  async putEventPrompts(campaignId: string, prompts: EventPromptInput[]): Promise<EventPrompt[]> {
+    const response = await this.client.put<{ prompts: EventPrompt[] }>(`/api/campaigns/${campaignId}/event-prompts`, { prompts });
+    return response.data.prompts;
+  }
+
+  /** The campaign's random tables, oldest first. The DM only. */
+  async listCampaignTables(campaignId: string): Promise<Array<{ id: string; name: string }>> {
+    const response = await this.client.get<{ tables: Array<{ id: string; name: string }> }>(`/api/campaigns/${campaignId}/tables`);
+    return response.data.tables;
   }
 
   async deleteImportedSpells(sourceTag: string): Promise<{ sourceTag: string; deleted: number }> {

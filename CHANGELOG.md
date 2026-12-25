@@ -7,6 +7,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 
+### Added (tables and rules of your own books, table rules and house rules)
+- **Administration, Library, Tables and rules** imports three JSON files: the encounter budget a DM rates encounters by, which can be removed again, every roll table of one book, checked before it is stored, and what features of your own books do on a sheet, with a download of what is stored. What the server refuses or warns of is listed.
+- The Rules tab has switches for **Instant death**, **Coins have weight** and **Optional class features**, and a choice for **Material components**: Off, Costly or All. All start as before, off.
+- **House rules** in the Rules tab lists up to ten moments of the table's own rules, each with whom it is for, a saving throw, a random table and a note.
+
 ### Changed (the character sheet stands beside the map)
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
 - **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.
