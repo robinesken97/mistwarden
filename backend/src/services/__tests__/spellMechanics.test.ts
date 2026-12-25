@@ -220,3 +220,25 @@ describe('a save that decides the damage', () => {
     expect(parseSpellMechanics('It takes 4d4 acid damage and 2d4 acid damage at the end of the target\'s next turn.')).toMatchObject({ damage: '4d4 acid', delayedDamage: '2d4 acid' });
   });
 });
+
+// Invented texts: a success that halves and spares, a second term of a chosen type, damage of later turns only.
+describe('a spared condition, a chosen second type, damage of later turns', () => {
+  const BURST = 'Each creature you choose must succeed on a Constitution saving throw or take 3d6 thunder damage, as well as 2d6 cold or fire damage (your choice), and fall over. One who succeeds on the save suffers only half damage and keeps its feet.';
+
+  it('halves on a success that also spares the condition, and keeps the second term', () => {
+    expect(parseSpellMechanics(BURST)).toMatchObject({ saveEffect: 'half', damage: '3d6 thunder; 2d6 cold or fire', damageAddsUp: true });
+  });
+
+  it.each([
+    'A test shade appears beside you. At the start of each of your turns, it swipes at one creature next to it. On a hit, it deals 2d6 slashing damage.',
+    'A test flame burns in a mind you choose. On each of your turns, the target takes 1d4 fire damage.',
+    'A test shape haunts the target. Each round on your turn, the shape can deal 1d4 psychic damage to it.',
+    'A test mote follows the target. At the start of its next turn, it takes 2d8 radiant damage.',
+  ])('rolls nothing with the cast: %s', (text) => expect(parseSpellMechanics(text).noCastDamage).toBe(true));
+
+  it.each([
+    'The target takes 3d6 fire damage. On each of your turns, you can use your action to deal the damage again.',
+    'The target regains 4d8 + 2 hit points, and 1 hit point at the start of each of its turns.',
+    'A creature that starts its turn in the cloud takes 3d8 poison damage.',
+  ])('still rolls with the cast: %s', (text) => expect(parseSpellMechanics(text).noCastDamage).toBeUndefined());
+});

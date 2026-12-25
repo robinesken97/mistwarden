@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (book import keeps choices, penalties and variants)
 - An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.
+- A section that holds only subraces is warned about and never replaces a full species of the same name under its tag.
+- A spell whose text halves the damage on a successful save while sparing a condition is read as halving, a second damage term of a type chosen from two is kept, and damage that falls on later turns only is not rolled with the cast.
 
 ### Changed (feats at level-up)
 
