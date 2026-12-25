@@ -196,13 +196,13 @@ export const HEAVY_PER_STRENGTH = 10;
 /** Feet the speed drops at each level. */
 export const LOAD_SPEED_PENALTY: Readonly<Record<LoadLevel, number>> = { light: 0, encumbered: 10, heavy: 20 };
 
-/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one. */
+/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one, one used up (0) nothing. */
 export function carriedWeight(inventory: unknown): number {
   if (!Array.isArray(inventory)) return 0;
   return inventory.reduce((sum: number, raw) => {
     const row = raw && typeof raw === 'object' ? (raw as { weight?: unknown; quantity?: unknown }) : {};
     const weight = typeof row.weight === 'number' && Number.isFinite(row.weight) && row.weight > 0 ? row.weight : 0;
-    const quantity = typeof row.quantity === 'number' && Number.isFinite(row.quantity) && row.quantity > 0 ? row.quantity : 1;
+    const quantity = typeof row.quantity === 'number' && Number.isFinite(row.quantity) && row.quantity >= 0 ? row.quantity : 1;
     return sum + weight * quantity;
   }, 0);
 }

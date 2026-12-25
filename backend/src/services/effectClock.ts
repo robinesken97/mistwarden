@@ -188,7 +188,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const tokenHealed = healing && !changed && !row.targetCharacterId && row.targetTokenId && (await clockWritesSheets(campaignId))
     ? await healToken(io, campaignId, row.targetTokenId, amount)
     : null;
-  if (healing) return tellIt(changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
+  if (healing) return tellIt(changed && changed.dead ? 'heals nothing: a dead creature regains no hit points' : changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
   if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, magical)} (apply it by hand)`);
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
   const defense = changed && changed.defense?.applied && !changed.secret ? defenseLines([{ type: a.type, level: changed.defense.level, from: amount, amount: changed.taken }]) : [];

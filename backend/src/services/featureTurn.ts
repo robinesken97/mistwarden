@@ -67,6 +67,7 @@ export async function onFeatureTurn(io: Server, campaignId: string, change: { pr
     const auto = await clockWritesSheets(campaignId);
     for (const { name, amount } of turnStartHealing(begun.sheet)) {
       const done = auto && (await changeCharacterHitPoints(io, campaignId, begun.id, amount));
+      if (done && done.dead) continue;
       await say(io, campaignId, begun, name, `heals ${amount}${done ? '' : ' (apply it by hand)'}`);
     }
     const temp = bestFeatureTempHp(begun.sheet, 'turnStart', rollOneDie);

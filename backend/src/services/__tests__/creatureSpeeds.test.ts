@@ -54,10 +54,28 @@ describe('speedsOf under the encumbrance variant', () => {
   });
 
   it('leaves a speed as it is under the SRD rule, with no variant stored, with weight not tracked, or with no Strength score', () => {
-    expect(speedsOf(none, loaded(400), [], {}).walk).toBe(30);
-    expect(speedsOf(none, loaded(400), [], { encumbrance: 'simple' }).walk).toBe(30);
+    expect(speedsOf(none, loaded(240), [], {}).walk).toBe(30);
+    expect(speedsOf(none, loaded(240), [], { encumbrance: 'simple' }).walk).toBe(30);
     expect(speedsOf(none, loaded(400), [], VARIANT, false).walk).toBe(30);
     expect(speedsOf(none, loaded(400, { stats: {} }), [], VARIANT).walk).toBe(30);
+  });
+
+  it('is 5 feet over the carrying capacity (Strength 16: 240 lb.), by any rule that tracks weight, and a speed of 0 stays 0', () => {
+    const wings = effect('Wings', [{ kind: 'set', target: 'speed.fly', value: 60 }]);
+    expect(speedsOf(none, loaded(241), [wings], {})).toMatchObject({ walk: 5, fly: 5 });
+    expect(speedsOf(none, loaded(241), [], VARIANT).walk).toBe(5);
+    expect(speedsOf(none, loaded(241, { speedMode: 'manual', speed: 25, baseSpeed: undefined }), [], {}).walk).toBe(5);
+    expect(speedsOf(none, loaded(241, { exhaustionLevel: 5 }), [], {}).walk).toBe(0);
+    expect(speedsOf(creature('30 ft.', ['Grappled']), loaded(241), [], {}).walk).toBe(0);
+    expect(speedsOf(none, loaded(241), [], {}, false).walk).toBe(30);
+  });
+
+  it('ignores the armor\'s Strength column only while the variant is on and weight is tracked', () => {
+    const mail = (score: number) => loaded(55, { stats: { strength: { score } }, inventory: [{ name: 'Chain mail', weight: 55, quantity: 1, equipped: true, armor: { kind: 'heavy', base: 16, strengthReq: 13 } }] });
+    expect(speedsOf(none, mail(10), [], VARIANT).walk).toBe(20);
+    expect(speedsOf(none, mail(12), [], VARIANT).walk).toBe(30);
+    expect(speedsOf(none, mail(12), [], {}).walk).toBe(20);
+    expect(speedsOf(none, mail(12), [], VARIANT, false).walk).toBe(20);
   });
 
   it('never takes a speed below 0', () => {

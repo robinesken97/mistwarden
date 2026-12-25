@@ -155,6 +155,20 @@ export function deathSaveStatus(saves: DeathSaves | null | undefined, exhaustion
   return { dead, stable: !dead && (saves?.successes ?? 0) >= 3 };
 }
 
+/**
+ * Whether healing cannot help this 5E sheet: exhaustion 6, or three failures at 0 hit points (deathSaveStatus). Counters
+ * left at three above 0 hit points (a table that marks them by hand) kill nobody. SRD 5.1, "Damage and Healing": "A creature
+ * that has died can't regain hit points until magic such as the revivify spell has restored it to life."
+ */
+export function sheetIsDead(sheet: unknown): boolean {
+  const s = sheet as { hp?: { current?: unknown; maximum?: unknown } | null; deathSaves?: DeathSaves; exhaustionLevel?: unknown } | null | undefined;
+  if (diedOfExhaustion(s?.exhaustionLevel)) return true;
+  return (currentHpInPlay(s?.hp) ?? 1) <= 0 && deathSaveStatus(s?.deathSaves).dead;
+}
+
+/** What a player who heals a dead character is told. */
+export const DEAD_NOT_HEALED = 'This character is dead: healing does not bring it back. The DM can revive it.';
+
 /** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead (exhaustion 6 included) nor stable. */
 export function makesDeathSave(hp: { current?: unknown; maximum?: unknown; form?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
   // In a form (Wild Shape, Polymorph) its hit points are the ones in play: none is made while it stands (characterHp.ts).

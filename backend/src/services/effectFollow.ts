@@ -21,13 +21,14 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readEffects } from '../utils/rules/effects/model';
 import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
+import type { ExhaustionRule } from '../utils/rules/fifthEdition';
 import { hitPointsWithMaxBonus } from '../utils/rules/hitPoints';
 import { readJsonObject, toJson } from '../utils/prisma-json';
 import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { tokensFollowEffectSight } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
-import { emitHitPoints, withCurrentHp } from './sheetHp';
+import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withCurrentHp } from './sheetHp';
 
 type HpBlock = { current?: unknown; maximum?: unknown; temporary?: unknown };
 
@@ -39,13 +40,14 @@ const hpOf = (data: unknown): HpBlock | null => {
 /**
  * The current hit points `data` may keep with these effects on it, or null
  * when they stand as they are: only a sheet whose current hit points are
- * above its maximum as the effects read it is capped.
+ * above its maximum as the effects, its items and its exhaustion (by the campaign's `rule`) read it is capped. Any of
+ * them may lower it, so the stored maximum alone tells nothing.
  */
-export function cappedCurrentHitPoints(data: unknown, applied: ReadonlyArray<unknown>): number | null {
+export function cappedCurrentHitPoints(data: unknown, applied: ReadonlyArray<unknown>, rule?: ExhaustionRule): number | null {
   const hp = hpOf(data);
-  if (!hp || typeof hp.maximum !== 'number' || typeof hp.current !== 'number' || hp.current <= hp.maximum) return null;
+  if (!hp || typeof hp.maximum !== 'number' || typeof hp.current !== 'number' || hp.maximum <= 0) return null;
   const effects = applied.flatMap((raw) => readEffects([raw]) ?? []);
-  const bonus = hpMaxBonus(data, collectModifiers({ sheet: data, applied: effects }));
+  const bonus = hpMaxBonus(data, collectModifiers({ sheet: data, applied: effects }), rule);
   const temp = typeof hp.temporary === 'number' ? hp.temporary : 0;
   const capped = hitPointsWithMaxBonus({ current: hp.current, max: hp.maximum, temp }, bonus);
   return capped.current < hp.current ? capped.current : null;
@@ -57,11 +59,12 @@ export const sheetOffEffects = <T>(gameSystem: string | null, data: T): T =>
 
 /** Cap the campaign's 5E characters whose current hit points are above what their effects allow now; each under its row lock. */
 async function capHitPoints(io: Server, campaignId: string): Promise<void> {
-  const characters = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true } });
-  // Only a sheet above its stored maximum can be above what the effects allow: the rest are not read again.
+  const characters = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, gameSystem: true, data: true } });
+  // Judged by the maximum in force, one read for all of them: only a sheet above it is locked and read again.
+  const bonuses = await hpMaxBonuses(prisma, campaignId, characters);
   const above = characters.filter((c) => {
     const hp = hpOf(c.data);
-    return typeof hp?.current === 'number' && typeof hp.maximum === 'number' && hp.current > hp.maximum;
+    return typeof hp?.current === 'number' && typeof hp.maximum === 'number' && hp.maximum > 0 && hp.current > Math.max(0, hp.maximum + (bonuses.get(c.id)?.all ?? 0));
   });
   for (const { id } of above) {
     const capped = await prisma.$transaction(async (tx) => {
@@ -69,7 +72,7 @@ async function capHitPoints(io: Server, campaignId: string): Promise<void> {
       const fresh = await tx.character.findUnique({ where: { id }, select: { data: true } });
       if (!fresh) return false;
       const rows = await tx.activeEffect.findMany({ where: { campaignId, pending: false, targetCharacterId: id }, select: { effect: true } });
-      const current = cappedCurrentHitPoints(fresh.data, rows.map((r) => r.effect));
+      const current = cappedCurrentHitPoints(fresh.data, rows.map((r) => r.effect), await exhaustionRuleFor(tx, campaignId, [fresh.data]));
       if (current === null) return false;
       const sheet = readJsonObject(fresh.data) ?? {};
       const block = hpOf(sheet) ?? {};

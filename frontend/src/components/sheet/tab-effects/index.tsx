@@ -225,7 +225,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   // As the head has them (states/FormSwitch): a form's own page that gives no Revert means none, and the own hit points count Aid.
   const revert = props.form ? props.form.onRevert : props.onRevertForm;
   const ownHp = core.stored.hp;
-  const ownMax = ownHp ? effectiveMaxHitPoints(ownHp.maximum, hpMaxBonus(core.stored, core.mods.table)) : 0;
+  const ownMax = ownHp ? effectiveMaxHitPoints(ownHp.maximum, hpMaxBonus(core.stored, core.mods.table, core.exhaustionRule)) : 0;
 
   if (!spellName && !form && !live && !inspiration && helpingCount === 0 && againstCount === 0 && !showExhaustion) return <Hint className="pt-6">No effects.</Hint>;
 

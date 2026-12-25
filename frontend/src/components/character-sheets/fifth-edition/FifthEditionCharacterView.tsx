@@ -66,6 +66,8 @@ import {
   formatModifier,
   fifthEditionArmorClass,
   fifthEditionSpeed,
+  loadedSpeed,
+  sheetSpeedLoad,
   sheetAbilityScore,
   exhaustionHitPointMaximum,
   exhaustionRuleOf,
@@ -83,7 +85,7 @@ import {
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '../../../utils/rules/initiative';
 import { breakdownText } from '@/utils/breakdownText';
 import type { RollWorkings } from '../RollWorkings';
-import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
+import { heavyLoad, tableRulesOf } from '@/utils/rules/tableRules';
 import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
@@ -354,7 +356,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const tableRules = tableRulesOf(rollRules?.rules);
   const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
   // In a form (Wild Shape, Polymorph) the gear merges or falls: no load, on the speed (the server reads none either) or on rolls.
-  const loadFeet = held ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
   const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
@@ -365,6 +366,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     [data, form],
   );
   const tableMods = useMemo(() => modsWith(tableEffects), [modsWith, tableEffects]);
+  const load = sheetSpeedLoad(data, tableRules, trackEncumbrance && !held, strengthScore, tableMods);
   // A roll the players read leaves GM-only effects out whole (dice, bonus, advantage), as the server's rolls do (services/effectClock.ts effectsOn).
   const rolledEffects = useMemo(() => (rollRules?.secret ? tableEffects : tableEffects.filter((e) => !e.hidden)), [tableEffects, rollRules?.secret]);
   const heldBack = useMemo(() => tableEffects.filter((e) => !rolledEffects.includes(e)), [tableEffects, rolledEffects]);
@@ -656,9 +658,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const printed = (value: number | null | undefined): EffectiveStat => ({ value: value ?? undefined, mode: 'manual', computed: null, incomplete: false });
     const ac = form ? printed(formView?.ac) : fifthEditionArmorClass(data, tableMods);
-    const worked = fifthEditionSpeed(data, exhaustionRule, tableMods, loadFeet);
+    const worked = fifthEditionSpeed(data, exhaustionRule, tableMods, load);
     // A typed speed is the character's own number, the load comes off it here as the server takes it off.
-    const speed = form ? printed(formView?.speeds.walk) : worked.mode === 'manual' && loadFeet > 0 && worked.value !== undefined ? { ...worked, value: Math.max(0, worked.value - loadFeet) } : worked;
+    const speed = form ? printed(formView?.speeds.walk) : worked.mode === 'manual' && worked.value !== undefined ? { ...worked, value: loadedSpeed(worked.value, load) } : worked;
     // Worked out and complete is the normal case and says nothing; a typed number or missing armor data gets a flag.
     const statFlag = (stat: EffectiveStat) => {
       if (!stat.computed || (stat.mode === 'computed' && !stat.incomplete)) return undefined;
@@ -668,11 +670,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac.value !== undefined) tiles.push(tile('ac', 'Armor Class', ac.value, { short: 'AC', flag: statFlag(ac), note: form ? formView?.printed.armorDescription : undefined }));
     if (data.hp) {
       // The maximum as the effects in force read it (Aid: +5); the stored one stays as typed.
-      const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods));
+      const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, tableMods, exhaustionRule));
       const share = max > 0 ? Math.min(100, Math.max(0, (data.hp.current / max) * 100)) : 0;
       // Exhaustion 4 halves the maximum (2014): said, never written, so ending it needs no undo.
-      const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule);
-      const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved < data.hp.maximum ? `max ${halved} while exhausted` : undefined;
+      const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule) < data.hp.maximum;
+      const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved ? `max ${max} while exhausted` : undefined;
       const shown = form ? { current: form.current, max: form.maximum, share: form.maximum > 0 ? Math.min(100, Math.max(0, (form.current / form.maximum) * 100)) : 0 } : { current: data.hp.current, max, share };
       const own = `${data.characterName} ${data.hp.current} / ${max}`;
       tiles.push({
@@ -705,7 +707,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Fly, swim, climb and burrow speeds the features give, on the tile's line under the walking speed.
     const otherSpeeds = otherSpeedsText(form
       ? (['fly', 'swim', 'climb', 'burrow'] as const).flatMap((kind) => (formView?.speeds[kind] ? [{ kind, feet: formView.speeds[kind]! }] : []))
-      : fifthEditionOtherSpeeds(data, exhaustionRule, tableMods, loadFeet));
+      : fifthEditionOtherSpeeds(data, exhaustionRule, tableMods, load));
     if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed.value !== undefined) tiles.push(tile('speed', 'Speed', speed.value, { flag: statFlag(speed), note: otherSpeeds || undefined }));
     if (data.stats?.dexterity !== undefined) {
       // Derived from Dexterity and the sheet's other-bonus field rather than

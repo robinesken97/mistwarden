@@ -23,6 +23,7 @@ import {
   fifthEditionArmorClass,
   fifthEditionSaveBreakdown,
   fifthEditionSpeed,
+  loadedSpeed,
   formatModifier,
   rollModeFor,
 } from '@/utils/rules/fifthEdition';
@@ -156,24 +157,24 @@ function stateRings({ data, mods, down, held }: SheetCore): HeadRing[] {
 function hitPoints(core: SheetCore): HeadModel['hp'] {
   const { data, form, mods, exhaustionRule, down: word } = core;
   if (!data.hp) return undefined;
-  const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, mods.table));
-  const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule);
-  const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved < data.hp.maximum ? `max ${halved} while exhausted` : undefined;
+  const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, mods.table, exhaustionRule));
+  const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule) < data.hp.maximum;
+  const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved ? `max ${max} while exhausted` : undefined;
   const shown = form ? { current: form.current, max: form.maximum } : { current: data.hp.current, max };
   return { ...shown, temp: data.hp.temporary ?? 0, ...(word && { word }), ...(note && { note }) };
 }
 
 function facts(core: SheetCore, input: HeadInput): HeadStat[] {
-  const { data, form, formView, mods, exhaustionRule, loadFeet, heavy, locked, notes, workings } = core;
+  const { data, form, formView, mods, exhaustionRule, load, heavy, locked, notes, workings } = core;
   // A form that climbs has five figures, so its words are the short ones (bogen-zustaende, "Tiergestalt").
   const climb = form ? formView?.speeds.climb : undefined;
   const out: HeadStat[] = [];
   const ac = form ? formView?.ac : fifthEditionArmorClass(data, mods.table).value;
   if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC' });
-  const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, loadFeet);
+  const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
   const speed = form ? formView?.speeds.walk
     : worked.value === undefined ? undefined
-    : worked.mode === 'manual' && loadFeet > 0 ? Math.max(0, worked.value - loadFeet) : worked.value;
+    : worked.mode === 'manual' ? loadedSpeed(worked.value, load) : worked.value;
   if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: climb ? 'Walk' : 'Speed' });
   if (climb) out.push({ id: 'climb', figure: String(climb), word: 'Climb' });
   if (data.stats?.dexterity !== undefined) {

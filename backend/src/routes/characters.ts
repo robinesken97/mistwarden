@@ -34,7 +34,7 @@ import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
 import { sheetKeepingHiddenSaves } from '../utils/concentrationSaves';
-import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp } from '../services/sheetHp';
+import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, hpMaxBonuses, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp, withinMaximum } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
@@ -47,8 +47,8 @@ import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
-import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
-import { sheetSenses } from '../utils/rules/effects/evaluate';
+import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
+import { hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -869,6 +869,17 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (step === 0 || step === sent.maximum - stored.maximum) sheetData = withCurrentHp(sheetData, stored.current + step);
       }
     }
+    // Dead stays dead (utils/rules/hitPoints.ts sheetIsDead): a player's save raises no hit points while the sheet it leaves
+    // still says dead. One that clears the counters is the Revive action; a level-up is kept, its hit points as they stood.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && sheetIsDead(character.data)) {
+      type Dying = { hp?: { current?: unknown }; deathSaves?: unknown; exhaustionLevel?: unknown };
+      const [stood, sheet] = [character.data as Dying, sheetData as Dying];
+      const [was, now] = [stood.hp?.current, sheet.hp?.current];
+      if (typeof was === 'number' && typeof now === 'number' && now > was && sheetIsDead({ ...sheet, hp: { ...sheet.hp, current: was } })) {
+        if (isLevelUp) sheetData = withCurrentHp(sheetData, was);
+        else if (!isGm) return res.status(403).json({ error: 'Forbidden', code: 'CHARACTER_DEAD', message: DEAD_NOT_HEALED });
+      }
+    }
     // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
     // save that sets hit points as a whole (the editor, update_character).
     // Only when the save leaves the counters as stored: a sheet that applied
@@ -897,10 +908,21 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
+    let sheetBefore: Prisma.JsonValue = character.data;
+    // Current hit points stay within the maximum the saved sheet leaves (services/sheetHp.ts withinMaximum): exhaustion 4, an
+    // item that raised Constitution taken off. The stored ones are held to it as well, so what the maximum took is no damage below.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) {
+      const { id, gameSystem, campaignId } = character;
+      const bonus = campaignId !== null
+        ? (await hpMaxBonuses(prisma, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
+        : hpMaxBonus(sheetData);
+      sheetData = withinMaximum(sheetData, bonus);
+      sheetBefore = withinMaximum(sheetBefore, bonus);
+    }
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(character.data, sheetData, capped, isGm);
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(sheetBefore, sheetData, capped, isGm);
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -1256,7 +1278,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           updatedCharacter.gameSystem,
           readJsonObject(updatedCharacter.data)
         );
-        if (currentHp && !sameCharacterHp(previousHp, currentHp)) {
+        // The maximum moves with exhaustion 4 and a Constitution item as well, the stored hit points standing still.
+        const maximumMoved = sheetSystem === 'FIFTH_EDITION' && hpMaxBonus(character.data) !== hpMaxBonus(updatedCharacter.data);
+        if (currentHp && (maximumMoved || !sameCharacterHp(previousHp, currentHp))) {
           await emitHitPoints(getSocketInstance(), sheetCampaignId, updatedCharacter.id);
         }
       } catch (error) {

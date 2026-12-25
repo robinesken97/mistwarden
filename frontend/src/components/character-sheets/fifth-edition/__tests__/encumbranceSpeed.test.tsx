@@ -22,8 +22,9 @@ describe('the sheet\'s speed under the encumbrance variant', () => {
   it('takes 10 feet off when encumbered', () => { expect(within(speed(81, variant)).getByText('20')).toBeTruthy(); });
   it('takes 20 feet off when heavily encumbered', () => { expect(within(speed(161, variant)).getByText('10')).toBeTruthy(); });
   it('takes nothing off under the simple rule, or with weight not tracked', () => {
-    expect(within(speed(400, { encumbrance: 'simple' })).getByText('30')).toBeTruthy();
+    expect(within(speed(240, { encumbrance: 'simple' })).getByText('30')).toBeTruthy();
   });
+  it('is 5 feet over the carrying capacity under either rule', () => { expect(within(speed(241, { encumbrance: 'simple' })).getByText('5')).toBeTruthy(); });
   it('takes nothing off where weight is not tracked', () => { expect(within(speed(400, variant, false)).getByText('30')).toBeTruthy(); });
 });
 
