@@ -114,7 +114,7 @@ export const FILTER_SET = 'font-semibold text-brand-ink';
  */
 export function LibraryFilterRow({ children, inline = false }: { children: ReactNode; /** Inside a dialog (the pickers): no frame of its own, the dialog's edges are the row's. */ inline?: boolean }) {
   return (
-    <div role="group" aria-label="Filters" className={inline ? 'library-filters' : 'library-filter-track [&_[role=combobox]]:text-sm!'}>
+    <div role="group" aria-label="Filters" className={inline ? 'library-filters' : 'library-filter-track [&_[role=combobox]]:min-h-10! [&_[role=combobox]]:text-sm!'}>
       {inline ? Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>) : children}
     </div>
   );

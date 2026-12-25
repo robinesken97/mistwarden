@@ -15,7 +15,7 @@
 // ============================================
 
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { PLUS_BUTTON } from './panelList';
+import { LIBRARY_SQUARE } from './LibraryScroll';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -243,7 +243,7 @@ export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; 
         value={sort}
         onChange={(e) => onPick(e.target.value as LibrarySort)}
         display={<span className="whitespace-nowrap">{short}</span>}
-        className="-mx-2 -my-3 w-auto gap-1.5! text-sm! font-normal text-ink-muted!"
+        className="-ml-2 -mr-3 -my-3 w-auto gap-1.5! text-sm! font-normal text-ink-muted!"
       >
         <option value="name">Name, A to Z</option>
         <option value="up">{value}, lowest first</option>
@@ -256,7 +256,7 @@ export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; 
 const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
 
 /** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
-export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; onNext: () => void; value: string }) {
+export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQUARE }: { sort: LibrarySort; onNext: () => void; value: string; className?: string }) {
   const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
   return (
     <IconButton
@@ -265,8 +265,7 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       title={label}
       active={sort !== 'name'}
       onClick={onNext}
-      // The plus beside it: a soft square.
-      className={cn(PLUS_BUTTON, 'size-11! border-0 text-ink-secondary')}
+      className={className}
     />
   );
 }

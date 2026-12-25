@@ -55,6 +55,7 @@ import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryEmpty, LibraryFilterRow, LibrarySearch } from './LibraryControls';
+import { PLUS_BUTTON } from './panelList';
 import type { MenuAction } from '@/components/ui/menu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
@@ -510,7 +511,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         }
       >
         {/* No CR to sort by in a system without ratings. */}
-        {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
+        {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" className={cn(PLUS_BUTTON, 'size-11! border-0 text-ink-secondary')} />}
       </LibrarySearch>
 
       <LibraryScroll ref={scrollRef}>
