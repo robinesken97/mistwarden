@@ -225,8 +225,8 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
       </button>
       {problem && <p role="alert" className="border-t border-hairline px-4 py-3 text-sm text-danger-ink">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col rounded-2xl border border-float-edge bg-surface shadow-xl sm:-mx-px sm:rounded-t-none">
-          <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-4">
+        <div className="absolute inset-x-0 top-full z-20 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col rounded-2xl border border-float-edge bg-surface shadow-xl max-sm:mt-2 sm:-mx-px sm:rounded-t-none">
+          <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-4 py-2">
             <Hint className="min-w-0">{where}</Hint>
             {onClear && (
               <button
