@@ -15,7 +15,7 @@
 // ============================================
 
 import { useId, useState } from 'react';
-import { WandSparkles } from 'lucide-react';
+import { Hourglass, WandSparkles } from 'lucide-react';
 import { CampaignRole, type Token } from '@/types';
 import type { EffectApplyRequest } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
@@ -265,7 +265,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
     >
       <BlockStack>
         <Block>
-          <BlockHeader as="div" icon={WandSparkles}>Effect or spell</BlockHeader>
+          <FieldLabel as="div" icon={<WandSparkles />}>Effect or spell</FieldLabel>
           <LibraryField
             aria-label={spell ? `Effect or spell: ${spell.name}` : 'Effect or spell'}
             aria-describedby={ids.hint}
@@ -307,7 +307,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         <EffectTargets targetIds={targetIds} onChange={setTargetIds} />
 
         <Block>
-          <FieldLabel htmlFor={ids.duration}>Duration</FieldLabel>
+          <FieldLabel htmlFor={ids.duration} icon={<Hourglass />}>Duration</FieldLabel>
           <SpanField id={ids.duration} label="Duration" span={duration} onChange={setDuration} none="Until ended" />
           {durationHint && <Hint>{durationHint}</Hint>}
         </Block>
@@ -329,7 +329,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         {condition && (
           <Block>
             <BlockHeader tone="sub" as="div">Condition it applies</BlockHeader>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap justify-center gap-1.5">
               <StatusPill size="md" tone="brand" icon={<StateIcon name={conditionState(condition).icon} size={14} />}>{`${capital(condition)} by ${sourceName}`}</StatusPill>
             </div>
             <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1)}` : ''}`}</Hint>

@@ -51,7 +51,7 @@ export default function EffectTargets({ targetIds, onChange }: { targetIds: stri
   return (
     <Block>
       <BlockHeader tone="sub" as="div" count={targets.length}>Targets</BlockHeader>
-      <ul aria-label="Targets" className="flex flex-wrap gap-2">
+      <ul aria-label="Targets" className="flex flex-wrap justify-center gap-2">
         {targets.map((t) => (
           <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>
             <span className={CAP}>{tokenDisplayName(t)}</span>

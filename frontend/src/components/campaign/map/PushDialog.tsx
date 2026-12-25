@@ -17,7 +17,7 @@
 import { cn } from '@/utils/cn';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import { MoveRight } from 'lucide-react';
+import { MoveRight, Ruler } from 'lucide-react';
 import { BlockStack, Button, Field, Hint, Input, Modal, Select } from '@/components/ui';
 import type { Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest, PushResult } from '@/types/movement';
@@ -131,7 +131,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     return (
       <Modal mid open onClose={onClose} title={`${grant.direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
         <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
-          <Field label="Feet" hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
+          <Field label="Feet" icon={<Ruler />} hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
             {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
           {note(preview)}
@@ -153,8 +153,8 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
               </Select>
             )}
           </Field>
-          <Field label="Feet">
-            {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+          <Field label="Feet" icon={<Ruler />}>
+            {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-full')} type="number" inputMode="numeric" min={1} max={1000} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
           <Field label="By" hint="The chat's line says what pushed it.">
             {(control) => (

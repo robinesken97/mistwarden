@@ -632,7 +632,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         <EditorField label="Height">
           <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
-        <EditorField label="Max HP" htmlFor="template-hp-max">
+        <EditorField label="Max HP" icon={<Heart />} htmlFor="template-hp-max">
           <input
             id="template-hp-max"
             type="number"

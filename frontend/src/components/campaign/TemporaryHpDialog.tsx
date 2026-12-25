@@ -12,7 +12,7 @@
 import { cn } from '@/utils/cn';
 import { NUMBER_BOX } from './npcEditor/shared';
 import { Fragment, useId, useState } from 'react';
-import { ShieldPlus } from 'lucide-react';
+import { Heart, ShieldPlus } from 'lucide-react';
 import { Button, Field, Hint, Input, Modal } from '@/components/ui';
 import { grantTemporaryHitPoints, MAX_TEMPORARY_HIT_POINTS } from '@/utils/rules/hitPoints';
 
@@ -89,7 +89,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
         </Hint>
       ) : (
         <form id={formId} onSubmit={submit}>
-          <Field label={`Temporary hit points for ${name}`} hint={current > 0 ? `They have ${current} now.` : undefined}>
+          <Field label={`Temporary hit points for ${name}`} icon={<Heart />} hint={current > 0 ? `They have ${current} now.` : undefined}>
             {(control) => (
               <Input
                 {...control}

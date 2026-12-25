@@ -2,7 +2,7 @@
 // A scene's conditions (rain, a hot day) in Edit scene: the rows, and the small
 // window for one. Each change is saved at once, onto the list as it is stored.
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { CloudSun, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CloudSun, Hourglass, Pencil, Plus, Trash2 } from 'lucide-react';
 import mapService from '@/services/map.service';
 import socketClient from '@/services/socket';
 import Modal from '@/components/ui/Modal';
@@ -209,7 +209,7 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
               <input id={`${nameId}-dc`} type="number" min={1} max={30} value={dc} onChange={(e) => setDc(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
             </Block>
             <Block>
-              <FieldLabel htmlFor={`${nameId}-every`}>Minutes</FieldLabel>
+              <FieldLabel htmlFor={`${nameId}-every`} icon={<Hourglass />}>Minutes</FieldLabel>
               <input id={`${nameId}-every`} type="number" min={1} max={1440} value={every} onChange={(e) => setEvery(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
             </Block>
           </div>

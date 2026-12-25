@@ -12,7 +12,7 @@ import { formatDuration, formatFileSize } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { OnOff, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
 import SheetFormPanel from './SheetFormPanel';
 import SettingsLoadFailed from './SettingsLoadFailed';
@@ -120,9 +120,9 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
             <SettingsLoadFailed message={settingsLoadError} onRetry={onRetry} />
           ) : (
             <>
-              <FieldLabel htmlFor="admin-instance-name">Instance name</FieldLabel>
-              <Input id="admin-instance-name" className="mt-3 h-11 text-base" value={settingsForm.instanceName} maxLength={100} onChange={(e) => setSettingsForm((f) => ({ ...f, instanceName: e.target.value }))} placeholder="Mistwarden" />
-              <p className="my-3 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Shown in the browser tab and in the emails the instance sends.</p>
+              <SettingsField label="Instance name" htmlFor="admin-instance-name" hint="Shown in the browser tab and in the emails the instance sends." className="fields-mid mb-3">
+                <Input id="admin-instance-name" className="h-11 text-base" value={settingsForm.instanceName} maxLength={100} onChange={(e) => setSettingsForm((f) => ({ ...f, instanceName: e.target.value }))} placeholder="Mistwarden" />
+              </SettingsField>
               <SettingsRow label="Allow public registration" hint="Anyone can create an account on the registration page." hintId="allowRegistration-help">
                 <OnOff label="Allow public registration" checked={settingsForm.allowRegistration} onChange={(v) => setSettingsForm((f) => ({ ...f, allowRegistration: v }))} describedBy="allowRegistration-help" />
               </SettingsRow>
