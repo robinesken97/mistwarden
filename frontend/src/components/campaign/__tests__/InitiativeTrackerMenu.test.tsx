@@ -15,6 +15,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import { contact } from '@/test/pointer';
 import InitiativeTracker from '../InitiativeTracker';
 import { LayoutProvider } from '@/contexts/LayoutContext';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -22,7 +23,6 @@ import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 import { useStatBlockCards } from '../map/statCardSlots';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER', gameSystem: 'FIFTH_EDITION' as string | null }));
-const getCharacter = vi.hoisted(() => vi.fn());
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
@@ -51,11 +51,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
-vi.mock('@/services/api', () => ({ api: { getCharacter } }));
 
-vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
-  default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Sheet of ${character.id}`} />,
-}));
 
 // The pickers say what they were given: whose rolls, and where they stand,
 // and a creature's by which system's rules.
@@ -82,10 +78,9 @@ const entry = (tokenId: string, name: string, type: CombatantEntry['type'], mapI
 });
 
 beforeEach(() => {
+  useOpenSheet.setState({ asked: null });
   seat.role = 'PLAYER';
   seat.gameSystem = 'FIFTH_EDITION';
-  getCharacter.mockReset();
-  getCharacter.mockImplementation(async (id: string) => ({ character: { id } }));
   useGameStore.getState().setTokens([
     token('pa', 'Alice', { type: TokenType.PLAYER, characterId: 'char-alice', controlledBy: 'alice' }),
     token('pb', 'Bob', { type: TokenType.PLAYER, characterId: 'char-bob', controlledBy: 'bob' }),
@@ -117,8 +112,7 @@ describe("a combatant's right-click menu", () => {
     expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
     fireEvent.click(menuItem('View character sheet')!);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-bob' })).toBeInTheDocument();
-    expect(getCharacter).toHaveBeenCalledWith('char-bob');
+    expect(useOpenSheet.getState().asked?.characterId).toBe('char-bob');
   });
 
   it("leaves a player's right-click on a creature to the browser", () => {
@@ -162,7 +156,7 @@ describe('double-clicking a combatant', () => {
 
     fireEvent.doubleClick(screen.getByText('Alice'));
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-alice' })).toBeInTheDocument();
+    expect(useOpenSheet.getState().asked?.characterId).toBe('char-alice');
   });
 
   it('does nothing on a creature', () => {
@@ -171,7 +165,7 @@ describe('double-clicking a combatant', () => {
 
     fireEvent.doubleClick(screen.getByText('Goblin'));
 
-    expect(getCharacter).not.toHaveBeenCalled();
+    expect(useOpenSheet.getState().asked).toBeNull();
   });
 
   it("leaves the DM's initiative value to its own editing", () => {
@@ -180,7 +174,7 @@ describe('double-clicking a combatant', () => {
 
     fireEvent.doubleClick(screen.getByRole('button', { name: 'Initiative for Alice: 10. Edit' }));
 
-    expect(getCharacter).not.toHaveBeenCalled();
+    expect(useOpenSheet.getState().asked).toBeNull();
   });
 });
 
@@ -235,7 +229,7 @@ describe('the menu from a click on the name', () => {
     fireEvent.click(name, { detail: 2 });
     fireEvent.doubleClick(name);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-alice' })).toBeInTheDocument();
+    expect(useOpenSheet.getState().asked?.characterId).toBe('char-alice');
     expect(menuItem('View character sheet')).not.toBeInTheDocument();
   });
 });

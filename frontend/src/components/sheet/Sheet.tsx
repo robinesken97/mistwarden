@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * The new character sheet: the shared head (components/sheet-head), four tabs and their bodies. It takes the old view's
- * props, so a host can swap one for the other. Nothing in the app mounts it yet.
+ * props. The table mounts it in its panel (SheetHost).
  */
 
 import { useId, useState, type FC, type MouseEvent, type ReactNode } from 'react';
@@ -22,7 +22,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import { holdEarlyPress } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { heldForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import { applyRollMode } from '@/utils/rollModes';
+import { applyRollMode, getModeLabels } from '@/utils/rollModes';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { cn } from '@/utils/cn';
 import type { HeadModel, HeadStat, RollSpec } from './model/head';
@@ -54,9 +54,13 @@ interface Props extends SheetProps {
   content?: Partial<Record<SheetTabId, FC<TabProps>>>;
   /** The menu's "Open large"; without it there is no entry. */
   onOpenLarge?: () => void;
+  /** The viewer's other characters, for the menu. */
+  switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
+  /** After the menu, in the full head and the shrunk one: the panel's fold button. */
+  end?: ReactNode;
 }
 
-export default function Sheet({ content, onOpenLarge, ...props }: Props) {
+export default function Sheet({ content, onOpenLarge, switchTo, end, ...props }: Props) {
   // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
   const held = heldForm(props.character);
   const formKey = held ? held.effectId ?? held.creatureId : null;
@@ -81,8 +85,11 @@ export default function Sheet({ content, onOpenLarge, ...props }: Props) {
   const id = useId();
 
   const [dialog, setDialog] = useState<SheetWindow | null>(null);
-  // Someone who only looks has no "..." (bogen-zustaende 7).
-  const menu = viewOnly ? undefined : <SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} />;
+  // Someone who only looks finds Notes and Print there: no handler, no entry.
+  const menu = <><SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} />{end}</>;
+  // A roll mode left on is seen, and ended, in the head.
+  const { rollMode = 'normal', onRollModeChange } = props;
+  const mode = onRollModeChange && rollMode !== 'normal' ? { label: getModeLabels(props.character.gameSystem)[rollMode], onEnd: () => onRollModeChange('normal') } : undefined;
   const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], ...(t.badge && { badge: Number(t.badge) }) }));
   const ac = head.facts.find((f) => f.id === 'ac')?.figure;
   // In a form the hit points that can be changed are the form's: where they are not pressable here, they say where.
@@ -97,13 +104,13 @@ export default function Sheet({ content, onOpenLarge, ...props }: Props) {
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
       {collapsed ? (
         <div onContextMenu={openMenu}>
-          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} />
+          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} {...(mode && { mode })} />
         </div>
       ) : (
         // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
         <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden" onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
           <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
-            {...(viewOnly && { pill: 'View only' })} />
+            {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
           <FormSwitch props={props} core={core} onPage={showPage} />
           {head.hp && (
             <Hinted hint={hpHint}>

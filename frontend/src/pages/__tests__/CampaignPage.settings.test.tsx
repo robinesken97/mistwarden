@@ -53,6 +53,7 @@ vi.mock('@/hooks/queries', async (importOriginal) => ({
 const nothing = vi.hoisted(() => () => ({ default: () => null }));
 vi.mock('@/components/campaign/PreparingBanner', nothing);
 vi.mock('@/components/campaign/CampaignInfo', () => ({ default: () => null, InvitePlayerButton: () => null }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);

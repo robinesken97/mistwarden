@@ -17,6 +17,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
 import { contact } from '@/test/pointer';
 
@@ -45,9 +46,6 @@ vi.mock('@/services/api', () => {
   };
   return { api: client, default: client };
 });
-vi.mock('../../character/CharacterSheetViewerModal', () => ({
-  default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Sheet of ${character.id}`} />,
-}));
 
 import CampaignRoster from '../CampaignRoster';
 
@@ -57,6 +55,7 @@ const member = (userId: string, userName: string, hp: number | null = null): Ros
 });
 
 beforeEach(() => {
+  useOpenSheet.setState({ asked: null });
   seat.role = 'GM';
   seat.userId = 'dm';
   getCampaignCharacters.mockReset().mockResolvedValue({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7)] });
@@ -181,7 +180,7 @@ describe("a character's row, pressed and held by a finger", () => {
     finger.up(row, at(40, 40));
     fireEvent.click(row, { detail: 1 });
 
-    expect(getCharacter).toHaveBeenCalledWith('p1-char');
+    expect(useOpenSheet.getState().asked?.characterId).toBe('p1-char');
   });
 
   it('does not also open the sheet, nor close the menu, when the lift brings a mousedown and a click', async () => {
@@ -191,7 +190,7 @@ describe("a character's row, pressed and held by a finger", () => {
     fireEvent.mouseDown(row);
     fireEvent.click(row, { detail: 1 });
 
-    expect(getCharacter).not.toHaveBeenCalled();
+    expect(useOpenSheet.getState().asked).toBeNull();
     expect(menuLabels()).toContain('View character sheet');
   });
 
@@ -206,7 +205,7 @@ describe("a character's row, pressed and held by a finger", () => {
     finger.up(row, at(40, 40));
 
     expect(document.querySelectorAll('div.fixed.z-50')).toHaveLength(1);
-    expect(getCharacter).not.toHaveBeenCalled();
+    expect(useOpenSheet.getState().asked).toBeNull();
   });
 
   it('opens nothing when the finger slides, as it does to scroll the roster', async () => {

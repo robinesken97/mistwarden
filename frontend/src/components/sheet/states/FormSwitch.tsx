@@ -7,6 +7,8 @@
 import type { FC, ReactNode } from 'react';
 import { PawPrint } from 'lucide-react';
 import { INK } from '@/components/sheet-head/types';
+import AbilityWord from '@/components/ui/AbilityWord';
+import { Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import { hpMaxBonus } from '@/utils/rules/effects';
@@ -51,6 +53,13 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
           parts={parts} {...(wild && { mark: 'bonus' as const })}
           trailing={revert && <SheetRowButton aria-label={`Revert from ${held.name}`} onClick={revert}>Revert</SheetRowButton>} />
       </RowGroup>
+      {onOwnPage && (
+        <Hint className="mt-3">
+          While you are {/^[aeiou]/i.test(held.name) ? 'an' : 'a'} {held.name}, its AC, Speed, Initiative
+          {held.mind === 'form' ? ' and all six abilities' : <>, <AbilityWord ability="strength" />, <AbilityWord ability="dexterity" /> and <AbilityWord ability="constitution" /></>} count.
+          {!core.formView && ' Its page and hit points are at the table.'}
+        </Hint>
+      )}
     </div>
   );
 };

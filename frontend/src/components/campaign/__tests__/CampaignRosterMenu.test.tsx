@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
 import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 
@@ -40,9 +41,6 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: h.seat.userId } }) }));
 vi.mock('@/services/api', () => ({ api: h.api, default: h.api }));
 vi.mock('@/hooks/useTableRoll', () => ({ useTableRoll: () => h.tableRoll }));
-vi.mock('../../character/CharacterSheetViewerModal', () => ({
-  default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Sheet of ${character.id}`} />,
-}));
 vi.mock('../../character/CharacterSheetEditorModal', () => ({
   default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Editor of ${character.id}`} />,
 }));
@@ -66,6 +64,7 @@ const member = (userId: string, userName: string, role: CampaignRole): RosterMem
 });
 
 beforeEach(() => {
+  useOpenSheet.setState({ asked: null });
   h.seat.role = 'GM';
   h.seat.userId = 'dm';
   h.currentMap = { id: 'map-1', width: 20, height: 20 };
@@ -149,7 +148,7 @@ describe("what a roster character's menu items do", () => {
 
   it('View character sheet opens the sheet and closes the menu', async () => {
     expect(await choose('View character sheet')).toBe(true);
-    expect(await screen.findByRole('dialog', { name: 'Sheet of p1-char' })).toBeInTheDocument();
+    expect(useOpenSheet.getState().asked?.characterId).toBe('p1-char');
   });
 
   it('Roll opens the roll picker at the menu’s point and closes the menu', async () => {

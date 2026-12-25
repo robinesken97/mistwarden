@@ -83,6 +83,8 @@ export interface SheetActionsOptions {
   canEdit: boolean;
   /** The campaign's GM: gives and takes inspiration, and levels up without approval. */
   isGm: boolean;
+  /** False for a sheet kept in a folded or covered panel: the table's notice then shows its death saves. */
+  visible?: boolean;
   /** Spends a hit die at the table: the server rolls it and heals (`character.hitdice.spend` with heal); omitted where the sheet cannot roll there. */
   spendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
   /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
@@ -181,7 +183,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext, rollName, onRoll }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext, rollName, onRoll, visible = true }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -234,7 +236,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const nextXp = nextLevelXp(sheetNow.level);
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
-  useSheetShowsDeathSaves(character.id, !!socket && canEdit);
+  useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);
 
 
   const keepOwner = (saved: Character) => setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
@@ -555,7 +557,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // Auto rolls it on the owner's page and ends the concentration on a failure; suggest and manual prompt. Without a joined table the
   // page rolls it in its own log and saves the change itself.
   const concentrationSave = useConcentrationSave({
-    socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter, mode: concentrationRule, rollMode, rollContext,
+    socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: ownsCharacter && visible, mode: concentrationRule, rollMode, rollContext,
     local: {
       roll: rollTotal && (async (save) => {
         const worked = fifthEditionSaveBreakdown(sheetNow, 'constitution');

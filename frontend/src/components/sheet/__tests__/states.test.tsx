@@ -318,6 +318,7 @@ describe('a character in a form', () => {
     const own = within(which).getByRole('button', { name: /^Aldric, 38 / });
     fireEvent.click(own);
     expect(own.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText(/While you are a Brown Bear, its AC, Speed, Initiative/)).toBeTruthy();
     fireEvent.click(button('Revert from Brown Bear'));
     expect(onRevert).toHaveBeenCalled();
   });

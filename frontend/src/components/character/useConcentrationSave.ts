@@ -18,6 +18,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { closeEverywhere, useSharedClose } from '@/hooks/useSharedClose';
 import type socketClient from '@/services/socket';
 import type { ConcentrationResultEvent } from '@/types';
 import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
@@ -49,6 +50,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   local?: { roll?: (save: { dc: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
 }): ConcentrationSave {
   const [result, setResult] = useState<ConcentrationCheck | null>(null);
+  useSharedClose(`concentration:${characterId}`, () => setResult(null));
   const owed = concentration?.pendingSaves?.[0] ?? null;
   const spell = concentration?.spell ?? '';
   const table = !!socket && mayRoll;
@@ -91,7 +93,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
     check: owed ? { ...owed, spell } : result,
     roll: owed ? roll : undefined,
     dismiss: () => {
-      if (!owed) { setResult(null); return; }
+      if (!owed) { closeEverywhere(`concentration:${characterId}`); return; }
       if (table) socket!.emitConcentrationDismiss({ characterId });
       else if (mayRoll) local?.dismiss();
     },

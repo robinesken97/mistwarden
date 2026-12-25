@@ -46,6 +46,7 @@
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
+import { createPortal } from 'react-dom';
 import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
   ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
@@ -59,6 +60,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useOpenSheet, type ShownCharacter } from '@/stores/openSheetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER, floatingBanner } from '@/stores/tableChromeStore';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
@@ -70,6 +72,7 @@ import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
+import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
@@ -82,6 +85,7 @@ import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
+import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
 import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
@@ -125,6 +129,7 @@ const COVER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
  */
 function fadeUnderHead(e: UIEvent<HTMLDivElement>) {
   const list = e.target as HTMLElement;
+  if (list.closest('[data-sheet]')) return;
   if (list.getBoundingClientRect().top - e.currentTarget.getBoundingClientRect().top > 1 || list.className.includes('mask-image')) return;
   list.style.maskImage = list.scrollTop > 0 ? 'linear-gradient(transparent, black 1.5rem)' : '';
 }
@@ -190,6 +195,14 @@ function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; 
   );
 }
 
+/** The rail's Sheet entry: the shown character's token ring, 20 px. */
+function SheetRing({ of }: { of: ShownCharacter }) {
+  return <TokenSymbol icon={null} name={of.name} type={of.player ? 'player' : 'npc'} disposition={null} className="size-5 [&>span]:text-xs!" />;
+}
+
+/** Which part of the panel a tab shows. */
+const partOf = (tab: WideTab) => (tab === 'party' || tab === 'sheet' ? tab : 'session');
+
 /** A Library tile at the top of the phone's ⋯ sheet: its icon over a 12 px label, 64 px tall. */
 function LibraryTile({ icon: Icon, label, tour, onSelect }: { icon: LucideIcon; label: string; tour: string; onSelect: () => void }) {
   return (
@@ -221,6 +234,7 @@ export default function DesktopTable({
   const mapSlot = useTableSlot('map');
   const sessionSlot = useTableSlot('session');
   const partySlot = useTableSlot('party');
+  const sheetSlot = useTableSlot('sheet');
   const librarySlot = useTableSlot('library');
   // A Library panel (Scenes, Tokens, ...) shows in the panel slot, or a sheet
   // on the dock, without choosing a tab: closing it shows what was there.
@@ -235,12 +249,16 @@ export default function DesktopTable({
   const widePanel = useWidePanel();
   const dock = useDockPanel();
   const panel = docked ? dock : widePanel;
-  const activeTab: WideTab = panel.party ? 'party' : sessionTab;
-  const tabKeys = wideTabsFor(isGM, phone);
+  // A 5E campaign's players and DM have a Sheet entry. Anyone else sees the panel's sheet when they open one from a menu.
+  const hasSheet = campaign.gameSystem === 'FIFTH_EDITION' && (isGM || userRole === 'PLAYER');
+  const sheetOf = useOpenSheet((s) => s.shown);
+  const part = panel.part === 'sheet' && !hasSheet && !sheetOf ? 'session' : panel.part;
+  const activeTab: WideTab = part === 'session' ? sessionTab : part;
+  const tabKeys = wideTabsFor(isGM, phone, hasSheet);
   /** The tab whose Library panel shows (Scenes, Library), if any. */
   const libraryTab = tabOfLibrary(library);
   /** The tab that takes the keyboard: the Library panel's while one shows (the GM's phone has none for it), else the panel's. */
-  const focusTab: WideTab = libraryTab && tabKeys.includes(libraryTab) ? libraryTab : activeTab;
+  const focusTab: WideTab = libraryTab && tabKeys.includes(libraryTab) ? libraryTab : tabKeys.includes(activeTab) ? activeTab : 'party';
   /** The Library panel a tab opens: its own, or the Library tab's last one. */
   const libraryOf = (tab: WideTab) => (tab === 'scenes' ? tab : libraryTabPanel(isGM));
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
@@ -260,7 +278,7 @@ export default function DesktopTable({
     if (useTableChrome.getState().library !== 'documents') return;
     closeLibrary();
     setSessionTab('handouts');
-    panel.choose({ open: true, party: false });
+    panel.choose({ open: true, part: 'session' });
     // Once, as the table mounts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -276,11 +294,11 @@ export default function DesktopTable({
   }, [userRole]);
 
   // Turning between a panel beside the tabs and the dock with the keyboard
-  // in the session panels or Party shows that part, so the control stays in
+  // in the session panels, Party or the sheet shows that part, so the control stays in
   // sight.
   useEffect(() => {
-    const part = partHoldingFocus();
-    if ((part === 'session' || part === 'party') && !panel.open) panel.choose({ open: true, party: part === 'party' });
+    const focused = partHoldingFocus();
+    if ((focused === 'session' || focused === 'party' || focused === 'sheet') && !panel.open) panel.choose({ open: true, part: focused });
     // As the layout mounts, and as the panel moves between the side and the dock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
@@ -292,7 +310,7 @@ export default function DesktopTable({
     if (LIBRARY_TABS.includes(tab)) {
       if (libraryTab !== tab) { openLibrary(libraryOf(tab)); return; }
       closeLibrary();
-      if (panel.open) panel.choose({ open: false, party: panel.party });
+      if (panel.open) panel.choose({ open: false, part: panel.part });
       return;
     }
     // Over a Library panel a tab shows its own panel, never folds it.
@@ -303,12 +321,12 @@ export default function DesktopTable({
       if (peek && tab === activeTab) return;
     }
     if (panel.open && tab === activeTab && library === null) {
-      panel.choose({ open: false, party: panel.party });
+      panel.choose({ open: false, part: panel.part });
       return;
     }
     if (isSessionTab(tab)) setSessionTab(tab);
-    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', ...(layout === 'phone' && { size: 'mid' }) });
-    else panel.choose({ open: true, party: tab === 'party' });
+    if (docked && !panel.open) dock.choose({ open: true, part: partOf(tab), ...(layout === 'phone' && { size: 'mid' }) });
+    else panel.choose({ open: true, part: partOf(tab) });
   };
 
   // The arrows, Home and End move between the tabs and show the one reached:
@@ -327,7 +345,7 @@ export default function DesktopTable({
     else {
       if (library !== null) closeLibrary();
       if (isSessionTab(next)) setSessionTab(next);
-      panel.choose({ open: true, party: next === 'party' });
+      panel.choose({ open: true, part: partOf(next) });
     }
     document.getElementById(`session-tab-${next}`)?.focus();
   };
@@ -388,9 +406,26 @@ export default function DesktopTable({
   // The chat counts as read only while its panel shows; folded, on Party or
   // its head alone, what arrives counts on the Log tab's badge.
   useEffect(() => {
-    setSessionShown(panel.open && !panel.party && library === null && !peek);
-    useTableChrome.setState({ partyShown: panel.open && panel.party && library === null });
-  }, [panel.open, panel.party, library, peek, setSessionShown]);
+    setSessionShown(panel.open && part === 'session' && library === null && !peek);
+    useTableChrome.setState({ partyShown: panel.open && part === 'party' && library === null, sheetShown: panel.open && part === 'sheet' && library === null && !peek });
+  }, [panel.open, part, library, peek, setSessionShown]);
+  // A sheet someone asked for (the map, Initiative, Party) brings the panel up, a docked one at its middle height, in front of the prompts.
+  const raised = useOpenSheet((s) => s.raised);
+  const [raisedSeen, setRaisedSeen] = useState(raised);
+  const onRaised = useEffectEvent(() => {
+    setRaisedSeen(raised);
+    if (library !== null) closeLibrary();
+    if (docked && useTableChrome.getState().waiting > 0) holdNotices('sheet');
+    if (docked) dock.choose({ open: true, part: 'sheet', size: 'mid' });
+    else panel.choose({ open: true, part: 'sheet' });
+  });
+  useEffect(() => { if (raised !== raisedSeen) onRaised(); }, [raised, raisedSeen]);
+  // An area is placed on the map: the panel beside it stays, one that lies over it folds.
+  const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) panel.choose({ open: false, part: panel.part }); });
+  useEffect(() => {
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
+    return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
+  }, []);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
@@ -411,7 +446,7 @@ export default function DesktopTable({
   const gripTarget = () => (libraryShown ? librarySheetRef.current : dockPanel.current);
   const dockDrag = libraryShown ? null : dragHeight;
   /** Sets the size; over the Library the dock stays folded or open as it was. */
-  const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, party: dock.party, size });
+  const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, part: dock.part, size });
   // A press on a sheet that is its head alone opens it and keeps its size.
   const toggleDockSize = () => { if (peek) holdNotices('sheet'); else setDockSize(dock.size === 'mid' ? 'tall' : 'mid'); };
   const onGripDown = (e: ReactPointerEvent<HTMLElement>) => {
@@ -439,12 +474,12 @@ export default function DesktopTable({
     const snap = nearestDockSnap(height, mid, tall);
     if (snap !== 'folded') setDockSize(snap);
     else if (libraryShown) closeLibrary();
-    else dock.choose({ open: false, party: dock.party });
+    else dock.choose({ open: false, part: dock.part });
   };
   // On a phone the browser's Back closes the open panel before it leaves the
   // page; a sheet or dialog over it closes first, whichever took its hold
   // first (sheetHistory).
-  const foldPanel = useEffectEvent(() => panel.choose({ open: false, party: panel.party }));
+  const foldPanel = useEffectEvent(() => panel.choose({ open: false, part: panel.part }));
   const backFolds = phone && panel.open;
   useEffect(() => {
     if (!backFolds) return undefined;
@@ -561,7 +596,7 @@ export default function DesktopTable({
               shown ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-fill',
             )}
           >
-            <span className="flex h-[1.0625rem] w-5 shrink-0 items-center justify-center"><Icon className="size-5 shrink-0" aria-hidden="true" /></span>
+            <span className="flex h-[1.0625rem] w-5 shrink-0 items-center justify-center">{key === 'sheet' && sheetOf ? <SheetRing of={sheetOf} /> : <Icon className="size-5 shrink-0" aria-hidden="true" />}</span>
             <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
             {key === 'log' && unreadChat > 0 && (
               <span
@@ -584,7 +619,7 @@ export default function DesktopTable({
   const panelBody = (
     <div className="relative min-h-0 flex-1" onScrollCapture={fadeUnderHead}>
       {/* The session panels are the page's, moved in here (tableHosts.tsx). */}
-      <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', panel.party && 'invisible')} />
+      <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', part !== 'session' && 'invisible')} />
       {/* The Party content is the page's, moved in here. */}
       <div
         ref={partySlot.ref}
@@ -592,17 +627,29 @@ export default function DesktopTable({
         aria-labelledby="session-tab-party"
         data-tour="panel-party"
         // The first entry stands 24 px under the head's line (app-rahmen).
-        className={cn('absolute inset-0 overflow-y-auto scroll-py-u8 p-4 pt-6', layout !== 'wide' && 'finger-controls', !panel.party && 'invisible')}
+        className={cn('absolute inset-0 overflow-y-auto scroll-py-u8 p-4 pt-6', layout !== 'wide' && 'finger-controls', part !== 'party' && 'invisible')}
+      />
+      {/* The character sheet, which scrolls by itself. */}
+      <div
+        ref={sheetSlot.ref}
+        role="tabpanel"
+        {...(hasSheet ? { 'aria-labelledby': 'session-tab-sheet' } : { 'aria-label': 'Sheet' })}
+        data-tour="panel-sheet"
+        className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', part !== 'sheet' && 'invisible')}
       />
     </div>
   );
+  // The sheet's own head stands in for the panel's, with the fold button in it (SheetHost).
+  const foldSlot = useTableChrome((s) => s.sheetFoldSlot);
+  const inSheet = part === 'sheet' && !peek ? foldSlot : null;
   const foldButton = (
     <button
       type="button"
-      onClick={() => panel.choose({ open: false, party: panel.party })}
+      onClick={() => panel.choose({ open: false, part: panel.part })}
       aria-label="Fold panel"
       title="Fold panel"
-      className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className={cn('inline-flex shrink-0 items-center justify-center text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
+        inSheet ? 'hit-44 size-8 rounded-lg' : 'size-11 rounded-xl focus-visible:outline-offset-2')}
     >
       {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
       {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
@@ -611,7 +658,7 @@ export default function DesktopTable({
     </button>
   );
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
-  const panelHeader = (
+  const panelHeader = inSheet ? createPortal(foldButton, inSheet) : (
     <PanelHeader
       className={peek ? 'border-transparent' : 'border-ink/20'}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
