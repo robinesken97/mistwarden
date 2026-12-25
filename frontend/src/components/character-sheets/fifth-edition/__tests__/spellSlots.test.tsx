@@ -74,13 +74,13 @@ describe('spell slots in the editor', () => {
         onCancel={vi.fn()}
       />
     );
-    fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
   }
 
   it(`stops each total at ${SPELL_SLOTS_MAX} and each used box at its total`, () => {
     openSpells({ ability: 'Wisdom', slots: slots({ total: 3, expended: 1 }), spells: [] });
-    const totals = screen.getAllByLabelText('Total');
-    const used = screen.getAllByLabelText('Used');
+    const totals = screen.getAllByLabelText(/^Level \d slots total$/);
+    const used = screen.getAllByLabelText(/^Level \d slots used$/);
     expect(totals).toHaveLength(9);
     expect(totals[0]).toHaveAttribute('max', String(SPELL_SLOTS_MAX));
     expect(used[0]).toHaveAttribute('max', '3');
@@ -88,8 +88,8 @@ describe('spell slots in the editor', () => {
 
   it('brings a stored total over the limit, and more used than the total, within it', () => {
     openSpells({ ability: 'Wisdom', slots: slots({ total: 5_000_000, expended: 6_000_000 }), spells: [] });
-    expect(screen.getAllByLabelText('Total')[0]).toHaveValue(SPELL_SLOTS_MAX);
-    expect(screen.getAllByLabelText('Used')[0]).toHaveValue(SPELL_SLOTS_MAX);
+    expect(screen.getAllByLabelText(/^Level \d slots total$/)[0]).toHaveValue(SPELL_SLOTS_MAX);
+    expect(screen.getAllByLabelText(/^Level \d slots used$/)[0]).toHaveValue(SPELL_SLOTS_MAX);
   });
 
   it('saves no more slots used than the total', async () => {
@@ -101,8 +101,8 @@ describe('spell slots in the editor', () => {
         onCancel={vi.fn()}
       />
     );
-    fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
-    const total = screen.getAllByLabelText('Total')[0];
+    fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
+    const total = screen.getAllByLabelText(/^Level \d slots total$/)[0];
     fireEvent.change(total, { target: { value: '2' } });
     fireEvent.blur(total);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -114,10 +114,10 @@ describe('spell slots in the editor', () => {
 
   it('lowers the used count when the total drops below it', () => {
     openSpells({ ability: 'Wisdom', slots: slots({ total: 4, expended: 3 }), spells: [] });
-    const total = screen.getAllByLabelText('Total')[0];
+    const total = screen.getAllByLabelText(/^Level \d slots total$/)[0];
     fireEvent.change(total, { target: { value: '2' } });
     fireEvent.blur(total);
-    expect(screen.getAllByLabelText('Used')[0]).toHaveValue(2);
+    expect(screen.getAllByLabelText(/^Level \d slots used$/)[0]).toHaveValue(2);
   });
 });
 

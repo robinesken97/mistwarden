@@ -5,6 +5,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData } from '../../../../types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { openNth } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -21,7 +22,7 @@ const wizard = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
 async function open(character = wizard()) {
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
   render(<FifthEditionCharacterEditor character={character} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
   const save = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -62,6 +63,7 @@ describe('the maximum of prepared spells in the editor', () => {
 
   it('marks a spell always prepared from the editor', async () => {
     const save = await open();
+    openNth(1);
     fireEvent.click(screen.getByLabelText('Always'));
     const data = await save();
     expect((data.spellcasting as { spells: Array<Record<string, unknown>> }).spells[0]).toMatchObject({ alwaysPrepared: true });

@@ -24,7 +24,7 @@ const FULL = /This list is full: a sheet holds at most 2 entries here/;
 
 function open(tab: RegExp, overrides: Record<string, unknown>) {
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter(overrides)} onSave={vi.fn()} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: tab }));
+  fireEvent.click(screen.getByRole('radio', { name: tab }));
 }
 
 const item = (name: string) => ({ name, quantity: 1, weight: 0, notes: '', equippable: false, equipped: false, requiresAttunement: false, attuned: false, value: 0 });
@@ -33,11 +33,11 @@ const spell = (name: string) => ({ level: 1, name, prepared: false, ritual: fals
 const die = { class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 };
 
 describe.each([
-  ['inventory', /Inventory/, '+ Add Item', () => ({ inventory: [item('Rope'), item('Torch')] }), () => ({ inventory: [item('Rope')] })],
-  ['attacks', /Combat/, 'Add an attack', () => ({ attacks: [attack('Sword'), attack('Dagger')] }), () => ({ attacks: [attack('Sword')] })],
-  ['hit dice', /Combat/, '+ Add Hit Die', () => ({ hitDice: [die, die] }), () => ({ hitDice: [die] })],
-  ['spells', /Spells/, '+ Add Spell', () => ({ spellcasting: { ability: 'Wisdom', spells: [spell('Shield'), spell('Bless')] } }), () => ({ spellcasting: { ability: 'Wisdom', spells: [spell('Shield')] } })],
-  ['features', /Features/, '+ Add Feature', () => ({ featuresAndTraits: [{ name: 'Second Wind' }, { name: 'Action Surge' }] }), () => ({ featuresAndTraits: [{ name: 'Second Wind' }] })],
+  ['inventory', /Inventory/, 'Add an item', () => ({ inventory: [item('Rope'), item('Torch')] }), () => ({ inventory: [item('Rope')] })],
+  ['attacks', /Attacks/, 'Add an attack', () => ({ attacks: [attack('Sword'), attack('Dagger')] }), () => ({ attacks: [attack('Sword')] })],
+  ['hit dice', /Stats/, 'Add a hit die', () => ({ hitDice: [die, die] }), () => ({ hitDice: [die] })],
+  ['spells', /Spells/, 'Add a spell', () => ({ spellcasting: { ability: 'Wisdom', spells: [spell('Shield'), spell('Bless')] } }), () => ({ spellcasting: { ability: 'Wisdom', spells: [spell('Shield')] } })],
+  ['features', /Features/, 'Add a feature', () => ({ featuresAndTraits: [{ name: 'Second Wind' }, { name: 'Action Surge' }] }), () => ({ featuresAndTraits: [{ name: 'Second Wind' }] })],
 ])('the %s list', (_list, tab, button, full, room) => {
   it('turns its add button off at the limit, and says why', () => {
     open(tab, full());
@@ -87,19 +87,19 @@ describe('the lists with a lower limit of their own', () => {
   const damage = (n: number) => Array.from({ length: n }, () => ({ label: 'Two hands', damageRoll: '1d8', damageType: 'slashing' }));
   const fullAt = (max: number) => new RegExp(`This list is full: a sheet holds at most ${max} entries here`);
 
-  it('turns + Add Skill off at the custom skill limit', () => {
-    open(/Stats/, { customSkills: custom(FIFTH_EDITION_CUSTOM_SKILLS_MAX) });
-    expect(screen.getByRole('button', { name: '+ Add Skill' })).toBeDisabled();
+  it('turns Add a skill off at the custom skill limit', () => {
+    open(/Skills/, { customSkills: custom(FIFTH_EDITION_CUSTOM_SKILLS_MAX) });
+    expect(screen.getByRole('button', { name: 'Add a skill' })).toBeDisabled();
     expect(screen.getByText(fullAt(FIFTH_EDITION_CUSTOM_SKILLS_MAX))).toBeInTheDocument();
   });
 
-  it('keeps + Add Skill on below it', () => {
-    open(/Stats/, { customSkills: custom(FIFTH_EDITION_CUSTOM_SKILLS_MAX - 1) });
-    expect(screen.getByRole('button', { name: '+ Add Skill' })).toBeEnabled();
+  it('keeps Add a skill on below it', () => {
+    open(/Skills/, { customSkills: custom(FIFTH_EDITION_CUSTOM_SKILLS_MAX - 1) });
+    expect(screen.getByRole('button', { name: 'Add a skill' })).toBeEnabled();
   });
 
   it('turns "Damage roll" off at the limit for that attack alone', () => {
-    open(/Combat/, { attacks: [{ ...attack('Spear'), additionalDamage: damage(FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX) }, attack('Dagger')] });
+    open(/Attacks/, { attacks: [{ ...attack('Spear'), additionalDamage: damage(FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX) }, attack('Dagger')] });
     const [spear, dagger] = screen.getAllByRole('button', { name: 'Add damage roll' });
     expect(spear).toBeDisabled();
     expect(dagger).toBeEnabled();

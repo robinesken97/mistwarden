@@ -1,0 +1,99 @@
+// Added for Mistwarden on 2026-12-25.
+// The sheet editor's "Features" section: features and traits, proficiencies and languages.
+
+import { useState } from 'react';
+import { Feather } from 'lucide-react';
+import { Select } from '@/components/ui/Select';
+import { RowGroup } from '@/components/ui/Row';
+import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { readFeatureEntriesForEditing, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge } from '@/utils/featureEntries';
+import { readProficiencyGroups } from '@/utils/proficiencies';
+import { FIFTH_EDITION_PROFICIENCY_BOX_MAX } from '@/constants/sheetLimits';
+import { cn } from '@/utils/cn';
+import ListLimitNote, { listIsFull } from '../../ListLimitNote';
+import { AddRow, AreaEntry, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
+
+const PROFICIENCIES = [
+  ['armor', 'Armor', 'Light Armor, Medium Armor, Shields'],
+  ['weapons', 'Weapons', 'Simple Weapons, Martial Weapons, or specific weapons (Daggers, Longswords, Shortbows)'],
+  ['tools', 'Tools', "Thieves' Tools, Smith's Tools, Calligrapher's Supplies, Musical Instruments, Vehicles (Land/Water)"],
+  ['languages', 'Languages', 'Common, Elvish, Dwarvish, Draconic'],
+] as const;
+const RECHARGE = [['short', 'Short rest'], ['long', 'Long rest'], ['dawn', 'Dawn'], ['none', 'By hand']] as const;
+
+export default function FeaturesSection({ form }: { form: EditorForm }) {
+  const { data, update } = form;
+  const [open, setOpen] = useState<number | null>(null);
+  const features = readFeatureEntriesForEditing(data.featuresAndTraits);
+  const groups = readProficiencyGroups(data);
+  type Feature = (typeof features)[number];
+  const change = (index: number, next: (f: Feature) => Feature) => update('featuresAndTraits', features.map((f, i) => (i === index ? next(f) : f)));
+
+  return (
+    <>
+      <RowGroup title="Features and traits" note="Class features, racial traits and feats. A description is optional: leave it blank for anything that is just a name.">
+        {features.length === 0 && <NoRows>No features added yet.</NoRows>}
+        {features.map((feature, index) => {
+          const uses = feature.uses;
+          return (
+            <ListRow key={index}
+              symbol={<Feather aria-hidden="true" />}
+              title={feature.name || 'New feature'}
+              parts={[
+                uses ? `${uses.max} ${uses.max === 1 ? 'use' : 'uses'}` : null,
+                uses ? RECHARGE.find(([value]) => value === uses.recharge)?.[1] : null,
+                feature.foretold ? `${feature.foretold.count} foretold` : null,
+              ].filter(Boolean)}
+              open={open === index}
+              onToggle={() => setOpen(open === index ? null : index)}
+              removeLabel={`Remove ${feature.name || 'feature'}`}
+              onRemove={() => { setOpen(null); update('featuresAndTraits', features.filter((_, i) => i !== index)); }}
+            >
+              <TextEntry label="Name" id={`feature-${index}-name`} aria-label={`Feature ${index + 1} name`} placeholder="Feature name, e.g. Darkvision"
+                autoFocus={!feature.name} value={feature.name} onChange={(value) => change(index, (f) => ({ ...f, name: value }))} />
+              <div className="field-row grid grid-cols-2 gap-x-2">
+                <NumberEntry label="Uses" id={`feature-${index}-uses`} aria-label={`Feature ${index + 1} uses`} min={0} max={FEATURE_USES_MAX} fallback={0}
+                  value={uses?.max ?? 0}
+                  onChange={(max) => change(index, (f) => {
+                    const { uses: held, ...other } = f;
+                    const rest = { ...other, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
+                    return max > 0 ? { ...rest, uses: { max, used: Math.min(held?.used ?? 0, max), recharge: held?.recharge ?? 'long' } } : rest;
+                  })} />
+                <EditorField label="Recharge">
+                  <Select aria-label={`Feature ${index + 1} recharge`} className={cn(SELECT_BOX, 'text-left')} disabled={!uses} value={uses?.recharge ?? 'long'}
+                    onChange={(e) => change(index, (f) => (f.uses
+                      ? { ...f, uses: { ...f.uses, recharge: e.target.value as FeatureRecharge }, blocksMode: { ...f.blocksMode, uses: 'manual' as const } }
+                      : f))}>
+                    {RECHARGE.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </EditorField>
+              </div>
+              <NumberEntry label="Foretold rolls" id={`feature-${index}-foretold`} aria-label={`Feature ${index + 1} foretold rolls`} min={0} max={FORETOLD_MAX} fallback={0}
+                value={feature.foretold?.count ?? 0}
+                onChange={(count) => change(index, (f) => {
+                  const { foretold: _none, ...rest } = f;
+                  return count > 0 ? { ...rest, foretold: { count } } : rest;
+                })} />
+              <AreaEntry label="Description" id={`feature-${index}-description`} aria-label={`Feature ${index + 1} description`} placeholder="Description (optional)"
+                value={feature.description ?? ''} onChange={(value) => change(index, (f) => ({ ...f, description: value }))} />
+            </ListRow>
+          );
+        })}
+        <AddRow disabled={listIsFull(features)} onClick={() => { setOpen(features.length); update('featuresAndTraits', [...features, { name: '', description: '' }]); }}>
+          Add a feature
+        </AddRow>
+        <ListLimitNote full={listIsFull(features)} />
+      </RowGroup>
+
+      <AreaEntry label="Additional Features & Traits" id="fifth-edition-additional-features" rows={6} hint="Detailed descriptions of features, special abilities or notes."
+        value={data.additionalFeaturesAndTraits || ''} onChange={(value) => update('additionalFeaturesAndTraits', value)} />
+
+      <EditorHead>Proficiencies and languages</EditorHead>
+      {PROFICIENCIES.map(([key, label, placeholder]) => (
+        <AreaEntry key={key} label={label} id={`fifth-edition-proficiencies-${key}`} rows={2} placeholder={placeholder} maxLength={FIFTH_EDITION_PROFICIENCY_BOX_MAX}
+          value={groups[key] ?? ''} onChange={(value) => update(`proficiencies.${key}`, value)} />
+      ))}
+    </>
+  );
+}

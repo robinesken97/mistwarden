@@ -33,16 +33,6 @@ describe("the 5E sheet's open tab", () => {
   const accentOf = (hex: string) => sheetAccent(hex, PRESET_THEMES[0].colors.bgBase, PRESET_THEMES[0].colors.accent);
   const rootOf = (tab: HTMLElement) => tab.closest('[style*="--sheet-fill"]') as HTMLElement;
 
-  it('on the 5E editor is filled in the header colour, made readable on the page', () => {
-    render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ themeColor: 'Royal Blue' })} onSave={noop} onCancel={vi.fn()} />);
-    const tab = screen.getByRole('tab', { name: /Stats & Skills/ });
-    expect(tab).toHaveClass('bg-(--sheet-fill)', 'text-(--sheet-on-fill)');
-    expect(rootOf(tab).style.getPropertyValue('--sheet-fill')).toBe(accentOf('#1d4ed8').fill);
-    expect(rootOf(tab).style.getPropertyValue('--sheet-on-fill')).toBe(accentOf('#1d4ed8').onFill);
-  });
-
-  // The read-only sheet's tabs are text over a rule; the open one is
-  // underlined in the colour made readable on the page.
   it('on the 5E sheet is underlined in the header colour, made readable on the page', () => {
     render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: 'Royal Blue' })} />);
     const tab = screen.getByRole('tab', { name: /^Overview$/ });
@@ -64,18 +54,10 @@ describe("the 5E sheet's open tab", () => {
     expect(rootOf(tab).style.getPropertyValue('--sheet-accent')).toBe(`rgb(${PRESET_THEMES[0].colors.accent})`);
   });
 
-  it("fills the editor's ability modifiers in the sheet colour, the theme's accent without one", () => {
-    render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ themeColor: undefined })} onSave={noop} onCancel={vi.fn()} />);
-    const circle = screen.getByText('str').nextElementSibling as HTMLElement;
-    expect(circle).toHaveClass('bg-(--sheet-fill)', 'text-(--sheet-on-fill)');
-    expect(rootOf(circle).style.getPropertyValue('--sheet-fill')).toBe('rgb(var(--rgb-accent))');
-  });
-
-  it('stays without a colour in the editor until one is picked, and saves none', async () => {
+  // The editor is drawn as every editor window is; only the sheet takes the colour.
+  it('saves no colour from the editor until one is picked', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ themeColor: undefined })} onSave={onSave} onCancel={vi.fn()} />);
-    const tab = screen.getByRole('tab', { name: /Stats & Skills/ });
-    expect(rootOf(tab).style.getPropertyValue('--sheet-fill')).toBe('rgb(var(--rgb-accent))');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(onSave.mock.calls[0][0].themeColor).toBeUndefined();
@@ -130,15 +112,8 @@ describe('the Horror d100 sheet', () => {
 
 // The header is the player's colour, not the theme's, so its Save button is
 // drawn in fixed colours: in the theme's accent it could match the header.
-// The 5E editor's header is an accent box on the page instead, as its sheet's.
+// The 5E editor's Save is its window's own primary button.
 describe('the header Save button', () => {
-  it('on 5E is filled in the sheet colour, as the open tab is', () => {
-    render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ themeColor: undefined })} onSave={noop} onCancel={vi.fn()} />);
-    const save = screen.getByRole('button', { name: /^Save$/ });
-    expect(save).toHaveClass('bg-(--sheet-fill)', 'text-(--sheet-on-fill)');
-    expect(save).not.toHaveClass('bg-white');
-  });
-
   it.each([
     ['Fantasy d20', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />)],
     ['Horror d100', () => render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={noop} onCancel={vi.fn()} />)],

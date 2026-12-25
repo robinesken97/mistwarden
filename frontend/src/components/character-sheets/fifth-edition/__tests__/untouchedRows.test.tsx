@@ -41,18 +41,18 @@ function open() {
   };
 }
 
-const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+const tab = (name: RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
 const add = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 describe('rows added and never filled in', () => {
   it('are left out of the save', async () => {
     const save = open();
-    tab(/Combat/);
+    tab(/Attacks/);
     add('Add an attack');
     tab(/Inventory/);
-    add('+ Add Item');
+    add('Add an item');
     tab(/Spells/);
-    add('+ Add Spell');
+    add('Add a spell');
 
     const saved = await save();
     expect(saved.attacks).toEqual([]);
@@ -62,7 +62,7 @@ describe('rows added and never filled in', () => {
 
   it('are kept once something is typed in them', async () => {
     const save = open();
-    tab(/Combat/);
+    tab(/Attacks/);
     add('Add an attack');
     fireEvent.change(screen.getByLabelText('Name of attack 1'), { target: { value: 'Quarterstaff' } });
 
@@ -73,8 +73,8 @@ describe('rows added and never filled in', () => {
 describe('a new hit die', () => {
   it('starts with the character\'s class, and is kept as it is', async () => {
     const save = open();
-    tab(/Combat/);
-    add('+ Add Hit Die');
+    tab(/Stats/);
+    add('Add a hit die');
 
     expect(screen.getByLabelText('Class of hit dice 1')).toHaveValue('Wizard');
     expect((await save()).hitDice).toEqual([expect.objectContaining({ class: 'Wizard', die: 'd6' })]);
@@ -84,7 +84,7 @@ describe('a new hit die', () => {
 describe('a row a keyboard user tabs through', () => {
   it('is still left out when nothing was typed', async () => {
     const save = open();
-    tab(/Combat/);
+    tab(/Attacks/);
     add('Add an attack');
     for (const label of ['Attack Bonus', 'Range (ft)']) {
       const box = screen.getByLabelText(label);

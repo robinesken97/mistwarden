@@ -4,7 +4,9 @@
 
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle } from 'lucide-react';
+import { X, AlertTriangle, ScrollText } from 'lucide-react';
+import { DialogHeading } from '@/components/ui/Modal';
+import { cn } from '@/utils/cn';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { useToast } from '@/contexts/ToastContext';
@@ -199,6 +201,9 @@ export default function CharacterSheetEditorModal({
     }
   };
 
+  // The 5E editor is as narrow as the app's other editors (EditorWindow); its fields stand in the middle.
+  const fifth = character.gameSystem === 'FIFTH_EDITION';
+
   // Portaled to the body, as the sheet it is opened over is (sheetShell.ts).
   return (
     <>
@@ -209,7 +214,7 @@ export default function CharacterSheetEditorModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-sheet-editor-title"
-        className={SHEET_SHELL_DIALOG}
+        className={cn(SHEET_SHELL_DIALOG, fifth && 'bg-surface sm:max-w-[24rem]')}
       >
         {/* Close button, in flow rather than absolute. It used to be
             `absolute top-4 right-4`, but the dialog is not a positioned
@@ -218,7 +223,13 @@ export default function CharacterSheetEditorModal({
             would fix that but drop it straight onto the sheet's own palette
             button, which sits at the same offset inside the sheet header. A
             flow row keeps it clear of the sheet's controls at every width. */}
-        <div className="flex justify-end px-3 py-2 border-b border-hairline shrink-0">
+        <div className="flex items-center justify-end gap-u8 px-3 py-2 border-b border-hairline shrink-0">
+          {/* The other editors' head, drawn here; the dialog's name is the hidden title below. */}
+          {fifth && (
+            <div aria-hidden="true" className="mr-auto min-w-0 pl-1">
+              <DialogHeading icon={ScrollText} title="Edit character" subtitle={character.name} />
+            </div>
+          )}
           <button
             onClick={handleCancel}
             aria-label="Close dialog"

@@ -7,7 +7,7 @@
  * names its row, as the class feature and hit dice rows already did.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../fifth-edition/FifthEditionCharacterEditor';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
 import { HorrorD100CharacterEditor } from '../horror-d100/HorrorD100CharacterEditor';
@@ -27,7 +27,9 @@ const unnamed = (name: string) => name.trim() === '' || name.trim() === '×';
  */
 function unnamedButtons(): string[] {
   const found: string[] = [];
-  for (const tab of screen.getAllByRole('tab')) {
+  // The 5E editor's sections are the first segment row, the others' tabs a tab bar.
+  const tabs = screen.queryAllByRole('tab');
+  for (const tab of tabs.length ? tabs : within(screen.getAllByRole('radiogroup')[0]!).getAllByRole('radio')) {
     fireEvent.click(tab);
     for (const add of screen.queryAllByRole('button', { name: /^\+? ?Add\b/ })) fireEvent.click(add);
     for (const button of screen.queryAllByRole('button', { name: unnamed })) {

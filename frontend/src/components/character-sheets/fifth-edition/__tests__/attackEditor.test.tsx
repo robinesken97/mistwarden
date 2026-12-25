@@ -29,7 +29,7 @@ const full = {
 function open(attacks: Attack[]) {
   const onSave = vi.fn();
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ attacks })} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Attacks/ }));
   return async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
