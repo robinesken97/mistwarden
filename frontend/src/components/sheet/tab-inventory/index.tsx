@@ -3,7 +3,8 @@
  * The Inventory tab (5d S3): worn and held, attuned, carried and the purse, as the approved sheet sketches draw them
  * (nacht/skizzen/bogen-offen, "3 inventory"). A row opens to its facts, its place, its actions and its source.
  * What each control does is the old sheet's (InventoryList.tsx, EquipmentPlaces.tsx), through the same `live`.
- * Adding, editing and removing items wait for 5d S6.
+ * "Add item" ends Carried; a row's menu ("..." on the opened row, right click, long press, the context menu key) edits or
+ * removes it (ItemWindows.tsx).
  */
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
@@ -22,11 +23,14 @@ import { UsePips } from '@/components/character-sheets/fifth-edition/components/
 import { wholeNumber } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { CAP, OUT_OF_USE } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { metaNodes, useLibrarySources } from '@/components/campaign/LibraryRow';
+import { RowMore, useRowMenu } from '@/components/campaign/panelList';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components/ItemFields';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
@@ -52,6 +56,7 @@ import { chargesHint, chargeSpendChoice } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import type { TabProps } from '../types';
+import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
 import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
 import '@/styles/note-markdown.css';
 
@@ -209,6 +214,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     }
     if (!to.from || inventory !== to.from) back.current = null;
   });
+  // Rows are changed only where the sheet may be: someone who only looks gets no menu and no "Add item".
+  const canChange = !!live?.changeItem && !!live.removeItem;
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(canChange);
+  const [library, setLibrary] = useState(false);
+  // The window over a row, holding the row as it was opened; 'new' is one typed by hand.
+  const [editing, setEditing] = useState<{ index: number; start: InventoryItem } | 'new' | null>(null);
+  const [removing, setRemoving] = useState<{ index: number; name: string; key: string } | null>(null);
   const [kept, setSort] = useInventorySort(props.character.id);
   const sort = effectiveSort(kept, showWeight);
   const attacks = data.attacks ?? [];
@@ -438,10 +450,19 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const open = openRow.key === rowKey;
     const name = row.name;
     // Only the amount stands at a closed row's end; what is pressed is in the opened row (Robin 23.12.).
-    const trailing = counts(group, index) && quantityControl(index, 'slot-quantity mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]! [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!');
+    const more = open && canChange;
+    const amount = counts(group, index) && quantityControl(index, cn('slot-quantity [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!', !more && 'mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]!'));
+    // The menu's 44 px hang over the title line, so an opened row is as tall as without it.
+    const trailing = more ? (
+      <>
+        {amount}
+        <span className="-my-2 -mr-2 flex"><RowMore name={itemDisplayName(name)} menuKey={rowKey} open={menu?.key === rowKey} onPress={toggleMenu} /></span>
+      </>
+    ) : amount;
     return (
       <SheetRow
         key={rowKey}
+        menuKey={canChange ? rowKey : undefined}
         symbol={<SymbolGlyph src={carriedGlyph(row, link)} />}
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
@@ -460,6 +481,46 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       />
     );
   };
+
+  const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
+  const menuRow = inventory[menuIndex];
+  const menuItems: MenuItem[] = menu && menuRow ? [
+    { kind: 'command', id: 'edit', label: 'Edit', run: () => setEditing({ index: menuIndex, start: menuRow }) },
+    { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run: () => setRemoving({ index: menuIndex, name: menuRow.name, key: menu.key }) },
+  ] : [];
+
+  /** The library's picker, the window over one row and the question before a row goes. */
+  const windows = (): ReactNode => (
+    <>
+      {menu && menuRow && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${itemDisplayName(menuRow.name)}`} sheetTitle={itemDisplayName(menuRow.name)} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+      )}
+      {library && campaignId && live?.addItems && <ItemLibrary inventory={inventory} campaignId={campaignId} addItems={live.addItems} onClose={() => setLibrary(false)} />}
+      {editing === 'new' && live?.addItems && (
+        <ItemWindow title="Add item" done="Add" start={NEW_ITEM} campaignId={campaignId} onClose={() => setEditing(null)}
+          onSave={(item) => live.addItems!((stored) => [...stored, item])} />
+      )}
+      {editing && editing !== 'new' && live?.changeItem && (
+        <ItemWindow title="Edit item" done="Save" start={editing.start} campaignId={campaignId} onClose={() => setEditing(null)}
+          onSave={(item) => (JSON.stringify(item) === JSON.stringify(editing.start) ? Promise.resolve(true) : live.changeItem!(editing.index, editing.start, item))} />
+      )}
+      <ConfirmDialog
+        isOpen={removing !== null}
+        variant="quiet"
+        title="Remove item"
+        message={`Remove "${itemDisplayName(removing?.name ?? '')}" from the inventory? This cannot be undone.`}
+        confirmLabel="Remove"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const gone = removing!;
+          setRemoving(null);
+          // The rows below move up: the opened one would be another item's.
+          if (openRow.key === gone.key) openRow.toggle(gone.key);
+          void live?.removeItem?.(gone.index, gone.name);
+        }}
+      />
+    </>
+  );
 
   const attunable = live ? inventory.flatMap((row, index) => (row.requiresAttunement && !row.attuned ? [index] : [])) : [];
 
@@ -498,10 +559,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   return (
     // An opened row's box is ink of its own: the sketch keeps 16 px from a head's words to it and 28 px from it to the next head.
     // The coins' letters are tinted by metal, as the sketch writes them.
-    <div ref={setRoot} data-inventory-tab="" className="[&_.group-head+[data-open]]:mt-4 [&_[data-open]:last-child]:mb-7 [&_.bg-coin-gp]:text-[rgb(40_28_6)] [&_.bg-coin-sp]:text-[rgb(30_30_36)] [&_.bg-coin-pp]:text-[rgb(30_30_36)] [&_.bg-coin-cp]:text-[rgb(40_20_8)]">
+    <div ref={setRoot} {...menuHandlers} data-inventory-tab="" className="[&_.group-head+[data-open]]:mt-4 [&_[data-open]:last-child]:mb-7 [&_.bg-coin-gp]:text-[rgb(40_28_6)] [&_.bg-coin-sp]:text-[rgb(30_30_36)] [&_.bg-coin-pp]:text-[rgb(30_30_36)] [&_.bg-coin-cp]:text-[rgb(40_20_8)]">
       {core.onOwnPage && core.held && <Hint>{`Worn and held items are out of use until you revert from ${core.held.name}.`}</Hint>}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && 'mt-3')}>{live?.equipNote}</p>
-      {!inventory.length && <Hint className="mt-4">No items.</Hint>}
+      {!inventory.length && !live?.addItems && <Hint className="mt-4">No items.</Hint>}
       {groups.held.length > 0 && (
         <RowGroup as="div" title="Worn and held" className={cn(core.onOwnPage && OUT_OF_USE)}>
           {groups.held.map((index) => renderRow('held', index))}
@@ -549,7 +610,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
           )}
         </RowGroup>
       )}
-      {carried.length > 0 && (
+      {(carried.length > 0 || !!live?.addItems) && (
         <RowGroup as="div">
           <CarriedHead
             sort={sort}
@@ -560,12 +621,17 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
               : pounds(total))}
           />
           {carried.map((index) => renderRow('carried', index))}
+          {live?.addItems && (
+            <AddItemRow inventory={inventory} onPress={() => (campaignId ? setLibrary(true) : setEditing('new'))}
+              onHand={campaignId ? () => setEditing('new') : undefined} />
+          )}
         </RowGroup>
       )}
       <RowGroup as="div" title="Purse">
         <Purse currency={data.currency ?? { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }} live={live} />
       </RowGroup>
       {asking()}
+      {windows()}
     </div>
   );
 };

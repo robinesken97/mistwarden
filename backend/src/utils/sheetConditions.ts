@@ -376,9 +376,9 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
 // table's effects change (services/effectFollow.ts), from the rows in force on
 // the token and on the character it is bound to.
 
-/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. */
-export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined): number {
-  const feet = strongestSense(effects, 'darkvision');
+/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. `holder`: the creature as far as it is known (strongestSense). */
+export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined, holder?: unknown): number {
+  const feet = strongestSense(effects, 'darkvision', holder);
   if (feet <= 0) return 0;
   return Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
 }
@@ -416,7 +416,8 @@ export function tokensWithEffectSight<T extends { id: string; characterId?: stri
   const next = tokens.map((token) => {
     if (!token || typeof token !== 'object') return token;
     const effects = [...(targets.byToken.get(token.id) ?? []), ...(token.characterId ? targets.byCharacter.get(token.characterId) ?? [] : [])];
-    const sight = effectSightSquares(effects, feetPerSquare);
+    const { conditions, hp } = token as { conditions?: unknown; hp?: { current?: unknown; max?: unknown } | null };
+    const sight = effectSightSquares(effects, feetPerSquare, { conditions, hp: { current: hp?.current, maximum: hp?.max } });
     if ((token.effectSightRadius ?? 0) === sight) return token;
     changed = true;
     if (sight > 0) return { ...token, effectSightRadius: sight };

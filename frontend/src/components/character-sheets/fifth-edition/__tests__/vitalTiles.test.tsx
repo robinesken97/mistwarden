@@ -81,7 +81,7 @@ describe('what a tap does', () => {
     expect(tile('Initiative').getAttribute('aria-label')).toMatch(/Roll initiative/);
     expect(tile('Hit Dice').getAttribute('aria-label')).toMatch(/Spend one hit die/);
     await userEvent.hover(tile('Initiative'));
-    expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/Click to roll/);
+    expect((await screen.findByRole('tooltip', undefined, { timeout: 2000 })).textContent).toMatch(/^Initiative [+-]\d/);
   });
 
   it('says the full name of AC in the tile\'s tooltip, its label being the abbreviation', async () => {

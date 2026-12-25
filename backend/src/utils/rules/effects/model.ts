@@ -102,8 +102,9 @@ export type TempHitPointModifier =
    * Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet.
    * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, or as its
    * turn starts, and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
+   * `when`: only with `on`, for one given when an effect is put on is given once, and no state could take it back.
    */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn }
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[] }
   /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
@@ -135,9 +136,9 @@ export type Modifier =
    * An aura around the holder, as the map's zones work it (services/areaZones.ts featureAuras): `effect` is the area effect it gives
    * its own side within `feet` (Aura of Protection: protection, 10 feet, 30 from paladin level 18). None while the holder is unconscious.
    * A generic aura names no `effect`: it gives `grants` (aura.ts auraGrantEffect) to the creatures `reach` names (allies where absent),
-   * and ends with the effect that carries it (a concentration, a duration) as well.
+   * and ends with the effect that carries it (a concentration, a duration) as well. One that waits for a state begins and ends with it.
    */
-  | ({ kind: 'aura'; feet: Formula } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
+  | ({ kind: 'aura'; feet: Formula; when?: StateTag[] } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
   /** The hit point maximum cannot be reduced: a negative `hpMax` bonus counts for nothing while it lasts (evaluate.ts hpMaxTerms). */
   | { kind: 'hpMaxKept' }
   /**
@@ -149,8 +150,8 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
-  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; when?: Array<SheetTag | StateTag> }
+  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -169,7 +170,7 @@ export type Modifier =
    * `normalInDark`: its holder sees normally in darkness, magical too, that far (the warlock's Devil's Sight), where darkvision sees
    * it as dim light and no magical darkness. Read where a check judges the light (services/stealth.ts); the map draws it as darkvision.
    */
-  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true }
+  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true; when?: StateTag[] }
   /**
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
    * (Signature Spell); `level` is the level it is cast at (its own where absent), `minLevel` the character level from
@@ -180,7 +181,7 @@ export type Modifier =
   | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
-  | { kind: 'attack'; attack: FeatureAttack }
+  | { kind: 'attack'; attack: FeatureAttack; when?: StateTag[] }
   /** What a feature does around a rest (rest.ts). */
   | { kind: 'rest'; hook: RestHook }
   /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
@@ -194,7 +195,7 @@ export type Modifier =
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
-  | { kind: 'spellMod'; mod: SpellMod }
+  | { kind: 'spellMod'; mod: SpellMod; when?: StateTag[] }
   /** Hit points the feature gives when its holder uses it (heal.ts; the server heals, services/featureHeal.ts). */
   | ({ kind: 'heal' } & FeatureHeal)
   /** What the feature asks others to save against (saveAttack.ts; the server resolves it as a spell's save, services/featureSave.ts). */
@@ -419,15 +420,48 @@ export type FeatureTurnHook =
  */
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
+/** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'hit', 'damaged'] as const;
+export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
+
 /**
- * A reaction, by what it does when its trigger `on` happens to the holder (the trigger words are `Trigger`'s;
- * `hit`: an attack hits it, before the damage is applied):
- * - `ac`: `amount` more Armor Class against the triggering attack, and an effect with it on the holder for `rounds`
- *   on the holder's own clock, so it ends as its next turn starts at 1 (Shield: 5, 1);
- * - `halve`: the triggering attack's damage halved (Uncanny Dodge).
- * A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
+ * What must hold for a reaction to be offered, each only where it is given:
+ * - `feet`: how near the creature that set it off is; for `allyAttacked`, how near the creature attacked is;
+ * - `sees`: the holder sees the creature that set it off;
+ * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
+ * - `shield`: the holder has a shield in use.
  */
-export type ReactionHook = { on: 'hit'; do: 'ac'; amount: number; rounds: number } | { on: 'hit'; do: 'halve' };
+export interface ReactionNeeds {
+  feet?: number;
+  sees?: true;
+  attack?: (typeof REACTION_ATTACKS)[number];
+  weapon?: true;
+  shield?: true;
+}
+export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
+
+/**
+ * A reaction, by what it does when its moment `on` comes to the holder:
+ * - `hit`, an attack hits it, before the damage is applied:
+ *   - `ac`: `amount` more Armor Class against the triggering attack, and with `rounds` an effect with it on the holder's own
+ *     clock, so it ends as its next turn starts at 1 (Shield: 5, 1); without, against that attack alone (Parry);
+ *   - `halve`: the triggering attack's damage halved (Uncanny Dodge);
+ *   - `reduce`: the triggering attack's damage less `dice` and `amount` (Deflect Missiles: 1d10 + Dexterity + monk level);
+ * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
+ *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
+ * - `allyAttacked`, a creature near the holder is attacked, before the roll: `disadvantage` on that roll (Protection);
+ * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
+ *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke).
+ * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
+ */
+export type ReactionHook = ReactionNeeds & (
+  | { on: 'hit'; do: 'ac'; amount: Formula; rounds?: number }
+  | { on: 'hit'; do: 'halve' }
+  | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
+  | { on: 'castSpell'; do: 'counter'; level: number }
+  | { on: 'allyAttacked'; do: 'disadvantage' }
+  | { on: 'damaged'; do: 'save'; ability: AbilityKey; dice: DiceFormula; type: DamageType; perSlot?: number; half?: true }
+);
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
