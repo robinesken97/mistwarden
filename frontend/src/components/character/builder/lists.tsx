@@ -3,14 +3,18 @@
  * one of the player's own, and the head of what is chosen.
  */
 import { useState, type ReactNode } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { Check, Languages, Plus, type LucideIcon } from 'lucide-react';
+import { PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import Button from '@/components/ui/Button';
+import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
 import { BlockRows } from '@/components/ui/Block';
 import { Input, Select } from '@/components/ui/Input';
 import { moveFocus } from '@/components/ui/menu';
 import { Row } from '@/components/ui/Row';
 import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
+import type { GrantWhat } from '@/utils/rules/effects';
+import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
@@ -57,6 +61,17 @@ export function ChoiceRow({ lead, title, line, selected, onClick, onDoubleClick,
       {open && <div className="ml-13 flex flex-col gap-4">{open}</div>}
     </div>
   );
+}
+
+/** The symbol of one thing a grant offers: a skill its own, the others their kind's. */
+export function grantIcon(what: GrantWhat, name: string): LucideIcon {
+  if (what === 'skill') return SKILL_ICONS[FIFTH_EDITION_SKILLS.find((d) => d.label === name)?.key ?? ''] ?? PROFICIENCY_ICON;
+  if (what === 'language') return Languages;
+  if (what === 'save') return SAVE_ICON;
+  const kind: ItemKindSymbol = what === 'weapon' ? (/bow/i.test(name) ? 'bow' : 'weapon') : what === 'armor' ? (/shield/i.test(name) ? 'shield' : 'armor') : 'tool';
+  // An item kind is a shipped picture, drawn where a line icon goes.
+  const KindIcon = ({ className }: { className?: string }) => <ItemKindIcon kind={kind} size={18} className={className} />;
+  return KindIcon as unknown as LucideIcon;
 }
 
 /** A dashed ring with a plus, and what it adds. */

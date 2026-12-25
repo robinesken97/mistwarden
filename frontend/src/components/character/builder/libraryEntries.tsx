@@ -48,7 +48,8 @@ export function Entry({ lead, title, line, control, children, below, peek }: {
   return (
     <div data-row-item="" data-open={shown ? '' : undefined} className={cn(shown && OPENED)}>
       <div className="flex items-center gap-2">
-        <Row {...BUTTON_ROW} aria-expanded={children ? open : undefined} onClick={() => setOpen(!open)} lead={lead} title={title} line={peek && shown ? undefined : line}
+        {/* Nothing to open (a row that only holds a choice below it): no button. */}
+        <Row {...(children ? { ...BUTTON_ROW, 'aria-expanded': open, onClick: () => setOpen(!open) } : {})} lead={lead} title={title} line={peek && shown ? undefined : line}
           className="min-w-0 flex-1 text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
         {control}
       </div>

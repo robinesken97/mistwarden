@@ -592,7 +592,7 @@ describe('what the level gives, as figures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Level 4: +2 to constitution' }));
     expect(screen.getByText('CON modifier').parentElement).toHaveTextContent('+2 →+3');
     // 20, plus the average 6 and the old +2, plus one more for each of the four levels.
-    expect(screen.getAllByText('Hit points').slice(-1)[0].parentElement).toHaveTextContent('28 →32');
+    expect(screen.getAllByText('Hit points').slice(-1)[0].parentElement).toHaveTextContent(/Hit points\+4$/);
   });
 
   it('lists the hit dice a pool each when a second class is taken, never their sum', async () => {
@@ -615,7 +615,20 @@ describe('what the level gives, as figures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Raise d10 rolled at the table' }));
     fireEvent.click(screen.getByRole('button', { name: 'Raise d10 rolled at the table' }));
     await nextUntil('Summary');
-    expect(screen.getByText(/^Rolled 2, /)).toBeInTheDocument();
+    // The buttons count from the average, 6 on a d10.
+    expect(screen.getByText(/^Rolled 8, /)).toBeInTheDocument();
+  });
+
+  it('takes the die typed as a number, and no number above its faces', async () => {
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Hit points');
+    const box = screen.getByRole('textbox', { name: 'd10 rolled at the table' });
+    fireEvent.change(box, { target: { value: '7' } });
+    fireEvent.change(box, { target: { value: '74' } });
+    expect(box).toHaveValue('7');
+    await nextUntil('Summary');
+    expect(screen.getByText(/^Rolled 7, /)).toBeInTheDocument();
   });
 
   it('counts the new spells against what the class table adds', async () => {

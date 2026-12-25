@@ -43,6 +43,8 @@ export interface StepFrameProps {
   /** The fact a phone's head has room for. */
   phoneFact: number;
   onStep: (index: number) => void;
+  /** Steps are only ever gone back to: the later ones are dimmed and take no press. */
+  backOnly?: boolean;
   onNext: () => void;
   /** Left out, or on the last step, there is no Skip. */
   onSkip?: () => void;
@@ -112,7 +114,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -142,11 +144,11 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <ol className="flex flex-col gap-1">
             {steps.map((s, i) => (
               <li key={s.id}>
-                <button type="button" onClick={() => { setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
+                <button type="button" aria-disabled={(backOnly && i > index) || undefined} onClick={() => { if (backOnly && i > index) return; setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
                   aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`}
                   className={cn('flex w-full items-center rounded-xl text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
                     'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 max-sm:h-11 max-sm:gap-4 max-sm:px-3 max-sm:text-base',
-                    i === index ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
+                    i === index ? 'bg-fill-on text-brand-ink' : backOnly && i > index ? 'cursor-default text-ink-muted opacity-50' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
                   <span aria-hidden="true" className="relative flex h-[1.0625rem] w-5 shrink-0 items-center justify-center [&>svg]:size-[1.0625rem]">
                     {s.icon}
                     <Badge count={open[i]} mark={i === index ? undefined : marks[i]} />

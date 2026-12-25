@@ -22,7 +22,8 @@ import {
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
-import { AddRow, ChoiceRow, DetailHead, Marks, OwnEntry, PROSE, TwoUp, ChoiceList } from '@/components/character/builder/lists';
+import { AddRow, ChoiceRow, DetailHead, grantIcon, Marks, OwnEntry, PROSE, TwoUp, ChoiceList } from '@/components/character/builder/lists';
+import { EXPERTISE_ICON, PROFICIENCY_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
 import { abilityWords, CASTER, ClassRing, factIcon, FACTS, firstSentence } from '@/components/character/builder/originSteps';
 import { EditorField } from '@/components/campaign/EditorWindow';
@@ -122,19 +123,35 @@ const STEP_TITLES: Record<StepId, string> = {
 };
 const SKIPPABLE: ReadonlySet<StepId> = new Set(['features', 'asi', 'spells']);
 
-/** − number +, its label above; no number yet: a dash that the first press replaces with the lowest. */
-function Stepper({ label, heading = label, value, min, max, onChange }: {
-  label: string; heading?: string; value: number | undefined; min: number; max: number; onChange: (n: number) => void;
+/**
+ * − number +, its label above; no number yet: a dash that the first press replaces with the lowest.
+ * With `start` the number can be typed, and both buttons count from `start`, shown muted until then.
+ */
+function Stepper({ label, heading = label, value, start, min, max, onChange }: {
+  label: string; heading?: string; value: number | undefined; start?: number; min: number; max: number; onChange: (n: number) => void;
 }) {
+  // What is being typed, shown while the field has the focus: it may be empty on the way to another number.
+  const [draft, setDraft] = useState<string | null>(null);
+  const from = value ?? start;
+  const step = (by: number) => { setDraft(null); onChange(from === undefined ? min : Math.min(max, Math.max(min, from + by))); };
   return (
     <div className="flex flex-col gap-3">
       <div className={cn(TRIM, 'text-sm font-semibold text-ink')}>{heading}</div>
       <div className="flex items-center gap-2">
-        <Button type="button" variant="soft" iconOnly aria-label={`Lower ${label.toLowerCase()}`} disabled={value === undefined || value <= min} onClick={() => onChange(Math.max(min, (value ?? min) - 1))}>
+        <Button type="button" variant="soft" iconOnly aria-label={`Lower ${label.toLowerCase()}`} disabled={from === undefined || from <= min} onClick={() => step(-1)}>
           <Minus className="size-5" aria-hidden="true" />
         </Button>
-        <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}><span className={TRIM}>{value ?? '–'}</span></output>
-        <Button type="button" variant="soft" iconOnly aria-label={`Raise ${label.toLowerCase()}`} disabled={value !== undefined && value >= max} onClick={() => onChange(value === undefined ? min : Math.min(max, value + 1))}>
+        {start === undefined ? <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}><span className={TRIM}>{value ?? '–'}</span></output> : (
+          <input type="text" inputMode="numeric" aria-label={label} className={cn(NUMBER_BOX, 'h-11 w-16 text-center placeholder:text-ink-muted')} placeholder={String(start)} value={draft ?? value ?? ''}
+            onFocus={(e) => e.target.select()} onBlur={() => setDraft(null)}
+            onChange={(e) => {
+              const typed = e.target.value.replace(/\D/g, '');
+              if (Number(typed) > max) return;
+              setDraft(typed);
+              if (Number(typed) >= min) onChange(Number(typed));
+            }} />
+        )}
+        <Button type="button" variant="soft" iconOnly aria-label={`Raise ${label.toLowerCase()}`} disabled={from !== undefined && from >= max} onClick={() => step(1)}>
           <Plus className="size-5" aria-hidden="true" />
         </Button>
       </div>
@@ -162,6 +179,7 @@ function Gains({ rows }: { rows: Gain[] }) {
   );
 }
 
+const CAP = '[text-box:trim-both_cap_alphabetic]';
 const dieIcon = (faces: number): LabelIcon => function Icon({ className }) { return <DieIcon face={faces as DieFace} size={18} className={className} />; };
 const ring = (icon: typeof Star) => <SymbolDisc icon={icon} ring={CHOICE_RING} className="size-10" />;
 /** "1st level slots", the ordinals in one slot so the words stand under each other. */
@@ -400,6 +418,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         phoneFact={2}
         // Back only: a step ahead is reached through Next, which holds what a step requires.
         onStep={(i) => { if (i < current1) go(i - current1); }}
+        backOnly
         onNext={step === 'summary' ? () => void apply() : next}
         onSkip={SKIPPABLE.has(step) ? skip : undefined}
         nextDisabled={step === 'summary' ? !prepared?.entry : !canNext}
@@ -724,13 +743,13 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, r
           </button>
           <button type="button" aria-pressed={mode === 'average'} disabled={!ways.average} className={tile(mode === 'average')} onClick={() => onMode('average')}>
             <span className={TRIM}>Take the average</span>
-            {!ways.average ? closed : <span className={face}>{averageHitDie(die)}</span>}
+            {!ways.average ? closed : <span className={face}><DieIcon face={die as DieFace} size={30} />{averageHitDie(die)}</span>}
             {mode === 'average' && mark}
           </button>
         </div>
         {ways.roll && (
           <div className="pt-6">
-            <Stepper label={`d${die} rolled at the table`} heading="Rolled a real die? Enter it." value={rolled ? roll : undefined} min={1} max={die} onChange={(n) => { onRoll(n); onMode('roll'); }} />
+            <Stepper label={`d${die} rolled at the table`} heading="Rolled a real die? Enter it." value={rolled ? roll : undefined} start={averageHitDie(die)} min={1} max={die} onChange={(n) => { onRoll(n); onMode('roll'); }} />
           </div>
         )}
       </RowGroup>
@@ -801,27 +820,30 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
   const full = offer.chosen.length >= offer.count;
   const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
   const label = `${offer.feature}: choose ${offerLabel(offer)}`;
+  const Mark = offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON;
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="font-semibold text-ink">Choose {offerLabel(offer)}</span>
-        <span className="text-ink-muted">{offer.chosen.length} of {offer.count}</span>
+      <div className="flex items-center gap-2 text-sm">
+        <Mark className="size-[1.125rem] shrink-0 text-ink-secondary" aria-hidden="true" />
+        <span className={cn(CAP, 'font-semibold text-ink')}>Choose {offerLabel(offer)}</span>
+        <span className={cn(CAP, 'text-ink-muted')}>{offer.chosen.length} of {offer.count}</span>
       </div>
       {!offer.from ? (
         <Input aria-label={label} className="h-11" maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
       ) : offer.from.length > 5 ? (
         <div role="group" aria-label={label}>
-          <TwoUp items={offer.from} render={(name) => <ChoiceRow key={name} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />} />
+          <TwoUp items={offer.from} render={(name) => <ChoiceRow key={name} lead={ring(grantIcon(offer.what, name))} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />} />
         </div>
       ) : (
         <div role="group" aria-label={label} className="flex flex-wrap gap-2">
           {offer.from.map((name) => {
             const on = offer.chosen.includes(name);
+            const Icon = grantIcon(offer.what, name);
             return (
               <button key={name} type="button" aria-pressed={on} onClick={() => toggle(name)}
-                className={cn('inline-flex h-11 items-center rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-brand-ink' : 'border-hairline text-ink-muted hover:text-ink')}>
-                {name}
+                className={cn('inline-flex h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand', on ? 'border-brand bg-brand/14 text-brand-ink' : 'border-hairline text-ink-muted hover:text-ink')}>
+                <Icon className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{name}</span>
               </button>
             );
           })}
@@ -854,7 +876,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
     const now = after.stats[a].modifier;
     const rows: Gain[] = [{ key: a, icon: ABILITY_ICONS[a], label: `${SHORT[a]} modifier`, was: signed(was), now: signed(now) }];
     // Constitution raises the hit points of every level held, this one included (the engine's own sum).
-    if (a === 'constitution' && now !== was && after.hp) rows.push({ key: 'hp', icon: Heart, label: 'Hit points', was: after.hp.maximum - (now - was) * after.level, now: after.hp.maximum, lilac: true });
+    if (a === 'constitution' && now !== was && after.hp) rows.push({ key: 'hp', icon: Heart, label: 'Hit points', now: signed((now - was) * after.level), lilac: true });
     return rows;
   });
   return (

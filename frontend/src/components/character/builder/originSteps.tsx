@@ -224,9 +224,9 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
     <div className="flex flex-col gap-3">
       <div className={cn(CAP, 'text-sm font-semibold')}>Starting level</div>
       <div className="flex items-center gap-2">
-        <Button type="button" variant="soft" className="w-11 px-0" aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
+        <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
         <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
-        <Button type="button" variant="soft" className="w-11 px-0" aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
+        <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
         <Marks className="ml-2 text-ink-muted">{[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]}</Marks>
       </div>
     </div>

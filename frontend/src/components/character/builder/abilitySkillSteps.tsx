@@ -30,7 +30,7 @@ import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
-import { AddRow, ChoiceList, ChoiceRow, Marks, PROSE, BUTTON_ROW } from './lists';
+import { AddRow, ChoiceList, ChoiceRow, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -254,7 +254,10 @@ function GrantOfferRows({ offer, onPick }: { offer: GrantOffer; onPick: (names: 
       <p className={cn(PROSE, 'mb-1')}>{offer.feature}, choose {offerLabel(offer)}, {offer.chosen.length} of {offer.count} chosen.</p>
       <div role="group" aria-label={label}>
         <ChoiceList>
-          {offer.from.map((name) => <ChoiceRow key={name} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />)}
+          {offer.from.map((name) => {
+            const Icon = grantIcon(offer.what, name);
+            return <ChoiceRow key={name} lead={<SymbolDisc icon={Icon} ring={CHOICE_RING} className="size-10" />} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />;
+          })}
         </ChoiceList>
       </div>
     </div>
