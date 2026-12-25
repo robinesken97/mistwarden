@@ -45,7 +45,6 @@ const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
   '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
   '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
-  '/src/pages/ProfilePage.tsx': [1, 'the profile form footer: Wave 3 (profile and MFA)'],
   '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
 };
 
