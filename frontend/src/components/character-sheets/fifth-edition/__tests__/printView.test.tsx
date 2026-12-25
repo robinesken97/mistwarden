@@ -13,7 +13,7 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
-import { cardRows, cardSize, collectPrintSpells, defaultPaper, packPages } from '@/utils/printSpells';
+import { collectPrintSpells, deckRows, textColumns, defaultPaper, packPages } from '@/utils/printSpells';
 import { flowRows } from '@/utils/printFeatures';
 import { section } from '../print/PrintPages';
 import { contrastRatio } from '@/utils/color';
@@ -99,14 +99,47 @@ describe('the spells a spellbook prints', () => {
     expect(rows.map((r) => r.name)).toEqual(['Light', 'Fire Bolt', 'Magic Missile', 'Shield', 'Homebrew Ward', 'Glimmerweave']);
   });
 
-  it('gives a long text a wider card, never a cut one, and fills each row of three', () => {
-    const text = (chars: number) => 'word '.repeat(chars / 5);
-    expect([200, 700, 1000, 1400, 2500].map((n) => cardSize(text(n)).span)).toEqual([1, 1, 2, 2, 3]);
-    expect([3000, 8000].map((n) => cardSize(text(n)).tall)).toEqual([false, true]);
-    // Long components take lines from the text.
-    expect(cardSize(text(700), 'V, S, M (a gem worth at least 1,000 gp and a silver spoon)').span).toBe(2);
-    // The second wide card waits; the narrow one behind it takes the place.
-    expect(cardRows([1, 2, 1, 3, 1])).toEqual([[0, 1], [2, 4], [3]]);
+  /** A card's height at each width it can take. */
+  const sized = (third: number, half = third, two = half, whole = two) => ({ 2: third, 3: half, 4: two, 6: whole });
+  const laid = (heights: ReturnType<typeof sized>[], page = { used: 0, room: 0 }) => {
+    const rows = deckRows(heights, { ...page, head: 0, again: 0, gap: 12 });
+    // Every row fills the width, and the cards keep their order.
+    expect(rows.map((r) => r.widths.reduce<number>((a, b) => a + b, 0))).toEqual(rows.map(() => 6));
+    expect(rows.flatMap((r) => r.cards)).toEqual(heights.map((_, i) => i));
+    return rows;
+  };
+
+  it('fills every row with thirds, halves, two thirds and a third or one card, the long text in the wide place', () => {
+    const short = sized(100);
+    expect(laid([short, short, short, short]).map((r) => r.widths)).toEqual([[2, 2, 2], [6]]);
+    expect(laid([short]).map((r) => r.widths)).toEqual([[6]]);
+    expect(laid([sized(300, 200, 150, 100), sized(150, 100)]).map((r) => r.widths)).toEqual([[4, 2]]);
+    expect(laid([sized(150, 100), sized(300, 200, 150, 100)])[0]).toMatchObject({ widths: [2, 4], height: 150 });
+    // Two cards share a row, however unlike.
+    expect(laid([sized(900, 600, 450, 300), short])).toHaveLength(1);
+  });
+
+  it('parts a text into columns at sentences, list items and paragraphs, nothing lost or reordered', () => {
+    const text = 'One is here. Two is here.\n\n**At Higher Levels. Still bold.** Three is here.\n\n- first item\n- second item\n\n| a | b |\n|---|---|\n| 1 | 2 |';
+    const words = (s: string) => s.split(/\s+/).join(' ');
+    for (const n of [2, 3]) {
+      const columns = textColumns(text, n);
+      expect(columns).toHaveLength(n);
+      expect(words(columns.join(' '))).toBe(words(text));
+      expect(columns.every((c) => c.split('**').length % 2 === 1)).toBe(true);
+    }
+    expect(textColumns(text, 3).filter((c) => c.includes('|---|'))).toHaveLength(1);
+    expect(textColumns('Short.', 3)).toEqual(['Short.']);
+  });
+
+  it('never cuts a row at a page, and keeps no empty foot over 40 mm where a split avoids it', () => {
+    const long = sized(350, 250, 200, 140);
+    // 300 px left: three thirds would leave them empty, so a card over the whole width goes first.
+    expect(laid([long, long, long], { used: 700, room: 1000 })[0]!.height + 12).toBeLessThanOrEqual(300);
+    // Higher than a page beside each other: one under another, over the whole width.
+    const huge = sized(2000, 1500, 1200, 700);
+    expect(laid([huge, huge, huge], { used: 0, room: 1000 }).map((r) => r.widths)).toEqual([[6], [6], [6]]);
+    expect(laid([huge, huge], { used: 0, room: 1000 }).map((r) => r.widths)).toEqual([[6], [6]]);
   });
 });
 
@@ -127,7 +160,7 @@ describe('the artwork of the printed sheet', () => {
 
   it('stands behind every sheet page, hidden from readers, the night scene only on the first', async () => {
     // With nothing measured a page is one flow, and the spellbook alone is no sheet page: two groups come from a tall block.
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('pp-room') ? 100 : this.dataset.block ? 60 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('pp-room') ? 100 : this.dataset.measure?.startsWith('block-') ? 60 : 0; });
     renderPage('?show=sheet');
     await screen.findByRole('switch', { name: 'Artwork' });
     const pages = [...document.querySelectorAll('section.print-page')];
@@ -137,7 +170,7 @@ describe('the artwork of the printed sheet', () => {
     expect(art.map((svg) => svg!.getAttribute('data-art-scene'))).toEqual(pages.map((_, i) => (i === 0 ? 'night' : 'hills')));
   });
 
-  it('is on until switched off, and off leaves the plain sheet', async () => {
+  it('is on until switched off, and off leaves the same pages without it', async () => {
     renderPage('?show=sheet');
     const toggle = await screen.findByRole('switch', { name: 'Artwork' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -145,7 +178,6 @@ describe('the artwork of the printed sheet', () => {
     await waitFor(() => expect(document.querySelector('.pp-art')).toBeNull());
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(document.querySelector('.print-root')).not.toHaveAttribute('data-art');
-    expect(document.querySelector('.pp-framed, .pp-block')).toBeNull();
     expect(document.querySelectorAll('section.print-page')).toHaveLength(1);
   });
 
@@ -208,7 +240,7 @@ describe('the print view', () => {
   });
 
   const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
-  const card = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-spell-card]')].find((c) => c.querySelector('.pp-card-name')!.textContent === name)!;
+  const card = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-spell-card]')].find((c) => c.querySelector('.pp-card-name > :last-child')!.textContent === name)!;
 
   it('prints Spellcasting directly over the spells, a head a level and their cards, in the sheet’s own pages', async () => {
     const { container } = renderPage('?show=both');
@@ -260,7 +292,9 @@ describe('the print view', () => {
     expect(document.body.textContent).not.toMatch(/Prepare/);
     const third = screen.getByRole('heading', { name: /3rd level/ });
     expect(third.querySelector('.pp-pact [aria-label="2 pact slots"]')).not.toBeNull();
-    expect(third.nextElementSibling).toHaveTextContent('Slots for spells cast at a higher level.');
+    // The head alone, side by side with the other levels that hold nothing: no sentence under it.
+    expect(third.parentElement).toHaveClass('pp-bare');
+    expect(document.body.textContent).not.toContain('Slots for spells');
     expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('.pp-pact')).toBeNull();
   });
 

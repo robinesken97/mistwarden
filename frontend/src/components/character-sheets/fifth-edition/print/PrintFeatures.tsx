@@ -87,7 +87,7 @@ function Legend({ marks }: { marks: Array<'bonus' | 'reaction'> }) {
  * `fallback`: the class whose symbol a subclass without one of its own carries. `heads` stand again over the rows a
  * next page takes (PrintPages): one head a block, without the columns that have ended.
  */
-function featureBlocks({ own, other }: Lists, fallback: string | undefined, marks: Array<'bonus' | 'reaction'>, ran: { own?: boolean; other?: boolean } = {}): Section {
+function featureBlocks({ own, other }: Lists, fallback: string | undefined, marks: Array<'bonus' | 'reaction'>, ran: { own?: boolean; other?: boolean } = {}): Section<ReactNode> {
   const columns = [['Class features', own] as const, ['Feats and traits', other] as const].filter(([, rows]) => rows.length > 0);
   if (columns.length === 0) return { blocks: [], heads: new Map() };
   const only = columns.length === 1 ? columns[0]! : undefined;

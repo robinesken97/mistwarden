@@ -97,14 +97,15 @@ export function defaultPaper(locale: string = navigator.language): PaperSize {
  * taller than a page stands alone on a page that is not `framed`. `lead`: what
  * a block takes besides when a full page pushes it to the next (a head there).
  * `offFirst`: a block that never stands on the first page (the spells' head).
+ * `bare`: a head alone, which stays in the foot's margin and never opens a page.
  */
-export function packPages(heights: readonly number[], starts: readonly boolean[], room: number, lead: readonly number[] = [], offFirst: readonly boolean[] = []): Array<{ blocks: number[]; framed: boolean }> {
+export function packPages(heights: readonly number[], starts: readonly boolean[], room: number, lead: readonly number[] = [], offFirst: readonly boolean[] = [], bare: readonly boolean[] = []): Array<{ blocks: number[]; framed: boolean }> {
   const pages: Array<{ blocks: number[]; framed: boolean }> = [];
   let used = 0;
   heights.forEach((height, i) => {
     const framed = !room || height <= room;
     const page = pages[pages.length - 1];
-    if (!page || starts[i] || !framed || !page.framed || (room && (used + height > room || (offFirst[i] && pages.length === 1)))) {
+    if (!page || starts[i] || !framed || !page.framed || (room && !bare[i] && (used + height > room || (offFirst[i] && pages.length === 1)))) {
       pages.push({ blocks: [i], framed });
       used = height + (starts[i] ? 0 : lead[i] ?? 0);
     } else {
@@ -115,37 +116,107 @@ export function packPages(heights: readonly number[], starts: readonly boolean[]
   return pages;
 }
 
+/** A spell card's width in sixths of the page: a third, a half, two thirds, the whole. */
+export type CardWidth = 2 | 3 | 4 | 6;
+export const CARD_WIDTHS: readonly CardWidth[] = [2, 3, 4, 6];
 /**
- * A spell card is one, two or three columns wide by the length of its text, so
- * that none grows higher than about 90 mm and no text is ever cut: estimated
- * from the characters, never measured, so a card's size does not depend on
- * where it lands. At 7.5 pt a column takes about 40 characters a line and 19
- * lines under the card's head and facts. `tall`: longer than a page even at
- * full width, so it must run on a next page and takes no columns.
+ * The only ways a row is filled, thirds first (at equal cost they win). `end`:
+ * only for the two cards a level ends with. The calmer set to try is the
+ * thirds, the halves as `end`, and the whole width.
  */
-export const CARD_LINE = 40;
-export const CARD_LINES = 19;
-export function cardSize(text: string, components = '', extra = 0): { span: 1 | 2 | 3; tall: boolean } {
-  // An empty line between paragraphs stands as space, about half a line.
-  const lines = text.split('\n').reduce((sum, line) => sum + (line.trim() ? Math.ceil(line.trim().length / CARD_LINE) : 0.5), 0)
-    + Math.max(0, Math.ceil(components.length / 18) - 1) + extra;
-  return { span: lines <= CARD_LINES ? 1 : lines <= 2 * CARD_LINES ? 2 : 3, tall: lines > 9 * CARD_LINES };
+const ROW_SPLITS: ReadonlyArray<{ widths: readonly CardWidth[]; end?: boolean }> = [
+  { widths: [2, 2, 2] },
+  { widths: [3, 3] },
+  { widths: [4, 2] },
+  { widths: [2, 4] },
+  { widths: [6] },
+];
+/** What a row costs beside its empty paper, and the empty foot (40 mm) a page break must not leave. */
+const ROW_COST = 8;
+const FOOT_LIMIT = 151;
+
+export interface CardRow { cards: number[]; widths: CardWidth[]; height: number }
+
+/**
+ * A level's cards into rows that fill the width, each row as high as its
+ * highest card, the order kept: of all such splits the one that takes the least
+ * paper, the foot of a page it leaves included (never more than 40 mm of it
+ * where a split avoids that). Counted as height, not as the space inside each
+ * card: a card alone over the whole width would always count as full. `heights`: each card's height at each width.
+ * `used`: what the page already holds, `head` and `again`: the level's head over
+ * its first row and over a next page's. A level of two shares one row; a row
+ * higher than a page is only ever one card over the whole width.
+ */
+export function deckRows(heights: ReadonlyArray<Partial<Record<CardWidth, number>>>, { used, room, head, again, gap }: { used: number; room: number; head: number; again: number; gap: number }): CardRow[] {
+  const n = heights.length;
+  type Plan = { cost: number; rows: CardRow[] };
+  const seen = new Map<string, Plan | null>();
+  const from = (i: number, filled: number): Plan | null => {
+    if (i === n) return { cost: 0, rows: [] };
+    const key = `${i}:${Math.round(filled)}`;
+    let best = seen.get(key);
+    if (best !== undefined) return best;
+    best = null;
+    for (const { widths, end } of ROW_SPLITS) {
+      const k = widths.length;
+      if (k > n - i || (end && i + k !== n) || (n === 2 && k !== 2)) continue;
+      const height = Math.max(...widths.map((w, j) => heights[i + j]![w] ?? 0));
+      let next = filled + (i === 0 ? head : 0) + height + gap;
+      let foot = 0;
+      if (room > 0 && next > room) {
+        foot = Math.max(0, room - filled);
+        if (foot > FOOT_LIMIT) foot += 100_000;
+        next = (i === 0 ? head : again) + height + gap;
+        if (next > room && k > 1) continue;
+      }
+      const after = from(i + k, next);
+      if (!after) continue;
+      // A hair against uneven widths, so that thirds win where nothing else differs.
+      const cost = height + gap + foot + ROW_COST + (k === 2 ? 1 : 0) + after.cost;
+      if (!best || cost < best.cost) best = { cost, rows: [{ cards: widths.map((_, j) => i + j), widths: [...widths], height }, ...after.rows] };
+    }
+    // Two cards that fit no page beside each other stand under one another.
+    if (!best && n === 2) best = { cost: 0, rows: [0, 1].map((c) => ({ cards: [c], widths: [6 as const], height: heights[c]![6] ?? 0 })) };
+    seen.set(key, best);
+    return best;
+  };
+  return from(0, used)?.rows ?? [];
 }
 
-/** Cards into rows of three columns, in the sheet's order; a card too wide for what a row has left waits, and a later one that fits takes the place. */
-export function cardRows(spans: readonly number[]): number[][] {
-  const left = spans.map((_, i) => i);
-  const rows: number[][] = [];
-  while (left.length > 0) {
-    const row: number[] = [];
-    let free = 3;
-    for (let k = 0; k < left.length && free > 0;) {
-      const span = Math.min(3, spans[left[k]!]!);
-      if (span > free) { k++; continue; }
-      row.push(...left.splice(k, 1));
-      free -= span;
+/**
+ * A spell's Markdown into `count` columns of about equal length, in its order:
+ * WebKit prints no CSS columns. A paragraph parts between two sentences (never
+ * inside its bold), a list between two items, a table stays whole.
+ */
+export function textColumns(text: string, count: number): string[] {
+  type Unit = { text: string; block: number; join: string; weight: number };
+  const units: Unit[] = [];
+  text.trim().split(/\n\s*\n/).forEach((block, at) => {
+    const list = /^\s*([-*+]|\d+\.)\s/.test(block);
+    const table = block.trimStart().startsWith('|');
+    const parts = table ? [block] : block.split(list ? /\n(?=\s*(?:[-*+]|\d+\.)\s)/ : /(?<=[.!?])\s+/)
+      .reduce<string[]>((done, part) => {
+        const last = done[done.length - 1];
+        if (last !== undefined && last.split('**').length % 2 === 0) done[done.length - 1] = `${last} ${part}`;
+        else done.push(part);
+        return done;
+      }, []);
+    // A list's line and a table's row take a line, however short.
+    for (const part of parts) units.push({ text: part, block: at, join: list ? '\n' : ' ', weight: table ? 60 * part.split('\n').length : list ? Math.max(60, part.length) : part.length });
+  });
+  const columns: Unit[][] = [];
+  let rest = units.reduce((sum, u) => sum + u.weight, 0);
+  let i = 0;
+  for (let left = count; left > 0 && i < units.length; left -= 1) {
+    const column = [units[i]!];
+    let held = units[i++]!.weight;
+    // Takes the next while that keeps the column nearer to its share of what is left.
+    while (i < units.length && (left === 1 || held + units[i]!.weight / 2 <= rest / left)) {
+      held += units[i]!.weight;
+      column.push(units[i++]!);
     }
-    rows.push(row);
+    rest -= held;
+    columns.push(column);
   }
-  return rows;
+  return columns.map((column) => column.reduce((all, u, n) => all + (n === 0 ? '' : u.block === column[n - 1]!.block ? u.join : '\n\n') + u.text, ''));
 }

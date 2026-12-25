@@ -158,7 +158,7 @@
   -webkit-print-color-adjust: exact;
 }
 /* The head ends before the moon (PrintArt, the first page's). */
-.pp-framed .pp-head > :not(.pp-tiles) {
+.print-root[data-art] .pp-framed .pp-head > :not(.pp-tiles) {
   padding-right: 32mm;
 }
 /* The height the blocks of one page may take together, measured: the box less its padding and a little for a printer's rounding. */
@@ -700,17 +700,26 @@ p.pp-marks-grid {
   margin: 0;
 }
 
-/* Spellbook: cards, three columns; a row is as high as its longest, a long text takes two or three columns. */
+/*
+ * Spellbook: cards in rows that fill the width, on a grid of sixths: thirds,
+ * halves, two thirds and a third, or one card over all of it. The cards of a
+ * row are equally high.
+ */
 .pp-card-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 3mm;
   margin-bottom: 3mm;
 }
-/* Longer than a page: in the flow, so that it breaks between two lines. */
-.pp-card-loose {
-  margin-bottom: 3mm;
+/* Measured unseen, a card at one width: as high as its own text. */
+.pp-card-probe {
+  align-items: start;
+  margin: 0;
 }
+.pp-card[data-span='2'] { grid-column: span 2; }
+.pp-card[data-span='3'] { grid-column: span 3; }
+.pp-card[data-span='4'] { grid-column: span 4; }
+.pp-card[data-span='6'] { grid-column: span 6; }
 .pp-card {
   position: relative;
   border: 0.75pt solid var(--pp-rule);
@@ -718,12 +727,6 @@ p.pp-marks-grid {
   padding: 2mm 2.5mm;
   font-size: 7.5pt;
   line-height: 1.3;
-}
-.pp-card-row > .pp-card[data-span='2'] {
-  grid-column: span 2;
-}
-.pp-card-row > .pp-card[data-span='3'] {
-  grid-column: span 3;
 }
 .pp-card-head,
 .pp-card-stats {
@@ -734,28 +737,33 @@ p.pp-marks-grid {
   padding-bottom: 1mm;
   margin-bottom: 1mm;
 }
-/* The circle to tick and "Always": at one place on every card. */
+.pp-card-name {
+  font-size: 11pt;
+  line-height: 1.15;
+  font-weight: 700;
+}
+/* The circle to tick and "Always": in the name's first line, at the card's left. */
+.pp-card-name[data-ticked] {
+  display: grid;
+  grid-template-columns: 5mm 1fr 5mm;
+  align-items: baseline;
+}
+.pp-card-name[data-ticked='always'] {
+  grid-template-columns: 8mm 1fr 8mm;
+}
 .pp-tick {
-  position: absolute;
-  top: 2mm;
-  left: 2.5mm;
-  font-size: 6.5pt;
-  line-height: 1;
+  text-align: left;
+}
+/* The circle's middle half a capital over the name's baseline. */
+.pp-tick .pp-circles {
+  vertical-align: calc(0.5cap - 1.6mm);
 }
 .pp-tick .pp-circles i {
   width: 3.2mm;
   height: 3.2mm;
 }
-.pp-card[data-tick] .pp-card-name {
-  padding-inline: 5mm;
-}
-.pp-card[data-tick='always'] .pp-card-name {
-  padding-inline: 8mm;
-}
-.pp-card-name {
-  font-size: 11pt;
-  line-height: 1.15;
-  font-weight: 700;
+.pp-tick > .pp-muted {
+  font-size: 6.5pt;
 }
 .pp-card-stats {
   display: grid;
@@ -765,13 +773,52 @@ p.pp-marks-grid {
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
 }
-.pp-card[data-span='2'] .pp-card-stats,
-.pp-card[data-span='3'] .pp-card-stats {
+/* A half and wider: the facts in one line. From two thirds on the text in columns (utils/printSpells textColumns), so that its lines stay about equally long. */
+.pp-card:not([data-span='2']) .pp-card-stats {
   grid-template-columns: repeat(4, 1fr);
 }
+.pp-cols {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4mm;
+  align-items: start;
+}
+.pp-card[data-span='4'] .pp-cols { grid-template-columns: 1fr 1fr; }
+.pp-card[data-span='6'] .pp-cols { grid-template-columns: 1fr 1fr 1fr; }
+.pp-cols > div > * > :last-child,
+.pp-cols > div > :last-child {
+  margin-bottom: 0;
+}
+/* 6 px of ink from the school to its marks. */
+.pp-card-line > [role='img'] {
+  margin-left: 6px;
+}
+.pp-card-line > [role='img'] .pp-ico {
+  margin-right: 0;
+}
 .pp-card-cast { margin-bottom: 1.5mm; text-align: center; }
-.pp-card-text {
-  column-gap: 4mm;
+.pp-card-cast .pp-parts { justify-content: center; }
+/* A table in a text holds the narrowest card. */
+.pp-card-text table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 6.5pt;
+  overflow-wrap: anywhere;
+}
+.pp-card-text :is(th, td) {
+  border-bottom: 0.5pt solid #ddd;
+  padding: 0.25mm 0.5mm;
+  text-align: left;
+  vertical-align: top;
+}
+/* Levels with slots and no spell: their heads side by side. */
+.pp-bare {
+  display: flex;
+  gap: 6mm;
+}
+.pp-bare > .pp-h {
+  flex: 1;
 }
 .pp-card-text :is(p, ul, ol, table) {
   margin: 0 0 1mm;
@@ -796,7 +843,12 @@ p.pp-marks-grid {
 .pp-casters {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 4mm;
+}
+.pp-casters > p {
+  padding-inline: 2mm;
+}
+.pp-casters > p:nth-child(even) {
+  border-left: 0.75pt solid var(--pp-rule);
 }
 /* A half holds its line: centred, a wrapped line would start with a hairline. */
 .pp-casters .pp-parts {
