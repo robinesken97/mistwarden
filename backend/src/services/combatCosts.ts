@@ -254,6 +254,13 @@ export async function turnClaim(
   return claim;
 }
 
+/** What a feature used on the turn asks of it (services/featureHeal.ts): its action or bonus action. Null as turnClaim's. */
+export function slotClaim(role: string | undefined, gameSystem: string | null, settings: CampaignSettings, slot: 'action' | 'bonus', spend: boolean | undefined): TurnClaim | null {
+  const mode = modeOf(settings.automation, 'standardActions');
+  if (mode === 'manual' || (gameSystem && gameSystem !== 'FIFTH_EDITION')) return null;
+  return { cost: { kind: 'slot', slot }, problems: [], mode, spend: spendsSlot(mode, spend), strict: mode === 'auto' && role !== 'GM', frenzy: false };
+}
+
 /**
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
  * `undo` gives the payment back (null where nothing was counted).

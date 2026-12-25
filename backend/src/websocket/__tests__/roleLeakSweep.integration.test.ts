@@ -1619,6 +1619,66 @@ describe('a healer\'s kit used on creatures the players know little of', () => {
 });
 
 /**
+ * Alice's Lay on Hands (services/featureHeal.ts) on creatures she knows little of: her answer reads the same whatever they are and
+ * whatever they carry, a creature she is not sent is answered as one that is not there, and who got what goes to the DM alone.
+ */
+describe('a pool of healing spent on creatures the players know little of', () => {
+  const FEATURE = { name: 'Lay on Hands', description: '', pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } };
+  const told = {} as Record<Who, string>;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const answers: Record<string, unknown> = {};
+
+  beforeAll(async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), level: 4, classes: [{ name: 'Paladin', level: 4 }], featuresAndTraits: [FEATURE] }) } });
+    const orc = (more: Record<string, unknown>) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...more } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const use = async (tokenId: string, extra: Record<string, unknown> = {}) => {
+      const { points, ...answer } = await ask('alice', 'feature.heal', { requestId: randomUUID(), characterId: wizardId, featureIndex: 0, featureName: 'Lay on Hands', targets: [{ tokenId, points: 2, ...extra }], anyway: true }) as unknown as Record<string, unknown>;
+      return { ...answer, spent: (points as { spent: number } | undefined)?.spent };
+    };
+    await orc({ hp: { current: 1, max: NPC_HP, temp: 0 } });
+    answers.hurt = await use('orc');
+    await orc({});
+    answers.full = await use('orc');
+    await orc({ hp: { current: 1, max: NPC_HP, temp: 0 }, statBlock: { ...block, creatureType: 'Medium undead' } });
+    answers.undead = await use('orc');
+    answers.npc = await use('warden');
+    answers.hidden = await use(HIDDEN_TOKEN);
+    answers.missing = await use('no-such-token');
+    await barrier();
+    for (const who of WHO) { live[who] = [...heard[who]]; told[who] = JSON.stringify(heard[who]); }
+  });
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('answers Alice the same for a hurt, a full and an undead creature and an NPC\'s sheet', () => {
+    expect(answers.hurt).toEqual({ ok: true, total: 2, spent: 2, healed: [{ tokenId: 'orc' }] });
+    expect(answers.full).toEqual(answers.hurt);
+    expect(answers.undead).toEqual(answers.hurt);
+    expect(answers.npc).toEqual({ ...(answers.hurt as object), healed: [{ tokenId: 'warden' }] });
+    expect(answers.hidden).toEqual(answers.missing);
+  });
+
+  it('sends every member as many events for the undead as for the others', () => {
+    for (const who of MEMBERS) expect(live[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+    expect(live.gm.filter(([e]) => e === 'effect.hook')).toHaveLength(4);
+  });
+
+  it('the GM is told who got what, so its absence is meaningful', () => {
+    expect(told.gm).toContain('no effect on an undead');
+  });
+
+  it.each(MEMBERS)('%s is sent no note, no type, no hit points and no name of the NPC sheet or the hidden creature', (who) => {
+    for (const sentinel of ['no effect on', 'undead', NPC_NAME, HIDDEN_NAME, HIDDEN_TOKEN, npcId]) expect(told[who]).not.toContain(sentinel);
+    expect(found(told[who], HP_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * A plain creature's spellcasting (utils/creatureSpells.ts): what the GM's state counts of it goes to no member, not even
  * the one who controls the creature, as of a summoned one.
  */

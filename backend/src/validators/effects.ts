@@ -37,6 +37,8 @@ import {
   SENSES,
   ATTACK_ONS,
   ATTACK_IGNORES,
+  HEAL_NOT_ON,
+  HEAL_TARGETS,
   SHEET_TAGS,
   STATE_ENDS,
   STATE_KEY,
@@ -173,6 +175,15 @@ const modifierUnion = z.discriminatedUnion('kind', [
       when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
     }),
   }),
+  // A feature that heals when it is used (effects/heal.ts): dice and a number, or points its user chooses.
+  z.object({
+    kind: z.literal('heal'), dice: diceFormula.optional(), amount: formulaSchema.optional(), points: z.union([z.literal('pool'), formulaSchema]).optional(),
+    to: z.enum(HEAL_TARGETS), feet: whole(5, 1000).optional(), atMostHalf: z.literal(true).optional(),
+    notOn: z.array(z.enum(HEAL_NOT_ON)).min(1).max(HEAL_NOT_ON.length).optional(), temp: z.literal(true).optional(), action: z.enum(['action', 'bonus']),
+    cost: fromReader(readFeatureCost, 'cost').optional(), cure: whole(1, 100).optional(),
+  }).strict()
+    .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
+    .refine((m) => m.points !== undefined || (m.to !== 'several' && m.cure === undefined), { message: 'Only chosen points are shared out or end a disease' }),
   // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
   z.object({
     kind: z.literal('rest'),
