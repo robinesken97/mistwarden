@@ -7,9 +7,12 @@
 // the server's; backend/src/__tests__/keepInStep.test.ts fails while they differ.
 // ============================================
 
-import type { AreaConditionLasts, AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
+import type { AreaConditionLasts, AreaDamageWhen, AreaEffect, AreaElement, AreaKind, AreaShape, DamageOnSave, TrapAttackTargets, TriggerFiresOn, TriggerOn } from '@/constants/areaLimits';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
+
+/** A trap's attack rolls: d20 + `bonus` against Armor Class, `count` for each creature it deals to, or `random`, each at one picked within `rangeFt`. */
+export interface TrapAttack { bonus: number; count: number; targets: TrapAttackTargets; rangeFt?: number }
 
 /** An area as the server sends it. */
 export interface MapArea {
@@ -84,6 +87,16 @@ export interface MapArea {
   magical?: boolean | null;
   dispelDc?: number | null;
   disabled?: boolean;
+  /** What a trap does as it goes off, to the DM alone and on a trigger alone: its attack rolls, a second kind of damage, what a passed save leaves of each. */
+  attack?: TrapAttack | null;
+  extraDamage?: string | null;
+  extraDamageType?: string | null;
+  damageOnSave?: string | null;
+  extraDamageOnSave?: string | null;
+  /** The condition it gives whatever the save says, and the check to get free. */
+  conditionAlways?: string | null;
+  escapeDc?: number | null;
+  escapeAbility?: string | null;
   createdAt: string;
 }
 
@@ -152,6 +165,16 @@ export interface NewArea {
   magical?: boolean | null;
   dispelDc?: number | null;
   disabled?: boolean;
+  /** What a trap does as it goes off, from the DM alone and on a trigger alone: its attack rolls, a second kind of damage (dice, or a whole number as `damage` may be on a trigger), what a passed save leaves of each. */
+  attack?: TrapAttack | null;
+  extraDamage?: string | null;
+  extraDamageType?: DamageType | null;
+  damageOnSave?: DamageOnSave | null;
+  extraDamageOnSave?: DamageOnSave | null;
+  /** The condition it gives whatever the save says, until removed, and the check to get free of it, else of `condition` (both or neither). */
+  conditionAlways?: EffectCondition | null;
+  escapeDc?: number | null;
+  escapeAbility?: AbilityKey | null;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
@@ -210,6 +233,12 @@ export interface AreaDamageEvent {
   applied: boolean;
   /** The condition a failed save gives: `dice` is then empty where the area deals none. */
   condition?: EffectCondition;
+  /** A trap's damage part by part, where it has two or a save leaves one of them otherwise; `damageType` is then null where they differ, and `amount` (absent in `manual`) what each comes to. */
+  parts?: Array<{ dice: string; type: DamageType | null; onSave?: DamageOnSave; amount?: number }>;
+  /** Only where a trap's damage is not magical, for the DM who applies it (`suggest`, `manual`); any other's is. */
+  magical?: false;
+  /** A trap's attack roll was a 20: applied to a character at 0 hit points, two failed death saves. */
+  critical?: true;
 }
 
 /**
@@ -244,6 +273,14 @@ export interface TriggerFiredEvent {
   burstFt?: number;
   /** The spell it holds (Glyph of Warding's spell glyph): Resolve deals nothing, the DM casts it at this creature. */
   storedSpell?: { id: string | null; name: string; level: number | null };
+  /** What else a trap does (services/trapAttacks.ts): its attack rolls, made as it is resolved, its second kind of damage, what a passed save leaves of each. */
+  attack?: TrapAttack;
+  extra?: { dice: string; damageType: DamageType | null };
+  damageOnSave?: DamageOnSave;
+  extraDamageOnSave?: DamageOnSave;
+  /** The condition it gives whatever the save says, and the check to get free. */
+  conditionAlways?: EffectCondition;
+  escape?: { ability: AbilityKey; dc: number };
   /** A creature crossed a zone with dice (a drag names no path, so only the straight line shows it): Resolve if its way led through. One card per zone, creature and turn; it drops with the turn. */
   crossingTurn?: string;
 }
@@ -261,4 +298,6 @@ export interface TriggerResolvedEvent {
   areaId: string;
   mapId: string;
   choice: 'resolve' | 'skip';
+  /** The attack rolls a trap made, in order: `outcome` null where the creature's Armor Class (`ac`) is not known. */
+  attacks?: Array<{ tokenId: string; name: string; face: number | null; total: number; ac: number | null; outcome: 'hit' | 'miss' | null }>;
 }

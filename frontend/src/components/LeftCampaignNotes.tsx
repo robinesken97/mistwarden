@@ -24,6 +24,9 @@ import { leftCampaignFilename, leftCampaignMarkdown } from '@/utils/leftCampaign
 import { savedRollDetail } from '@/utils/savedRolls';
 import type { LeftCampaignDetail, LeftCampaignSummary, PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
+import { RowGroup } from '@/components/ui/Row';
+import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
+import { RingSymbol } from '@/components/common/ChangeList';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -208,43 +211,26 @@ export default function LeftCampaignNotes() {
   if (campaigns.length === 0) return null;
 
   return (
-    <section className="glass-panel p-6" aria-labelledby="left-campaign-notes-heading">
-      <div className="flex items-center gap-3 mb-2">
-        <div className="p-2 rounded-lg bg-moss-green/10">
-          <NotebookPen className="w-6 h-6 text-brand-ink" aria-hidden="true" />
-        </div>
-        <h2 id="left-campaign-notes-heading" className={CARD_TITLE_CLASS}>
-          Notes From Campaigns You Have Left
-        </h2>
-      </div>
-      <p className="text-sm text-warm-gray mb-4 max-w-3xl">
-        You are no longer in these campaigns, but your personal notes and saved rolls from them are still yours to
-        read and download. If a campaign is deleted, they are deleted with it, so download anything you want to keep.
-      </p>
-      <ul className="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <>
+      <RowGroup
+        title="Campaigns you have left"
+        icon={NotebookPen}
+        headAs="h2"
+        note="You are no longer in these campaigns, but your personal notes and saved rolls from them are still yours to read and download. If a campaign is deleted, they are deleted with it, so download anything you want to keep."
+      >
         {campaigns.map((campaign) => (
-          <li
+          <OpenRow
             key={campaign.id}
-            className="flex items-center justify-between gap-3 p-4 rounded-lg bg-parchment/50 border border-hairline"
-          >
-            <div className="min-w-0">
-              <p className="font-semibold text-brand-ink wrap-break-word">{campaign.name}</p>
-              <p className="text-xs text-warm-gray">
-                {count(campaign.notes.length, 'note', 'notes')}, {count(campaign.macros.length, 'saved roll', 'saved rolls')}
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              onClick={() => setOpened(campaign)}
-              aria-label={`Open your notes from ${campaign.name}`}
-              className="shrink-0 text-sm py-1.5 px-3"
-            >
-              Open
-            </Button>
-          </li>
+            lead={<RingSymbol grey><NotebookPen /></RingSymbol>}
+            title={campaign.name}
+            line={`${count(campaign.notes.length, 'note', 'notes')}, ${count(campaign.macros.length, 'saved roll', 'saved rolls')}.`}
+            label={`Open your notes from ${campaign.name}`}
+            onOpen={() => setOpened(campaign)}
+            trailing={ROW_CHEVRON}
+          />
         ))}
-      </ul>
+      </RowGroup>
       <LeftCampaignDialog campaign={opened} onClose={() => setOpened(null)} />
-    </section>
+    </>
   );
 }

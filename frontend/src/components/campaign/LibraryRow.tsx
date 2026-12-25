@@ -14,6 +14,7 @@
 // utils/libraryRowContent.ts and utils/libraryRowMeta.ts.
 // ============================================
 
+export { Avatar } from '@/components/common/Avatar';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LIBRARY_SQUARE } from './LibraryScroll';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
@@ -190,15 +191,6 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
       </div>
       {children}
     </li>
-  );
-}
-
-/** A member's symbol in a library row: their initial in a brand-tinted circle (the campaign settings' members, the Gallery's players). */
-export function Avatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-fill font-bold text-ink">
-      <span className="uppercase [text-box:trim-both_cap_alphabetic]">{name[0] ?? '?'}</span>
-    </span>
   );
 }
 

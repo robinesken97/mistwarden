@@ -622,3 +622,34 @@ describe('readStatBlockMarkdown, what a description may not take or lose', () =>
     expect(row.creature.statBlock).not.toHaveProperty('description');
   });
 });
+
+describe('a section with a condition in its heading', () => {
+  it.each(['###', '####'])('is read as actions under "%s", the condition before each name', (level) => {
+    const row = creature(`${GOBLIN}\n${level} Actions (While the Test Lantern Burns)\n\n**Test Shot.** It shoots.\n`);
+    expect(row.creature.statBlock.actions?.map((a) => a.name)).toContain('While the Test Lantern Burns: Test Shot');
+  });
+});
+
+describe('hit points given as a formula', () => {
+  it('keeps the words as a trait, warns, and takes no maximum from them', () => {
+    const row = creature(GOBLIN.replace('**Hit Points** 7 (2d6)', '**Hit Points** 5 + five times your level'));
+    expect(row.creature.statBlock.hpMax).toBeUndefined();
+    expect(row.creature.statBlock.traits).toContainEqual({ name: 'Hit Points', description: '5 + five times your level' });
+    expect(row.warnings).toContain('Hit Points: a formula, kept as a trait without a maximum: "5 + five times your level"');
+  });
+
+  it('reads a number with its hit dice in brackets as before', () => {
+    const row = creature(GOBLIN.replace('**Hit Points** 7 (2d6)', '**Hit Points** 45 (the creature has 6 Hit Dice)'));
+    expect(row.creature.statBlock).toMatchObject({ hpMax: 45, hitDice: 'the creature has 6 Hit Dice' });
+  });
+});
+
+describe('a group\'s words on one of its members', () => {
+  it('reach that member alone from a #### heading', () => {
+    const file = ['## Gloomwings', 'They flock.', '#### Ashen Gloomwing', 'Ashen ones are grey.', GOBLIN.replace('### Goblin', '### Ashen Gloomwing'), GOBLIN.replace('### Goblin', '### Gilded Gloomwing')].join('\n\n');
+    const rows = readStatBlockMarkdown(file).rows.flatMap((r) => (r.status === 'creature' ? [r] : []));
+    const words = Object.fromEntries(rows.map((r) => [r.name, r.creature.statBlock.description ?? '']));
+    expect(words['Ashen Gloomwing']).toContain('Ashen ones are grey.');
+    expect(words['Gilded Gloomwing']).not.toContain('Ashen ones are grey.');
+  });
+});

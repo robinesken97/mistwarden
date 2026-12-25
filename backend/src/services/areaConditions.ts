@@ -19,6 +19,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
+import { ABILITY_LABELS } from '../utils/rules/fifthEdition';
 import { sheetConditions } from '../utils/sheetConditions';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -137,12 +138,18 @@ export async function conditionHeld(db: Prisma.TransactionClient, campaignId: st
     }
     const from = effect.source.kind === 'area' ? readConditionSource(effect.source.id) : null;
     if (!from || (from.areaId !== area.id && effect.name !== name)) continue;
+    // A trap may give two (conditionAlways): the other one's row is not this one's.
+    if (!effect.modifiers.some((m) => m.kind === 'condition' && m.condition === area.condition)) continue;
     if (r.pending) waiting.push(r.id);
     else if (has) held = true;
     else stale.push(r.id);
   }
   return { held, waiting, stale };
 }
+
+/** Whether a trap's check to get free is for this condition of it. */
+export const trapEscape = (area: Pick<MapArea, 'escapeAbility' | 'escapeDc' | 'conditionAlways'>, condition: string): boolean =>
+  !!area.escapeAbility && area.escapeDc !== null && (area.conditionAlways ?? condition) === condition;
 
 /**
  * Put the area's condition on the creature: in force, or `pending` for the DM to accept. Nothing where it holds one
@@ -154,10 +161,13 @@ export async function giveAreaCondition(
 ): Promise<boolean> {
   const condition = area.condition as EffectCondition;
   const gm = await prisma.campaignMembership.findFirst({ where: { campaignId, role: 'GM' }, select: { userId: true } });
-  const escape = spellAreaCondition(await areaSpellName(prisma, area))?.escape;
+  const spellEscape = spellAreaCondition(await areaSpellName(prisma, area))?.escape;
+  // A trap's own check frees from the condition no save prevents, else from the save's. The DC is the DMs' (areaZones.ts escapeText).
+  const escape = trapEscape(area, condition) ? `${ABILITY_LABELS[area.escapeAbility as AbilityKey]} check to get free`
+    : spellEscape && `${spellEscape} against the spell save DC; on a success you are free`;
   const rounds = area.conditionLasts === 'rounds' || area.conditionLasts === 'save' ? area.conditionRounds : null;
   const hooks: TurnHook[] = [
-    ...(escape ? [{ at: 'turnStart' as const, of: 'target' as const, action: { prompt: `${name}: you may use your action for a ${escape} against the spell save DC; on a success you are free` } }] : []),
+    ...(escape ? [{ at: 'turnStart' as const, of: 'target' as const, action: { prompt: `${name}: you may use your action for a ${escape}` } }] : []),
     ...(area.conditionSave ? [{ at: 'turnEnd' as const, of: 'target' as const, action: { save: { ability: area.conditionSave as AbilityKey, dc: dc ?? ('sourceSpellDC' as const) }, onSuccess: 'end' as const } }] : []),
   ];
   const effect: Effect = {

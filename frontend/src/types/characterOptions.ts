@@ -12,6 +12,8 @@ export interface SpeciesNumbers {
   flexibleAbilities?: boolean;
   skills: string[];
   skillChoices?: number;
+  /** The skills `skillChoices` are picked from (any skill without it). */
+  skillsFrom?: string[];
   languages: string[];
   languageChoices?: number;
   proficiencies: string[];
