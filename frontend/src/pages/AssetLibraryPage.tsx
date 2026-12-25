@@ -152,7 +152,7 @@ export default function AssetLibraryPage() {
   // Whether to show the upload button in the current scope context
   const showUploadButton = folderScope !== 'global' || canUploadGlobal;
 
-  const gridClass = viewMode === 'grid' ? 'grid grid-cols-2 items-start gap-x-3 gap-y-6 pt-2 md:grid-cols-4 md:gap-x-4' : 'row-list';
+  const gridClass = viewMode === 'grid' ? 'grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-4' : 'row-list';
   const filtered = !!search || selectedTags.length > 0 || selectedType !== 'all';
   const managed = folderScope === 'global' && !canUploadGlobal;
   const uploadButton = (
@@ -196,7 +196,7 @@ export default function AssetLibraryPage() {
           )}
         </div>
 
-        <div role="group" aria-label="Folder" className={`mt-6 grid grid-cols-4 ${SEGMENT_TRACK}`}>
+        <div role="group" aria-label="Folder" className={`mt-3 grid grid-cols-4 ${SEGMENT_TRACK}`}>
           {FOLDERS.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={folderScope === key} onClick={() => setFolderScope(key)} className={cn(SEGMENT_BUTTON, 'whitespace-nowrap', folderScope === key ? SEGMENT_ON : SEGMENT_OFF)}>
               <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
@@ -233,7 +233,8 @@ export default function AssetLibraryPage() {
           </LibraryFilterRow>
         </div>
 
-        <RowGroup title="Assets" icon={Layers} headAs="h2" count={loading || assetsQuery.isError ? undefined : selectedTags.length > 0 ? `${filteredAssets.length} of ${totalCount}` : totalCount}>
+        {/* The filter row's own box already holds 16 px under its words, of the head's 28. */}
+        <RowGroup className="[&>.group-head]:[--sub-above:1rem]" title="Assets" icon={Layers} headAs="h2" count={loading || assetsQuery.isError ? undefined : selectedTags.length > 0 ? `${filteredAssets.length} of ${totalCount}` : totalCount}>
           {loading ? (
             <>
               <span role="status" className="sr-only">Loading assets</span>

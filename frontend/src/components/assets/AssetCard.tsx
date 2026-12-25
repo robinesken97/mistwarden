@@ -205,7 +205,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
       </span>
       <div className="flex items-start justify-between gap-1">
         <h3 className={cn(ROW_TITLE, 'min-w-0 break-words font-body text-ink')}>{asset.name}</h3>
-        <span className="relative z-10 -my-3 -mr-3.5 flex shrink-0">{more}</span>
+        <span className="relative z-10 -my-3 -mr-3 flex shrink-0 md:-mr-3.5">{more}</span>
       </div>
       <div className="parts-line">{facts}</div>
       <AssetTags tags={asset.tags} max={2} />
