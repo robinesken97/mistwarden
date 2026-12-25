@@ -22,6 +22,8 @@
  *   with dice or without (services/areaConditions.ts). Skip lets it pass. Either way `trigger.resolved` goes
  *   to the GMs, so every DM page closes the card.
  *
+ * - A trap that attacks (`attack`, services/trapAttacks.ts) rolls against Armor Class first, as the card is resolved, and
+ *   deals its dice, save and conditions for each hit; the rolls are told to the DMs with `trigger.resolved`.
  * - A zone crossing (proposeCrossing): a creature crossed a zone with dice on
  *   entering as far as a move without a path shows (areaZones.ts
  *   enterDamage). The same card, with `crossingTurn`: Resolve deals the
@@ -59,7 +61,8 @@ import { cellAt, cellCentre, isHexGrid, tokenCentre } from '../utils/tokenCentre
 import { withMapsLocked } from '../utils/mapTokens';
 import { creatureTypeWord } from '../utils/rules/fifthEdition';
 import type { AbilityKey, DamageType, EffectCondition } from '../utils/rules/effects/model';
-import type { TriggerOn } from '../validators/areaLimits';
+import type { DamageOnSave, TriggerOn } from '../validators/areaLimits';
+import type { TrapAttack } from '../validators/areas';
 import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -71,6 +74,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { campaignEffectsMode } from './effects';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
+import { isRandomAttack, trapAttacks, type TrapAttackRoll } from './trapAttacks';
 
 /** The automation tile that decides what Resolve does: "Attack and damage" (mock trig-item legends 12 and 15). */
 const TRIGGER_RULE = 'attackDamage';
@@ -109,6 +113,14 @@ export interface TriggerFiredEvent {
   burstFt?: number;
   /** The spell it holds, cast in place of dice: the GM casts it with the spell's own flow. */
   storedSpell?: StoredSpell;
+  /** What else a trap does (services/trapAttacks.ts): its attack rolls, made as it is resolved, its second kind of damage, what a passed save leaves of each. */
+  attack?: TrapAttack;
+  extra?: { dice: string; damageType: DamageType | null };
+  damageOnSave?: DamageOnSave;
+  extraDamageOnSave?: DamageOnSave;
+  /** The condition it gives whatever the save says, and the check to get free. */
+  conditionAlways?: EffectCondition;
+  escape?: { ability: AbilityKey; dc: number };
   /**
    * A crossing of a zone that only a pathless move's straight line shows (areaZones.ts enterDamage), proposed on this
    * turn of the fight (areaZones.ts turnKey): Resolve counts it as that turn's entry, Skip leaves the entry unused.
@@ -130,6 +142,8 @@ export interface TriggerResolvedEvent {
   areaId: string;
   mapId: string;
   choice: 'resolve' | 'skip';
+  /** The attack rolls a trap made, in order (services/trapAttacks.ts). */
+  attacks?: TrapAttackRoll[];
 }
 
 /** Open cards one campaign keeps at most; the oldest goes first. */
@@ -290,6 +304,12 @@ function cardFor(area: MapArea, token: Token | null, mode: TriggerFiredEvent['mo
     hidden: area.hiddenFromPlayers, onceOnly: area.onceOnly, mode, triggerOn: (area.triggerOn as TriggerOn) ?? 'enter',
     ...(area.burstFt && { burstFt: area.burstFt }),
     ...(area.storedSpellName && { storedSpell: { id: area.storedSpellId, name: area.storedSpellName, level: area.storedSpellLevel } }),
+    ...(area.attack && { attack: area.attack as unknown as TrapAttack }),
+    ...(area.extraDamage && { extra: { dice: area.extraDamage, damageType: area.extraDamageType as DamageType | null } }),
+    ...(area.damageOnSave && { damageOnSave: area.damageOnSave as DamageOnSave }),
+    ...(area.extraDamageOnSave && { extraDamageOnSave: area.extraDamageOnSave as DamageOnSave }),
+    ...(area.conditionAlways && { conditionAlways: area.conditionAlways as EffectCondition }),
+    ...(area.escapeAbility && area.escapeDc !== null && { escape: { ability: area.escapeAbility as AbilityKey, dc: area.escapeDc } }),
   };
 }
 
@@ -371,7 +391,8 @@ export async function setOff(
     // A card for each creature each deals to, or one for nobody when none is there: written with the deletion, so a
     // glyph is never gone without its card, nor its card kept for a glyph still there.
     const held = firings.flatMap(({ area, setter }) => {
-      const targets: Array<Token | null> = targetsOf(area, setter, tokens, frame);
+      // Attacks at random are one card, whoever is near: each picks its creature at Resolve. The card names who set it off.
+      const targets: Array<Token | null> = isRandomAttack(area) ? [setter] : targetsOf(area, setter, tokens, frame);
       return (targets.length ? targets : [null]).map((token) => ({ card: cardFor(area, token, mode), area, token }));
     });
     await hold(tx, campaignId, held);
@@ -483,8 +504,14 @@ export async function openTriggers(campaignId: string, mapId: string): Promise<T
 /** The trigger a card was held with, as a row again: its time was stored as text. */
 function areaOf(stored: Prisma.JsonValue): MapArea {
   const area = readJsonObject(stored) ?? {};
-  return { ...area, createdAt: new Date(String(area.createdAt)) } as unknown as MapArea;
+  // A card from before these fields has none of them.
+  const unsaid = { attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null };
+  return { ...unsaid, ...area, createdAt: new Date(String(area.createdAt)) } as unknown as MapArea;
 }
+
+/** The row a trigger deals to a creature through: one hidden from the players when it went off keeps its dice and save the GMs' (zoneDamage, effectClock.ts rollRowSave). */
+const rowOf = (card: TriggerFiredEvent, token: Token) =>
+  ({ targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: card.hidden === true, effect: { name: card.name } });
 
 /**
  * The DM answers a card: `resolve` deals the trigger's dice and save as
@@ -507,19 +534,29 @@ export async function resolveTrigger(io: Server, actor: { campaignId: string; ro
     await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice: 'skip' } satisfies TriggerResolvedEvent));
     return { ok: false, error: TRIGGER_NOT_WAITING };
   }
-  await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice } satisfies TriggerResolvedEvent));
+  // A trap that attacks: the rolls are made now, and told with the answer; each hit is dealt after it.
+  const strikes = choice === 'resolve' && !!area.attack && !card.storedSpell && (!!held || isRandomAttack(area));
+  const struck = strikes ? await trapAttacks(io, actor.campaignId, area, card.name, card.mode, held).catch((err: unknown) => {
+    logger.warn('trap attacks failed', { err, areaId: area.id });
+    return null;
+  }) : null;
+  await toGms(io, actor.campaignId, (s) => s.emit('trigger.resolved', { id, areaId: card.areaId, mapId: card.mapId, choice, ...(struck && struck.attacks.length > 0 && { attacks: struck.attacks }) } satisfies TriggerResolvedEvent));
+  if (strikes) {
+    for (const { token, critical } of struck?.hits ?? []) {
+      await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, area, rowOf(card, token), token, undefined, 'trigger', card.mode, undefined, critical));
+    }
+    return { ok: true, id };
+  }
   // A spell glyph deals no dice of its own: the GM casts the spell it holds. A crossing resolved is its turn's entry, and
   // deals nothing where that turn has met the creature on entering already, nor where its zone or creature is gone.
-  if (choice === 'resolve' && (area.damage || area.condition) && !card.storedSpell && held) {
+  if (choice === 'resolve' && (area.damage || area.condition || area.extraDamage || area.conditionAlways) && !card.storedSpell && held) {
     // The creature where it stands now; the one that set it off if it is gone from the map meanwhile (a crossing's is not dealt to then).
     const map = await prisma.map.findUnique({ where: { id: card.mapId }, select: { tokens: true } });
     const found = map && readTokens(map.tokens).find((t) => t.id === card.tokenId);
     const live = card.crossingTurn ? await prisma.mapArea.findUnique({ where: { id: card.areaId } }) : area;
     if (!live || (card.crossingTurn && (!found || !crossingEntry(actor.campaignId, card.crossingTurn, card.areaId, held.id)))) return { ok: true, id };
     const token = found ?? held;
-    // A trigger hidden from the players when it went off keeps its dice and save the GMs' (zoneDamage, effectClock.ts rollRowSave).
-    const target = { targetCharacterId: token.characterId ?? null, targetTokenId: token.characterId ? null : token.id, hidden: card.hidden === true, effect: { name: card.name } };
-    await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, live, target, token, undefined, 'trigger', card.mode));
+    await bestEffort('trigger.resolve', () => zoneDamage(io, actor.campaignId, live, rowOf(card, token), token, undefined, 'trigger', card.mode));
   }
   return { ok: true, id };
 }

@@ -1036,6 +1036,19 @@ model MapArea {
   storedSpellLevel    Int?
   /// The slot a spell glyph is cast with, when above 3rd (SRD At Higher Levels): it holds a spell up to this level; null is 3rd
   glyphSlotLevel      Int?
+  /// A trap's, the GM's alone (services/trapAttacks.ts): its attack rolls { bonus, count, targets: trigger | random, rangeFt }; null: it makes none
+  attack              Json?
+  /// A second kind of damage: dice or a whole number
+  extraDamage         String?
+  extraDamageType     String?
+  /// What a passed save leaves of each: half, none or full (areaLimits.ts DAMAGE_ON_SAVE); null: half, or as the area's spell says
+  damageOnSave        String?
+  extraDamageOnSave   String?
+  /// A condition it gives whatever the save says, until removed; `condition` follows the failed save
+  conditionAlways     String?
+  /// The check that frees a creature from conditionAlways, else from condition
+  escapeDc            Int?
+  escapeAbility       String?
   /// A trap's (services/trapDetection.ts): the DC to notice it, the DC to disable it, whether it is magical, and then the DC to dispel it. The GM's alone
   detectDc            Int?
   disableDc           Int?

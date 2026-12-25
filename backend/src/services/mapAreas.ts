@@ -17,7 +17,7 @@ import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/
 import { canDraw, drawRefusal, canEraseDrawing, eraseRefusal, drawingSentTo, canReadMap } from './permissions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { drawingShare } from '../validators/drawings';
-import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasTrapFields, type NewArea } from '../validators/areas';
+import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasAttackFields, hasTrapFields, type NewArea, type TrapAttack } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
@@ -106,6 +106,16 @@ export interface AreaSent {
   magical?: boolean | null;
   dispelDc?: number | null;
   disabled?: boolean;
+  /** What a trap does as it goes off, to the DM alone and on a trigger alone: its attack rolls, a second kind of damage, what a passed save leaves of each. */
+  attack?: TrapAttack | null;
+  extraDamage?: string | null;
+  extraDamageType?: string | null;
+  damageOnSave?: string | null;
+  extraDamageOnSave?: string | null;
+  /** The condition it gives whatever the save says, and the check to get free. */
+  conditionAlways?: string | null;
+  escapeDc?: number | null;
+  escapeAbility?: string | null;
   createdAt: string;
 }
 
@@ -157,6 +167,7 @@ export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token y
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
 export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
+export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a second kind of damage, or a condition no save prevents';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
 export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
@@ -249,8 +260,12 @@ const TRAP_UNSENT = {
  * DC, as a player places one, so one who was the GM once is not sent the rules of the traps they placed then.
  */
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
-  const { detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, ...kept } = area as Partial<AreaSent>;
-  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !_disabled;
+  const {
+    detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
+    conditionAlways, escapeDc, escapeAbility, ...kept
+  } = area as Partial<AreaSent>;
+  const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility].some((v) => v != null);
+  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !_disabled && !deals;
   if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
   return { ...shown, ...TRAP_UNSENT } as unknown as A;
@@ -301,9 +316,16 @@ export function areaSent(row: MapArea): AreaSent {
     storedSpellLevel: row.storedSpellLevel,
     glyphSlotLevel: row.glyphSlotLevel,
     ...(row.kind === 'trigger' && { detectDc: row.detectDc, disableDc: row.disableDc, magical: row.magical, dispelDc: row.dispelDc, disabled: row.disabled }),
+    ...(row.kind === 'trigger' && {
+      attack: (row.attack as TrapAttack | null) ?? null, extraDamage: row.extraDamage, extraDamageType: row.extraDamageType, damageOnSave: row.damageOnSave, extraDamageOnSave: row.extraDamageOnSave,
+      conditionAlways: row.conditionAlways, escapeDc: row.escapeDc, escapeAbility: row.escapeAbility,
+    }),
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+/** An area as it is written: a JSON column takes no plain null. */
+export const areaStored = <A extends { attack: unknown }>(area: A) => ({ ...area, attack: area.attack === null ? Prisma.DbNull : (area.attack as Prisma.InputJsonValue) });
 
 /**
  * An area as a campaign archive carries it, in its map file's `areas`: the
@@ -390,6 +412,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };
     // How hard it is to find and to disarm is the DM's to say, on a glyph too.
     if (actor.role !== 'GM' && hasTrapFields(area)) return { refused: AREA_TRAP_GM_ONLY };
+    if (actor.role !== 'GM' && hasAttackFields(area)) return { refused: AREA_ATTACK_GM_ONLY };
     if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
     const unheld = await concentrationRefusal(tx, actor, area);
@@ -434,7 +457,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     // What the SRD gives the spell's area on a failed save (services/areaConditions.ts).
     if (placed.spellId) placed = withSpellCondition(placed, await areaSpellName(tx, { spellId: placed.spellId, label: placed.label }));
     // The id is the server's, so no client's id ever meets another campaign's row.
-    const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId } });
+    const row = await tx.mapArea.create({ data: { ...areaStored(placed), audience, mapId, authorId: actor.userId } });
     return { done: { row, dispelled } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };

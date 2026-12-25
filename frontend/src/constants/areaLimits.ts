@@ -87,6 +87,14 @@ export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
 export const TRIGGER_ON = ['enter', 'door', 'manual'] as const;
 export type TriggerOn = (typeof TRIGGER_ON)[number];
 
+/** Whom a trap's attack rolls are made against: the creature it deals to, or for each roll one picked at random within its range. */
+export const TRAP_ATTACK_TARGETS = ['trigger', 'random'] as const;
+export type TrapAttackTargets = (typeof TRAP_ATTACK_TARGETS)[number];
+
+/** What a passed save leaves of a trap's damage: `full`, the save does not touch it. */
+export const DAMAGE_ON_SAVE = ['half', 'none', 'full'] as const;
+export type DamageOnSave = (typeof DAMAGE_ON_SAVE)[number];
+
 export const AREA_LIMITS = {
   /**
    * Areas one share of a map holds: the GM's (those for the GM alone, and
@@ -112,6 +120,10 @@ export const AREA_LIMITS = {
   /** The DC to detect, disable or dispel a trap. */
   minTrapDc: 1,
   maxTrapDc: 30,
+  /** A trap's attack rolls: the bonus of each, and how many it makes. */
+  minAttackBonus: -5,
+  maxAttackBonus: 20,
+  maxAttacks: 10,
   /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
   minMovementCost: 2,
   maxMovementCost: 4,
