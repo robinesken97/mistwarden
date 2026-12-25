@@ -5,6 +5,7 @@
  * not connected.
  */
 
+import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
@@ -59,6 +60,14 @@ function stubWidth(wide: boolean) {
   }));
 }
 
+/** The sheet and its target bar, which stands in the table's place for it where there is one (sheet/target/TargetBar.tsx). */
+function SheetPart() {
+  const name = useTargets((s) => (s.choice ?? s.result)?.source.name);
+  const slot = useTableChrome((s) => s.targetFootSlot);
+  const bar = name && <div data-target-bar="" role="group" aria-label="Target" tabIndex={-1}>{name}<button type="button" onClick={cancelTargets}>Cancel the choice</button></div>;
+  return <div data-testid="sheet-part">Sheet part{slot ? createPortal(bar, slot) : bar}</div>;
+}
+
 function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string; gameSystem?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
@@ -66,7 +75,7 @@ function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?
     onLeft: vi.fn(),
   };
   const table = (as = layout) => (
-    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <div>Sheet part</div>, party: <div>Party part</div> }}>
+    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <SheetPart />, party: <div>Party part</div> }}>
       <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
     </TableHosts>
   );
@@ -340,7 +349,7 @@ describe('while an action’s targets are chosen', () => {
     expect(folded()).toBe(false);
     expect(panel()).toContainElement(bar());
     act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
-    expect(bar()).toBeNull();
+    expect(screen.getByTestId('sheet-part')).toContainElement(bar());
   });
 
   it('gives the keyboard to the bar and back to the pressed row, once that can be reached', () => {

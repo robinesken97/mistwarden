@@ -2436,7 +2436,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const { tool: doorTool, doorAt, setDoorType, knockDoor, hoveredDoorId, setHoveredDoorId } = useDoorTool({
     mapId: currentMap?.id, wallSegments, doorViewer, zoom: mapControls.zoom,
     wallMode, fogMode, lightMode, holdingToken: draggedToken !== null,
-    tokenTakesClick: ({ gridPoint }) => draggedToken !== null || getMovableTokenAtPosition(gridPoint.x, gridPoint.y) !== null,
+    // A press places the area, on a door too.
+    tokenTakesClick: ({ gridPoint }) => choosing !== null || draggedToken !== null || getMovableTokenAtPosition(gridPoint.x, gridPoint.y) !== null,
     carryWallHistory, socket, ownEdits, showToast, markDirty,
   });
 
@@ -2671,8 +2672,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // Held at mid-breath under reduced motion, where no pulse loop runs.
         pulsePhase: prefersReducedMotion ? 0.5 : pulsePhaseAt(Date.now()),
         peekTokenId,
-        selectedTokenId,
-        selectedTokenIds: selectedIdSet,
+        // While an action's target is chosen no ring is a selection's: around the caster of an area it would say "chosen".
+        selectedTokenId: choosing === null ? selectedTokenId : null,
+        selectedTokenIds: choosing === null ? selectedIdSet : null,
         heldFaded: carriedFaded,
         symbolSprites,
         classIcons,
@@ -2682,7 +2684,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -3030,7 +3032,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     markDirty('tokens');
     if (currentMap?.lightingEnabled) markDirty('overlay');
-  }, [markDirty, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, animatingTokens, hoverToken, shownHp, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, previewing, previewViewer]);
+  }, [markDirty, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, animatingTokens, hoverToken, shownHp, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, choosing, previewing, previewViewer]);
 
   // Publish this map's own token hover so the initiative tracker can tint the
   // matching row — the other half of the cross-highlight.
@@ -3116,6 +3118,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }));
   }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewReveals, previewSheets, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
   const drawnIds = useMemo(() => new Set(drawnTokens.map((t) => t.id)), [drawnTokens]);
+  // A creature gone into the fog leaves a player's selection: no list or card goes on naming it.
+  useEffect(() => {
+    if (!currentMap || isGM) return;
+    const { selectedTokenIds: ids, selectTokens } = useGameStore.getState();
+    const kept = ids.filter((id) => drawnIds.has(id) || !tokens.some((t) => t.id === id));
+    if (kept.length !== ids.length) selectTokens(kept);
+  }, [currentMap, isGM, drawnIds, tokens]);
 
   // What the tapped area covers: only tokens this screen draws, never one
   // the server sent that manual fog keeps off it (drawnTokens), so the list
@@ -3799,13 +3808,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       setDoorContextMenu(null);
       putRailCardsAway(need.kind === 'area' ? 'aoe' : 'target');
       if (paint.on) paint.close();
+      setSelectedAreaId(null);
       if (need.kind !== 'area') return;
       if (!showAoE) handleToggleAoE();
       setAoEConfig(need.area);
       setAoEAnchor(null);
     },
     templateUp: showAoE,
-    putTemplateAway: () => { if (showAoE) handleToggleAoE(); },
+    // Not a toggle: the action that took the area's place has put the tool away already.
+    putTemplateAway: () => { setAoEAnchor(null); putRulerAway(); },
   });
   targetDrawnRef.current = targets.drawnRef;
 

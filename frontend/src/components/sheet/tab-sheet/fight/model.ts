@@ -13,7 +13,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
-import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
+import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -157,6 +157,12 @@ export function riderSpends(added: ReadonlyArray<{ option: RiderOption; pick: Pi
     return once || spend !== undefined ? [{ id: pick.id, name: option.name, ...(once && turnKey !== null && { turn: turnKey }), ...(spend !== undefined && { spend }) }] : [];
   });
 }
+
+/**
+ * What the turn is told of a row: the off-hand row takes the bonus action, by what it is and not by its name. The other
+ * bonus attacks (Martial Arts, Flurry of Blows, Frenzy) have no row of their own on the sheet.
+ */
+export const bonusOf = (derived: Pick<DerivedAttack, 'derivedFrom'> | undefined) => (derived?.derivedFrom.feature === OFF_HAND ? 'offHand' as const : undefined);
 
 // --- A running spell's rider ---
 

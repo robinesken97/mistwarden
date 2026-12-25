@@ -79,11 +79,13 @@ export function useTargetTool({
   useEffect(() => () => clearTargetResult(), [mapId, resultEnds]);
   useEffect(() => () => cancelTargets(), []);
 
-  // In Player Preview an action rolls as it does with no map; turning the preview on ends a choice.
+  // In Player Preview an action rolls as it does with no map; turning the preview on ends a choice and a result.
   const wasPreviewing = useRef(previewing);
   useEffect(() => {
     const already = wasPreviewing.current;
     wasPreviewing.current = previewing;
+    // The DM's own result is not what the previewed player is shown.
+    if (previewing && !already) clearTargetResult();
     if (!previewing || !choice) return;
     if (already && choice.without) rollWithoutTarget();
     else cancelTargets();

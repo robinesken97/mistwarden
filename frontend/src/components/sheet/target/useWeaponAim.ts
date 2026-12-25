@@ -6,7 +6,7 @@
 
 import { useCallback, type ReactNode } from 'react';
 import { useRollSurroundings } from '@/components/character-sheets/SheetRollPopup';
-import { useRollTable } from '@/components/character-sheets/RollTarget';
+import { useRollTable, type RollTable } from '@/components/character-sheets/RollTarget';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { chooseTargets, useTargets } from '@/stores/targetStore';
@@ -20,17 +20,19 @@ import type { RollMode } from '@/utils/rollModes';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 import { judgeTarget, reachFtOf } from './reach';
-import { decidePress, sendPress, weaponPress, type HitAsk, type PressBuilt } from './request';
+import { whenHit } from './hits';
+import { decidePress, sendPress, weaponPress, type HitAsk, type PressBuilt, type PressSend } from './request';
 
 /** The row as it would roll at this target (null: a stand-in, to see whether it can be sent at all). */
 export interface AimedRow {
   attack: WeaponAttackInput;
   options?: Omit<WeaponAttackOptions, 'situation'>;
-  /** Slots saved before the request (the same id costs nothing twice), and once-a-turn uses that count after it. */
-  spends: RiderSpend[];
+  /** What the turn says of it: a bonus action's attack, by what the row is. */
+  turn?: PressSend['turn'];
+  /** Once-a-turn uses that count once it has hit. A slot is never among them: it is asked for at the hit (HitAsk). */
   once: RiderSpend[];
-  /** After an ok answer: the picks come off and what the attack used up ends. */
-  done: (built: Extract<PressBuilt, { ok: true }>) => void;
+  /** Once it has hit: the picks come off and what the hit used up ends. */
+  hit: (built: Extract<PressBuilt, { ok: true }>) => void;
 }
 
 export type Aim = (
@@ -39,6 +41,12 @@ export type Aim = (
   rowOf: (targetId: string | null) => AimedRow,
   today: () => void,
 ) => void;
+
+/** The table as the map shows it (targetStore `drawn`); the attacker is on it whatever the map shows. */
+const drawnTable = (table: RollTable): RollTable => {
+  const { drawn } = useTargets.getState();
+  return drawn ? { ...table, map: { ...table.map, tokens: table.map.tokens.filter((t) => t.id === table.attacker.id || drawn.has(t.id)) } } : table;
+};
 
 export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: ((uses: readonly RiderSpend[]) => Promise<boolean>) | undefined): Aim | null {
   const table = useRollTable(props.character.id);
@@ -55,7 +63,8 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     if (!table || !mapId || !socket) return today();
     const ctx = { mapId, actorTokenId: table.attacker.id, secret: !!props.rollRules?.secret, gm: role === 'GM' };
     // Water and the attacker's own conditions count here as in the roll menu (SheetRollPopup.tsx).
-    const situationOf = (targetId: string, weaponName: string, picked?: RollMode) => judgeTarget(table, targetId, {
+    // Only from the creatures drawn for this viewer: one nobody sees must not show in the mode.
+    const situationOf = (targetId: string, weaponName: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
       reach, automation, picked,
       own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules: props.rollRules?.rules, heavyLoad: heavy },
       around: surroundings ? {
@@ -72,22 +81,22 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       return today();
     }
     chooseTargets({
-      mapId, actorTokenId: table.attacker.id, secret: ctx.secret, source,
+      mapId, actorTokenId: table.attacker.id, secret: ctx.secret, source: { ...source, sheet: props.character.id }, mode: 'normal',
       need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
       send: sendPress({
         pressed: decision.pressed,
-        ask: async (request) => {
-          const spends = sent?.spends ?? [];
-          if (spends.length && recordRiders && !(await recordRiders(spends))) return { ok: false as const, error: 'The slot could not be saved. Nothing was rolled.' };
-          return socket.requestCombat(request, true);
-        },
-        after: (built) => {
-          if (sent?.once.length && recordRiders) void recordRiders(sent.once);
-          sent?.done(built);
+        turn: rowOf(null).turn,
+        ask: (request) => socket.requestCombat(request, true),
+        after: (built, [eventId]) => {
+          const row = sent;
+          if (row) whenHit(eventId, () => {
+            if (row.once.length && recordRiders) void recordRiders(row.once);
+            row.hit(built);
+          });
         },
       }),
     });
-  }, [table, mapId, socket, role, automation, data, mods, heavy, surroundings, recordRiders, props.rollRules?.secret, props.rollRules?.rules]);
+  }, [table, mapId, socket, role, automation, data, mods, heavy, surroundings, recordRiders, props.rollRules?.secret, props.rollRules?.rules, props.character.id]);
 
   return available ? aim : null;
 }

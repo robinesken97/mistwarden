@@ -4,7 +4,7 @@
 // edge, facts, text, source). Values: nacht/skizzen/bogen-zustaende (.row, .opn, .det). Controlled: the tab holds
 // which row is open (TabProps.openRow).
 
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useId, type ReactElement, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Hourglass } from 'lucide-react';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
@@ -50,6 +50,8 @@ export interface SheetRowProps {
   title: string;
   /** The title button's name where the title alone does not tell two rows apart. */
   titleLabel?: string;
+  /** The name does something else than open the row (it starts an attack): how the row opens, said on hover and focus. */
+  openHint?: string;
   /** What is wrong with it (an item's): one badge on the ring, its tooltip lists them. It takes the mark's place. */
   warnings?: string[];
   /** The second line's parts, split by short hairlines. */
@@ -85,12 +87,15 @@ const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-pl
 // The value's capitals stand where the label's do, which is trimmed and centred on 20 px.
 const VALUE = cn(TRIM, 'block supports-[text-box:trim-both_cap_alphabetic]:py-[calc((1.25rem-1cap)/2)]');
 
+// Static: the button's ::after has to go on covering the row, and the bubble stands under the row.
+const hinted = (hint: string | undefined, button: ReactElement) => (hint ? <Tooltip className="static! block! min-w-0" side="bottom" content={hint}>{button}</Tooltip> : button);
+
 /** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
 export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
+export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, openHint, warnings, parts, dice, chips, trailing, dim, details, open, onToggle, chevron, children, menuKey }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -139,10 +144,10 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
           // Its ::after covers the row, so a press anywhere but on the trailing control opens it. A button's lines are not trimmed
           // by the title round it: it trims its own, or a name over two lines grows up into the row above.
           // The finger's size is the row's, so the 44 px of `touch-fingers` and `finger-controls` stay off the words.
-          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle} aria-label={titleLabel}
+          hinted(openHint, <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle} aria-label={titleLabel} aria-keyshortcuts={openHint && 'Shift+Enter'}
             className={cn(TRIM, 'block min-h-0! min-w-0! text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand')}>
             {title}
-          </button>
+          </button>)
         ) : title}
         line={parts?.length || dice || chips ? (
           <>

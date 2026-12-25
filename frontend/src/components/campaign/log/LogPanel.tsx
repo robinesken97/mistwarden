@@ -4,8 +4,9 @@
 // Joins useLogStream with the log's parts; the head's eye and "..." go into the panel's header slot.
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { OpenHitButton } from '@/components/sheet/target/hits';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
@@ -30,7 +31,8 @@ export default function LogPanel() {
   // A paused table's players roll in this tab only, and a spectator not at all: neither rerolls.
   const off = userRole === CampaignRole.SPECTATOR || (campaign?.status === CampaignStatus.PAUSED && userRole !== CampaignRole.GM);
   const [flood, setFlood] = useState(false);
-  const under = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
+  const reroll = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
+  const under = useCallback((key: string) => <>{reroll(key)}<OpenHitButton entryKey={key} /></>, [reroll]);
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
   const compact = useCompactLayout();

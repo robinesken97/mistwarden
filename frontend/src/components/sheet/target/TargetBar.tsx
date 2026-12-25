@@ -4,7 +4,8 @@
  * the result as the log draws it, the question a hit leaves (Divine Smite) and a refusal. The state is stores/targetStore.ts.
  */
 
-import { useEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowBigDown, ArrowBigUp, Hourglass, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -17,6 +18,7 @@ import RolledDie from '@/components/ui/RolledDie';
 import { Select } from '@/components/ui/Select';
 import SmiteIcon from '@/components/ui/SmiteIcon';
 import { Name } from '@/components/campaign/log/LogRow';
+import { TARGET_BAR } from '@/components/campaign/map/useTargetTool';
 import { eventEntry, type LogViewer } from '@/components/campaign/log/eventEntry';
 import { LogRing, ModeArrow } from '@/components/campaign/log/parts';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,19 +26,23 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  cancelTargets, clearTargetResult, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, targetAgain, useTargets, type TargetResult,
+  actorOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
+  type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
 import { damageWithAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { riderTurn } from '@/utils/sheetMechanics';
+import { spendsOnCast } from '@/utils/sheetMechanics';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { SheetCore } from '../model/core';
 import { riderAdds } from '../tab-sheet/fight/model';
 import { Ask } from '../states/FootStrips';
 import type { SheetProps } from '../types';
+import { menuRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { askAgain } from './hits';
 import type { HitAsk } from './request';
 
 interface BarProps { props: SheetProps; core: SheetCore }
@@ -49,83 +55,96 @@ const MODES: ReadonlyArray<readonly [RollMode, ReactNode]> = [
   ['advantage', segment(<ArrowBigUp aria-hidden="true" className="size-4 shrink-0" />, 'Advantage')],
 ];
 const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+const CAPS = '[text-box:trim-both_cap_alphabetic]';
 const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
 
-/** Mounted for as long as the sheet is: the bar shows only while there is something to say, and nothing outlives the sheet, the map or the turn. */
+/** What the choice asks for. Never how many could be reached, or that nobody could. */
+const LINE: { [K in TargetNeed['kind']]: (need: Extract<TargetNeed, { kind: K }>) => string } = {
+  one: () => 'Choose a target on the map.',
+  several: ({ max }) => `Choose up to ${max} targets on the map.`,
+  rays: () => 'Choose a target for each ray.',
+  area: () => 'Place the area on the map.',
+};
+const lineOf = (need: TargetNeed) => (LINE[need.kind] as (n: TargetNeed) => string)(need);
+
+/** The character's hit whose damage is still to be rolled and that was not put away: one sent from here, or for a player any their token made (after a reload). */
+function useOpenHit(characterId: string): CombatEventSent | undefined {
+  const events = useCombatEvents((s) => s.events);
+  const sent = useTargets((s) => s.sent);
+  const tokens = useGameStore((s) => s.tokens);
+  const aside = useTargets((s) => s.aside);
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  return useMemo(() => Object.values(events).find((e) => isOpenHit(e) && !aside.includes(e.id)
+    && (sent[e.id] ? sent[e.id].sheet === characterId : !isGm && tokens[actorOf(e)?.tokenId ?? '']?.characterId === characterId)), [events, sent, aside, tokens, isGm, characterId]);
+}
+
+/**
+ * Mounted for as long as the sheet is: the bar shows only while there is something to say. One bar: it stands in the
+ * sheet's foot, or where the table has a place for it because the sheet does not show (TargetFoot).
+ */
 const TargetBar: FC<BarProps> = ({ props, core }) => {
   const shown = useTargets((t) => !!(t.choice || t.result || t.refusal));
+  const slot = useTableChrome((s) => s.targetFootSlot);
   const characterId = props.character.id;
-  const mapId = useOptionalCampaign()?.viewedMap?.id;
-  const status = useOptionalWebSocket()?.status;
-  const turn = useGameStore((s) => riderTurn(s.combat, characterId));
+  const openHit = useOpenHit(characterId);
 
-  useEffect(() => () => { cancelTargets(); clearTargetResult(); }, [characterId, mapId]);
-  // A result goes with the turn and with a broken connection: the events it names are sent again, or not at all.
-  const turnBefore = useRef(turn);
-  useEffect(() => {
-    if (turnBefore.current !== turn) clearTargetResult();
-    turnBefore.current = turn;
-  }, [turn]);
-  useEffect(() => { if (status === 'disconnected' || status === 'error') clearTargetResult(); }, [status]);
+  useEffect(() => () => { cancelTargets(); useTargets.setState({ result: null, refusal: null }); }, [characterId]);
+  // A hit nobody has rolled the damage of asks again, whatever took it out of the bar.
+  useEffect(() => { if (openHit && !shown) askAgain(openHit, characterId); }, [openHit, shown, characterId]);
 
-  return shown ? <Bar props={props} core={core} /> : null;
+  if (!shown) return null;
+  const bar = <Bar props={props} core={core} openHit={openHit} />;
+  return slot ? createPortal(bar, slot) : bar;
 };
 
-const Bar: FC<BarProps> = ({ props, core }) => {
+const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHit }) => {
   const { choice, result, refusal, sending, picked, marks } = useTargets();
   const tokens = useGameStore((s) => s.tokens);
-  const selected = useGameStore((s) => s.selectedTokenId);
-  const root = useRef<HTMLDivElement>(null);
-  const choosing = !!choice && !sending;
-
-  // A token pressed on the map is the target; the one that was selected before the row was pressed is not.
-  const selectedBefore = useRef(selected);
-  useEffect(() => {
-    if (selected !== selectedBefore.current && choosing && selected) pressTarget(selected);
-    selectedBefore.current = selected;
-  }, [selected, choosing]);
-
-  // The bar takes the focus while it asks for something, and gives it back to where it came from.
-  const open = !!choice || !!result;
-  useEffect(() => {
-    if (!open) return;
-    const from = document.activeElement as HTMLElement | null;
-    const bar = root.current;
-    bar?.focus({ preventScroll: true });
-    return () => { if (from?.isConnected && (document.activeElement === document.body || bar?.contains(document.activeElement))) from.focus({ preventScroll: true }); };
-  }, [open]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const state = useTargets.getState();
-      if (state.result || (state.refusal && !state.choice)) clearTargetResult();
-      else if (state.choice && !state.sending) cancelTargets();
-      else return;
-      e.preventDefault();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
-
-  const ringOf = (tokenId: string) => <LogRing ring={{ kind: 'creature', token: tokens[tokenId] ?? null }} name={tokens[tokenId] ? tokenDisplayName(tokens[tokenId]) : ''} />;
+  const ringOf = (tokenId: string) => <LogRing ring={{ kind: 'creature', token: tokens[tokenId] ?? null }} name={nameOf(tokenId)} />;
+  const smallRing = (tokenId: string) => <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(tokenId)}</span>;
   const nameOf = (tokenId: string) => (tokens[tokenId] ? tokenDisplayName(tokens[tokenId]) : 'Unknown creature');
 
   let body: ReactNode = null;
   if (result) body = <Result key={result.eventIds.join()} props={props} core={core} result={result} />;
   else if (choice && sending) {
-    const target = marks[0];
+    const target = marks.length === 1 ? marks[0] : undefined;
     body = (
       <Ask ring={target ? 'border-transparent' : PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
         title={target ? nameOf(target) : choice.source.name} parts={target ? [choice.source.name] : undefined} line="Waiting for the result." />
     );
   } else if (choice) {
+    const { need } = choice;
     const again = targetAgain(useTargets.getState());
-    body = (
+    const rays = need.kind === 'rays' ? [...new Set(marks)] : [];
+    body = <>
+      {openHit && (
+        <div className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
+          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.weapon?.name ?? 'Attack'}: the damage is not rolled yet.</p>
+          <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, props.character.id)}>Damage</Button>
+        </div>
+      )}
       <Ask ring={PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
-        line={refusal?.text ?? 'Choose a target on the map.'} onClose={cancelTargets} closeLabel="Cancel">
+        line={refusal?.text ?? lineOf(need)} onClose={cancelTargets} closeLabel="Cancel">
         <div className="flex flex-col gap-4">
-          <ChoiceSegments label="Roll mode" hideLabel value={picked ?? 'normal'} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />
+          {choice.mode && <ChoiceSegments label="Roll mode" hideLabel value={picked ?? choice.mode} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />}
+          {rays.length > 0 && (
+            <ul aria-label="Rays" className="-my-2 max-h-44 overflow-y-auto">
+              {rays.map((id) => {
+                const count = marks.filter((m) => m === id).length;
+                return (
+                  <li key={id} className="border-hairline [li+&]:border-t">
+                    <button type="button" aria-label={`Take back a ray from ${nameOf(id)}`} onClick={() => takeBackRay(marks.lastIndexOf(id))}
+                      className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left hover:bg-fill-on focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+                      {smallRing(id)}
+                      <span className={`min-w-0 flex-1 text-base text-ink [overflow-wrap:anywhere] ${CAPS}`}>{nameOf(id)}</span>
+                      <span className={QUIET}>{count} {count === 1 ? 'ray' : 'rays'}</span>
+                      <span className="flex w-8 shrink-0 justify-center text-ink-secondary"><X aria-hidden="true" className="size-4" /></span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="flex gap-2 empty:hidden">
             {refusal?.anyway ? <>
               <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={cancelTargets}>Cancel</Button>
@@ -133,26 +152,31 @@ const Bar: FC<BarProps> = ({ props, core }) => {
             </> : <>
               {again && tokens[again] && (
                 <Button variant="soft" className="min-w-0 flex-1 basis-0 gap-2 bg-fill-on!" onClick={() => pressTarget(again)}>
-                  <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(again)}</span>
+                  {smallRing(again)}
                   <span className="min-w-0 truncate">{nameOf(again)} again</span>
                 </Button>
               )}
               {choice.without && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
+              {(need.kind === 'several' || need.kind === 'rays') && (
+                <Button variant="primary" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
+                  {need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
+                </Button>
+              )}
             </>}
           </div>
         </div>
       </Ask>
-    );
+    </>;
   } else if (refusal) {
     body = (
       <div role="status" className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
         <p className={`min-w-0 flex-1 ${QUIET}`}>{refusal.text}</p>
-        <span className="-my-4 -mr-3 flex"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={clearTargetResult} /></span>
+        <span className="-my-4 -mr-3 flex"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>
       </div>
     );
   }
 
-  return <div ref={root} tabIndex={-1} data-target-bar="" className="outline-hidden">{body}</div>;
+  return <div {...{ [TARGET_BAR]: '' }} role="group" aria-label="Target" tabIndex={-1} className="outline-hidden">{body}</div>;
 };
 
 /** What became of the attack, and under it what is still open. */
@@ -166,7 +190,7 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const mine = result.eventIds.flatMap((id) => (events[id] ? [events[id]] : []));
 
   if (!mine.length) {
-    return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={clearTargetResult} closeLabel="Close" />;
+    return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close" />;
   }
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
@@ -176,7 +200,6 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   );
 };
 
-const CAPS = '[text-box:trim-both_cap_alphabetic]';
 const COLUMN = 'flex w-18 shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-hairline pl-3';
 const TONES = { success: 'text-success-ink', danger: 'text-danger-ink', critical: 'text-warning-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
 
@@ -238,7 +261,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
             <span className={`text-sm text-ink-muted ${CAPS}`}>Damage</span>
           </div>
         ) : null}
-        <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={clearTargetResult} /></span>
+        <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>
       </div>
       {(waits || forDm) && <p className={QUIET}>{waits ? 'Waiting for the result.' : 'Waits for the DM.'}</p>}
       {event.awaitsDamage && <HitQuestion props={props} core={core} event={event} ask={result.source.ask} who={row.name.text} />}
@@ -250,12 +273,14 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
 const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || t === 'fey' ? t : `${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t}`)).join(' or ');
 
 /** After a hit that something is decided at: the slot first, then the kind of creature where the server does not say it. */
-const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask, who }) => {
+const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
+  // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
+  const now = menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
+  const ask: HitAsk | undefined = now?.slotLevels.length ? { ...kept, option: now } : undefined;
   const socket = useOptionalWebSocket()?.socket;
-  const [level, setLevel] = useState<number | undefined>(ask?.picked?.level ?? ask?.option.slotLevel);
+  const [level, setLevel] = useState<number | undefined>(() => ask && (ask.option.slotLevels.includes(ask.picked?.level ?? -1) ? ask.picked!.level : ask.option.slotLevel));
   const [yes, setYes] = useState(false);
   const [sending, setSending] = useState(false);
-  const [unsaved, setUnsaved] = useState(false);
   const { data } = core;
   const targetType = event.damageQuestion?.targetType;
   const versus = ask?.option.rider.versus;
@@ -263,6 +288,11 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
   // Asked second: whether it is one of the kinds the extra die is for.
   const askKind = taken && !!versus && targetType === undefined;
   const adds = (against?: boolean) => riderAdds(ask!.option, data, level, targetType, against);
+
+  // As the row does: by hand none is taken, and where the table asks, the row's answer counts. One saved already is not taken twice.
+  const mode = spendsOnCast(props.live?.slotsOnCast ?? 'auto');
+  const spends = !!ask?.option.rider.slot && !!props.live?.recordRiders && (mode === 'spend' || (mode === 'ask' && !!ask.picked?.spend))
+    && !data.riderUses?.some((u) => u.id === ask.picked?.id);
 
   const send = async (withIt: boolean, against?: boolean) => {
     if (sending || !socket) return;
@@ -274,17 +304,18 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
           name: ask.option.name, expression: damage.expression, type: damage.type ?? null,
           ...(versus && { versus: { types: versus.types, answer: against ?? versus.types.includes(targetType ?? '') } }),
           ...(ask.option.rider.oncePer === 'turn' && { once: true }),
-          ...(ask.option.rider.slot && level !== undefined && { spend: level }),
+          ...(spends && level !== undefined && { spend: level }),
         });
       }
     }
     setSending(true);
     const sent = await damageWithAdditions((answer) => socket.answerDamage(answer), async (uses) => !!(await props.live?.recordRiders?.(uses)), event, additions);
     setSending(false);
-    if (sent.ok && !sent.spent) setUnsaved(true);
+    if (!sent.ok) return;
+    kept?.answered?.();
+    if (!sent.spent) warnResult('The slot could not be saved. Take it off by hand.');
   };
 
-  if (unsaved) return <p className={QUIET}>The slot could not be saved. Take it off by hand.</p>;
   if (!ask) {
     return <Button variant="primary" className="w-full" disabled={sending} onClick={() => void send(false)}>Roll damage</Button>;
   }
@@ -299,7 +330,7 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
           <p className={`text-base font-semibold text-ink ${CAPS}`}>{askKind ? `Is ${who} ${oneOf(versus!.types)}?` : ask.option.name}</p>
           {askKind
             ? <PartsLine spoken parts={[ask.option.name, `${nth(level ?? 1)} level slot`]} className="text-ink-muted" />
-            : <p className={QUIET}>{nth(level ?? 1)} level slot</p>}
+            : <p className={QUIET}>{nth(level ?? 1)} level slot{spends ? '' : ', taken off by hand'}</p>}
         </div>
         {!askKind && ask.option.slotLevels.length > 1 && (
           <Select aria-label="Slot level" className="w-auto" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>

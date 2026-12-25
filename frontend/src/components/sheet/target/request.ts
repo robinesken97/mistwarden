@@ -297,7 +297,9 @@ export function withTurn(request: CombatRequest, turn: CombatTurnFields): Combat
 export interface HitAsk {
   option: RiderOption;
   /** Already switched on: only the kind of creature is left to ask. */
-  picked?: { id: string; level: number };
+  picked?: { id: string; level: number; spend?: boolean };
+  /** The damage was rolled, with it or without: the row's switch goes off. */
+  answered?: () => void;
 }
 
 /** Said in the bar. */
@@ -313,7 +315,7 @@ export interface PressSend {
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
   cast?: { spell: CastRequest; run: (request: CastRequest) => void | Promise<unknown> };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
-  after?: (built: Extract<PressBuilt, { ok: true }>) => void;
+  after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[]) => void;
 }
 
 /**
@@ -345,7 +347,7 @@ export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
       if (sent.local) unanswered = { what, id };
       return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
     }
-    after?.(built);
+    after?.(built, sent.eventIds);
     const said = [sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
   };

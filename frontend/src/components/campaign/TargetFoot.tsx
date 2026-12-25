@@ -1,15 +1,14 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
-// The bar of a choice of targets where the character sheet does not show: at the foot of another tab's panel, or, with the
-// panel folded, a card of its own over the tabs (DesktopTable). A panel that lies over the map folds while targets are
-// chosen and comes back with the bar's end.
+// The place of the sheet's target bar (components/sheet/target/TargetBar.tsx) where the sheet does not show: at the foot of
+// another tab's panel, or, with the panel folded, a card of its own over the tabs (DesktopTable). The sheet draws it there.
+// A panel that lies over the map folds while targets are chosen and comes back with the bar's end.
 // ============================================
 
-import { useEffect, useEffectEvent, useRef, type CSSProperties, type Ref } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, type CSSProperties, type Ref } from 'react';
 import { TARGET_BAR } from '@/components/campaign/map/useTargetTool';
-import TargetBarStandIn from '@/components/campaign/TargetBarStandIn';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useTargets } from '@/stores/targetStore';
-import { cn } from '@/utils/cn';
 
 interface TargetPanel {
   open: boolean;
@@ -28,6 +27,7 @@ interface TargetPanel {
 export function useTargetFold({ open, over, fold, unfold }: TargetPanel): boolean {
   const source = useTargets((s) => s.choice?.source ?? null);
   const up = useTargets((s) => s.choice !== null || s.result !== null || s.refusal !== null);
+  const slot = useTableChrome((s) => s.targetFootSlot);
   const folded = useRef(false);
   const row = useRef<HTMLElement | null>(null);
 
@@ -43,7 +43,7 @@ export function useTargetFold({ open, over, fold, unfold }: TargetPanel): boolea
   // The bar moves as the panel folds, so it takes the focus where it then stands.
   useEffect(() => {
     if (source && row.current) document.querySelector<HTMLElement>(`[${TARGET_BAR}]`)?.focus({ preventScroll: true });
-  }, [source, open]);
+  }, [source, open, slot]);
 
   const end = useEffectEvent(() => {
     const again = folded.current && !open;
@@ -62,11 +62,10 @@ export function useTargetFold({ open, over, fold, unfold }: TargetPanel): boolea
   return up;
 }
 
-/** The place of the bar; the bar itself is one component, the same in the sheet's foot. */
 export default function TargetFoot({ className, style, ref }: { className?: string; style?: CSSProperties; ref?: Ref<HTMLDivElement> }) {
-  return (
-    <div ref={ref} {...{ [TARGET_BAR]: '' }} role="group" aria-label="Target" tabIndex={-1} style={style} className={cn('focus:outline-hidden', className)}>
-      <TargetBarStandIn />
-    </div>
-  );
+  const slot = useCallback((el: HTMLDivElement | null) => {
+    if (el) useTableChrome.setState({ targetFootSlot: el });
+    return () => useTableChrome.setState((s) => (s.targetFootSlot === el ? { targetFootSlot: null } : s));
+  }, []);
+  return <div ref={ref} style={style} className={className}><div ref={slot} /></div>;
 }

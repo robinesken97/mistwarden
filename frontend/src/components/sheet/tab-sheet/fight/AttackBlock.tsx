@@ -5,7 +5,7 @@
  * The behaviour is AttacksList's AttackEntry; the roll menu, the hit offer and the slot window are the old ones.
  */
 
-import { createElement, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { createElement, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { useTargets } from '@/stores/targetStore';
 import type { Aim, AimedRow } from '../../target/useWeaponAim';
@@ -47,7 +47,7 @@ import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
-  PLUS, attackLine, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderFact, riderSpends, riderState, twoHanded,
+  PLUS, attackLine, bonusOf, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderFact, riderSpends, riderState, twoHanded,
   HELD, type DamageLine, weaponRoll,
 } from './model';
 
@@ -211,14 +211,13 @@ export default function AttackBlock(p: AttackBlockProps) {
   // What a slot adds at the hit (Divine Smite) is asked there.
   const atHit = menu.find((o) => o.rider.slot && o.slotLevels.length > 0 && !o.usedThisTurn && !usedUp(o.name, o.rider.oncePer) && !notNow(o.name));
   const atHitPick = atHit && pickOf(atHit.name);
+  const bonus = bonusOf(derived);
   /** The row as it goes to a target, read when the request is sent. */
   const aimed = (targetId: string | null): AimedRow => {
     const there = targetId === null || !p.against ? { targetType, riders } : p.against(targetId);
     const effective = there.riders.filter((r) => r.effectId);
-    // Asked at the hit: not picked yet, or picked while the kind of creature is unknown.
-    const ask = !!atHit && (!atHitPick || (!!atHit.rider.versus && atHitPick.versus === undefined && there.targetType === undefined));
-    const extra = addedFor(there.targetType).filter((a) => !(ask && a.name === atHit!.name));
-    const uses = riderSpends(extra, turnKey);
+    // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
+    const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && !a.pick.spend);
     const line = firstLine;
     return {
       attack: {
@@ -230,11 +229,11 @@ export default function AttackBlock(p: AttackBlockProps) {
       options: {
         item: p.item, options: onOffers, on: Object.fromEntries(effective.map((r) => [r.name, isOn(r)])),
         added: extra.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })),
-        stopAfterHit: ask,
+        stopAfterHit: !!atHit,
       },
-      spends: uses.filter((u) => u.spend !== undefined),
-      once: uses.filter((u) => u.spend === undefined),
-      done: (built) => {
+      ...(bonus && { turn: { bonus } }),
+      once: riderSpends(extra, turnKey),
+      hit: (built) => {
         const used = new Set(extra.map((a) => a.pick.id));
         setAdded((now) => now.filter((a) => !used.has(a.id)));
         for (const r of built.spent ?? []) if (r.effectId) socket?.emitEffectEnd(r.effectId);
@@ -247,7 +246,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const startAim = (today: () => void) => aim!(
     {
       key: p.rowKey, name: itemDisplayName(attack.name), symbol: <SymbolGlyph src={p.glyph} />,
-      ...(atHit && { ask: { option: atHit, ...(atHitPick && { picked: { id: atHitPick.id, level: atHitPick.level ?? atHit.slotLevel! } }) } }),
+      ...(atHit && { ask: { option: atHit, answered: () => setAdded((now) => now.filter((a) => a.name !== atHit.name)), ...(atHitPick && { picked: { id: atHitPick.id, level: atHitPick.level ?? atHit.slotLevel!, spend: atHitPick.spend } }) } }),
     },
     reachAndRange, (targetId) => rowNow.current(targetId), today,
   );
@@ -259,6 +258,12 @@ export default function AttackBlock(p: AttackBlockProps) {
   const hold = useLongPress(toggle, { within: 'button[aria-expanded]' });
   const onName = (e: ReactMouseEvent) => {
     if (!aim || hold.takeContextMenu(e) || !(e.target as Element).closest('button[aria-expanded]')) return;
+    e.preventDefault();
+    toggle();
+  };
+  // A Mac has no key for the context menu.
+  const onShiftEnter = (e: ReactKeyboardEvent) => {
+    if (!aim || e.key !== 'Enter' || !e.shiftKey || !(e.target as Element).closest('button[aria-expanded]')) return;
     e.preventDefault();
     toggle();
   };
@@ -332,10 +337,11 @@ export default function AttackBlock(p: AttackBlockProps) {
   return (
     // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
     <div data-attack-entry={attack.name} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
-      {...(aim && { onPointerDown: hold.onPointerDown, onPointerMove: hold.onPointerMove, onPointerUp: hold.onPointerUp, onPointerCancel: hold.onPointerCancel, onContextMenu: onName })}
+      {...(aim && { onPointerDown: hold.onPointerDown, onPointerMove: hold.onPointerMove, onPointerUp: hold.onPointerUp, onPointerCancel: hold.onPointerCancel, onContextMenu: onName, onKeyDown: onShiftEnter })}
       className={cn('border-hairline pb-3 [[data-attack-entry]+&]:border-t', open && 'flow-root border-t-0! pb-0! last:pb-1! [&+[data-attack-entry]]:border-t-transparent',
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={itemDisplayName(attack.name)} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
+        openHint={aim ? `Shift+Enter or a right click ${open ? 'closes' : 'opens'} the details.` : undefined}
         details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
       {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}
