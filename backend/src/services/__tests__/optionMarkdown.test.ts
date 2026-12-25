@@ -645,6 +645,16 @@ describe('shapes that were refused or misread', () => {
       expect(rows.flatMap((r) => (r.status === 'error' ? [[r.name, r.warnings]] : []))).toEqual([['Mistfolk', [expect.stringMatching(/^Subrace of "Wisp", which has no traits in this file/)]]]);
     });
 
+    it('are no species of their own, also where their list stands under "Traits"', () => {
+      expect(species('## Sidebar: Large Wisps', 'Some grow.', '### Traits', '**Size.** Large.', '**Speed.** 30 feet.', '**Glow.** They shine.')).toEqual([]);
+    });
+
+    it('a speed of a number and a long run of spaces is read in no time', () => {
+      const start = Date.now();
+      species('## Wisp', '### Traits', '**Size.** Small.', `**Speed.** 1${' '.repeat(80_000)}x`);
+      expect(Date.now() - start).toBeLessThan(1000);
+    });
+
     it.each([['below "… Subraces"', ['## Wisp Subraces'], '###'], ['below its species\' traits', [], '####']])('are read under "Sidebar: ..." only with an ability score increase of their own, %s', (_what, over, level) => {
       const [wisp] = species(...WISP, ...over, `${level} Sidebar: Mistfolk`, ...MIST, `${level} Sidebar: Wisps at Night`, '**Night Glow.** They glow.', '**Song.** They sing.');
       expect(wisp.data.subspecies.map((s) => s.name)).toEqual(['Mistfolk']);

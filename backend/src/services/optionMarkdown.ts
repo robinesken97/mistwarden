@@ -600,7 +600,7 @@ const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
     if (isLone(t) || SUBRACES_OF.test(t.text) || taken.has(t) || SIDEBAR.test(t.text) || NO_ENTRY.test(t.text)) continue;
     const nameless = NAMELESS_TRAITS.test(t.text);
     const h = nameless ? above : t;
-    if (!h || (nameless && (/^Subrace/i.test(t.text) || taken.has(h) || NO_ENTRY.test(h.text))) || NO_ONE.test(h.text)) continue;
+    if (!h || (nameless && (/^Subrace/i.test(t.text) || taken.has(h) || SIDEBAR.test(h.text) || NO_ENTRY.test(h.text))) || NO_ONE.test(h.text)) continue;
     const text = lines.slice(t.at + 1, ownEnd(t));
     if (!text.some((l) => /\b(?:size|speed|increase)\b/i.test(l)) || text.some((l) => /\b(?:Armor Class|Hit Points|Skill Proficienc(?:y|ies))[.:*]/i.test(l))) continue;
     const missing = missingOf(traitsIn(text, doc, []).traits);
@@ -686,7 +686,7 @@ const SIZE_SAID = /\bsize is (tiny|small|medium|large)\b/i;
 /** Several sizes to choose from: "You are Small or Medium (your choice)." */
 const isSizeChoice = (text: string): boolean => sizesIn(text).length > 1 && !SIZE_SAID.test(text) && /\bchoice\b|\bchoos\w*|\bchosen\b/i.test(text);
 /** "30" alone, a speed whose unit is left out. */
-const BARE_NUMBER = /^\s*(\d+)\s*\.?\s*$/;
+const BARE_NUMBER = /^\s*(\d+)\s*(?:\.\s*)?$/;
 
 /**
  * What a list of traits lacks to be a species': a size (one word, a choice of several, or a height that gives it) and a
