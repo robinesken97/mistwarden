@@ -14,7 +14,7 @@ import { featureAuras, featureNotes, rollReasons, sheetTags, statTerms } from '.
 import { featureHealOf, healSpent } from '../effects/heal';
 import { defensesAgainst, hitAfterDefenses, weaponHitTraits } from '../effects/res';
 import { statesOn } from '../effects/states';
-import { readDamageRider, srdRider } from '../fifthEdition';
+import { countsAsPrepared, readDamageRider, srdRider } from '../fifthEdition';
 import { effectSchema } from '../../../validators/effects';
 import { featureMappingSchema } from '../../../validators/featureMappings';
 import { fifthEditionCharacterDataSchema } from '../../../validators/game-systems/fifthEdition.schema';
@@ -130,13 +130,48 @@ describe('Circle Spells (Circle of the Land)', () => {
     expect((data.featuresAndTraits as Array<{ name: string }>)[0].name).toBe('Circle Spells (Coast)');
   });
 
-  it('another land gives others, a spell already known stays the druid\'s own, and taking the land back takes only its rows', () => {
+  const land = (data: unknown, option: string) => { const done = pickChoice(data, [], { feature: FEATURE, option }); if (!done.ok) throw new Error(done.error); return done.sheet; };
+  const back = (data: unknown, option: string) => { const done = unpickChoice(data, [], { feature: FEATURE, option }); if (!done.ok) throw new Error(done.error); return done.sheet; };
+  const spellsOf = (data: unknown) => (data as { spellcasting: { spells: Extra[] } }).spellcasting.spells;
+  const row = (name: string, extra: Extra = {}) => ({ name, level: 2, prepared: true, ritual: false, concentration: true, ...extra });
+
+  it('a spell already on the druid\'s list is always prepared there, off the count, and another land takes back only that', () => {
+    const before = druid(3, { spellcasting: { ability: 'Wisdom', cantrips: [], spells: [row('Barkskin'), row('Moonbeam')] } });
+    const forest = land(before, 'Forest');
+    expect(names(forest)).toEqual(['Barkskin', 'Moonbeam', 'Spider Climb']);
+    expect(spellsOf(forest)[0]).toEqual(row('Barkskin', { alwaysPrepared: true, alwaysFrom: { feature: FEATURE, option: 'forest' } }));
+    expect(spellsOf(forest).filter((s) => countsAsPrepared(s as never)).map((s) => s.name)).toEqual(['Moonbeam']);
+    expect(fifthEditionCharacterDataSchema.pick({ spellcasting: true }).parse({ spellcasting: forest.spellcasting }).spellcasting!.spells![0]).toHaveProperty('alwaysFrom.option', 'forest');
+    const desert = land(back(forest, 'Forest'), 'Desert');
+    expect(spellsOf(desert)[0]).toEqual(row('Barkskin'));
+    expect(names(desert)).toEqual(['Barkskin', 'Moonbeam', 'Blur', 'Silence']);
+  });
+
+  it('one always prepared by hand keeps that as the land goes', () => {
+    const own = row('Barkskin', { alwaysPrepared: true });
+    expect(spellsOf(back(land(druid(3, { spellcasting: { cantrips: [], spells: [own] } }), 'Forest'), 'Forest'))).toEqual([own]);
+  });
+
+  it('a spell only another class has comes as the druid\'s own row beside it, and never as two', () => {
+    const both = (spells: Extra[], named = 'Wizard') => sheet('Druid', 10, {
+      classes: [{ name: 'Wizard', level: 5 }, { name: 'Druid', level: 5, subclass: 'Circle of the Land' }], featuresAndTraits: listed('Circle Spells'),
+      spellcasting: { class: named, ability: 'Intelligence', cantrips: [], spells },
+    });
+    const haste = (data: unknown) => spellsOf(land(data, 'Grassland')).filter((s) => s.name === 'Haste').map((s) => [s.class, s.alwaysPrepared]);
+    expect(haste(both([row('Haste', { level: 3, class: 'Wizard' })]))).toEqual([['Wizard', undefined], ['Druid', true]]);
+    expect(haste(both([row('Haste', { level: 3, class: 'Wizard' }), row('Haste', { level: 3, class: 'Druid' })]))).toEqual([['Wizard', undefined], ['Druid', true]]);
+    // A row that names no class is of the class the sheet names; a feat's, with an ability of its own, is no class's.
+    expect(haste(both([row('Haste', { level: 3 })]))).toEqual([[undefined, undefined], ['Druid', true]]);
+    expect(haste(both([row('Haste', { level: 3 })], 'Druid'))).toEqual([[undefined, true]]);
+    expect(haste(both([row('Haste', { level: 3, ability: 'cha' })], 'Druid'))).toEqual([[undefined, undefined], ['Druid', true]]);
+  });
+
+  it('another land gives others, and taking the land back takes only its rows', () => {
     expect(names(picked(3, 'Desert'))).toEqual(['Moonbeam', 'Blur', 'Silence']);
     const own = { spellcasting: { ability: 'Wisdom', cantrips: [], spells: [{ name: 'Barkskin', level: 2, prepared: true, ritual: false, concentration: true }] } };
     const forest = picked(3, 'Forest', own);
     expect(names(forest)).toEqual(['Barkskin', 'Spider Climb']);
-    const back = unpickChoice(forest, [], { feature: FEATURE, option: 'Forest' });
-    expect(back.ok && names(back.sheet)).toEqual(['Barkskin']);
+    expect(names(back(forest, 'Forest'))).toEqual(['Barkskin']);
   });
 
   it('is no choice below 3rd level or for another circle, and one land only', () => {

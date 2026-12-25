@@ -13,6 +13,7 @@ import { DiscContent, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import type { FifthEditionCharacterData, FifthEditionSkills } from '@/types/game-systems/fifthEdition';
 import { ORDINAL } from '@/utils/featureUses';
 import { undoLastLevelUp } from '@/utils/levelUp';
+import type { MappingRow } from '@/utils/rules/effects';
 import { classSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { DieFace } from '@/utils/rollFormula';
@@ -122,15 +123,17 @@ function groups(data: FifthEditionCharacterData, undone: { sheet: FifthEditionCh
 
 interface UndoLevelUpDialogProps {
   data: FifthEditionCharacterData;
+  /** The instance's feature mappings, as the undo itself reads them. */
+  mappings?: readonly MappingRow[];
   problem: string | null;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export default function UndoLevelUpDialog({ data, problem, busy, onCancel, onConfirm }: UndoLevelUpDialogProps) {
+export default function UndoLevelUpDialog({ data, mappings, problem, busy, onCancel, onConfirm }: UndoLevelUpDialogProps) {
   const last = data.levelUps?.[data.levelUps.length - 1];
-  const undone = undoLastLevelUp(data);
+  const undone = undoLastLevelUp(data, mappings);
   const list = undone && groups(data, undone);
   return (
     <ConfirmDialog

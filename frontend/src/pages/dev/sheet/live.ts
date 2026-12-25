@@ -59,7 +59,7 @@ export const DEV_LIVE: Required<SheetLive> = {
     table: { read: log('items.read'), cast: log('items.cast'), recover: log('items.recover'), noSearch: null },
   },
   setItemQuantity: log('setItemQuantity'),
-  markWeapon: log('setItemQuantity'),
+  markWeapon: log('markWeapon'),
   addItems: logTrue('addItems'),
   changeItem: logTrue('changeItem'),
   removeItem: logTrue('removeItem'),

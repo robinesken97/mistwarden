@@ -477,6 +477,8 @@ const spellSchema = z.object({
   ...libraryLink,
   // Mistwarden (2026-12-19): the choice pick that wrote the row (a Pact of the Tome cantrip, rules/effects/choices.ts); taking the pick back removes this row alone.
   fromChoice: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
+  // Mistwarden (2026-12-25): the choice pick that made the class's own row always prepared; taking the pick back takes that alone.
+  alwaysFrom: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
 });
 
 /**

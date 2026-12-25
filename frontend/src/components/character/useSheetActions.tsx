@@ -803,6 +803,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       {undoOpen && (
         <UndoLevelUpDialog
           data={character.data as FifthEditionCharacterData}
+          mappings={mappings}
           problem={undoProblem}
           busy={undoing}
           onCancel={() => setUndoOpen(false)}
@@ -812,7 +813,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // Taken back from the character as stored now, saved with the version it was read at.
             void api.getCharacter(character.id)
               .then(async ({ character: fresh }) => {
-                const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData);
+                const undone = undoLastLevelUp(fresh.data as FifthEditionCharacterData, mappings);
                 if (!undone) throw new Error('This character has no level-up to undo.');
                 const { character: saved } = await api.updateCharacter(character.id, { data: settleDerivedStats(undone.sheet), updatedAt: fresh.updatedAt });
                 keepOwner(saved);

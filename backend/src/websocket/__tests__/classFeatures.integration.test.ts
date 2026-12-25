@@ -3,10 +3,10 @@
  * SRD 5.1 class features that end or decide something on the server, over real sockets and routes:
  *
  * - Countercharm: its aura for the bard's side, over at the end of the bard's next turn, or as the bard is incapacitated or silenced.
- * - Sacred Weapon: over as the marked weapon is let go in a sheet's save; as before without a mark.
+ * - Sacred Weapon: over as the marked weapon is no longer carried in a sheet's save, not as it is only put away; as before without a mark.
  * - Empty Body: Invisible for as long as it lasts.
  * - Stillness of Mind (`feature.heal`): one charm or fright a use, and nothing told of what the monk cannot see.
- * - Stroke of Luck (`dice.roll` with the feature's `hit`): a miss becomes a hit with its damage, once.
+ * - Stroke of Luck (`dice.roll` with the feature's `hit`): a miss becomes a hit with its damage, once, also one a Shield made.
  * - Circle Spells: the land picked writes its spells as the library has them.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -170,7 +170,6 @@ describe('Sacred Weapon', () => {
   const byName = { activeEffects: [{ id: 'sw', name: 'Sacred Weapon', until: 'manual' }, { id: 'x', name: 'Bless', until: 'manual' }] };
 
   it.each<[string, Extra]>([
-    ['put away', paladin(true, false)],
     ['gone from the inventory', { ...paladin(true), inventory: [{ name: 'Longsword', quantity: 1, equipped: true }] }],
     ['given up for another', { ...paladin(true), inventory: [{ name: 'Mace', quantity: 1, equipped: true }, { name: 'Longsword', quantity: 1, equipped: true, sacredWeapon: true }] }],
   ])('ends as the marked weapon is %s, on the table and by name on the sheet', async (_name, after) => {
@@ -179,6 +178,18 @@ describe('Sacred Weapon', () => {
     await save({ ...after, ...byName });
     expect(await stateRows('sacred-weapon')).toEqual([]);
     expect((await stored()).activeEffects).toEqual([expect.objectContaining({ name: 'Bless' })]);
+  });
+
+  it.each<[string, boolean, Extra]>([
+    ['is put away', true, paladin(true, false)],
+    ['was never in hand', false, paladin(true, false, { notes: 'x' })],
+    ['is renamed', true, { ...paladin(true), inventory: [{ name: 'Dawn Mace', quantity: 1, equipped: true, sacredWeapon: true }, { name: 'Longsword', quantity: 1, equipped: false }] }],
+  ])('goes on as the marked weapon %s: the paladin still carries it', async (_name, equipped, after) => {
+    await store(paladin(true, equipped, byName));
+    await switchOn(paladin(true, equipped), 'sacred-weapon');
+    await save({ ...after, ...byName });
+    expect(await stateRows('sacred-weapon')).toHaveLength(1);
+    expect((await stored()).activeEffects).toHaveLength(2);
   });
 
   it('goes on through a save that keeps the weapon, and without a mark whatever the save does', async () => {
@@ -284,6 +295,59 @@ describe('Stroke of Luck', () => {
     expect(await used()).toBe(0);
   });
 
+  describe('after a Shield', () => {
+    const mage = sheet('Wizard', 5, { acMode: 'manual', armorClass: 12, spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } });
+    /** The rogue hits AC 12 with a 14 for 7, and the DM takes the friend's Shield. */
+    const shielded = async (extra: Extra = {}, reaction = 'Shield') => {
+      await store(rogue());
+      await store(mage, friendId);
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', turnId: 't1', combatants: ['hero', 'friend', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: tokenId === 'orc' ? 'npc' as const : 'player' as const, disposition: null, characterId: { hero: heroId, friend: friendId }[tokenId] ?? null })) } as never);
+      const offers: Array<{ id: string }> = [];
+      const heard = (o: { id: string }) => { offers.push(o); };
+      gm.on('reaction.offer', heard);
+      const asked = await call(player, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'friend', roll: { expression: '1d1+13' }, damage: { expression: '1d1+6', parts: [{ expression: '1d1+6', type: 'piercing' }] }, weapon: { name: 'Rapier' }, ...extra });
+      expect(asked).toMatchObject({ ok: true });
+      await eventually(() => offers.length, (n) => n === 1);
+      gm.off('reaction.offer', heard);
+      expect(await call(gm, 'reaction.resolve', { id: offers[0].id, choice: 'use' })).toMatchObject({ ok: true });
+      const miss = (await eventually(() => last(asked.eventId!), (e) => e?.stage === 'resolved' || e?.stage === 'applied'))!;
+      expect(miss.targets[0]).toMatchObject({ outcome: 'miss', reactions: [{ name: reaction }] });
+      expect(miss.targets[0].damage).toBeUndefined();
+      return miss.id;
+    };
+    const damageRolls = () => prisma.diceRoll.count({ where: { campaignId, kind: 'damage' } });
+
+    it('deals the damage rolled before it, not rolled again', async () => {
+      const id = await shielded();
+      expect(await luck()).toMatchObject({ ok: true });
+      const hit = (await eventually(() => last(id), (e) => e?.targets[0].outcome === 'hit'))!;
+      expect(hit.targets[0]).toMatchObject({ damage: { amount: 7, applied: false } });
+      expect([await damageRolls(), await used()]).toEqual([1, 1]);
+      expect(await call(gm, 'combat.apply', { eventId: id })).toMatchObject({ ok: true });
+      expect((await stored(friendId) as unknown as { hp: { current: number } }).hp.current).toBe(33);
+    });
+
+    it('knocks a creature out rather than killing it where the attack said so, after its Parry', async () => {
+      const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Extra[];
+      const statBlock = { ac: 13, actions: [{ name: 'Greatsword', description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) slashing damage.' }], reactions: [{ name: 'Parry', description: 'The knight adds 2 to its AC against one melee attack that would hit it. To do so, the knight must see the attacker and be wielding a melee weapon.' }] };
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.id === 'orc' ? { ...t, statBlock } : t))) } });
+      const id = await shielded({ targetTokenId: 'orc', knockOut: true, weaponAttack: { range: 5, ability: 'dex' }, damage: { expression: '1d1+99', parts: [{ expression: '1d1+99', type: 'piercing' }] } }, 'Parry');
+      expect(await luck()).toMatchObject({ ok: true });
+      const hit = (await eventually(() => last(id), (e) => e?.targets[0].outcome === 'hit'))!;
+      expect(hit.targets[0].consequences).toEqual([expect.objectContaining({ kind: 'down' })]);
+    });
+
+    it('rolls the damage that still waited (stopAfterHit), and tells no player of it before', async () => {
+      const id = await shielded({ stopAfterHit: true });
+      expect(await damageRolls()).toBe(0);
+      expect(seenByPlayer.filter((e) => e.startsWith('["combat.event"')).join()).not.toMatch(/"missed|1d1\+6/);
+      expect(await luck()).toMatchObject({ ok: true });
+      const hit = (await eventually(() => last(id), (e) => !!e?.damage))!;
+      expect(hit.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 7 } });
+      expect([await damageRolls(), await used()]).toEqual([1, 1]);
+    });
+  });
+
   it('the kept damage of a miss is sent to nobody but the DM', async () => {
     await store(rogue());
     const { id } = await attack(5);
@@ -303,4 +367,16 @@ it('a land\'s Circle Spells come as the library has them, and leave with the lan
   expect(spells[0]).toMatchObject({ concentration: true, alwaysPrepared: true, librarySpellId: expect.any(String) });
   expect(await changeChoice(heroId, [{ action: 'unpick', feature, option: 'Forest' }] as never)).toMatchObject({ ok: true });
   expect((await stored()).spellcasting!.spells).toEqual([]);
+});
+
+it('Circle Spells of a druid and wizard: whose an unnamed row is, the library\'s class lists say, so no spell stands twice for the druid', async () => {
+  await prisma.spellTemplate.create({ data: { campaignId, name: 'Spider Climb', level: 2, school: 'Transmutation', concentration: true, classes: ['Wizard'], description: '', source: 'custom' } as never });
+  const row = (name: string) => ({ name, level: 2, prepared: true, ritual: false, concentration: true });
+  await store(sheet('Wizard', 6, {
+    classes: [{ name: 'Wizard', level: 3 }, { name: 'Druid', level: 3, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: 'Circle Spells', description: '' }],
+    spellcasting: { class: 'Wizard', ability: 'Intelligence', cantrips: [], spells: [row('Barkskin'), row('Spider Climb')] },
+  }));
+  expect(await changeChoice(heroId, [{ action: 'pick', feature: 'subclass:circle of the land:circle spells', option: 'Forest' }] as never)).toMatchObject({ ok: true });
+  const { spells } = (await stored()).spellcasting!;
+  expect(spells.map((s) => [s.name, s.class, s.alwaysPrepared])).toEqual([['Barkskin', undefined, true], ['Spider Climb', undefined, undefined], ['Spider Climb', 'Druid', true]]);
 });

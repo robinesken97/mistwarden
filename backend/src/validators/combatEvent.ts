@@ -330,6 +330,7 @@ export const CombatEventSchema = z.object({
   awaitsDamage: z.literal(true).optional(),
   hit: combatHit.optional(),
   missed: combatHit.optional(),
+  missedDown: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),

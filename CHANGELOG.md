@@ -5,10 +5,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (SRD class features that were missing)
-- **Pact weapon and Sacred Weapon:** a weapon's row in the inventory can be marked as one or the other. Thirsting Blade, Lifedrinker and the pact weapon's magic then count for that weapon alone, Sacred Weapon's bonus too, and it ends when the weapon is put away or gone. Without a mark everything stays as it was.
-- **Circle Spells:** a druid of the Circle of the Land chooses the land, and its spells are always prepared, by druid level.
+- **Pact weapon and Sacred Weapon:** a weapon's row in the inventory can be marked as one or the other. Thirsting Blade, Lifedrinker and the pact weapon's magic then count for that weapon alone, Sacred Weapon's bonus too, and it ends when the weapon is no longer carried or the paladin falls unconscious. Without a mark everything stays as it was.
+- **Circle Spells:** a druid of the Circle of the Land chooses the land, and its spells are always prepared, by druid level. One already on the druid's list becomes always prepared there and no longer counts against the limit, one only another class has is added for the druid; Domain Spells and Oath Spells work the same way. Undoing a level-up takes back that level's spells of the land.
 - **Countercharm**, **Hide in Plain Sight**, **Empty Body** (invisible, and resistant to all but force) and the resistance **Elemental Affinity** can buy are switched on as Rage is, by adding them to the active effects. Ki and sorcery points are spent on their counters.
-- **Stroke of Luck** also turns a missed attack into a hit, from the attack's roll menu; both halves share the one use. **Stillness of Mind** ends one effect that charms or frightens the monk. No button asks for it yet.
+- **Stroke of Luck** also turns a missed attack into a hit, from the attack's roll menu; both halves share the one use. That holds after a Shield made it a miss too. **Stillness of Mind** ends one effect that charms or frightens the monk. No button asks for it yet.
 
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.

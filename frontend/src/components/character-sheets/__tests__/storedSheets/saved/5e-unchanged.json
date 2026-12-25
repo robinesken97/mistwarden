@@ -716,6 +716,10 @@
         "fromChoice": {
           "feature": "from choice feature 3211",
           "option": "from choice option 3212"
+        },
+        "alwaysFrom": {
+          "feature": "from choice feature 3211 always",
+          "option": "from choice option 3212 always"
         }
       }
     ],

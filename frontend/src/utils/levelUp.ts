@@ -47,7 +47,7 @@ import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
+import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -155,7 +155,7 @@ export interface LevelUpChoices {
 }
 
 /** What the level-up reads of a library spell for an always-prepared row. */
-export interface AlwaysSpellSource { id?: string; name: string; level: number; ritual?: boolean; concentration?: boolean }
+export interface AlwaysSpellSource { id?: string; name: string; level: number; ritual?: boolean; concentration?: boolean; classes?: readonly string[] | null }
 
 export const ASI_FEATURE = 'Ability Score Improvement';
 /** A score raised by `n`: capped at 20, never lowering one already above it. */
@@ -398,11 +398,14 @@ function setPath<T>(root: T, path: string, value: unknown): T | null {
 export function sheetChanges(before: unknown, after: unknown, path = ''): LevelUpChange[] {
   if (equal(before, after)) return [];
   const at = (k: string | number) => (path ? `${path}.${k}` : String(k));
+  // A spell row as a whole: the list may change meanwhile, and a field alone would then be written, or undone, on another spell's row.
+  const inPlace = (v: unknown, i: number, to: readonly unknown[]): LevelUpChange[] =>
+    (path === 'spellcasting.spells' ? (equal(v, to[i]) ? [] : [{ path: at(i), before: v, after: to[i] }]) : sheetChanges(v, to[i], at(i)));
   if (Array.isArray(before) && Array.isArray(after)) {
     if (after.length > before.length && before.every((v, i) => equal(v, after[i]))) return [{ path, added: after.slice(before.length) }];
-    if (after.length === before.length) return before.flatMap((v, i) => sheetChanges(v, after[i], at(i)));
+    if (after.length === before.length) return before.flatMap((v, i) => inPlace(v, i, after));
     // Entries changed in place and more added (a feature's count raised beside new features): each change, then the added.
-    if (after.length > before.length) return [...before.flatMap((v, i) => sheetChanges(v, after[i], at(i))), { path, added: after.slice(before.length) }];
+    if (after.length > before.length) return [...before.flatMap((v, i) => inPlace(v, i, after)), { path, added: after.slice(before.length) }];
   } else if (isObject(before) && isObject(after)) {
     return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap((k) => sheetChanges(before[k], after[k], at(k)));
   }
@@ -760,15 +763,16 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
     .map((o) => offerFromList(o, choices.lists?.[o.feature], !!choices.feat && sameName(o.feature, choices.feat.name)))
     .flatMap((o) => (o.cantrips ?? []).map((name) => [name, o.ability] as const)));
   const spells = [...(choices.spells ?? []), ...[...given].filter(([n]) => !knownCantrips.has(n.trim().toLowerCase())).map(([name, ability]) => ({ name, level: 0, ...(ability && { ability }) }))];
-  // Always-prepared spells of the class's features up to its new level (Domain Spells), unless the sheet or the player's choices have them already.
-  const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name), ...spells.map((s) => s.name)].map((n) => n.trim().toLowerCase()));
+  // Always-prepared spells of the class's features up to its new level (Domain Spells): the class's own row where the sheet or the player's choices have one, else a new one.
   // The ability its spells are cast with, for a class the SRD table lacks: the library's word, kept on each row.
   const ability = classSpellAbility(levelled.name) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } });
-  const always = alwaysPreparedSpells(features, { name: levelled.name, subclass: subclassName, level: preview.classLevel, casterKind: prog.casterKind, ability }, choices.mappings ?? [], choices.spellLibrary, choices.edition)
-    .filter((s) => !known.has(s.name.toLowerCase()));
+  const always = alwaysPreparedSpells(features, { name: levelled.name, subclass: subclassName, level: preview.classLevel, casterKind: prog.casterKind, ability }, choices.mappings ?? [], choices.spellLibrary, choices.edition);
   if (slots.some((n) => n > 0) || slotPools?.pact || spells.length > 0 || always.length > 0) {
     const spellcasting = addSpells(sheet.spellcasting, spells, levelled.name, ability);
-    if (always.length > 0) spellcasting.spells = [...(spellcasting.spells ?? []), ...always];
+    if (always.length > 0) {
+      const lists = (name: string) => choices.spellLibrary?.find((s) => sameName(s.name, name))?.classes ?? undefined;
+      spellcasting.spells = withAlwaysPrepared({ ...out, spellcasting }, always, lists) as FifthEditionSpell[];
+    }
     const stored = sheet.spellcasting?.slots;
     // A sheet saved before pact slots were kept apart holds them among the others: what was spent of the old pact level beyond the new standard total is pact slots spent, kept spent.
     const legacyPact = !sheet.spellcasting?.pactSlots && slotPools?.pact ? spellSlotsFor(before, progressionOf, choices.edition).pact : null;
@@ -905,7 +909,7 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
  * appended entry is removed only while it is still there as written. Null
  * when there is none to undo. `kept` lists the paths left as they are.
  */
-export function undoLastLevelUp(sheet: FifthEditionCharacterData): { sheet: FifthEditionCharacterData; kept: string[] } | null {
+export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: readonly MappingRow[] = []): { sheet: FifthEditionCharacterData; kept: string[] } | null {
   const entries = sheet.levelUps ?? [];
   const entry = entries[entries.length - 1];
   if (!entry) return null;
@@ -938,7 +942,8 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData): { sheet: Fift
       kept.push(change.path);
     }
   }
-  return { sheet: out, kept: [...new Set(kept)] };
+  // An option picked since at the level now gone (a land) brought that level's spells too.
+  return { sheet: withoutLaterSpells(out, mappings), kept: [...new Set(kept)] };
 }
 
 /** The pointer a sheet holds in place of an imported book's feature text ("See Wick Order in the class library."), as `featureDescription` and the builder write it. */

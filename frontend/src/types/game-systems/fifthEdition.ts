@@ -358,6 +358,8 @@ export interface FifthEditionSpell {
   librarySpellId?: string;
   /** The choice pick that wrote the row (a Pact of the Tome cantrip): taking the pick back removes this row alone (Mistwarden, 2026-12-19). */
   fromChoice?: ChoiceSpellSource;
+  /** The choice pick that made this row of the class always prepared (a land's Circle Spells): taking the pick back takes that alone (Mistwarden, 2026-12-25). */
+  alwaysFrom?: ChoiceSpellSource;
   /** The row whose fields were last applied. */
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */

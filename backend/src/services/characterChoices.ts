@@ -25,6 +25,7 @@ import {
   changeChoices, levelUpChoices, readChoicePicks, sheetChoices, withClassLevel,
   type ChoiceStep, type ChoiceView, type LearnSpells, type LevelUpChoice,
 } from '../utils/rules/effects';
+import { castingClasses } from '../utils/rules/spellAbility';
 import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fifthEdition.schema';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import type { ChoiceChange } from '../validators/characterChoices';
@@ -93,6 +94,17 @@ async function withLibrarySpells(tx: Prisma.TransactionClient, campaignId: strin
   }) } };
 }
 
+/** The library's class lists of the spells whose rows name no class, read only for a character of several casting classes: whose they are (withAlwaysPrepared). */
+async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | null, data: unknown): Promise<(name: string) => string[] | undefined> {
+  const spells = rec(rec(data).spellcasting).spells;
+  const names = castingClasses(data).length < 2 || !Array.isArray(spells) ? [] : spells.map(rec).flatMap((s) => (!s.class && typeof s.name === 'string' ? [s.name] : []));
+  const found = names.length === 0 ? [] : await tx.spellTemplate.findMany({
+    where: { AND: [{ name: { in: names, mode: 'insensitive' } }, visibleFrom(campaignId), ...(campaignId ? [(await campaignLibrary(campaignId)).hidden] : [])] },
+    select: { name: true, classes: true }, orderBy: { id: 'asc' },
+  });
+  return (name) => found.find((f) => f.name.toLowerCase() === name.toLowerCase())?.classes;
+}
+
 /** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
 type Changed = { ok: true; character: Character; view: ChoiceView; learn?: LearnSpells };
 export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
@@ -108,7 +120,7 @@ export async function changeChoice(characterId: string, changes: readonly [Choic
       if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' };
       steps.push({ action: 'learn', feature: change.feature, option: change.option, spell });
     }
-    const result = changeChoices(fresh.data, rows, steps as [ChoiceStep, ...ChoiceStep[]]);
+    const result = changeChoices(fresh.data, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, fresh.campaignId, fresh.data));
     if (!result.ok) return { ok: false, status: 400, error: result.error };
     // A sheet with no picks left keeps no empty list.
     const kept = readChoicePicks(result.sheet.choices).length ? result.sheet : (({ choices: _none, ...rest }) => rest)(result.sheet);

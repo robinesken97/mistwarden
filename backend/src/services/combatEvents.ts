@@ -2329,6 +2329,9 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     // A critical hit (a natural 20, the attacker's crit range) hits whatever the AC; any other hit below the new AC misses.
     if (ac !== null && !target.critical && event.roll && event.roll.total < ac) {
       target.outcome = 'miss';
+      // The attacker may still turn it back into a hit (missToHit): with the damage waiting here, or with what is rolled already.
+      if (event.hit) event.missed = event.hit;
+      if (target.consequences?.some((c) => c.kind === 'down')) event.missedDown = true;
       delete target.damage;
       delete target.consequences;
     }
@@ -2352,8 +2355,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
 }
 
 /** A target's damage worked out again from new parts before its defenses (a reaction changed them); a drop to 0 keeps the kind it had. */
-export async function redamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, parts: HitPart[]): Promise<void> {
-  const knockOut = target.consequences?.some((c) => c.kind === 'down') === true;
+export async function redamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, parts: HitPart[], knockOut = target.consequences?.some((c) => c.kind === 'down') === true): Promise<void> {
   const rest = target.consequences?.filter((c) => c.kind !== 'down' && c.kind !== 'killed') ?? [];
   if (rest.length > 0) target.consequences = rest;
   else delete target.consequences;
@@ -2477,7 +2479,8 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
  * A missed attack becomes a hit, never a critical one (SRD 5.1, Stroke of Luck), with the damage it was asked with. Asked for
  * by `dice.roll` with the feature's `hit` (services/dice.ts): `spend` takes the use and logs it, and runs only where the event is
  * a miss of this character; an answer other than ok changes nothing. The hit goes on as any does: its reaction window that
- * halves damage, the GM's `combat.apply` for a player's. The Armor Class stays as it was told.
+ * halves damage, the GM's `combat.apply` for a player's. Damage rolled before a reaction (Shield) made it a miss is worked out
+ * again, not rolled again. The Armor Class stays as it was told.
  */
 export async function missToHit<T extends { ok: boolean }>(io: Server, member: CombatMember, eventId: string, characterId: string, spend: () => Promise<T>): Promise<T | { ok: false; error: string }> {
   const { campaignId } = member;
@@ -2488,15 +2491,20 @@ export async function missToHit<T extends { ok: boolean }>(io: Server, member: C
     if (event.targets[0]?.outcome !== 'miss' || (event.stage !== 'resolved' && event.stage !== 'applied')) return refuse(NOT_MISSED);
     const spent = await spend();
     if (!spent.ok) return spent;
-    const { missed } = event;
-    event.targets[0].outcome = 'hit';
+    const { missed, missedDown } = event;
+    const [target] = event.targets;
+    target.outcome = 'hit';
     delete event.missed;
+    delete event.missedDown;
     if (member.role !== 'GM') event.byPlayer = true;
     if (missed) {
       event.hit = missed;
       const problem = await damageWaitingHit(io, member, event);
       if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId, problem });
       if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'damage'))) return spent;
+    } else if (event.damage) {
+      const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
+      if (token) await redamage(campaignId, event, target, token, partsAfterReactions(event.damage.parts, target.reactions), missedDown === true);
     }
     await settleHit(io, campaignId, event);
     return spent;
