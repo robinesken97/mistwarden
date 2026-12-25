@@ -94,6 +94,7 @@ export interface SheetLive {
   /** Both counts back to none, for marks left over above 0 hit points. */
   clearDeathSaves?: () => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
+  /** Resolves with false where the sheet did not take it (no slot left, not saved): nothing is spent then. */
   cast: (request: CastRequest) => void | Promise<unknown>;
   /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */
   changeSpells?: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
