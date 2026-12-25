@@ -252,7 +252,7 @@ describe('sending', () => {
     const ask = vi.fn(async (_r: CombatRequest) => ok(++n));
     const run = vi.fn(async () => true);
     const after = vi.fn();
-    const send = sendPress({ pressed: pressed(spellPress(ctx, { ...RAYS, slotLevel: 2 }, none)), ask, cast: { spell: cast, run }, turn: { spend: true }, after });
+    const send = sendPress({ pressed: pressed(spellPress(ctx, { ...RAYS, slotLevel: 2 }, none)), ask, cast: { spell: () => cast, run }, turn: { spend: true }, after });
     expect(await send(['orc', 'orc', 'wolf'])).toEqual({ ok: true, eventIds: ['e1', 'e2', 'e3'] });
     expect(run).toHaveBeenCalledTimes(1);
     expect(after).toHaveBeenCalledTimes(1);
@@ -264,7 +264,7 @@ describe('sending', () => {
   it('an event stands though the sheet did not take the cast, by its word or by throwing', async () => {
     const cast: CastRequest = { name: 'Bless', spellLevel: 1, slotLevel: 1, ritual: false, spend: true };
     for (const run of [async () => false, async () => { throw new Error('offline'); }]) {
-      const send = sendPress({ pressed: pressed(spellPress(ctx, BLESS, none)), ask: async () => ({ ...ok(), warning: 'Not prepared' }), cast: { spell: cast, run } });
+      const send = sendPress({ pressed: pressed(spellPress(ctx, BLESS, none)), ask: async () => ({ ...ok(), warning: 'Not prepared' }), cast: { spell: () => cast, run } });
       expect(await send(['pc', 'bob'])).toEqual({ ok: true, eventIds: ['e1'], warning: `Not prepared. ${SLOT_BY_HAND}` });
     }
   });

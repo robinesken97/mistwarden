@@ -2,7 +2,7 @@
 /** The one choice of targets: its marks, what sending makes of it, and what the map takes from it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  WITHOUT_TARGET, cancelTargets, changeTargetCount, chooseTargets, clearTargetResult, closeTargetResult, escapeTargets, pickTargetMode, placeTargetArea, pressTarget, raiseHit, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
+  WITHOUT_TARGET, cancelTargets, chooseTargets, clearTargetResult, closeTargetResult, escapeTargets, pickTargetLevel, pickTargetMode, placeTargetArea, pressTarget, raiseHit, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
   targetAgain, targetsComplete, useTargets, type Sent, type TargetChoice,
 } from '../targetStore';
 import { useCombatEvents } from '../combatEventsStore';
@@ -90,10 +90,27 @@ describe('choosing', () => {
     expect(state().marks).toEqual(['orc', 'wolf']);
     await sendTargets();
     expect(c.send).not.toHaveBeenCalled();
-    changeTargetCount(2);
+    takeBackRay(0);
+    for (const id of ['orc', 'wolf']) pressTarget(id);
     expect(targetsComplete(state())).toBe(true);
-    changeTargetCount(1);
-    expect(state().marks).toEqual(['orc']);
+    await sendTargets();
+    expect(c.send).toHaveBeenCalledWith(['wolf', 'orc', 'wolf'], undefined, {});
+  });
+
+  it('another slot level takes its own count and its own cast, and marks past it go', async () => {
+    const sends = { 1: vi.fn(async () => ({ ok: true as const, eventIds: ['e1'] })), 2: vi.fn(async () => ({ ok: true as const, eventIds: ['e2'] })) };
+    const at = (level: number): Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> =>
+      ({ need: { kind: 'several', max: level + 1 }, send: sends[level as 1 | 2], without: null, levels: { at: level, of: [1, 2], to: at } });
+    const c = choice(at(2));
+    chooseTargets(c);
+    for (const id of ['orc', 'wolf', 'pc2']) pressTarget(id);
+    pickTargetLevel(3);
+    expect(state().choice).toBe(c);
+    pickTargetLevel(1);
+    expect(state()).toMatchObject({ marks: ['orc', 'wolf'], choice: { levels: { at: 1 } } });
+    expect(state().choice!.source).toBe(c.source);
+    await sendTargets();
+    expect([sends[1].mock.calls.length, sends[2].mock.calls.length]).toEqual([1, 0]);
   });
 
   it('an area is sent as it is placed, whoever is in it', async () => {

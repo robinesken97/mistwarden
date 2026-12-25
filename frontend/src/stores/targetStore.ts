@@ -30,8 +30,12 @@ export interface TargetChoice {
   actorTokenId: string;
   secret: boolean;
   /** `key` marks the pressed row. `ask`: what is still to be asked once it has hit (Divine Smite). `sheet`: the character whose bar asks it. */
-  source: { key: string; name: string; symbol: ReactNode; ask?: HitAsk; sheet?: string };
+  source: { key: string; name: string; symbol: ReactNode; /** The ring's classes: what a spell does (SheetRow RING_TONE). */ ring?: string; ask?: HitAsk; sheet?: string };
   need: TargetNeed;
+  /** The bar's words in place of the need's: a step before the targets ("Choose up to 3 creatures to spare."), and its button for several. */
+  words?: { line: string; done: string };
+  /** The slot levels it may be cast at, where the level says how many it takes; `to` is the choice at another one. */
+  levels?: { at: number; of: readonly number[]; to: (level: number) => Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> };
   /** Null: no reach is judged. */
   reachFt: { near: number; far?: number } | null;
   /** The own token may be pressed. */
@@ -83,10 +87,10 @@ const { getState: get, setState: set } = useTargets;
 /** Said after an action whose plain roll was made in place of an event. */
 export const WITHOUT_TARGET = 'Rolled without a target.';
 
-/** An action was pressed: it replaces the choice and puts the last result away. The same row pressed again ends its choice. */
-export function chooseTargets(choice: TargetChoice): void {
+/** An action was pressed: it replaces the choice and puts the last result away. The same row pressed again ends its choice, but for its `next` step. */
+export function chooseTargets(choice: TargetChoice, next = false): void {
   const now = get().choice;
-  if (now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
+  if (!next && now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
   set({ ...EMPTY, choice, result: null, aside: [] });
 }
 
@@ -166,11 +170,13 @@ export function takeBackRay(index: number): void {
   if (!sending) set({ marks: marks.filter((_, i) => i !== index), refusal: null });
 }
 
-/** How many may be marked now, a higher or lower slot picked in the bar: marks past it go. */
-export function changeTargetCount(count: number): void {
+/** Another slot level was picked in the bar: marks past what it takes go. */
+export function pickTargetLevel(level: number): void {
   const { choice, marks, sending } = get();
-  if (!choice || sending || (choice.need.kind !== 'several' && choice.need.kind !== 'rays')) return;
-  set({ choice: { ...choice, need: choice.need.kind === 'rays' ? { kind: 'rays', count } : { kind: 'several', max: count } }, marks: marks.slice(0, count), refusal: null });
+  if (!choice?.levels || sending || !choice.levels.of.includes(level)) return;
+  const at = { ...choice, ...choice.levels.to(level) };
+  const count = at.need.kind === 'several' ? at.need.max : at.need.kind === 'rays' ? at.need.count : 1;
+  set({ choice: at, marks: marks.slice(0, count), refusal: null });
 }
 
 /** The area was placed on the map: it is sent at once, whoever is in it. */
@@ -194,7 +200,7 @@ export async function sendTargets(anyway?: true): Promise<void> {
   if (sent.ok) {
     set({ sent: { ...get().sent, ...Object.fromEntries(sent.eventIds.map((id) => [id, choice.source])) } });
     // Not where the target left the viewer's sight, or the choice ended, while it was under way.
-    if (choice.need.kind === 'one' && get().marks.includes(marks[0])) set({ last: { mapId: choice.mapId, actorTokenId: choice.actorTokenId, key: choice.source.key, target: marks[0] } });
+    if (choice.need.kind === 'one' && !choice.words && get().marks.includes(marks[0])) set({ last: { mapId: choice.mapId, actorTokenId: choice.actorTokenId, key: choice.source.key, target: marks[0] } });
     // Another action was pressed meanwhile: the bar is its.
     if (open || !now) set({ ...EMPTY, result: { source: choice.source, actorTokenId: choice.actorTokenId, targets: marks, eventIds: sent.eventIds, ...(sent.warning && { warning: sent.warning }) } });
     return;

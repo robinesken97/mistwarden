@@ -14,7 +14,7 @@ import type { CombatRequestAck } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import type { Sent, SendHow, TargetNeed } from '@/stores/targetStore';
 import type { CombatTurnFields } from '@/types/economy';
-import type { SpellArea } from '@/types/spells';
+import type { SpellArea, SpellSummary } from '@/types/spells';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
 import { castWithTargets, usesCombatEvents } from '@/utils/combatCast';
@@ -196,9 +196,15 @@ export interface SpellPressInput extends Omit<SpellCastInput, 'targets' | 'situa
   mappings?: readonly SpellMappingRow[];
 }
 
-export function spellPress(ctx: RequestContext, i: SpellPressInput, situationOf: SituationOf): Pressed | NoPress {
-  const { linked, spell, slotLevel } = i;
-  if (!linked) return plain(NO_ROW);
+/** Eldritch Blast counts its beams by the caster's level, which no library row holds (backend services/combatCosts.ts raysOf). */
+const withBeams = (linked: SpellSummary, level: number): SpellSummary =>
+  (linked.projectiles || linked.name.trim().toLowerCase() !== 'eldritch blast' ? linked : { ...linked, projectiles: 1 + [5, 11, 17].filter((from) => level >= from).length });
+
+export function spellPress(ctx: RequestContext, input: SpellPressInput, situationOf: SituationOf): Pressed | NoPress {
+  if (!input.linked) return plain(NO_ROW);
+  const linked = withBeams(input.linked, input.characterLevel);
+  const i = { ...input, linked };
+  const { spell, slotLevel } = i;
   const rolls = !!linked.attackType || !!linked.saveAbility;
   const area: SpellArea | null = linked.saveAbility && !linked.attackType ? linked.area : null;
   const above = Math.max(0, (slotLevel ?? spell.level) - spell.level);
@@ -314,9 +320,11 @@ export interface PressSend {
   /** `requestId` and `anyway` are set here. */
   turn?: Omit<CombatTurnFields, 'requestId' | 'anyway'>;
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
-  cast?: { spell: CastRequest; run: (request: CastRequest) => void | Promise<unknown> };
+  cast?: { spell: (targets: readonly string[]) => CastRequest; run: (request: CastRequest) => void | Promise<unknown> };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
   after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[]) => void;
+  /** Agreed to before the choice: the sheet asked about the material that is missing. */
+  agreed?: boolean;
 }
 
 /**
@@ -326,22 +334,23 @@ export interface PressSend {
 /** The last request that got no answer, over every bar: the same press again, after a new one too, goes with its id and counts once. */
 let unanswered: { what: string; id: string } | null = null;
 
-export function sendPress({ pressed, ask, turn, cast, after }: PressSend) {
+export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend) {
   return async (targets: string[], area?: AreaSpec, how: SendHow = {}): Promise<Sent> => {
     const built = pressed.build(targets, area, how.mode);
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER } : { ok: false, error: built.reason, plain: true };
+    const anyway = how.anyway ?? (agreed || undefined);
     const { active, round, currentTokenId } = useGameStore.getState().combat;
     // The same press on a later turn is a new attack.
-    const what = JSON.stringify([built.requests, turn, how.anyway, active && [round, currentTokenId]]);
+    const what = JSON.stringify([built.requests, turn, anyway, active && [round, currentTokenId]]);
     const id = unanswered?.what === what ? unanswered.id : randomId();
     unanswered = null;
-    const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(how.anyway && { anyway: how.anyway }) }));
+    const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }) }));
     // The first answer of all, kept for a sheet that throws after it: the event stands then.
     let first: CombatRequestAck | undefined;
     const send = async (request: CombatRequest) => { const answer = await ask(request); first ??= answer; return answer; };
     let sent;
     try {
-      sent = await (cast ? castWithTargets(send, cast.run, cast.spell, requests) : sendAll(send, requests));
+      sent = await (cast ? castWithTargets(send, cast.run, cast.spell(targets), requests) : sendAll(send, requests));
     } catch (error) {
       if (!first?.ok) throw error;
       sent = { ok: true as const, eventIds: [first.eventId], unspent: true as const, ...(first.warning && { warning: first.warning }) };
