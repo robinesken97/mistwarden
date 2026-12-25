@@ -391,7 +391,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
             {/* Who in the accent, what in bold ink, the rules' reason muted (log lines, ui-design-rules). "2nd level" never breaks, so "level" never stands alone (r14a2). */}
             {label && (
               <span>
-                <What>{parts.what}</What>{parts.at && <span>{` ${parts.at.replace(/ level$/, '\u00a0level')}`}</span>}{what.reason && <><span aria-hidden="true" className="mx-2 inline-block h-3 w-px bg-hairline [vertical-align:calc(.5cap-0.375rem)]" /><span>{what.reason}</span></>}
+                <What>{parts.what}</What>{parts.at && <span>{` ${parts.at.replace(/ level$/, '\u00a0level')}`}</span>}{what.reason && <>{' '}<span aria-hidden="true" className="mr-2 ml-1 inline-block h-3 w-px bg-hairline [vertical-align:calc(.5cap-0.375rem)]" /><span>{what.reason}</span></>}
                 {mode && (
                   <>
                     {' '}
