@@ -238,11 +238,19 @@ export interface CombatTarget {
    * the roll against it (Pack Tactics), its own in its save (Magic Resistance) or at 0 hit points (Undead Fortitude).
    */
   byTraits?: string[];
+  /**
+   * GMs only: a feature's save does not ask this creature, and why (SAVE_LEFT_OUT). It reads as a success without a roll, and to
+   * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
+   */
+  leftOut?: (typeof SAVE_LEFT_OUT)[number];
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
   followUps?: CombatFollowUp[];
 }
+
+/** Why a feature's save leaves a creature out: the user's side, its creature type, that it neither sees nor hears as it would have to, that it cannot be charmed. */
+export const SAVE_LEFT_OUT = ['ally', 'type', 'senses', 'charmImmune'] as const;
 
 /** The `reason` of a critical hit the request asked for and the server did not find. */
 export const NOT_CONFIRMED = 'not confirmed';
@@ -270,10 +278,10 @@ export interface CombatAutomatic {
 export const COMBAT_EVENT_STAGES = ['rolled', 'awaitingReaction', 'resolved', 'applied'] as const;
 export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
 
-/** What a passed save does to the damage, and where that was read: the spell's library row, the placed area, the GM, or neither (`default`: half, as areas always did). */
+/** What a passed save does to the damage, and where that was read: the spell's library row, the placed area, the GM, the actor's feature, or none of them (`default`: half, as areas always did). */
 export interface CombatOnSuccess {
   damage: 'half' | 'none';
-  from: 'spell' | 'area' | 'gm' | 'default';
+  from: 'spell' | 'area' | 'gm' | 'feature' | 'default';
 }
 
 /**
@@ -342,6 +350,11 @@ export interface CombatEvent {
   weapon?: { name: string };
   /** GMs only: the stat block entry that asks for these saves, by name (CombatSaveRequest `action`). */
   action?: { name: string };
+  /**
+   * The feature of the actor's sheet that asks for these saves, by name; sent as the spell's name is. `effect` (what a failure
+   * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
+   */
+  feature?: { name: string; effect?: unknown; immunity?: unknown };
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
   /** GMs only: the follow-ups offered to the attacker for a cost (rules/effects/model.ts Trigger `cost`), by name, and whether they were taken and their cost spent. */
@@ -395,7 +408,9 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature'> & {
+  /** By its name alone, but for GMs. */
+  feature?: CombatEvent['feature'];
   /** GMs only. */
   action?: CombatEvent['action'];
   /** GMs only. */
@@ -486,7 +501,16 @@ export interface CombatSaveRequest {
   targetTokenIds: string[];
   /** Where the spell's area lies: the server adds every token whose centre is inside it, those the caster is not sent included. */
   area?: CombatArea;
-  ability: AbilityKey;
+  /** Left out with `feature` alone, whose sheet names it. */
+  ability?: AbilityKey;
+  /**
+   * The save is asked by a feature of the actor's sheet (saveAttack.ts), by its place in the list and its name. The server reads
+   * the DC, ability, dice, area, whom it leaves out and its cost off the stored sheet, and the request may carry none of them: only
+   * the one creature named, or `place`. Needs a `requestId`: a use is taken once for it.
+   */
+  feature?: { index: number; name: string };
+  /** With `feature`: where its cone or line leaves the user (a point in the user's space, and the angle), or the centre of a sphere that is placed. Map pixels, radians. */
+  place?: { anchorX: number; anchorY: number; angle?: number };
   /**
    * A save the target may make with any of these abilities (a spell or feature that lets it choose): two to six, each
    * once, `ability` among them. Its controller picks one when answering (CombatSaveAnswer `ability`); a save the server
@@ -604,6 +628,8 @@ export interface CombatSavePrompt {
   /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what (null for a player not sent who asks). */
   by: string | null;
   spell: string | null;
+  /** The feature that asks for it, where one does and the viewer may know who asks. */
+  feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
 }

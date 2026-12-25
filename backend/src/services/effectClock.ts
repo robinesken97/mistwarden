@@ -54,7 +54,7 @@ import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
@@ -71,6 +71,9 @@ import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
 import { campaignEffectsMode, endRows, inForce, sendEffectsState } from './effects';
+import { inLineOfSight } from './stealth';
+import { mapTokens } from './turnEconomy';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
@@ -174,6 +177,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const a = hook.action;
   if ('prompt' in a) return tellIt(a.prompt);
   if ('end' in a) return endHook(io, campaignId, row);
+  if ('endApart' in a) return apartHook(io, campaignId, row, a.endApart, tellIt);
   if ('tempHp' in a) {
     // "Your spellcasting ability modifier": the source's sheet where there is one.
     const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true } }) : null;
@@ -212,6 +216,33 @@ async function endHook(io: Server, campaignId: string, row: HookRow): Promise<vo
   if ((row.remainingRounds ?? 0) > 1) return;
   const ended: EndedRow[] = [];
   if ((await prisma.$transaction((tx) => endRows(tx, { id: row.id, campaignId, pending: false }, ended))) === 0) return;
+  await sendEffectsState(io, campaignId);
+  await clearEffectConditions(ended);
+}
+
+/**
+ * An effect that ends once its creature and its source are too far apart, or out of each other's sight (model.ts HookAction
+ * `endApart`): ended in `automation.effects` auto, else said, for the DM to end. Nothing where either has no token.
+ */
+async function apartHook(io: Server, campaignId: string, row: HookRow, { feet, outOfSight }: Apart, tellIt: (text: string) => Promise<void>): Promise<void> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true } });
+  let [target, source, together] = [false, false, false];
+  for (const { id } of maps) {
+    const map = await mapTokens(campaignId, id);
+    const of = (tokenId: string | null, characterId: string | null) => (map?.tokens ?? []).filter((t) => t.id === tokenId || (!!characterId && t.characterId === characterId));
+    const [ours, theirs] = [of(row.targetTokenId, row.targetCharacterId), of(row.sourceTokenId, row.sourceCharacterId)];
+    target ||= ours.length > 0;
+    source ||= theirs.length > 0;
+    for (const a of ours) for (const b of theirs) {
+      together ||= (feet === undefined || tokenDistanceFt(a, b, map!) <= feet) && (!outOfSight || await inLineOfSight(campaignId, id, a.id, b.id));
+    }
+  }
+  if (together || !target || !source) return;
+  const why = [...(feet === undefined ? [] : [`more than ${feet} feet away`]), ...(outOfSight ? ['out of sight'] : [])].join(' or ');
+  if ((await campaignEffectsMode(campaignId)) !== 'auto') return tellIt(`the turn ended ${why}: the DM may end it.`);
+  const ended: EndedRow[] = [];
+  if ((await prisma.$transaction((tx) => endRows(tx, { id: row.id, campaignId, pending: false }, ended))) === 0) return;
+  await tellIt(`the turn ended ${why}. It ends.`);
   await sendEffectsState(io, campaignId);
   await clearEffectConditions(ended);
 }
