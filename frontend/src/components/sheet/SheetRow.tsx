@@ -11,7 +11,7 @@ import { Row } from '@/components/ui/Row';
 import Tooltip from '@/components/ui/Tooltip';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
-import type { RingKind } from '@/utils/spellKinds';
+import { RING_TONE, type RingKind } from '@/utils/spellKinds';
 import { cn } from '@/utils/cn';
 
 export type ActionMark = 'bonus' | 'reaction' | 'long';
@@ -70,14 +70,6 @@ export interface SheetRowProps {
   menuKey?: string;
 }
 
-const TONE: Record<RingKind, string> = {
-  // Green and red say it: the glyph is ink, a damage type's own colour included.
-  helps: 'border-ring-help text-ink [&>*]:text-ink!',
-  harms: 'border-ring-harm text-ink [&>*]:text-ink!',
-  plain: 'border-ring-plain text-ink',
-  concentration: 'border-spirit-ink text-spirit-ink',
-};
-
 const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -116,7 +108,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, warnings, pa
         className={cn(opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className="relative grid size-10">
-            {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
+            {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? RING_TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
             {!!warnings?.length && (
               <span className="absolute -right-[2.5px] -bottom-[2.5px] z-10 flex">
                 <Tooltip content={warnings.join('\n')} tap>

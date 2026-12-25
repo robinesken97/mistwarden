@@ -107,6 +107,7 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
               key={view.id}
               icon={<StateDisc icon={state.icon} kind={ring} />}
               ring={KIND_RING[ring]}
+              bare
               name={view.effect.name}
               parts={zone && !view.pending
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
