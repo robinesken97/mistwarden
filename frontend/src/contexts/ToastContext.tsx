@@ -16,11 +16,15 @@ export interface ToastItem {
   type: ToastType;
   /** Auto-dismiss delay in ms; 0 = persist until closed manually */
   duration: number;
+  /** One thing to do about it, a button beside the words; the toast goes with the press. */
+  action?: ToastAction;
 }
+
+export interface ToastAction { label: string; onClick: () => void }
 
 interface ToastContextValue {
   toasts: ToastItem[];
-  showToast: (message: string, type?: ToastType, duration?: number) => void;
+  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction) => void;
   dismissToast: (id: string) => void;
 }
 
@@ -40,10 +44,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const showToast = useCallback((
     message: string,
     type: ToastType = 'info',
-    duration = 5000
+    duration = 5000,
+    action?: ToastAction
   ) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, message, type, duration }]);
+    setToasts((prev) => [...prev, { id, message, type, duration, ...(action && { action }) }]);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
