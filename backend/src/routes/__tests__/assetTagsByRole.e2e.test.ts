@@ -31,10 +31,9 @@ const DRAWN = 'mistwarden-drawn-map';
 
 beforeAll(async () => {
   for (const who of ['dm', 'player', 'spectator', 'admin', 'borrower'] as const) {
-    const user = await createTestUser({ displayName: `Tags ${who}` });
+    const user = await createTestUser({ displayName: `Tags ${who}`, role: who === 'admin' ? 'ADMIN' : 'USER' });
     users.push(user.id);
     ids[who] = user.id;
-    if (who === 'admin') await prisma.user.update({ where: { id: user.id }, data: { platformRole: 'ADMIN' } });
     agents[who] = request.agent(app);
     await agents[who].post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD }).expect(200);
   }
@@ -161,7 +160,8 @@ describe('the search by tag', () => {
   });
 
   it.each(['player', 'spectator', 'borrower'] as const)('finds nothing for a %s by a tag of the DM\'s asset', async (who) => {
-    for (const query of [{}, { campaignId: table }, { limit: '1' }, { sort: 'name' }]) {
+    const queries: Array<Record<string, string>> = [{}, { campaignId: table }, { limit: '1' }, { sort: 'name' }];
+    for (const query of queries) {
       const answer = await list(who, { search: `${word}-traitor`, ...query });
       expect(answer.assets).toEqual([]);
       expect(answer.pagination).toMatchObject({ total: 0, totalPages: 0 });

@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (asset tags)
+- An asset's tags are shown to its uploader, the DM of its campaign and administrators, and to everyone for a global asset. Other members see the asset without them, and the library's search does not find it by them.
+
 ### Added (days and downtime)
 - The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
 

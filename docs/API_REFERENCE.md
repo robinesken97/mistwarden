@@ -1380,13 +1380,13 @@ List assets accessible to the authenticated user (Global + their own User scope 
 **Query params:**
 - `type` — filter by `MAP`, `TOKEN`, `AUDIO`, `AVATAR`, `DOCUMENT`. With no `type`, documents are left out: they have their own page in the app, and a rulebook does not belong among map thumbnails
 - `scope` — filter by `GLOBAL`, `USER`, `CAMPAIGN`
-- `search` — part of the asset's name, in any capitals. Tags are not searched
+- `search` — part of the asset's name, or a whole tag, in any capitals. A tag counts only on an asset whose `tags` you are sent (below)
+- `sort` — `date` (newest first, the default), `name` or `size` (largest first); any other value answers `400`
 - `campaignId` — list one campaign's library. You must be a member or a platform admin (`403` otherwise)
 - `page` — pagination page (default: 1)
 - `limit` — items per page (default: 50, at most 100)
 
-The newest upload comes first. There is no sort order to ask for. An
-administrator can also send `uploadedBy`, a user id to list one person's
+An administrator can also send `uploadedBy`, a user id to list one person's
 uploads or `none` to list the uploads of deleted accounts, and `usable=true`
 to see only what they could put on a map. Anyone else's `uploadedBy` is
 ignored.
@@ -1395,6 +1395,11 @@ Each asset carries a `canChange` boolean: whether the caller may delete it,
 move it out of its scope, or rewrite it if it is a text or Markdown
 document, by the rule those routes apply, so the client offers those
 controls only then.
+
+An asset's `tags` are sent to an administrator, to its uploader and to the DM
+of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
+else `tags` is an empty list, and `search` does not find the asset by them.
+`GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
 
 **Response:** the assets, shortened here, and the page they are on.
 
@@ -1447,7 +1452,7 @@ A request may carry at most 100 text fields. A field name is at most 100 bytes, 
 
 ### `GET /api/assets/:id`
 
-Get a single asset's metadata.
+Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list.
 
 ---
 
