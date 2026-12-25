@@ -541,6 +541,12 @@ export function curseBroken(before: unknown, after: unknown): string | null {
     || (was.quantity !== 0 && now.row.quantity === 0)))?.name ?? null;
 }
 
+/** The names of the items whose shown curse is not lifted and that `after` lays down all the same, the curse not holding them: no longer attuned, taken off, at quantity 0, or gone. */
+export const cursesLaidDown = (before: unknown, after: unknown): string[] => cursedRows(before, after).flatMap(({ was, now, name }) => {
+  const given = !now || (was.attuned === true && now.row.attuned !== true) || (was.equipped === true && now.row.equipped !== true) || (was.quantity !== 0 && now.row.quantity === 0);
+  return given && !was.curse!.lifted ? [name] : [];
+});
+
 /** Why a cursed item stays. */
 export const curseBrokenReason = (name: string): string => `${name} is cursed: it cannot be given up until the curse is lifted. The DM may do it.`;
 

@@ -50,6 +50,7 @@ import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerBindingHooks } from '../services/bindingConditions';
+import { registerAttunementHooks } from '../services/attunementDeath';
 import { registerFormHooks } from '../services/transform';
 
 /**
@@ -83,6 +84,8 @@ export function registerEventHandlers(io: Server): void {
   registerFormHooks();
   // An incapacitated creature concentrates on nothing and grapples nobody (services/bindingConditions.ts).
   registerBindingHooks();
+  // The dead are attuned to nothing (services/attunementDeath.ts).
+  registerAttunementHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

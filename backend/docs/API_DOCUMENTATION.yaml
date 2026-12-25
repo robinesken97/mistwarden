@@ -15838,7 +15838,12 @@ paths:
                   type: string
                   description: The name of the row at `inventoryIndex`.
                 curse:
-                  $ref: '#/components/schemas/ItemCurseInput'
+                  description: >-
+                    A curse its player does not know of. Absent, a cursed item of
+                    SRD 5.1 comes with its own; false, with none.
+                  oneOf:
+                    - $ref: '#/components/schemas/ItemCurseInput'
+                    - { type: boolean, enum: [false] }
       responses:
         '200':
           description: Given
@@ -16084,7 +16089,10 @@ paths:
                 expectedName: { type: string }
                 secretId: { type: string, format: uuid }
                 curse:
-                  $ref: '#/components/schemas/ItemCurseInput'
+                  description: The curse, or `default` for the one the item's library text tells.
+                  oneOf:
+                    - $ref: '#/components/schemas/ItemCurseInput'
+                    - { type: string, enum: [default] }
       responses:
         '200':
           description: Done

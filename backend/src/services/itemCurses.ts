@@ -19,12 +19,14 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { holdCharacter } from '../utils/memberCharacters';
-import { curseBroken, itemKey, withStoredCurses, type RowCurse } from '../utils/rules/itemUse';
-import { CurseRefSchema, GiveCursedSchema, LiftCurseSchema, RevealCurseSchema, SetCurseSchema, type Curse, type CurseRef } from '../validators/itemSecrets';
+import { curseBroken, cursesLaidDown, itemKey, withStoredCurses, type RowCurse } from '../utils/rules/itemUse';
+import { CurseRefSchema, GiveSchema, LiftCurseSchema, RevealCurseSchema, SetCurseSchema, type Curse, type CurseRef } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance } from '../websocket/utils';
-import { changeInventory, characterRefusal, outcome, plannedGift, sheetInventory, type Refusal } from './itemGive';
+import { addGift, changeInventory, characterRefusal, outcome, plannedGift, sheetInventory, type Refusal } from './itemGive';
+import { gmItem } from './itemLibrary';
+import { srdCurse } from './srdCurses';
 
 type Row = Record<string, unknown>;
 type Tx = Prisma.TransactionClient;
@@ -37,6 +39,7 @@ export const CURSE_NOT_FOUND = 'No such curse on this character';
 export const ROW_HAS_ANOTHER_NAME = 'The inventory changed: the row at that place has another name now. Load the list again.';
 export const NAME_THE_ENTRY = 'Several rows or entries have this name: say which entry is meant with secretId';
 export const SHOWS_A_CURSE = 'The item shows a curse already: change that one, by its row';
+export const NO_CURSE_OF_ITS_OWN = 'The item has no curse of its own in the library';
 export const SHOWS_NO_CURSE = 'The item shows no curse that binds';
 
 // ── An entry's curse ──
@@ -100,17 +103,19 @@ export async function entriesTakenFor(campaignId: string, characterId: string, r
 
 // ── Setting, changing, removing (the DM) ──
 
-/** An item from the library with a curse its player does not know of: always a row of its own. */
-export async function giveCursed(campaignId: string, characterId: string, input: unknown) {
-  const parsed = GiveCursedSchema.safeParse(input);
+/** Give a library item. One with a curse its player does not know of, the DM's or the item's own, is always a row of its own. */
+export async function giveItem(campaignId: string, characterId: string, input: unknown) {
+  const parsed = GiveSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const refusal = await characterRefusal(campaignId, characterId);
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
+  const curse = parsed.data.curse ?? planned.curse;
+  if (!curse) return addGift(campaignId, characterId, planned, parsed.data.quantity);
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
     inventory.push(planned.row);
-    const secret = await addCurse(tx, campaignId, characterId, planned.row, parsed.data.curse);
+    const secret = await addCurse(tx, campaignId, characterId, planned.row, curse);
     return { body: { message: 'Item given', added: true, quantity: planned.row.quantity, secret: curseView(secret, inventory) } };
   });
 }
@@ -159,11 +164,24 @@ async function changeCurse(
   });
 }
 
+/** The curse the library item of a row, or of an entry, has by its text; null for none. */
+async function ownCurse(campaignId: string, characterId: string, ref: CurseRef): Promise<Curse | null> {
+  const row = 'secretId' in ref
+    ? rec((await prisma.itemSecret.findFirst({ where: { id: ref.secretId, campaignId, characterId } }))?.trueRow)
+    : rec(sheetInventory((await prisma.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } })).data).inventory[ref.inventoryIndex]);
+  const item = typeof row.libraryItemId === 'string' ? await gmItem(campaignId, row.libraryItemId) : null;
+  return item && srdCurse(item);
+}
+
 /** Set or change an item's curse. */
 export async function setCurse(campaignId: string, characterId: string, input: unknown): Promise<CurseChange> {
   const parsed = SetCurseSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
-  const { curse, ...ref } = parsed.data;
+  const { curse: asked, ...ref } = parsed.data;
+  const refusal = await characterRefusal(campaignId, characterId);
+  if (refusal) return refusal;
+  const curse = asked === 'default' ? await ownCurse(campaignId, characterId, ref) : asked;
+  if (!curse) return outcome(400, 'Validation Error', NO_CURSE_OF_ITS_OWN);
   return changeCurse(campaignId, characterId, ref,
     (row) => {
       const next = { ...shownCurse(curse), ...((row.curse as RowCurse).lifted && { lifted: true as const }) };
@@ -231,9 +249,12 @@ export async function liftCurse(campaignId: string, characterId: string, input: 
 
 // ── A save of the sheet ──
 
+/** `unclear`: a curse may have shown itself; `gone`: the last row it could be on is; `laidDown`: its item was taken off, given up or used up. */
+type Why = 'unclear' | 'gone' | 'laidDown';
+
 type Told =
   | { event: 'revealed'; payload: { inventoryIndex: number; name: string; curse: RowCurse } }
-  | { event: 'notice'; payload: { name: string; secretId: string; revealOn: Curse['revealOn']; why: 'unclear' | 'gone' } };
+  | { event: 'notice'; payload: { name: string; secretId: string | null; revealOn: Curse['revealOn'] | null; why: Why } };
 
 export interface CursesOnSave {
   /** The item a shown curse holds and the save would give up: refuse it. */
@@ -245,6 +266,10 @@ export interface CursesOnSave {
   /** To tell after the commit (tellCurses). */
   told: Told[];
 }
+
+/** Whether fewer of these rows are attuned, worn or at hand than were. */
+const laidDown = (was: readonly Row[], now: readonly Row[]): boolean =>
+  [(r: Row) => r.attuned === true, (r: Row) => r.equipped === true, (r: Row) => r.quantity !== 0].some((held) => now.filter(held).length < was.filter(held).length);
 
 /**
  * What curses make of a save of a 5E sheet, the character's row locked: `before` is the sheet stored now. `dm`: the save is
@@ -265,9 +290,10 @@ export async function cursesOnSave(
     const on = (row: Row | undefined) => row?.[curse.revealOn === 'equip' ? 'equipped' : 'attuned'] === true;
     const was = had.filter((row) => hides(secret, row));
     const now = inventory.flatMap((row, index) => (hides(secret, row) ? [{ row, index }] : []));
-    const notice = (why: 'unclear' | 'gone') => told.push({ event: 'notice', payload: { name: secret.visibleName, secretId: secret.id, revealOn: curse.revealOn, why } });
+    const notice = (why: Why) => told.push({ event: 'notice', payload: { name: secret.visibleName, secretId: secret.id, revealOn: curse.revealOn, why } });
     // Renamed, sold or thrown away: only the DM can say now which item has the curse.
     if (was.length > 0 && now.length === 0) { notice('gone'); continue; }
+    if (!dm && laidDown(was, now.map(({ row }) => row))) notice('laidDown');
     if (curse.revealOn === 'dm') continue;
     const [wasOn, nowOn] = [was.filter(on).length, now.filter(({ row }) => on(row)).length];
     if (!(nowOn > wasOn || (was.length === now.length && now.some(({ row }, i) => on(row) && !on(was[i]))))) continue;
@@ -277,6 +303,10 @@ export async function cursesOnSave(
     inventory[index] = { ...row, curse: shownCurse(curse) };
     revealed.push(secret);
     told.push({ event: 'revealed', payload: { inventoryIndex: index, name: String(row.name), curse: shownCurse(curse) } });
+  }
+  // A shown curse that lets go of the item, or of the hand that held it: the DM says what follows.
+  if (campaignId && owner && !dm && broken === null) {
+    for (const name of cursesLaidDown(had, sent)) told.push({ event: 'notice', payload: { name, secretId: null, revealOn: null, why: 'laidDown' } });
   }
   return { broken, inventory, told, written: async (writing) => { for (const secret of revealed) await dropCurse(writing, secret); } };
 }
@@ -291,7 +321,7 @@ export async function toGms(io: Server, campaignId: string, send: (socket: { emi
   }
 }
 
-/** `item.curse.revealed` to the DMs and the character's owner; `item.curse.notice` to the DMs alone: a curse may have shown itself (`unclear`), or its last row is gone (`gone`), and they say on which row it is. */
+/** `item.curse.revealed` to the DMs and the character's owner; `item.curse.notice` to the DMs alone: a curse may have shown itself (`unclear`), its last row is gone (`gone`), or its item was laid down (`laidDown`). */
 export async function tellCurses(campaignId: string, character: Pick<Character, 'id' | 'name' | 'userId'>, told: readonly Told[]): Promise<void> {
   const whose = { characterId: character.id, characterName: character.name };
   for (const { event, payload } of told) {

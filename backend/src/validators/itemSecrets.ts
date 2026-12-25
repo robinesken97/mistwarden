@@ -29,10 +29,12 @@ const CurseSchema = z.object({
 }, { error: 'curse takes a text, bindsAttunement, bindsWearing and revealOn' }).strict();
 export type Curse = z.infer<typeof CurseSchema>;
 
-/** A gift from the library, given unidentified; with `curse` a cursed one. */
-export const GiveUnidentifiedSchema = GiveItemSchema.extend({ unidentified: UnidentifiedSchema, curse: CurseSchema.optional() }).strict();
-/** A gift from the library with a curse its player does not know of. */
-export const GiveCursedSchema = GiveItemSchema.extend({ curse: CurseSchema }).strict();
+/** The curse a gift comes with, which its player does not know of: absent, the item's own (services/srdCurses.ts); false, none. */
+const giftCurse = z.union([CurseSchema, z.literal(false)], { error: 'curse is a curse with a text, or false for none' }).optional();
+/** A gift from the library, given unidentified. */
+export const GiveUnidentifiedSchema = GiveItemSchema.extend({ unidentified: UnidentifiedSchema, curse: giftCurse }).strict();
+/** A gift from the library. */
+export const GiveSchema = GiveItemSchema.extend({ curse: giftCurse });
 
 /** A row the sheet has, made unidentified; `quantity` names the whole stack where the row holds more than one. */
 export const MakeUnidentifiedSchema = z.object({
@@ -47,7 +49,7 @@ export type IdentifyWay = (typeof IDENTIFY_WAYS)[number];
 
 const how = z.enum(IDENTIFY_WAYS, { error: `how is one of ${IDENTIFY_WAYS.join(', ')}` });
 
-/** `curseToo`: whether a curse on the item is told too (services/itemSecrets.ts tellsCurse where absent). Identify onto the row at `inventoryIndex`, or, where the sheet has no such row any more, as a new one (`asNewRow`). */
+/** `curseToo`: whether a curse on the item is told too (services/srdCurses.ts identifyTellsCurse where absent). Identify onto the row at `inventoryIndex`, or, where the sheet has no such row any more, as a new one (`asNewRow`). */
 export const IdentifySchema = z.union([
   z.object({ how, inventoryIndex: place, expectedName: storedName, curseToo: z.boolean().optional() }).strict(),
   z.object({ how, asNewRow: z.literal(true), curseToo: z.boolean().optional() }).strict(),
@@ -62,7 +64,9 @@ const refError = { error: 'Name the item with inventoryIndex and expectedName, o
 /** The curse meant: a row's, or an entry's of the DM's list. */
 export const CurseRefSchema = z.union([z.object(theRow).strict(), z.object({ secretId: z.uuid() }).strict()], refError);
 export type CurseRef = z.infer<typeof CurseRefSchema>;
-export const SetCurseSchema = z.union([z.object({ ...theRow, curse: CurseSchema }).strict(), z.object({ secretId: z.uuid(), curse: CurseSchema }).strict()],
+/** `default`: the one the item has by its library text (services/srdCurses.ts). */
+const setTo = z.union([CurseSchema, z.literal('default')]);
+export const SetCurseSchema = z.union([z.object({ ...theRow, curse: setTo }).strict(), z.object({ secretId: z.uuid(), curse: setTo }).strict()],
   { error: 'Send curse, with inventoryIndex and expectedName or with secretId' });
 export const RevealCurseSchema = z.object({ secretId: z.uuid(), ...theRow }).strict();
 export const LiftCurseSchema = z.object(theRow).strict();

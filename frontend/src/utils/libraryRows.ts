@@ -132,11 +132,11 @@ function itemFields(item: ItemSummary) {
  */
 const ownNamed = (row: FifthEditionInventoryItem, item: ItemSummary): boolean => row.kind !== undefined && row.name !== item.name;
 
-/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. */
+/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. More of an item is not cursed: a row that shows a curse takes none. */
 export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[], item: ItemSummary): FifthEditionInventoryItem[] {
   const root = item.baseItemId ?? item.id;
   // A magic variant the GM gave ("+2 Chain Mail", Adamantine Armor on a base) is another item than the plain one it links to.
-  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !ownNamed(row, item));
+  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !row.curse && !ownNamed(row, item));
   if (at >= 0) return inventory.map((row, i) => (i === at ? { ...row, quantity: (row.quantity ?? 1) + 1 } : row));
   return [...inventory, { ...itemFields(item), quantity: 1, notes: itemSummary(item), equipped: false, attuned: false }];
 }

@@ -1,14 +1,13 @@
 /**
  * The GM giving a character of the campaign an Item Library item
- * (services/itemGive.ts). Mounted at
+ * (services/itemGive.ts, itemCurses.ts). Mounted at
  * /api/campaigns/:campaignId/characters/:characterId/inventory.
  */
 
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
-import { entriesTakenFor, giveCursed } from '../services/itemCurses';
-import { giveItem } from '../services/itemGive';
+import { entriesTakenFor, giveItem } from '../services/itemCurses';
 import { giveUnidentified, makeUnidentified, tellSecretsChanged } from '../services/itemSecrets';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
@@ -21,10 +20,10 @@ const router = Router({ mergeParams: true });
 router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, characterId } = req.params;
-    // `unidentified` and `curse` decide by being there, whatever they hold: a malformed one is refused, never given openly.
+    // `unidentified` decides by being there, whatever it holds: a malformed one is refused, never given openly.
     const body: unknown = req.body;
     const has = (field: string) => typeof body === 'object' && body !== null && field in body;
-    const give = has('inventoryIndex') ? makeUnidentified : has('unidentified') ? giveUnidentified : has('curse') ? giveCursed : giveItem;
+    const give = has('inventoryIndex') ? makeUnidentified : has('unidentified') ? giveUnidentified : giveItem;
     const given = await give(campaignId, characterId, body);
     if (!('character' in given)) return res.status(given.status).json(given.body);
     try {

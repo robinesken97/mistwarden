@@ -13,6 +13,7 @@ import { campaignGM, campaignMember } from '../middleware/compose';
 import { campaignItem, campaignItems, listedItems, withFamily, type ItemReader } from '../services/itemLinks';
 import { createItem, updateItem, deleteItem, overrideItem, ITEM_NOT_FOUND } from '../services/itemLibrary';
 import { libraryRowForReader, readsLibraryText } from '../services/libraryText';
+import { srdCurse, withoutCurseText } from '../services/srdCurses';
 import { sendSpellOutcome as sendOutcome } from './spells';
 import logger from '../utils/logger';
 
@@ -37,7 +38,14 @@ router.get('/:itemId', campaignMember, async (req: AuthenticatedRequest, res: Re
   try {
     const item = await campaignItem(req.params.campaignId, readerOf(req), req.params.itemId);
     if (!item) return res.status(404).json({ error: 'Not Found', message: ITEM_NOT_FOUND });
-    return res.json(withFamily(libraryRowForReader(item, readsLibraryText(req))));
+    // The DM is told the curse the item comes with when given; a player reads its text without one (services/srdCurses.ts).
+    if (req.campaignMembership?.role === 'GM') {
+      const curse = srdCurse(item);
+      return res.json({ ...withFamily(item), ...(curse && { curse }) });
+    }
+    const readsText = readsLibraryText(req);
+    const read = libraryRowForReader(item, readsText);
+    return res.json(withFamily(readsText ? read : await withoutCurseText(read, req.session.userId!, req.params.campaignId)));
   } catch (error) {
     logger.error('Error reading an item:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the item.' });

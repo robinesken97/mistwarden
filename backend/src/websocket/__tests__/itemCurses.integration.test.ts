@@ -249,6 +249,46 @@ describe('a curse shows itself', () => {
   });
 });
 
+describe('a cursed item laid down', () => {
+  let dm: ClientSocket;
+  let owner: ClientSocket;
+  const notices: unknown[] = [];
+  const toOwner: string[] = [];
+  const settled = async () => { for (const s of [owner, dm]) await new Promise((done) => { s.once('pong', done); s.emit('ping'); }); };
+  beforeEach(async () => {
+    owner = await server.connectAndAuth(await server.loginAs(player.id), campaignId);
+    dm = await server.connectAndAuth(await server.loginAs(gm.id), campaignId);
+    notices.length = 0; toOwner.length = 0;
+    dm.on('item.curse.notice', (payload) => notices.push(payload));
+    owner.onAny((event: string) => { if (event.startsWith('item.')) toOwner.push(event); });
+  });
+  afterEach(() => { owner.disconnect(); dm.disconnect(); });
+
+  it('is told to the DM alone, a hidden curse with its entry, a shown one that lets go without', async () => {
+    await setSheet([axe({ attuned: true, equipped: true })]);
+    const id = await cursed(0);
+    const said = (secretId: string | null, revealOn: string | null) => ({ characterId: heroId, characterName: 'Mira', name: AXE, secretId, revealOn, why: 'laidDown' });
+    await save([axe({ attuned: true, equipped: true, notes: 'x' })]);
+    await settled();
+    expect(notices).toEqual([]);
+    await save([axe({ attuned: true })]);
+    await save([axe()]);
+    await settled();
+    expect(notices).toEqual([said(id, 'attune'), said(id, 'attune')]);
+
+    notices.length = 0;
+    await setSheet([axe({ attuned: true, equipped: true, curse: SHOWN })]);
+    await save([axe({ attuned: true, curse: SHOWN })]);
+    await save([axe({ attuned: true, equipped: true, curse: SHOWN })], 'gm');
+    await save([axe({ curse: SHOWN })], 'gm');
+    await save([axe({ curse: { ...SHOWN, lifted: true } })], 'gm');
+    await save([]);
+    await settled();
+    expect(notices).toEqual([said(null, null)]);
+    expect(toOwner).toEqual([]);
+  });
+});
+
 describe('a curse the row shows', () => {
   const bound = (more: Row = {}) => axe({ attuned: true, equipped: true, curse: SHOWN, ...more });
   const { curse: _none, ...withoutCurse } = bound();
@@ -425,5 +465,81 @@ describe('a curse and an unidentified item', () => {
     expect((await give(CURSE)).body).toMatchObject({ added: true, secret: { kind: 'curse', curse: CURSE } });
     expect((await give(null)).status).toBe(400);
     expect(await inventoryNow()).toHaveLength(2);
+  });
+});
+
+describe('the cursed items of SRD 5.1', () => {
+  const texts = {
+    'Berserker Axe': 'You gain a +1 bonus to attack and damage rolls made with this magic weapon.\n\n**_Curse_**. This axe is cursed, and becoming attuned to it extends the curse to you.\n\nWhenever a hostile creature damages you while the axe is in your possession, you must succeed on a DC 15 Wisdom saving throw or go berserk.',
+    'Demon Armor': 'While wearing this armor, you gain a +1 bonus to AC, and you can understand and speak Abyssal.\n\n**_Curse_**. Once you don this cursed armor, you can\'t doff it unless you are targeted by the _remove curse_ spell or similar magic.',
+    'Armor of Vulnerability': '**_Curse_**. This armor is cursed.',
+    'Shield of Missile Attraction': '**_Curse_**. This shield is cursed.',
+  };
+  const ids: Record<string, string> = {};
+  const give = (name: string, more: object = {}) => gm.agent.post(`${base()}/inventory`).send({ itemId: ids[name], ...more });
+  beforeAll(async () => {
+    // Shields and wondrous items stand alone; an armor or a weapon without numbers asks for a base.
+    for (const [name, description] of Object.entries(texts)) ids[name] = (await prisma.itemTemplate.create({ data: { campaignId, name, description, kind: 'wondrous', rarity: 'rare', requiresAttunement: true } })).id;
+  });
+
+  it('come with the curse their text tells, bound and shown as it says, unless the DM says no', async () => {
+    for (const [name, bindsWearing, revealOn] of [['Berserker Axe', false, 'attune'], ['Demon Armor', true, 'equip'], ['Armor of Vulnerability', false, 'attune'], ['Shield of Missile Attraction', false, 'attune']] as const) {
+      const res = await give(name);
+      expect(res.body.secret).toMatchObject({ kind: 'curse', visibleName: name, curse: { bindsAttunement: true, bindsWearing, revealOn } });
+      expect(texts[name].endsWith(res.body.secret.curse.text)).toBe(true);
+      expect((await give(name, { curse: false })).body).not.toHaveProperty('secret');
+    }
+    expect((await give('Berserker Axe', { curse: CURSE })).body.secret.curse).toEqual(CURSE);
+    expect((await give('Demon Armor', { unidentified: { name: 'Black plate' } })).body.secret.trueRow.curse).toMatchObject({ bindsWearing: true });
+    expect(JSON.stringify(await inventoryNow())).not.toContain('curse');
+  });
+
+  it('take it on a row the character has, and another item has none', async () => {
+    await give('Berserker Axe', { curse: false });
+    expect((await setCurse({ inventoryIndex: 0, expectedName: 'Berserker Axe', curse: 'default' })).body.curse).toMatchObject({ text: expect.stringContaining('go berserk'), bindsAttunement: true });
+    await setSheet([axe({ libraryItemId: itemId })]);
+    expect((await setCurse({ inventoryIndex: 0, expectedName: AXE, curse: 'default' })).status).toBe(400);
+  });
+
+  it('are read by a player without the curse in the text until it shows itself, and by the DM whole', async () => {
+    const read = async (agent: Agent, name: keyof typeof texts) => (await agent.get(`/api/campaigns/${campaignId}/items/${ids[name]}`)).body;
+    expect(await read(gm.agent, 'Berserker Axe')).toMatchObject({ description: texts['Berserker Axe'], curse: { bindsAttunement: true } });
+    await give('Berserker Axe');
+    const before = await read(player.agent, 'Berserker Axe');
+    expect(before.description).toBe('You gain a +1 bonus to attack and damage rolls made with this magic weapon.');
+    expect(JSON.stringify(before)).not.toMatch(/curse|berserk\b/i);
+    const [row] = await inventoryNow();
+    expect((await save([{ ...row, attuned: true }])).status).toBe(200);
+    expect(await read(player.agent, 'Berserker Axe')).toMatchObject({ description: texts['Berserker Axe'] });
+    expect((await read(player.agent, 'Demon Armor')).description).not.toMatch(/curse/i);
+  });
+
+  it('are read so outside any campaign too', async () => {
+    const { id } = await prisma.itemTemplate.create({ data: { name: `Berserker Axe ${randomUUID()}`, description: texts['Berserker Axe'], kind: 'wondrous' } });
+    expect((await player.agent.get(`/api/items/${id}`)).body.description).toBe('You gain a +1 bonus to attack and damage rolls made with this magic weapon.');
+    await prisma.itemTemplate.delete({ where: { id } });
+  });
+});
+
+describe('attunement and death', () => {
+  const dying = (more: Row) => ({ ...sheet([axe({ attuned: true, equipped: true, curse: SHOWN }), ring(1), { name: 'Rope' }]), hp: { maximum: 10, current: 0, temporary: 0 }, deathSaves: { successes: 0, failures: 2 }, ...more });
+  const until = async (check: () => Promise<boolean>) => { for (let i = 0; i < 100 && !(await check()); i++) await new Promise((r) => setTimeout(r, 50)); };
+  const attuned = async () => (await inventoryNow()).filter((r) => r.attuned === true).map((r) => r.name);
+
+  it.each([['a third failed death save', { deathSaves: { successes: 0, failures: 3 } }], ['exhaustion 6', { exhaustionLevel: 6 }]])('ends with the character: %s, a cursed item\'s too, and the DM is told', async (_how, dead) => {
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson(dying({})) } });
+    const dm = await server.connectAndAuth(await server.loginAs(gm.id), campaignId);
+    const told: Array<{ text: string }> = [];
+    dm.on('effect.hook', (payload) => told.push(payload));
+    const alive = await player.agent.put(`/api/characters/${heroId}`).send({ data: dying({ notes: 'x' }) });
+    expect(alive.status).toBe(200);
+    expect(await attuned()).toEqual([AXE, 'Ring 1']);
+    expect((await player.agent.put(`/api/characters/${heroId}`).send({ data: dying(dead) })).status).toBe(200);
+    await until(async () => (await attuned()).length === 0);
+    await until(async () => told.some(({ text }) => text.includes('no longer attuned')));
+    expect(await attuned()).toEqual([]);
+    expect((await inventoryNow())[0]).toMatchObject({ curse: SHOWN, equipped: true });
+    expect(told.map(({ text }) => text)).toContain(`Mira died: no longer attuned to ${AXE}, Ring 1`);
+    dm.disconnect();
   });
 });

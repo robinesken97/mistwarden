@@ -40,6 +40,7 @@ import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGi
 import { addCurse, curseOf, curseView, shownCurse, takeCurseOf, toGms } from './itemCurses';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
+import { identifyTellsCurse } from './srdCurses';
 
 type Row = Record<string, unknown>;
 
@@ -140,12 +141,13 @@ export async function giveUnidentified(campaignId: string, characterId: string, 
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
+  const curse = parsed.data.curse ?? planned.curse;
   const looks = await plainItem(campaignId, parsed.data.unidentified.looksLike);
   if ('status' in looks) return looks;
 
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
     inventory.push(visibleRow(parsed.data.unidentified, looks.plain, planned.row));
-    const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, { ...planned.row, ...(parsed.data.curse && { curse: parsed.data.curse }) });
+    const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, { ...planned.row, ...(curse && { curse }) });
     return { body: { message: 'Item given', added: true, quantity: planned.row.quantity, secret: viewOf(secret, inventory) } };
   });
 }
@@ -199,13 +201,6 @@ async function notesWithoutSummary(tx: Prisma.TransactionClient, row: Row): Prom
 }
 
 /**
- * Items whose text says that identifying them tells the curse too. SRD 5.1, Armor of Vulnerability: "a fact that is revealed
- * only when an identify spell is cast on the armor or you attune to it".
- */
-const CURSE_TOLD = /^armor of vulnerability\b/i;
-const tellsCurse = (name: string, how: IdentifyWay): boolean => CURSE_TOLD.test(name.trim()) && (how === 'spell' || how === 'attuned');
-
-/**
  * The true row in place of the visible one: the player's quantity, notes and how they hold it stay, and a curse it shows.
  * Attunement starts anew, unless that curse holds it.
  */
@@ -238,7 +233,7 @@ export async function identifyItem(campaignId: string, characterId: string, secr
     const onSheet = 'inventoryIndex' in asked ? rec(inventory[index]) : null;
     if ('inventoryIndex' in asked && onSheet?.name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
     const shown = onSheet?.curse as RowCurse | undefined;
-    const curse = shown ?? (hidden && (asked.curseToo ?? tellsCurse(text(trueRow.name), asked.how)) ? shownCurse(hidden) : undefined);
+    const curse = shown ?? (hidden && (asked.curseToo ?? identifyTellsCurse(text(trueRow.name), asked.how)) ? shownCurse(hidden) : undefined);
     inventory[index] = onSheet
       ? identifiedRow(trueRow, onSheet, await notesWithoutSummary(tx, onSheet), curse)
       : { ...trueRow, equipped: false, attuned: false, ...(curse && { curse }) };
