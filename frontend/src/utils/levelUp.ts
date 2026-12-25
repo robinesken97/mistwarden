@@ -104,6 +104,8 @@ export interface LibraryClass {
 
 export interface LibrarySubclass {
   name: string;
+  /** The class it belongs to, as the library's rows say it: two classes may have a subclass of one name. */
+  className?: string;
   source: string;
   progression: SubclassProgression;
   featureTexts?: Record<string, string> | null;
@@ -280,10 +282,14 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
   };
 }
 
+/** The row of a class's subclass by its name, never another class's of the same name. */
+const subclassRow = (rows: readonly LibrarySubclass[] | undefined, className: string, name: string | undefined): LibrarySubclass | undefined =>
+  (name ? rows?.find((s) => sameName(s.name, name) && (!s.className || sameName(s.className, className))) : undefined);
+
 /** The choices with the subclass the levelled class has already, by its row in `subclasses`, where none is chosen now: its features come at later levels too. */
 function withHeldSubclass(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpChoices {
   const held = choices.subclass ? undefined : sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
-  const subclass = held && choices.subclasses?.find((s) => sameName(s.name, held));
+  const subclass = subclassRow(choices.subclasses, choices.cls.name, held);
   return subclass ? { ...choices, subclass } : choices;
 }
 
@@ -714,7 +720,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
     if (sameName(name, cls.name)) return prog;
     const other = library.find((c) => sameName(c.name, name));
     const subclassName = out.classes?.find((c) => sameName(c.name, name))?.subclass;
-    return other && withSubclassCasting(other, (choices.subclasses ?? []).find((s) => subclassName && sameName(s.name, subclassName))).progression;
+    return other && withSubclassCasting(other, subclassRow(choices.subclasses, name, subclassName)).progression;
   };
   // How each class casts by its row, for the readers of the sheet; a class the library does not know keeps what it has.
   out.classes = out.classes.map((c) => { const row = progressionOf(c.name); return row ? withClassCasting(c, row) : c; });
