@@ -11,7 +11,7 @@ import { useSpellAim } from '@/components/sheet/target/useSpellAim';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
-import { BlockHeader, Button, DieIcon, Hint, Select } from '@/components/ui';
+import { Block, BlockHeader, Button, DieIcon, Hint, Select } from '@/components/ui';
 import Tooltip from '@/components/ui/Tooltip';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SEGMENT_BUTTON, SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -342,8 +342,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
             open={openRow.key === recovery.name} onToggle={() => openRow.toggle(recovery.name)}
             details={live && !recovery.used && recovery.spent.length > 0 ? {
               actions: (
-                <div data-recover-picker="" className="flex flex-col gap-3">
-                  <p className="text-ink-muted tabular-nums">{picked} of {recovery.budget} slot levels chosen.</p>
+                <Block data-recover-picker="">
+                  {/* The opened row already leaves 16 px above its actions: the head adds the rest of its 28. */}
+                  <BlockHeader tone="sub" as="h4" className="[--sub-above:1rem]" count={`${picked} of ${recovery.budget}`}>Slot levels</BlockHeader>
                   <div className="flex flex-wrap gap-2">
                     {recovery.spent.map(({ pool, level, expended }) => {
                       const count = recover.filter((p) => p === pool).length;
@@ -360,7 +361,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
                     <SheetRowButton className="w-auto! flex-1" disabled={!recover.length} onClick={() => setRecover([])}>Clear</SheetRowButton>
                     <SheetRowButton className="w-auto! flex-1" disabled={!recover.length} onClick={() => { live.recoverSlots(recover); setRecover([]); openRow.toggle(recovery.name); }}>Recover</SheetRowButton>
                   </div>
-                </div>
+                </Block>
               ),
             } : undefined} />
         </RowGroup>

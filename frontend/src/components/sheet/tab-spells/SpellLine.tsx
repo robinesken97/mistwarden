@@ -190,7 +190,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
         <span data-cast-with="" className="@container parts-line block">
           <span className="library-row-parts text-ink!">
             {by && <span><AbilityWord ability={by} className="@max-[11rem]:[&_[data-ability-text]]:sr-only" /></span>}
-            <span><ShieldCheck className={cn('mr-1 inline size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />DC {dc}</span>
+            <span><ShieldCheck className={cn('mr-1.5 inline size-3.5', ICON_ON_CAPS_14)} aria-hidden="true" />DC {dc}</span>
             <span>{hit >= 0 ? `+${hit}` : hit}</span>
           </span>
         </span>
