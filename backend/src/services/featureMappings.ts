@@ -86,7 +86,13 @@ export function shapeOriginLibrary(rows: OriginRows): OriginLibrary {
   return {
     classes: rows.classes.map((c) => ({
       name: c.name,
-      features: (Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
+      features: [
+        ...(Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
+        ...(Array.isArray(rec(c.progression).optionalFeatures) ? (rec(c.progression).optionalFeatures as unknown[]) : []).flatMap((f) => {
+          const { name, level } = rec(f);
+          return typeof name === 'string' && typeof level === 'number' ? [{ name, level }] : [];
+        }),
+      ],
     })),
     subclasses: rows.subclasses.map((c) => ({
       name: c.name,

@@ -100,7 +100,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { collectModifiers, defendedNpcHit, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, defendedNpcHit, replacedFeatures, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { critDiceOf, critExpression, critRangeOf } from '../utils/rules/effects/attacks';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
@@ -295,7 +295,7 @@ async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRe
 
 /** The druid's Beast Spells: 18th level in the class, or the feature on the sheet's list. */
 function hasBeastSpells(sheet: unknown): boolean {
-  if (sheetClassLevel(sheet, 'druid') >= 18) return true;
+  if (sheetClassLevel(sheet, 'druid') >= 18 && !replacedFeatures(sheet).has('druid:beast spells')) return true;
   const list = (sheet as { featuresAndTraits?: unknown } | null)?.featuresAndTraits;
   return Array.isArray(list) && list.some((e) => {
     const name = typeof e === 'string' ? e : e && typeof e === 'object' ? (e as { name?: unknown }).name : null;
@@ -366,7 +366,8 @@ export async function evadesSave(campaignId: string, token: Token, ability: Abil
   const form = formOf(sheet.data);
   if (form && named(((await formCreatureOf(sheet.data))?.statBlock as { traits?: unknown } | null | undefined)?.traits)) return true;
   if (form && form.mind !== 'own') return false;
-  return sheetClassLevel(sheet.data, 'rogue') >= 7 || sheetClassLevel(sheet.data, 'monk') >= 7 || named(collectSheetFeatures(sheet.data));
+  const replaced = replacedFeatures(sheet.data);
+  return ['rogue', 'monk'].some((name) => sheetClassLevel(sheet.data, name) >= 7 && !replaced.has(`${name}:evasion`)) || named(collectSheetFeatures(sheet.data));
 }
 
 /**

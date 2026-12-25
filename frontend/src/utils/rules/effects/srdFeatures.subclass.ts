@@ -18,7 +18,14 @@ export const SRD_UNLISTED_FEATURES: Readonly<Record<string, { class: string; lev
   'subclass:oath of devotion:channel divinity: sacred weapon': { class: 'Paladin', level: 3 },
 };
 
+/** Expanded Spell List (The Fiend, 1st level), by spell level 1 to 5: "added to the warlock spell list for you". */
+const FIEND_SPELLS: FeatureMapping = {
+  listSpells: ['Burning Hands', 'Command', 'Blindness/Deafness', 'Scorching Ray', 'Fireball', 'Stinking Cloud', 'Fire Shield', 'Wall of Fire', 'Flame Strike', 'Hallow'],
+};
+
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
+  'subclass:fiend:expanded spell list': FIEND_SPELLS,
+  'subclass:the fiend:expanded spell list': FIEND_SPELLS,
   // Domain Spells (Life Domain, 1st level): always prepared, not counted against the spells prepared each day, by cleric level.
   'subclass:life domain:domain spells': {
     alwaysSpells: [

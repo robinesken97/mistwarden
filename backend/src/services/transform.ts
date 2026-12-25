@@ -54,7 +54,7 @@ import {
   type FormCreature, type FormCreatureCopy, type FormView, type LimitsAtLevel, type TransformRule,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
-import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, replacedFeatures, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
@@ -187,6 +187,7 @@ function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Arra
   const all = new Map<string, FeatureMapping>(Object.entries(SRD_FEATURES));
   for (const row of rows) all.set(`${row.kind}:${row.owner}:${row.name}`.toLowerCase(), row.mapping);
   const s = rec(sheet);
+  const replaced = replacedFeatures(sheet);
   const listed = new Set((Array.isArray(s.featuresAndTraits) ? s.featuresAndTraits : []).map((e) => mappingName(typeof e === 'string' ? e : String(rec(e).name ?? ''))));
   const subclasses = (Array.isArray(s.classes) ? s.classes : []).map(rec).flatMap((c) =>
     typeof c.subclass === 'string' && typeof c.level === 'number' ? [{ subclass: c.subclass.trim().toLowerCase(), level: c.level }] : []);
@@ -195,7 +196,7 @@ function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Arra
     const { kind, owner, name } = mappingKeyParts(key);
     const from = mapping.level ?? 1;
     const applies = kind === 'class' && owner !== '*'
-      ? sheetClassLevel(sheet, owner) >= from
+      ? sheetClassLevel(sheet, owner) >= from && !replaced.has(`${owner}:${name}`)
       : kind === 'subclass' && owner !== '*'
         ? subclasses.some((c) => c.subclass === owner && c.level >= from)
         : listed.has(name);

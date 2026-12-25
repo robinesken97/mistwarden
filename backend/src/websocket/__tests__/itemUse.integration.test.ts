@@ -172,6 +172,15 @@ describe('the Spell Scroll', () => {
     expect(await call(gm, 'item.scroll.read', { characterId: charId, itemIndex: index, onClassList: true })).toMatchObject({ ok: true, outcome: 'cast', usedUp: true });
   });
 
+  it('is on the reader\'s list where a feature of the character adds the spell to it', async () => {
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    const before = data as { inventory: Row[] };
+    const withFeature = { ...before, featuresAndTraits: [{ name: 'Test Lore', listSpells: ['Cure Wounds'], origin: { kind: 'feat', owner: 'Test Lore' } }], inventory: [...before.inventory, { name: 'Spell Scroll (Cure Wounds)', quantity: 1 }] };
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(withFeature) } });
+    expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: before.inventory.length })).toMatchObject({ ok: true, outcome: 'cast', spell: 'Cure Wounds' });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(before) } });
+  });
+
   it('rolls the check above the reader\'s slots, and is used up cast or failed', async () => {
     const index = await at('Spell Scroll (Cone of Cold)');
     const before = await prisma.diceRoll.count({ where: { campaignId } });

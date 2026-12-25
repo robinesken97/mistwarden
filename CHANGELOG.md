@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (spells that join a class's list, optional class features)
+- A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
+- An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
+- An older server drops these fields (`listSpells`, `optionalFeatures`) without a word.
+
 ### Added (a class that casts by its own numbers)
 - An imported class can be a half caster that rounds up (`half-up`: two 1st-level slots at class level 1, half its levels rounded up beside another caster), and can say how many spells it prepares, which ability scores multiclassing asks for and which proficiencies it gives. The builder, the level-up and the sheet follow it, and the server refuses a player's new class below its minimums. A class without these fields works as before, and a character made before a class had them takes them over at its next level-up.
 - An older server drops these fields of a class (`preparedSpells`, `multiclass`) without a word and refuses the kind `half-up`: update the server before importing such a class or a campaign archive that holds one.

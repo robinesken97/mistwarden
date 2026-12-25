@@ -599,6 +599,8 @@ export interface LevelUpChange {
   before?: unknown;
   after?: unknown;
   added?: unknown[];
+  /** Entries taken out of a list, whole, with the place each had (a class feature an optional one replaced). */
+  removed?: Array<{ index: number; item: unknown }>;
 }
 
 export interface LevelUpEntry {

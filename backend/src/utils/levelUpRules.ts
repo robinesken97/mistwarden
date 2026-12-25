@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
 /**
  * What the campaign's table rules (rules/tableRules.ts) say about the level-ups
- * an incoming sheet adds to a stored one: the way each took its hit points, and
- * the ability minimums of a new class. The character route applies it to a
+ * an incoming sheet adds to a stored one: the way each took its hit points, the
+ * ability minimums of a new class, and the class's optional features. The character route applies it to a
  * player's save; the GM can always level up.
  *
  * A new class is judged whether or not the save records a level-up for it: every
@@ -14,12 +14,13 @@
  * those too when a table asks for it.
  */
 
+import { baseFeatureName } from './rules/effects/srdFeatures';
 import { levelUpHpAllowed, mayMulticlassInto, minimumOf, type ClassMinimums, type MulticlassAbility, type TableRules } from './rules/tableRules';
 
 export interface LevelUpRefusal { error: string; code: string; message: string }
 
 type Sheet = Record<string, unknown> | null;
-type Entry = { className?: unknown; choices?: { hp?: unknown } } | null;
+type Entry = { className?: unknown; choices?: { hp?: unknown; optionalFeatures?: unknown }; changes?: unknown } | null;
 
 const classNames = (sheet: Sheet): string[] => (Array.isArray(sheet?.classes) ? sheet.classes : []).map((c) => (c as { name?: unknown } | null)?.name).filter((n): n is string => typeof n === 'string');
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -32,6 +33,33 @@ export function addsLevelUpOrClass(stored: Sheet, next: Sheet): boolean {
 }
 
 const refused: LevelUpRefusal = { error: 'Forbidden', code: 'MULTICLASS_MINIMUMS', message: 'This campaign asks for the ability scores of a new class and of the classes held.' };
+
+const optionalRefused: LevelUpRefusal = { error: 'Forbidden', code: 'OPTIONAL_FEATURES_OFF', message: 'This campaign does not use the optional features of a class.' };
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * Whether a recorded level-up takes an optional feature of a class: by its choices, by a feature it replaced, or by a feature it
+ * added under the name of one the class's row (`rows`, the campaign's) lists as optional and not among its own.
+ */
+function takesOptional(entry: Entry, rows: ReadonlyArray<{ name: string; progression: unknown }>): boolean {
+  if (list(entry?.choices?.optionalFeatures).length > 0) return true;
+  const changes = list(entry?.changes).map(rec).filter((c) => c.path === 'featuresAndTraits');
+  if (changes.some((c) => list(c.removed).length > 0)) return true;
+  const added = changes.flatMap((c) => list(c.added)).map(rec);
+  if (added.some((f) => typeof f.replaces === 'string')) return true;
+  const progression = rec(rows.find((r) => same(r.name, String(entry?.className ?? '')))?.progression);
+  const own = list(progression.levels).flatMap((l) => list(rec(l).features)).map((n) => baseFeatureName(String(n)));
+  const optional = new Set(list(progression.optionalFeatures).map((f) => baseFeatureName(String(rec(f).name))).filter((n) => !own.includes(n)));
+  // A feat or a subclass's feature of the same name is not the class's.
+  return added.some((f) => rec(f.origin).kind === 'class' && optional.has(baseFeatureName(String(f.name))));
+}
+
+/** A recorded level-up that takes an optional feature while the campaign's rule for them is off; the sheet keeps the ones it has. */
+export function optionalFeatureRefusal(stored: Sheet, next: Sheet, rows: ReadonlyArray<{ name: string; progression: unknown }>): LevelUpRefusal | null {
+  const added = list(next?.levelUps).slice(list(stored?.levelUps).length) as Entry[];
+  return added.some((entry) => takesOptional(entry, rows)) ? optionalRefused : null;
+}
 
 /** `own`: the minimums the campaign's class rows state (rules/tableRules.ts classMinimums); the SRD table for the others. */
 export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored: Sheet, next: Sheet, own?: ClassMinimums): LevelUpRefusal | null {

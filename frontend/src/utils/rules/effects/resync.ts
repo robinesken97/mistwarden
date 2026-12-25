@@ -24,6 +24,7 @@
  *
  * SRD effects are not copied onto the sheet: the evaluation reads them from
  * the SRD table (evaluate.ts), so a corrected SRD mapping applies at once.
+ * Nor are SRD spells that join a class list (rules/spellAbility.ts joinedSpells).
  * An instance mapping's effects are copied, since the evaluation reads no
  * instance rows.
  */
@@ -203,7 +204,7 @@ export function applyMapping(
   const changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> = [];
   for (const key of FEATURE_BLOCK_KEYS) {
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
-    if (key === 'effects' && resolved.from === 'srd') continue;
+    if ((key === 'effects' || key === 'listSpells') && resolved.from === 'srd') continue;
     const after = blockFor(key, resolved.mapping, entry, sheet, opts.usesCount);
     // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
     if (after === undefined) continue;

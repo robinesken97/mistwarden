@@ -578,6 +578,8 @@ const levelUpChangeSchema = z.object({
   before: z.unknown().optional(),
   after: z.unknown().optional(),
   added: z.array(z.unknown()).max(SHEET_LIST_MAX).optional(),
+  // Entries taken out of a list (a class feature an optional one replaced), whole, with the place each had.
+  removed: z.array(z.object({ index: z.number().int().min(0).max(SHEET_LIST_MAX), item: z.unknown() })).max(SHEET_LIST_MAX).optional(),
 });
 
 const levelUpEntrySchema = z.object({

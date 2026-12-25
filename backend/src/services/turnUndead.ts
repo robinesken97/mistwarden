@@ -49,6 +49,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import { creatureTypeOf } from './areaTriggers';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { replacedFeatures } from '../utils/rules/effects/evaluate';
 import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
 import { sendInitiativeState, type Recipient } from './initiative';
 import { canControlToken, canReadMap } from './permissions';
@@ -168,7 +169,8 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   if (!cleric || !canControlToken(actor.role, cleric.controlledBy, actor.userId)) return answer(refuse('Token not found'));
   const sheet = await tokenSheet(campaignId, cleric);
   const level = sheetClassLevel(sheet, 'cleric');
-  if (!cleric.characterId || level < 2 || formOf(sheet)?.mind === 'form') return answer(refuse('Turn Undead needs a cleric of 2nd level or higher'));
+  const replaced = replacedFeatures(sheet);
+  if (!cleric.characterId || level < 2 || replaced.has('cleric:channel divinity') || replaced.has('cleric:turn undead') || formOf(sheet)?.mind === 'form') return answer(refuse('Turn Undead needs a cleric of 2nd level or higher'));
   const fight = getCombatState(campaignId);
   const surprised = fight.active ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === cleric.id), (await campaignSettings(campaignId)).rules, 'act') : null;
   if (surprised) return answer(refuse(surprised));

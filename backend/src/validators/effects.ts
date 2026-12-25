@@ -55,6 +55,7 @@ import {
 } from '../utils/rules/effects/model';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
+import { LIST_SPELLS_MAX } from '../utils/featureEntries';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
@@ -337,10 +338,16 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
   });
 }
 
+/** Spells a feature adds to a class's spell list, by name. */
+export const listSpellsSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(LIST_SPELLS_MAX);
+
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {
   effects: z.array(asOneValue(effectSchema)).max(EFFECTS_PER_SOURCE_MAX).optional(),
   origin: z.object({ kind: z.enum(FEATURE_KINDS).refine((k) => k !== 'spell', { message: 'A feature does not come from a spell' }), owner: shortText.trim().min(1).max(100), level: whole(1, 20).optional() }).optional(),
+  // Spells the feature adds to its class's spell list, and the class feature an optional one replaced.
+  listSpells: listSpellsSchema.optional(),
+  replaces: shortText.trim().min(1).max(120).optional(),
   blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
 };
 

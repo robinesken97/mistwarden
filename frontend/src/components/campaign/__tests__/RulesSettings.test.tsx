@@ -291,7 +291,7 @@ describe('the optional rules', () => {
     await screen.findByText('SRD 5.1');
     expect(sw('Cover')).not.toBeChecked();
     fireEvent.click(sw('Flanking'));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: { cover: false, flanking: true, feats: true, multiclassing: true } }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: { cover: false, flanking: true, feats: true, multiclassing: true, optionalFeatures: false } }));
     expect(showToast).toHaveBeenCalledWith('Flanking gives advantage now', 'success');
   });
 
