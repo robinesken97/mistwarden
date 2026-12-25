@@ -6041,6 +6041,8 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
     'combat.event': [
       ...['reactions[]', 'targets[].reactions[]'].flatMap((at) => REACTION.map((field) => `${at}.${field}`)), 'reactions[].failed', 'reactions[].cancels', 'reactions[].rollId', 'reactions[].by.masked',
       'targets[].reactions[].disadvantage', 'roll.mode', 'against', 'weapon.name', 'targets', 'spell.slotLevel',
+      // The attacks here roll a real d20: a natural 20 marks the target, which every reader is told.
+      'targets[].critical',
     ],
     'ack:reaction.resolve': ['ok'],
     // Bob's guarded attack is rolled with two d20.
