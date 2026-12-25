@@ -205,9 +205,9 @@ function listedMapping(name: string, entry: Record<string, unknown>) {
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
+  const given = new Set<string>();
   const unarmored = unarmoredDefenseClass(data);
   const replaced = replacedFeatures(data);
-  const byLevel = new Set<string>();
   const levels = new Map<string, number>();
   for (const c of sheetClassLevels(data)) levels.set(c.name.toLowerCase(), (levels.get(c.name.toLowerCase()) ?? 0) + c.level);
   for (const { owner, name, level, effects, unlisted } of srdClassEffects()) {
@@ -220,12 +220,13 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
     if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
     const has = level === undefined ? sheetHasClass(data, owner) : (levels.get(owner) ?? 0) >= level;
     if (!has || ownEffects(entries.get(name))) continue; // a listed entry with its own effects speaks below
-    byLevel.add(name);
+    given.add(name);
     out.push(...effects);
   }
   for (const [name, entry] of entries) {
-    const mapped = listedMapping(name, entry);
-    out.push(...(ownEffects(entry) ?? (mapped && !byLevel.has(name) && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
+    // A name a class and a subclass share (Land's Stride, Uncanny Dodge): the subclass's, or the pick's, where no class gave it.
+    const mapped = given.has(name) ? null : listedMapping(name, entry) ?? srdMappingByName(name, ['subclass']);
+    out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
   }
   return out;
 }
@@ -533,6 +534,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsPoisoned: 'against being poisoned',
   vsRestrained: 'against being restrained',
   vsStunned: 'against being stunned',
+  vsPlants: 'against plants made or moved by magic',
   fromAuraSide: 'from the side of the aura\'s holder',
 };
 

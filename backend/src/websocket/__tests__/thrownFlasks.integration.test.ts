@@ -315,6 +315,57 @@ describe("alchemist's fire and oil", () => {
   });
 });
 
+describe('Fast Hands', () => {
+  const thief = (features: object[] = [{ name: 'Fast Hands' }]) => setSheet({ inventory: FLASKS, featuresAndTraits: features });
+  const coat = (extra: Extra = {}) => call(player, 'item.use', { characterId: charId, itemIndex: 8, itemName: 'Poison, basic (vial)', weapon: 'Longsword', ...extra });
+
+  it('throws a flask and coats a weapon as the bonus action where that is asked for', async () => {
+    await thief();
+    expect(await lob('Acid (vial)', { bonus: 'feature' })).toMatchObject({ ok: true });
+    expect(economy()).toMatchObject({ action: false, bonus: true });
+    fight();
+    expect(await coat({ slot: 'bonus' })).toMatchObject({ ok: true, done: true });
+    expect(economy()).toMatchObject({ action: false, bonus: true });
+  });
+
+  it('takes the bonus action by itself once the action is used, and neither twice', async () => {
+    await thief();
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'search' })).ok).toBe(true);
+    expect(await coat()).toMatchObject({ ok: true, done: true });
+    expect(economy()).toMatchObject({ action: true, bonus: true });
+    expect(await lob('Acid (vial)')).toEqual({ ok: false, error: 'The action is used this turn' });
+    expect(await inventory()).toMatchObject({ 'Acid (vial)': 2 });
+    // With the action free it is the action's.
+    fight();
+    expect(await lob('Acid (vial)')).toMatchObject({ ok: true });
+    expect(economy()).toMatchObject({ action: true, bonus: false });
+  });
+
+  it('gives nobody else a bonus action for it', async () => {
+    await thief([]);
+    const no = 'This character has no feature that makes that a bonus action';
+    expect(await lob('Acid (vial)', { bonus: 'feature' })).toEqual({ ok: false, error: no });
+    expect(await coat({ slot: 'bonus' })).toEqual({ ok: false, error: no });
+    expect([await inventory(), economy()?.bonus ?? false]).toMatchObject([{ 'Acid (vial)': 2, 'Poison, basic (vial)': 2 }, false]);
+  });
+
+  it('marks the bonus action for a Sleight of Hand check and thieves\' tools, never the action', async () => {
+    await thief();
+    const take = (action: string, extra: Extra = { slot: 'bonus' }, socket = player) => call(socket, 'economy.use', { tokenId: 'brann', action, ...extra });
+    expect(await take('sleightOfHand', {})).toEqual({ ok: false, error: 'That is taken as a bonus action only' });
+    for (const action of ['sleightOfHand', 'thievesTools']) {
+      fight();
+      expect(await take(action)).toMatchObject({ ok: true, economy: { action: false, bonus: true } });
+      expect(await take(action)).toMatchObject({ ok: false });
+    }
+    await thief([]);
+    fight();
+    expect(await take('thievesTools')).toMatchObject({ ok: false });
+    expect(economy()?.bonus ?? false).toBe(false);
+    expect(await take('thievesTools', { slot: 'bonus' }, gm)).toMatchObject({ ok: true, warning: 'This character has no feature that makes that a bonus action' });
+  });
+});
+
 describe('basic poison', () => {
   const coat = (weapon: string | undefined, extra: Extra = {}) => call(player, 'item.use', { characterId: charId, itemIndex: 8, ...(weapon && { weapon }), ...extra });
   const stab = (weapon: string, constitution: number) => {

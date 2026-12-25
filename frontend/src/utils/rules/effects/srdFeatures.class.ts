@@ -5,7 +5,14 @@
  * with its SRD section in backend/src/__tests__/helpers/openContentNames.ts.
  */
 
+import type { Effect } from './model';
 import type { FeatureMapping } from './srdFeatures';
+
+/** Land's Stride: the ranger's from 8th level, the Circle of the Land's from 6th (srdFeatures.subclass.ts). */
+export const LANDS_STRIDE: Effect[] = [{
+  name: "Land's Stride", source: { kind: 'feature', name: "Land's Stride" },
+  modifiers: [{ kind: 'terrain', ignores: 'nonmagical' }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPlants'] }],
+}];
 
 export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
@@ -170,6 +177,18 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 5,
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
+  // Magical Secrets (Bard, 10th level, again at 14th and 18th): "Choose two spells from any class ... must be of a level you can cast ... The
+  // chosen spells count as bard spells for you": the level-up's spell step offers them and writes them as the class's.
+  'class:bard:magical secrets': { learn: { pick: { count: 2, level: 9, castable: true } } },
+  // Divine Intervention (Cleric, 10th level): an action, and percentile dice at or below the cleric level bring help. Used until a long rest, for 7 days after it helped; at 20th level without a roll.
+  'class:cleric:divine intervention': {
+    level: 10,
+    uses: { max: 1, recharge: 'long' },
+    effects: [{
+      name: 'Divine Intervention', source: { kind: 'feature', name: 'Divine Intervention' },
+      modifiers: [{ kind: 'chance', atMost: { class: 'cleric', steps: [...Array.from({ length: 10 }, (_, i) => ({ level: 10 + i, value: 10 + i })), { level: 20, value: 100 }] }, restDays: 7, action: 'action' }],
+    }],
+  },
   // Countercharm (Bard), from 6th level: an action; until the end of the bard's next turn it and friendly creatures within 30 feet that hear it
   // have advantage on saves against being frightened or charmed. Over where the bard is incapacitated or silenced.
   'class:bard:countercharm': {
@@ -180,6 +199,9 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'aura', feet: 30, reach: 'allies', grants: { saveAdvantage: ['charmed', 'frightened'], heard: true }, when: ['state:countercharm'] }],
     }],
   },
+  // Land's Stride (Ranger), from 8th level: nonmagical difficult terrain costs no extra movement, and advantage on saves against plants made or
+  // moved by magic to impede movement. That nonmagical plants with thorns do not hurt is the table's to tell: no area says that it is one.
+  "class:ranger:land's stride": { level: 8, effects: LANDS_STRIDE },
   // Hide in Plain Sight (Ranger), from 10th level: +10 to Dexterity (Stealth) checks after 1 minute of camouflage, until the ranger moves or acts.
   'class:ranger:hide in plain sight': {
     level: 10,
