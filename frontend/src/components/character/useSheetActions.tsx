@@ -601,7 +601,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const addEffectByHand = (name: string, until: HandEffectUntil) => {
     const effect = { id: randomId(), name: name.trim(), until };
-    void move((sheet) => addEffect(sheet, effect), 'The effect could not be saved.');
+    void move((sheet) => addEffect(sheet, effect, undefined, undefined, inForce), 'The effect could not be saved.');
   };
 
   const recover = (pools: SlotPool[]) => {
@@ -774,7 +774,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // The table heals the form: away from it a rest neither does nor says so.
-  const resting5e = { ...table, exhaustionRule, byDm: isGm };
+  const resting5e = { ...table, exhaustionRule, byDm: isGm, applied: inForce };
   const restForm = rest && socket?.isAtTable() ? restedForm(character, rest, table) : null;
   // At the table the server fills a long rest's hit points to its own maximum: it alone knows what raises it. A form's are restForm's.
   const restHeals = rest === 'long' && !inForm && longRestHeals(table.longRestHealing) && hpByServer();

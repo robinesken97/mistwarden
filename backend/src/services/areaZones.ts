@@ -109,7 +109,7 @@ import type { SightFrame } from '../utils/spirit-layer';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
-import { auraGrantEffect, auraReaches, effectGivesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
+import { auraGrantEffect, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
 import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
@@ -321,20 +321,23 @@ export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets
   });
 }
 
-/** The rows in force that give an aura (effects/aura.ts effectGivesAura) on these characters and tokens, by `c:<id>` / `t:<id>`. */
+/** The rows in force that give an aura, or put their creature in a state its aura may wait for (effects/aura.ts effectTouchesAura), on these characters and tokens, by `c:<id>` / `t:<id>`. */
 async function appliedAurasOn(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, characterIds: readonly string[], tokenIds: readonly string[]): Promise<Map<string, Effect[]>> {
   const out = new Map<string, Effect[]>();
   if (characterIds.length === 0 && tokenIds.length === 0) return out;
   const rows = await tx.activeEffect.findMany({
     where: {
-      campaignId, pending: false, effect: { path: ['modifiers'], array_contains: [{ kind: 'aura' }] },
-      OR: [{ targetCharacterId: { in: [...characterIds] } }, { targetTokenId: { in: [...tokenIds] } }],
+      campaignId, pending: false,
+      AND: [
+        { OR: [{ effect: { path: ['modifiers'], array_contains: [{ kind: 'aura' }] } }, { effect: { path: ['inState', 'key'], string_starts_with: '' } }] },
+        { OR: [{ targetCharacterId: { in: [...characterIds] } }, { targetTokenId: { in: [...tokenIds] } }] },
+      ],
     },
     select: { targetCharacterId: true, targetTokenId: true, effect: true },
   });
   for (const row of rows) {
     const effect = readEffects([row.effect])?.[0];
-    if (!effect || !effectGivesAura(effect)) continue;
+    if (!effect || !effectTouchesAura(effect)) continue;
     const key = row.targetCharacterId ? `c:${row.targetCharacterId}` : `t:${row.targetTokenId}`;
     out.set(key, [...(out.get(key) ?? []), effect]);
   }
@@ -1076,10 +1079,11 @@ async function mayHoldFeatureAura(campaignId: string, mapId: string): Promise<bo
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
   const tokens = readTokens(map?.tokens);
   const bound = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
-  if ((await appliedAurasOn(prisma, campaignId, bound, tokens.map((t) => t.id))).size > 0) return true;
+  const applied = await appliedAurasOn(prisma, campaignId, bound, tokens.map((t) => t.id));
+  if ([...applied.values()].flat().some(effectGivesAura)) return true;
   if (bound.length === 0) return false;
-  const characters = await prisma.character.findMany({ where: { id: { in: bound }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true, gameSystem: true } });
-  return characters.some((c) => featureAuras(collectModifiers({ sheet: sheetAsRead(c.gameSystem, c.data) }), sheetAsRead(c.gameSystem, c.data)).length > 0);
+  const characters = await prisma.character.findMany({ where: { id: { in: bound }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true, gameSystem: true } });
+  return characters.some((c) => { const sheet = sheetAsRead(c.gameSystem, c.data); return featureAuras(collectModifiers({ sheet, applied: applied.get(`c:${c.id}`) }), sheet).length > 0; });
 }
 
 /**
@@ -1093,12 +1097,14 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
   if (holding.length === 0) return;
   const applied = (await appliedAurasOn(prisma, campaignId, [characterId], [])).get(`c:${characterId}`) ?? [];
   const gives = featureAuras(collectModifiers({ sheet, applied }), sheet).length > 0;
-  if (!gives) {
-    const rows = await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId), select: { effect: true } });
-    const tokenIds = new Set(holding.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === characterId).map((t) => t.id)));
-    if (!rows.some((r) => { const id = sourceArea(r); return !!id && id.startsWith(AURA_PREFIX) && tokenIds.has(id.split(':')[2]); })) return;
-  }
+  if (!gives && !(await radiating(campaignId, new Set(holding.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === characterId).map((t) => t.id)))))) return;
   for (const map of holding) await syncZones(io, campaignId, map.id);
+}
+
+/** Whether a row of an aura one of these tokens holds is on any creature. */
+async function radiating(campaignId: string, tokenIds: ReadonlySet<string>): Promise<boolean> {
+  const rows = await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId), select: { effect: true } });
+  return rows.some((r) => { const id = sourceArea(r); return !!id && id.startsWith(AURA_PREFIX) && tokenIds.has(id.split(':')[2]); });
 }
 
 /**
@@ -1133,10 +1139,15 @@ export async function zonesAfterAreaRule(campaignId: string): Promise<void> {
 
 /**
  * Effects that give an aura were put on or ended (a generic aura from a spell: cast, its concentration broken, its duration run
- * out): the zones of each map with a token of their creatures are worked out again. A no-op for effects that give none.
+ * out): the zones of each map with a token of their creatures are worked out again. The same for one that puts its creature in
+ * a state (`inState`), where that creature has an aura now or had one until now: its feature's aura may wait for the state.
+ * A no-op for any other effect.
  */
 export async function aurasAfterEffects(io: Server, campaignId: string, rows: ReadonlyArray<Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'effect'>>): Promise<void> {
-  const holders = rows.filter((r) => { const e = readEffects([r.effect])?.[0]; return !!e && effectGivesAura(e); });
+  const read = rows.map((row) => ({ row, effect: readEffects([row.effect])?.[0] }));
+  const holders = read.flatMap(({ row, effect }) => (effect && effectGivesAura(effect) ? [row] : []));
+  const inState = read.flatMap(({ row, effect }) => (effect && !effectGivesAura(effect) && effectTouchesAura(effect) ? [row] : []));
+  await aurasAfterStates(io, campaignId, inState);
   if (holders.length === 0) return;
   const characterIds = new Set(holders.flatMap((r) => (r.targetCharacterId ? [r.targetCharacterId] : [])));
   const tokenIds = new Set(holders.flatMap((r) => (r.targetTokenId ? [r.targetTokenId] : [])));
@@ -1144,6 +1155,21 @@ export async function aurasAfterEffects(io: Server, campaignId: string, rows: Re
   for (const map of maps) {
     if (readTokens(map.tokens).some((t) => tokenIds.has(t.id) || (!!t.characterId && characterIds.has(t.characterId)))) await syncZones(io, campaignId, map.id);
   }
+}
+
+/** Creatures entered or left a state: a character's zones as after any change to it, a token's where an effect on it gives an aura or it held one. */
+async function aurasAfterStates(io: Server, campaignId: string, rows: ReadonlyArray<Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>>): Promise<void> {
+  const characterIds = [...new Set(rows.flatMap((r) => (r.targetCharacterId ? [r.targetCharacterId] : [])))];
+  if (characterIds.length > 0) {
+    const characters = await prisma.character.findMany({ where: { id: { in: characterIds }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true, gameSystem: true } });
+    for (const c of characters) await aurasAfterCharacter(io, campaignId, c.id, sheetAsRead(c.gameSystem, c.data));
+  }
+  const tokenIds = new Set(rows.flatMap((r) => (r.targetTokenId ? [r.targetTokenId] : [])));
+  if (tokenIds.size === 0) return;
+  const applied = [...(await appliedAurasOn(prisma, campaignId, [], [...tokenIds])).values()].flat();
+  if (!applied.some(effectGivesAura) && !(await radiating(campaignId, tokenIds))) return;
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  for (const map of maps) if (readTokens(map.tokens).some((t) => tokenIds.has(t.id))) await syncZones(io, campaignId, map.id);
 }
 
 // ── Dice by their own rule: along a path (Spike Growth), at a turn's end (Flaming Sphere) ──

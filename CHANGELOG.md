@@ -8,6 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
 - Lair actions and regional effects show in the block, in the library's viewer and in the stat block editor. Hovering or long pressing a skill or a save shows its parts. XP of five digits has a point.
+
 ### Fixed (book import keeps choices, penalties and variants)
 - An imported species or background keeps a choice of languages, skills or tools as a choice (a species' listed skills limit the builder's skill step), reads penalties, unbolded background fields, a general ability rule, and subraces or variants that join their species; creature sections headed "Actions (…)" are read, a hit point formula is kept as words, and what has no place is warned about. Already imported rows do not change.
 - A section that holds only subraces is warned about and never replaces a full species of the same name under its tag.
@@ -39,6 +40,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the start page)
 - The page after signing in has the look of the table: one board with campaigns, files and sheets, your characters, your playlists and the campaigns you have left, with rarer actions behind "...". The Quick Stats and the campaign descriptions are gone from it.
+
+### Added (more of a feature can wait for a state, server and rules)
+- A feature written as data can now tie an aura, an attack, a sense, a change to its spells, temporary hit points on a rest, a rage or a turn, and its damage rider block to a state ("while raging", "for 1 minute"), as it already could its bonuses and resistances. An aura that waits for a state begins and ends with it at once for everyone in reach, also when the state runs out, is dispelled, or its bearer falls unconscious. An aura a player proposed starts as soon as the DM accepts it. No stored feature changes.
+- Sight from a sense that waits for a state: a spell's follows the state on the token, a feature's own is on the sheet only and never copied to the token, so none is left there when the state ends.
+- A page still open from before the update does not offer a damage rider that waits for a state, and leaves the rider out of the sheet if the features are edited and saved there: reload it first.
 
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.

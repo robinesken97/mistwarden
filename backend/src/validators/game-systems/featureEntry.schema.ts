@@ -25,10 +25,11 @@ import {
   RIDER_BONUS_MIN_MAX,
   RIDER_DICE_MAX,
   RIDER_DIE_SIDES,
+  isStateWhen,
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
 import { featureEffectFields } from '../effects';
-import { DAMAGE_TYPES, SHEET_TAGS } from '../../utils/rules/effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, type StateTag } from '../../utils/rules/effects/model';
 
 /**
  * Accepts either shape.
@@ -131,6 +132,9 @@ export const featureCostSchema = z.object({
   amount: z.union([whole(1, FEATURE_POOL_MAX), levelFormulaSchema]).optional(),
 }).strict();
 
+/** `state:<key>`: a state a rider waits for (rules/effects/states.ts); at most `state:` and a key of 40 characters. */
+const stateWhen = z.string().max(46).refine(isStateWhen, { message: 'A rider can only wait for the sheet or a state (state:<key>)' }) as unknown as z.ZodType<StateTag, StateTag>;
+
 /** Damage a feature adds to a damage roll: dice, a flat bonus, or both. */
 export const damageRiderSchema = z
   .object({
@@ -144,8 +148,8 @@ export const damageRiderSchema = z
     type: z.enum(DAMAGE_TYPES).optional(),
     onlyMarked: z.literal(true).optional(),
     oneHit: z.literal(true).optional(),
-    // The sheet tags it holds under (Rage: no heavy armor), and whether it is on from the start (Improved Divine Smite).
-    when: z.array(z.enum(SHEET_TAGS)).min(1).max(SHEET_TAGS.length).optional(),
+    // The sheet tags and states (`state:<key>`) it holds under (Rage: no heavy armor), and whether it is on from the start (Improved Divine Smite).
+    when: z.array(z.union([z.enum(SHEET_TAGS), stateWhen])).min(1).max(SHEET_TAGS.length).optional(),
     always: z.literal(true).optional(),
   })
   .refine((r) => !r.always || (r.slot === undefined && r.oncePer === undefined), { message: 'A rider that is always on spends no slot and is not once a turn' })

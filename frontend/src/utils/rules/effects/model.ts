@@ -102,8 +102,9 @@ export type TempHitPointModifier =
    * Temporary hit points given when the effect is put on a creature (False Life: 1d4 + 4); rolled once, on the source's sheet.
    * With `on`, a feature's own: given to its holder as a rest ends (`rest`: short or long, `longRest`), as a rage starts, or as its
    * turn starts, and never when an effect is put on (featureTempHp.ts). Never added to what the creature has: the higher counts.
+   * `when`: only with `on`, for one given when an effect is put on is given once, and no state could take it back.
    */
-  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn }
+  | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[] }
   /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
   | { kind: 'absorb' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
@@ -132,9 +133,9 @@ export type Modifier =
    * An aura around the holder, as the map's zones work it (services/areaZones.ts featureAuras): `effect` is the area effect it gives
    * its own side within `feet` (Aura of Protection: protection, 10 feet, 30 from paladin level 18). None while the holder is unconscious.
    * A generic aura names no `effect`: it gives `grants` (aura.ts auraGrantEffect) to the creatures `reach` names (allies where absent),
-   * and ends with the effect that carries it (a concentration, a duration) as well.
+   * and ends with the effect that carries it (a concentration, a duration) as well. One that waits for a state begins and ends with it.
    */
-  | ({ kind: 'aura'; feet: Formula } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
+  | ({ kind: 'aura'; feet: Formula; when?: StateTag[] } & ({ effect: (typeof AURA_EFFECTS)[number] } | { grants: AuraGrants; reach?: AuraReach }))
   /** The hit point maximum cannot be reduced: a negative `hpMax` bonus counts for nothing while it lasts (evaluate.ts hpMaxTerms). */
   | { kind: 'hpMaxKept' }
   /**
@@ -165,7 +166,7 @@ export type Modifier =
    * `normalInDark`: its holder sees normally in darkness, magical too, that far (the warlock's Devil's Sight), where darkvision sees
    * it as dim light and no magical darkness. Read where a check judges the light (services/stealth.ts); the map draws it as darkvision.
    */
-  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true }
+  | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true; when?: StateTag[] }
   /**
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
    * (Signature Spell); `level` is the level it is cast at (its own where absent), `minLevel` the character level from
@@ -176,7 +177,7 @@ export type Modifier =
   | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
-  | { kind: 'attack'; attack: FeatureAttack }
+  | { kind: 'attack'; attack: FeatureAttack; when?: StateTag[] }
   /** What a feature does around a rest (rest.ts). */
   | { kind: 'rest'; hook: RestHook }
   /** What a feature does as a turn begins or ends, a combat starts, or its holder rolls initiative (turn.ts). */
@@ -190,7 +191,7 @@ export type Modifier =
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
-  | { kind: 'spellMod'; mod: SpellMod }
+  | { kind: 'spellMod'; mod: SpellMod; when?: StateTag[] }
   /** Hit points the feature gives when its holder uses it (heal.ts; the server heals, services/featureHeal.ts). */
   | ({ kind: 'heal' } & FeatureHeal)
   /** What the feature asks others to save against (saveAttack.ts; the server resolves it as a spell's save, services/featureSave.ts). */
