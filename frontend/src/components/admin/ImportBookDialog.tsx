@@ -54,7 +54,7 @@ interface Check {
   /** Per file, the kinds it holds. */
   files: Array<{ file: File; kinds: FileKind[] }>;
   /** Per kind, what all files bring and refuse, and how many entries the tag holds already are kept as stored. */
-  totals: Array<{ kind: FileKind; found: number; refused: number; kept: number; described: number }>;
+  totals: Array<{ kind: FileKind; found: number; refused: number; kept: number; described: number; descriptionLength: number; lairActions: number; regionalEffects: number }>;
   /** The readers that failed on a file. */
   errors: Array<{ file: string; kind: FileKind; message: string }>;
   /** Every warning of the rows read: the entry, and where in which file it stands. */
@@ -93,7 +93,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   const runCheck = async () => {
     setBusy('check');
     setError(null);
-    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0 })), errors: [], warnings: [] };
+    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0, descriptionLength: 0, lairActions: 0, regionalEffects: 0 })), errors: [], warnings: [] };
     for (const file of files) {
       const reports = new Map<FileKind, BookImportReport>();
       for (const kind of FILE_KINDS) {
@@ -115,6 +115,9 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         if (found(report) > 0) kinds.push(kind);
         if (found(report) === 0 && report.counts.errors === 0) continue;
         for (const row of report.rows ?? []) {
+          total.descriptionLength += row.descriptionLength ?? 0;
+          total.lairActions += row.lairActionItems ?? 0;
+          total.regionalEffects += row.regionalEffectItems ?? 0;
           for (const w of row.warnings ?? []) next.warnings.push({ name: row.name, where: `${file.name}${row.line ? `, line ${row.line}` : ''}`, text: w });
         }
       }
@@ -247,6 +250,9 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                       title: KIND_LABELS[t.kind],
                       parts: [
                         t.described > 0 && `${t.described} with a description`,
+                        t.descriptionLength > 0 && `${t.descriptionLength.toLocaleString('en-US')} characters of description`,
+                        t.lairActions > 0 && `${t.lairActions} lair ${t.lairActions === 1 ? 'action' : 'actions'}`,
+                        t.regionalEffects > 0 && `${t.regionalEffects} regional ${t.regionalEffects === 1 ? 'effect' : 'effects'}`,
                         t.kept > 0 && `${t.kept} kept as stored`,
                         t.refused > 0 && <span className="text-danger-ink">{t.refused} refused</span>,
                       ].filter(Boolean),

@@ -45,6 +45,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { assetNameFrom } from '@/utils/assetName';
+import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import NumberField from '@/components/ui/NumberField';
 import { toQuarter } from '@/utils/tokenSize';
@@ -485,6 +486,7 @@ interface TemplateFormProps {
 
 export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited, onCancel }: TemplateFormProps) {
   const id = useId();
+  const nameFocus = useAutofocusMark();
   const isEdit = !!editingTemplate;
   const { data: serverConfig } = useServerConfigQuery();
   // The stat block editor interprets a template differently per game system,
@@ -594,7 +596,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       canSubmit={!!name.trim()} busy={isSubmitting} error={formError} onSubmit={() => void handleSubmit()} onClose={onCancel}>
       <EditorHead>Basics</EditorHead>
       <EditorField label="Name" htmlFor={`${id}-name`}>
-        <input id={`${id}-name`} type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className={cn(FIELD_BOX, 'w-full')} />
+        <input id={`${id}-name`} type="text" {...nameFocus} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className={cn(FIELD_BOX, 'w-full')} />
       </EditorField>
       <EditorField label="Image">
         <div className="flex items-center gap-4">

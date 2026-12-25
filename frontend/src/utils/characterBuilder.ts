@@ -139,14 +139,15 @@ export function mergeSpecies(rows: SpeciesRow[]): SpeciesRow[] {
     if (group.length === 1) return group[0];
     const base = group.find((r) => r.source === 'srd' && ownNumbers(r)) ?? group.find(ownNumbers) ?? group[0];
     const subspecies = [...base.data.subspecies];
-    let featureTexts = base.featureTexts;
+    let { featureTexts, shorts } = base;
     for (const other of group.filter((r) => r !== base)) {
       for (const sub of other.data.subspecies) {
         if (!subspecies.some((s) => s.name.toLowerCase() === sub.name.toLowerCase())) subspecies.push({ ...sub, from: other });
       }
       if (other.featureTexts) featureTexts = { ...other.featureTexts, ...featureTexts };
+      if (other.shorts) shorts = { ...other.shorts, ...shorts };
     }
-    return { ...base, featureTexts, data: { ...base.data, subspecies } };
+    return { ...base, featureTexts, ...(shorts ? { shorts } : {}), data: { ...base.data, subspecies } };
   });
 }
 

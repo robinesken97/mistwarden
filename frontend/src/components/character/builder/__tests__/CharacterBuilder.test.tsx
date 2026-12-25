@@ -126,7 +126,7 @@ describe('New character', () => {
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
     for (let step = 1; step < 8; step += 1) {
-      expect(within(dialog).getByText(`Step ${step} of 8`)).toBeInTheDocument();
+      expect(within(dialog).getByRole('group', { name: `Step ${step} of 8` })).toBeInTheDocument();
       await userEvent.click(within(dialog).getAllByRole('button', { name: /^Next|^Skip$/ }).find((b) => /^Next/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
     }
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Aldra');
@@ -146,7 +146,7 @@ describe('New character', () => {
     const dialog = screen.getByRole('dialog', { name: 'New character' });
     await userEvent.click(await within(dialog).findByText('Elf'));
     for (let step = 1; step < 8; step += 1) {
-      expect(within(dialog).getByText(`Step ${step} of 8`)).toBeInTheDocument();
+      expect(within(dialog).getByRole('group', { name: `Step ${step} of 8` })).toBeInTheDocument();
       await userEvent.click(within(dialog).getAllByRole('button', { name: /^Next|^Skip$/ }).find((b) => /^Next/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!);
     }
     await userEvent.type(within(dialog).getByLabelText(/^Name/), 'Aldra');
@@ -175,9 +175,9 @@ describe('New character', () => {
     const first = within(dialog).getByRole('combobox', { name: 'Background skill 1 of 2' });
     const second = within(dialog).getByRole('combobox', { name: 'Background skill 2 of 2' });
     // The elf's Perception is not offered.
-    expect(optionLabels(first)).toEqual(['Choose a skill…', 'Arcana', 'Survival']);
+    expect(optionLabels(first)).toEqual(['Choose a skill', 'Arcana', 'Survival']);
     chooseOption(first, 'Arcana');
-    expect(optionLabels(second)).toEqual(['Choose a skill…', 'Survival']);
+    expect(optionLabels(second)).toEqual(['Choose a skill', 'Survival']);
   });
 
   it('shows an added item\'s name, and an own spell\'s description and the right one removed', async () => {
@@ -187,22 +187,23 @@ describe('New character', () => {
     const dialog = screen.getByRole('dialog', { name: 'New character' });
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Equipment' }));
-    await userEvent.type(await within(dialog).findByLabelText('Item of your own'), 'Brass lantern{Enter}');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Item of your own' }));
+    await userEvent.type(within(dialog).getByLabelText('Item of your own', { selector: 'input' }), 'Brass lantern{Enter}');
     expect(within(dialog).getByText('Brass lantern')).toBeVisible();
-    expect(within(dialog).getByRole('button', { name: 'Fewer Brass lantern' })).toBeDisabled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'More Brass lantern' }));
-    expect(within(dialog).getByLabelText('Quantity of Brass lantern')).toHaveValue(2);
+    chooseOption(within(dialog).getByLabelText('Quantity of Brass lantern'), '2');
+    expect(within(dialog).getByLabelText('Quantity of Brass lantern')).toHaveValue('2');
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Spells' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Spell of your own' }));
     const add = async (name: string, level: string, text: string) => {
-      await userEvent.type(within(dialog).getByLabelText('Spell of your own'), name);
+      await userEvent.type(within(dialog).getByLabelText('Spell of your own', { selector: 'input' }), name);
       chooseOption(within(dialog).getByLabelText('Spell level'), level);
       await userEvent.type(within(dialog).getByLabelText('Description (optional)'), text);
       await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
     };
     await add('Kettle', '1', 'Boils water.');
     await add('Glimmer', '0', 'A faint light.');
-    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Cantrips1', 'Level 11']);
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Cantrips1', '1st level1', 'Add spells']);
     await userEvent.click(within(dialog).getByRole('button', { name: /^Glimmer/ }));
     expect(within(dialog).getByText('A faint light.')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Glimmer' }));
@@ -229,7 +230,7 @@ describe('New character', () => {
     expect(optionLabels(ability)).toEqual(['+1 to an ability', '+1 Dexterity', '+1 Charisma']);
     chooseOption(ability, 'charisma');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Details' }));
-    expect(within(dialog).getByText(/Species feat: Whistler, \+1 Charisma/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Whistler, +1 Charisma')).toBeInTheDocument();
 
     await userEvent.click(within(dialog).getByRole('button', { name: /^Abilities/ }));
     await pickFeat(dialog, 'Hearty Supper');
@@ -259,6 +260,29 @@ describe('New character', () => {
     expect(screen.getByRole('button', { name: 'Choose a feat' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Add Test Feat' }));
     expect(within(row).getByRole('button', { name: 'Test Feat' })).toBeInTheDocument();
+  });
+});
+
+describe('closing the builder', () => {
+  it('closes at once while nothing is chosen, and asks once something is', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const onClose = vi.fn();
+    wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={onClose} onCreated={() => {}} />);
+    const dialog = screen.getByRole('dialog', { name: 'New character' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(await within(dialog).findByText('Elf'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    const ask = screen.getByRole('dialog', { name: 'Leave the builder?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByRole('dialog', { name: 'Leave the builder?' })).toBeNull();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Leave the builder?' })).getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
 

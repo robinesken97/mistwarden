@@ -18,7 +18,9 @@
  * differs is reported kept and left as stored (Mistwarden, 2026-12-18: stored
  * entries may have been corrected by hand). A class's and a subclass's texts
  * are cleaned as the Markdown readers clean theirs (markdownText.ts: page
- * comments, line-end hyphens, a paragraph printed twice).
+ * comments, line-end hyphens, a paragraph printed twice). A text's first
+ * paragraph "**In short:** …" is stored apart, as the feature's short line
+ * (services/shortLine.ts; Mistwarden, 2026-12-25).
  */
 
 import type { Prisma } from '@prisma/client';
@@ -30,6 +32,7 @@ import { CreateClassSchema, CreateSubclassSchema } from '../validators/classes';
 import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '../validators/characterOptions';
 import { ImportSourceFields, ReplaceExistingField, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
 import { cleanText, docWords } from './markdownText';
+import { withShorts } from './shortLine';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { CLASS_SEED_LOCK_KEY } from './classSeed';
@@ -119,12 +122,12 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       const check = CreateClassSchema.safeParse(entry);
       if (!check.success) { rows.push({ kind: 'class', index, name: nameOf(entry), status: 'error', errors: issueMessages(check.error).split('; ') }); continue; }
       const warnings: string[] = [];
-      const d = cleanTexts(check.data, textWords, warnings);
+      const d = withShorts(cleanTexts(check.data, textWords, warnings), false, warnings);
       const key = normaliseName(d.name);
       if (seen.has(key)) { rows.push({ kind: 'class', index, name: d.name, status: 'skipped', reason: 'Same name as a class earlier in the request' }); continue; }
       seen.add(key);
       knownClasses.add(key);
-      const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, progression: stored(d.progression), featureTexts: stored(d.featureTexts) };
+      const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, progression: stored(d.progression), featureTexts: stored(d.featureTexts), shorts: stored(d.shorts) };
       const found = storedClasses.get(key);
       const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
       if (status === 'updated' && !dryRun) await db.classTemplate.update({ where: { id: found!.id }, data });
@@ -139,12 +142,12 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
         continue;
       }
       const cleaned: string[] = [];
-      const d = cleanTexts(check.data, textWords, cleaned);
+      const d = withShorts(cleanTexts(check.data, textWords, cleaned), false, cleaned);
       const key = `${normaliseName(d.className)}\n${normaliseName(d.name)}`;
       if (seen.has(key)) { rows.push({ kind: 'subclass', index, name: d.name, className: d.className, status: 'skipped', reason: 'Same class and name as a subclass earlier in the request' }); continue; }
       seen.add(key);
       const warnings = [...cleaned, ...(knownClasses.has(normaliseName(d.className)) ? [] : [`No class "${d.className}" in the library yet: the subclass is stored, and shows once the class is`])];
-      const data = { name: d.name, className: d.className, gameSystem: d.gameSystem, description: d.description, progression: stored(d.progression), featureTexts: stored(d.featureTexts) };
+      const data = { name: d.name, className: d.className, gameSystem: d.gameSystem, description: d.description, progression: stored(d.progression), featureTexts: stored(d.featureTexts), shorts: stored(d.shorts) };
       const found = storedSubclasses.get(key);
       const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
       if (status === 'updated' && !dryRun) await db.subclassTemplate.update({ where: { id: found!.id }, data });
@@ -164,18 +167,19 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       for (const [index, entry] of lists[field].entries()) {
         const check = schema.safeParse(entry);
         if (!check.success) { rows.push({ kind, index, name: nameOf(entry), status: 'error', errors: issueMessages(check.error).split('; ') }); continue; }
-        const d = check.data;
+        const warnings: string[] = [];
+        const d = withShorts(check.data, kind === 'feat', warnings);
         const key = normaliseName(d.name);
         if (seenHere.has(key)) { rows.push({ kind, index, name: d.name, status: 'skipped', reason: `Same name as a ${kind} earlier in the request` }); continue; }
         seenHere.add(key);
-        const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, data: stored(d.data), featureTexts: stored(d.featureTexts) };
+        const data = { name: d.name, gameSystem: d.gameSystem, description: d.description, data: stored(d.data), featureTexts: stored(d.featureTexts), shorts: stored(d.shorts) };
         const found = storedRows.get(key);
         // Subraces alone never take a full species' place, asked to or not.
         const spare = kind === 'species' && !fullSpecies(d.data) && !!(d.data as { subspecies?: unknown[] }).subspecies?.length && fullSpecies(found?.data);
         const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting && !spare);
         if (status === 'updated' && !dryRun) await delegate.update({ where: { id: found!.id }, data });
         else if (status === 'imported' && !dryRun) await delegate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
-        rows.push({ kind, index, name: d.name, status, warnings: [] });
+        rows.push({ kind, index, name: d.name, status, warnings });
       }
     }
     return rows;

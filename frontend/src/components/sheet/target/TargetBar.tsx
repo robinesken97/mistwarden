@@ -161,7 +161,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
           <div className="flex gap-2 empty:hidden">
             {refusal?.anyway ? <>
               <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={cancelTargets}>Cancel</Button>
-              <Button variant="soft-accent" className="flex-1 basis-0" onClick={() => void sendTargets(true)}>Cast anyway</Button>
+              <Button variant="soft-accent" className="flex-1 basis-0" onClick={() => void sendTargets(true)}>{choice?.anywayWord ?? 'Cast anyway'}</Button>
             </> : <>
               {again && tokens[again] && (
                 <Button variant="soft" className="min-w-0 flex-1 basis-0 gap-2 bg-fill-on!" onClick={() => pressTarget(again)}>

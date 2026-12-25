@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, higherLevelsText, lineCoversHigherLevels, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, higherLevelsText, joinComponents, lineCoversHigherLevels, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, splitComponents, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -161,5 +161,27 @@ describe('lineCoversHigherLevels (a sheet line stands in for the paragraph only 
     // An amount the paragraph does not name, or none at all.
     expect(lineCoversHigherLevels(`${lead}the damage increases by 2d6 for each slot level above 3rd.`, '+1d6 fire per level above 3rd', '1d6')).toBe(false);
     expect(lineCoversHigherLevels(`${lead}the duration is 8 hours.`, 'no extra effect', null)).toBe(false);
+  });
+});
+
+describe('splitComponents and joinComponents', () => {
+  it.each([
+    ['V, S, M (a pearl worth at least 100 gp)', 'V, S, M', 'a pearl worth at least 100 gp'],
+    ['V, M (a pinch (or two) of salt)', 'V, M', 'a pinch (or two) of salt'],
+    ['V, S', 'V, S', ''],
+    ['V, S, M', 'V, S, M', ''],
+    // Not the material alone: it stays as it is written.
+    ['V (sung), S', 'V (sung), S', ''],
+    ['S, M (a feather) or a focus', 'S, M (a feather) or a focus', ''],
+  ])('reads %s and writes it back', (line, components, material) => {
+    expect(splitComponents(line)).toEqual({ components, material });
+    expect(joinComponents(components, material)).toBe(line);
+  });
+
+  it('gives a material the M it needs, and keeps one typed among the letters', () => {
+    expect(joinComponents('V, S', ' a feather ')).toBe('V, S, M (a feather)');
+    expect(joinComponents('', 'a feather')).toBe('M (a feather)');
+    expect(joinComponents('V, M (salt)', 'a feather')).toBe('V, M (salt, a feather)');
+    expect(splitComponents(null)).toEqual({ components: '', material: '' });
   });
 });

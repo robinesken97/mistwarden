@@ -362,15 +362,15 @@ export async function prepareCampaignExport(
   // 5b'. The campaign's own classes and subclasses, as the class library takes
   // them, each with its source, so an imported book's texts stay the GM's.
   const classesData = campaign.classTemplates.map((c) => ({
-    name: c.name, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
+    name: c.name, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts, shorts: c.shorts,
   }));
   const subclassesData = campaign.subclassTemplates.map((c) => ({
-    name: c.name, className: c.className, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
+    name: c.name, className: c.className, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts, shorts: c.shorts,
   }));
 
   // 5b''. Its own species, backgrounds and feats, likewise with their sources.
-  const optionRows = (rows: Array<{ name: string; source: string; gameSystem: unknown; description: string; data: unknown; featureTexts: unknown }>) =>
-    rows.map((o) => ({ name: o.name, source: o.source, gameSystem: o.gameSystem, description: o.description, data: o.data, featureTexts: o.featureTexts }));
+  const optionRows = (rows: Array<{ name: string; source: string; gameSystem: unknown; description: string; data: unknown; featureTexts: unknown; shorts: unknown }>) =>
+    rows.map((o) => ({ name: o.name, source: o.source, gameSystem: o.gameSystem, description: o.description, data: o.data, featureTexts: o.featureTexts, shorts: o.shorts }));
   const optionFiles = [
     ['character-options/species.json', optionRows(campaign.speciesTemplates), 'species'],
     ['character-options/backgrounds.json', optionRows(campaign.backgroundTemplates), 'backgrounds'],
