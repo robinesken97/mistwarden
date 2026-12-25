@@ -12,9 +12,9 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Clock, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { BookOpen, CircleStar, Clock, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SheetRow, { type SheetDetails } from '@/components/sheet/SheetRow';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
@@ -30,7 +30,16 @@ import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
 import { AREA_ELEMENT_STYLES } from './map/layers/drawAreas';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
-import CheckChip from '@/components/ui/CheckChip';
+import TogglePill from '@/components/ui/TogglePill';
+import StateIcon from '@/components/ui/StateIcon';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { readDamageType } from '@/utils/rules/effects/res';
+import { Block, Hint } from '@/components/ui/Block';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
+import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import { spellSymbol } from '@/utils/libraryRowContent';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
@@ -53,7 +62,7 @@ const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'C
 export const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
 
 /** The form's state: text fields as typed, numbers as text until saved. */
-interface Draft {
+export interface SpellDraft {
   id: string | null;
   scope: 'campaign' | 'instance';
   name: string;
@@ -72,12 +81,12 @@ interface Draft {
   element: AreaElement;
 }
 
-const EMPTY_DRAFT: Draft = {
+const EMPTY_DRAFT: SpellDraft = {
   id: null, scope: 'campaign', name: '', level: '0', school: '', castingTime: '', range: '', components: '', duration: '',
   concentration: false, ritual: false, description: '', shape: '', sizeFt: '20', widthFt: '5', element: 'none',
 };
 
-function draftInput(d: Draft): SpellInput {
+function draftInput(d: SpellDraft): SpellInput {
   const area = d.shape === ''
     ? null
     : { shape: d.shape, sizeFt: parseInt(d.sizeFt, 10) || 0, ...(d.shape === 'line' && { widthFt: parseInt(d.widthFt, 10) || 0 }) };
@@ -116,7 +125,7 @@ function SpellLibraryContent() {
   const [range, setRange] = useState('');
   const [sort, , pickSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [editing, setEditing] = useState<SpellDraft | null>(null);
   const [deleting, setDeleting] = useState<SpellSummary | null>(null);
   const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
   const [busy, setBusy] = useState(false);
@@ -176,18 +185,17 @@ function SpellLibraryContent() {
     return `Imported the SRD classes, species, background and feat: ${r.created} new, ${r.updated} brought up to date.`;
   });
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    if (!draft || !campaignId) return;
+  // The window stays open and shows why where the server refuses (the throw).
+  const save = async (draft: SpellDraft) => {
+    if (!campaignId) return;
     const input = draftInput(draft);
-    void run(async () => {
-      if (draft.scope === 'instance') {
-        if (draft.id) await api.updateInstanceSpell(draft.id, input); else await api.createInstanceSpell(input);
-      } else if (draft.id) await api.updateCampaignSpell(campaignId, draft.id, input);
-      else await api.createCampaignSpell(campaignId, input);
-      setDraft(null);
-      return `Saved ${input.name}.`;
-    });
+    if (draft.scope === 'instance') {
+      if (draft.id) await api.updateInstanceSpell(draft.id, input); else await api.createInstanceSpell(input);
+    } else if (draft.id) await api.updateCampaignSpell(campaignId, draft.id, input);
+    else await api.createCampaignSpell(campaignId, input);
+    setEditing(null);
+    setMessage({ ok: true, text: `Saved ${input.name}.` });
+    await refresh();
   };
 
   const remove = (s: SpellSummary) => {
@@ -208,7 +216,7 @@ function SpellLibraryContent() {
       setMessage({ ok: false, text: apiErrorMessage(err) ?? 'Could not open the spell. Try again.' });
       return;
     }
-    setDraft({
+    setEditing({
       id: s.id, scope: spellScope(s) === 'instance' ? 'instance' : 'campaign', name: s.name, level: String(s.level),
       school: s.school ?? '', castingTime: s.castingTime ?? '', range: s.range ?? '', components: s.components ?? '',
       duration: s.duration ?? '', concentration: s.concentration, ritual: s.ritual, description: full.description ?? '',
@@ -221,65 +229,60 @@ function SpellLibraryContent() {
       <SlideOverHeader icon={Sparkles} title="Spell Library" />
 
       <LibraryStatus message={message} />
-      {draft ? (
-        <SpellForm draft={draft} setDraft={setDraft} onSubmit={save} busy={busy} isAdmin={isAdmin} isGM={isGM} />
-      ) : (
-        <>
-          <LibrarySearch
-            noun="spells"
-            value={search}
-            onChange={setSearch}
-            add={isGM || isAdmin ? { label: 'New spell', run: () => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
-            imports={imports}
-            filters={(
-              <LibraryFilterRow>
-                <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
-                  <option value="">All levels</option>
-                  {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-                </FilterSelect>
-                <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
-                  <option value="">All ranges</option>
-                  <option value="touch">Touch</option>
-                  <option value="ranged">Ranged</option>
-                </FilterSelect>
-                <SourceFilter campaignId={campaignId} sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
-              </LibraryFilterRow>
-            )}
-          />
+      <LibrarySearch
+        noun="spells"
+        value={search}
+        onChange={setSearch}
+        add={isGM || isAdmin ? { label: 'New spell', run: () => setEditing({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
+        imports={imports}
+        filters={(
+          <LibraryFilterRow>
+            <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+              <option value="">All levels</option>
+              {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+            </FilterSelect>
+            <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+              <option value="">All ranges</option>
+              <option value="touch">Touch</option>
+              <option value="ranged">Ranged</option>
+            </FilterSelect>
+            <SourceFilter campaignId={campaignId} sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
+          </LibraryFilterRow>
+        )}
+      />
 
-          <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
-            <div {...menuHandlers}>
-            {spellsQuery.isLoading && <p className={NONE}>Loading spells.</p>}
-            {spellsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
-            {spellsQuery.isSuccess && spells.length === 0 && (
-              <p className={NONE}>{isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'}</p>
-            )}
-            {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <p className={NONE}>No spells match.</p>}
-            {shown.length > 0 && (
-              <RowGroup as="div" title={search.trim() ? 'Results' : 'All spells'} count={shown.length} end={<LibrarySortSelect sort={sort} onPick={pickSort} value="Level" />}>
-                {shown.map((s) => (
-                  <SpellEntry
-                    key={s.id}
-                    campaignId={campaignId}
-                    spell={s}
-                    open={openId === s.id}
-                    onToggle={() => setOpenId(openId === s.id ? null : s.id)}
-                    more={mayEdit(s) ? <RowMore name={s.name} menuKey={s.id} open={menu?.key === s.id} onPress={toggleMenu} /> : undefined}
-                  />
-                ))}
-              </RowGroup>
-            )}
-            </div>
-          {mayListSrd && (
-            // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
-            <div className="space-y-1 px-4 py-2 border-t border-hairline">
-              <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
-              <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
-            </div>
-          )}
-          </LibraryScroll>
-        </>
+      <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
+        <div {...menuHandlers}>
+        {spellsQuery.isLoading && <p className={NONE}>Loading spells.</p>}
+        {spellsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
+        {spellsQuery.isSuccess && spells.length === 0 && (
+          <p className={NONE}>{isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'}</p>
+        )}
+        {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <p className={NONE}>No spells match.</p>}
+        {shown.length > 0 && (
+          <RowGroup as="div" title={search.trim() ? 'Results' : 'All spells'} count={shown.length} end={<LibrarySortSelect sort={sort} onPick={pickSort} value="Level" />}>
+            {shown.map((s) => (
+              <SpellEntry
+                key={s.id}
+                campaignId={campaignId}
+                spell={s}
+                open={openId === s.id}
+                onToggle={() => setOpenId(openId === s.id ? null : s.id)}
+                more={mayEdit(s) ? <RowMore name={s.name} menuKey={s.id} open={menu?.key === s.id} onPress={toggleMenu} /> : undefined}
+              />
+            ))}
+          </RowGroup>
+        )}
+        </div>
+      {mayListSrd && (
+        // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
+        <div className="space-y-1 px-4 py-2 border-t border-hairline">
+          <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
+          <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
+        </div>
       )}
+      </LibraryScroll>
+
       {menu && menuSpell && (
         <ScenesMenu
           key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
@@ -296,10 +299,13 @@ function SpellLibraryContent() {
           ]}
         />
       )}
+      {editing && <SpellForm initial={editing} campaignName={campaign?.name} isAdmin={isAdmin} isGM={isGM} onSave={save} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         isOpen={deleting !== null}
         title="Delete spell"
-        message={`Delete ${deleting?.name ?? ''}${deleting && spellScope(deleting) === 'instance' ? ' from every campaign on this server' : ' from this campaign'}? This cannot be undone.`}
+        icon={Trash2}
+        subtitle={deleting?.name}
+        message={`Delete it from ${deleting && spellScope(deleting) === 'instance' ? 'every campaign on this server' : 'this campaign'}? Sheets that hold it keep their copy. This cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"
         onConfirm={() => deleting && remove(deleting)}
@@ -426,89 +432,114 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
   );
 }
 
-interface SpellFormProps {
-  draft: Draft;
-  setDraft: (d: Draft | null) => void;
-  onSubmit: (e: FormEvent) => void;
-  busy: boolean;
+const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
+
+/** A school's library symbol, as a select's option shows it. */
+const schoolIcon = (school: string) => school ? <span aria-hidden="true" className="size-4 shrink-0 bg-current" style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
+
+/** The Spell Library's editor (sketch bibliothek ed-spell). `initial` is what it opens with; `onSave` throws where the server refuses. */
+export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClose }: {
+  initial: SpellDraft;
+  /** The second line of a new spell's window: where it goes. */
+  campaignName?: string;
   isAdmin: boolean;
   isGM: boolean;
-}
-
-function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellFormProps) {
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value });
-  const text = (key: 'school' | 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
-    <label className="block space-y-1">
-      <span className="text-xs font-medium text-stone-gray">{label}</span>
-      <input type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className="input-field w-full text-sm" />
-    </label>
+  onSave: (draft: SpellDraft) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const id = useId();
+  const set = <K extends keyof SpellDraft>(key: K, value: SpellDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  const text = (key: 'castingTime' | 'range' | 'components' | 'duration', label: string) => (
+    <EditorField label={label} htmlFor={`${id}-${key}`}>
+      <input id={`${id}-${key}`} type="text" value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
+    </EditorField>
   );
+  const feet = (key: 'sizeFt' | 'widthFt', label: string, min: number, max: number) => (
+    <EditorField label={label} htmlFor={`${id}-${key}`}>
+      <input id={`${id}-${key}`} type="number" inputMode="numeric" min={min} max={max} step={5} value={draft[key]} onChange={(e) => set(key, e.target.value)} className={cn(NUMBER_BOX, 'w-18!')} />
+    </EditorField>
+  );
+  const pill = (key: 'concentration' | 'ritual', label: string, icon: ReactNode) => (
+    <TogglePill on={draft[key]} onToggle={() => set(key, !draft[key])} className="font-semibold! aria-pressed:bg-brand/20 aria-pressed:text-ink!">
+      <span className={cn('flex items-center gap-1.5', draft[key] ? 'text-brand-ink' : 'text-ink-muted')}>{icon}<span className={cn('[text-box:trim-both_cap_alphabetic]', draft[key] ? 'text-ink' : 'text-ink-muted')}>{label}</span></span>
+    </TogglePill>
+  );
+
+  const submit = async () => {
+    if (draft.name.trim() === '') return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(draft);
+    } catch (err) {
+      setError(apiErrorMessage(err) ?? 'Could not save the spell. Try again.');
+      setSaving(false);
+    }
+  };
+
   return (
-    <form onSubmit={onSubmit} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-stone-gray">Name</span>
-        <input type="text" required value={draft.name} onChange={(e) => set('name', e.target.value)} className="input-field w-full text-sm" />
-      </label>
+    <EditorWindow icon={Sparkles} title={initial.id ? 'Edit spell' : 'New spell'} subtitle={initial.id ? initial.name : campaignName} verb={initial.id ? 'Save' : 'Create'}
+      values={draft} canSubmit={draft.name.trim() !== ''} busy={saving} onSubmit={() => void submit()} onClose={onClose}>
+      <EditorHead>Basics</EditorHead>
+      <EditorField label="Name" htmlFor={`${id}-name`}>
+        <input id={`${id}-name`} type="text" required autoFocus value={draft.name} onChange={(e) => set('name', e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
+      </EditorField>
       {/* Only a new spell may choose: an existing one stays where it is. */}
-      {draft.id === null && isAdmin && isGM && (
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-stone-gray">For</span>
-          <Select value={draft.scope} onChange={(e) => set('scope', e.target.value as Draft['scope'])} className="w-full text-sm">
-            <option value="campaign">This campaign</option>
-            <option value="instance">Every campaign on this server</option>
-          </Select>
-        </label>
+      {initial.id === null && isAdmin && isGM && (
+        <Block>
+          <ChoiceSegments label="For" value={draft.scope} onChange={(v) => set('scope', v)} className={SCENE_SEG} describedBy={`${id}-for`}
+            options={[['campaign', 'This campaign'], ['instance', 'All campaigns']]} />
+          <Hint id={`${id}-for`}>All campaigns means every campaign on this server.</Hint>
+        </Block>
       )}
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-stone-gray">Level</span>
-        <Select value={draft.level} onChange={(e) => set('level', e.target.value)} className="w-full text-sm">
-          {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-        </Select>
-      </label>
-      {text('school', 'School')}
-      {text('castingTime', 'Casting time')}
-      {text('range', 'Range')}
-      {text('components', 'Components')}
-      {text('duration', 'Duration')}
-      <div className="flex flex-wrap gap-2">
-        <CheckChip checked={draft.concentration} onChange={(e) => set('concentration', e.target.checked)}>Concentration</CheckChip>
-        <CheckChip checked={draft.ritual} onChange={(e) => set('ritual', e.target.checked)}>Ritual</CheckChip>
-      </div>
-      <fieldset className="space-y-2 border-t border-hairline pt-2">
-        <legend className="text-xs font-semibold text-brand-ink">Area</legend>
-        <Select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="w-full text-sm">
-          <option value="">No area</option>
-          {AREA_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_LABELS[shape]}</option>)}
-        </Select>
-        {draft.shape !== '' && (
-          <div className="flex gap-2">
-            <label className="flex-1 space-y-1">
-              <span className="text-xs font-medium text-stone-gray">{draft.shape === 'sphere' || draft.shape === 'cylinder' ? 'Radius' : draft.shape === 'cube' ? 'Side' : 'Length'} (ft)</span>
-              <input type="number" min={AREA_LIMITS.minSizeFt} max={AREA_LIMITS.maxSizeFt} step={5} value={draft.sizeFt} onChange={(e) => set('sizeFt', e.target.value)} className="input-field w-full text-sm" />
-            </label>
-            {draft.shape === 'line' && (
-              <label className="flex-1 space-y-1">
-                <span className="text-xs font-medium text-stone-gray">Width (ft)</span>
-                <input type="number" min={AREA_LIMITS.minWidthFt} max={AREA_LIMITS.maxWidthFt} step={5} value={draft.widthFt} onChange={(e) => set('widthFt', e.target.value)} className="input-field w-full text-sm" />
-              </label>
-            )}
-          </div>
-        )}
-        <label className="block space-y-1">
-          <span className="text-xs font-medium text-stone-gray">Look</span>
-          <Select value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className="w-full text-sm">
-            {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
+      <div className="grid grid-cols-2 gap-x-2">
+        <EditorField label="Level">
+          <Select aria-label="Level" value={draft.level} onChange={(e) => set('level', e.target.value)} className={SELECT_BOX}>
+            {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
           </Select>
-        </label>
-      </fieldset>
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-stone-gray">Description</span>
-        <textarea value={draft.description} onChange={(e) => set('description', e.target.value)} rows={6} className="input-field w-full text-sm" />
-      </label>
-      <div className="flex gap-2 justify-end">
-        <button type="button" className="btn-secondary touch-target px-3 py-1.5 text-sm" onClick={() => setDraft(null)}>Cancel</button>
-        <button type="submit" className="btn-primary touch-target px-3 py-1.5 text-sm" disabled={busy || draft.name.trim() === ''}>Save</button>
+        </EditorField>
+        <EditorField label="School">
+          <Select aria-label="School" value={draft.school} onChange={(e) => set('school', e.target.value)} className={SELECT_BOX} optionIcon={schoolIcon}>
+            <option value="">None</option>
+            {/* A school of an import's own wording stays as it is. */}
+            {[...SCHOOLS, ...(initial.school && !SCHOOLS.includes(initial.school) ? [initial.school] : [])].map((school) => <option key={school} value={school}>{school}</option>)}
+          </Select>
+        </EditorField>
       </div>
-    </form>
+      <div className="grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time')}{text('range', 'Range')}</div>
+      <div className="grid grid-cols-2 gap-x-2">{text('components', 'Components')}{text('duration', 'Duration')}</div>
+      <div className="flex flex-wrap gap-2">
+        {pill('concentration', 'Concentration', <StateIcon name="concentrating" size={16} />)}
+        {pill('ritual', 'Ritual', <CircleStar aria-hidden="true" className="size-4" strokeWidth={1.8} />)}
+      </div>
+
+      <EditorHead>On the map</EditorHead>
+      <div className="flex items-start gap-x-2">
+        <div className="min-w-0 flex-1">
+          <EditorField label="Area">
+            <Select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className={SELECT_BOX}>
+              <option value="">No area</option>
+              {AREA_SHAPES.map((shape) => <option key={shape} value={shape}>{SHAPE_LABELS[shape]}</option>)}
+            </Select>
+          </EditorField>
+        </div>
+        {draft.shape !== '' && feet('sizeFt', `${draft.shape === 'sphere' || draft.shape === 'cylinder' ? 'Radius' : draft.shape === 'cube' ? 'Side' : 'Length'} (ft)`, AREA_LIMITS.minSizeFt, AREA_LIMITS.maxSizeFt)}
+        {draft.shape === 'line' && feet('widthFt', 'Width (ft)', AREA_LIMITS.minWidthFt, AREA_LIMITS.maxWidthFt)}
+      </div>
+      <EditorField label="Look">
+        <Select aria-label="Look" value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className={SELECT_BOX}
+          optionIcon={(v) => { const type = readDamageType(v); return type ? <DamageTypeIcon type={type} /> : <span aria-hidden="true" className="size-4 shrink-0" />; }}>
+          {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
+        </Select>
+      </EditorField>
+
+      <EditorHead>Description</EditorHead>
+      <textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={4} className={AREA_BOX} />
+
+      {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+    </EditorWindow>
   );
 }

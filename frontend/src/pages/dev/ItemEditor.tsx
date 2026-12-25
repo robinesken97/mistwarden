@@ -9,10 +9,12 @@
 //   /dev/item-editor?cloak    Edit Cloak of Protection: wondrous, attunement, note empty (mock 21 to 23)
 //   /dev/item-editor?shield   Edit Shield: AC bonus +2 (mock 24, 25)
 //   /dev/item-editor?cutlass  New item with the sketch's content (bibliothek, ed-item)
+//   /dev/item-editor?spell    New spell with the sketch's content (bibliothek, ed-spell)
 // Item names are SRD 5.1.
 // ============================================
 
 import { ItemForm } from '@/components/campaign/ItemEditor';
+import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import type { ItemSummary } from '@/types/items';
 
@@ -56,7 +58,20 @@ const STATES: Record<string, { item: ItemSummary; description: string; isNew?: b
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const STATE = STATES[['cutlass', 'plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
 
+const SPELL: SpellDraft = {
+  id: null, scope: 'campaign', name: 'Harbour Mist', level: '2', school: 'Conjuration', castingTime: '1 action', range: '60 ft.', components: 'V, S',
+  duration: '1 minute', concentration: true, ritual: false, description: 'A cold grey mist rolls in from the water and fills the area. It is heavily obscured.',
+  shape: 'sphere', sizeFt: '20', widthFt: '5', element: 'cold',
+};
+
 export default function ItemEditorPage() {
+  if (query.has('spell')) {
+    return (
+      <main className="min-h-page bg-canvas">
+        <SpellForm initial={SPELL} campaignName="Harbour of Glass" isAdmin isGM onSave={async () => {}} onClose={() => {}} />
+      </main>
+    );
+  }
   return (
     <main className="min-h-page bg-canvas">
       <ItemForm item={STATE.isNew ? null : STATE.item} from={STATE.isNew ? STATE.item : undefined} description={STATE.description} origin={query.has('server') ? 'changed' : 'campaign'} showWeight campaignName="Harbour of Glass"
