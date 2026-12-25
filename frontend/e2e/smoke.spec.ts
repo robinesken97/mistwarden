@@ -37,9 +37,9 @@ test('creates a campaign and opens its table, with a live connection through the
   await signIn(page);
 
   await page.getByRole('button', { name: 'Create campaign', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Create Campaign' });
-  await dialog.getByLabel('Campaign Name').fill(name);
-  await dialog.getByRole('button', { name: 'Create Campaign' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create campaign' });
+  await dialog.getByLabel('Campaign name').fill(name);
+  await dialog.getByRole('button', { name: 'Create campaign' }).click();
   // WebKit on a small runner has taken over five seconds to finish the create.
   await expect(dialog).toBeHidden({ timeout: 15_000 });
 

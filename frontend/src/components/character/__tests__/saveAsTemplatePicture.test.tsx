@@ -36,7 +36,7 @@ function publishWithPicture() {
       onCreated={onCreated}
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Publish Template' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Publish template' }));
   return onCreated;
 }
 

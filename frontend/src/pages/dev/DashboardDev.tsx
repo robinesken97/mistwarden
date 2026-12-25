@@ -88,6 +88,15 @@ Object.assign(api as unknown as Record<string, unknown>, {
   getPendingInvitations: answer(INVITATIONS, STATE === 'error-invitations'),
   listOwnPlaylists: answer({ playlists: PLAYLISTS }),
   listLeftCampaigns: answer({ campaigns: LEFT }),
+  getLeftCampaign: answer({
+    campaign: LEFT[0],
+    notes: ['The toll at the old bridge', 'What the ferryman said', 'Names we owe', 'Loot not yet split'].map((title, i) => ({ id: `n${i}`, title, updatedAt: ago(40 + i * 9) })),
+    macros: [
+      { id: 'm0', name: 'Longsword attack', expression: '1d20+5', characterName: 'Aldric Vane', purpose: 'the gate' },
+      { id: 'm1', name: 'Healing word', expression: '1d4+3', characterName: null, purpose: null },
+    ],
+  }),
+  getLeftCampaignNote: answer({ note: { id: 'n0', title: 'The toll at the old bridge', content: 'Pay with copper, never silver. The keeper counts twice.' } }),
   getUserPreferences: async () => ({}),
   deleteCampaign: async () => ({ message: 'ok' }),
   openPracticeCampaign: never,
