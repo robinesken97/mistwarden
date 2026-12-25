@@ -49,6 +49,7 @@ import type {
   UpdateMapRequest,
   DuplicateMapRequest,
   CreateTokenRequest,
+  PlaceSummonsRequest,
   UpdateTokenRequest,
   Token,
   CreatureTemplate,
@@ -1504,6 +1505,12 @@ class ApiClient {
 
   async addToken(campaignId: string, mapId: string, data: CreateTokenRequest): Promise<{ message: string; token: Token }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`, data);
+    return response.data;
+  }
+
+  /** The creatures of a summoning or raising spell, all of them or none (DM only). The answer names the new tokens; the tokens themselves come with the map. */
+  async placeSummons(campaignId: string, mapId: string, data: PlaceSummonsRequest): Promise<{ message: string; tokenIds: string[] }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/summons`, data);
     return response.data;
   }
 
