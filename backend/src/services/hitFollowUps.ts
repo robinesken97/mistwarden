@@ -42,7 +42,7 @@ import { damageByType, MAX_PARTS, type DamageRollPart } from '../utils/rules/eff
 import { readEffects } from '../utils/rules/effects/model';
 import type { HitPart } from '../utils/rules/effects/res';
 import type { CombatAttackRequest, CombatConsequence, CombatEvent, CombatFollowUp, CombatTarget } from '../utils/rules/effects/combatEvent';
-import { damageForOutcome, halveParts } from '../utils/rules/combatResolve';
+import { damageForOutcome, partsAfterReactions } from '../utils/rules/combatResolve';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { targetContext, type CreatureSize } from '../utils/rules/targetContext';
 import type { GridType } from '../utils/tokenCentre';
@@ -319,8 +319,8 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
 async function addDamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, dealt: readonly HitPart[]): Promise<void> {
   if (dealt.length === 0) return;
   const own = event.damage?.parts ?? [];
-  // A reaction that halved the attack's damage did not halve this (SRD 5.1, Uncanny Dodge: "the attack's damage").
-  const met = target.reactions?.some((r) => r.damage === 'half') ? halveParts(own) : own;
+  // A reaction that lowered the attack's damage did not lower this (SRD 5.1, Uncanny Dodge: "the attack's damage").
+  const met = partsAfterReactions(own, target.reactions);
   const parts = addUp([...own, ...dealt]).slice(0, MAX_PARTS);
   event.damage = { rollId: null, traits: {}, ...event.damage, parts, total: parts.reduce((sum, p) => sum + p.amount, 0) };
   await redamage(campaignId, event, target, token, addUp([...met, ...dealt]));
