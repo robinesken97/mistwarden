@@ -47,8 +47,11 @@ const show = (data: object, over: Partial<SheetProps> = {}) => {
   );
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
-/** The dialog takes the focus a frame after it opens; what is typed before that is lost. */
-const dialogReady = () => waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
+// The dialog takes the focus a frame after it opens; typing before that loses the keys.
+const openWindow = async (name: string) => {
+  await userEvent.click(button(name));
+  await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
+};
 const noButton = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
 const onMap = (...more: object[]) => useGameStore.setState({ tokens: Object.fromEntries([{ id: 't', name: 'Aldric', characterId: 'c1', layer: 'token', conditions: [] }, ...more].map((t) => [(t as { id: string }).id, t])) } as never);
 const fight = (economy: Partial<TurnEconomy> = {}) => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 't', combatants: [{ tokenId: 't', mapId: 'm1', name: 'Aldric', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30, ...economy } }] } } as never);
@@ -72,18 +75,18 @@ afterEach(cleanup);
 describe('healing by a feature', () => {
   it('Lay on Hands asks whom and how much, and leaves the pool to the server', async () => {
     show(paladin);
-    await userEvent.click(button('Use Lay on Hands'));
+    await openWindow('Use Lay on Hands');
     const dialog = within(screen.getByRole('dialog', { name: 'Lay on Hands' }));
     expect(dialog.getByRole('button', { name: 'Heal' })).toBeDisabled();
     await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Maren' }));
-    await dialogReady();
+    await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true));
     await userEvent.type(dialog.getByRole('textbox', { name: 'Points' }), '21');
     expect(dialog.getByRole('alert')).toHaveTextContent('Only 20 left.');
     await userEvent.clear(dialog.getByRole('textbox', { name: 'Points' }));
     await userEvent.type(dialog.getByRole('textbox', { name: 'Points' }), '7');
     await userEvent.click(dialog.getByRole('switch', { name: 'End a disease or poison' }));
-    expect(dialog.getByText('12 of 20 points.')).toBeTruthy();
+    expect(dialog.getByText('12 of 20 points')).toBeTruthy();
     await userEvent.click(dialog.getByRole('button', { name: 'Heal' }));
     expect(socket.healByFeature).toHaveBeenCalledWith({ requestId: expect.any(String), characterId: 'c1', featureIndex: 0, featureName: 'Lay on Hands', targets: [{ characterId: 'maren', points: 7, cures: 1 }] });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -103,8 +106,7 @@ describe('healing by a feature', () => {
     onMap({ id: 'w', name: '', obscured: true, characterId: null, layer: 'token' });
     act(() => useGameStore.setState({ selectedTokenId: 'w' }));
     show(paladin);
-    await userEvent.click(button('Use Lay on Hands'));
-    await dialogReady();
+    await openWindow('Use Lay on Hands');
     await userEvent.type(screen.getByRole('textbox', { name: 'Points' }), '5');
     expect(screen.getByRole('combobox', { name: 'Target' })).toHaveTextContent('Unknown creature');
     await userEvent.click(button('Heal'));
@@ -113,8 +115,7 @@ describe('healing by a feature', () => {
 
   it('shares Preserve Life out over several', async () => {
     show(cleric([{ name: 'Channel Divinity: Preserve Life' }]));
-    await userEvent.click(button('Use Channel Divinity: Preserve Life'));
-    await dialogReady();
+    await openWindow('Use Channel Divinity: Preserve Life');
     await userEvent.type(screen.getByRole('textbox', { name: 'Points for Aldric' }), '10');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Points for Maren' }), '20');
     await userEvent.click(button('Heal'));
@@ -385,6 +386,15 @@ describe('Update features', () => {
     show(fighter);
     openIt();
     expect(await screen.findByText('Uses removed')).toBeTruthy();
+  });
+
+  it('names an item of its own beside the feature at the same place in the other list', async () => {
+    api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [found.changes[0], { item: true, index: 0, feature: 'Mist belt', key: 'effects', after: [] }] });
+    show(fighter);
+    openIt();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Update features' }));
+    expect(await dialog.findByText('Mist belt')).toBeTruthy();
+    for (const text of ['Action Surge', 'Uses 1 to 2', 'Effects added']) expect(dialog.getByText(text)).toBeTruthy();
   });
 
   it('writes nothing where all is up to date, and says a refusal', async () => {

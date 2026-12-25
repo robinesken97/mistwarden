@@ -8,7 +8,7 @@ import type { HiddenCreature, StealthOpponent } from '@/types/initiativeTools';
 const socket = vi.hoisted(() => ({ compareStealth: vi.fn(), clearStealth: vi.fn() }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }) }));
 
-import StealthWindow, { noticedBy, perceptionOf } from '../StealthWindow';
+import StealthWindow, { outcomeOf } from '../StealthWindow';
 
 const watcher = (name: string, notices: boolean | null, extra: Partial<StealthOpponent> = {}): StealthOpponent => ({ tokenId: name, name, passive: notices === null ? null : 12, mode: 'normal', notices, ...extra });
 const ILSE: HiddenCreature = { tokenId: 'ilse', name: 'Ilse', total: 14, opponents: [watcher('Ogre', false, { passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'] }), watcher('Wolf', true, { passive: 16 })] };
@@ -20,25 +20,19 @@ beforeEach(() => {
   socket.clearStealth.mockResolvedValue({ ok: true });
 });
 
-it('says who notices a creature, and who cannot be judged', () => {
-  expect(noticedBy(ILSE)).toBe('Noticed by Wolf.');
-  expect(noticedBy(ODO)).toBe('No opponent on this map.');
-  expect(noticedBy({ ...ILSE, opponents: [watcher('Ogre', false), watcher('Bat', null)] })).toBe('Noticed by nobody. Not known for Bat.');
-  expect(noticedBy({ ...ILSE, opponents: [watcher('Bat', null)] })).toBe('Not known for Bat.');
-  expect(noticedBy({ ...ILSE, opponents: [watcher('A', true), watcher('B', true), watcher('C', true)] })).toBe('Noticed by A, B and C.');
-});
-
-it('says what a passive Perception counts', () => {
-  expect(perceptionOf(ILSE.opponents[0])).toBe('Ogre 8 (disadvantage, Heavy rain).');
-  expect(perceptionOf(watcher('Wolf', true, { byHearingOnly: true }))).toBe('Wolf 12 (by hearing only).');
-  expect(perceptionOf(watcher('Wolf', false, { unaware: true }))).toBe('Wolf is unaware.');
-  expect(perceptionOf(watcher('Bat', null))).toBe('');
+it('says whether an opponent notices, and what counts', () => {
+  expect(outcomeOf(ILSE.opponents[0])).toMatchObject({ word: 'Unaware', value: 8, facts: ['Disadvantage', 'Heavy rain'] });
+  expect(outcomeOf(watcher('Wolf', true, { byHearingOnly: true }))).toMatchObject({ word: 'Noticed', value: 12, facts: ['By hearing only'] });
+  expect(outcomeOf(watcher('Wolf', false, { unaware: true, mode: 'advantage' }))).toMatchObject({ word: 'Unaware', value: null, facts: ['Unconscious or petrified'] });
+  expect(outcomeOf(watcher('Bat', null))).toMatchObject({ word: 'Unclear', value: null, facts: ['Perception unknown'] });
 });
 
 it('lists each with its total, and forgets one or all, reading the list again', async () => {
   render(<StealthWindow onClose={vi.fn()} />);
-  expect(await screen.findByText('Noticed by Wolf. Ogre 8 (disadvantage, Heavy rain). Wolf 16.')).toBeInTheDocument();
-  expect(screen.getByText('14')).toBeInTheDocument();
+  const seers = await screen.findByRole('list', { name: 'Who notices Ilse' });
+  expect(seers).toHaveTextContent(/Ogre.*Disadvantage.*Heavy rain.*8.*Unaware.*Wolf.*16.*Noticed/);
+  expect(screen.getByText('Stealth 14')).toBeInTheDocument();
+  expect(screen.getByText('No opponent on this map.')).toBeInTheDocument();
   expect(screen.getByText('Storm: disadvantage on Perception by hearing, not counted here.')).toBeInTheDocument();
   socket.compareStealth.mockResolvedValue({ ok: true, hidden: [ODO] });
   await userEvent.click(screen.getByRole('button', { name: 'Clear Ilse' }));

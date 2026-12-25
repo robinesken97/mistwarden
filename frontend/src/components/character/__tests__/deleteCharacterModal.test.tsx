@@ -1,5 +1,5 @@
 /**
- * Delete Character on a character in a campaign being played.
+ * Delete character on a character in a campaign being played.
  *
  * The server lets an owner delete a character in an active or paused
  * campaign, and the guides say so, but the dialog refused it. It now deletes
@@ -19,7 +19,7 @@ const character = {
 } as unknown as CharacterSummary;
 const campaign = (status: string) => ({ id: 'camp-1', name: 'Dragons of the North', status }) as unknown as Campaign;
 
-describe.each(['ACTIVE', 'PAUSED'])('Delete Character in a campaign that is %s', (status) => {
+describe.each(['ACTIVE', 'PAUSED'])('Delete character in a campaign that is %s', (status) => {
   it('warns, naming the campaign, and deletes', async () => {
     const onConfirm = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
@@ -29,13 +29,13 @@ describe.each(['ACTIVE', 'PAUSED'])('Delete Character in a campaign that is %s',
     expect(screen.getByText(/Deleting it takes it off/)).toHaveTextContent('Dragons of the North');
     expect(screen.queryByText(/Cannot Delete/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Delete Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete character/ }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith('char-1'));
     expect(onClose).toHaveBeenCalled();
   });
 });
 
-describe('Delete Character', () => {
+describe('Delete character', () => {
   it('names the classes of the sheet, each behind its symbol, and the game system', async () => {
     render(<DeleteCharacterModal isOpen character={character} onClose={vi.fn()} onConfirm={vi.fn()} />);
     expect(await screen.findByText('Fighter')).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('Delete Character', () => {
   it('says why it was refused, over the buttons', async () => {
     const onConfirm = vi.fn().mockRejectedValue({ response: { data: { message: 'You cannot delete this character.' } } });
     render(<DeleteCharacterModal isOpen character={character} onClose={vi.fn()} onConfirm={onConfirm} />);
-    fireEvent.click(screen.getByRole('button', { name: /Delete Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Delete character/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('You cannot delete this character.');
   });
 });

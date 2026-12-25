@@ -30,7 +30,7 @@ export default function GmTerrainControls({ painting, onPaintingChange, count, o
         <OnOff label="Paint difficult terrain" checked={painting} onChange={onPaintingChange} />
       </BlockRow>
       {count > 0 && (
-        <BlockRow label={`${count} ${count === 1 ? 'square' : 'squares'} marked`} hint="Everyone sees the hatch">
+        <BlockRow label={`${count} ${count === 1 ? 'square' : 'squares'} marked`} hint="Everyone sees the hatch.">
           <Button
             variant="soft"
             onClick={clear.press}

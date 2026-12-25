@@ -1287,6 +1287,8 @@ select:not([multiple], [size]) {
 /* Safari 17 has no text-box: the same 10 px line out of the 20 px line box. */
 @supports not (text-box: trim-both cap alphabetic) { .field-label > * { margin-block: -.3125rem; } }
 .field-label > b { font-weight: 600; color: var(--color-ink-secondary); font-variant-numeric: tabular-nums lining-nums; }
+/* Fields beside each other in one row (Robin 25.12.): each label in the middle over its own box. A field with the row to itself keeps its label at the left. */
+.field-row:has(> :nth-child(2)) .field-label:not(.field-label-slider, :has(> b)) { justify-content: center; text-align: center; }
 /* Over a slider: its 4 px track sits in the middle of the 40 px hit area, 12 px of ink under the label. */
 .field-label.field-label-slider { margin-bottom: -1.125rem; }
 /* A rail card's body (cardParts RailCard): one column, 12 px of ink between its parts. A row there brings its own 12 px of

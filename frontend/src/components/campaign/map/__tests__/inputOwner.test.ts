@@ -16,6 +16,8 @@ describe('the owner of the map\'s input', () => {
     [{ painting: false, drawing: false, gmTool: true, choosing: true }, 'gm-tool'],
     [{ painting: false, drawing: false, gmTool: false, choosing: true, selecting: true }, 'target'],
     [{ painting: false, drawing: false, gmTool: false, selecting: true }, 'select'],
+    [{ painting: false, drawing: false, gmTool: true, summoning: true }, 'gm-tool'],
+    [{ painting: false, drawing: false, gmTool: false, summoning: true, selecting: true }, 'summon'],
     [{ painting: false, drawing: false, gmTool: false }, null],
   ] as const)('of %o is %s', (state, owner) => {
     expect(mapInputOwner(state)).toBe(owner);

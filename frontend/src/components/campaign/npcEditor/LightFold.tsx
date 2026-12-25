@@ -74,7 +74,7 @@ export default function LightFold({ token, save }: { token: Token; save: (change
                 {preset === 'Custom' && <option value="Custom">Custom</option>}
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="field-row grid grid-cols-2 gap-2">
               <RadiusField label="Bright, in squares" name="Bright" value={light.brightRadius} onCommit={(n) => change({ brightRadius: n })} />
               <RadiusField label="Dim, in squares" name="Dim" value={light.dimRadius} onCommit={(n) => change({ dimRadius: n })} />
             </div>

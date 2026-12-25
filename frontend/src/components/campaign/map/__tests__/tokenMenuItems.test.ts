@@ -25,7 +25,7 @@ function actions(): Record<Exclude<keyof TokenMenuActions, 'statBlock'>, Mock<(.
   return {
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
-    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), push: spy(),
+    setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), placeCreatures: spy(), push: spy(),
     rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), applyEffect: spy(), senseTraps: spy(), setTakeAlong: spy(),
   };
 }
@@ -166,6 +166,16 @@ describe("the DM's items", () => {
 
   it('leaves the DM items out for anyone else, even with every permission', () => {
     expect(labels(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toEqual([TURNS]);
+  });
+
+  it('offers Place creatures to the DM on a character that may have cast, and to nobody else', () => {
+    const pc = token({ characterId: 'char-1' });
+    const gm = context({ role: CampaignRole.GM, mayPlaceCreatures: true });
+    press(tokenMenuItems(pc, gm), 'place-creatures');
+    expect(gm.actions.placeCreatures).toHaveBeenCalledWith(pc);
+    for (const ctx of [context({ role: CampaignRole.GM }), context({ role: CampaignRole.PLAYER, mayPlaceCreatures: true })]) {
+      expect(allIds(tokenMenuItems(pc, ctx))).not.toContain('place-creatures');
+    }
   });
 
   it('opens Apply effect for the DM alone, and only where the map can', () => {

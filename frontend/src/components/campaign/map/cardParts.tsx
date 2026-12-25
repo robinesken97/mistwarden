@@ -20,7 +20,7 @@ import { cn } from '@/utils/cn';
 import { TABLE_CARD } from '@/constants/layout';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
-import { BlockHeader } from '@/components/ui/Block';
+import { BlockHeader, BlockRow } from '@/components/ui/Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 
@@ -223,8 +223,19 @@ export function ButtonRow({ children }: { children: ReactNode }) {
   return <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2">{children}</div>;
 }
 
+/** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
+export const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
+
 /** The app's select, full width under its caption. */
-export function CardSelect({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+export function CardSelect({ label, note, value, onChange, children }: { label: string; note?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+  // With a note it is a settings row (title, note, the select at the right), which stands in a BlockRows.
+  if (note) return (
+    <BlockRow label={label} hint={note}>
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={GHOST_IN_ROW}>
+        {children}
+      </Select>
+    </BlockRow>
+  );
   return (
     <>
       <Caption>{label}</Caption>

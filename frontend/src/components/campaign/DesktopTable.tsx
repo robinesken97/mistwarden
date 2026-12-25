@@ -88,6 +88,7 @@ import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
 import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
@@ -423,12 +424,13 @@ export default function DesktopTable({
     else panel.choose({ open: true, part: 'sheet' });
   });
   useEffect(() => { if (raised !== raisedSeen) onRaised(); }, [raised, raisedSeen]);
-  // An area is placed on the map: the panel beside it stays, one that lies over it folds.
+  // An area or a spell's creatures are placed on the map: the panel beside it stays, one that lies over it folds.
   const fold = () => panel.choose({ open: false, part: panel.part });
   const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) fold(); });
   useEffect(() => {
-    window.addEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
-    return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
+    const events = [PLACE_SPELL_AREA_EVENT, PLACE_CREATURES_EVENT];
+    events.forEach((name) => window.addEventListener(name, onPlaceArea));
+    return () => events.forEach((name) => window.removeEventListener(name, onPlaceArea));
   }, []);
   // The same for an action's targets (TargetFoot.tsx), whose bar stands in the sheet, in another tab's panel or over the map.
   const targeting = useTargetFold({ open: panel.open, over: layout !== 'wide', fold, unfold: () => panel.choose({ open: true, part: panel.part }) });

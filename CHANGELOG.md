@@ -10,6 +10,25 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (choosing targets on the map)
 - When an action asks for its target, a press on a creature on the map, on its row in Initiative, or `,` / `.` with Enter or Space chooses it: one creature, several, several rays, or a place for an area. What is out of reach is dimmed and can still be chosen. Escape takes back the last step, and on a phone or an upright tablet the panel folds away until the result is closed.
 
+### Added (a day of travel, roll tables and treasure)
+- **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
+- **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.
+- What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
+
+### Changed (shared parts of the look)
+- Fields beside each other in a window have their name in the middle over their own box. A field with a line to itself keeps it at the left.
+- A chosen segment is tinted in the accent colour, a main button that is off is grey, menu rows are lower with a mouse and a submenu stands in its menu's place, every question has its own symbol, window titles and buttons are in sentence case, and the walls' settings in DM tools are ruled rows.
+
+### Added (an item's effects in the item editor)
+- The Library's item window has a group **Effects**: a bonus, a set value, advantage or disadvantage, damage resistance, condition immunity or a sense, each a row in words, written in a window of its own. They belong to the library item and come along when it is given, added to a sheet, changed for a campaign, exported and imported. An item whose rules the app knows by its name shows them as built in.
+
+### Changed (one field style in the newer windows)
+- Ask for a check, Identify item, Curse, the weapon and target choice of an item in the inventory, and healing by a feature use the same framed fields and switches. Compare Stealth lists who notices whom as rows under each hiding creature.
+
+### Added (more trap rules, and breaking free)
+- **More trap rules** on the trigger card opens a window for what a trap does beyond one save and one damage: attack rolls, extra damage, what a made save leaves, a condition with how long it lasts and the check to get free, a door or the DM's hand that sets it off, a burst, and a stored spell.
+- **Escape** on an effect that holds a creature (a net, a grapple) spends its action on the check to get free. The server rolls it, against the DC or against the creature that holds it, and a success ends the effect. The button stands on the effect and, in a fight, over the Actions.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
@@ -30,6 +49,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The scene's conditions the players know of stand in the top bar beside the time of day.
 - The token editor has **Substance** for an object: what it is made of, its Armor Class, damage threshold and DC to break it, whether areas hit it, and the hit points the rules suggest.
 - Moving a grappler takes the grappled creature along. **Take along** in its token menu switches that off, and the measured path counts the double cost.
+
+### Fixed (dialogs)
+- A field entered right as a dialog opens keeps the focus, so on a slow device no typed character is lost.
 
 ### Fixed (what the map draws)
 - A fog cloud on a lit map hides what lies in it and behind it on a player's screen, as the server's rule has it.
@@ -61,8 +83,24 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
 - **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
 
+### Added (symbols for species and feats)
+- Every SRD species has a symbol of its own, and a feat shows what kind it is (weapon, armor, magic, skill, body, mind, luck, movement), in the Library, the builder, the feat picker and on sheets. An administrator can change either in Administration, Library.
+
+### Fixed (small server and rules leftovers)
+- A refused gift of a cursed item names the item the DM chose, not the library item it was copied from.
+- The DM's roll log no longer marks a group initiative such as Wolf x3 as hidden where the table reads the creatures.
+- Dragging a creature in a fight sends the players the initiative order only where their own copy changed, so a hidden creature's move tells them nothing.
+- A trap's proposed hit is dealt once, also where two DM windows apply it.
+- Cackle Fever's third failed save names the token menu entry, and Affliction with more than 20 creatures selected puts it on all of them.
+- Character templates show their classes and levels with the class symbol, as the character lists do.
+- The DM's attack preview counts a scene condition as soon as it is added, changed or removed, without a change of map.
+- "Summarize session" asks before Escape, the X or a click outside throws a written draft away.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
+
+### Added (placing summoned and raised creatures)
+- After a conjuring spell, Animate Dead or Create Undead was cast from a sheet, the DM's log has **Place creatures** under that line, and the caster's token menu has it too. The DM picks how many creatures and which, then presses a square for each. They appear for the table all at once with **Done**. Until then **Undo last** and Escape take the choice back.
 
 ### Added (tables and rules of your own books, table rules and house rules)
 - **Administration, Library, Tables and rules** imports three JSON files: the encounter budget a DM rates encounters by, which can be removed again, every roll table of one book, checked before it is stored, and what features of your own books do on a sheet, with a download of what is stored. What the server refuses or warns of is listed.

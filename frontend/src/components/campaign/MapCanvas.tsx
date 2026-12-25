@@ -147,6 +147,7 @@ import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { areaLights, darknessOutlines, fogAreas, sightTest } from '@/utils/areaGeometry';
 import { wallForPlayers } from '@/utils/doorLocks';
 import { burningSideArea, isBurningSide } from './map/spellWalls';
+import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
@@ -214,6 +215,11 @@ import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
 import TeleportCard from './map/TeleportCard';
+import { useSummon } from './map/useSummon';
+import { drawSummon } from './map/layers/drawSummon';
+import SummonBar from './map/SummonBar';
+import SummonWindow from './map/SummonWindow';
+import { PLACE_CREATURES_EVENT, type SummonCast } from '@/utils/summoning';
 import { SymbolGlyph } from './OptionIcon';
 import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 import { useAreaMove } from './map/useAreaMove';
@@ -242,7 +248,7 @@ import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { openRect } from './map/mapCover';
-import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
 
@@ -1197,10 +1203,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const shownImageState = paint.source ? 'ready' : imageState;
   // Paint's strokes on their way, for the overlay.
   const paintStrokes = paint.inProgress;
+  // Placing a spell's creatures (map/useSummon.ts), opened from the log's line of the cast or the caster's menu.
+  const summon = useSummon({ campaign, map: currentMap, isGM, shown: !previewing, walls: wallSegments, say: showToast });
+  const { overlay: summonOverlay } = summon;
   // Who takes the map's presses (and with Paint its keys) from the token
   // tool and the rest (map/inputOwner.ts), read at every place that keeps
   // them out.
-  const inputOwner = mapInputOwner({ painting: paint.on, drawing: drawKind !== null, gmTool: gmTool !== null && isGM, choosing: choosing !== null, selecting: selecting && !!currentMap });
+  const inputOwner = mapInputOwner({ painting: paint.on, drawing: drawKind !== null, gmTool: gmTool !== null && isGM, choosing: choosing !== null, summoning: summon.active, selecting: selecting && !!currentMap });
   // Paint, Draw or a GM tool: the owners that take every left press. Select takes only the empty ground's.
   const pressOwner = inputOwner !== null && inputOwner !== 'select';
 
@@ -2247,7 +2256,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // quietly close the template instead.
       // The targets come before the Select tool: what was said, an area's pinned template (below), the marks, the choice.
       if (inputOwner === 'target' && (!aoeAnchor || useTargets.getState().refusal) && escapeTargets()) return;
-      for (const tool of [paint.tool, teleport.tool, areaMove.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
+      for (const tool of [paint.tool, teleport.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), areaMove.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
         if (tool.escape?.()) return;
       }
       // The result of the last action, with no choice open any more.
@@ -2263,6 +2272,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     // While Paint is on, the keys every other tool takes are its own.
     if (paint.key(e, keyBelongsToMap(e, layersRef.current))) return;
+    if (inputOwner === 'summon' && summon.key(e, keyBelongsToMap(e, layersRef.current))) return;
 
     // A GM's arrows, Ctrl+A, Delete and Backspace go to the wall selection
     // first, so the walls keep the arrows while the select tool holds some.
@@ -2863,6 +2873,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           }, viewport);
         }
         if (teleportOverlay) drawTeleport(ctx, teleportOverlay, viewport);
+        if (summonOverlay) drawSummon(ctx, summonOverlay, viewport);
         if (areaTargetOverlay) drawAreaMoveTarget(ctx, { ...areaTargetOverlay, hits: areaShowRef.current.hits, lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current) }, viewport);
         if (showAoE) {
           drawAoEOverlay(ctx, {
@@ -2992,7 +3003,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, areaTargetOverlay]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -3056,7 +3067,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Overlay content — walls, lights, GM tools, measurement, pings, fog cursor.
   useEffect(() => {
     markDirty('overlay');
-  }, [markDirty, showMarkers, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, fogMode, fogDragCurrent, fogShape, fogLasso, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings, movePath, teleportOverlay, areaTargetOverlay]);
+  }, [markDirty, showMarkers, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, fogMode, fogDragCurrent, fogShape, fogLasso, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings, movePath, teleportOverlay, summonOverlay, areaTargetOverlay]);
 
   // ============================================
   // Token Hit Testing
@@ -3827,7 +3838,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, targets.tool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, targets.tool, ...(inputOwner === 'summon' ? [summon.tool] : []), doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a
@@ -4489,6 +4500,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       : [],
     mayDismount: isGM || isOwnToken(token),
     mayTeleport: canMoveToken(token),
+    mayPlaceCreatures: isGM && playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION' && campaignHasTokenCharacter(campaign, token.characterId),
     // A player pushes from a creature they control, freely only under the house rule (the server's rule, services/forcedMove.ts);
     // otherwise a spell's push comes as a card (PushPrompts.tsx).
     mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
@@ -4867,6 +4879,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       setLeftBehind((off) => new Set(on ? [...off].filter((id) => !held.includes(id)) : [...off, ...held]));
     },
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
+    placeCreatures: (token) => { if (token.characterId) summon.open({ casterCharacterId: token.characterId, casterTokenId: token.id, spell: null, slotLevel: null }); },
     push: (token) => setPushTokenId(token.id),
     ...(!previewing && { senseTraps: (token: Token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })) }),
     applyEffect: (token) => setApplyingFrom(token.id),
@@ -5283,7 +5296,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     : '';
 
   /** Opening one of the rail's cards puts the others away, so one card shows beside the rail. */
-  const putRailCardsAway = (keep: RailCardKey | 'grid' | 'ping' | 'select' | 'target') => {
+  const putRailCardsAway = (keep: RailCardKey | 'grid' | 'ping' | 'select' | 'target' | 'summon') => {
     if (keep !== 'draw') setDrawKind(null);
     if (keep !== 'select') setSelecting(false);
     if (keep !== 'measure' && keep !== 'aoe') putRulerAway();
@@ -5312,6 +5325,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     window.addEventListener(PLACE_SPELL_AREA_EVENT, place);
     return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, place);
   }, []);
+  // The log's Place creatures (utils/summoning.ts): the window for that cast.
+  const summonRef = useRef(summon.open);
+  summonRef.current = summon.open;
+  useEffect(() => {
+    const place = (e: Event) => summonRef.current((e as CustomEvent<SummonCast>).detail);
+    window.addEventListener(PLACE_CREATURES_EVENT, place);
+    return () => window.removeEventListener(PLACE_CREATURES_EVENT, place);
+  }, []);
+  const summonBar = (className: string) => summon.active && summon.pick && (
+    <SummonBar creature={summon.pick.creature} disposition={summon.casterToken?.disposition} placed={summon.spots.length} count={summon.count} busy={summon.busy}
+      onUndo={summon.undo} onDone={() => void summon.send()} onCancel={summon.close} className={className} />
+  );
   // Place freely is offered to the GM on a square map whose tokens snap; elsewhere the map decides alone.
   const placeFreelyOffered = placeFreelyShown({ isGM, hasMap: !!currentMap, snapTokens: currentMap?.snapTokens, hex: !!currentMap && isHexGrid(gridFrame(currentMap)), paintOn: paint.on });
 
@@ -5834,6 +5859,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
               snap={aoeSnap} setSnap={setAoESnap} persist={aoePersist} setPersist={setAoEPersist}
               choices={areaChoices} areas={mapAreas} onSpell={applySpellAoE} onCleared={() => setSelectedAreaId(null)} feetPerSquare={currentMap.feetPerSquare ?? 5}
+              doors={isGM ? trapDoors(wallSegments, currentMap) : undefined}
             />
           </RailCard>
         );
@@ -6441,6 +6467,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Find Traps from a token's menu: what the server says it senses, a table notice (map/TrapNotices.tsx). */}
       {isGM && !previewing && sensing && <TrapSenseNotice key={sensing.asked} token={sensing.token} areas={mapAreas.areas} onClose={() => setSensing(null)} />}
 
+      {/* Placing a spell's creatures: the bar at the map's foot, on a phone in the dock below. */}
+      {!compact && (
+        <div className="pointer-events-none absolute z-30" style={{ ...mapCover, bottom: Math.max(mapCover.bottom, notices) }}>
+          {summonBar(`absolute bottom-2 left-1/2 w-[28rem] max-w-[calc(100%-2rem)] -translate-x-1/2 ${TABLE_CARD}`)}
+        </div>
+      )}
+
       {/* The tapped area: what it covers, as this screen draws it, and Delete for who may (map/AreaCard.tsx). */}
       {selectedArea && areaFrame && (() => {
         const box = areaBounds(placedAreaPath(selectedArea, areaFrame).hit);
@@ -6536,6 +6569,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               )}
             </div>
             {railCard && railCardOf(railCard, true)}
+            {!railCard && !paint.on && summonBar('border-t border-hairline')}
             {paint.on && currentMap && (
               <PaintStrip
                 settings={paint.settings}
@@ -6794,6 +6828,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const token = tokens.find((t) => t.id === applyingFrom);
         return token ? <ApplyEffectDialog source={token} onClose={() => setApplyingFrom(null)} /> : null;
       })()}
+
+      {/* Place creatures: how many and which, then the squares on the map, with the keys on it. */}
+      {summon.choosing && summon.cast && campaign && (
+        <SummonWindow campaignId={campaign.id} cast={summon.cast} onClose={summon.close}
+          onPlace={(pick) => { putRailCardsAway('summon'); summon.choose(pick); requestAnimationFrame(focusMap); }} />
+      )}
 
       {/* Push or pull..., from the token menu (D2). It goes with the token. */}
       {pushTokenId && socket && currentMap?.id && (() => {

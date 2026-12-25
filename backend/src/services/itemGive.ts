@@ -18,7 +18,7 @@
  * stands on its base) and carries `libraryBonus` / `libraryBaseItemId`, so
  * giving it again adds to the same row and never to the plain item's.
  *
- * An item the instance has a mapping for (FeatureMapping, kind `item`) carries its effects on the row.
+ * The library item's own effects go onto the row; one without any gets those of the instance's mapping for its name (FeatureMapping, kind `item`).
  *
  * An item given unidentified: itemSecrets.ts. With a curse: itemCurses.ts. An SRD item that is cursed is given only so.
  */
@@ -40,6 +40,7 @@ import {
 } from '../utils/rules/effects/itemVariants';
 import { chargedItemFields } from '../utils/rules/effects/chargedItems';
 import { withItemEffects } from '../utils/rules/effects/resync';
+import { EFFECTS_PER_SOURCE_MAX, readEffects } from '../utils/rules/effects/model';
 import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
@@ -77,6 +78,12 @@ export function summary(item: Pick<ItemTemplate, 'kind' | 'damage' | 'properties
   ].filter(Boolean).join('; ');
 }
 
+/** The effects of the library's items together, for the row given of them: a magic variant does what its base and its entry do. */
+const effectsOf = (...items: Array<Pick<ItemTemplate, 'effects'> | null>) => {
+  const effects = items.flatMap((item) => readEffects(item?.effects) ?? []).slice(0, EFFECTS_PER_SOURCE_MAX);
+  return effects.length > 0 ? { effects, libraryEffects: true } : {};
+};
+
 /** The sheet's new inventory row, copied from the row applied, linked to the root. */
 export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
   const notes = summary(item);
@@ -97,6 +104,7 @@ export function inventoryRowFrom(item: ItemTemplate, quantity: number) {
     // An SRD wand or staff: its charges and the roll each charge spent grows (effects/chargedItems.ts); the library keeps no charges.
     ...chargedItemFields({ name: item.name }),
     ...(rarityOf(item.rarity) && { rarity: rarityOf(item.rarity) }),
+    ...effectsOf(item),
     libraryItemId: item.baseItemId ?? item.id,
     libraryAppliedId: item.id,
     librarySyncedAt: item.updatedAt.toISOString(),
@@ -119,6 +127,7 @@ export function variantRowFrom(base: ItemTemplate, bonus: 1 | 2 | 3, family: Ite
     ...(family?.costCp != null && { value: family.costCp / 100 }),
     ...(rarity && { rarity }),
     requiresAttunement: family?.requiresAttunement ?? false,
+    ...effectsOf(base, family),
     libraryBonus: bonus,
   };
 }
@@ -139,6 +148,7 @@ export function dependentRowFrom(entry: ItemTemplate, base: ItemTemplate, quanti
     ...(entry.costCp !== null && { value: entry.costCp / 100 }),
     ...(rarity && { rarity }),
     requiresAttunement: entry.requiresAttunement,
+    ...effectsOf(base, entry),
     libraryItemId: entry.baseItemId ?? entry.id,
     libraryAppliedId: entry.id,
     librarySyncedAt: entry.updatedAt.toISOString(),
@@ -247,14 +257,14 @@ export async function changeInventory<B extends object>(
 }
 
 /** The row a gift writes, from the library as the GM sees it, with the item's own name, or the refusal. */
-export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<(Plan & { itemName: string }) | Refusal> {
+export async function plannedGift(campaignId: string, { itemId, quantity, bonus, baseItemId }: z.infer<typeof GiveItemSchema>): Promise<(Plan & { itemName: string; calledName: string }) | Refusal> {
   const item = await gmItem(campaignId, itemId);
   if (!item) return outcome(404, 'Not Found', ITEM_NOT_FOUND);
   const planned = await plan(campaignId, item, quantity, bonus, baseItemId);
   if ('status' in planned) return planned;
-  // A campaign's version of a cursed SRD item is one under any name.
+  // A campaign's version of a cursed SRD item is one under any name. `itemName` finds its curse, `calledName` is what a refusal says.
   const base = item.baseItemId ? await prisma.itemTemplate.findUnique({ where: { id: item.baseItemId }, select: { name: true } }) : null;
-  return { ...planned, row: withItemEffects(planned.row, await mappingRows()), itemName: base && srdCurse(base.name) ? base.name : item.name };
+  return { ...planned, row: withItemEffects(planned.row, await mappingRows()), calledName: item.name, itemName: base && srdCurse(base.name) ? base.name : item.name };
 }
 
 /** Put a planned gift into an inventory: more of the row that holds it already, or a new row. */
@@ -285,7 +295,7 @@ export async function giveItem(campaignId: string, characterId: string, input: u
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
-  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.itemName));
+  if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.calledName));
 
   return changeInventory(campaignId, characterId, (inventory) => addPlanned(inventory, planned, quantity));
 }
