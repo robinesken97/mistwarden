@@ -5,8 +5,8 @@
  * The behaviour is AttacksList's AttackEntry; the roll menu, the hit offer and the slot window are the old ones.
  */
 
-import { createElement, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { useLongPress } from '@/hooks/useLongPress';
+import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
 import { useTargets } from '@/stores/targetStore';
 import type { Aim, AimedRow } from '../../target/useWeaponAim';
 import { ChevronDown } from 'lucide-react';
@@ -255,18 +255,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const aiming = useTargets((t) => t.choice?.source.key === p.rowKey);
   // With a target to choose, the name starts the attack; holding it or a right click opens the row instead.
   const toggle = () => p.openRow.toggle(p.rowKey);
-  const hold = useLongPress(toggle, { within: 'button[aria-expanded]' });
-  const onName = (e: ReactMouseEvent) => {
-    if (!aim || hold.takeContextMenu(e) || !(e.target as Element).closest('button[aria-expanded]')) return;
-    e.preventDefault();
-    toggle();
-  };
-  // A Mac has no key for the context menu.
-  const onShiftEnter = (e: ReactKeyboardEvent) => {
-    if (!aim || e.key !== 'Enter' || !e.shiftKey || !(e.target as Element).closest('button[aria-expanded]')) return;
-    e.preventDefault();
-    toggle();
-  };
+  const hold = useHoldToOpen(toggle, !!aim);
   // Auto, a hit: the damage is rolled once for each attack roll, with the riders that are on.
   const rolledAt = useRef<number | null>(null);
   useEffect(() => {
@@ -337,7 +326,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   return (
     // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
     <div data-attack-entry={attack.name} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
-      {...(aim && { onPointerDown: hold.onPointerDown, onPointerMove: hold.onPointerMove, onPointerUp: hold.onPointerUp, onPointerCancel: hold.onPointerCancel, onContextMenu: onName, onKeyDown: onShiftEnter })}
+      {...hold}
       className={cn('border-hairline pb-3 [[data-attack-entry]+&]:border-t', open && 'flow-root border-t-0! pb-0! last:pb-1! [&+[data-attack-entry]]:border-t-transparent',
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={itemDisplayName(attack.name)} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
