@@ -21,7 +21,7 @@
 
 import { useEffect, useState } from 'react';
 import { Droplet, EyeOff, Users } from 'lucide-react';
-import { AREA_ELEMENTS, AREA_LIMITS, type AreaDamageWhen, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
+import { AREA_ELEMENTS, AREA_LIMITS, CONDITION_AREA_SAVES, type AreaDamageWhen, type AreaElement, type AreaKind, type TriggerFiresOn } from '@/constants/areaLimits';
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { ABILITY_KEYS, ABILITY_LABELS, fifthEditionSpellSaveDC, type AbilityKey } from '@/utils/rules/fifthEdition';
@@ -124,6 +124,9 @@ export function useAreaChoices() {
   const [creatureType, setCreatureType] = useState<string>('undead');
   const [hiddenFromPlayers, setHiddenFromPlayers] = useState(true);
   const [onceOnly, setOnceOnly] = useState(true);
+  const saveOfSpell = (name: string) => CONDITION_AREA_SAVES[name.trim().toLowerCase()] ?? null;
+  // The save of a spell whose area gives a condition (Web): its DC counts though the area deals no dice.
+  const conditionSave = spellId && spell?.spellId === spellId ? saveOfSpell(spell.label) : null;
   /** A spell's look, name and reference, and its clock, dice and save where the library has them. */
   const applySpell = (aoe: SpellAoE) => {
     setElement(aoe.element);
@@ -153,8 +156,10 @@ export function useAreaChoices() {
     setEffect(preset === 'slowed' ? 'slowed' : preset === 'none' || !damage ? 'none' : 'damage');
     setDice(damage ?? '');
     if (aoe.zone.damageType) setDamageType(aoe.zone.damageType);
-    setSaveAbility(aoe.zone.saveAbility);
-    setSaveDc(null);
+    // A condition spell's save is its own, whatever the library row says (the server fills it so).
+    setSaveAbility(saveOfSpell(aoe.label) ?? aoe.zone.saveAbility);
+    // A wand casts with its own DC (utils/itemAreas.ts).
+    setSaveDc(aoe.zone.saveDc ?? null);
   };
   /**
    * What a placed area keeps on the map, as area:add takes it, or the reason it
@@ -165,6 +170,9 @@ export function useAreaChoices() {
     if (kind === 'trigger' && isGM) return triggerFields(typed);
     if (effect === 'damage' && !DICE.test(typed)) return 'Type the damage dice first, as 3d8';
     const deals = effect !== 'none' && DICE.test(typed);
+    // No dice, but a condition to save against: the typed DC goes with its save.
+    // "None" drops it.
+    const conditionDc = !deals && conditionSave !== null && saveAbility !== null && saveDc !== null;
     return {
       followTokenId,
       remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
@@ -172,8 +180,8 @@ export function useAreaChoices() {
       effect: sight ?? effect,
       damage: deals ? typed : null,
       damageType: deals ? damageType : null,
-      saveAbility: deals ? saveAbility : null,
-      saveDc: deals && saveAbility ? saveDc : null,
+      saveAbility: deals ? saveAbility : conditionDc ? conditionSave : null,
+      saveDc: (deals && saveAbility) || conditionDc ? saveDc : null,
       difficultTerrain: difficult,
       movementCost: difficult ? movementCost : null,
       damageWhen: deals ? damageWhen : 'enter',
@@ -230,6 +238,7 @@ export function useAreaChoices() {
     /** The spell From spell names: the one the template was filled from, until the shape changes. */
     spell: spellId && spell?.spellId === spellId ? spell : null,
     unit, setUnit, count, setCount, followTokenId, setFollowTokenId, effect, setEffect, dice, setDice,
+    conditionSave,
     damageType, setDamageType, saveAbility, setSaveAbility, saveDc, setSaveDc, blocksSight, setBlocksSight, blocksMovement, setBlocksMovement,
   };
 }
@@ -273,7 +282,9 @@ export default function SpellAreaCard({
   const followed = followable.find((t) => t.id === choices.followTokenId);
   // Whose concentration may hold it: a character's token, a player's own only (the server's rule, services/areaConcentration.ts).
   const casters = followable.filter((t, i, all) => !!t.characterId && all.findIndex((o) => o.characterId === t.characterId) === i);
-  const casterDc = useCasterDc(followed);
+  // Whose DC an empty box stands for: the followed creature's, else for a condition its caster's (areaZones areaSaveDc).
+  const caster = followed ?? (choices.conditionSave ? tokens.find((t) => !!t.characterId && t.characterId === choices.concentrationOf) : undefined);
+  const casterDc = useCasterDc(caster);
   // The DM's list holds the triggers too, so a kept one can be ended (p10).
   const placed = areas.areas;
   const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
@@ -474,7 +485,7 @@ export default function SpellAreaCard({
               ? 'Damage: to a creature that ends its turn within reach, or that its caster rams with it.'
               : 'Slowed: speed halved inside it. Damage: the spell\'s roll is suggested, you confirm.'}</Hint>
           <BlockRows ruleFirst>
-            {choices.effect !== 'none' && <SaveRow choices={choices} caster={followed} casterDc={casterDc} />}
+            {(choices.effect !== 'none' || choices.conditionSave) && <SaveRow choices={choices} caster={caster} casterDc={casterDc} />}
             <BlockRow label="Difficult terrain" hint={choices.movementCost ? `Every foot through it costs ${choices.movementCost} feet.` : 'Moving through it costs double.'}>
               <OnOff label="Difficult terrain" checked={choices.difficult} onChange={choices.setDifficult} />
             </BlockRow>
@@ -537,9 +548,11 @@ export default function SpellAreaCard({
  * area left alone), there is no DC to fall back to: "Type the DC".
  */
 export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaChoices; caster?: Token; /** The caster's spell save DC (useCasterDc); none for a trigger. */ casterDc?: number | null }) {
+  // An area of a spell that gives a condition saves with that spell's ability: only it, or none.
+  const locked = choices.kind === 'area' ? choices.conditionSave : null;
   // Short enough for one line at 360 beside the select and the DC.
   const hint = !choices.saveAbility ? 'Full damage'
-    : choices.saveDc !== null ? 'Half damage'
+    : choices.saveDc !== null ? (choices.effect === 'none' && choices.kind === 'area' ? 'On a failure' : 'Half damage')
     : casterDc !== null && caster ? `${tokenDisplayName(caster)}'s DC`
     : 'Type the DC';
   return (
@@ -559,9 +572,10 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
           />
         )}
         <Select aria-label="Saving throw" value={choices.saveAbility ?? ''} onChange={(e) => choices.setSaveAbility((e.target.value || null) as AbilityKey | null)} className={cn(GHOST_IN_ROW, choices.saveAbility && '-ml-3')}>
-          <option value="">None</option>
+          {/* A condition spell's save cannot be switched off: the server fills it in. */}
+          {(!locked || !choices.saveAbility) && <option value="">None</option>}
           {/* The code, as the meta line writes the save, so Constitution and its DC leave "Half damage" one line at 360; the name in the menu. */}
-          {ABILITY_KEYS.map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
+          {ABILITY_KEYS.filter((k) => !locked || k === locked).map((k) => <option key={k} value={k} data-hint={ABILITY_LABELS[k]}>{k.toUpperCase()}</option>)}
         </Select>
       </>
     </BlockRow>

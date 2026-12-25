@@ -499,7 +499,64 @@ describe('an incapacitated creature acts no more', () => {
   });
 });
 
+describe('a rage', () => {
+  const raging = { activeEffects: [{ id: 'r', name: 'Rage' }, { id: 'b', name: 'Bless' }] };
+  const sheetEffects = async () => ((await stored(fighter)) as unknown as { activeEffects: Array<{ name: string }> }).activeEffects.map((e) => e.name);
+  const row = () => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: fighter, effect: toJson({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }] }) } });
+
+  it('ends for a barbarian whose sheet is saved at 0 hit points, on the sheet and at the table, and stays ended once healed', async () => {
+    await put(fighter, { ...raging, class: 'Barbarian' });
+    await row();
+    const res = await playerWeb.put(`/api/characters/${fighter}`).send({ data: { ...await stored(fighter), ...hp(0) } });
+    expect(res.status).toBe(200);
+    expect(res.body.character.data.activeEffects.map((e: { name: string }) => e.name)).toEqual(['Bless']);
+    expect(await named('Rage')).toEqual([]);
+    expect(await conditions(fighter)).toEqual(DOWN);
+    await heal(fighter, 5);
+    expect(await sheetEffects()).toEqual(['Bless']);
+    expect(await conditions(fighter)).toEqual(['prone']);
+  });
+
+  it('ends when a spell makes its bearer unconscious, not when one stuns it', async () => {
+    await put(fighter, raging);
+    await call(gm, 'effect.apply', { targets: [{ characterId: fighter }], effect: condition('Stunning Strike', 'stunned') });
+    await quiet();
+    expect(await sheetEffects()).toEqual(['Rage', 'Bless']);
+    await call(gm, 'effect.apply', { targets: [{ characterId: fighter }], effect: condition('Sleep', 'unconscious') });
+    await until('the end of the rage', async () => (await sheetEffects()).length === 1);
+    expect(await sheetEffects()).toEqual(['Bless']);
+  });
+
+  it('with numbers of its own stays on the sheet, and its player is told once for each time it falls', async () => {
+    await put(fighter, { activeEffects: [{ id: 'r', name: 'Rage', modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] }] });
+    const said = () => notices('player').filter((t) => /^Rage: .*take it off by hand$/.test(t)).length;
+    await damage(fighter, 20);
+    await damage(fighter, 1);
+    await quiet();
+    expect(said()).toBe(1);
+    await heal(fighter, 5);
+    await damage(fighter, 5);
+    await quiet();
+    expect(said()).toBe(2);
+  });
+});
+
 describe('petrified', () => {
+  it('on a creature without a sheet: an attacker with a modifier of its own meets it, and one that ignores the resistance is not halved', async () => {
+    const hitFor = async (attackerModifiers: object[]) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await automation({ effects: 'auto', attackDamage: 'auto' });
+      await place({ ogre: { conditions: ['Petrified'] } });
+      await call(gm, 'effect.apply', { targets: [{ characterId: cleric }], effect: { name: 'Test Edge', source: { kind: 'manual', name: 'Test Edge' }, modifiers: attackerModifiers } });
+      const { eventId } = await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'mira', targetTokenId: 'ogre', roll: { expression: '1d1+50' }, damage: { expression: '1d1+10', parts: [{ expression: '1d1+10', type: 'fire' }] } }) as unknown as { eventId: string };
+      await until('the damage', async () => ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId } })).data as { stage?: string }).stage === 'applied');
+      return 59 - (await tokenOf('ogre')).hp!.current;
+    };
+    // 11 fire: halved to 5 against an attacker whose modifier is of no use here, whole against one that ignores a resistance to fire.
+    expect(await hitFor([{ kind: 'defensePierce', damage: ['cold'], pierce: 'ignoreResistance' }])).toBe(5);
+    expect(await hitFor([{ kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance' }])).toBe(11);
+  });
+
   it('halves all damage and takes none from poison, on a sheet and on a creature', async () => {
     await put(cleric, { conditions: ['petrified'] });
     await call(gm, 'character.hp.update', { characterId: cleric, delta: -11, damageType: 'force' });

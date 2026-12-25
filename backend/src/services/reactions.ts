@@ -30,6 +30,8 @@
  *   of your own turn, so a late `use` spends the slot and counts for that attack only (no reaction marked, no effect
  *   row). A reaction spent now closes only the cards that are not late, a late `use` the other late ones; one marked
  *   used by hand (`economy.set`) closes the cards that are not late.
+ * - An event card may also offer the attacker what a feature does on its hit for a cost (services/hitFollowUps.ts, Stunning
+ *   Strike). It costs no reaction, so a reaction spent meanwhile leaves it open (`free`).
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
  *   spends the reaction (the attack itself is rolled from the card as any
  *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
@@ -100,10 +102,10 @@ export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'pla
 export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 'text'>;
 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
-export interface CardMoment { turnId?: string; turnsBegun: number }
+export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true }
 
 const offers = new Map<string, HeldOffer>();
 
@@ -218,7 +220,7 @@ export const cardsOfTurn = (campaignId: string, turnId: string): ReactionOffer[]
  */
 export async function skipEventCardsOf(campaignId: string, tokenId: string, spent?: { late: boolean; exceptId?: string }): Promise<void> {
   const closing = [...offers.values()]
-    .filter((held) => held.close && held.campaignId === campaignId && held.offer.reactorTokenId === tokenId && held.offer.id !== spent?.exceptId && (!spent || cardLate(held) === spent.late))
+    .filter((held) => held.close && held.campaignId === campaignId && held.offer.reactorTokenId === tokenId && held.offer.id !== spent?.exceptId && (!spent || (!held.free && cardLate(held) === spent.late)))
     .map((held) => finish(getSocketInstance(), held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err })));
   await Promise.all(closing);
 }

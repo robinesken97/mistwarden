@@ -7,6 +7,19 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (conditions that bind)
 - A character at 0 hit points is unconscious and prone, and the first healing wakes it. Who is incapacitated loses concentration and lets go of a grapple, takes no action (the DM is only told), and a stunned, paralyzed, petrified or unconscious creature has a speed of 0. A petrified creature takes half damage, and a poison or disease in it waits.
 
+### Added (water and unseen creatures in an attack)
+- The roll menu of an attack suggests what fighting under water does (a swimming creature, or one in an area of water the DM placed), and disadvantage or advantage where magical darkness hides the target or the attacker. **Underwater combat** in the Rules tab switches the water part off.
+- A shot from within 5 feet at a paralyzed or unconscious creature is an automatic critical hit too, and a hostile creature beside a ranged attacker counts only if it can act and see them.
+
+### Added (areas and traps that give a condition)
+- An area with a saving throw can give a condition, with or without damage: Entangle restrains, Web restrains, Grease and Sleet Storm knock prone, Black Tentacles restrain and deal their damage, and a trap can poison. It follows the campaign's effects setting (a trap's: attack and damage), and the DM can end it when a creature breaks free. The trap editor's fields for it come later.
+
+### Added (days and downtime)
+- The SRD 5.1 rules for food and water, one long rest a day, downtime, lifestyles, hirelings, spellcasting services, mounts and vehicles, and a Tiny creature's carrying capacity are in the code. Nothing uses them yet.
+
+### Added (Turn Undead)
+- The server can resolve a cleric's **Turn Undead**: one Wisdom save for each undead within 30 feet, weak ones destroyed by cleric level, the rest turned until they take damage. The DM can also set off sunlight, running water and the stake on SRD undead. No button for either on the table yet.
+
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
 
@@ -15,6 +28,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (material components)
 - The SRD 5.1 rule for material components exists as a tested function; nothing on screen uses it yet.
+
+### Added (what a hit causes)
+- What follows a hit or a failed save of a stat block action (a condition with its save, a grapple with its escape DC, poison damage behind a save) and of a feature with such a trigger runs by the Effects automation: applied, proposed to the DM with the attack, or only said. A monk's Stunning Strike is offered on a melee hit and spends its ki on a yes. A rage ends the moment its bearer drops to 0 hit points.
 
 ### Added (groundwork for creature hits)
 - A reader for what a stat block action does besides damage (conditions, saves, escape DC, extra damage, areas). Nothing uses it yet: the table behaves as before

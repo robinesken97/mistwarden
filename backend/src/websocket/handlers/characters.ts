@@ -46,7 +46,7 @@ import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce } from '../../services/effects';
 import { endSheetConcentration } from '../../services/sheetConcentration';
 import { secretSources } from '../../services/effectConditions';
-import { settleHitPoints } from '../../services/bindingConditions';
+import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { deathSaveRoller, saveRoller } from '../../services/effectClock';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
@@ -452,7 +452,9 @@ async function defendHit(
  * `playersSeeDefenses` is on (off by default); the others are sent the hit
  * points alone.
  */
-async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, characterId: string, more: Record<string, unknown>, defense: HitDefense | null | undefined): Promise<void> {
+async function sendHpUpdated(io: Server, campaignId: string, ownerId: string | null, characterId: string, more: Record<string, unknown>, defense: HitDefense | null | undefined, /** The change brought it to 0 hit points in play. */ fell: boolean): Promise<void> {
+  // Out of its rage there and then, whoever heals it next (services/bindingConditions.ts).
+  if (fell) await fellUnconscious(campaignId, characterId);
   // What follows the hit points (a paladin's aura is gone at 0, services/areaZones.ts) runs beside the send.
   void notifyCharacterChanged(campaignId, characterId);
   if (!defense) {
@@ -524,7 +526,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (!outcome) return false;
   await sendHpUpdated(io, campaignId, character.userId, characterId, {
     ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
-  }, outcome.secret ? null : outcome.defense);
+  }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
   if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
     await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
     await sendProposals(io, campaignId, characterId);
@@ -779,7 +781,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const campaignId = socket.campaignId;
       await sendHpUpdated(io, campaignId, character.userId, characterId, {
         ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
-      }, outcome.secret ? null : outcome.defense);
+      }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
       if (outcome.deathSave && mode === 'suggest' && !outcome.deathSave.applied) {
         await propose(campaignId, characterId, { kind: 'hp', reason: outcome.deathSave.reason as 'damage' | 'critical' | 'healed' }, outcome.deathSave);
         await sendProposals(io, campaignId, characterId);

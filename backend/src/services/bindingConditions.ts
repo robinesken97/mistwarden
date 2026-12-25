@@ -10,6 +10,8 @@
  *   conditions are left alone. A form at 0 is not the character at 0: only its own hit points count.
  *   Not where the campaign keeps effects by hand (`automation.effects` manual), nor by itself on a sheet not every
  *   member reads: its token would tell the players of hit points they are not sent, so the DM is told to set them.
+ *   Unconscious, at 0 hit points or by any other cause, ends a rage and the states like it (`fellUnconscious`,
+ *   services/unconsciousStates.ts), once until it is awake again.
  * - `settleIncapacitated`: a creature that is incapacitated, at 0 hit points or dead concentrates on nothing and
  *   grapples nobody. `automation.concentration` `auto` ends the concentration; `suggest` and `manual` say it to the
  *   owner and the DM once, as a failed save leaves it to them. A grapple ends in every mode, as it does when the target
@@ -37,6 +39,7 @@ import { tell } from './effectClock';
 import { campaignEffectsMode, endConcentration, endRows, inForce, resendEffects } from './effects';
 import { clearEffectConditions, onCharacter, type EndedRow } from './effectConditions';
 import { endSheetConcentration } from './sheetConcentration';
+import { endStatesOfUnconscious } from './unconsciousStates';
 
 /** The row that keeps a character unconscious at 0 hit points. Not named after the condition, which the sheet lists on its own. */
 export const AT_ZERO = {
@@ -91,26 +94,41 @@ async function inTurn(characterId: string, work: () => Promise<void>): Promise<v
 export async function settleHitPoints(campaignId: string, characterId: string, before?: number | null): Promise<boolean> {
   let changed = false;
   await inTurn(characterId, () => bestEffort('conditions.hitPoints', async () => {
-    const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
+    const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true, updatedAt: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return;
     const sheet = sheetAsRead(character.gameSystem, character.data);
-    if (!sheetAtZero(sheet)) changed = await wake(campaignId, characterId);
-    else if (before !== undefined && (before === null || before > 0) && !isDead(sheet)) changed = await fall(campaignId, character);
-    changed = (await settleIncapacitated(campaignId, { characterId })) || changed;
+    if (!sheetAtZero(sheet)) await wake(campaignId, characterId);
+    else if (before !== undefined && (before === null || before > 0) && !isDead(sheet)) await fall(campaignId, character);
+    if (sheetAtZero(sheet) || unconscious(sheetConditions('FIFTH_EDITION', sheet))) {
+      if (!asleep.has(characterId)) await fellUnconscious(campaignId, characterId);
+    } else asleep.delete(characterId);
+    await settleIncapacitated(campaignId, { characterId });
+    const now = await prisma.character.findUnique({ where: { id: characterId }, select: { updatedAt: true } });
+    changed = now !== null && now.updatedAt.getTime() !== character.updatedAt.getTime();
   }));
   return changed;
 }
 
+/** The characters whose states ended with this unconsciousness, so a player told to take one off by hand is told once. */
+const asleep = new Set<string>();
+const unconscious = (conditions: readonly string[] | undefined): boolean => (conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious');
+
+/** A character fell unconscious: out of its rage at once. Also for a caller that saw it fall, whoever healed it since. */
+export async function fellUnconscious(campaignId: string, characterId: string): Promise<void> {
+  asleep.add(characterId);
+  await endStatesOfUnconscious(getSocketInstance(), campaignId, { characterId });
+}
+
 /** At 0 hit points: unconscious and prone. */
-async function fall(campaignId: string, character: { id: string; userId: string; npc: boolean | null }): Promise<boolean> {
-  if ((await campaignEffectsMode(campaignId)) === 'manual') return false;
+async function fall(campaignId: string, character: { id: string; userId: string; npc: boolean | null }): Promise<void> {
+  if ((await campaignEffectsMode(campaignId)) === 'manual') return;
   const io = getSocketInstance();
   if (!(await sheetReadByAll(campaignId, character))) {
     await tell(io, campaignId, noticeRow(character.id, null), AT_ZERO, 'At 0 hit points: unconscious and prone. Set both by hand if the players may know.', null);
-    return false;
+    return;
   }
   let made = false;
-  const written = await onCharacter(campaignId, character.id, async (tx, have, _applied, { sheet }) => {
+  await onCharacter(campaignId, character.id, async (tx, have, _applied, { sheet }) => {
     const none = { next: [...have] };
     if (!sheetAtZero(sheet) || isDead(sheet)) return none;
     // Healed and down again before the healing was settled: its row still stands, and goes on.
@@ -127,7 +145,6 @@ async function fall(campaignId: string, character: { id: string; userId: string;
     };
   });
   if (made) await resendEffects(campaignId, io);
-  return written;
 }
 
 const atZeroRows = (campaignId: string, characterId: string): Prisma.ActiveEffectWhereInput => ({
@@ -149,8 +166,8 @@ export async function sheetOffAtZero<T>(tx: Prisma.TransactionClient | typeof pr
 }
 
 /** Above 0 again: the row ends, and the Unconscious it set with it. */
-async function wake(campaignId: string, characterId: string): Promise<boolean> {
-  if ((await prisma.activeEffect.count({ where: atZeroRows(campaignId, characterId) })) === 0) return false;
+async function wake(campaignId: string, characterId: string): Promise<void> {
+  if ((await prisma.activeEffect.count({ where: atZeroRows(campaignId, characterId) })) === 0) return;
   const ended: EndedRow[] = [];
   await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
@@ -158,10 +175,9 @@ async function wake(campaignId: string, characterId: string): Promise<boolean> {
     // Down again meanwhile: the row stays.
     if (fresh && !sheetAtZero(sheetAsRead(fresh.gameSystem, fresh.data))) await endRows(tx, atZeroRows(campaignId, characterId), ended);
   });
-  if (ended.length === 0) return false;
+  if (ended.length === 0) return;
   await resendEffects(campaignId, getSocketInstance());
   await clearEffectConditions(ended);
-  return true;
 }
 
 // ── Incapacitated ──
@@ -177,38 +193,35 @@ const told = new Map<string, string>();
 
 /**
  * A creature's conditions or hit points were written: where they leave it incapacitated, its concentration and the
- * grapples it holds end. A token bound to a character is that character's sheet's to settle. True where its sheet changed.
+ * grapples it holds end. A token bound to a character is that character's sheet's to settle.
  */
-export async function settleIncapacitated(campaignId: string, creature: Creature): Promise<boolean> {
-  let changed = false;
+export async function settleIncapacitated(campaignId: string, creature: Creature): Promise<void> {
   await bestEffort('conditions.incapacitated', async () => {
-    if ('characterId' in creature) changed = await settleSheet(campaignId, creature.characterId);
+    if ('characterId' in creature) await settleSheet(campaignId, creature.characterId);
     else await settleToken(campaignId, creature.tokenId);
   });
-  return changed;
 }
 
-async function settleSheet(campaignId: string, characterId: string): Promise<boolean> {
+async function settleSheet(campaignId: string, characterId: string): Promise<void> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { userId: true, gameSystem: true, data: true } });
-  if (character?.gameSystem !== 'FIFTH_EDITION') return false;
+  if (character?.gameSystem !== 'FIFTH_EDITION') return;
   const why = sheetOut(sheetAsRead(character.gameSystem, character.data));
-  if (!why) { told.delete(characterId); return false; }
+  if (!why) { told.delete(characterId); return; }
   await endGrapplesBy(campaignId, { sourceCharacterId: characterId });
   const spellOf = (sheet: unknown) => { const spell = stateOf(sheet).concentration?.spell; return typeof spell === 'string' && spell ? spell : null; };
   const spell = spellOf(character.data);
-  if (!spell) return false;
+  if (!spell) return;
   if ((await concentrationMode(campaignId)) === 'auto') {
     const done = await endSheetConcentration(campaignId, characterId, (sheet) => !!spellOf(sheet) && sheetOut(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue)) !== null);
     if (done.ended) await emitCharacterUpdated(campaignId, done.character, { characterId, tokensChanged: false });
-    return done.ended;
+    return;
   }
   const said = JSON.stringify([spell, stateOf(character.data).concentration?.startedAt ?? null]);
-  if (told.get(characterId) === said) return false;
+  if (told.get(characterId) === said) return;
   told.set(characterId, said);
   const ends = `an incapacitated creature can't concentrate. End ${spell} on the sheet.`;
   // The reason may be an effect only the DM knows: the owner is told the rule alone.
   await tell(getSocketInstance(), campaignId, noticeRow(characterId, null), notice(spell), `${why}: ${ends}`, character.userId, undefined, `Concentration: ${ends}`);
-  return false;
 }
 
 const notice = (spell: string): Effect => ({ name: 'Concentration', source: { kind: 'spell', name: spell }, modifiers: [] });
@@ -219,6 +232,7 @@ async function settleToken(campaignId: string, tokenId: string): Promise<void> {
   if (!token || token.characterId) return;
   const why = tokenOut(token);
   if (!why) { told.delete(tokenId); return; }
+  if (unconscious(token.conditions) || (token.hp && token.hp.max > 0 && token.hp.current <= 0)) await endStatesOfUnconscious(getSocketInstance(), campaignId, { tokenId });
   await endGrapplesBy(campaignId, { sourceTokenId: tokenId });
   const held = await prisma.activeEffect.findFirst({ where: { ...inForce(campaignId), concentrationOf: tokenId }, select: { id: true, effect: true } });
   if (!held) return;

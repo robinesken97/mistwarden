@@ -997,20 +997,14 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     await place({ orc: { position: { x: 2, y: 2 }, conditions: ['Paralyzed'] } });
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'] }) } });
     const crit = async (weaponAttack?: { range?: number }, spell?: { name: string }) => {
-      // A shot is no automatic critical (rules/targetContext.ts autoCritReason): it rolls its natural 20.
-      const shot = (weaponAttack?.range ?? 0) > 10;
-      const die = shot ? jest.spyOn(Math, 'random').mockReturnValue(19.5 / 20) : null;
-      try {
-        const { eventId } = await ask('alice', 'combat.request', {
-          ...attack, mapId, ...(shot ? { roll: { expression: '1d20+100' } } : { autoCrit: true }), ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
-          damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
-        });
-        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
-        expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
-        return last('gm', eventId!)!.damage?.total;
-      } finally {
-        die?.mockRestore();
-      }
+      // A shot from within 5 feet is an automatic critical too (rules/targetContext.ts autoCritReason).
+      const { eventId } = await ask('alice', 'combat.request', {
+        ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
+        damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
+      });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
+      return last('gm', eventId!)!.damage?.total;
     };
     expect(await crit({ range: 80 })).toBe(21);
     expect(await crit({ range: 5 })).toBe(22);
@@ -1285,8 +1279,8 @@ describe('what decided a result, and what a player is sent of a cast', () => {
 
   it('counts an automatic critical only where the server finds the condition and the distance, and names it to everyone sent the target', async () => {
     const near = { position: { x: 2, y: 2 } };
-    // Nothing on the target, then the right condition too far away, then a shot: the client's word alone is not taken.
-    for (const [orc, more] of [[near, {}], [{ conditions: ['Paralyzed'] }, {}], [{ ...near, conditions: ['Paralyzed'] }, { weaponAttack: { range: 80 } }]] as const) {
+    // Nothing on the target, then the right condition too far away, for a swing and for a shot: the client's word alone is not taken.
+    for (const [orc, more] of [[near, {}], [{ conditions: ['Paralyzed'] }, {}], [{ conditions: ['Paralyzed'] }, { weaponAttack: { range: 80 } }]] as const) {
       await place({ orc });
       for (const who of ['alice', 'gm'] as const) {
         const id = await swing(who, more);
@@ -1301,8 +1295,11 @@ describe('what decided a result, and what a player is sent of a cast', () => {
       }
     }
     await place({ orc: { ...near, conditions: ['Paralyzed', 'Prone'] } });
-    const id = await swing('alice');
-    for (const who of WHO) expect(targetOf(who, id, 'orc')).toMatchObject({ critical: true, automatic: [{ result: 'critical', reason: 'Paralyzed' }] });
+    // A shot from beside it as a swing: SRD 5.1 says any attack.
+    for (const range of [5, 80]) {
+      const id = await swing('alice', { weaponAttack: { range } });
+      for (const who of WHO) expect(targetOf(who, id, 'orc')).toMatchObject({ critical: true, automatic: [{ result: 'critical', reason: 'Paralyzed' }] });
+    }
     // Not asked for: not decided (a manual table leaves it to the player), and nothing to tell.
     const plain = targetOf('gm', await swing('alice', { autoCrit: undefined }), 'orc');
     expect(plain).not.toHaveProperty('critical');

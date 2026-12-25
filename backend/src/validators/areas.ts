@@ -4,14 +4,14 @@
  */
 
 import { z } from 'zod';
-import { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
-import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { AREA_CONDITION_LASTS, AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
+import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
 import { ABILITY_KEYS, CREATURE_TYPES } from '../utils/rules/fifthEdition';
 import { DRAWING_AUDIENCES } from './drawingLimits';
 import { cleanLabel } from './drawings';
 import { geometryRegion, type MapExtent } from './maps';
 
-export { AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
+export { AREA_CONDITION_LASTS, AREA_DAMAGE_WHEN, AREA_EFFECTS, AREA_ELEMENTS, AREA_KINDS, AREA_LIMITS, AREA_SHAPES, TRIGGER_FIRES_ON, TRIGGER_ON } from './areaLimits';
 
 export const AREA_SHAPE_REFUSAL = `An area must be one of: ${AREA_SHAPES.join(', ')}`;
 export const AREA_ELEMENT_REFUSAL = `An area's element must be one of: ${AREA_ELEMENTS.join(', ')}`;
@@ -30,6 +30,10 @@ export const AREA_DAMAGE_TYPE_REFUSAL = `An area's damage type must be one of: $
 export const AREA_SAVE_REFUSAL = `An area's saving throw is one of: ${ABILITY_KEYS.join(', ')}`;
 export const AREA_DC_REFUSAL = `An area's save DC is a whole number from ${AREA_LIMITS.minSaveDc} to ${AREA_LIMITS.maxSaveDc}`;
 export const AREA_DC_WITHOUT_SAVE_REFUSAL = 'A save DC needs the saving throw it is for';
+export const AREA_CONDITION_REFUSAL = `An area's condition is one of: ${EFFECT_CONDITIONS.join(', ')}`;
+export const AREA_CONDITION_LASTS_REFUSAL = `An area's condition lasts one of: ${AREA_CONDITION_LASTS.join(', ')}`;
+export const AREA_CONDITION_WITHOUT_SAVE_REFUSAL = 'A condition needs the saving throw it follows';
+export const AREA_CONDITION_FIELDS_REFUSAL = 'A condition that lasts rounds names them, one that a save ends names its ability, and only a condition has either';
 export const AREA_WALL_SHAPE_REFUSAL = 'Only a line blocks sight or movement';
 export const AREA_KIND_REFUSAL = `An area's kind must be one of: ${AREA_KINDS.join(', ')}`;
 export const AREA_DAMAGE_WHEN_REFUSAL = `An area deals its dice on one of: ${AREA_DAMAGE_WHEN.join(', ')}`;
@@ -89,6 +93,12 @@ export const NewAreaSchema = z
       saveAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
       saveDc: z.number({ error: AREA_DC_REFUSAL }).int({ error: AREA_DC_REFUSAL })
         .min(AREA_LIMITS.minSaveDc, { error: AREA_DC_REFUSAL }).max(AREA_LIMITS.maxSaveDc, { error: AREA_DC_REFUSAL }).nullable().default(null),
+      // The condition a failed save gives, how long it lasts and the ability of the repeat save (services/areaConditions.ts).
+      condition: z.enum(EFFECT_CONDITIONS, { error: AREA_CONDITION_REFUSAL }).nullable().default(null),
+      conditionLasts: z.enum(AREA_CONDITION_LASTS, { error: AREA_CONDITION_LASTS_REFUSAL }).nullable().default(null),
+      conditionRounds: z.number({ error: AREA_ROUNDS_REFUSAL }).int({ error: AREA_ROUNDS_REFUSAL })
+        .min(1, { error: AREA_ROUNDS_REFUSAL }).max(AREA_LIMITS.maxRounds, { error: AREA_ROUNDS_REFUSAL }).nullable().default(null),
+      conditionSave: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
       blocksSight: z.boolean().default(false),
       blocksMovement: z.boolean().default(false),
       // Its squares are difficult terrain (services/movement.ts), whatever `effect` says.
@@ -129,6 +139,9 @@ export const NewAreaSchema = z
   )
   .refine((a) => a.shape === 'line' || a.widthFt === null, { error: AREA_WIDTH_ON_SHAPE_REFUSAL })
   .refine((a) => a.saveDc === null || a.saveAbility !== null, { error: AREA_DC_WITHOUT_SAVE_REFUSAL })
+  .refine((a) => a.condition === null || a.saveAbility !== null, { error: AREA_CONDITION_WITHOUT_SAVE_REFUSAL })
+  .refine((a) => (a.condition !== null || a.conditionLasts === null) && (a.conditionSave !== null) === (a.conditionLasts === 'save')
+    && (a.conditionLasts === 'rounds' ? a.conditionRounds !== null : a.conditionLasts === 'save' || a.conditionRounds === null), { error: AREA_CONDITION_FIELDS_REFUSAL })
   .refine((a) => a.shape === 'line' || !(a.blocksSight || a.blocksMovement), { error: AREA_WALL_SHAPE_REFUSAL })
   .refine((a) => a.kind === 'trigger' || (a.triggerFiresOn === null && a.triggerCreatureType === null && !a.hiddenFromPlayers
     && a.triggerOn === 'enter' && a.triggerDoorId === null && a.burstFt === null && a.storedSpellId === null && a.storedSpellName === null && a.storedSpellLevel === null && a.glyphSlotLevel === null), { error: TRIGGER_FIELDS_REFUSAL })

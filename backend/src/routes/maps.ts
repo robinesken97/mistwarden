@@ -62,7 +62,7 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
-import { withAreaWalls } from '../services/areaZones';
+import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -1690,6 +1690,8 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
     await clearEffectConditions(ended);
+    // Its areas went with it: what a creature held only while inside one, or while it lasted, ends.
+    await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
     // Combatants that stood on it leave the order with it.
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
@@ -2623,7 +2625,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         if (!current.hp) return { status: 400, error: 'Validation Error', message: 'That token keeps no hit points' };
         tokens[index].hp = applyTokenHpChange(current.hp, hpChange);
       }
-      const hpBefore = current.hp && typeof current.hp.current === 'number' ? current.hp.current : null;
+      const hpBefore = current.hp && typeof current.hp.current === 'number' ? current.hp.current + (current.hp.temp || 0) : null;
       // DM only applies to conditions the token still carries, and never to one bound to a character.
       const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
@@ -2709,9 +2711,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       await bestEffort('sheet readers after a controller change', () => sheetControlChanged(getSocketInstance(), campaignId, boundTo, existingToken.controlledBy));
     }
 
-    // Hit points the GM lowered by hand are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
+    // Hit points the GM lowered by hand, the temporary ones counted, are damage: they owe the save of an effect whose control ends on it (services/effectControl.ts).
     // Judged against the hit points as they were under the lock, not as this route first read them.
-    const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current : null;
+    const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current + (updatedToken.hp.temp || 0) : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
     // Conditions or hit points that leave it incapacitated end its concentration and its grapples (services/bindingConditions.ts); a character's token goes through its sheet above.
     if (shapes.value.conditions || (hpAfter !== null && hpAfter <= 0 && hpAfter !== hpBefore)) await settleIncapacitated(campaignId, { tokenId });
@@ -2819,6 +2821,8 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
     }
     const { moved, updatedSource, updatedTarget } = outcome;
 
+    // What left this map has left its zones (a condition held only while inside).
+    await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
     const state = getCombatState(campaignId);
@@ -2916,6 +2920,8 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
     await clearEffectConditions(ended);
+    // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).
+    await bestEffort('zones after a token was deleted', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
