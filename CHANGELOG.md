@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (the character sheet editor)
-- The 5E sheet editor has eight sections (Character, Stats, Skills, Attacks, Spells, Inventory, Features, Story) with the fields of the other editors. Items, spells, features, own skills and Hit Dice are rows that open to their fields.
+- The 5E sheet editor has eight sections (Character, Stats, Skills, Attacks, Spells, Inventory, Features, Story) with the fields of the other editors. Items, spells, features, own skills and Hit Dice are rows that open to their fields. While the sheet stays open, the editor opens again on the section it was left on.
 
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
