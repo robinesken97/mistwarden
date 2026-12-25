@@ -325,6 +325,8 @@ export default function SpellAreaCard({
   };
   return (
     <BlockStack>
+      {/* The tool casts nothing and spends nothing: said before the first pick. */}
+      {!trigger && !choices.spell && !choices.fromItem && <Hint>It shows an area on the map and spends nothing.</Hint>}
       {isGM && mayDraw && (
         <Block>
           <FieldLabel as="div">Place</FieldLabel>

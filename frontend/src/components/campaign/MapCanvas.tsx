@@ -711,6 +711,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const choosing = useChoiceOn(currentMap?.id);
 
   // The ruler and the AoE template (map/tools/useMeasureTools.ts).
+  // Whether this member may draw now (utils/drawingRules.ts, the server's
+  // rule), on a map whose picture shows: nothing is drawn on one without it.
+  const mayDraw = canDraw(userRole ?? undefined, { status: campaign?.status ?? 'INACTIVE', playersMayDraw: campaign?.playersMayDraw ?? false });
   const {
     tool: measuring, track: trackMeasure,
     showRuler, showAoE, handleToggleRuler, handleToggleAoE, putRulerAway,
@@ -718,6 +721,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     aoeConfig, setAoEConfig, aoeAnchor, setAoEAnchor, aoeAltHeldRef, aoeAimRef, aoeSnap, setAoESnap, aoePersist, setAoEPersist,
   } = useMeasureTools({
     isGM, markDirty,
+    // A player's area is for the table (they play hybrid), where they may place one; the DM's starts off.
+    persistByDefault: !isGM && mayDraw,
     // Place for everyone: set below, once the areas are.
     onPlace: (anchor, aim) => placeAreaRef.current(anchor, aim),
     placing: choosing === 'area',
@@ -1163,9 +1168,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return () => window.clearTimeout(timer);
   }, [mistOnScreen, areasMoving, markDirty, areaFxCache, drawnAreas]);
 
-  // Whether this member may draw now (utils/drawingRules.ts, the server's
-  // rule), on a map whose picture shows: nothing is drawn on one without it.
-  const mayDraw = canDraw(userRole ?? undefined, { status: campaign?.status ?? 'INACTIVE', playersMayDraw: campaign?.playersMayDraw ?? false });
   // Erasing one's own asks nothing of the session or the setting, as on the
   // server: a player who may not draw now is offered the eraser and Clear
   // mine while the map holds drawings of theirs to erase.

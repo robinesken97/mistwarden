@@ -15,22 +15,24 @@ import type { SpellSummary } from '@/types/spells';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 
-/** `resolved`: the linked spell the sheet read by id, for one the campaign's list leaves out. */
-export function PlaceSpellArea({ name, spellId, resolved }: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
+/** Opens the map's AoE tool filled from this spell; null where there is no map or the spell has no area. */
+export function useSpellAreaPlacement(name: string, spellId?: string, resolved?: SpellSummary | null): (() => void) | null {
   const campaignId = useContext(SpellAreaCampaign);
-  return campaignId ? <PlaceSpellAreaIn campaignId={campaignId} name={name} spellId={spellId} resolved={resolved} /> : null;
-}
-
-function PlaceSpellAreaIn({ campaignId, name, spellId, resolved }: { campaignId: string; name: string; spellId?: string; resolved?: SpellSummary | null }) {
   const spells = useCampaignSpellsQuery(campaignId);
   const linked = spellId ? spells.data?.find((s) => s.id === spellId) ?? resolved ?? undefined : undefined;
   const spell = !spells.data ? null : linked ? withFallbackArea(linked, spells.data) : resolveSpellByName(spells.data, name);
   const aoe = spell ? spellAoE(spell) : null;
-  if (!aoe) return null;
+  return aoe ? () => requestSpellArea(aoe) : null;
+}
+
+/** `resolved`: the linked spell the sheet read by id, for one the campaign's list leaves out. */
+export function PlaceSpellArea({ name, spellId, resolved }: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
+  const place = useSpellAreaPlacement(name, spellId, resolved);
+  if (!place) return null;
   return (
     <button
       type="button"
-      onClick={() => requestSpellArea(aoe)}
+      onClick={place}
       aria-label={`Place area of ${name}`}
       className="touch-target inline-flex items-center justify-center gap-1 px-2 py-0.5 text-xs rounded-full border border-info/30 text-info-ink hover:bg-info/10 transition-colors"
     >

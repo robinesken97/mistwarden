@@ -19,8 +19,8 @@ import { pickConflict, type SheetLive } from '@/components/character-sheets/fift
 import { canCarryMark, MARK_NAMES, WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/InventoryList';
 import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import ChargeSpend, { SpendAsk } from '@/components/character-sheets/fifth-edition/components/ChargeSpend';
-import { PlaceItemArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
-import { makesArea } from '@/utils/itemAreas';
+import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { wholeNumber } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { CAP, OUT_OF_USE } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -66,7 +66,7 @@ import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunemen
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
-import { SpellAreaCampaign } from '@/utils/spells';
+import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
 import HandRollField from '@/components/ui/HandRollField';
 import { typedTotal } from '@/utils/typedTotal';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
@@ -271,7 +271,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   });
   // Rows are changed only where the sheet may be: someone who only looks gets no menu and no "Add item".
   const canChange = !!live?.changeItem && !!live.removeItem;
-  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(canChange);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(canChange || !!areaCampaign);
+  // Only for what a wand casts over an area, caltrops and ball bearings (utils/itemAreas): Place area in the row's menu.
+  const areaSpells = useCampaignSpellsQuery(areaCampaign);
   const [library, setLibrary] = useState(false);
   // The window over a row, holding the row as it was opened; 'new' is one typed by hand.
   const [editing, setEditing] = useState<{ index: number; start: InventoryItem; seen?: RowSeen } | 'new' | null>(null);
@@ -603,7 +605,6 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         </Hint>
       ),
       scales && <ChargeSpend key="scales" item={row} index={index} charges={charges!} live={live!} />,
-      areaCampaign && makesArea(name) && <div key="area" className="empty:hidden"><PlaceItemArea name={name} symbol={carriedSymbol(row, link)} /></div>,
     ].filter(Boolean);
     const under = pressed.length > 0;
     const quantityLine = !!live?.setItemQuantity && !counts(group, index) && (
@@ -650,6 +651,12 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return { first: column(first), actions: column(rest) };
   };
 
+  /** The row's area on the map, where there is one; it spends no charge: Use does. */
+  const areaOf = (index: number) => {
+    const row = inventory[index];
+    return row && areaCampaign && areaSpells.data && makesArea(row.name) ? itemAreaAoE(row.name, areaSpells.data, carriedSymbol(row, linked[index] ?? null)) : null;
+  };
+
   const renderRow = (group: GroupId, index: number) => {
     const row = inventory[index];
     const link = linked[index] ?? null;
@@ -657,7 +664,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const open = openRow.key === rowKey;
     const name = row.name;
     // Only the amount stands at a closed row's end; what is pressed is in the opened row (Robin 23.12.).
-    const more = open && canChange;
+    const hasMenu = canChange || !!areaOf(index);
+    const more = open && hasMenu;
     const amount = counts(group, index) && quantityControl(index, cn('slot-quantity [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!', !more && 'mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]!'));
     // The menu's 44 px hang over the title line, so an opened row is as tall as without it.
     const trailing = more ? (
@@ -669,7 +677,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return (
       <SheetRow
         key={rowKey}
-        menuKey={canChange ? rowKey : undefined}
+        menuKey={hasMenu ? rowKey : undefined}
         symbol={<SymbolGlyph src={carriedGlyph(row, link)} />}
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
@@ -692,17 +700,22 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
   const menuRow = menuList.rows[menuIndex];
   // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
-  const menuActs = menu && menuRow && inventory[menuIndex]?.name === menuRow.name ? [
+  const sameRow = !!menu && !!menuRow && inventory[menuIndex]?.name === menuRow.name;
+  const menuActs = canChange && menu && sameRow ? [
     ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
     ...menuActsOf(menuIndex),
   ] : [];
+  const area = sameRow ? areaOf(menuIndex) : null;
+  const placeArea: MenuItem[] = area ? [{ kind: 'command', id: 'place-area', label: 'Place area', note: `${area.hint}.`, run: () => requestSpellArea(area.aoe) }] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
-  const menuItems: MenuItem[] = menu && menuRow ? [
+  // A reader who cannot change the sheet has the menu for the area alone.
+  const menuItems: MenuItem[] = !menu || !menuRow ? [] : !canChange ? placeArea : [
     ...menuActs.filter((item) => !isDanger(item)),
+    ...placeArea,
     { kind: 'command', id: 'edit', label: 'Edit', run: () => setEditing({ index: menuIndex, start: menuRow, seen: seenRow(menuList.rows, menuIndex) }) },
     ...menuActs.filter(isDanger),
     { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run: () => setRemoving({ index: menuIndex, name: menuRow.name, key: menu.key, seen: seenRow(menuList.rows, menuIndex) }) },
-  ] : [];
+  ];
 
   /** The library's picker, the window over one row and the question before a row goes. */
   const windows = (): ReactNode => (
