@@ -438,7 +438,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
 
 /** A school's library symbol, as a select's option shows it. */
-const schoolIcon = (school: string) => school ? <span aria-hidden="true" className="size-4 shrink-0 bg-current" style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
+const schoolIcon = (school: string, closed?: boolean) => school ? <span aria-hidden="true" className={cn('shrink-0 bg-current', closed ? 'size-3.5' : 'size-4')} style={{ maskImage: `url("${spellSymbol(school).src}")`, WebkitMaskImage: `url("${spellSymbol(school).src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
 
 /** The Spell Library's editor (sketch bibliothek ed-spell). `initial` is what it opens with; `onSave` throws where the server refuses. */
 export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClose }: {
@@ -538,7 +538,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
       </div>
       <EditorField label="Look">
         <Select aria-label="Look" value={draft.element} onChange={(e) => set('element', e.target.value as AreaElement)} className={SELECT_BOX}
-          optionIcon={(v) => { const type = readDamageType(v); return type ? <DamageTypeIcon type={type} /> : <span aria-hidden="true" className="size-4 shrink-0" />; }}>
+          optionIcon={(v, closed) => { const type = readDamageType(v); return type ? <DamageTypeIcon type={type} size={closed ? 14 : 16} /> : <span aria-hidden="true" className="size-4 shrink-0" />; }}>
           {AREA_ELEMENTS.map((el) => <option key={el} value={el}>{AREA_ELEMENT_STYLES[el].name}</option>)}
         </Select>
       </EditorField>

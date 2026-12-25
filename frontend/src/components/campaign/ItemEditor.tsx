@@ -307,7 +307,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       </EditorField>
       <EditorField label="Item type" hint="The fields below follow it. Trade means goods for sale, like grain or silk." hintId={`${id}-type`}>
         <Select aria-label="Item type" aria-describedby={`${id}-type`} value={kind} onChange={(e) => chooseKind(e.target.value)} className={SELECT_BOX}
-          optionIcon={(v) => <ItemKindIcon kind={v as ItemKindSymbol} size={18} />}>
+          optionIcon={(v, closed) => <ItemKindIcon kind={v as ItemKindSymbol} size={closed ? 14 : 16} />}>
           {TYPE_ORDER.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
         </Select>
       </EditorField>

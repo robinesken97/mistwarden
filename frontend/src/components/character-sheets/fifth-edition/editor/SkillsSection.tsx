@@ -20,6 +20,7 @@ import { FIFTH_EDITION_CUSTOM_SKILLS_MAX, FIFTH_EDITION_CUSTOM_SKILL_NAME_MAX } 
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { SKILL_ICONS } from '../components/skillIcons';
+import { nameOption } from '@/components/ui/nameSymbol';
 import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -92,7 +93,7 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
                 onChange={(value) => update(`customSkills.${index}.name`, value)} />
               <div className="field-row grid grid-cols-2 gap-x-2">
                 <EditorField label="Ability">
-                  <Select aria-label={`Ability used by ${own.name || 'this skill'}`} value={own.ability} className={cn(SELECT_BOX, 'text-left')}
+                  <Select optionIcon={nameOption('ability')} aria-label={`Ability used by ${own.name || 'this skill'}`} value={own.ability} className={cn(SELECT_BOX, 'text-left')}
                     onChange={(e) => update(`customSkills.${index}.ability`, e.target.value)}>
                     {FIFTH_EDITION_ABILITY_NAMES.map((ability) => <option key={ability} value={ability}>{abilityCode(capital(ability))}</option>)}
                   </Select>

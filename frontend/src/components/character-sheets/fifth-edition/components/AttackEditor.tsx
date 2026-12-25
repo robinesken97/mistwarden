@@ -19,6 +19,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import NumberField from '@/components/ui/NumberField';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
+import { WeaponFact, weaponSymbol } from '@/components/ui/TermParts';
 import Tooltip from '@/components/ui/Tooltip';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { attackSymbol } from './AttacksList';
@@ -147,11 +148,11 @@ function Properties({ properties, number, onChange }: { properties: string[]; nu
           <button key={property} type="button" aria-label={`Remove ${capitalise(property)}`} title={`Remove "${property}"`}
             // The next chip, or "+ Property", takes the focus: it would fall to the body with this one.
             onClick={(e) => { (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus(); change(toggleWeaponProperty(properties, property)); }} className={cn(CHIP, 'text-ink')}>
-            <span className={CAP}>{capitalise(property)}</span>
+            <span className={CAP}><WeaponFact word={capitalise(property)} /></span>
             <X aria-hidden="true" className="size-3.5" />
           </button>
         ))}
-        <Select multiple menuColumns={2} menuFooter={footer} aria-label={`Add property to attack ${number}`}
+        <Select multiple menuColumns={2} menuFooter={footer} optionIcon={(value) => weaponSymbol(capitalise(value))} aria-label={`Add property to attack ${number}`}
           value={FIFTH_EDITION_WEAPON_PROPERTIES.filter((p) => hasWeaponProperty(properties, p))}
           display={<span className="flex items-center gap-1.5"><Plus aria-hidden="true" className="size-3.5" /><span className={CAP}>Property</span></span>}
           className={cn(CHIP, 'min-h-10 w-auto rounded-xl! bg-ink/10! py-0! pl-2.5! pr-2.5! text-ink-secondary! hover:bg-ink/15! aria-expanded:bg-ink/15! pointer-coarse:min-h-10! pointer-coarse:text-sm! [&>svg:last-child]:hidden')}

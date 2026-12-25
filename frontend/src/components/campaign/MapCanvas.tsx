@@ -6607,7 +6607,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="text-center">
             <div className="w-8 h-8 border-4 border-moss-green/30 border-t-moss-green rounded-full animate-spin mx-auto mb-2" />
-            <p className="text-sm text-stone-gray">Loading map...</p>
+            <p className="text-sm text-stone-gray">Loading map.</p>
           </div>
         </div>
       )}

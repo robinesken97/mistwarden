@@ -31,7 +31,8 @@ import {
 import { FIFTH_EDITION_DARKVISION_FEET_MAX, FIFTH_EDITION_HIT_DIE_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
-import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
+import { PROFICIENCY_ICON, SKILL_ICONS } from '../components/skillIcons';
+import { AddRow, classIcon, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
 const FACES: readonly number[] = [4, 6, 8, 10, 12, 20];
@@ -88,7 +89,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         {ABILITIES.filter((ability) => errors[`stats.${ability}`]).map((ability) => <div key={ability}>{fieldError(`stats.${ability}`)}</div>)}
       </Block>
 
-      <NumberEntry label="Proficiency Bonus" id="fifth-edition-proficiency-bonus" min={2} max={6} fallback={2} value={data.proficiencyBonus}
+      <NumberEntry label="Proficiency Bonus" id="fifth-edition-proficiency-bonus" icon={<PROFICIENCY_ICON />} min={2} max={6} fallback={2} value={data.proficiencyBonus}
         onChange={(value) => update('proficiencyBonus', value)}>
         {data.proficiencyBonus !== levelBonus && (
           <Block>
@@ -146,7 +147,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         hint="Initiative rolls two d20s and keeps the higher. A level of exhaustion or the Poisoned condition cancels it, and one d20 is rolled."
         checked={data.initiativeAdvantage === true} onChange={(on) => update('initiativeAdvantage', on)} />
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <NumberEntry label="Darkvision (ft)" id="fifth-edition-darkvision" min={0} max={FIFTH_EDITION_DARKVISION_FEET_MAX} fallback={0}
+        <NumberEntry label="Darkvision (ft)" id="fifth-edition-darkvision" icon={<StateIcon name="eye" size={14} />} min={0} max={FIFTH_EDITION_DARKVISION_FEET_MAX} fallback={0}
           value={data.darkvisionFeet ?? 0} onChange={(value) => update('darkvisionFeet', value)} />
         <NumberEntry label="Base speed (ft)" id="fifth-edition-base-speed" icon={<Footprints />} min={0} max={200} fallback={null}
           value={data.baseSpeed} onChange={(value) => update('baseSpeed', value)} />
@@ -182,7 +183,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
               onRemove={() => { setOpenDie(null); update('hitDice', hitDice.filter((_, at) => at !== i)); }}
             >
               <div className="field-row grid grid-cols-2 gap-x-2">
-                <TextEntry label="Class" id={`hit-die-${i}-class`} aria-label={`Class of hit dice ${i + 1}`} placeholder="Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
+                <TextEntry label="Class" id={`hit-die-${i}-class`} icon={classIcon(die.class)} aria-label={`Class of hit dice ${i + 1}`} placeholder="Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
                   autoFocus={!die.class} onFocus={() => setOpenDie(i)} value={die.class} onChange={(value) => update(`hitDice.${i}.class`, value)} error={error} />
                 <TextEntry label="Die" id={`hit-die-${i}-die`} aria-label={`Hit die of row ${i + 1}`} maxLength={FIFTH_EDITION_HIT_DIE_MAX}
                   title="One hit die, d10 for a fighter. Something like 2d6 works too if your game uses it."
@@ -223,7 +224,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
       <EditorHead>Conditions</EditorHead>
       <Select multiple aria-label="Conditions" value={held} className={cn(SELECT_BOX, 'h-auto! min-h-11 py-3! text-left')}
         menuLook={{ search: { label: 'Search conditions', air: 12 } }}
-        optionIcon={(value, closed) => (closed && held.length > 1 ? null : <StateIcon name={conditionState(labelOf(value)).icon} />)}
+        optionIcon={(value, closed) => (closed && held.length > 1 ? null : <StateIcon name={conditionState(labelOf(value)).icon} size={closed ? 14 : 16} />)}
         display={
           <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
             {held.length === 0 && <span className={cn(TRIM, 'text-ink-muted')}>None</span>}
@@ -265,7 +266,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
 
       <RowGroup title="Passive senses" note="10 + your Perception bonus, plus anything that raises passive scores without changing the skill, such as a feat worth +5.">
         <div className="field-row grid grid-cols-2 gap-x-2">
-          <Worked label="Passive Perception" id="passive-perception" value={passivePerception} />
+          <Worked label="Passive Perception" id="passive-perception" icon={<SKILL_ICONS.perception />} value={passivePerception} />
           <NumberEntry label="Other bonus" id="passive-perception-other-bonus" aria-label="Other bonus to passive Perception"
             min={passiveOtherBonusMin} max={MAX_BONUS_OVERRIDE} fallback={0} value={data.passivePerceptionBonus ?? 0}
             onChange={(value) => update('passivePerceptionBonus', value)}>

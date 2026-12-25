@@ -24,7 +24,10 @@ import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { LinkedSpell, useLinkedSpells } from '../components/LibraryLink';
 import type { FifthEditionSpell } from '@/types/game-systems';
-import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { nameSymbol } from '@/components/ui/nameSymbol';
+import { classSymbol } from '@/utils/libraryRowContent';
+import { classIcon, AddRow, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -135,7 +138,8 @@ export default function SpellsSection({
             </div>
             {casting.length > 1 && !spell.fromChoice && (
               <EditorField label="Class">
-                <Select aria-label={`Class of spell ${index + 1}`} className={cn(SELECT_BOX, 'text-left')}
+                <Select aria-label={`Class of spell ${index + 1}`}
+                  optionIcon={(value, closed) => (casting.some((c) => c.name === value) ? <SymbolGlyph src={classSymbol({ name: value }).src} className={closed ? 'size-3.5' : 'size-4'} /> : null)} className={cn(SELECT_BOX, 'text-left')}
                   value={picked?.name ?? (!spell.class && speciesAbility && spell.ability === speciesAbility ? ' species' : '')}
                   onChange={(e) => {
                     const chosen = casting.find((c) => c.name === e.target.value);
@@ -177,9 +181,9 @@ export default function SpellsSection({
     <>
       <EditorHead>Spellcasting</EditorHead>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Class" id="spellcasting-class" aria-label="Spellcasting Class" placeholder="e.g. Wizard" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Class" id="spellcasting-class" icon={classIcon(data.spellcasting?.class)} aria-label="Spellcasting Class" placeholder="e.g. Wizard" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.class || ''} onChange={(value) => update('spellcasting.class', value)} />
-        <TextEntry label="Ability" id="spellcasting-ability" aria-label="Spellcasting Ability" placeholder="e.g., Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Ability" id="spellcasting-ability" icon={nameSymbol(data.spellcasting?.ability ?? '', { what: 'ability' })} aria-label="Spellcasting Ability" placeholder="e.g., Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.ability || ''} onChange={(value) => update('spellcasting.ability', value)} />
       </div>
       <Hint>The class is the heading on your sheet. Leave both blank if you don&apos;t cast.</Hint>

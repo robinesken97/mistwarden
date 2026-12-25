@@ -148,6 +148,9 @@ export function symbolOf(term: BreakdownTerm, dim?: boolean): ReactNode {
   return null;
 }
 
+/** symbolOf's 14 px in a select: as it is in the closed box, 16 px in the menu. */
+export const selectSymbol = (node: ReactNode, closed?: boolean): ReactNode => (closed || !node ? node : <span className="contents [&>*]:size-4">{node}</span>);
+
 /** A term's symbol and name, no amount ("[symbol] Proficiency", "[symbol] STR"). */
 export function TermName({ term }: { term: BreakdownTerm }) {
   if (term.kind === 'ability' && term.key && ABILITIES.includes(term.key)) {

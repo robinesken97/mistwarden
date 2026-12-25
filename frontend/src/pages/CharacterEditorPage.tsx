@@ -403,7 +403,7 @@ export default function CharacterEditorPage() {
             {saving && (
               <span className="text-sm text-brand-ink flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Saving...
+                Saving
               </span>
             )}
             {lastSaved && !hasUnsavedChanges && (

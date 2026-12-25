@@ -316,7 +316,7 @@ export default function DocumentReader({
         ) : loading ? (
           <div className="flex-1 flex items-center justify-center gap-2 text-sm text-ink-secondary">
             <Loader2 className="w-4 h-4 animate-spin" />
-            Loading…
+            Loading.
           </div>
         ) : loadError ? (
           <p className="text-sm text-danger-ink" role="alert">

@@ -23,7 +23,7 @@ import type { Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest, PushResult } from '@/types/movement';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { Seg } from './cardParts';
-import { symbolOf } from '@/components/ui/TermParts';
+import { selectSymbol, symbolOf } from '@/components/ui/TermParts';
 import ActionIcon from '@/components/ui/ActionIcon';
 
 /** What the dialog offers to fill in: the SRD 5.1 pushes the map knows by name. */
@@ -161,7 +161,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
           <Field label="By" hint="The chat's line says what pushed it.">
             {(control) => (
               <Select {...control} className={SELECT_BOX} value={PUSH_SOURCES.some((s) => s.name === source) ? source : ''} onChange={(e) => pick(e.target.value)}
-                optionIcon={(name) => (name === 'Shove' ? <ActionIcon name="shove" size={14} /> : name ? symbolOf({ kind: 'spell', label: name, amount: 0 }) : null)}>
+                optionIcon={(name, closed) => (name === 'Shove' ? <ActionIcon name="shove" size={closed ? 14 : 16} /> : name ? selectSymbol(symbolOf({ kind: 'spell', label: name, amount: 0 }), closed) : null)}>
                 {PUSH_SOURCES.map((s) => <option key={s.name} value={s.name}>{`${s.name} (${s.feet} ft)`}</option>)}
                 <option value="">Something else</option>
               </Select>

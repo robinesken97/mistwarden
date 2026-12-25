@@ -162,7 +162,7 @@ export function IdentifyWindow({ entry, row, campaignId, characterId, refetch, o
     },
   );
   return (
-    <Modal open onClose={onClose} title="Identify item" icon={ScanSearch} size="sm" phoneSheet
+    <Modal mid open onClose={onClose} title="Identify item" icon={ScanSearch} size="sm" phoneSheet
       footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" loading={busy} onClick={() => void identify()}>Identify</Button></>}>
       <div className="flex flex-col gap-6">
         <p className="text-base text-ink">{`${itemDisplayName(entry.visibleName)} becomes ${entryName(entry)}.${row ? '' : ' It is no longer on the sheet, so it comes as a new row.'}`}</p>
@@ -197,7 +197,7 @@ export function CurseWindow({ name, target, start, shown, campaignId, characterI
     void change(() => api.setItemCurse(campaignId, characterId, target, { ...curse, text }), () => { showToast(`The curse of ${name} is set.`, 'success'); onClose(); });
   };
   return (
-    <Modal open onClose={onClose} title="Curse" icon={Skull} size="sm" phoneSheet
+    <Modal mid open onClose={onClose} title="Curse" icon={Skull} size="sm" phoneSheet
       footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" loading={busy} onClick={save}>Save</Button></>}>
       <div className="flex flex-col gap-6">
         <CurseFields curse={curse} onChange={(next) => { setProblem(null); setCurse(next); }} problem={problem ?? undefined} shown={shown} />

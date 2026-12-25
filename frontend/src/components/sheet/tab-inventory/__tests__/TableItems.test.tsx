@@ -51,15 +51,20 @@ const fake = (over: Partial<SheetLive> = {}) => ({
 const list = vi.spyOn(api, 'listItemSecrets');
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 interface At { role?: 'GM' | 'PLAYER' | 'SPECTATOR'; live?: SheetLive | undefined; table?: boolean; queries?: QueryClient; rows?: object[]; realDice?: boolean }
-const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice }: At = {}) => (
+// Real dice is the sheet's own switch (its menu, kept per character), and a sheet that cannot roll has none.
+const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice }: At = {}) => {
+  const shown = character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' });
+  localStorage.setItem(`sheet-view:${shown.id}`, JSON.stringify({ realDice }));
+  return (
   <QueryClientProvider client={queries}><ToastProvider><ToastContainer />
     <WebSocketContext.Provider value={{ socket } as unknown as React.ContextType<typeof WebSocketContext>}>
       <CampaignContext.Provider value={(table ? { campaign: { id: 'k1', automation: {}, characters: [{ id: 'c1', userId: 'u1' }, { id: 'c2', userId: 'u1' }, { id: 'c3', userId: 'u2' }] }, userRole: role } : undefined) as unknown as React.ContextType<typeof CampaignContext>}>
-        <Sheet character={character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' })} live={live} realDice={realDice} />
+        <Sheet character={shown} live={live} onRoll={realDice ? () => {} : undefined} />
       </CampaignContext.Provider>
     </WebSocketContext.Provider>
   </ToastProvider></QueryClientProvider>
-);
+  );
+};
 const show = (at: At = {}) => { const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const open = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
