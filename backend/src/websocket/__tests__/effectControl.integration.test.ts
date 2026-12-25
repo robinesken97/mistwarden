@@ -246,6 +246,27 @@ describe('the control clock', () => {
     await sleep(200);
     expect(await controller()).toBeNull();
   });
+
+  it('a rest counts as long as the campaign\'s rest variant says', async () => {
+    const rounds = async (restVariant: string, rest: string, given: number) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });
+      const id = await apply({ controlledBy: odoId, rounds: given }, { effect: dominate({ duration: { until: 'manual' } }) });
+      expect(await call(gm, 'time.pass', { rest })).toMatchObject({ ok: true });
+      await sleep(200);
+      const left = (await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).controlRounds;
+      await call(gm, 'effect.end', { id });
+      await sleep(200);
+      return left;
+    };
+    try {
+      // Five minutes are 50 rounds; seven days are more than any control lasts, eight hours are not.
+      expect(await rounds('epic', 'short', 60)).toBe(10);
+      expect(await rounds('gritty', 'long', 14400)).toBeNull();
+      expect(await rounds('gritty', 'short', 14400)).toBe(9600);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+  });
 });
 
 describe('ends on damage', () => {

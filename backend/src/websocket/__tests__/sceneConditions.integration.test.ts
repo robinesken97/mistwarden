@@ -324,6 +324,23 @@ describe('saves every so many minutes', () => {
     expect(JSON.stringify(heard)).not.toMatch(/map\.changed|effect\.hook|Fumes|saves? due/);
   });
 
+  it('count a rest as long as the campaign\'s rest variant says', async () => {
+    const after = async (restVariant: string, rest: string) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });
+      await scene([fumes()]);
+      lines.length = 0;
+      await pass({ rest });
+      await barrier();
+      return [lines.map((l) => l.replace(`, ${FOR}`, '')), (await stored())[0].passedMinutes];
+    };
+    try {
+      expect(await after('gritty', 'long')).toEqual([['Fumes: 168 saves due'], 0]);
+      expect(await after('epic', 'short')).toEqual([[], 5]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+  });
+
   it('keep the server\'s count over a save of the list, whatever is sent; another save starts anew', async () => {
     await scene([fumes({ passedMinutes: 20 })]);
     for (const sent of [{ passedMinutes: 59 }, { passedMinutes: 'x' }, { passedMinutes: -1 }, {}, { label: 'Smoke', shown: true }]) {
