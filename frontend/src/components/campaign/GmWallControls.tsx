@@ -20,7 +20,6 @@ export type WallToolMode = 'wall-draw' | 'wall-select' | 'wall-split' | 'wall-er
 export const WALL_PRESET_COLORS = [
   { label: 'Orange (default)', value: '#f97316' },
   { label: 'White', value: '#ffffff' },
-  { label: 'Yellow', value: '#facc15' },
   { label: 'Cyan', value: '#22d3ee' },
   { label: 'Red', value: '#ef4444' },
   { label: 'Green', value: '#4ade80' },

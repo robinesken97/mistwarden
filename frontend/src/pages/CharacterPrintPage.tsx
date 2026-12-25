@@ -16,7 +16,6 @@ import Button, { SOFT_LINK } from '@/components/ui/Button';
 import { MORE_BUTTON } from '@/components/ui/menu';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
-import { Sep } from '@/components/character/builder/ui';
 import { TABLE_CARD } from '@/constants/layout';
 import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
@@ -31,6 +30,9 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import '@/styles/print.css';
+
+/** Two parts of one line, set apart by a short vertical hairline as tall as the capitals; a screen reader hears a comma. */
+const Sep = () => (<><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-[1cap] w-px bg-hairline" /></>);
 
 type Part = 'sheet' | 'spells' | 'both';
 const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both']] as const;

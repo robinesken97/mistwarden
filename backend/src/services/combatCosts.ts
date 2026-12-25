@@ -22,6 +22,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { baseEntryName, entriesOf, multiattackOf } from '../utils/creatureActions';
 import { heldEffectsOn } from '../utils/sheetConditions';
+import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusHooks, opensBonus, type AttackFacts } from '../utils/rules/effects/bonusAttacks';
@@ -71,10 +72,10 @@ export function multiattackCount(statBlock: unknown): number | null {
 
 /**
  * The attacks of the Attack action itself: Extra Attack's, in a form only where it keeps its mind; one for a creature without a sheet.
- * With the name of the `weapon`, what a feature gives a marked one alone (Thirsting Blade) counts for that one.
+ * A net is thrown once, whatever the number (SRD 5.1, "Special Weapons"). With the name of the `weapon`, what a feature gives a marked one alone (Thirsting Blade) counts for that one.
  */
 export async function attackActionCount(sheet: unknown, held: readonly Effect[], weapon?: string): Promise<number> {
-  if (!sheet) return 1;
+  if (!sheet || (weapon !== undefined && isNet(weapon))) return 1;
   const form = formOf(sheet);
   const mods = form ? formSheetModifiers(sheet, form.mind, held) : collectModifiers({ sheet, applied: held });
   if (weapon === undefined) return attacksPerActionOf(mods, sheet)?.count ?? 1;

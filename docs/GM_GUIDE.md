@@ -718,6 +718,8 @@ An administrator can add creatures to every campaign's library from Markdown fil
 
 What the import cleans by itself, and only this: page comments (`<!-- Book p. 12 -->`) left in a text, a word a line end split with a hyphen (`crea-` / `ture`), and a paragraph printed twice. An item's text also ends at the next heading of its own level (listed as skipped) unless that heading holds a table.
 
+A class or subclass feature, a species trait and a feat may bring a short line of their own: a first paragraph `**In short:** One sentence.` in its text, of at most 110 characters. The import takes it out of the text and stores it beside it. Players read it only where they may read the text, and a line that is too long or more than one sentence stays in the text as it was written and is listed under **Warnings to check**.
+
 What is read: a `### Name` heading per creature, its size, type and alignment in italics, fields with bold labels (`**Armor Class** 15 (natural armor)`, or `- **Armor Class:** 15` in a list), the six scores as a `| STR | DEX | CON | INT | WIS | CHA |` table, traits and actions as `**Name.** text`, and sections as a bold line or a `####` heading (**Actions**, **Bonus Actions**, **Reactions**, **Legendary Actions**; **Actions for …** groups actions under its name). Paragraphs after an action, such as numbered options or a spell list, stay with it. A block ends at the next heading, a page marker `<!-- p. 12 -->`, a `---` rule or a lair section. A heading with no Armor Class (a template or a variant) and an older block whose fields are not bold are skipped and listed. Paragraphs after the last action that do not go on with its rules are kept as the creature's description, which only the DM sees; the warnings say how many and where they start. 
 
 Words outside the blocks are given to the creatures they are about, wherever in the file they stand:
@@ -1988,7 +1990,7 @@ It is a **separate plane, not a see-through overlay.** Someone viewing the spiri
 
 There are two ways a player ends up there:
 
-- **The whole table at once.** Open the **Spirit Layer** card from the ghost on the map's rail, and switch on **Spirit realm**. The card also holds, for your screen alone, **Planes: Active | Both** and the switch **Spirit tokens**, the realm's **Atmosphere**, and under **Spirits in the realm** a switch for each token there on this scene, which shows it to players or hides it. Every player is in the spirit realm until you switch it off again.
+- **The whole table at once.** Open the **Spirit Layer** card from the ghost on the map's rail, and switch **Spirit realm** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the realm's **Atmosphere**, and a switch for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
 - **One player at a time.** Give a player control of a token that lives on the spirit layer. Any player controlling a *visible* spirit-layer token on the current map sees the spirit realm; everyone else stays on the material plane. **Hiding that token takes the player back to the material plane:** a hidden token does not count, so hide it only when you mean them to leave. A spectator is never moved by a token, only by the whole-table switch above.
 
 *Screenshot pending — Spirit Layer control panel.*
@@ -2001,7 +2003,7 @@ Players in the spirit realm see a pulsing **Spirit Realm** badge in the corner o
 
 On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is in the spirit realm but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token in the spirit realm to see through, and to ask you for one.
 
-If a player reports a black map, check whether **Spirit realm** is on, on the **Spirit Layer** card. Either switch it off, or give that player a spirit-layer token to look through.
+If a player reports a black map, check whether **Spirit realm** is on in the **Spirit Layer** card. Either switch it off, or give that player a spirit-layer token to look through.
 
 ### Spirit Layer Styles
 
@@ -2023,7 +2025,7 @@ Every token sits on exactly one plane: the material one, or the spirit layer. Mo
 
 Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there.
 
-To clear spirit-layer tokens off your own screen, switch off **Spirit tokens** on the **Spirit Layer** card. Switching it on brings them back, and neither changes anything for players.
+To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit Layer** card. Switching it on brings them back, and neither changes anything for players.
 
 *GIF pending — Sending a token to the spirit realm.*
 

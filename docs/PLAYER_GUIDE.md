@@ -678,7 +678,7 @@ A character from an earlier version may have totals that already include somethi
 
 ### Skills the sheet doesn't have (5E)
 
-Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Skills**, there's a **Your own skills** group: **Add a skill**, type the name, choose the ability it uses, and tick **Proficient** (and **Expertise** if you have it).
+Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Skills**, in **Your own skills**, press **Add a skill**, type the name, choose the ability it uses, and tick **Proficient** (and **Expertise** where it applies).
 
 The bonus is worked out for you from that ability and your proficiency bonus, so it keeps up as your character grows — there's nothing to re-enter when you level. The **Other bonus** box is for anything the maths can't know about, like a +1 set of tools.
 

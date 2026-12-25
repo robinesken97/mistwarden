@@ -1,0 +1,167 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// The character builder with the approved sketch's content, for overlays,
+// ui-check and pictures: a dev-only route (/dev/builder, App.tsx, never in a
+// production build). The server is played from memory, nothing is saved.
+//   ?step=0..7  the step to open (default 0), with everything before it chosen
+//   ?empty      nothing chosen
+//   ?c=chooser  the question before the builder
+//   ?c=error    the options do not load
+// Names are invented.
+// ============================================
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import api from '@/services/api';
+import CharacterBuilder from '@/components/character/builder/CharacterBuilder';
+import NewCharacterChooser from '@/components/character/builder/NewCharacterChooser';
+import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
+import type { Ability } from '@/utils/levelUp';
+import type { Campaign } from '@/types';
+import type { SpellSummary } from '@/types/spells';
+import type { ClassListRow } from '@/types/classes';
+import type { BackgroundData, CharacterOptionRow, CharacterOptions, SpeciesData } from '@/types/characterOptions';
+
+const q = new URLSearchParams(window.location.search);
+
+const row = <T,>(id: string, name: string, data: T, description = '', featureTexts: Record<string, string> = {}): CharacterOptionRow<T> => ({
+  id, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, data, description, featureTexts,
+});
+const species = (name: string, bonus: Partial<Record<Ability, number>>, speed: number, more: Partial<SpeciesData> = {}, description = '', texts: Record<string, string> = {}) =>
+  row<SpeciesData>(`s-${name.toLowerCase()}`, name, {
+    size: 'Medium', speed, abilityBonuses: Object.entries(bonus).map(([ability, value]) => ({ ability: ability as Ability, value })), skills: [], languages: ['Common'], proficiencies: [], traits: [], subspecies: [], ...more,
+  }, description, texts);
+const sub = (name: string, bonus: Partial<Record<Ability, number>> = {}) => ({ name, abilityBonuses: Object.entries(bonus).map(([ability, value]) => ({ ability: ability as Ability, value })), skills: [], languages: [], proficiencies: [], traits: [] });
+
+const ELF_TEXTS = {
+  Darkvision: 'Accustomed to twilit forests and the night sky, you have superior vision in dark and dim conditions.',
+  'Keen Senses': 'You have proficiency in the Perception skill.',
+  'Fey Ancestry': 'You have advantage on saving throws against being charmed, and magic can’t put you to sleep.',
+  Trance: 'Elves don’t need to sleep.',
+  'Elf Weapon Training': 'You have proficiency with the longsword, shortsword, shortbow and longbow.',
+  Cantrip: 'You know one cantrip of your choice from the wizard spell list.',
+  'Extra Language': 'You can speak, read and write one extra language of your choice.',
+};
+const ALL: Record<Ability, number> = { strength: 1, dexterity: 1, constitution: 1, intelligence: 1, wisdom: 1, charisma: 1 };
+const bg = (name: string, data: Partial<BackgroundData>, description = '', texts: Record<string, string> = {}) =>
+  row<BackgroundData>(`b-${name.toLowerCase().replace(/ /g, '-')}`, name, { skills: [], tools: [], languages: [], equipment: [], ...data }, description, texts);
+
+const OPTIONS: CharacterOptions = {
+  species: [
+    species('Dragonborn', { strength: 2, charisma: 1 }, 30),
+    species('Dwarf', { constitution: 2 }, 25, { subspecies: [sub('Hill Dwarf', { wisdom: 1 })] }),
+    species('Elf', { dexterity: 2 }, 30, {
+      darkvision: 60, languages: ['Common', 'Elvish'], skills: ['Perception'], traits: Object.keys(ELF_TEXTS).slice(0, 4),
+      subspecies: [{ ...sub('High Elf', { intelligence: 1 }), traits: Object.keys(ELF_TEXTS).slice(4), languageChoices: 1, proficiencies: ['Longsword', 'Shortsword', 'Shortbow', 'Longbow'] }],
+    }, 'Graceful, long-lived people with keen senses who rest in a trance instead of sleeping.', ELF_TEXTS),
+    species('Gnome', { intelligence: 2 }, 25, { subspecies: [sub('Rock Gnome', { constitution: 1 })] }),
+    species('Half-Elf', { charisma: 2 }, 30, { abilityChoices: 2 }),
+    species('Half-Orc', { strength: 2, constitution: 1 }, 30),
+    species('Halfling', { dexterity: 2 }, 25, { subspecies: [sub('Lightfoot', { charisma: 1 })] }),
+    species('Human', ALL, 30),
+    species('Tiefling', { intelligence: 1, charisma: 2 }, 30),
+  ],
+  backgrounds: [
+    bg('Acolyte', { skills: ['Insight', 'Religion'], languageChoices: 2, gold: 15, feature: 'Shelter of the Faithful', equipment: ['Holy symbol', 'Prayer book', '5 sticks of incense', 'Vestments', 'Common clothes'] },
+      'You served in a temple and know its rites.', { 'Shelter of the Faithful': 'As an acolyte, you command the respect of those who share your faith.' }),
+    bg('Glass Diver', { skills: ['Athletics'], skillChoices: { count: 1 }, feature: 'Deep Breath' }),
+    bg('Harbour Clerk', { skills: ['History', 'Insight'], feature: 'Ledger Access' }),
+  ],
+  feats: [],
+};
+
+const DICE: Record<string, number> = { Barbarian: 12, Bard: 8, Cleric: 8, Druid: 8, Fighter: 10, Monk: 8, Paladin: 10, Ranger: 10, Rogue: 8, Sorcerer: 6, Warlock: 8, Wizard: 6 };
+const CASTERS: Record<string, Ability> = { Bard: 'charisma', Cleric: 'wisdom', Druid: 'wisdom', Sorcerer: 'charisma', Warlock: 'charisma', Wizard: 'intelligence' };
+const WIZARD_TEXTS: Record<string, string> = {
+  Spellcasting: 'As a student of arcane magic, you have a spellbook containing spells that show the first glimmerings of your true power.',
+  'Arcane Recovery': 'You have learned to regain some of your magical energy by studying your spellbook.',
+  'Evocation Savant': 'The gold and time you must spend to copy an evocation spell into your spellbook is halved.',
+  'Sculpt Spells': 'You can create pockets of relative safety within the effects of your evocation spells.',
+  'Ability Score Improvement': 'You can increase one ability score of your choice by 2, or two ability scores of your choice by 1.',
+};
+const levels = (at: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: at[i + 1] ?? [] }));
+const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
+  id: `cl-${name.toLowerCase()}`, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
+  progression: name === 'Wizard'
+    ? {
+      hitDie, savingThrows: ['intelligence', 'wisdom'], casterKind: 'full', spellcastingAbility: 'intelligence', preparedSpells: { level: 'full' }, subclassTitle: 'Arcane Tradition', subclassLevel: 2,
+      levels: levels({ 1: ['Spellcasting', 'Arcane Recovery'], 2: ['Arcane Tradition'], 4: ['Ability Score Improvement'] }).map((l, i) => ({ ...l, cantripsKnown: i < 3 ? 3 : 4 })),
+      skillChoices: { count: 2, from: ['Arcana', 'History', 'Insight', 'Investigation', 'Medicine', 'Religion'] },
+      proficiencies: { weapons: 'Daggers, darts, slings, quarterstaffs and light crossbows' },
+      startingEquipment: [['Quarterstaff', 'Dagger'], ['Component pouch', 'Arcane focus'], ['Scholar’s pack', 'Explorer’s pack'], ['Spellbook']],
+    }
+    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, levels: levels({}) },
+}));
+const EVOCATION = {
+  id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
+  progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Sculpt Spells' }] },
+};
+
+const spell = (name: string, level: number, school: string, range: string, more: Partial<SpellSummary> = {}) =>
+  ({ id: name.toLowerCase().replace(/ /g, '-'), name, level, school, range, source: 'srd', campaignId: null, ritual: false, concentration: false, ...more }) as SpellSummary;
+const SPELLS = [
+  spell('Fire Bolt', 0, 'Evocation', '120 ft.'), spell('Mage Hand', 0, 'Conjuration', '30 ft.'), spell('Prestidigitation', 0, 'Transmutation', '10 ft.'), spell('Light', 0, 'Evocation', 'Touch'),
+  spell('Magic Missile', 1, 'Evocation', '120 ft.'), spell('Shield', 1, 'Abjuration', 'Self'), spell('Mage Armor', 1, 'Abjuration', 'Touch'), spell('Detect Magic', 1, 'Divination', 'Self', { ritual: true }),
+  spell('Sleep', 1, 'Enchantment', '90 ft.'), spell('Find Familiar', 1, 'Conjuration', '10 ft.', { ritual: true }),
+  spell('Scorching Ray', 2, 'Evocation', '120 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'),
+];
+
+const CHOSEN: BuilderState = {
+  ...emptyBuilderState(),
+  species: { name: 'Elf', id: 's-elf', subspecies: 'High Elf' },
+  cls: { name: 'Wizard', id: 'cl-wizard', level: 4, subclass: 'School of Evocation', hitDie: 6 },
+  background: { name: 'Acolyte', id: 'b-acolyte' },
+  base: { strength: 8, dexterity: 14, constitution: 13, intelligence: 15, wisdom: 12, charisma: 10 },
+  abilityExtras: [{ ability: 'wisdom', value: 1, source: 'Blessing of the Tide' }],
+  improvements: { 4: { mode: 'one', abilities: ['intelligence'], feat: null } },
+  classSkills: ['Arcana', 'Investigation'],
+  languages: ['Draconic', 'Celestial'],
+  items: [{ name: 'Potion of Healing', quantity: 2 }, { name: 'Rope, hempen', quantity: 1 }],
+  spells: SPELLS.map((s) => ({ name: s.name, level: s.level, ritual: s.ritual, librarySpellId: s.id })),
+  alignment: 'Neutral Good',
+  personality: { traits: 'I quote old texts at the wrong moment.', ideals: 'Knowledge is owed to whoever asks.', bonds: 'The archive that took me in.', flaws: 'I trust a written word more than a spoken one.' },
+  backstory: 'Raised among the drowned stacks of the harbour archive, Elowen left when the tide ledgers began to rewrite themselves.',
+  appearance: { age: '112', height: '5 ft 6', weight: '118 lb', eyes: 'Grey', skin: 'Pale', hair: 'Silver' },
+};
+
+const step = Number(q.get('step') ?? 0);
+const INITIAL = q.has('empty') ? { step } : {
+  step,
+  // The sketch chooses step by step: only what is behind the open step, and its own picks.
+  state: {
+    ...CHOSEN,
+    cls: step >= 1 ? CHOSEN.cls : null,
+    background: step >= 2 ? CHOSEN.background : null,
+    name: step === 7 ? 'Elowen Vance' : '',
+  },
+};
+const CAMPAIGN = { id: 'c1', name: 'Harbour of Glass', gameSystem: 'FIFTH_EDITION' } as unknown as Campaign;
+
+// Dev only: the API answered from memory, so the page needs no server or sign-in.
+const fail = async () => { throw new Error('The campaign’s options could not be loaded.'); };
+Object.assign(api, {
+  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION] }),
+  getCampaignClass: async (_campaignId: string | null, id: string) => {
+    const cls = CLASSES.find((c) => c.id === id)!;
+    const wizard = cls.name === 'Wizard';
+    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
+  },
+  listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => OPTIONS,
+  listFeatureMappings: async () => [],
+  listCampaignSpells: async () => SPELLS,
+  getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample spell.' }),
+  listCampaignItems: async () => [],
+  getAiHelpStatus: async () => ({ serverEnabled: true, allowed: true, limit: 5, used: 0, left: 5 }),
+});
+
+const CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const noop = () => {};
+
+export default function Builder() {
+  return (
+    <QueryClientProvider client={CLIENT}>
+      {q.get('c') === 'chooser'
+        ? <NewCharacterChooser campaigns={[CAMPAIGN]} onClose={noop} onChoose={noop} />
+        : <CharacterBuilder campaign={CAMPAIGN} initial={INITIAL} onClose={noop} onCreated={noop} />}
+    </QueryClientProvider>
+  );
+}
