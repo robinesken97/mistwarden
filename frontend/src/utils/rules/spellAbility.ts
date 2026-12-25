@@ -9,7 +9,9 @@
  * be read by the functions that read any sheet (fifthEditionSpellSaveDC,
  * spellcastingAbilityModifier, ...). A character with at most one casting
  * class, and a spell of the class the sheet names (`spellcasting.class`), keep
- * the sheet's ability, which its owner may have changed by hand.
+ * the sheet's ability, which its owner may have changed by hand. Where the sheet
+ * names a class that does not cast yet, its ability is nobody's: the one casting
+ * class's own counts.
  */
 
 import {
@@ -26,6 +28,7 @@ const CLASS_ABILITY: Record<string, AbilityKey> = {
 
 /** SRD 5.1, their tables: no spell slot at 1st level. */
 const FROM_SECOND_LEVEL: ReadonlySet<string> = new Set(['paladin', 'ranger']);
+const tooEarly = (name: string, level: number): boolean => level < 2 && FROM_SECOND_LEVEL.has(lower(name));
 
 /** What a spell says of its ability: a row of `spellcasting.spells`, an innate spell, or nothing (a cantrip kept by name). */
 export interface AbilitySpell {
@@ -63,11 +66,17 @@ export function castingClasses(data: unknown): CastingClass[] {
   const casting = rec(rec(data).spellcasting);
   const rows = list(casting.spells).map(rec);
   return sheetClassLevels(data).flatMap(({ name, level }) => {
-    if (level < 2 && FROM_SECOND_LEVEL.has(lower(name))) return [];
+    if (tooEarly(name, level)) return [];
     const said = rows.find((r) => same(r.class, name) && isKey(r.ability))?.ability as AbilityKey | undefined;
     const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? classSpellAbility(name) ?? said;
     return ability ? [{ name, ability }] : [];
   });
+}
+
+/** Whether the sheet names a class that does not cast yet, beside exactly one that does (`casting`). */
+function namesEarly(data: unknown, casting: readonly CastingClass[]): boolean {
+  const named = rec(rec(data).spellcasting).class;
+  return casting.length === 1 && sheetClassLevels(data).some((c) => same(c.name, named) && tooEarly(c.name, c.level));
 }
 
 /** The class a choice's key names, as the sheet has it: the class itself, or the one with that subclass. */
@@ -80,9 +89,11 @@ function choiceClass(data: unknown, feature: string | undefined): string | undef
 /**
  * The class a spell belongs to, for a character with two or more casting classes: the one its choice or its row
  * names, else the only casting class whose spell list has it (`lists`, the library's). Undefined where that is unclear.
+ * Where the sheet names a class that does not cast yet, the one that does has every spell.
  */
 export function spellClass(data: unknown, spell: AbilitySpell, lists?: Lists): string | undefined {
   const casting = castingClasses(data);
+  if (namesEarly(data, casting)) return casting[0].name;
   if (casting.length < 2) return undefined;
   const classes = sheetClassLevels(data).map((c) => c.name);
   const named = [choiceClass(data, spell.fromChoice?.feature), spell.class].flatMap((c) => classes.find((name) => same(name, c)) ?? []);
@@ -107,8 +118,10 @@ export function withSpellAbility<T>(data: T, spell: AbilitySpell, lists?: Lists)
 /** The sheet as it casts from an item that asks for the wielder's own ability: the best of its casting classes'. */
 export function withBestSpellAbility<T>(data: T): T {
   const casting = castingClasses(data);
-  if (casting.length < 2) return data;
-  return casting.map((c) => withAbility(data, c.ability)).reduce((best, next) => (spellcastingAbilityModifier(next) > spellcastingAbilityModifier(best) ? next : best), data);
+  const early = namesEarly(data, casting);
+  if (casting.length < 2 && !early) return data;
+  const sheets = casting.map((c) => withAbility(data, c.ability));
+  return sheets.reduce((best, next) => (spellcastingAbilityModifier(next) > spellcastingAbilityModifier(best) ? next : best), early ? sheets[0] : data);
 }
 
 /** A spell of the sheet with the name it is listed by and its library link; `byName` where the library knows it by name alone (a spell a feature gives). */

@@ -81,6 +81,10 @@ it.each(['Paladin', 'Ranger'])('a %s casts from its 2nd level: before it, an ite
   expect(castingClasses(sheet(1)).map((c) => c.name)).toEqual(['Cleric']);
   expect(castingClasses(sheet(2)).map((c) => c.name)).toEqual(['Cleric', name]);
   expect(numbers(withBestSpellAbility(sheet(1)))).toEqual(['wis', 12, 4]);
+  // Named by the sheet, it still casts nothing: not with the higher Charisma, not for a row of its own.
+  const named = { ...sheet(1), spellcasting: { class: name, ability: 'charisma' } };
+  expect(numbers(withBestSpellAbility(named))).toEqual(['wis', 12, 4]);
+  expect(numbers(withSpellAbility(named, { class: name }))).toEqual(['wis', 12, 4]);
 });
 
 describe('Spiritual Weapon', () => {

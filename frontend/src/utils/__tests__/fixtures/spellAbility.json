@@ -17,7 +17,9 @@
     "wizardOnly": { "classes": [{ "name": "Wizard", "level": 6 }], "casting": { "class": "Wizard", "ability": "intelligence" } },
     "clericPaladin1": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Paladin", "level": 1 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
     "clericPaladin2": { "classes": [{ "name": "Cleric", "level": 3 }, { "name": "Paladin", "level": 2 }], "casting": { "class": "Cleric", "ability": "wisdom" } },
-    "wizardFighter": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Fighter", "level": 3 }], "casting": { "class": "Wizard", "ability": "wisdom" } }
+    "wizardFighter": { "classes": [{ "name": "Wizard", "level": 3 }, { "name": "Fighter", "level": 3 }], "casting": { "class": "Wizard", "ability": "wisdom" } },
+    "paladinNamed": { "classes": [{ "name": "Paladin", "level": 1 }, { "name": "Cleric", "level": 4 }], "casting": { "class": "Paladin", "ability": "charisma" } },
+    "rangerNamed": { "classes": [{ "name": "Ranger", "level": 1 }, { "name": "Bard", "level": 4 }], "casting": { "class": "Ranger", "ability": "wisdom" } }
   },
   "cases": [
     { "name": "Fire Bolt of a cleric and wizard, by its row's class", "sheet": "clericFirst", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard" }, "ability": "int", "dc": 15, "attack": 7 },
@@ -37,6 +39,8 @@
     { "name": "and not for the other", "sheet": "changedByHand", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard" }, "ability": "int", "dc": 15, "attack": 7 },
     { "name": "one casting class: the ability changed by hand holds", "sheet": "wizardFighter", "spell": { "name": "Fire Bolt", "level": 0, "class": "Wizard", "librarySpellId": "fire-bolt" }, "ability": "wis", "dc": 13, "attack": 5 },
     { "name": "a paladin of 1st level does not cast yet", "sheet": "clericPaladin1", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "wis", "dc": 13, "attack": 5 },
-    { "name": "a paladin of 2nd level does", "sheet": "clericPaladin2", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "cha", "dc": 12, "attack": 4 }
+    { "name": "a paladin of 2nd level does", "sheet": "clericPaladin2", "spell": { "name": "Bless", "level": 1, "class": "Paladin" }, "ability": "cha", "dc": 12, "attack": 4 },
+    { "name": "the sheet names a paladin of 1st level: the cleric's own ability", "sheet": "paladinNamed", "spell": { "name": "Guiding Bolt", "level": 1, "class": "Cleric" }, "ability": "wis", "dc": 13, "attack": 5 },
+    { "name": "the sheet names a ranger of 1st level: the bard's own ability", "sheet": "rangerNamed", "spell": { "name": "Vicious Mockery", "level": 0, "class": "Bard" }, "ability": "cha", "dc": 12, "attack": 4 }
   ]
 }
