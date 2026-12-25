@@ -12,7 +12,7 @@ import { SearchBox } from '@/components/campaign/panelList';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { useToast } from '@/contexts/ToastContext';
 import { framingAssetId } from '@/hooks/useAssetFraming';
@@ -184,9 +184,9 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
             maxHeightClass="max-h-64"
             leadingItem={
               <button type="button" onClick={handleClearImage} title="Use the letter." aria-pressed={!current.imageUrl}
-                className={cn('flex aspect-square flex-col items-center justify-center gap-1 rounded-ui border-2 bg-fill text-sm text-ink-muted', current.imageUrl ? 'border-transparent' : 'border-brand')}>
+                className={cn('flex aspect-square flex-col items-center justify-center gap-2 rounded-ui border-2 bg-fill text-xs text-ink-muted', current.imageUrl ? 'border-transparent' : 'border-brand')}>
                 <TokenSymbol icon={icon} name={current.name} type={type} disposition={disposition} className="size-8" />
-                None
+                <span className="[text-box:trim-both_cap_alphabetic]">None</span>
               </button>
             }
           />
@@ -211,11 +211,13 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
             <Button variant="primary" loading={isSavingToCreature} disabled={!duplicateName.trim()} onClick={handleConfirmDuplicate}>Create and save</Button>
           </>}
         >
-          <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void handleConfirmDuplicate(); }}>
-            <p className="text-base text-ink-secondary">This is an SRD creature. A custom copy will be created in your campaign library.</p>
-            {duplicateWarning && <Hint className="text-warning-ink">{duplicateWarning}</Hint>}
-            <FieldLabel htmlFor="custom-creature-name">Name for the custom creature</FieldLabel>
-            <input id="custom-creature-name" type="text" value={duplicateName} onChange={(e) => setDuplicateName(e.target.value)} placeholder="e.g. Goblin (Forest Variant)" className={cn(FIELD_BOX, 'w-full')} autoFocus />
+          <form onSubmit={(e) => { e.preventDefault(); void handleConfirmDuplicate(); }}>
+            <ModalLead className="text-wrap!">This is an SRD creature. A custom copy will be created in your campaign library.</ModalLead>
+            <div className="flex flex-col gap-3">
+              {duplicateWarning && <Hint className="text-warning-ink">{duplicateWarning}</Hint>}
+              <FieldLabel htmlFor="custom-creature-name">Name for the custom creature</FieldLabel>
+              <input id="custom-creature-name" type="text" value={duplicateName} onChange={(e) => setDuplicateName(e.target.value)} placeholder="e.g. Goblin (Forest Variant)" className={cn(FIELD_BOX, 'w-full')} data-autofocus />
+            </div>
           </form>
         </Modal>
       )}

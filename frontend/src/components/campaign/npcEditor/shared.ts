@@ -3,9 +3,12 @@
 
 /** 44 px, radius 12, the darker well, a faint line of the ink. */
 export const FIELD_BOX =
-  'h-11 min-w-0 rounded-xl border border-ink/20 bg-surface-dark px-3 text-base text-ink outline-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand disabled:opacity-50';
+  'h-11 min-w-0 rounded-xl border border-ink/20 bg-surface-dark px-3 text-base text-ink outline-none placeholder:text-ink-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand disabled:opacity-50';
 
 /** A number typed into a box: centred and bold, no spinner. */
+/** A select on the same box: the shared select is transparent, and its chevron is 20 px where the sketch draws 18. */
+export const SELECT_BOX = `${FIELD_BOX} w-full bg-surface-dark! pr-3! hover:bg-fill! aria-expanded:bg-fill! [&>svg]:size-4.5!`;
+
 export const NUMBER_BOX = `${FIELD_BOX} input-field-number text-center font-bold tabular-nums placeholder:font-normal`;
 
 /** The "..." button of a row. */

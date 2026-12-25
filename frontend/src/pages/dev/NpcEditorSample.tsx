@@ -3,8 +3,9 @@
 // The approved token editor sketch (zeigen-npc-2, board 11-npc-editor-2) with
 // its sample data, the real NpcQuickEditor, no server: /dev/tokens?senses=npc
 // with &sketch for the first view, or &sketch=obscured | maren | light | nohp |
-// full | former for the board's other states. &press=A;B presses the buttons
-// named A, then B (folds, windows). Dev only; the names are invented.
+// full | former | pick | picture for the board's other states. &press=A;B presses
+// the buttons named A, then B (folds, windows); "=text" types into the focused
+// field. Dev only; the names are invented.
 // ============================================
 
 import { useEffect, useState } from 'react';
@@ -31,7 +32,13 @@ const STATES: Record<string, { token: Partial<Token>; press?: string[] }> = {
   nohp: { token: { hp: null, statBlock: undefined, creatureTemplateId: undefined, disposition: TokenDisposition.NEUTRAL, conditions: [] } },
   full: { token: { conditions: Array.from({ length: TOKEN_LIMITS.maxConditions }, (_, i) => (i === 0 ? 'Poisoned' : `Mark ${i}`)), hiddenConditions: [] } },
   former: { token: { controlledBy: 'aren' }, press: ['Token'] },
+  pick: { token: { conditions: ['Frightened'] } },
+  picture: { token: { imageUrl: '00000000-0000-4000-8000-000000000001' } },
 };
+
+/** The picture window's nine sample pictures, each a plain gradient. */
+const TINTS = ['#7a4a3a', '#3f5d52', '#4a4a78', '#6d5a2e', '#5b3a5f', '#2f5668', '#74423f', '#45603a', '#585858'];
+const tint = (id: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${TINTS[Number(id.slice(3))] ?? TINTS[0]}"/></svg>`)}`;
 
 const member = (userId: string, displayName: string, role = 'PLAYER') => ({ userId, role, user: { displayName } });
 const campaignValue = {
@@ -42,8 +49,17 @@ const campaignValue = {
 const noop = () => {};
 const wait = () => new Promise((resolve) => setTimeout(resolve, 150));
 /** A button by its name: the accessible label, the title or the first words. */
-const button = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-token-editor] button'))
+const button = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
   .find((b) => [b.getAttribute('aria-label'), b.title, b.textContent].some((said) => said?.startsWith(name)));
+
+/** Types into the focused field, or the open window's, as a person would, so React sees it. */
+const type = (text: string) => {
+  const active = document.activeElement;
+  const field = active instanceof HTMLInputElement ? active : document.querySelector<HTMLInputElement>('[aria-modal="true"] input:not([type="file"])');
+  if (!field) return;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, text);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+};
 
 export default function NpcEditorSample({ state, press }: { state: string; press: string | null }) {
   const shown = STATES[state] ?? STATES.top;
@@ -51,7 +67,12 @@ export default function NpcEditorSample({ state, press }: { state: string; press
   useState(() => {
     // shortcut: the dev page answers the editor's requests itself; there is no server behind it.
     api.getCharacter = async () => ({ character: { id: 'maren-sheet', gameSystem: GameSystem.FIFTH_EDITION, data: { darkvisionFeet: 60 } } as unknown as Character });
-    api.getCreature = (async () => ({ id: 'bandit', name: 'Bandit', statBlock: holt.statBlock })) as unknown as typeof api.getCreature;
+    api.getCreature = (async () => ({ id: 'bandit', name: state === 'picture' ? 'Bandit (Harbour Watch)' : 'Bandit', statBlock: holt.statBlock })) as unknown as typeof api.getCreature;
+    api.listAssets = (async () => ({ assets: TINTS.map((_, i) => ({ id: `pic${i}`, name: `Picture ${i + 1}` })), pagination: { page: 1, totalPages: 1 } })) as unknown as typeof api.listAssets;
+    api.getAssetThumbnailUrl = tint;
+    api.getAssetFramings = (async () => ({ framings: {} })) as unknown as typeof api.getAssetFramings;
+    api.listCreatures = (async () => ({ creatures: [] })) as unknown as typeof api.listCreatures;
+    api.updateCreature = (async () => { throw Object.assign(new Error('SRD'), { response: { status: 403 } }); }) as typeof api.updateCreature;
     api.updateToken = (async (_c: string, _m: string, id: string, { hpChange: _hp, ...changes }: Record<string, unknown>) =>
       ({ token: { ...useGameStore.getState().tokens[id], ...changes } })) as unknown as typeof api.updateToken;
     useGameStore.setState({ tokens: { [edited.id]: edited }, effects: [] });
@@ -63,7 +84,9 @@ export default function NpcEditorSample({ state, press }: { state: string; press
     void (async () => {
       for (const name of names) {
         await wait();
-        if (!gone) button(name)?.click();
+        if (gone) return;
+        if (name.startsWith('=')) type(name.slice(1));
+        else button(name)?.click();
       }
     })();
     return () => { gone = true; };

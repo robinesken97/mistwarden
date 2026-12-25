@@ -449,7 +449,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               onTrack={(max) => void enableHpTracking(max)}
             />
           )}
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="mt-2 grid grid-cols-2 gap-2 first:mt-0">
             <Tile
               key={`initiative-${token.id}`}
               label="Initiative"
@@ -547,12 +547,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             aria-label="DM notes (not shown to players)"
             placeholder="Guard post, special abilities, loot"
             rows={3}
-            className="mt-6 block h-20 w-full resize-none rounded-[10px] border border-ink/20 bg-surface-dark px-3 py-[11px] text-sm leading-5 text-ink outline-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand pointer-coarse:text-base"
+            className="mt-6 block h-20 w-full resize-none rounded-[10px] border border-ink/20 bg-surface-dark px-3 py-[11px] text-sm leading-5 text-ink outline-none placeholder:text-ink-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand pointer-coarse:text-base"
           />
         </div>
 
         <div className="mt-4 grid">
-          <Button variant="soft" className="text-danger-ink" disabled={isRemoving} onClick={() => setConfirmingRemove(true)}>{isRemoving ? 'Removing' : 'Remove from map'}</Button>
+          <Button variant="soft" className="text-danger-ink!" disabled={isRemoving} onClick={() => setConfirmingRemove(true)}>{isRemoving ? 'Removing' : 'Remove from map'}</Button>
         </div>
       </EditorShell>
       {showImagePicker && (

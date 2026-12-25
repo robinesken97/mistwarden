@@ -42,7 +42,7 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
   if (!hp || hp.max <= 0) {
     return (
       <>
-        <p className="-mt-1 text-center text-sm text-ink-muted">No hit point tracking.</p>
+        <p className="-mt-1 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No hit point tracking.</p>
         <form
           className="mt-6 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2"
           onSubmit={(e) => { e.preventDefault(); if (amount > 0) { onTrack(amount); done(); } }}
@@ -77,7 +77,7 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
             <ScenesMenu
               label="More for the hit points"
               title="More for the hit points."
-              buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink')}
+              buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink!')}
               asPanel
               items={[
                 { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },

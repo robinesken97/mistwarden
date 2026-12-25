@@ -91,7 +91,7 @@ export function ConditionWindow({ conditions, offeredConditions, offeredEffects,
     return (
       <Row key={name} as="button" aria-pressed={on} disabled={!on && full} aria-describedby={!on && full ? fullId : undefined} onClick={() => toggle(name)}
         className="w-full text-left disabled:opacity-50"
-        lead={<Ring name={name} />} title={name} trailing={on ? <Check className="size-5 text-brand-ink" aria-hidden="true" /> : <span className="size-5" />} />
+        lead={<Ring name={name} />} title={name} trailing={<span className="flex w-6 justify-center">{on && <Check className="size-5 text-brand-ink" aria-hidden="true" />}</span>} />
     );
   });
   const groups = [
@@ -131,7 +131,7 @@ export function ConditionWindow({ conditions, offeredConditions, offeredEffects,
           </div>
         ))}
         {typed !== '' && !has([...offered, ...own], typed) && (
-          <button type="button" onClick={addOwn} disabled={full} aria-describedby={full ? fullId : undefined} className="block w-full rounded-[10px] py-3 text-left hover:bg-fill disabled:opacity-50">
+          <button type="button" onClick={addOwn} disabled={full} aria-describedby={full ? fullId : undefined} className={cn('block w-full rounded-[10px] text-left hover:bg-fill disabled:opacity-50', groups.length > 0 ? 'pt-3' : 'pt-4')}>
             <AddLine>{`Add “${typed}”`}</AddLine>
           </button>
         )}
@@ -169,9 +169,9 @@ export default function ConditionsGroup({ conditions, offeredConditions, offered
                 className="[&>.row-acts]:-mr-2!"
                 actions={<>
                   {isDmOnly && (
-                    <IconButton ghost size="box" className="hit-44 size-10!" icon={dm ? EyeOff : Eye} label={`DM only: ${c}`} aria-pressed={dm} title={dm ? 'DM only. Show it to the players.' : 'Hide it from the players.'} onClick={() => onDmOnly(c)} />
+                    <IconButton ghost size="box" className="hit-44 size-10! [&>svg]:size-4.5!" icon={dm ? EyeOff : Eye} label={`DM only: ${c}`} aria-pressed={dm} title={dm ? 'DM only. Show it to the players.' : 'Hide it from the players.'} onClick={() => onDmOnly(c)} />
                   )}
-                  <IconButton ghost size="box" className="hit-44 size-10!" icon={X} label={`Remove ${c}`} title={`Remove ${c}.`} onClick={() => onRemove(c)} />
+                  <IconButton ghost size="box" className="hit-44 size-10! [&>svg]:size-4.5!" icon={X} label={`Remove ${c}`} title={`Remove ${c}.`} onClick={() => onRemove(c)} />
                 </>}
               />
             );

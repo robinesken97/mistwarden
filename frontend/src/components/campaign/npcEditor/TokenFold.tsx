@@ -5,11 +5,10 @@ import { useId } from 'react';
 import { Hint } from '@/components/ui/Block';
 import { Select } from '@/components/ui/Input';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
-import { cn } from '@/utils/cn';
 import { TOKEN_ICONS, isTokenIcon, type TokenIcon } from '@/utils/tokenIcons';
 import type { tokenControllerStanding } from '@/utils/tokenCopy';
 import FoldHead from './FoldHead';
-import { FIELD_BOX } from './shared';
+import { SELECT_BOX } from './shared';
 
 const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
 
@@ -33,7 +32,7 @@ export default function TokenFold({ icon, autoIcon, onIcon, controlledBy, contro
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-3">
           <FieldLabel htmlFor={symbolId}>Symbol</FieldLabel>
-          <Select id={symbolId} value={isTokenIcon(icon) ? icon : 'auto'} onChange={(e) => onIcon(e.target.value === 'auto' ? null : e.target.value as TokenIcon)} className={cn(FIELD_BOX, 'w-full')}>
+          <Select id={symbolId} value={isTokenIcon(icon) ? icon : 'auto'} onChange={(e) => onIcon(e.target.value === 'auto' ? null : e.target.value as TokenIcon)} className={SELECT_BOX}>
             <option value="auto">Automatic ({autoIcon ? iconLabel(autoIcon) : 'Letter'})</option>
             {TOKEN_ICONS.map((i) => <option key={i} value={i}>{iconLabel(i)}</option>)}
           </Select>
@@ -41,7 +40,7 @@ export default function TokenFold({ icon, autoIcon, onIcon, controlledBy, contro
         </div>
         <div className="flex flex-col gap-3">
           <FieldLabel as="div">Controlled by</FieldLabel>
-          <Select aria-label="Controlled By" value={controlledBy ?? 'none'} onChange={(e) => onController(e.target.value === 'none' ? null : e.target.value)} className={cn(FIELD_BOX, 'w-full')}>
+          <Select aria-label="Controlled By" value={controlledBy ?? 'none'} onChange={(e) => onController(e.target.value === 'none' ? null : e.target.value)} className={SELECT_BOX}>
             <option value="none">Nobody (DM controls)</option>
             {/* A controller who is no longer a player is shown, so the box says who the token names, and cannot be picked again. */}
             {former && controlledBy && <option value={controlledBy} disabled>{former.name ?? 'A former member'} (no longer a player)</option>}

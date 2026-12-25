@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { TABLE_CARD } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, TABLE_CARD } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 
 export default function EditorShell({ name, head, onClose, children }: { name: string; head: ReactNode; onClose: () => void; children: ReactNode }) {
@@ -33,12 +33,14 @@ export default function EditorShell({ name, head, onClose, children }: { name: s
       className={cn(
         TABLE_CARD,
         'fixed z-45 flex flex-col overflow-hidden text-ink outline-none',
-        // Phone: a sheet from the bottom edge. From the tablet on: a 360 px card at the right, beside the rail from 1024 px.
-        'inset-x-0 bottom-0 max-h-[85dvh] rounded-b-none pb-[env(safe-area-inset-bottom)]',
-        'sm:left-auto sm:w-90 sm:max-h-none sm:rounded-b-2xl sm:pb-0 sm:top-[calc(env(safe-area-inset-top)+4.25rem)] sm:right-[max(0.5rem,env(safe-area-inset-right))]',
-        'sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)] lg:bottom-[max(0.5rem,env(safe-area-inset-bottom))] lg:right-[calc(max(0.5rem,env(safe-area-inset-right))+3.875rem)]',
+        // Phone: a sheet from below, on the tab card and under the top cards, as the table's own. From the tablet on: a 360 px card at the right, beside the map's tools.
+        'left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] max-h-[calc(100dvh-8.875rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]',
+        ABOVE_PHONE_TABS_CLASS,
+        'sm:left-auto sm:w-90 sm:max-h-none sm:top-[calc(env(safe-area-inset-top)+4.25rem)]',
+        'sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)] lg:bottom-[max(0.5rem,env(safe-area-inset-bottom))] sm:right-[calc(max(0.5rem,env(safe-area-inset-right))+3.875rem)]',
       )}
     >
+      <span aria-hidden="true" className="flex h-4 shrink-0 items-center justify-center sm:hidden"><span className="h-1 w-9 rounded-full bg-ink/30" /></span>
       <header className="flex shrink-0 items-center gap-3 border-b border-hairline px-[15px] pt-[15px] pb-4">{head}</header>
       {/* One column with 12 px between its parts, so a group head stands 28 px under what precedes it (index.css .block-col); 24 under a folded head. 15 px beside the card's 1 px border: the sketch's 16. */}
       <div className="block-col flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-[15px] pb-[15px] [&>.group-head+.group-head]:mt-3">{children}</div>

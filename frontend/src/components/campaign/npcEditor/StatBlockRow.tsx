@@ -29,7 +29,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
   useEffect(() => { if (!has) setRemoving(false); }, [has]);
   if (!has) {
     return (
-      <button type="button" onClick={onAdd} className="block w-full rounded-[10px] py-2 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+      <button type="button" onClick={onAdd} className="-mb-2 block w-full rounded-[10px] py-2 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
         <AddLine>Add stat block</AddLine>
       </button>
     );
@@ -54,7 +54,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
               { kind: 'command', id: 'remove', label: 'Remove stat block', tone: 'danger', run: () => setRemoving(true) },
             ]}
           >
-            <Ellipsis className="size-5" aria-hidden="true" />
+            <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
           </ScenesMenu>
         }
       />

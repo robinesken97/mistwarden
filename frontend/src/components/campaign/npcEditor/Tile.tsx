@@ -3,6 +3,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Feather, type LucideIcon } from 'lucide-react';
+import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import { cn } from '@/utils/cn';
 
 interface TileProps {
@@ -23,16 +24,20 @@ export default function Tile({ label, icon: Icon, value, draft, unit, title, sig
   const [open, setOpen] = useState(false);
   const shown = draft ?? value;
   const box = 'flex h-17 flex-col items-center justify-center gap-2.5 rounded-xl border border-ink/20 bg-surface-dark';
+  // The icon hangs over its line, so the words alone set the block's height (sketch zeigen-npc-2).
+  const name = (
+    <span className={cn('flex items-center gap-1.5 text-sm leading-4 text-ink-muted', SKETCH_LINE)}>
+      <Icon className="-my-[3px] size-4" aria-hidden="true" />
+      <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
+    </span>
+  );
   const figure = (
     <>
-      <span className={cn('flex h-6 items-baseline gap-1 text-2xl leading-6 font-bold tabular-nums', shown === '' && 'font-normal text-ink-muted')}>
-        {shown === '' ? '–' : shown}
-        {unit && <small className="text-sm font-normal text-ink-muted">{unit}</small>}
+      <span className={cn('flex items-baseline gap-1 text-2xl leading-6 font-bold', shown === '' && 'font-normal text-ink-muted')}>
+        <span className="[text-box:trim-both_cap_alphabetic]">{shown === '' ? '–' : shown}</span>
+        {unit && <small className="flex text-sm font-normal text-ink-muted"><span className="[text-box:trim-both_cap_alphabetic]">{unit}</span></small>}
       </span>
-      <span className="flex items-center gap-1.5 text-sm leading-4 text-ink-muted">
-        <Icon className="size-4" aria-hidden="true" />
-        <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
-      </span>
+      {name}
     </>
   );
   if (!open) {
@@ -54,12 +59,10 @@ export default function Tile({ label, icon: Icon, value, draft, unit, title, sig
         onChange={(e) => onType(e.target.value.replace(signed ? /[^0-9-]/g : /[^0-9]/g, '').slice(0, 4))}
         onBlur={() => { setOpen(false); onDone(); }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        className="h-6 w-full bg-transparent text-center text-2xl font-bold tabular-nums text-ink outline-none"
+        // As tall as the closed figure's capitals, so the name below stays where it is.
+        className="-my-[3.5px] h-6 w-full bg-transparent text-center text-2xl font-bold text-ink outline-none"
       />
-      <span className="flex items-center gap-1.5 text-sm leading-4 text-ink-muted">
-        <Icon className="size-4" aria-hidden="true" />
-        <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
-      </span>
+      {name}
     </label>
   );
 }

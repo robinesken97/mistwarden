@@ -15,8 +15,9 @@ export default function FoldHead({ title, value, children }: { title: string; va
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="hit-44 block min-h-0! my-0! rounded-sm text-center select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
           <span className="block [text-box:trim-both_cap_alphabetic]">
             {title}
-            <Chevron aria-hidden="true" strokeWidth={2.75} className="ml-1.5 inline-block size-3.5 text-ink-muted align-[calc(.5cap_-_.4375rem)]" />
-            {!open && value && <span className="ml-1.5 font-normal text-ink-muted">{value}</span>}
+            {/* The sketch's gaps to the 14 px chevron's box, open and shut: its drawing stands 6 px from the word. */}
+            <Chevron aria-hidden="true" strokeWidth={2.75} className={cn('inline-block size-3.5 text-ink-muted align-[calc(.5cap_-_.4375rem)]', open ? 'ml-[2.5px] -mr-[3.5px]' : 'ml-[0.75px]')} />
+            {!open && value && <span className="ml-[2.75px] font-normal text-ink-muted">{value}</span>}
           </span>
         </button>
       </BlockHeader>

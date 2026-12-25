@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Image as ImageIcon, X } from 'lucide-react';
 import TokenSymbol, { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import IconButton from '@/components/ui/IconButton';
+import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
+import { cn } from '@/utils/cn';
 import { CREATURE_DISC, hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Token } from '@/types';
@@ -35,7 +37,7 @@ export default function EditorHead({ token, type, icon, disposition, name, onNam
         {token.imageUrl
           ? <SymbolDisc picture={token.imageUrl} ring={ring} {...CREATURE_DISC} className="size-10" />
           : <TokenSymbol icon={icon} name={token.name} type={type} disposition={disposition} className="size-10" />}
-        <span className="absolute -right-1 -bottom-1 grid size-[1.125rem] place-items-center rounded-full bg-surface text-ink-secondary">
+        <span className={cn('absolute -right-1 -bottom-1 grid size-[1.125rem] place-items-center rounded-full bg-surface text-ink-secondary', SKETCH_LINE)}>
           <ImageIcon className="size-3" aria-hidden="true" />
         </span>
       </button>

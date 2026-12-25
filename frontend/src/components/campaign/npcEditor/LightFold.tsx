@@ -18,7 +18,7 @@ import type { CarriedLight } from '@/types/walls';
 import type { Token, UpdateTokenRequest } from '@/types';
 import FoldHead from './FoldHead';
 import Switch from './Switch';
-import { FIELD_BOX, NUMBER_BOX } from './shared';
+import { NUMBER_BOX, SELECT_BOX } from './shared';
 
 function RadiusField({ label, name, value, onCommit }: { label: string; name: string; value: number; onCommit: (n: number) => void }) {
   const id = useId();
@@ -56,7 +56,8 @@ export default function LightFold({ token, save }: { token: Token; save: (change
   const lightNote = <Hint>Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>;
   return (
     <FoldHead title="Light and facing" value={summary}>
-      <div className="flex flex-col gap-6">
+      {/* The switch row brings its own 12 px of air, which this column hides from the head (the sketch: 16 to the row). */}
+      <div className="-mt-3 flex flex-col gap-6">
         <div className={cn(lit && '-mb-2')}>
           <Switch title="Carries a light" hint="A torch or lamp that moves with it." checked={lit} onChange={(on) => change({ enabled: on })} />
         </div>
@@ -68,7 +69,7 @@ export default function LightFold({ token, save }: { token: Token; save: (change
                 aria-label="Light source"
                 value={preset}
                 onChange={(e) => { const p = LIGHT_PRESETS.find((x) => x.label === e.target.value); if (p) change({ brightRadius: p.bright, dimRadius: p.dim }); }}
-                className={cn(FIELD_BOX, 'w-full')}
+                className={SELECT_BOX}
               >
                 {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
                 {preset === 'Custom' && <option value="Custom">Custom</option>}
@@ -80,7 +81,7 @@ export default function LightFold({ token, save }: { token: Token; save: (change
             </div>
             <div className="flex flex-col gap-2">
               <FieldLabel as="div">Light color</FieldLabel>
-              <div role="group" aria-label="Light color" className="flex h-11 items-center justify-between">
+              <div role="group" aria-label="Light color" className="flex h-11 items-center justify-between px-1">
                 {LIGHT_COLOR_PRESETS.map((c) => (
                   <button
                     key={c.value} type="button"
@@ -88,7 +89,7 @@ export default function LightFold({ token, save }: { token: Token; save: (change
                     aria-pressed={light.color === c.value}
                     title={`${c.label}.`}
                     onClick={() => change({ color: c.value })}
-                    className={cn('hit-44 size-7 rounded-full border-2', light.color === c.value ? 'border-ink' : 'border-transparent')}
+                    className={cn('hit-44 size-7 rounded-full', light.color === c.value && 'shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)]')}
                     style={{ backgroundColor: c.value }}
                   />
                 ))}
