@@ -426,7 +426,7 @@ export default function EditMapModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Map name..."
+                  placeholder="Map name"
                   className={cn('input-field', FIELD)}
                   maxLength={100}
                 />
@@ -629,7 +629,7 @@ export default function EditMapModal({
 
                   {/* Lighting and fog: under the preview, in the right column. */}
                   <Block role="group" aria-labelledby="edit-map-lighting-fog">
-                    <BlockHeader tone="sub" id="edit-map-lighting-fog" className="[--sub-above:1.5rem]">Lighting and fog</BlockHeader>
+                    <BlockHeader tone="sub" id="edit-map-lighting-fog" className="[--sub-above:0.75rem]">Lighting and fog</BlockHeader>
                     <BlockRows>
                       <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls." hintId="edit-map-lighting-help">
                         <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />

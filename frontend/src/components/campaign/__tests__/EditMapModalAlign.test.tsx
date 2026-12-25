@@ -81,7 +81,7 @@ describe('Edit Map, Align on map', () => {
   it('has no warning for a form whose grid is as it was', () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
     expect(screen.queryByTestId('grid-change-notice')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('Map name...'), { target: { value: 'Crossing 2' } });
+    fireEvent.change(screen.getByPlaceholderText('Map name'), { target: { value: 'Crossing 2' } });
     expect(screen.queryByTestId('grid-change-notice')).not.toBeInTheDocument();
   });
 

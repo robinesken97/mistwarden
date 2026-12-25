@@ -22,7 +22,7 @@ import SceneCopyDialog, { type SceneCopyKind } from '@/components/campaign/Scene
 import GridAlign from '@/components/campaign/GridAlign';
 import { Modal } from '@/components/ui';
 import { InPanelContext, PanelCloseContext } from '@/components/ui/SlideOver';
-import { OPEN, ONLY, PLAYER, Page, Rail, STATE, Table, noop, usePress } from './panelHarness';
+import { OPEN, ONLY, PLAYER, Page, Rail, STATE, Table, noop, sketch, usePress } from './panelHarness';
 
 /** A picture with a grid printed on it, 70 px cells on 1400 x 980, for Align on map. */
 const PICTURE = (() => {
@@ -57,7 +57,7 @@ const STEPS: Record<string, Array<{ name: string; row?: string; value?: string }
 function Manager() {
   usePress(OPEN && STEPS[OPEN] ? STEPS[OPEN] : null);
   return (
-    <Rail label={`Scenes panel, ${PLAYER ? 'player (GM only, nothing is drawn)' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
+    <Rail label={`Scenes panel, ${PLAYER ? 'player (GM only, nothing is drawn)' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`} height={sketch ? 'h-[51.625rem]' : undefined}>
       <InPanelContext.Provider value>
         <PanelCloseContext.Provider value="fold">
           <div className="absolute inset-0 flex flex-col overflow-y-auto">{!PLAYER && <MapManager isOpen onClose={noop} />}</div>

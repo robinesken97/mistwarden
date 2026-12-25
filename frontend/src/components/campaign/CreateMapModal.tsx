@@ -424,7 +424,7 @@ export default function CreateMapModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Tavern Interior, World Map..."
+                  placeholder="e.g. Tavern interior"
                   className={cn('input-field', FIELD)}
                   maxLength={100}
                 />

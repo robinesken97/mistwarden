@@ -90,7 +90,7 @@ describe('Edit Map and the spirit layer', () => {
   it('leaves the spirit layer out of a save that only renames the map', async () => {
     open();
     await screen.findByText(`${SPIRIT}: spirit-asset`);
-    fireEvent.change(screen.getByPlaceholderText('Map name...'), { target: { value: 'The Drowned Crown' } });
+    fireEvent.change(screen.getByPlaceholderText('Map name'), { target: { value: 'The Drowned Crown' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
@@ -100,7 +100,7 @@ describe('Edit Map and the spirit layer', () => {
   it('leaves it out for a map listed without the picture, as an older list was', async () => {
     const { spiritLayerUrl: _dropped, ...older } = listed as unknown as Record<string, unknown>;
     open(older as unknown as CampaignMap);
-    fireEvent.change(screen.getByPlaceholderText('Map name...'), { target: { value: 'Renamed' } });
+    fireEvent.change(screen.getByPlaceholderText('Map name'), { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(updateMap).toHaveBeenCalled());

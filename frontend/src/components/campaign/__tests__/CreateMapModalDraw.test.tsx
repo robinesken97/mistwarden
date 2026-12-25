@@ -93,7 +93,7 @@ function open(onCreated = vi.fn(), onClose = vi.fn()) {
 const setSize = (name: string, value: number) => {
   fireEvent.change(screen.getByRole('spinbutton', { name }), { target: { value: String(value) } });
 };
-const name = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Tavern Interior/), { target: { value: text } });
+const name = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Tavern interior/), { target: { value: text } });
 const create = async () => {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create' })); });
 };
