@@ -192,6 +192,8 @@ const ROLL_ANSWER_TIMEOUT_MS = 10_000;
 export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; error: string; local?: true };
 export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number }>;
 export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
+/** `done` false: it did nothing, as `warning` says. */
+export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number }>;
 export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
 export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
@@ -661,6 +663,16 @@ class SocketClient {
 
   recoverAmmo(characterId: string): Promise<AmmoRecoveredAck> {
     return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; spend?: boolean }): Promise<GearUsedAck> {
+    return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
+  }
+
+  /** The character's owner asks the DM what an item is; the answer is the same whatever it is. */
+  askAboutItem(data: { characterId: string; inventoryIndex: number; name: string }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('item.identify.ask', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */

@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (items on the sheet at the table)
+- In the sheet's Inventory, a healer's kit and an antitoxin have **Use on** with a target, basic poison has **Coat a weapon**, and **Ask DM** in a row's "..." asks what an item is. The server counts the use.
+- The DM reads there what an unidentified item truly is and which curse its player does not know of, and can identify it, set, change, reveal, lift or remove a curse, and forget the entry. Players are sent none of it.
+- A curse that has shown itself is written on its row. An opened row shows at most three buttons, the others stand in its "...".
+
 ### Added (cards at the table)
 - What the server asks or tells in play now has a card: a check or save the DM asks for (the player rolls it or types the d20, the DM sees who has rolled), reminders of the table's own rules with **Ask for the save** and **Roll on table**, lair actions on initiative count 20, legendary actions left, and Turn Undead and Turn the Unholy with their result.
 - A reaction card with several reactions lets you pick one, and the slot for a spell. It says when a creature enters your reach instead of leaving it.

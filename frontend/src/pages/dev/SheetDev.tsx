@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2026-12-23.
 // /dev/sheet: the new sheet (components/sheet) with sample characters. ?only=aldric,fighter,level1,down,long
+// &press=Use Healer's Kit on someone presses what has that name once the row is open, several one after another (&press=More for Club&press=Change curse).
 // &w=384&h=772&tab=spells&open=Fireball&theme=<id>. Each 5d slice adds its samples in ./sheet (part.ts), not here.
 
 import { useEffect, useState } from 'react';
@@ -92,11 +93,19 @@ export default function SheetDev() {
     if (tab) document.querySelectorAll<HTMLElement>(`[id$="-tab-${tab}"]`).forEach((el) => el.click());
     const open = Q.get('open');
     if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }));
+    // Scrolled to first: a menu closes as the list under it moves.
+    const presses = Q.getAll('press').map((name, i) => setTimeout(() => {
+      const el = [...document.querySelectorAll<HTMLElement>('button, [role=menuitem]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent) === name);
+      if (el?.getAttribute('role') !== 'menuitem') el?.scrollIntoView({ block: 'center' });
+      setTimeout(() => el?.click(), 300);
+    }, 800 * (i + 1)));
     // The cast menu, open with a Metamagic option picked (?cast=Fireball&pick=Quickened), after the time a new window takes no press.
     const cast = Q.get('cast'), pick = Q.get('pick');
     if (cast) setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="Cast ${cast}"]`)?.click());
     if (pick) setTimeout(() => document.querySelectorAll<HTMLElement>('[role="radio"]').forEach((el) => { if (el.textContent?.startsWith(pick)) el.click(); }), 500);
     setReady(true);
+    // Mounted twice in development: each is pressed once, or a menu would close again.
+    return () => presses.forEach(clearTimeout);
   }, []);
   return (
     <WebSocketContext.Provider value={FAKE_SOCKET}>

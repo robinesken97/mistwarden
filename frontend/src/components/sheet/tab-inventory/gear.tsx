@@ -1,0 +1,122 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What the table alone does with a row: a healer's kit or an antitoxin used on somebody, a weapon coated with basic poison (both
+ * `item.use`), and the owner's question to the DM what an item is (`item.identify.ask`). The server counts the use and sends the
+ * sheet again, so nothing here changes the row.
+ */
+
+import { useRef, useState } from 'react';
+import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
+import { WINDOW_ACTIONS } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
+import { useToast } from '@/contexts/ToastContext';
+import type { socketClient } from '@/services/socket';
+import { useGameStore } from '@/stores/gameStore';
+import type { Token } from '@/types';
+import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
+import { itemDisplayName } from '@/utils/libraryRowContent';
+import { rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
+import { basicPoisonEffect, usedGearOf, type UsedGear } from '@/utils/rules/itemUse';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+
+type Choice = readonly [value: string, label: string];
+/** The character itself among the targets: it is named to the server by no token. */
+const SELF = 'self';
+
+/** A sentence with its period, whatever the server ended it with. */
+export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/** The rows of the inventory basic poison goes on, by name as the server finds them: the first of a name. */
+export function coatable(inventory: readonly InventoryItem[]): Choice[] {
+  const names = inventory.filter((row) => (row.quantity ?? 1) > 0
+    && basicPoisonEffect(row, (rowWeaponStats(row) ?? srdWeaponByName(row.name))?.damageType).ok).map((row) => row.name);
+  return [...new Set(names)].map((name) => [name, itemDisplayName(name)] as const);
+}
+
+/** Whom the gear may be used on: the character first, then the creatures on the map this member is sent. A player's antitoxin only their own characters drink. */
+export function gearTargets(gear: UsedGear, self: { id: string; name: string }, tokens: readonly Token[], own: ReadonlySet<string> | null): Choice[] {
+  const others = tokens.filter((t) => t.type !== 'object' && t.characterId !== self.id
+    && (gear !== 'antitoxin' || own === null || (!!t.characterId && own.has(t.characterId))));
+  return [[SELF, self.name], ...others.map((t) => [t.id, tokenDisplayName(t)] as const)];
+}
+
+export function useTableItems(socket: typeof socketClient | undefined, characterId: string) {
+  const { showToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  // Held by the first press before the page draws again, so a double press sends once.
+  const out = useRef(false);
+  const once = async (work: () => Promise<void>) => {
+    if (out.current) return;
+    out.current = true;
+    setBusy(true);
+    try { await work(); } finally { out.current = false; setBusy(false); }
+  };
+  /** Sends one use and says what came of it; true where the server took it. */
+  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string): Promise<boolean> => {
+    let done = false;
+    await once(async () => {
+      const answer = await socket!.applyItem({ characterId, itemIndex: index, itemName: name, ...how });
+      if (!answer.ok) { showToast(sentence(answer.error), 'error'); return; }
+      done = true;
+      if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
+      if (answer.warning) showToast(sentence(answer.warning), 'warning');
+    });
+    return done;
+  };
+  const ask = (index: number, name: string) => once(async () => {
+    const answer = await socket!.askAboutItem({ characterId, inventoryIndex: index, name });
+    if (answer.ok) showToast(`Asked about ${itemDisplayName(name)}.`, 'success');
+    else showToast(sentence(answer.error), 'error');
+  });
+  return { busy, use, ask };
+}
+
+/** The question of an opened row: on whom, or on which weapon. In place of the row's buttons until it is answered. */
+export function GearPanel({ row, inventory, character, own, suggest, busy, onBack, onUse }: {
+  row: InventoryItem;
+  inventory: readonly InventoryItem[];
+  character: { id: string; name: string };
+  /** The player's own characters; null for the DM, who may use it on anyone. */
+  own: ReadonlySet<string> | null;
+  /** The campaign asks before it spends (its Ammunition and charges rule). */
+  suggest: boolean;
+  busy: boolean;
+  onBack: () => void;
+  onUse: (how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string) => void;
+}) {
+  const gear = usedGearOf(row)!;
+  const poison = gear === 'basicPoison';
+  const tokens = useGameStore((s) => s.tokens);
+  const marked = useAttackTarget(character.id)?.tokenId;
+  const choices = poison ? coatable(inventory) : gearTargets(gear, character, Object.values(tokens), own);
+  const [picked, setPicked] = useState<string | null>(null);
+  // The creature selected on the map, as a contest takes it; what left the list is nobody's any more.
+  const value = [picked, marked, choices[0]?.[0]].find((v) => v != null && choices.some(([c]) => c === v)) ?? '';
+  const label = poison ? 'Weapon' : 'Target';
+  const name = itemDisplayName(row.name);
+  const use = (spend?: false) => {
+    const onWhom = choices.find(([c]) => c === value)![1];
+    onUse({ ...(poison ? { weapon: value } : value !== SELF && { targetTokenId: value }), ...(spend === false && { spend }) }, onWhom);
+  };
+  return (
+    <div role="group" aria-label={poison ? `Coat a weapon with ${name}` : `Use ${name} on`} className="@container flex flex-col gap-3"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
+      {choices.length === 0 ? <Hint>No slashing or piercing weapon and no ammunition to coat.</Hint> : (
+        <div className="flex flex-col gap-2">
+          <FieldLabel as="div">{label}</FieldLabel>
+          <Select aria-label={label} value={value} disabled={busy} onChange={(e) => setPicked(e.target.value)} autoFocus>
+            {choices.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+          </Select>
+        </div>
+      )}
+      <div className={WINDOW_ACTIONS}>
+        <Button variant="soft" onClick={onBack}>Back</Button>
+        {suggest && choices.length > 0 && <Button variant="soft" disabled={busy} onClick={() => use(false)}>Do not count</Button>}
+        {choices.length > 0 && <Button variant="soft-accent" loading={busy} onClick={() => use()}>{poison ? 'Coat' : 'Use'}</Button>}
+      </div>
+    </div>
+  );
+}

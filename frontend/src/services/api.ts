@@ -2,6 +2,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { TableRollResult } from '@/types/tableCards';
+import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
@@ -1785,6 +1786,43 @@ class ApiClient {
   async rollCampaignTable(campaignId: string, tableId: string): Promise<TableRollResult> {
     const response = await this.client.post<TableRollResult>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, {});
     return response.data;
+  }
+
+  /** GM: what is kept about a character's unidentified and cursed items. Never asked for by a player's page. */
+  async listItemSecrets(campaignId: string, characterId: string): Promise<ItemSecretEntry[]> {
+    const response = await this.client.get<{ secrets: ItemSecretEntry[] }>(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets`);
+    return response.data.secrets;
+  }
+
+  /** GM: the true item onto the sheet; the sheet comes again as `character.updated`. */
+  async identifyItem(campaignId: string, characterId: string, secretId: string, data: IdentifyRequest): Promise<IdentifyResult> {
+    const response = await this.client.post<IdentifyResult>(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets/${secretId}/identify`, data);
+    return response.data;
+  }
+
+  /** GM: forget what an item truly is; its row stays as the player knows it. */
+  async forgetItemSecret(campaignId: string, characterId: string, secretId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets/${secretId}`);
+  }
+
+  /** GM: set or change an item's curse. */
+  async setItemCurse(campaignId: string, characterId: string, ref: CurseRef, curse: ItemCurse): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses`, { ...ref, curse });
+  }
+
+  /** GM: take an item's curse away for good. */
+  async removeItemCurse(campaignId: string, characterId: string, ref: CurseRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/remove`, ref);
+  }
+
+  /** GM: the row shows its curse from now on. */
+  async revealItemCurse(campaignId: string, characterId: string, secretId: string, row: RowRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/reveal`, { secretId, ...row });
+  }
+
+  /** GM: Remove Curse on a row that shows one: the attunement ends, the curse stays with the item. */
+  async liftItemCurse(campaignId: string, characterId: string, row: RowRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/lift`, row);
   }
 
   /** Every library source with its counts, and the names two sources share. Administrators only. */
