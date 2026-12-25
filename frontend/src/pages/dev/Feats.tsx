@@ -24,6 +24,7 @@ const FEATS: Array<CharacterOptionRow<FeatData>> = [
   row('f-nerves', 'Iron Nerves', { abilityBonus: { value: 1, from: ['constitution', 'wisdom'] }, uses: { max: 3, recharge: 'long' } }, 'You keep your head. Increase your Constitution or Wisdom by 1.'),
   row('f-study', 'Sample Study', { prerequisite: 'The ability to cast at least one spell' }, 'Your studies give you an edge.'),
   row('f-guard', 'Sample Guard', { prerequisite: 'Proficiency with heavy armor', abilityBonus: { value: 1, from: ['strength'] } }, 'Increase your Strength by 1.'),
+  row('f-habit', 'Sample Habit', {}, 'A habit of this page.'),
   row('f-test', 'Test Feat', {}, 'A feat for this page. You can take this feat multiple times.'),
 ];
 const species = (id: string, name: string, data: Partial<SpeciesData>): CharacterOptionRow<SpeciesData> =>
@@ -54,7 +55,7 @@ const BRANN = {
     ...STARTER, characterName: 'Brann', level: 3, race: 'Dwarf', classes: [{ name: 'Fighter', level: 3 }],
     stats: { strength: score(12), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(10), charisma: score(8) },
     hp: { maximum: 28, current: 28, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 3 }],
-    featuresAndTraits: [{ name: 'Test Feat', source: 'srd', description: 'Taken before.', origin: { kind: 'feat', owner: 'Test Feat' } }],
+    featuresAndTraits: [{ name: 'Test Feat', source: 'srd', description: 'Taken before.', origin: { kind: 'feat', owner: 'Test Feat' } }, { name: 'Sample Habit', source: 'srd', description: 'Taken before.', origin: { kind: 'feat', owner: 'Sample Habit' } }],
   },
 } as unknown as Character;
 

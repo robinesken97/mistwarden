@@ -465,7 +465,7 @@ describe('a feat of the library at level-up', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'A feat instead' }));
   }
   const pick = async (name: string) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat' }));
     fireEvent.click(await screen.findByRole('button', { name: `Add ${name}` }));
   };
   const save = async () => {
@@ -497,7 +497,7 @@ describe('a feat of the library at level-up', () => {
 
   it('warns of a prerequisite not met and lets it be chosen all the same', async () => {
     await toFeats();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat' }));
     expect(await screen.findByText('Not met')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Test Study' }));
     expect(featureNamed(await save(), 'Test Study')).toBeDefined();
@@ -505,7 +505,7 @@ describe('a feat of the library at level-up', () => {
 
   it('marks a feat the sheet has already, whose text does not allow it again', async () => {
     await toFeats({ ...stats(13), featuresAndTraits: [{ name: 'Test Study', description: 'Made-up feat text.' }] });
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat' }));
     expect(await screen.findByText('Taken already')).toBeInTheDocument();
     expect(screen.queryByText('Not met')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add Test Study' })).toBeDisabled();

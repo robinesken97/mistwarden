@@ -55,14 +55,14 @@ export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: 
     <div className={cn(className, 'flex gap-2 max-sm:flex-col')}>
       <div className="flex min-w-0 gap-2 sm:flex-1">
         <button type="button" onClick={() => setPicking(true)} className={cn(BTN, 'min-w-0 flex-1 truncate text-left')}>
-          {feat ? feat.name || 'Feat of your own' : 'Choose a feat…'}
+          {feat ? feat.name || 'Feat of your own' : 'Choose a feat'}
         </button>
         <button type="button" onClick={() => { if (!feat || feat.id) onChange({ name: '' }); }} className={BTN}>Own feat</button>
         {feat && <button type="button" aria-label="Clear feat" onClick={() => onChange(null)} className={cn(BTN, 'w-11 px-0')}><X className="mx-auto size-4" aria-hidden="true" /></button>}
       </div>
       {feat && bonus && bonus.from.length > 1 && (
         <Select aria-label="Ability the feat raises" value={feat.ability ?? ''} onChange={(e) => onChange({ ...feat, ability: (e.target.value || undefined) as Ability | undefined })} className="min-h-11! min-w-0 sm:flex-1 rounded-[10px]">
-          <option value="">+{bonus.value} to…</option>
+          <option value="">+{bonus.value} to an ability</option>
           {bonus.from.map((a) => <option key={a} value={a}>+{bonus.value} {capital(a)}</option>)}
         </Select>
       )}

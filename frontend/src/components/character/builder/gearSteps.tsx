@@ -134,7 +134,7 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
       )}
       <Button type="button" variant="secondary" icon={Library} onClick={() => setDraft({ out: new Set(), in: new Map() })} className="h-11 justify-center rounded-[10px]">Choose {pick.level === 0 ? (pick.count === 1 ? 'a cantrip' : 'cantrips') : 'spells'}</Button>
       {draft && (
-        <SpellStep choice={{ feature: lesson.feature }} option={lesson.feature} name={lesson.feature} learn={pick} saved={spells.map((s) => s.name)} draft={draft} onDraft={setDraft} campaignId={campaignId}
+        <SpellStep choice={{ feature: lesson.feature, className: pick.list }} option={lesson.feature} name={lesson.feature} learn={pick} saved={spells.map((s) => s.name)} draft={draft} onDraft={setDraft} campaignId={campaignId}
           onSpell={(s) => found.set(s.name.trim().toLowerCase(), { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })}
           onClose={() => setDraft(null)}
           onDone={() => {

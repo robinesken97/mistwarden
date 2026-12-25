@@ -226,7 +226,7 @@ describe('New character', () => {
     expect(within(row).queryByRole('button', { name: /^Remove/ })).toBeNull();
     await pickFeat(row, 'Whistler');
     const ability = within(row).getByLabelText('Ability the feat raises');
-    expect(optionLabels(ability)).toEqual(['+1 to…', '+1 Dexterity', '+1 Charisma']);
+    expect(optionLabels(ability)).toEqual(['+1 to an ability', '+1 Dexterity', '+1 Charisma']);
     chooseOption(ability, 'charisma');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Details' }));
     expect(within(dialog).getByText(/Species feat: Whistler, \+1 Charisma/)).toBeInTheDocument();
@@ -248,7 +248,7 @@ describe('New character', () => {
     await userEvent.click(await within(dialog).findByText('Elf'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Abilities' }));
     const row = within(dialog).getByRole('group', { name: 'Species feat 1' });
-    await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat…' }));
+    await userEvent.click(within(row).getByRole('button', { name: 'Choose a feat' }));
     const toggle = await screen.findByRole('button', { name: 'Show description of Test Feat' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('Whistles at dusk.')).toBeNull();
@@ -256,7 +256,7 @@ describe('New character', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Whistles at dusk.')).toBeInTheDocument();
     expect(screen.getByText('Level 4', { selector: 'p' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose a feat…' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose a feat' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Add Test Feat' }));
     expect(within(row).getByRole('button', { name: 'Test Feat' })).toBeInTheDocument();
   });
