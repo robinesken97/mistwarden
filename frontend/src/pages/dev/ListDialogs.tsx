@@ -3,7 +3,9 @@
 // The dialogs that list what happens (design rules 5), with sample data, for
 // ui-check and pictures: a dev-only page (App.tsx). Reached through
 // /dev/table-dialogs?c=<dialog>: remove, leave, asset, paint, zip, rules,
-// reset, handover, uvtt, campaign-import. Names are invented or SRD 5.1.
+// reset, handover, uvtt, campaign-import, and the admin's: book-delete,
+// book-import, restore, admin-make, admin-remove, file-delete, lock-clear,
+// orphans. Names are invented or SRD 5.1.
 // ============================================
 
 import { useContext, useEffect } from 'react';
@@ -19,10 +21,14 @@ import RulesSettings from '@/components/campaign/RulesSettings';
 import CampaignSettings from '@/components/campaign/CampaignSettings';
 import MapManager from '@/components/campaign/MapManager';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
-import { TokenDisposition, TokenType, type AssetUse, type CampaignMap } from '@/types';
+import AdminLibraryTab from '@/components/admin/AdminLibraryTab';
+import ImportBookDialog from '@/components/admin/ImportBookDialog';
+import OrphanedFilesPanel from '@/components/admin/OrphanedFilesPanel';
+import { AssetDeleteDialog, RestoreDialog, RoleChangeDialog, SignInLockDialog } from '@/components/admin/AdminDialogs';
+import { AssetScope, AssetType, PlatformRole, TokenDisposition, TokenType, type AdminListedUser, type Asset, type AssetUse, type CampaignMap } from '@/types';
 import { noop, token } from './panelHarness';
 
-export const LIST_DIALOGS = ['remove', 'leave', 'asset', 'paint', 'zip', 'rules', 'reset', 'handover', 'uvtt', 'campaign-import'];
+export const LIST_DIALOGS = ['remove', 'leave', 'asset', 'paint', 'zip', 'rules', 'reset', 'handover', 'uvtt', 'campaign-import', 'book-delete', 'book-import', 'restore', 'admin-make', 'admin-remove', 'file-delete', 'lock-clear', 'orphans'];
 
 const CAMPAIGN = { id: 'dev', name: 'The Lantern Road', ownerId: 'dm' };
 
@@ -77,7 +83,7 @@ function CampaignImport() {
 }
 
 /** Presses buttons by their words or label, and gives a file input its file, once the page has drawn. */
-function useSteps(steps: Array<{ press?: string; file?: string }>) {
+function useSteps(steps: Array<{ press?: string; file?: string; type?: [string, string] }>) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -91,6 +97,13 @@ function useSteps(steps: Array<{ press?: string; file?: string }>) {
           files.items.add(new File(['{}'], step.file));
           input.files = files.files;
           input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (step.type) {
+          const field = document.getElementById(step.type[0]) as HTMLInputElement | null;
+          if (!field) return;
+          // Past React's own setter, so the change is heard.
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, step.type[1]);
+          field.dispatchEvent(new Event('input', { bubbles: true }));
         }
         if (step.press) {
           const all = [...document.querySelectorAll<HTMLElement>('button, summary, [role=menuitem], [role=radio]')];
@@ -130,6 +143,44 @@ function HandOver() {
   return <CampaignSettings onClose={noop} onDeleted={noop} />;
 }
 
+const USER = { id: 'u1', displayName: 'Ilse', email: 'ilse@example.org', platformRole: PlatformRole.USER, mfaEnabled: false, signInLockedUntil: '2026-12-26T18:30:00Z' } as unknown as AdminListedUser;
+const ASSET = { id: 'a1', name: 'ford-map.webp', type: AssetType.MAP, scope: AssetScope.CAMPAIGN, uploadedBy: { displayName: 'Ilse' }, campaign: { name: 'The Lantern Road' } } as unknown as Asset;
+
+const book = (tag: string, name: string | null, builtIn: boolean, counts: number[]) => ({
+  tag, name, edition: '2014', builtIn, importedAt: '2026-12-20T10:00:00Z',
+  counts: Object.fromEntries(['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'].map((k, i) => [k, counts[i]])),
+});
+stub.getAdminLibrary = async () => ({ sources: [book('SRD', null, true, [317, 319, 239, 12, 12, 9, 1, 1]), book('custom:lantern-tales', 'Lantern Tales', false, [42, 18, 7, 1, 3, 0, 2, 2])], duplicates: [] });
+stub.listCampaignClasses = async () => ({ classes: [], subclasses: [] });
+const report = (imported: number, warnings: string[] = [], errors = 0, kept = 0) => ({
+  dryRun: true, counts: { imported, updated: 0, unchanged: 0, kept, errors, descriptions: 0 },
+  rows: warnings.map((warning, i) => ({ name: warning.split('|')[0], line: 40 + i * 12, action: 'created', warnings: [warning.split('|')[1]] })),
+});
+stub.importCreatureMarkdown = async () => report(42, ['Lantern Wight|Its text stops in the middle of a sentence.', 'Ford Troll|No armor class was found.'], 2);
+stub.importSpellMarkdown = async () => report(18, ['Ashen Ward|A word looks split in two.'], 0, 3);
+stub.importItemMarkdown = async () => report(7);
+stub.importOptionMarkdown = async () => report(0);
+stub.listOrphanedFiles = async () => ({
+  files: ['maps/3f2a9c-ford.webp', 'audio/77b0d1-rain-loop.ogg', 'tokens/c9e4aa-goblin-boss-with-a-very-long-file-name.png'].map((path, i) => ({ path, size: [2_400_000, 910_000, 84_000][i], modifiedAt: '2026-12-20T10:00:00Z' })),
+  total: 3, totalBytes: 3_394_000, recent: 1, minimumAgeMinutes: 10,
+});
+
+function BookImport() {
+  useSteps([{ file: 'lantern-tales.md' }, { type: ['import-book-name', 'Lantern Tales'] }, { type: ['import-book-tag', 'lantern-tales'] }, { press: '2014' }, { press: 'Check import' }]);
+  return <ImportBookDialog open onClose={noop} onImported={noop} />;
+}
+
+function BookDelete() {
+  // From 1024 px the row's "..." opens the book's window, below it the row itself opens.
+  useSteps([{ press: 'Actions for Lantern Tales' }, { press: 'Details for Lantern Tales' }, { press: 'Delete' }]);
+  return <AdminLibraryTab />;
+}
+
+function Orphans() {
+  useSteps([{ press: 'Check for Leftover Files' }, { press: 'Delete 3 Files' }]);
+  return <OrphanedFilesPanel />;
+}
+
 function Uvtt() {
   useSteps([{ file: 'ford.uvtt' }]);
   return <MapManager isOpen onClose={noop} />;
@@ -155,6 +206,22 @@ export default function ListDialog({ which }: { which: string }) {
       return <HandOver />;
     case 'uvtt':
       return <Uvtt />;
+    case 'book-delete':
+      return <BookDelete />;
+    case 'book-import':
+      return <BookImport />;
+    case 'restore':
+      return <RestoreDialog isOpen onConfirm={noop} onCancel={noop} />;
+    case 'admin-make':
+      return <RoleChangeDialog user={USER} onConfirm={noop} onCancel={noop} />;
+    case 'admin-remove':
+      return <RoleChangeDialog user={{ ...USER, platformRole: PlatformRole.ADMIN }} onConfirm={noop} onCancel={noop} />;
+    case 'file-delete':
+      return <AssetDeleteDialog asset={ASSET} onConfirm={noop} onCancel={noop} />;
+    case 'lock-clear':
+      return <SignInLockDialog user={USER} until="26 Dec 2026, 19:30" onConfirm={noop} onCancel={noop} />;
+    case 'orphans':
+      return <Orphans />;
     default:
       return <CampaignImport />;
   }
