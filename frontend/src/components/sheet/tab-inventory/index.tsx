@@ -46,6 +46,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { equipProficiency } from '@/utils/equipProficiency';
+import { equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
@@ -806,7 +807,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
                   row
                   aria-label="Attune an item"
                   value=""
-                  note={groups.attuned.length >= attunementMax ? 'Limit reached.' : undefined}
+                  note={groups.attuned.length >= attunementMax ? 'Limit reached.' : live!.equipFoot?.(attunable.map((i) => equipKindOf(inventory[i])).filter((kind) => kind === 'worn'))}
                   onOpen={() => { opened.current = { rows: inventory }; }}
                   onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, refSeen({ index, name: (opened.current?.rows ?? inventory)[index].name })); }}
                   display={(

@@ -86,7 +86,7 @@ export function rowParts(group: GroupId, inventory: readonly InventoryItem[], in
   if (group === 'attuned') return [{ text: attunedState(row, linked) }, ...(fact ? [fact] : [])];
   const charges = open ? undefined : chargesLeft(row);
   if (group === 'held') {
-    const inHand = places.main === index ? 'Main hand' : places.off === index ? 'Off hand' : places.moreHeld.includes(index) ? 'Also held' : undefined;
+    const inHand = places.main === index ? (places.off === index ? 'Each hand' : 'Main hand') : places.off === index ? 'Off hand' : places.moreHeld.includes(index) ? 'Also held' : undefined;
     const says = !open && inHand && `${inHand}${inHand === 'Main hand' && row.hands === 2 && rowWeapon(row)?.versatile ? ', 2 hands' : ''}`;
     return [
       ...(says ? [{ text: says }] : []),
