@@ -520,6 +520,9 @@ describe('the cursed items of SRD 5.1', () => {
       const res = await give('Berserker Axe', more);
       expect([res.status, res.body.message]).toEqual([400, expect.stringContaining('unidentified')]);
     }
+    // Among other loot too, of which then nothing is given.
+    const loot = await gm.agent.post(`/api/campaigns/${campaignId}/loot/give`).send({ requestId: randomUUID(), gives: [{ characterId: heroId, coins: { gp: 5 }, items: [{ itemId }, { itemId: ids['Berserker Axe'] }] }] });
+    expect([loot.status, loot.body.message]).toEqual([400, expect.stringContaining('Berserker Axe is cursed')]);
     expect(await inventoryNow()).toEqual([]);
   });
 });

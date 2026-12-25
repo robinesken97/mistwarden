@@ -149,7 +149,7 @@ async function familyRow(campaignId: string, family: ItemFamily): Promise<ItemTe
   return pick ? gmItem(campaignId, pick.id) : null;
 }
 
-type Plan = { row: Record<string, unknown>; root: string; bonus: number; baseRoot: string | null };
+export type Plan = { row: Record<string, unknown>; root: string; bonus: number; baseRoot: string | null };
 
 /** What a give writes, or the refusal: a plain item, a base with a bonus, a family on a base, a base-dependent entry on a base. */
 async function plan(campaignId: string, item: ItemTemplate, quantity: number, bonus: 1 | 2 | 3 | undefined, baseItemId: string | undefined): Promise<Plan | ReturnType<typeof outcome>> {
@@ -183,10 +183,10 @@ export const outcome = (status: number, error: string, message: string) => ({ st
 export const cursedAsIs = (name: string) => `${name} is cursed, and its library text says so to the player: give it with unidentified: { name }`;
 
 export type Refusal = ReturnType<typeof outcome>;
-type InventoryRow = Record<string, unknown>;
+export type InventoryRow = Record<string, unknown>;
 
 /** Thrown inside changeInventory's transaction, so that nothing it wrote stays. */
-class Refused extends Error {
+export class Refused extends Error {
   constructor(readonly refusal: Refusal) { super(refusal.body.message); }
 }
 
@@ -206,31 +206,36 @@ export function sheetInventory(data: Prisma.JsonValue): { sheet: Record<string, 
   return { sheet, inventory: Array.isArray(sheet.inventory) ? [...sheet.inventory] as InventoryRow[] : [] };
 }
 
+type Change<B extends object> = (inventory: InventoryRow[], tx: Prisma.TransactionClient, sheet: Record<string, unknown>) => Refusal | { body: B } | Promise<Refusal | { body: B }>;
+
+/** changeInventory in the caller's transaction, for several sheets at once (services/loot.ts): a refusal is thrown as Refused, so that the whole transaction is undone. `change` may set fields of `sheet` too. */
+export async function changeInventoryIn<B extends object>(tx: Prisma.TransactionClient, campaignId: string, characterId: string, change: Change<B>) {
+  const held = await holdCharacter(tx, characterId);
+  if (held?.campaignId !== campaignId) throw new Refused(outcome(404, 'Not Found', 'Character not found'));
+  const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
+  const { sheet, inventory } = sheetInventory(fresh.data);
+  const done = await change(inventory, tx, sheet);
+  if ('status' in done) throw new Refused(done);
+  const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory });
+  if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
+  const character = await tx.character.update({
+    where: { id: characterId },
+    data: { data: toJson(checked.data) },
+    include: { campaign: { select: { id: true, name: true } } },
+  });
+  return { status: 200, body: done.body, character } as const;
+}
+
 /**
  * Change a character's inventory under its row lock: `change` edits the list in place and answers with the body, or with a
  * refusal, after which nothing is written, what it did in `tx` included. The character must still be this campaign's.
  */
 export async function changeInventory<B extends object>(
   campaignId: string, characterId: string,
-  change: (inventory: InventoryRow[], tx: Prisma.TransactionClient, sheet: Record<string, unknown>) => Refusal | { body: B } | Promise<Refusal | { body: B }>,
+  change: Change<B>,
 ) {
   try {
-    return await prisma.$transaction(async (tx) => {
-      const held = await holdCharacter(tx, characterId);
-      if (held?.campaignId !== campaignId) throw new Refused(outcome(404, 'Not Found', 'Character not found'));
-      const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
-      const { sheet, inventory } = sheetInventory(fresh.data);
-      const done = await change(inventory, tx, sheet);
-      if ('status' in done) throw new Refused(done);
-      const checked = validateCharacterData('FIFTH_EDITION', { ...sheet, inventory });
-      if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
-      const character = await tx.character.update({
-        where: { id: characterId },
-        data: { data: toJson(checked.data) },
-        include: { campaign: { select: { id: true, name: true } } },
-      });
-      return { status: 200, body: done.body, character } as const;
-    });
+    return await prisma.$transaction((tx) => changeInventoryIn(tx, campaignId, characterId, change));
   } catch (error) {
     if (error instanceof Refused) return error.refusal;
     throw error;
@@ -245,6 +250,26 @@ export async function plannedGift(campaignId: string, { itemId, quantity, bonus,
   return 'status' in planned ? planned : { ...planned, itemName: item.name };
 }
 
+/** Put a planned gift into an inventory: more of the row that holds it already, or a new row. */
+export function addPlanned(inventory: InventoryRow[], planned: Plan, quantity: number): Refusal | { body: { message: string; added: boolean; quantity: unknown } } {
+  // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
+  // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they
+  // renamed, and either way a second row says nothing about the first.
+  // Nor to one that shows a curse: more of the item is not cursed.
+  const at = inventory.findIndex((row) => row?.libraryItemId === planned.root && !row.curse
+    && row.name === planned.row.name
+    && (Number(row.libraryBonus) || 0) === planned.bonus
+    && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);
+  if (at >= 0) {
+    const total = (Number(inventory[at].quantity) || 0) + quantity;
+    if (total > MAX_GIVE_QUANTITY) return outcome(400, 'Validation Error', `A row holds at most ${MAX_GIVE_QUANTITY.toLocaleString('en-US')} of an item`);
+    inventory[at] = { ...inventory[at], quantity: total };
+  } else {
+    inventory.push(planned.row);
+  }
+  return { body: { message: 'Item given', added: at < 0, quantity: inventory[at < 0 ? inventory.length - 1 : at].quantity } };
+}
+
 export async function giveItem(campaignId: string, characterId: string, input: unknown) {
   const parsed = GiveItemSchema.safeParse(input);
   if (!parsed.success) return outcome(400, 'Validation Error', issueMessages(parsed.error));
@@ -255,22 +280,5 @@ export async function giveItem(campaignId: string, characterId: string, input: u
   if ('status' in planned) return planned;
   if (srdCurse(planned.itemName)) return outcome(400, 'Validation Error', cursedAsIs(planned.itemName));
 
-  return changeInventory(campaignId, characterId, (inventory) => {
-    // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
-    // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they
-    // renamed, and either way a second row says nothing about the first.
-    // Nor to one that shows a curse: more of the item is not cursed.
-    const at = inventory.findIndex((row) => row?.libraryItemId === planned.root && !row.curse
-      && row.name === planned.row.name
-      && (Number(row.libraryBonus) || 0) === planned.bonus
-      && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);
-    if (at >= 0) {
-      const total = (Number(inventory[at].quantity) || 0) + quantity;
-      if (total > MAX_GIVE_QUANTITY) return outcome(400, 'Validation Error', `A row holds at most ${MAX_GIVE_QUANTITY.toLocaleString('en-US')} of an item`);
-      inventory[at] = { ...inventory[at], quantity: total };
-    } else {
-      inventory.push(planned.row);
-    }
-    return { body: { message: 'Item given', added: at < 0, quantity: inventory[at < 0 ? inventory.length - 1 : at].quantity } };
-  });
+  return changeInventory(campaignId, characterId, (inventory) => addPlanned(inventory, planned, quantity));
 }

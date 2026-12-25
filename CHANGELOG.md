@@ -21,6 +21,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (what players are sent of a shown trap)
 - Players are sent a trap that is shown to them by its place, shape, label and look only. Its damage, saving throw, condition, whom it waits for and whether it fires once stay the DM's. A glyph a player placed keeps its own values for that player.
 
+### Added (library tables and treasure, server only)
+- An administrator can store random tables under a library source. Every DM can roll them, copy them into a campaign and name them in the rows of the campaign's own tables. The app ships none. No screen uses it yet.
+- A table's row can give coins, items, creatures and further rolls. The result sums them, links what the campaign's library has, and the DM can give coins and items to several characters at once.
+
 ### Added (lairs and lore of imported creatures)
 - The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
 
@@ -56,6 +60,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature can add spells to its class's spell list, as the SRD 5.1 Fiend's expanded spells do for its warlock; a species, a background or a feat adds them to every class the character casts with. A spell picked that way belongs to the class and counts as its others do, and a Spell Scroll of it can be read.
 - An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
 - An older server drops these fields (`listSpells`, `optionalFeatures`) without a word.
+
+### Added (how hard an encounter is)
+- The server can rate a planned fight for the DM of a 5E campaign: the creatures' XP, the factor for their number and the party's size, the step it reaches and its share of the day. It reads a table the admin stores; Mistwarden ships none, and without one nothing is rated. No screen uses it yet.
 
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
