@@ -36,6 +36,9 @@ interface Question {
   answer: (values: number[] | null) => void;
 }
 
+/** What the log adds to the purpose of a typed total, as the server does (services/typedRolls.ts typedWords). */
+export const typedMark = (typed: TypedRoll) => ` (typed${typed.natural ? `, natural ${typed.natural}` : ''})`;
+
 /** An expression taken apart: what the dice can show together, what the app adds to it, and the note saying what to type. */
 export function diceToType(expression: string) {
   const text = expression.replace(/\s+/g, '');

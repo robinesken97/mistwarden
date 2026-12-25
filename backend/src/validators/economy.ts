@@ -5,6 +5,7 @@
  * Shove, reaction cards and Ready.
  */
 
+import { TypedRollSchema } from './typedRoll';
 import { z } from 'zod';
 import { MOVE_MODES } from '../utils/movementCost';
 
@@ -110,8 +111,10 @@ export const ContestRollSchema = z.object({
   contestId: id,
   side: z.enum(['attacker', 'target']),
   skill: z.enum(['athletics', 'acrobatics']),
-  expression: z.string().max(40).regex(CHECK_EXPRESSION, { error: 'A check is 1d20, 2d20kh1 or 2d20kl1 with its modifier' }),
-}).strict();
+  expression: z.string().max(40).regex(CHECK_EXPRESSION, { error: 'A check is 1d20, 2d20kh1 or 2d20kl1 with its modifier' }).optional(),
+  /** Rolled with real dice: the total, in place of the expression. */
+  typed: TypedRollSchema.optional(),
+}).strict().refine((r) => (r.expression === undefined) !== (r.typed === undefined), { error: 'Give the dice to roll or the total, one of the two' });
 export type ContestRoll = z.infer<typeof ContestRollSchema>;
 
 /** `reaction.resolve`: the holder (or the DM) uses the reaction or lets it pass. On a combat event's card, `option` names the reaction (one of its `options`) and `slotLevel` a spell's slot. */

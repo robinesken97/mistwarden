@@ -65,6 +65,7 @@
  * Who may: the GM, or the player who controls the token (canControlToken).
  */
 
+import { typedExpression, typedWords } from './typedRolls';
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
@@ -699,11 +700,14 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   // players who are, by sight (utils/logVisibility.ts), as a zone's dice do (services/areaZones.ts zoneDamage).
   const sight = token.visible === false ? null : await playersSeeing(actor.campaignId, token.id);
   const kept = !!sight && !sight.every;
-  const { expression, floor } = await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression);
+  // A typed total holds its bonus and whatever else counted: the player rolled it.
+  const { typed } = data;
+  const { expression, floor } = typed ? { expression: typedExpression(typed), floor: undefined }
+    : await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression!);
   const rolled = await rollForMember(io, actor, {
     expression,
     characterName: token.name,
-    purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})`,
+    purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})${typed ? typedWords(typed) : ''}`,
     kind: 'check',
     tokenId: token.id,
     mapId: contest.mapId,

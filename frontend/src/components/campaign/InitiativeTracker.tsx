@@ -1204,7 +1204,7 @@ export default function InitiativeTracker() {
           anchorY={characterRolls.y}
           publicName={characterRollPublicName(tokenOf(characterRolls.tokenId), user?.id)}
           onRoll={rollFor(characterRolls.tokenId)}
-          onRollInitiative={canRollFor(characterRolls.tokenId) ? () => handleRollForToken(characterRolls.tokenId) : undefined}
+          onRollInitiative={canRollFor(characterRolls.tokenId) ? (typed) => (typed ? handleTyped : handleRollForToken)(characterRolls.tokenId, typed!) : undefined}
           onClose={() => setCharacterRolls(null)}
         />
       )}

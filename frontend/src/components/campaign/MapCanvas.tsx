@@ -5,6 +5,7 @@
 // HTML Canvas-based map viewer with zoom/pan controls
 // ============================================
 
+import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, BrickWall, Lightbulb, Mountain } from 'lucide-react';
@@ -4776,13 +4777,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * holding either, and some systems do not roll at all. That also means this
    * and the tracker's own die button cannot disagree.
    */
-  const rollInitiativeForToken = (tokenId: string) => {
+  const rollInitiativeForToken = (tokenId: string, typed?: TypedRoll) => {
     if (!socket || !currentMap) return;
     const token = tokens.find((t) => t.id === tokenId);
     socket.emitInitiativeRoll({
       tokenId,
       mapId: currentMap.id,
       characterName: token ? tokenPublicName(token) : undefined,
+      ...(typed && { typed }),
     });
   };
 
@@ -6876,7 +6878,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // token they control. The server checks the same thing.
           onRollInitiative={
             rollPicker.canRollInitiative
-              ? () => rollInitiativeForToken(rollPicker.tokenId)
+              ? (typed) => rollInitiativeForToken(rollPicker.tokenId, typed)
               : undefined
           }
           onClose={() => setRollPicker(null)}

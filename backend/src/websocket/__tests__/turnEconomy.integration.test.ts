@@ -388,6 +388,14 @@ describe('Ready', () => {
 });
 
 describe('Grapple and Shove', () => {
+  it('takes the typed total of real dice, from whoever may roll that side', async () => {
+    const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
+    const own = { contestId: id, side: 'attacker', skill: 'athletics' };
+    for (const refused of [own, { ...own, expression: '1d20', typed: { total: 30 } }, { ...own, typed: { total: 100 } }]) expect((await call(player, 'contest.roll', refused)).ok).toBe(false);
+    expect((await call(player, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', typed: { total: 30 } })).ok).toBe(false);
+    expect((await call(player, 'contest.roll', { ...own, typed: { total: 30, natural: 20 } })).contest!.attacker.total).toBe(30);
+  });
+
   /** Brann grapples (or shoves) the cultist: a modifier no d20 can make up decides it. */
   async function contest(winner: 'attacker' | 'target', extra: Record<string, unknown> = { kind: 'grapple' }): Promise<Contest> {
     const started = await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, ...extra });

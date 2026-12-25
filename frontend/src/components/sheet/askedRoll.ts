@@ -1,0 +1,22 @@
+// Added for Mistwarden on 2026-12-25.
+// The check or save as the server rolls it, for the number window of real dice (TableCards, the contest card).
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { AskedCheck } from '@/types/tableCards';
+import { collectModifiers, type Effect, type StatTarget } from '@/utils/rules/effects';
+import { checkTerms, rollDiceExpression, rollDiceTerms, sheetRollReasons } from '@/utils/rules/effects/evaluate';
+import { ABILITY_LABELS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, formatModifier, sheetAbilityModifier } from '@/utils/rules/fifthEdition';
+import type { Ability } from '@/utils/levelUp';
+
+/** The d20 with what the sheet and its effects add to the asked check or save, as the server rolls it; null where the sheet does not say (a form, no score). */
+export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, skill }: AskedCheck, applied: Effect[]): { expression: string; floor?: number } | null {
+  const name = ABILITY_LABELS[ability].toLowerCase() as Ability;
+  const own = kind === 'save' ? sheet.savingThrows?.[name] : skill ? sheet.skills?.[skill as keyof typeof sheet.skills] : undefined;
+  if ((sheet.hp as { form?: unknown } | undefined)?.form || (typeof sheet.stats?.[name]?.score !== 'number' && typeof (own as { bonus?: unknown } | undefined)?.bonus !== 'number')) return null;
+  const mods = collectModifiers({ sheet, applied });
+  const bonus = kind === 'save' ? fifthEditionSaveBreakdown(sheet, name, mods).total
+    : skill ? fifthEditionSkillBreakdown(sheet, skill, mods, ability).total
+      : sheetAbilityModifier(sheet, name) + checkTerms(sheet, ability, mods).reduce((sum, t) => sum + t.amount, 0);
+  const targets: StatTarget[] = kind === 'save' ? [`save.${ability}`, 'save.all'] : [...(skill ? [`skill.${skill}` as StatTarget] : []), `check.${ability}`, 'check.all'];
+  const floors = kind === 'save' ? [] : sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods).filter((r) => r.effect === 'min' && !r.conditional).map((r) => r.amount!);
+  return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floors.length && { floor: Math.max(...floors) }) };
+}
