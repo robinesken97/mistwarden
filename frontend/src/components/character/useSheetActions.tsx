@@ -680,7 +680,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       const apply = (sheet: FifthEditionCharacterData) => {
         switch (place) {
           case 'armor': return pickArmor(sheet, from, pick, { makeRoom });
-          case 'attuned': return pickAttuned(sheet, from, pick);
+          case 'attuned': return pickAttuned(sheet, from, pick, { overrule: isGm });
           case 'worn': return pickWorn(sheet, from, pick);
           // Past the hands: only ever taken off.
           case 'moreHeld': return from && !pick ? takeOffHeld(sheet, from) : sheet;

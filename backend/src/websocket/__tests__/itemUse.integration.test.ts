@@ -16,6 +16,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { saveRoller, saveTags } from '../../services/effectClock';
 import { toJson } from '../../utils/prisma-json';
+import { clearState, setState } from '../initiativeState';
 
 jest.setTimeout(15000);
 
@@ -252,9 +253,44 @@ describe('adventuring gear used (item.use)', () => {
     expect((await inventory())[0].charges).toMatchObject({ used: 1 });
   });
 
-  it("stabilizes the player's own character, its counters and the use written together", async () => {
+  it('is used by a character that can act: another one stabilizes the dying, not it itself', async () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ hp: dying.hp, deathSaves: dying.deathSaves }, 'At 0 hit points: no actions'],
+      [{ hp: dying.hp, deathSaves: { successes: 0, failures: 3 } }, 'At 0 hit points: no actions'],
+      [{ exhaustionLevel: 6 }, 'Dead: no actions'],
+      [{ conditions: ['Stunned'] }, 'Stunned: no actions'],
+    ];
+    for (const [state, error] of cases) {
+      await own([KIT, VIAL], state);
+      for (const more of [{}, { targetTokenId: 'oswin' }, { itemIndex: 1 }]) expect(await use(player, more)).toEqual({ ok: false, error });
+      expect(await inventory()).toEqual([KIT, VIAL]);
+    }
+    expect(await saves(friendId)).toEqual(dying.deathSaves);
+    expect(await effects()).toEqual([]);
+    // Up again, the same character helps the other one.
+    await own([KIT]);
+    expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+  });
+
+  it('reads the hit points of the form it is in', async () => {
+    await own([KIT], { hp: { ...dying.hp, form: { current: 5, maximum: 11 } } });
+    expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+  });
+
+  it('is not used by a surprised character before its first turn ends', async () => {
+    const entry = { tokenId: 'mirela', mapId, name: 'Mirela', imageUrl: '', initiative: 10, hp: null, type: 'player' as const, disposition: null, characterId: charId };
+    try {
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'mirela', combatants: [{ ...entry, surprised: true }] });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'Surprised: no move and no action on its first turn' });
+      expect(await use(gm, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true, warning: 'Surprised: no move and no action on its first turn' });
+    } finally {
+      clearState(campaignId);
+    }
+  });
+
+  it("lets the DM go on for a character that cannot act, told so, its counters and the use written together", async () => {
     await own([KIT], { hp: dying.hp, deathSaves: dying.deathSaves });
-    expect(await use(player)).toMatchObject({ ok: true, done: true, left: 9 });
+    expect(await use(gm)).toEqual({ ok: true, item: 'healersKit', done: true, spent: true, left: 9, warning: 'At 0 hit points: no actions' });
     expect(await saves(charId)).toEqual({ successes: 3, failures: 0 });
     expect((await inventory())[0].charges).toMatchObject({ used: 1 });
   });

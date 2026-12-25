@@ -130,6 +130,12 @@ describe('attunement on a save', () => {
       expect((await save(gm, rings(true, true))).status).toBe(200);
     });
 
+    it('takes the owner\'s save for a character outside a campaign, which has no DM', async () => {
+      await prisma.character.update({ where: { id: ownId }, data: { campaignId: null, data: toJson(rings(true, false)) } });
+      expect((await save(player, rings(true, true))).status).toBe(200);
+      await prisma.character.update({ where: { id: ownId }, data: { campaignId } });
+    });
+
     it('still reads and saves a sheet stored with two', async () => {
       await store(rings(true, true));
       expect((await player.get(`/api/characters/${ownId}`)).status).toBe(200);

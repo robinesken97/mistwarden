@@ -254,6 +254,11 @@ describe('the healer\'s kit and antitoxin', () => {
   it('opens the next kit of the row, and refuses an empty last one', () => {
     const empty: UseRow = { name: "Healer's Kit", quantity: 2, charges: { max: 10, used: 10, recharge: 'none' } };
     expect(spendGear([empty], 0)).toEqual({ ok: true, inventory: [{ ...empty, quantity: 1, charges: { max: 10, used: 1, recharge: 'none' } }], left: 9 });
+    // The tenth use of the open one of three: the next is open at once, and both full ones count.
+    const three: UseRow = { ...empty, quantity: 3, charges: { max: 10, used: 9, recharge: 'none' } };
+    expect(gearLeft(three)).toBe(21);
+    expect(spendGear([three], 0)).toEqual({ ok: true, inventory: [{ ...empty, quantity: 2, charges: { max: 10, used: 0, recharge: 'none' } }], left: 20 });
+    expect(gearLeft({ ...empty, quantity: 3 })).toBe(20);
     expect(spendGear([{ ...empty, quantity: 1 }], 0)).toEqual({ ok: false, error: "Healer's Kit has 0 charges left" });
     expect(spendGear([{ ...empty, quantity: 0 }], 0)).toEqual({ ok: false, error: "No Healer's Kit left" });
   });
@@ -294,5 +299,13 @@ describe('attunement to a second copy', () => {
     expect(secondCopyAttuned([ring(true), ring(false)], [ring(false), ring(true)])).toBeNull();
     expect(secondCopyAttuned([ring(true)], [ring(true), ring(true, 'Cloak of Protection'), ring(false)])).toBeNull();
     expect(secondCopyAttuned(undefined, null)).toBeNull();
+  });
+  it('tells copies by the library item where the rows are linked, by the name only where neither is', () => {
+    const linked = (libraryItemId: string, name = 'Ring of Protection', more = {}) => ({ name, attuned: true, libraryItemId, ...more });
+    expect(secondCopyAttuned([], [linked('a'), linked('b')])).toBeNull();
+    expect(secondCopyAttuned([], [linked('a'), ring(true)])).toBeNull();
+    expect(secondCopyAttuned([linked('a')], [linked('a'), linked('a', 'My other ring')])).toBe('Ring of Protection');
+    // Variants of one base are different items.
+    expect(secondCopyAttuned([], [linked('a', '+1 Rod', { libraryBonus: 1 }), linked('a', '+2 Rod', { libraryBonus: 2 })])).toBeNull();
   });
 });

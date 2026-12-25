@@ -845,8 +845,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
       if (refusal) return res.status(403).json(refusal);
     }
-    // No attunement to a second copy of an item (SRD 5.1, Attunement): a player's save is refused, the DM's never. Two stored before stay.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm) {
+    // No attunement to a second copy of an item (SRD 5.1, Attunement): a player's save in a campaign is refused, the DM's never,
+    // nor the owner's where there is no DM. Two stored before stay.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm && character.campaignId !== null) {
       const inventoryOf = (sheet: unknown) => (sheet as { inventory?: unknown } | null)?.inventory;
       const copy = secondCopyAttuned(inventoryOf(character.data), inventoryOf(sheetData));
       if (copy !== null) return res.status(403).json({ error: 'Forbidden', code: 'ATTUNED_TO_A_COPY', message: secondCopyReason(copy) });

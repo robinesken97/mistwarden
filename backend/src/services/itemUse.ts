@@ -17,7 +17,8 @@
  *   the scroll is used up.
  * - `item.use`: adventuring gear used on the character or a creature the
  *   actor is sent. A healer's kit makes a dying one stable (one use of ten);
- *   antitoxin puts an hour's effect on who drinks it.
+ *   antitoxin puts an hour's effect on who drinks it. Either takes an action,
+ *   so a character that cannot act uses neither.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
@@ -36,7 +37,7 @@ import type { Server } from 'socket.io';
 import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { markDeathSaveRolled } from '../websocket/initiativeState';
+import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { rollForMember } from './dice';
@@ -44,8 +45,12 @@ import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
-import { emitToTokenPeople } from './turnEconomy';
+import { campaignSettings, emitToTokenPeople, surpriseRefusal } from './turnEconomy';
+import { currentHpInPlay } from '../utils/characterHp';
+import { INCAPACITATING } from '../utils/creatureState';
+import { sheetConditions } from '../utils/sheetConditions';
 import { ANTITOXIN } from '../utils/rules/gearRules';
+import { deathSaveStatus } from '../utils/rules/hitPoints';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
@@ -256,6 +261,11 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   if (!at.ok) return at;
   const gear = usedGearOf(at.row);
   if (!gear) return refuse(`${at.row.name} is not used this way`);
+  // Surprised, it takes no action before its first turn ends (turnEconomy.ts); what its sheet says is read under the lock (takeGear).
+  const fight = getState(actor.campaignId);
+  const entry = fight.active ? fight.combatants.find((c) => c.characterId === character.id) : undefined;
+  const surprised = entry?.surprised ? surpriseRefusal(entry, (await campaignSettings(actor.campaignId)).rules, 'act') : null;
+  if (surprised && actor.role !== 'GM') return refuse(surprised);
   // Who it is used on, as an effect's target is read: a player names only a creature they are sent.
   const found = data.targetTokenId ? await resolveTargets(actor, [{ tokenId: data.targetTokenId }]) : null;
   if (found && !found.ok) return found;
@@ -263,19 +273,36 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   // The row checked before its first use is the row spent from.
   const named = { ...data, itemName: at.row.name };
-  return gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending) : drinkAntitoxin(io, actor, character, named, target, spending);
+  const used = await (gear === 'healersKit' ? useHealersKit(io, actor, character, named, target, spending) : drinkAntitoxin(io, actor, character, named, target, spending));
+  return used.ok && surprised ? { ...used, warning: warnings(surprised, used.warning)! } : used;
+}
+
+const warnings = (...said: Array<string | null | undefined>): string | undefined => said.filter(Boolean).join('. ') || undefined;
+
+/** Why the sheet's character can take no action, or null (SRD 5.1): at 0 hit points in play, dead, or under a condition that incapacitates. */
+function cannotAct(sheet: Sheet): string | null {
+  if (currentHpInPlay(sheet.hp) === 0) return 'At 0 hit points: no actions';
+  if (deathSaveStatus(undefined, sheet.exhaustionLevel).dead) return 'Dead: no actions';
+  const held = sheetConditions('FIFTH_EDITION', sheet).map((c) => c.trim().toLowerCase());
+  const why = INCAPACITATING.find((c) => held.includes(c));
+  return why ? `${why[0]!.toUpperCase()}${why.slice(1)}: no actions` : null;
 }
 
 type GearTarget = { characterId: string } | { tokenId: string };
 
-/** One use of the row taken under the lock; the DM goes on with an empty one, told so. */
+/** One use of the row taken under the lock by a character that can act; the DM goes on where it cannot, or with an empty row, told so. */
 function takeGear(actor: ItemActor, sheet: Sheet, data: ItemUse, spending: boolean): Outcome<{ inventory: UseRow[] | null; spent: boolean; left: number; warning?: string }> {
   const inventory = inventoryOf(sheet);
   const at = rowAt(inventory, data.itemIndex, data.itemName);
   if (!at.ok) return at;
+  const unable = cannotAct(sheet);
+  if (unable && actor.role !== 'GM') return refuse(unable);
   const spent = spendGear(inventory, data.itemIndex);
-  if (!spent.ok) return actor.role === 'GM' ? { ok: true, inventory: null, spent: false, left: 0, warning: spent.error } : spent;
-  return spending ? { ...spent, spent: true } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row) };
+  if (!spent.ok && actor.role !== 'GM') return spent;
+  const warning = warnings(unable, spent.ok ? null : spent.error);
+  const told = warning ? { warning } : {};
+  if (!spent.ok) return { ok: true, inventory: null, spent: false, left: 0, ...told };
+  return spending ? { ...spent, spent: true, ...told } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row), ...told };
 }
 
 async function useHealersKit(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, spending: boolean): Promise<Outcome<GearAnswer>> {

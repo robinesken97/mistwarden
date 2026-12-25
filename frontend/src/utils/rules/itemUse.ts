@@ -404,10 +404,16 @@ const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'heal
 /** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
 export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? null;
 
-/** What is left to use in the row: a kit's uses (those of the open one), else its pieces. */
+/** What is left to use in the row: a kit's uses, those of its unopened kits too, else its pieces. */
 export const gearLeft = (row: UseRow): number => {
-  const charges = usedGearOf(row) === 'healersKit' ? chargesOf(row) : undefined;
-  return charges && quantityOf(row) > 0 ? Math.max(0, charges.max - charges.used) : quantityOf(row);
+  const [pieces, charges] = [quantityOf(row), usedGearOf(row) === 'healersKit' ? chargesOf(row) : undefined];
+  return charges && pieces > 0 ? Math.max(0, charges.max - charges.used) + (pieces - 1) * charges.max : pieces;
+};
+
+/** The row with its next kit opened where the open one is empty and another is there. */
+const withKitOpen = (row: UseRow): UseRow => {
+  const charges = chargesOf(row);
+  return charges && charges.used >= charges.max && quantityOf(row) > 1 ? { ...row, quantity: quantityOf(row) - 1, charges: { ...charges, used: 0 } } : row;
 };
 
 /** useUpOne by a name the browser's lint does not take for a React hook. */
@@ -415,17 +421,17 @@ const takeOne = useUpOne;
 
 /**
  * The inventory with one use of the gear at `index` taken: a use of a healer's kit (written as charges on a row that kept
- * none; the next kit of the row is opened once one is empty, and the last stays, empty), or one piece (useUpOne). Refused where none is left.
+ * none; the next kit of the row is opened as soon as one is empty, and the last stays, empty), or one piece (useUpOne). Refused where none is left.
  */
 export function spendGear(inventory: readonly UseRow[], index: number): UseOutcome<{ inventory: UseRow[]; left: number }> {
   const row = inventory[index];
   if (!row) return { ok: false, error: 'No item at that place in the inventory' };
   if (quantityOf(row) === 0) return { ok: false, error: `No ${row.name} left` };
   if (usedGearOf(row) !== 'healersKit') return { ok: true, inventory: takeOne(inventory, index), left: quantityOf(row) - 1 };
-  const charges = chargesOf(row)!;
-  const open = charges.used >= charges.max && quantityOf(row) > 1 ? { ...row, quantity: quantityOf(row) - 1, charges: { ...charges, used: 0 } } : row;
-  const spent = spendItemCharges(open, 1);
-  return spent.ok ? { ok: true, inventory: inventory.map((r, i) => (i === index ? spent.row : r)), left: spent.left } : spent;
+  const spent = spendItemCharges(withKitOpen(row), 1);
+  if (!spent.ok) return spent;
+  const next = withKitOpen(spent.row);
+  return { ok: true, inventory: inventory.map((r, i) => (i === index ? next : r)), left: gearLeft(next) };
 }
 
 /** What a healer's kit does for a sheet: the counters of a creature made stable, or why it does nothing. */
@@ -455,22 +461,28 @@ export const ANTITOXIN_EFFECT = {
 // Attunement
 // ---------------------------------------------------------------------------
 
-/** The names of the attuned rows, one entry for each row. */
-const attunedNames = (inventory: unknown): string[] => (Array.isArray(inventory) ? inventory : []).flatMap((row: { name?: unknown; attuned?: unknown } | null) =>
-  (row?.attuned === true && typeof row.name === 'string' ? [straight(row.name).trim().replace(/\s+/g, ' ')] : []));
+/**
+ * The attuned rows, each with what tells one item from another: its library item (and its "+N", as every variant of a base
+ * links to that base), or its name where it has no link.
+ */
+const attunedRows = (inventory: unknown): Array<{ name: string; item: string }> => (Array.isArray(inventory) ? inventory : [])
+  .flatMap((row: { name?: unknown; attuned?: unknown; libraryItemId?: unknown; libraryBonus?: unknown } | null) => {
+    if (row?.attuned !== true || typeof row.name !== 'string') return [];
+    const name = straight(row.name).trim().replace(/\s+/g, ' ');
+    return [{ name, item: typeof row.libraryItemId === 'string' ? `library:${row.libraryItemId}+${Number(row.libraryBonus ?? 0)}` : `name:${lower(name)}` }];
+  });
 
 /**
  * SRD 5.1, Attunement: "a creature can't attune to more than one copy of an item". The name of an item `after` attunes one
  * copy more of than `before` did, a second or later one; null for none. Two copies `before` held already are left alone.
  *
- * shortcut: a copy is known by its name, whatever its case; one renamed by hand is not seen, and two different items of one name count as copies (the DM overrules).
+ * shortcut: a row linked to the library and one typed by hand are never copies, nor is one without a link that was renamed; the table says so.
  */
 export function secondCopyAttuned(before: unknown, after: unknown): string | null {
-  const [had, has] = [attunedNames(before).map(lower), attunedNames(after)];
-  const count = (names: readonly string[], name: string) => names.filter((n) => n === name).length;
-  const now = has.map(lower);
-  return has.find((name) => count(now, lower(name)) > Math.max(1, count(had, lower(name)))) ?? null;
+  const [had, has] = [attunedRows(before), attunedRows(after)];
+  const count = (rows: typeof had, item: string) => rows.filter((r) => r.item === item).length;
+  return has.find(({ item }) => count(has, item) > Math.max(1, count(had, item)))?.name ?? null;
 }
 
 /** Why a second copy is refused. */
-export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it.`;
+export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it; outside a campaign, tick Attuned in the sheet's editor.`;
