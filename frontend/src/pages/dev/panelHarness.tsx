@@ -157,7 +157,7 @@ const adapter: AxiosAdapter = (config) => {
 };
 client.defaults.adapter = adapter;
 
-// ── Characters for the party overview (invented, 5E sheet shape as /dev/equipment's) ──
+// ── Characters for the party overview (invented, 5E sheet shape) ──
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const character = (id: string, name: string, userId: string, owner: string, klass: string, level: number, hp: number, maxHp: number, extra: Record<string, unknown> = {}) => ({

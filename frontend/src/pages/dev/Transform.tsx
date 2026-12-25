@@ -18,19 +18,18 @@
 //   &sparse          a reader's sheet: no roll, no buttons but Notes (and Print)
 //   &side            the Combat tab and the token card beside the sheet
 //   &shape&spent     no use of Wild Shape left (the button off, with its reason)
-//   &marks           numbered markers on the parts, for the pictures (never in ui-check runs)
 //   &shape           the druid has Wild Shape and a stand-in table socket: the row's button, the list of beasts, and the form's
 //                    values read the way the app reads them; &shape=off is the same sheet without the socket (no button)
 //   &pick            with &shape: opens on the list of beasts
 // ============================================
 
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Character, type CombatState, type NpcStatBlock, type Token } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import { roundsInWords } from '@/utils/spells';
-import { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
+import Sheet from '@/components/sheet/Sheet';
 import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import { formView } from '@/utils/rules/transform';
@@ -43,7 +42,6 @@ import { Table, Rail, noop } from './panelHarness';
 type Fixture = 'wild' | 'poly' | 'low' | 'reverted';
 const params = new URLSearchParams(window.location.search);
 const STATE: Fixture = (['poly', 'low', 'reverted'] as const).find((s) => s === params.get('state')) ?? 'wild';
-const MARKS = params.has('marks');
 const SPARSE = params.has('sparse');
 const SIDE = params.has('side');
 const TEMP = params.has('temp') ? 5 : 0;
@@ -189,53 +187,14 @@ useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t]))
   }] : [],
 } as never);
 
-// ── Markers (?marks): in the corner of the part, outside every title row ──
-
-const up = (el: Element | null | undefined, css: string) => el?.closest(css) ?? null;
-/** Markers sit on the part's top left corner; `right`: over its top right, clear of the part's own title row. */
-const RIGHT = new Set([3, 4, 5, 6, 7, 8, 9, 10]);
-const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.closest('section') ?? null;
-const MARKERS: Array<[number, () => Element | null]> = [
-  [1, () => document.querySelector('[data-sheet-root] > div:first-child > [role=radiogroup]')],
-  [2, () => document.querySelector('[aria-label^="Revert from"]')],
-  [3, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
-  [4, () => document.querySelector('[data-sheet-stat-block] dl')],
-  [5, () => up(document.querySelector('[aria-label^="End concentration"]'), '.rounded-xl')],
-  [6, () => Array.from(document.querySelectorAll('[data-sheet-root] .rounded-xl')).find((e) => /^STR/.test(e.textContent ?? '')) ?? null],
-  [7, () => heading('Actions')],
-  [8, () => heading('All skills')],
-  [9, () => document.querySelector('[data-equipment-places]')],
-  [10, () => heading('Spells')],
-];
-function Marks() {
-  const [boxes, setBoxes] = useState<Array<{ n: number; x: number; y: number }>>([]);
-  useLayoutEffect(() => {
-    const place = () => setBoxes(MARKERS.flatMap(([n, find]) => {
-      const el = find();
-      if (!el) return [];
-      const r = el.getBoundingClientRect();
-      // 2: beside Revert, whose row stands right under the name.
-      if (n === 2) return [{ n, x: r.right + 12 + window.scrollX, y: r.top + r.height / 2 - 4 + window.scrollY }];
-      return [{ n, x: (RIGHT.has(n) ? r.right - 14 : r.left) + window.scrollX, y: r.top - (RIGHT.has(n) ? 16 : 0) + window.scrollY }];
-    }));
-    place();
-    const timer = window.setInterval(place, 400);
-    window.addEventListener('resize', place);
-    return () => { window.clearInterval(timer); window.removeEventListener('resize', place); };
-  }, []);
-  return <>{boxes.map((b) => (
-    <span key={b.n} data-harness-mark className="pointer-events-none absolute z-50 grid size-5 place-items-center rounded-full bg-[#e0313a] text-xs font-bold text-white" style={{ left: b.x - 6, top: b.y - 6 }}>{b.n}</span>
-  ))}</>;
-}
-
 const RULES = { automation: { equipSlots: params.get('rule') ?? 'suggest' } };
 
-function Sheet() {
+function FormSheet() {
   const [character, setCharacter] = useState(CHARACTER);
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, socket: SOCKET, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
   const [mode, setMode] = useState<RollMode>('normal');
-  if (SPARSE) return <FifthEditionCharacterView character={character} form={VIEW} onRoll={noop} />;
-  return <><FifthEditionCharacterView character={character} printable onEdit={noop} onRoll={noop} {...sheetProps} form={SHAPING ? sheetProps.form : VIEW} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
+  if (SPARSE) return <div className="mx-auto h-[calc(100dvh-5rem)] min-h-[32rem] max-w-[30rem] overflow-hidden rounded-2xl border border-float-edge"><Sheet character={character} form={VIEW} onRoll={noop} /></div>;
+  return <><div className="mx-auto h-[calc(100dvh-5rem)] min-h-[32rem] max-w-[30rem] overflow-hidden rounded-2xl border border-float-edge"><Sheet character={character} printable onEdit={noop} onRoll={noop} {...sheetProps} form={SHAPING ? sheetProps.form : VIEW} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} /></div>{dialogs}</>;
 }
 
 /** Two taps the pictures and the checks start from. */
@@ -243,7 +202,7 @@ function useOpenOn() {
   useEffect(() => {
     if (params.has('pick')) window.setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Use Wild Shape"]')?.click(), 300);
     if (!params.has('own')) return;
-    document.querySelector<HTMLElement>('[data-sheet-root] [role=radio]:last-child')?.click();
+    document.querySelector<HTMLElement>('[aria-label="Which sheet"] button:last-child')?.click();
     if (params.get('own') === 'spells') window.setTimeout(() => document.querySelector<HTMLElement>('[role=tab]:last-child')?.click());
   }, []);
 }
@@ -256,7 +215,7 @@ export default function Transform() {
         <h1 className="sr-only">Transformation (dev): {STATE}</h1>
         {/* As wide as the sheet's dialog lets it be (1100 px). */}
         <div className={SIDE ? 'grid items-start gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_calc(28rem+2px)]' : 'mx-auto max-w-[66rem]'}>
-          <section aria-label="Character sheet" className="min-w-0"><Sheet /></section>
+          <section aria-label="Character sheet" className="min-w-0"><FormSheet /></section>
           {SIDE && <div data-side className="flex min-w-0 flex-col gap-6">
             <Rail label="Combat tab" height="h-[44rem]">
               <div className="absolute inset-0"><InitiativeTracker /></div>
@@ -269,7 +228,6 @@ export default function Transform() {
             </section>
           </div>}
         </div>
-        {MARKS && <Marks />}
       </main>
     </Table>
   );

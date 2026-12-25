@@ -157,7 +157,7 @@ describe('the sheet of a character in a form', () => {
     expect(hitPoints).toHaveBeenCalledWith('damage', 7, false);
     await userEvent.click(ownTab());
     expect(screen.queryByLabelText('Amount')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Hit Points/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hit points/ })).toBeNull();
   });
 
   it('away from the table (no page of the form): the own sheet says the form and locks what the table locks', async () => {
@@ -167,7 +167,7 @@ describe('the sheet of a character in a form', () => {
     render(<WideSheet character={character(data)} onRoll={vi.fn()} live={live} rollRules={{ automation: { equipSlots: 'auto' } }} />);
     expect(screen.getByText(/While you are a Black Bear/).textContent).toContain('Its page and hit points are at the table.');
     expect(formPage()).toBeNull();
-    expect(screen.queryByRole('button', { name: /Hit Points|Revert/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hit points|Revert/ })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Roll Quarterstaff: to hit +3' })[0]).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cast Entangle' })).toBeDisabled();
   });
@@ -186,18 +186,21 @@ describe('the sheet of a character in a form', () => {
     ...druid(), attacks: [{ name: 'Quarterstaff', attackBonus: 3, damageRoll: '1d6', damageType: 'bludgeoning', range: 5 }],
     spellcasting: { ability: 'wisdom', spells: [{ name: 'Entangle', level: 1, prepared: true }], slots: { 1: { total: 4, expended: 0 } } }, ...over,
   }) as unknown as FifthEditionCharacterData;
-  const ownPage = async (equipSlots: string, data = withWeapon(), form = viewOf()) => {
+  const ownPage = async (equipSlots: string, data = withWeapon(), form = viewOf(), onRoll = vi.fn()) => {
     const live = { slotsOnCast: 'manual', concentrationMode: 'manual', equipSlots, cast: vi.fn(), markSlot: vi.fn(), pendingHeal: null, concentrationCheck: null } as unknown as SheetLive;
-    render(<WideSheet character={character(data)} form={form} onRoll={vi.fn()} live={live} rollRules={{ automation: { equipSlots } }} />);
+    render(<WideSheet character={character(data)} form={form} onRoll={onRoll} live={live} rollRules={{ automation: { equipSlots } }} />);
     await userEvent.click(ownTab());
   };
   const dieOf = () => screen.getAllByRole('button', { name: 'Roll Quarterstaff: to hit +3' })[0];
 
   it('Auto: the own attacks, body saves, Initiative and Cast are off, the mind\'s saves still roll', async () => {
-    await ownPage('auto');
+    const roll = vi.fn();
+    await ownPage('auto', withWeapon(), viewOf(), roll);
+    // The head still tells Initiative (a press shows its parts); the press rolls nothing.
+    await userEvent.click(document.querySelector('[data-head-facts] [aria-label^="Init"]')!);
+    expect(roll).not.toHaveBeenCalled();
     expect(dieOf()).toBeDisabled();
     expect(screen.queryByRole('button', { name: /^Strength saving throw/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Init\./ })).toBeNull();
     expect(screen.getByRole('button', { name: /^Wisdom saving throw/ })).toBeEnabled();
     expect(screen.getByText(/Your own attacks are out of use until you revert from Black Bear/)).toBeTruthy();
     expect(screen.queryByText('Opportunity Attack.')).toBeNull();

@@ -5,8 +5,8 @@
  * utils/inventorySort.ts), attunement and weight against what the character
  * can carry, the five coins, then the items grouped by the sort, drawn as the
  * Library draws its rows (symbol, bold name, grey line below, the value of one
- * last). Items are put on and taken off in the equipment places above
- * (EquipmentPlaces.tsx); here a check on the symbol says an item is in use.
+ * last). Items are put on and taken off elsewhere;
+ * here a check on the symbol says an item is in use.
  * An item linked to the Item Library takes its symbol and line from there; one
  * typed by hand shows its notes. Each row opens below itself: value, notes,
  * and what the library says of it.

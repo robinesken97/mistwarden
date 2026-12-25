@@ -39,7 +39,7 @@ const Reactions: FC<TabProps> = ({ core, props, roll, openRow }) => {
         <SheetRow symbol={<SymbolGlyph src={attackGlyph(attack.name, worked?.derivedFrom.inventoryIndex, inventory, linked, attack.properties)} />} mark="reaction" title="Opportunity Attack"
           parts={['A foe leaves your reach']} details={{ text: `Use ${orList(names)}.` }} open={openRow.key === 'reaction:opportunity'} onToggle={() => openRow.toggle('reaction:opportunity')} dim={!!core.down}
           trailing={props.onRoll && !props.realDice && (
-            <SheetRowButton aria-label={`Opportunity Attack with ${attack.name}`} {...rollTarget(expression!, purpose!, 'FIFTH_EDITION', undefined, weapon!.attrs, hints.length ? { terms: [], notes: [], hints } : undefined)}
+            <SheetRowButton aria-label={`Opportunity Attack with ${attack.name}`} className="select-none [-webkit-touch-callout:none]" {...rollTarget(expression!, purpose!, 'FIFTH_EDITION', undefined, weapon!.attrs, hints.length ? { terms: [], notes: [], hints } : undefined)}
               onClick={() => void roll.rollAttack(expression!, purpose!)}>Attack</SheetRowButton>
           )} />
       )}

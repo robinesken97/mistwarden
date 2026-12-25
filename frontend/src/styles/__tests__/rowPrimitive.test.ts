@@ -215,13 +215,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/p \+ \.sheet-rows \{ margin-top: calc\(var\(--head-gap\)/);
   });
 
-  it('spaces the sheet\'s sections by one token, with no hairline between them', () => {
-    const view = Object.entries(SOURCES).find(([file]) => file.endsWith('/FifthEditionCharacterView.tsx'))?.[1] ?? '';
-    expect(view).not.toMatch(/'flex min-w-0 flex-col gap-4'|grid gap-7/);
-    expect(view).toMatch(/gap-y-\(--sheet-gap\)/);
-    expect(view).toMatch(/className=\{SHEET_COLUMN\}/);
-    const places = Object.entries(SOURCES).find(([file]) => file.endsWith('/EquipmentPlaces.tsx'))?.[1] ?? '';
-    expect(places).not.toMatch(/not-first:border-t|not-last:border-b/);
+  it('keeps the inventory list free of rules of its own', () => {
     const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
     expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
     expect(inventory).not.toMatch(/row-group-ruled/);
@@ -230,7 +224,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
     const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
     expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);
-    for (const name of ['FifthEditionCharacterView', 'FeatureGroups', 'AttacksList', 'ActiveEffects', 'SpellcastingBlock', 'SkillsList']) {
+    for (const name of ['FeatureGroups', 'AttacksList', 'ActiveEffects', 'SpellcastingBlock', 'SkillsList']) {
       const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
       for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
     }
@@ -242,7 +236,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   });
 
   it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {
-    for (const name of ['RideSheet', 'ActTurn', 'EquipmentSheet']) {
+    for (const name of ['RideSheet', 'ActTurn']) {
       const source = Object.entries(SOURCES).find(([path]) => path.endsWith(`/dev/${name}.tsx`))?.[1];
       if (source !== undefined) expect(source, name).not.toMatch(/flex flex-col gap-4/);
     }

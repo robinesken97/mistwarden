@@ -4,7 +4,7 @@
  * mode. Lifted out of the sheet viewer so another page that shows a sheet can
  * offer the same with the same rules; it renders `dialogs` (the rest and
  * undo confirmations, the level-up assistant) and spreads `sheetProps` on
- * FifthEditionCharacterView.
+ * the sheet (components/sheet/Sheet).
  *
  * Every change is applied to the character as stored now and saved with the
  * version it was read at, one at a time, so two quick taps do not refuse each
@@ -169,7 +169,7 @@ export interface SheetActionProps {
 }
 
 export interface SheetActions {
-  /** For FifthEditionCharacterView. */
+  /** For Sheet. */
   sheetProps: SheetActionProps;
   rollMode: RollMode;
   setRollMode: (mode: RollMode) => void;

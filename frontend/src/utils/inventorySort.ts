@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (inventory sort, approved mock invsort).
 // ============================================
-// The sheet's inventory in the order the Sort field asks for. What is in use stays in its group: the equipment places above
-// the inventory list it (EquipmentPlaces.tsx), and a check on the row's symbol says so (Robin 15.12.).
+// The sheet's inventory in the order the Sort field asks for. What is in use stays in its group: a check on the row's symbol
+// says it is in use (Robin 15.12.).
 //   type    one group per kind of item, in a fixed order, by name inside; an item with no kind is in "Other", last.
 //   name    one group, A to Z.
 //   weight  one group, the heaviest row total first (weight x quantity); only where the campaign tracks encumbrance.
