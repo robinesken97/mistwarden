@@ -7,7 +7,7 @@ import TokenSymbol, { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import IconButton from '@/components/ui/IconButton';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import { cn } from '@/utils/cn';
-import { CREATURE_DISC, hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
+import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Token } from '@/types';
 import { FIELD_BOX } from './shared';
@@ -28,7 +28,7 @@ interface EditorHeadProps {
 export default function EditorHead({ token, type, icon, disposition, name, onName, onNameDone, onPicture, onClose }: EditorHeadProps) {
   const [renaming, setRenaming] = useState(false);
   const picture = token.imageUrl ? 'Change token image' : 'Add a token image';
-  const ring = hueColour(TOKEN_RING_HUES[tokenKind(type, disposition)]);
+  const ring = tokenRing(tokenKind(type, disposition));
   const kind = type === 'object' ? 'Object' : type === 'player' ? 'Player' : 'NPC';
   const words = [kind, token.obscured && 'Obscured', token.visible === false && 'Hidden'].filter(Boolean) as string[];
   return (

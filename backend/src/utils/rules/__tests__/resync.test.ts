@@ -165,6 +165,19 @@ describe('resyncFeatures', () => {
     expect(second.sheet).toBe(first.sheet);
   });
 
+  it('gives an inventory row its instance mapping by the name it goes by, and one with effects of its own keeps them', () => {
+    const effects = (amount: number) => [{ name: 'Mist', source: { kind: 'item' as const, name: 'Mist Belt' }, modifiers: [{ kind: 'bonus' as const, target: 'score.str' as const, amount }] }];
+    const rows: MappingRow[] = [{ kind: 'item', owner: '*', name: 'mist belt', mapping: { effects: effects(1) } }, { kind: 'feat', owner: '*', name: 'rope', mapping: { effects: effects(3) } }];
+    const own = { name: 'Mist Belt', effects: effects(2) };
+    const inventory = [{ name: 'Rope' }, { name: 'Mist Belt (old)', quantity: 1 }, own, { name: 'Ring of Protection' }, { name: 'Grey belt' }];
+    const data = sheet({ inventory, features: ['Lantern Knack'] });
+    const done = resyncFeatures(data, rows, {});
+    expect(done.changes).toEqual([{ item: true, index: 1, feature: 'Mist Belt (old)', key: 'effects', before: undefined, after: effects(1) }]);
+    // The rest of the sheet stays as stored, the templates' older field with it.
+    expect(done.sheet).toEqual({ ...data, inventory: [inventory[0], { ...inventory[1], effects: effects(1) }, own, inventory[3], inventory[4]] });
+    expect(resyncFeatures(done.sheet, rows, {}).changes).toEqual([]);
+  });
+
   it('lists a save or skill where an effect term meets a typed Other', () => {
     const s = sheet({
       inventory: [{ name: 'Ring of Protection', equipped: true, requiresAttunement: true, attuned: true }],

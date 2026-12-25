@@ -37,6 +37,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { areaStyle } from './layers/drawAreas';
 import { areaSizeLabel } from './layers/drawOverlays';
 import AreaMoveControls from './AreaMoveControls';
+import TrapControls, { type TrapControlsProps } from './TrapControls';
 import type { AreaMove } from './useAreaMove';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
@@ -83,6 +84,8 @@ export interface AreaCardProps {
   onDelete?: () => void;
   /** The DM's Set off on a trigger: `who` is the selected creature it goes off at, null for nobody. Left out, there is no button. */
   setOff?: { who: string | null; run: () => void };
+  /** The DM's part for a trap (TrapControls): found or hidden, armed or disabled, who notices it, a check to disarm it. Left out, there is none. */
+  trap?: TrapControlsProps;
   className?: string;
   style?: CSSProperties;
   'data-docked'?: string;
@@ -92,7 +95,7 @@ export interface AreaCardProps {
 /** More tokens than this and the list scrolls in a box of its own, fading where there is more. */
 const LIST_ROWS = 3;
 
-export default function AreaCard({ area, covers, move, onClose, onDelete, setOff, className, style, ref, 'data-docked': docked }: AreaCardProps) {
+export default function AreaCard({ area, covers, move, onClose, onDelete, setOff, trap, className, style, ref, 'data-docked': docked }: AreaCardProps) {
   const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   // The combat list's block (InitiativeTracker): the token's picture, else its symbol disc, round, in the row's leading slot. The name is the row's title, so the picture says nothing of its own (a masked token's name never reaches it).
   const rows = covers.map((t) => (
@@ -134,6 +137,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
         </RowGroup>
       </div>}
       <AreaMoveControls move={move} />
+      {trap && !picking && <TrapControls key={trap.area.id} {...trap} />}
       {/* mb-2: the hint is trimmed to its letters, so with the card's 16 it has 24 to Delete area. */}
       {setOff && !picking && <div className={cn('flex flex-col gap-3', onDelete && 'mb-2')}>
         <Button type="button" variant="soft" className="w-full" onClick={setOff.run}>Set off trigger</Button>

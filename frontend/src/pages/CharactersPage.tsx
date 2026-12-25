@@ -103,6 +103,8 @@ export default function CharactersPage() {
   // The list carries no sheets, so the sheet is fetched each time it opens,
   // which also means it always shows the character as last saved.
   const handleView = async (character: CharacterSummary) => {
+    // A 5E sheet is read and played on its own page; the window keeps the other systems.
+    if (character.gameSystem === 'FIFTH_EDITION') { handlePlay(character); return; }
     try {
       setViewingCharacter(await characterService.getCharacter(character.id));
     } catch (err) {
@@ -333,7 +335,6 @@ export default function CharactersPage() {
         <CharacterSheetViewerModal
           character={viewingCharacter}
           campaign={getCharacterCampaign(viewingCharacter)}
-          onPlay={() => handlePlay(viewingCharacter)}
           onClose={() => setViewingCharacter(null)}
           onCharacterChanged={(stored) =>
             setCharactersData((prev) => prev.map((c) => (c.id === stored.id ? toCharacterSummary(stored) : c)))

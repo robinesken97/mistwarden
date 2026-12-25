@@ -335,6 +335,20 @@
         "adamantine": true
       },
       "acBonus": 3,
+      "effects": [
+        {
+          "name": "name 5e item effect",
+          "source": {
+            "kind": "item",
+            "name": "name 5e item effect source"
+          },
+          "modifiers": [
+            {
+              "kind": "hpMaxKept"
+            }
+          ]
+        }
+      ],
       "effectsOff": true,
       "kind": "armor",
       "subtype": "subtype 3180",
@@ -444,7 +458,8 @@
           "save"
         ],
         "atMost": 1,
-        "weaponOnly": true
+        "weaponOnly": true,
+        "damageType": "fire"
       },
       "rider": {
         "dice": {

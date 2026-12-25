@@ -102,6 +102,19 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('cube', false)).not.toHaveProperty('kind');
   });
 
+  it('sends what makes a trap hard to find and disarm only where it is set, and a DC to dispel only for a magical one', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.setKind('trigger'));
+    act(() => { result.current.setDetectDc(15); result.current.setDisableDc(12); result.current.setFallFt(20); result.current.setDispelDc(13); result.current.setMagical(false); });
+    const mechanical = result.current.zone('cube', true);
+    expect(mechanical).toMatchObject({ detectDc: 15, disableDc: 12, fallFt: 20, magical: false });
+    expect(mechanical).not.toHaveProperty('dispelDc');
+    act(() => result.current.setMagical(true));
+    expect(result.current.zone('cube', true)).toMatchObject({ magical: true, dispelDc: 13 });
+    // A player's area is none of it.
+    for (const field of ['detectDc', 'disableDc', 'dispelDc', 'magical', 'fallFt']) expect(result.current.zone('cube', false)).not.toHaveProperty(field);
+  });
+
   // Mistwarden, 2026-12-14 (terrain mock 11): Difficult terrain is a switch of its own, on for the spells that make it.
   // D2: Spike Growth's preset names its 2d4 piercing, dealt per 5 ft moved.
   it.each([['Spike Growth', 'damage'], ['Web', 'none'], ['Entangle', 'none'], ['Grease', 'none'], ['Plant Growth', 'none']])('turns Difficult terrain on for %s, and off again for the next spell', (name, effect) => {

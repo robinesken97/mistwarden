@@ -34,7 +34,7 @@ import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { extractAttackBonus } from '@/utils/npcRolls';
-import { srdSpellVariants } from '@/utils/rules/effects/srdSpells';
+import { spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -442,6 +442,8 @@ export interface SpellCastInput {
   area?: CombatArea;
   /** A spell a feature gives: a player's DC is their sheet's, which may not be its own. */
   innate?: boolean;
+  /** The instance's own mappings: one may give the spell several effects, or one in place of the SRD's several. */
+  mappings?: readonly SpellMappingRow[];
   /** The GM's DC; ignored for a player (the server reads the sheet's). */
   dc?: number;
 }
@@ -451,8 +453,8 @@ const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_K
 export const NO_ROW = 'The spell has no library row to read its mechanics from';
 
 /** Why no request says what this spell does, whatever it asks for; null where one may. */
-export function spellBar(name: string, linked: SpellSummary): string | null {
-  if (srdSpellVariants(name).length > 0) return `${name} comes in several effects and the request carries no choice`;
+export function spellBar(name: string, linked: SpellSummary, mappings: readonly SpellMappingRow[] = []): string | null {
+  if (spellVariantsFor(name, mappings).length > 0) return `${name} comes in several effects and the request carries no choice`;
   if (linked.projectiles && !linked.attackType) return 'Darts that hit by themselves are not a request yet';
   if (linked.missEffect) return 'What a missed spell attack still deals is not carried';
   if (linked.delayedDamage) return 'Damage at the end of the next turn is not carried';
@@ -471,24 +473,29 @@ export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'i
 export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany {
   const { linked } = i;
   if (!linked) return refused(NO_ROW);
-  const bar = spellBar(i.spell.name, linked);
+  const bar = spellBar(i.spell.name, linked, i.mappings);
   if (bar) return refused(bar);
   if (!!linked.saveAbility === !!linked.attackType) return refused(linked.saveAbility ? 'A spell with an attack and a save is not carried' : 'The spell makes no attack and asks for no save');
   if (i.targets.length === 0 && !(i.area && linked.saveAbility)) return refused('Pick a target first');
 
   const level = i.slotLevel ?? i.spell.level;
-  const parts = withSpellDamageMods(
+  // `later`: a further attack of the same cast, which a modifier that counts once a cast leaves alone.
+  const partsOf = (later: boolean) => withSpellDamageMods(
     spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
-    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name },
+    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name }, later,
   );
+  const parts = partsOf(false);
   // Several entries may be alternatives or one hit (Flame Strike): read only where the row or its SRD name says they add up.
   if (parts.length > 1 && !damageAddsUp(i.spell.name, linked.damageAddsUp)) return refused('A spell with several damage entries is not guessed: they may be alternatives');
   const upcast = parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
   // A row that says which entries grow has grown them; else the SRD name says whether the first is one of them.
   const misplaced = upcast && parts[0].scaled && !linked.scaledDamage && !ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase())?.includes(readDamageType(parts[0].type) ?? '');
   if (misplaced) return refused('The dice a higher slot adds would go on the wrong damage entry');
-  const typed = parts.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
-  const damage = typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
+  const damageOf = (of: typeof parts) => {
+    const typed = of.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
+    return typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
+  };
+  const damage = damageOf(parts);
   const notCarried = [
     // The row reads its per-slot dice from "At Higher Levels" (backend spellMechanics.ts higherLevel); one without them adds none.
     ...(upcast && !parts.some((p) => p.scaled) ? ['The dice a higher slot adds are not in the library row and not added'] : []),
@@ -511,14 +518,15 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * Math.max(0, level - i.spell.level) : 1;
   if (i.targets.length !== rays) return refused(`Name a target for each of the ${rays} attack${rays === 1 ? '' : 's'}`);
   const requests: CombatRequest[] = [];
-  for (const targetTokenId of i.targets) {
+  const laterDamage = damageOf(partsOf(true));
+  for (const [at, targetTokenId] of i.targets.entries()) {
     const situation = i.situations?.[targetTokenId] ?? {};
     const roll = d20(i.attackBonus, situation);
     const cover = coverOf(situation);
     if ('reason' in cover) return refused(cover.reason);
     requests.push({
       kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
-      ...(damage && { damage }), ...cover, ...situationFields(situation), spell, ...casting, ...secretOf(ctx),
+      ...(damage && { damage: at === 0 ? damage : laterDamage }), ...cover, ...situationFields(situation), spell, ...casting, ...secretOf(ctx),
     });
   }
   return { ok: true, requests, notCarried };

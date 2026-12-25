@@ -35,7 +35,7 @@
   --color-surface-dark: rgb(var(--rgb-bg-surface-dark));
   /* One fill for inputs, soft buttons and segment tracks, and one step lighter for hover and the chosen one (style B). */
   --color-fill: rgb(var(--rgb-bg-surface-light));
-  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
+  --color-fill-on: rgb(var(--rgb-fill-on));
   --color-ink: rgb(var(--rgb-ink));
   --color-ink-secondary: rgb(var(--rgb-ink-secondary));
   --color-ink-muted: rgb(var(--rgb-ink-muted));
@@ -46,6 +46,19 @@
   --color-ring-help: rgb(var(--rgb-ring-help));
   --color-ring-harm: rgb(var(--rgb-ring-harm));
   --color-ring-plain: rgb(var(--rgb-ring-plain));
+  --color-ring-concentration: rgb(var(--rgb-ring-concentration));
+  --color-ring-token-player: rgb(var(--rgb-ring-token-player));
+  --color-ring-token-hostile: rgb(var(--rgb-ring-token-hostile));
+  --color-ring-token-friendly: rgb(var(--rgb-ring-token-friendly));
+  --color-ring-token-neutral: rgb(var(--rgb-ring-token-neutral));
+  --color-ring-token-neutral-edge: rgb(var(--rgb-ring-token-neutral-edge));
+  --color-ring-token-object: rgb(var(--rgb-ring-token-object));
+  --color-die: rgb(var(--rgb-die));
+  --color-disc-centre: rgb(var(--rgb-disc-centre));
+  --color-disc-edge: rgb(var(--rgb-disc-edge));
+  --color-disc-glyph: rgb(var(--rgb-disc-glyph));
+  /* The band the sheet's and creature block's tabs stand on; a light theme takes the fill (below). */
+  --color-tabband: rgb(var(--rgb-bg-surface-dark));
   --color-danger: rgb(var(--rgb-danger));
   --color-spirit: rgb(var(--rgb-spirit));
 
@@ -476,8 +489,8 @@
     /* Utility */
     --rgb-paper: 19 19 18;
 
-    /* Theme D: hover and chosen fill sit 10 steps above the fill (32 -> 42), not the 12 % ink mix the other schemes keep. */
-    --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 95%, rgb(var(--rgb-ink)));
+    /* Theme D: hover and chosen fill sit 10 steps above the fill (32 -> 42). */
+    --rgb-fill-on: 42 42 40;
     --rgb-danger: 200 70 60;
 
     /* Game-specific (not theme-dependent) */
@@ -531,7 +544,17 @@
     --rgb-ring-help: 46 187 92;
     --rgb-ring-harm: 229 57 53;
     --rgb-ring-plain: 177 175 167;
-    --rgb-ring-concentration: var(--rgb-brand);
+    --rgb-ring-concentration: 186 175 230;
+    --rgb-ring-token-player: 119 167 250;
+    --rgb-ring-token-hostile: 244 129 129;
+    --rgb-ring-token-friendly: 29 181 85;
+    --rgb-ring-token-neutral: 251 191 36;
+    --rgb-ring-token-neutral-edge: 251 191 36;
+    --rgb-ring-token-object: 163 161 155;
+    --rgb-die: 236 235 232;
+    --rgb-disc-centre: 58 56 67;
+    --rgb-disc-edge: 23 22 27;
+    --rgb-disc-glyph: 242 240 247;
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
@@ -739,10 +762,12 @@ select:not([multiple], [size]) {
 /* A flat disc (SymbolDisc `fill`, the log) has no outer edge on a dark theme. */
 [data-scheme='dark'] .symbol-disc[data-flat] { --disc-outline: transparent; }
 [data-scheme='light'] {
-  --color-hairline: rgb(var(--rgb-ink) / 0.12);
   --color-float-edge: rgb(var(--rgb-ink) / 0.1);
   --disc-outline: rgb(var(--rgb-ink) / 0.16);
+  --color-tabband: rgb(var(--rgb-bg-surface-light));
 }
+/* A floating card's drop shadow is much lighter on paper (the dark values are written on each card). */
+[data-scheme='light'] :is([class*='shadow-[0_12px_32px'], [class*='shadow-[0_10px_20px'], [class*='0_8px_24px_rgb']) { --tw-shadow-color: rgb(0 0 0 / 0.18); }
 /* The symbol files are white pictures: one filter paints them in the theme's ink, no second set. applyThemeColors (themes.ts) makes the filter and
    gives it the ink, with the scheme it sets, so a light page always has it. */
 [data-scheme='light'] .symbol-disc img { filter: url(#ms-symbol-ink); }
@@ -758,12 +783,15 @@ select:not([multiple], [size]) {
 /* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again. */
 [data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }
 
-/* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
-   10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */
-[data-scheme='light'] {
-  --color-fill: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 90%, rgb(var(--rgb-ink)));
-  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 83%, rgb(var(--rgb-ink)));
-}
+/* A light theme's yellow neutral ring carries a gold outer edge: the yellow alone does not show on paper. */
+[data-scheme='light'] .symbol-disc[style*='-ring-token-neutral)'] { --disc-outline: rgb(var(--rgb-ring-token-neutral-edge)); }
+/* The washes of a critical and a natural-1 log row on paper keep the raw gold and red: a wash of the darkened text shade turns grey-brown. */
+[data-scheme='light'] [data-log-row][data-tint='critical'] { background-color: rgb(232 156 24 / 0.2); }
+[data-scheme='light'] [data-log-row][data-tint='fumble'] { background-color: rgb(229 57 53 / 0.16); }
+[data-scheme='light'] [data-log-row][data-tint='critical']:has(> button:hover) { background-color: rgb(232 156 24 / 0.28); }
+[data-scheme='light'] [data-log-row][data-tint='fumble']:has(> button:hover) { background-color: rgb(229 57 53 / 0.24); }
+/* Muted words on those two washed rows take the secondary ink, in every theme (they fall under 6.3:1 on the wash). */
+[data-log-row][data-tint] .text-ink-muted { color: var(--color-ink-secondary); }
 
 [data-scheme='light'] select:not([multiple], [size]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2357534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");

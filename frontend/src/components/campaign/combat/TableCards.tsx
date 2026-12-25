@@ -103,7 +103,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
       title={save ? 'Saving throw' : 'Check'}
       icon={save ? ShieldCheck : Dices}
       leadAir
-      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability}>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
+      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability} save={save}>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
       row={(
         <StaticLibraryRow
           symbol={<CreatureSymbol tokenId={prompt.tokenId} name={name} />}
@@ -145,7 +145,7 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
     <PromptCard
       title={request.label}
       icon={check.kind === 'save' ? ShieldCheck : Dices}
-      lead={<LeadWithDc dc={dc} ability={check.ability}>{verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'}>{verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
       note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : inWords}
       row={(
         <TargetList>
@@ -225,7 +225,7 @@ export function EventCard({ card, socket, campaignId }: { card: EventPromptCard;
             <Row key={i} stack="always" title={title} data-event-entry
               line={(entry.save || (several && entry.note) || rolled[i]) && (
                 <span className="flex flex-col gap-2">
-                  {entry.save && (entry.save.dc !== undefined ? <DcPart dc={entry.save.dc} ability={abilityOf(entry.save.ability)} /> : <AbilityWord ability={abilityOf(entry.save.ability)} />)}
+                  {entry.save && (entry.save.dc !== undefined ? <DcPart save dc={entry.save.dc} ability={abilityOf(entry.save.ability)} /> : <AbilityWord ability={abilityOf(entry.save.ability)} />)}
                   {several && entry.note && <span className="whitespace-pre-line">{entry.note}</span>}
                   {rolled[i] && (
                     <span role="status" className="flex flex-col gap-2 text-ink">

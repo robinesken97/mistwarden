@@ -60,6 +60,7 @@ export const DEV_LIVE: Required<SheetLive> = {
     table: { read: log('items.read'), cast: log('items.cast'), recover: log('items.recover'), noSearch: null },
   },
   rowSeen: () => undefined,
+  targetDown: false,
   setItemQuantity: log('setItemQuantity'),
   markWeapon: log('markWeapon'),
   addItems: logTrue('addItems'),

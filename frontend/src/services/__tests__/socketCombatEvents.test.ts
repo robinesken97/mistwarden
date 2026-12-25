@@ -9,6 +9,7 @@ import payloads from './fixtures/clientPayloads.json';
 import type { CombatDamageAnswer, CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
 import type { EconomySetRequest } from '@/types/economy';
 import type { AfflictionAdvanceRequest, AfflictionApplyRequest, ConditionSourceRequest, WeaknessRequest } from '@/types/creatureActions';
+import type { CheckRequest } from '@/types/tableCards';
 import type { CreatureUpdateRequest, FormStartRequest } from '@/services/socket';
 
 /** A stand-in socket.io Socket: records each acknowledged emit and answers it with `answer`. */
@@ -113,6 +114,18 @@ describe('the combat event methods', () => {
     expect(current().asked).toEqual([]);
   });
 
+  it("sends the initiative panel's questions as the fixture has them, and says no refusal of its own", async () => {
+    current().answer = { ok: false, error: 'Token not found' };
+    for (const request of payloads['check.request']) await client.requestCheck(request as CheckRequest);
+    await client.compareStealth();
+    for (const { tokenId } of payloads['stealth.clear'] as Array<{ tokenId?: string }>) await client.clearStealth(tokenId);
+    await client.suggestSurprise();
+    const events = ['check.request', 'stealth.compare', 'stealth.clear', 'surprise.suggest'] as const;
+    expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
+    // The caller says it, once.
+    expect(said).toEqual([]);
+  });
+
   it("sends the DM's actions on a creature as the fixture has them, and says no refusal of its own", async () => {
     current().answer = { ok: false, error: 'Token not found' };
     for (const data of payloads['initiative.rollGroup']) await client.rollInitiativeGroup(data);
@@ -123,7 +136,8 @@ describe('the combat event methods', () => {
     for (const data of payloads['affliction.advance']) await client.advanceAffliction(data as AfflictionAdvanceRequest);
     for (const data of payloads['condition.source']) await client.setConditionSource(data as ConditionSourceRequest);
     for (const data of payloads['economy.set']) await client.setEconomy(data as EconomySetRequest);
-    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set'] as const;
+    for (const { mapId, wallId } of payloads['door.notice']) await client.noticeDoor(mapId, wallId);
+    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set', 'door.notice'] as const;
     expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
     // The caller says it, once.
     expect(said).toEqual([]);

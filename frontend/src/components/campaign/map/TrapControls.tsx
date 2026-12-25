@@ -1,0 +1,136 @@
+// Added for Mistwarden on 2026-12-26.
+// ============================================
+// The DM's part of a trap's card on the map (AreaCard): how hard it is to
+// notice, disarm and dispel, whether the players have it and whether it is
+// armed, the two buttons that change that (`trap.state`), who would notice it
+// (`trap.notice`, a table notice), and the total of a check to disarm it
+// (`trap.disarm`). What it shows is the area as the server last sent it, never
+// what a button hopes for. Rendered for the DM alone (MapCanvas).
+// ============================================
+
+import { useId, useRef, useState } from 'react';
+import { EyeOff } from 'lucide-react';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useToast } from '@/contexts/ToastContext';
+import type { Token } from '@/types';
+import type { MapArea, TrapDisarmAck, TrapDisarmEvent, TrapNoticeAck } from '@/types/areas';
+import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import Button from '@/components/ui/Button';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { Select } from '@/components/ui/Input';
+import { RowGroup } from '@/components/ui/Row';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import StatusPill from '@/components/ui/StatusPill';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { DC_BOX, GHOST_IN_ROW } from './SpellAreaCard';
+import { playersHave, TrapDc, trapName, TrapNoticeCard } from './TrapNotices';
+
+export interface TrapControlsProps {
+  area: MapArea;
+  /** The map's tokens: who may try to disarm it. */
+  tokens: readonly Token[];
+  /** The creature chosen on the map: the first to be offered. */
+  who?: string;
+}
+
+const HOW: Record<TrapDisarmEvent['how'], string> = { tools: "Thieves' tools", arcana: 'Arcana', dispel: 'Dispel Magic' };
+const TOTAL = { min: -20, max: 100 };
+
+/** What a check came to, as the server answered it. */
+const outcomeWords = (done: Extract<TrapDisarmAck, { ok: true }>) => (done.disabled ? 'The trap is disabled.' : done.setOff ? 'The check fails and the trap goes off.' : 'The check fails. The trap stays armed.');
+
+export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
+  const socket = useOptionalWebSocket()?.socket;
+  const { showToast } = useToast();
+  const formId = useId();
+  const [asked, setAsked] = useState<Extract<TrapNoticeAck, { ok: true }> | null>(null);
+  const [open, setOpen] = useState(false);
+  const [total, setTotal] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [howChosen, setHow] = useState<TrapDisarmEvent['how'] | null>(null);
+  const [setsOff, setSetsOff] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+
+  const { detectDc = null, disableDc = null, dispelDc = null, magical, disabled = false } = area;
+  const shown = playersHave(area);
+  const creatures = tokens.filter((t) => t.type !== 'object');
+  const creature = creatures.find((t) => t.id === chosen) ?? creatures.find((t) => t.id === who) ?? creatures.find((t) => t.type === 'player' || !!t.controlledBy) ?? creatures[0];
+  // What the server takes for this trap: Arcana for a magical one, Dispel Magic where it has a DC for it.
+  const ways = [...(disableDc !== null ? ['tools' as const, ...(magical ? ['arcana' as const] : [])] : []), ...(dispelDc !== null ? ['dispel' as const] : [])];
+  const how = howChosen && ways.includes(howChosen) ? howChosen : ways[0];
+  const number = /^-?\d+$/.test(total.trim()) ? Number(total.trim()) : null;
+  const ready = !!creature && !!how && number !== null && number >= TOTAL.min && number <= TOTAL.max;
+
+  /** One request at a time: a double tap asks once. */
+  const run = async <T extends { ok: true }>(ask: () => Promise<T | { ok: false; error: string }> | undefined, then: (answer: T) => void) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    const answer = await ask();
+    inFlight.current = false;
+    setBusy(false);
+    if (!answer) return;
+    if (answer.ok) then(answer);
+    else showToast(answer.error, 'error');
+  };
+  const change = (state: { hidden?: boolean; disabled?: boolean }) => run(() => socket?.setTrapState({ areaId: area.id, ...state }), () => setDone(null));
+  const disarm = () => {
+    if (!ready) return;
+    void run(() => socket?.disarmTrap({ areaId: area.id, tokenId: creature!.id, total: number!, how: how!, setsOff }), (answer) => { setDone(outcomeWords(answer)); setTotal(''); if (answer.disabled) setOpen(false); });
+  };
+
+  const dcs = [['Notice', detectDc], ['Disarm', disableDc], ['Dispel', dispelDc]] as const;
+  const parts = dcs.filter(([, dc]) => dc !== null);
+  return (
+    <RowGroup as="div" title="Trap">
+      <div className="flex flex-col gap-3">
+        {parts.length > 0 && (
+          <p className="parts-line text-sm">
+            <span className="library-row-parts">
+              {parts.map(([word, dc]) => <span key={word} className="whitespace-nowrap">{word} <TrapDc dc={dc!} /></span>)}
+            </span>
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <StatusPill size="md" tone={shown ? 'ok' : 'warn'} icon={shown ? undefined : EyeOff}>{shown ? 'Found' : 'Hidden'}</StatusPill>
+          <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Disabled' : 'Armed'}</StatusPill>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ hidden: shown })}>{shown ? 'Hide' : 'Show'}</Button>
+          <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ disabled: !disabled })}>{disabled ? 'Arm' : 'Disable'}</Button>
+          <Button type="button" variant="soft" disabled={busy} className={ways.length > 0 && !disabled ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>
+          {ways.length > 0 && !disabled && <Button type="button" variant="soft" aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
+        </div>
+        {open && !disabled && ways.length > 0 && (
+          <form id={formId} className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); disarm(); }}>
+            <BlockRows>
+              <BlockRow label="Who">
+                <Select aria-label="Who disarms it" value={creature?.id ?? ''} onChange={(e) => setChosen(e.target.value)} className={GHOST_IN_ROW}>
+                  {creatures.map((t) => <option key={t.id} value={t.id}>{tokenDisplayName(t)}</option>)}
+                </Select>
+              </BlockRow>
+              <BlockRow label="How">
+                <Select aria-label="How it is disarmed" value={how} onChange={(e) => setHow(e.target.value as TrapDisarmEvent['how'])} className={GHOST_IN_ROW}>
+                  {ways.map((way) => <option key={way} value={way}>{HOW[way]}</option>)}
+                </Select>
+              </BlockRow>
+              <BlockRow label="Total" hint="The whole check.">
+                <input type="number" inputMode="numeric" min={TOTAL.min} max={TOTAL.max} value={total} onChange={(e) => setTotal(e.target.value)} aria-label="Total of the check" className={DC_BOX} />
+              </BlockRow>
+              <SettingsRow label="Failure sets it off"><OnOff label="Failure sets it off" checked={setsOff} onChange={setSetsOff} /></SettingsRow>
+            </BlockRows>
+            <Button type="submit" variant="soft-accent" className="w-full" disabled={!ready || busy}>Check</Button>
+          </form>
+        )}
+        {done && <Hint role="status">{done}</Hint>}
+      </div>
+      {asked && (
+        <TableNotice data-trap-card>
+          <TrapNoticeCard name={trapName(area)} detectDc={asked.detectDc} magical={magical} characters={asked.characters} onClose={() => setAsked(null)} />
+        </TableNotice>
+      )}
+    </RowGroup>
+  );
+}

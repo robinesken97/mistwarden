@@ -33,7 +33,7 @@ export function targetRefs(tokens: ReadonlyArray<Pick<Token, 'id' | 'characterId
 const DONE_QUERY = { isLoading: false, isError: false, error: null };
 
 /** A target: its name and a remove button, 44 px; Add target is the same chip with a plus. */
-const CHIP = 'inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/30 text-base text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+export const CHIP = 'inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/30 text-base text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
 export default function EffectTargets({ targetIds, onChange }: { targetIds: string[]; onChange: (ids: string[]) => void }) {
   const tokens = useGameStore((s) => s.tokens);

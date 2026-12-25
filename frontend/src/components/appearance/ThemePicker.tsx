@@ -11,7 +11,7 @@
  * User.preferences).
  */
 
-import { BookOpen, Check, Eye, Palette, Plus, X } from 'lucide-react';
+import { BookOpen, Check, Eye, Palette, Plus, X, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Input';
@@ -26,14 +26,11 @@ import {
   type FontOption,
   type ThemeColors,
 } from '../../themes';
+import type { CustomThemeColors } from '@/types';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { contrastRatioChannels, AA_TEXT } from '../../utils/color';
 
-export interface ThemePickerColors {
-  primary: string;
-  accent: string;
-  background: string;
-  text: string;
-}
+export type ThemePickerColors = CustomThemeColors;
 
 export interface ThemePickerValue {
   themeId: string;
@@ -54,21 +51,19 @@ interface ThemePickerProps {
   actions?: ReactNode;
 }
 
-export const DEFAULT_CUSTOM_COLORS: ThemePickerColors = {
-  primary: '#7C9A6E',
-  accent: '#D4A55A',
-  background: '#FAF6EC',
-  text: '#3A2E26',
-};
+export const DEFAULT_CUSTOM_COLORS: ThemePickerColors = { primary: '#7C9A6E' };
 
-/** The full palette four picked colors give. */
-const derive = (colors: ThemePickerColors) =>
+/** The full palette the picked colors give. */
+const derive = ({ primary, accent, background, text, scheme }: ThemePickerColors) =>
   buildCustomThemeColors({
-    primary: hexToRgbChannels(colors.primary),
-    accent: hexToRgbChannels(colors.accent),
-    background: hexToRgbChannels(colors.background),
-    text: hexToRgbChannels(colors.text),
+    primary: hexToRgbChannels(primary),
+    accent: accent && hexToRgbChannels(accent),
+    background: background && hexToRgbChannels(background),
+    text: text && hexToRgbChannels(text),
+    scheme,
   });
+
+const hexOf = (channels: string) => `#${channels.split(' ').map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 
 export default function ThemePicker({
   themeId: storedThemeId,
@@ -97,8 +92,7 @@ export default function ThemePicker({
     onChange({ themeId: 'custom', fontId, customColors });
   };
 
-  const handleCustomColor = (key: keyof ThemePickerColors, value: string) => {
-    const updated = { ...customColors, [key]: value };
+  const changeCustom = (updated: ThemePickerColors) => {
     previewCustom(updated);
     onChange({ themeId: 'custom', fontId, customColors: updated });
   };
@@ -115,6 +109,8 @@ export default function ThemePicker({
   );
 
   const shownColors = themeId === 'custom' ? derive(customColors) : (PRESET_THEMES.find((t) => t.id === themeId) ?? PRESET_THEMES[0]).colors;
+  // What a color left to the theme comes out as, for its swatch.
+  const automatic = themeId === 'custom' ? { accent: hexOf(shownColors.accent), background: hexOf(shownColors.bgBase), text: hexOf(shownColors.ink) } : null;
 
   const colorGroups = (
     <>
@@ -169,16 +165,40 @@ export default function ThemePicker({
                 lead={(
                   <input
                     type="color"
-                    value={customColors[key]}
-                    onChange={e => handleCustomColor(key, e.target.value)}
+                    value={customColors[key] ?? (key === 'primary' ? '' : automatic?.[key])}
+                    onChange={e => changeCustom({ ...customColors, [key]: e.target.value })}
                     className="size-10 cursor-pointer appearance-none overflow-hidden rounded-full border border-ink/20 bg-transparent p-0 [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                     aria-label={`${label} color`}
                   />
                 )}
                 title={label}
-                trailing={<span className="text-sm text-ink-muted tabular-nums">{customColors[key]}</span>}
+                trailing={(
+                  <span className="flex items-center gap-2">
+                    <span className="text-sm text-ink-muted tabular-nums">{customColors[key] ?? 'Automatic'}</span>
+                    {key !== 'primary' && customColors[key] !== undefined && (
+                      <button
+                        type="button"
+                        aria-label={`Automatic ${label.toLowerCase()} color`}
+                        title="Back to automatic."
+                        className="-my-2.5 grid size-11 place-items-center rounded-ui text-ink-muted hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand"
+                        onClick={(e) => { e.preventDefault(); const rest = { ...customColors }; delete rest[key]; changeCustom(rest); }}
+                      >
+                        <RotateCcw className="size-5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
+                )}
               />
             ))}
+            {customColors.background === undefined && (
+              <ChoiceSegments
+                label="Light or dark"
+                className="pt-3"
+                value={customColors.scheme ?? 'light'}
+                options={[['light', 'Light'], ['dark', 'Dark']] as const}
+                onChange={(scheme) => changeCustom({ ...customColors, scheme })}
+              />
+            )}
           </RowGroup>
       )}
     </>
@@ -231,6 +251,8 @@ export default function ThemePicker({
   );
 }
 
+const PICK_NAMES = { background: 'Background', accent: 'Accent', text: 'Text' } as const;
+
 /**
  * Live readability check (custom colors; Admin's Appearance shows it for every theme).
  *
@@ -269,6 +291,11 @@ function ContrastReport({ colors: derived }: { colors: ThemeColors }) {
           );
         })}
       </ul>
+      {!!derived.adjusted?.length && (
+        <p className="pt-3 text-sm text-ink-muted">
+          Adjusted to stay readable: {derived.adjusted.map((pick) => PICK_NAMES[pick]).join(', ')}.
+        </p>
+      )}
       {failing.length > 0 && (
         <p className="pt-3 text-sm text-ink-muted">
           {failing.length === 1 ? 'One combination falls' : `${failing.length} combinations fall`} below the

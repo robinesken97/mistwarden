@@ -5,6 +5,7 @@
 // ============================================
 
 import type { WallSegment } from '@/types/walls';
+import { isUnfoundDoor } from '@/utils/doorLocks';
 import type { Viewport } from './types';
 
 export interface WallsDrawState {
@@ -112,6 +113,47 @@ export function drawWallSegment(
   }
 }
 
+/**
+ * The DM's marks on a door: an S on a disc for a secret one the players have as a wall, the sign maps print it by, and a
+ * bar across a stuck one. Beside the state's sign at the door's middle, so both are read.
+ */
+function drawDoorMarks(ctx: CanvasRenderingContext2D, seg: WallSegment, zoom: number): void {
+  const [dx, dy] = [seg.x2 - seg.x1, seg.y2 - seg.y1];
+  const length = Math.hypot(dx, dy) || 1;
+  const [ux, uy] = [dx / length, dy / length];
+  const mid = { x: (seg.x1 + seg.x2) / 2, y: (seg.y1 + seg.y2) / 2 };
+  ctx.save();
+  if (seg.stuck) {
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
+    ctx.lineWidth = 3 / zoom;
+    const half = 8 / zoom;
+    for (const side of [-1, 1]) {
+      const at = { x: mid.x + ux * side * Math.min(length / 4, 11 / zoom), y: mid.y + uy * side * Math.min(length / 4, 11 / zoom) };
+      ctx.beginPath();
+      ctx.moveTo(at.x - uy * half, at.y + ux * half);
+      ctx.lineTo(at.x + uy * half, at.y - ux * half);
+      ctx.stroke();
+    }
+  }
+  if (isUnfoundDoor(seg)) {
+    const r = 8 / zoom;
+    const at = { x: mid.x - uy * 16 / zoom, y: mid.y + ux * 16 / zoom };
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+    ctx.lineWidth = 1.5 / zoom;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.9)';
+    ctx.font = `700 ${11 / zoom}px 'Inter', system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('S', at.x, at.y);
+  }
+  ctx.restore();
+}
+
 export function drawWalls(
   ctx: CanvasRenderingContext2D,
   state: WallsDrawState,
@@ -127,6 +169,7 @@ export function drawWalls(
     for (const seg of state.wallSegments) {
       if (!state.showMarkers && !isDoor(seg)) continue;
       drawWallSegment(ctx, seg, zoom, state.wallColor, seg.id === state.hoveredWallId || state.selectedWallIds.has(seg.id));
+      if (seg.stuck || seg.secret) drawDoorMarks(ctx, seg, zoom);
     }
     // Endpoint/junction nodes — shown whenever a wall tool is active.
     // White dot = dangling endpoint; larger yellow dot = junction (≥2 segments share the point).

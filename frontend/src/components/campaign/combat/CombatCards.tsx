@@ -55,9 +55,9 @@ const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const ro
  * A card's lead line with the DC and ability flush right on it (Robin 18.12., 04; 19.12., B1): one cap top and one cap middle. A line too
  * short for words and pair puts the pair at the start of the next line; the pair itself never breaks.
  */
-export function LeadWithDc({ dc, ability, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; children: ReactNode }) {
+export function LeadWithDc({ dc, ability, save = true, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; /** False: an ability check's DC. */ save?: boolean; children: ReactNode }) {
   const words = cn('text-ink-secondary', CAP);
-  const pair = dc !== null ? <DcPart dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <AbilityWord ability={abilityOf(ability)} className={words} />;
+  const pair = dc !== null ? <DcPart save={save} dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <AbilityWord ability={abilityOf(ability)} className={words} />;
   return (
     <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3" data-dc-right="">
       <span className={CAP}>{children}<span className="sr-only">,</span></span>

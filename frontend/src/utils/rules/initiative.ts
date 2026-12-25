@@ -30,7 +30,7 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, abilityTermOf, breakdown, sheetAbilityScore, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
+import { abilityModifier, abilityTermOf, breakdown, formAbility, sheetAbilityScore, sheetAsStored, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
 import { checkTerms, collectModifiers, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
@@ -144,7 +144,7 @@ export function formInitiativeSheet<T>(data: T, dexterity?: number): T {
   const score = dexterity ?? rec(rec(rec(form?.creature)?.statBlock)?.abilities)?.dex;
   if (!d || typeof form?.current !== 'number' || typeof score !== 'number') return data;
   return {
-    ...d, stats: { ...rec(d.stats), dexterity: { score, modifier: abilityModifier(score) } },
+    ...d, stats: { ...rec(d.stats), dexterity: formAbility(score) },
     initiative: undefined, ...(form.mind === 'form' && { initiativeBonus: 0 }),
   } as T;
 }
@@ -188,7 +188,7 @@ function fifthEditionEffectiveInitiativeBonus(data: unknown): number {
   // reading: the old code ignored this field when rolling anyway, so there is
   // no previous roll behaviour to preserve, only the displayed number.
   if (typeof d.initiative === 'number' && Number.isFinite(d.initiative) && d.initiative !== 0) {
-    return d.initiative - fifthEditionDexModifier(d);
+    return d.initiative - fifthEditionDexModifier(sheetAsStored(d));
   }
   return 0;
 }

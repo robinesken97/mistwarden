@@ -8,10 +8,18 @@
  */
 
 import { formulaValue } from './formula';
-import { AURA_SAVE_CONDITIONS, type AuraGrants, type AuraReach, type Effect, type Modifier, type TurnHook } from './model';
+import { AURA_SAVE_CONDITIONS, type AuraGrants, type AuraReach, type DiceFormula, type Effect, type Formula, type Modifier, type TurnHook } from './model';
 
 /** What a creature in a generic aura carries: its modifiers and turn hooks; `holderHooks` go on the holder's own row alone. */
-export interface AuraGrantEffect { modifiers: Modifier[]; hooks: TurnHook[]; holderHooks: TurnHook[] }
+export interface AuraGrantEffect { modifiers: Modifier[]; hooks: TurnHook[]; holderHooks: TurnHook[]; /** It harms who is in it. */ harmful?: true }
+
+/** The token an aura's row comes from, by the id of its source (`aura:<map>:<token>:<key>`); undefined for any other effect. */
+export const auraHolderOf = (effect: Pick<Effect, 'source'>): string | undefined => (effect.source.kind === 'area' ? /^aura:[^:]*:([^:]+):/.exec(effect.source.id ?? '')?.[1] : undefined);
+
+/** Dice with their count read off the holder's sheet; a plain formula as its number. */
+const worked = (value: DiceFormula, holder: unknown): DiceFormula => ({ count: Math.min(20, Math.max(0, formulaValue(value.count, holder))), sides: value.sides });
+const isDice = (value: Formula | DiceFormula): value is DiceFormula => typeof value === 'object' && 'sides' in value && 'count' in value;
+const some = (value: number | DiceFormula): boolean => (typeof value === 'number' ? value : (value.count as number)) > 0;
 
 /**
  * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, and else by side
@@ -32,7 +40,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   const modifiers: Modifier[] = [];
   const hooks: TurnHook[] = [];
   const holderHooks: TurnHook[] = [];
-  if (grants.resist?.length) modifiers.push({ kind: 'resist', damage: [...grants.resist], level: 'resistance' });
+  if (grants.resist?.length) modifiers.push({ kind: 'resist', damage: [...grants.resist], level: 'resistance', ...(grants.fromSpells && { fromSpells: true as const }) });
   if (grants.conditionImmunity?.length) modifiers.push({ kind: 'conditionImmunity', conditions: [...grants.conditionImmunity] });
   const adv = grants.saveAdvantage;
   if (adv === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', ...(grants.heard && { when: ['hears'] }) });
@@ -40,6 +48,21 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   else for (const c of adv ?? []) if (AURA_SAVE_CONDITIONS[c]) modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: [AURA_SAVE_CONDITIONS[c], ...(grants.heard ? ['hears' as const] : [])] });
   if (grants.weaponDie) modifiers.push({ kind: 'rider', rider: { dice: { count: grants.weaponDie.dice.count, sides: grants.weaponDie.dice.sides }, type: grants.weaponDie.type } });
   if (grants.hpMaxKept) modifiers.push({ kind: 'hpMaxKept' });
+  if (grants.attackedAdvantage) modifiers.push({ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] });
+  if (grants.saveDisadvantage === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'dis' });
+  else for (const ability of grants.saveDisadvantage ?? []) modifiers.push({ kind: 'roll', on: { kind: 'save', ability }, mode: 'dis' });
+  const initiative = grants.initiative === undefined ? 0 : formulaValue(grants.initiative, holder);
+  if (initiative) modifiers.push({ kind: 'bonus', target: 'initiative', amount: initiative });
+  if (grants.speed === 0) modifiers.push({ kind: 'speedScale', factor: 0 });
+  else if (grants.speed) {
+    const speed = Math.max(0, formulaValue(grants.speed.turnStart, holder));
+    if (speed > 0) hooks.push({ at: 'turnStart', of: 'target', action: { speed } });
+  }
+  for (const turn of grants.turns ?? []) {
+    const what = 'damage' in turn ? turn.damage : turn.tempHp;
+    const amount = isDice(what) ? worked(what, holder) : Math.max(0, formulaValue(what, holder));
+    if (some(amount)) hooks.push({ at: turn.at, of: 'target', action: 'damage' in turn ? { damage: amount as DiceFormula, type: turn.type } : { tempHp: amount } });
+  }
   if (grants.zeroHpRegain !== undefined) {
     const amount = Math.max(0, formulaValue(grants.zeroHpRegain, holder));
     if (amount > 0) hooks.push({ at: 'turnStart', of: 'target', action: { heal: amount }, atZeroHp: true });
@@ -49,7 +72,8 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
     const how = grants.healPrompt.action === 'bonus' ? 'As a bonus action' : 'As an action';
     holderHooks.push({ at: 'turnStart', of: 'target', action: { prompt: `${how}, one creature in the aura can regain ${count}d${grants.healPrompt.dice.sides} hit points.` } });
   }
-  return { modifiers, hooks, holderHooks };
+  const harmful = !!grants.attackedAdvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.turns?.some((t) => 'damage' in t);
+  return { modifiers, hooks, holderHooks, ...(harmful && { harmful }) };
 }
 
 /** Whether an effect gives an aura of any kind: its holder radiates it while the effect is in force. */

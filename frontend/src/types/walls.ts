@@ -14,6 +14,27 @@ export type WallType = 'wall' | 'door-closed' | 'door-open' | 'door-locked' | 'w
 export interface DoorKnockEvent { mapId: string; doorId: string }
 export type DoorKnockAck = { ok: true; suppressed: boolean } | { ok: false; error: string };
 
+/** One character against a secret door (backend services/trapDetection.ts), told to the DM alone. */
+export interface DoorNoticer {
+  tokenId: string;
+  name: string;
+  /** Its passive Perception, the light and the scene counted; null where nothing gives it. */
+  passive: number | null;
+  light: import('@/utils/rules/traps').TrapLight;
+  /** The conditions of the scene counted in `passive`, by their labels. */
+  reasons?: string[];
+  /** Null where it cannot be told: no passive, no DC, or a place it does not see. */
+  notices: boolean | null;
+  distanceFt: number;
+  /** No wall between it and the door. */
+  inSight: boolean;
+}
+
+/** `door.noticed`: to the DM alone, unasked, as a creature ends a move near a shut secret door it notices or may notice. */
+export interface DoorNoticedEvent { mapId: string; wallId: string; characters: DoorNoticer[] }
+/** `door.notice`: who would notice this secret door in passing. */
+export type DoorNoticeAck = { ok: true; mapId: string; wallId: string; findDc: number | null; characters: DoorNoticer[] } | { ok: false; error: string };
+
 export interface WallSegment {
   id: string;   // UUID, assigned on creation
   x1: number;   // map-space pixels, origin top-left

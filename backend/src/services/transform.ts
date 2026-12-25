@@ -56,6 +56,7 @@ import {
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, replacedFeatures, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
@@ -758,12 +759,28 @@ export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind'], app
  * The creature of the form a sheet is in (its stat block: the form's defenses), with the form's mind: the library's,
  * else the copy the form kept of it (a creature deleted while the form runs); null outside a form or where neither has it.
  */
-export async function formCreatureOf(sheet: unknown): Promise<(FormCreature & { mind: StoredForm['mind'] }) | null> {
+export async function formCreatureOf(sheet: unknown, db: Prisma.TransactionClient = prisma): Promise<(FormCreature & { mind: StoredForm['mind'] }) | null> {
   const form = formOf(sheet);
   if (!form) return null;
-  const creature = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
+  const creature = await db.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { name: true, challengeRating: true, creatureType: true, statBlock: true } });
   if (creature) return { ...creature, mind: form.mind };
   // Read through the pick-list again: a copy from an older version or a backup holds no more than a new one.
   const kept = formCreatureCopy(form.creature);
   return kept ? { name: form.name, challengeRating: kept.challengeRating, creatureType: kept.creatureType, statBlock: kept.statBlock, mind: form.mind } : null;
+}
+
+/**
+ * One hit of typed parts on a sheet after its defenses, each type on its own and the types added up: the sheet's with the
+ * table's effects on it (`applied`), or, in a form, the form's stat block defenses, the table's effects and what of the
+ * sheet still counts (formSheetModifiers: its own active effects; in a Wild Shape its features, never its items). A form
+ * whose creature is gone keeps the sheet's. The one count of the automatic mode (combatEvents.ts defend) and of a hit
+ * applied by hand (`character.hp.update` with `parts`). `attacker`: the attacker's modifiers (res.ts defensesAgainst).
+ */
+export async function sheetHitAfterDefenses(
+  sheet: unknown, applied: readonly Effect[], parts: readonly HitPart[], traits: HitTraits, attacker: readonly SourcedModifier[] = [], db: Prisma.TransactionClient = prisma,
+): Promise<{ amount: number; parts: PartDefense[]; unread: string[] }> {
+  const form = await formCreatureOf(sheet, db);
+  const printed = form ? statBlockDefenses(form.statBlock) : null;
+  const target = form && printed ? [...printed.modifiers, ...formSheetModifiers(sheet, form.mind, applied)] : collectModifiers({ sheet, applied });
+  return { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, target)), unread: printed?.unread ?? [] };
 }

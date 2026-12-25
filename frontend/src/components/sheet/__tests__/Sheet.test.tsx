@@ -151,6 +151,17 @@ describe('Sheet', () => {
     expect(roll.seen.menu).toHaveProperty('mods');
   });
 
+  it('scrolls whole on a very low sheet, as a phone held sideways has it', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(312);
+    const low = render(<Sheet character={character()} />);
+    expect(low.container.querySelector('[data-sheet]')!.className).toContain('overflow-y-auto');
+    expect(screen.getByRole('tabpanel').className).toContain('shrink-0');
+    cleanup();
+    height.mockReturnValue(700);
+    expect(render(<Sheet character={character()} />).container.querySelector('[data-sheet]')!.className).not.toContain('overflow-y-auto');
+    height.mockRestore();
+  });
+
   it('carries the character\'s colour, and scrolls whole when the head cannot shrink', () => {
     const view = render(<Sheet character={character({ ...aldric, themeColor: '#336699' })} />);
     const root = view.container.querySelector<HTMLElement>('[data-sheet]')!;

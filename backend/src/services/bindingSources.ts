@@ -30,7 +30,7 @@ import { coupledIds } from '../utils/mounts';
 import { conditionsOnRollsMode, FIFTH_EDITION_SKILLS, type RollModeReason } from '../utils/rules/fifthEdition';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import type { CombatRequest } from '../utils/rules/effects/combatEvent';
-import { spellEffectFor } from '../utils/rules/effects/srdSpells';
+import { spellEffectFor, spellVariantsFor } from '../utils/rules/effects/srdSpells';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetConditions } from '../utils/sheetConditions';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -118,8 +118,11 @@ const CHARMED = 'You are charmed: you cannot attack your charmer or target it wi
 async function harmful(campaignId: string, request: CombatRequest): Promise<boolean> {
   if (request.kind === 'attack' || request.kind === 'save') return true;
   if (request.kind === 'heal') return false;
-  const effect = spellEffectFor(request.spell.name, await mappingRows());
+  const mapped = await mappingRows();
+  const effect = spellEffectFor(request.spell.name, mapped);
   if (effect) return harmsItsTarget(effect);
+  // Several, one of which its caster picks: harmful where any is.
+  if (spellVariantsFor(request.spell.name, mapped).some(({ key }) => { const one = spellEffectFor(key, mapped); return !!one && harmsItsTarget(one); })) return true;
   const rows = await prisma.spellTemplate.findMany({
     where: { AND: [visibleFrom(campaignId), { name: { equals: request.spell.name, mode: 'insensitive' } }] }, select: { damage: true, attackType: true, healing: true },
   });

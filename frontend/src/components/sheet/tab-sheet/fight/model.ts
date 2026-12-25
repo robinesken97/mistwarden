@@ -36,8 +36,8 @@ export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, s
 }
 
 /** What a weapon's to-hit roll carries besides its dice, for its row and its Opportunity Attack: reach, Sneak Attack, what it ignores. */
-export function weaponRoll(attack: Pick<FifthEditionAttack, 'range' | 'properties'>, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
-  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient };
+export function weaponRoll(attack: Pick<FifthEditionAttack, 'range' | 'properties'> & Partial<Pick<FifthEditionAttack, 'damageType'>>, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
+  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient, damageType: attack.damageType };
   const ignore = attackIgnores(asOption, mods).map((i) => i.ignore);
   return { asOption, attrs: { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!worked), ...(ignore.length && { ignore }) } };
 }
