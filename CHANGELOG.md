@@ -8,6 +8,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The three pages stand on the shared page frame. Characters are grouped by campaign and templates by yours and others', each a row with its "..." menu. On the profile, editing the profile, the avatar actions and the two-factor actions stand behind "...", and the font is chosen in a menu.
 - Two-factor setup, a campaign's invitation, the notes from a left campaign, Create campaign, Import campaign and New character template use the dialogs' card, head and buttons.
 
+### Fixed (attacks keep their weapon)
+- When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
+
+### Added (more reactions, on the server)
+- In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
@@ -29,6 +35,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (conditions of a scene, on the server)
 - The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone, and in who would notice a hider, a trap or a secret door. What a creature's blindsight reaches is not affected in the DM's rolls. No screen sets them yet.
+- A condition can ask for a save every so many minutes. When time passes outside a fight or on a day of travel, the DM is told how many saves are due; nothing rolls by itself.
 
 ### Added (classes and level in the list of your characters, server only)
 - The server's list of your own characters names each 5E character's classes and level. No screen shows them yet.
@@ -49,6 +56,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature written as data can now tie an aura, an attack, a sense, a change to its spells, temporary hit points on a rest, a rage or a turn, and its damage rider block to a state ("while raging", "for 1 minute"), as it already could its bonuses and resistances. An aura that waits for a state begins and ends with it at once for everyone in reach, also when the state runs out, is dispelled, or its bearer falls unconscious. An aura a player proposed starts as soon as the DM accepts it. No stored feature changes.
 - Sight from a sense that waits for a state: a spell's follows the state on the token, a feature's own is on the sheet only and never copied to the token, so none is left there when the state ends.
 - A page still open from before the update does not offer a damage rider that waits for a state, and leaves the rider out of the sheet if the features are edited and saved there: reload it first.
+
+### Fixed (removing an item) and added (the new sheet, not shown yet)
+- Removing an inventory row no longer makes a weapon's attack disappear: attacks made from an item follow the rows that move up, and one made from the removed item stays as a typed attack. The new character sheet, which the app does not show yet, can add, edit and remove items.
+
+### Added (sheet head: how AC, Speed and Initiative add up)
+- On the new sheet's head, hovering, focusing or holding Armor Class, Speed or Initiative shows the parts of the figure with their symbols. A figure typed by hand and missing armor data carry a small mark, Initiative says when it has advantage (or that it was cancelled), and fly, swim, climb and burrow speeds are in Speed's parts; a faster one also stands beside the figure.
+- The card over a roll or a figure is the same everywhere (sheet, stat block): its name and total, then one part a row with its symbol, the values in one column; dice from effects and the other speeds are rows of it. The marks beside a head figure stand level with its capitals.
+- A condition that stops the speed (Grappled, Restrained) stops flying, swimming, climbing and burrowing too. A screen reader hears the parts, Initiative's roll menu keeps its advantage, and the head's buttons show a keyboard focus ring.
 
 ### Added (the cursed items of SRD 5.1, server only)
 - Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.

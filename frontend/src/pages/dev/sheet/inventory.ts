@@ -18,6 +18,8 @@ import type { DevPart } from './part';
 const LIBRARY = [
   { id: 'dev-ring', name: 'Ring of Jumping', kind: 'ring', rarity: 'uncommon', requiresAttunement: true, description: 'While wearing this ring, you can cast the jump spell from it as a bonus action at will, but can target only yourself when you do so.' },
   { id: 'dev-wand', name: 'Wand of Magic Missiles', kind: 'wand', requiresAttunement: false, weightLb: 1, description: 'A charge casts Magic Missile, three charges cast it at 3rd level.' },
+  { id: 'dev-rope', name: 'Rope, hempen', kind: 'gear', requiresAttunement: false, weightLb: 10 },
+  { id: 'dev-torch', name: 'Torch', kind: 'gear', requiresAttunement: false, weightLb: 1 },
 ].map((item) => ({ source: 'srd', campaignId: null, properties: [], updatedAt: '2026-12-22T00:00:00.000Z', ...item }) as unknown as ItemSummary);
 Object.assign(api, {
   listCampaignItems: async () => LIBRARY,
@@ -79,6 +81,12 @@ const part: DevPart = {
     id: 'charged',
     title: 'A consumable with charges',
     character: { id: 'c-charged', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { ...aldric, currency, inventory: [{ ...inventory.find((item) => item.name === 'Potion of Healing')!, charges: { max: 2, used: 0, recharge: 'none' } }] } } as unknown as Character,
+    props: { live: DEV_LIVE },
+  }, {
+    // In a campaign "Add item" opens the library's picker (?only=campaign).
+    id: 'campaign',
+    title: 'Adding from the library',
+    character: { id: 'c-campaign', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: 'dev-campaign', data: { ...aldric, inventory, currency } } as unknown as Character,
     props: { live: DEV_LIVE },
   }, {
     id: 'pack',

@@ -51,7 +51,7 @@ import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, 
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
-  ANTITOXIN_EFFECT, gearLeft, healersKitOn, spendGear, usedGearOf,
+  ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -101,6 +101,10 @@ async function changeInventory<T extends object>(
   if (outcome.updated) await emitCharacterUpdated(actor.campaignId, outcome.updated, { characterId: character.id, userId: actor.userId, tokensChanged: false });
   return { ok: true, ...outcome.answer };
 }
+
+/** What a use of the row at `index` leaves of the sheet: where the row is gone, the attacks go with their rows. */
+const afterUse = (sheet: Sheet, inventory: UseRow[], index: number): { inventory: UseRow[]; sheet?: object } =>
+  (inventory.length < inventoryOf(sheet).length && Array.isArray(sheet.attacks) ? { inventory, sheet: { attacks: attacksWithoutRow(sheet.attacks, index) } } : { inventory });
 
 /** The row at `index`, checked against the name the client sent where it sent one. */
 function rowAt(inventory: readonly UseRow[], index: number, name: string | undefined): Outcome<{ row: UseRow }> {
@@ -234,7 +238,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     const inventory = inventoryOf(fresh);
     const still = rowAt(inventory, data.itemIndex, at.row.name);
     if (!still.ok) return refuse('The scroll was used or moved meanwhile');
-    return { ok: true, inventory: useUpOne(inventory, data.itemIndex), ...base, usedUp: true };
+    return { ok: true, ...afterUse(fresh, useUpOne(inventory, data.itemIndex), data.itemIndex), ...base, usedUp: true };
   });
 }
 
@@ -290,13 +294,13 @@ async function actingToken(campaignId: string, characterId: string, inFight: str
 type GearTarget = { characterId: string } | { tokenId: string };
 
 /** One use of the row taken under the lock; the DM goes on with an empty one, told so. */
-function takeGear(actor: ItemActor, sheet: Sheet, data: ItemUse, spending: boolean): Outcome<{ inventory: UseRow[] | null; spent: boolean; left: number; warning?: string }> {
+function takeGear(actor: ItemActor, sheet: Sheet, data: ItemUse, spending: boolean): Changed<{ spent: boolean; left: number; warning?: string }> {
   const inventory = inventoryOf(sheet);
   const at = rowAt(inventory, data.itemIndex, data.itemName);
   if (!at.ok) return at;
   const spent = spendGear(inventory, data.itemIndex);
   if (!spent.ok) return actor.role === 'GM' ? { ok: true, inventory: null, spent: false, left: 0, warning: spent.error } : spent;
-  return spending ? { ...spent, spent: true } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row) };
+  return spending ? { ...spent, ...afterUse(sheet, spent.inventory, data.itemIndex), spent: true } : { ok: true, inventory: null, spent: false, left: gearLeft(at.row) };
 }
 
 async function useHealersKit(io: Server, actor: ItemActor, character: Character, data: ItemUse, target: GearTarget, spending: boolean): Promise<Outcome<GearAnswer>> {

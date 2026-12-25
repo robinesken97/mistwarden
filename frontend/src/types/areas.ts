@@ -241,6 +241,8 @@ export interface AreaDamageEvent {
   parts?: Array<{ dice: string; type: DamageType | null; onSave?: DamageOnSave; amount?: number }>;
   /** Only where a trap's damage is not magical, for the DM who applies it (`suggest`, `manual`); any other's is. */
   magical?: false;
+  /** Beside `magical` false, where no attack roll dealt it: a defense "from nonmagical attacks" does not hold against it. */
+  attack?: false;
   /** A trap's attack roll was a 20: applied to a character at 0 hit points, two failed death saves. */
   critical?: true;
 }

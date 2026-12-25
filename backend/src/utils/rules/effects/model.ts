@@ -147,8 +147,8 @@ export type Modifier =
   | { kind: 'roll'; on: RollSelector; mode: 'adv' | 'dis' | 'fail' | 'success' | 'noAdv'; when?: When }
   /** A floor on the roll: `value` is the least a d20 counts as (Reliable Talent: 10); `ofScore` the ability score the total may not fall below (Indomitable Might). */
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
-  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"). `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; when?: Array<SheetTag | StateTag> }
+  /** `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; when?: Array<SheetTag | StateTag> }
   | { kind: 'conditionImmunity'; conditions: string[]; when?: StateTag[] }
   /**
    * The creature has the condition while the effect lasts (Hold Person: paralyzed). Set where the effect is put
@@ -416,15 +416,48 @@ export type FeatureTurnHook =
  */
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
+/** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'hit', 'damaged'] as const;
+export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
+
 /**
- * A reaction, by what it does when its trigger `on` happens to the holder (the trigger words are `Trigger`'s;
- * `hit`: an attack hits it, before the damage is applied):
- * - `ac`: `amount` more Armor Class against the triggering attack, and an effect with it on the holder for `rounds`
- *   on the holder's own clock, so it ends as its next turn starts at 1 (Shield: 5, 1);
- * - `halve`: the triggering attack's damage halved (Uncanny Dodge).
- * A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
+ * What must hold for a reaction to be offered, each only where it is given:
+ * - `feet`: how near the creature that set it off is; for `allyAttacked`, how near the creature attacked is;
+ * - `sees`: the holder sees the creature that set it off;
+ * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
+ * - `shield`: the holder has a shield in use.
  */
-export type ReactionHook = { on: 'hit'; do: 'ac'; amount: number; rounds: number } | { on: 'hit'; do: 'halve' };
+export interface ReactionNeeds {
+  feet?: number;
+  sees?: true;
+  attack?: (typeof REACTION_ATTACKS)[number];
+  weapon?: true;
+  shield?: true;
+}
+export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
+
+/**
+ * A reaction, by what it does when its moment `on` comes to the holder:
+ * - `hit`, an attack hits it, before the damage is applied:
+ *   - `ac`: `amount` more Armor Class against the triggering attack, and with `rounds` an effect with it on the holder's own
+ *     clock, so it ends as its next turn starts at 1 (Shield: 5, 1); without, against that attack alone (Parry);
+ *   - `halve`: the triggering attack's damage halved (Uncanny Dodge);
+ *   - `reduce`: the triggering attack's damage less `dice` and `amount` (Deflect Missiles: 1d10 + Dexterity + monk level);
+ * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
+ *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
+ * - `allyAttacked`, a creature near the holder is attacked, before the roll: `disadvantage` on that roll (Protection);
+ * - `damaged`, a creature damaged the holder: `save`, that creature makes one or takes `dice`, `perSlot` more of them for each
+ *   slot level above the spell's own, `half` of it on a success (Hellish Rebuke).
+ * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
+ */
+export type ReactionHook = ReactionNeeds & (
+  | { on: 'hit'; do: 'ac'; amount: Formula; rounds?: number }
+  | { on: 'hit'; do: 'halve' }
+  | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
+  | { on: 'castSpell'; do: 'counter'; level: number }
+  | { on: 'allyAttacked'; do: 'disadvantage' }
+  | { on: 'damaged'; do: 'save'; ability: AbilityKey; dice: DiceFormula; type: DamageType; perSlot?: number; half?: true }
+);
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

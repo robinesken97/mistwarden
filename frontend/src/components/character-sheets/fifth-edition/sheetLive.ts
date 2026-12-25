@@ -158,6 +158,11 @@ export interface SheetLive {
   items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number) => void;
+  /** Rows of the inventory added, changed or removed (Mistwarden, 5d S6); absent, the sheet offers none of it. False when refused. */
+  addItems?: (add: (inventory: FifthEditionInventoryItem[]) => FifthEditionInventoryItem[]) => Promise<boolean>;
+  /** `was`: the row as it was opened; only what `edited` changes of it is written. */
+  changeItem?: (index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem) => Promise<boolean>;
+  removeItem?: (index: number, name: string) => Promise<boolean>;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
   changeExhaustion: (delta: number) => void;

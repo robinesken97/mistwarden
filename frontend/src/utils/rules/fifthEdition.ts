@@ -1913,7 +1913,7 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
   const left = sum(withExhaustion);
-  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
+  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left, kind: 'condition' }] : withExhaustion);
 }
 
 /**
