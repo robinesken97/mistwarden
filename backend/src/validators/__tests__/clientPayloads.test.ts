@@ -9,12 +9,16 @@ import fs from 'fs';
 import path from 'path';
 import type { ZodType } from 'zod';
 import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
-import { ReactionResolveSchema } from '../economy';
+import { EconomySetSchema, ReactionResolveSchema } from '../economy';
+import { InitiativeLairSetSchema, InitiativeRollGroupSchema } from '../initiative';
+import { BreathOutSchema } from '../suffocating';
+import { UndeadWeaknessSchema } from '../turnUndead';
+import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
+import { ConditionSourceSchema } from '../effects';
 import { FormCharacterSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { AreaMoveSchema } from '../movement';
 import { DiceRollSchema } from '../dice';
-import { InitiativeRollGroupSchema } from '../initiative';
 import { CheckRequestSchema } from '../rollRequests';
 import { PerceptionSchema, StealthClearSchema } from '../stealth';
 
@@ -39,6 +43,13 @@ const SCHEMAS: Record<string, ZodType> = {
   'stealth.clear': StealthClearSchema,
   'surprise.suggest': PerceptionSchema,
   'initiative.rollGroup': InitiativeRollGroupSchema,
+  'initiative.lair.set': InitiativeLairSetSchema,
+  'breath.out': BreathOutSchema,
+  'undead.weakness': UndeadWeaknessSchema,
+  'affliction.apply': AfflictionApplySchema,
+  'affliction.advance': AfflictionAdvanceSchema,
+  'condition.source': ConditionSourceSchema,
+  'economy.set': EconomySetSchema,
 };
 
 describe('the client\'s payloads', () => {

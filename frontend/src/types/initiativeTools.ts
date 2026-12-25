@@ -1,21 +1,8 @@
 // Added for Mistwarden on 2026-12-26.
 /** What the DM asks the server from the initiative panel, as it takes and answers it. All of it is the DM's alone. */
 
-import type { CreatureRef } from '@/types/effects';
-import type { AbilityKey } from '@/utils/rules/effects/model';
-
 /** `local`: not the server's answer (no connection, none in time). */
 type Refused = { ok: false; error: string; local?: true };
-
-/** `check.request` (backend validators/rollRequests.ts): up to 20 creatures for one roll each. `showDc`: the players asked are told the DC and how it went. */
-export interface CheckRequest {
-  targets: CreatureRef[];
-  check: { kind: 'ability' | 'save'; ability: AbilityKey } | { kind: 'skill'; skill: string; ability?: AbilityKey };
-  dc?: number;
-  showDc?: boolean;
-}
-/** The request as the DMs hold it; how it goes on comes as `check.state`. */
-export type CheckRequestAck = { ok: true; request: { requestId: string; label: string; creatures: Array<{ creatureId: string; name: string }> } } | Refused;
 
 /** One opponent of a hidden creature (`stealth.compare`). `passive` null: unknown, and `notices` then too. `mode` and `reasons`, the scene's conditions, are counted in `passive`. */
 export interface StealthOpponent {
@@ -36,9 +23,6 @@ export type StealthCompareAck = { ok: true; hidden: HiddenCreature[]; hints?: st
 
 /** `surprise.suggest`: token ids. `unknown`: no passive Perception to judge by. `byHearingOnly`: not surprised, though it sees no opponent. `reasons`: the scene's conditions counted, for all of them. */
 export type SurpriseSuggestAck = { ok: true; surprised: string[]; unknown: string[]; byHearingOnly?: string[]; reasons?: string[] } | Refused;
-
-/** `initiative.rollGroup`'s answer: which tokens shared a roll. The order comes as `initiative.state`. */
-export type GroupRollAck = { ok: true; rolls: Array<{ tokenIds: string[]; value: number }> } | Refused;
 
 /** Who takes no XP, and why. */
 export interface XpSkipped { characterId: string; name?: string; reason: string }

@@ -98,3 +98,12 @@ it('takes a page\'s own toast into the same box, so two never lie on each other'
   const box = screen.getByLabelText('Notifications');
   expect(screen.getAllByRole('alert').every((a) => box.contains(a))).toBe(true);
 });
+
+it('carries one button, whose press does its work once and takes the message away', () => {
+  render(<ToastProvider><Trigger /><ToastContainer /></ToastProvider>);
+  const work = vi.fn();
+  act(() => show('Harpy falls 30 ft: it is prone.', 'info', 0, { label: 'Apply fall damage', onClick: work }));
+  act(() => screen.getByRole('button', { name: 'Apply fall damage' }).click());
+  expect(work).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('alert')).toBeNull();
+});

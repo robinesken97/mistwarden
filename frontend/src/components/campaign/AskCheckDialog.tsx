@@ -8,12 +8,11 @@
 import { useState } from 'react';
 import { CircleUserRound, Dices, Plus, X } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useToast } from '@/contexts/ToastContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { CampaignRole, TokenType } from '@/types';
 import type { CreatureRef } from '@/types/effects';
-import type { CheckRequest } from '@/types/initiativeTools';
+import type { CheckRequest } from '@/types/tableCards';
 import { Block, BlockHeader, BlockStack } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -26,7 +25,7 @@ import { PickerDialog } from '@/components/character-sheets/fifth-edition/compon
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { ABILITY_KEYS, ABILITY_LABELS, FIFTH_EDITION_SKILLS, type AbilityKey } from '@/utils/rules/fifthEdition';
-import { CHIP } from './ApplyEffectDialog';
+import { CHIP } from './EffectTargets';
 
 /** The server's limits (validators/rollRequests.ts, effects.ts). */
 const TARGETS_MAX = 20;
@@ -42,7 +41,6 @@ interface Asked { id: string; name: string; ref: CreatureRef; party: boolean }
 export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
   const { campaign } = useCampaign();
   const { socket } = useWebSocket();
-  const { showToast } = useToast();
   const tokens = useGameStore((s) => s.tokens);
 
   const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
@@ -86,10 +84,9 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
       ...(hasDc && showDc && { showDc }),
     });
     setBusy(false);
-    if (!answer.ok) { setError(answer.error); return; }
-    const n = answer.request.creatures.length;
-    showToast(`Asked ${n} ${n === 1 ? 'creature' : 'creatures'}: ${answer.request.label}.`, 'success');
-    onClose();
+    // The request's own card (combat/TableCards.tsx) says who was asked.
+    if (answer.ok) onClose();
+    else setError(answer.error);
   };
 
   const abilities = ABILITY_KEYS.map((a) => <option key={a} value={a}>{ABILITY_LABELS[a]}</option>);

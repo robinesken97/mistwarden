@@ -79,8 +79,25 @@ const longMaps = (): CampaignMap[] => [
   ...filledMaps(),
   ...Array.from({ length: 60 }, (_, i) => map(`m-${i}`, i % 6 === 0 ? `The abandoned watchtower above the three rivers, lower level ${i}` : `Scene ${i}`, { folder: i % 3 === 0 ? 'Act I' : i % 3 === 1 ? 'Act II' : null, pinnedAt: i < 4 ? `2026-12-0${i + 4}T00:00:00.000Z` : null })),
 ];
-const MAPS = STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
-export const FOLDERS = STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
+/** ?sketch: the content of the Scenes sketch (skizzen/bibliothek, state sc), for vergleich.mjs. Pictures are stand-ins. */
+export const sketch = query.has('sketch');
+const shade = (a: string, b: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980"><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient><rect width="1400" height="980" fill="url(#g)"/></svg>`)}`;
+const sketchMap = (id: string, name: string, width: number, height: number, extra: Partial<CampaignMap> = {}) => map(id, name, { width, height, baseLayerUrl: shade('#4a5a3c', '#1f3137'), ...extra });
+const sketchMaps = (): CampaignMap[] => [
+  sketchMap('quay', 'North Quay at dusk', 30, 20),
+  sketchMap('tower', 'Lighthouse, lower floor', 18, 18, { folder: 'Act I', pinnedAt: '2026-12-02T00:00:00.000Z' }),
+  sketchMap('inn', 'The Salt Cellar inn', 16, 12, { pinnedAt: '2026-12-03T00:00:00.000Z' }),
+  sketchMap('crypt', 'Flooded crypt', 24, 24, { folder: 'Act I' }),
+  sketchMap('road', 'Coast road ambush', 40, 30, { folder: 'Act I' }),
+  sketchMap('a', 'Harbour office', 20, 20), sketchMap('b', 'Old well', 20, 20),
+  map('t1', 'Roadside inn', { isTemplate: true }), map('t2', 'Cave network', { isTemplate: true }),
+];
+const CONDITIONS: CampaignMap['sceneConditions'] = [
+  { id: 'rain', label: 'Heavy rain', shown: true, effects: ['sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage'] },
+  { id: 'cold', label: 'Cold of the deep', shown: false, effects: [], save: { ability: 'con', dc: 10, everyMinutes: 60 } },
+];
+const MAPS = sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
+export const FOLDERS = sketch ? ['Act I'] : STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
 export const ACTIVE_MAP = MAPS.find((m) => !m.isTemplate) ?? null;
 
 const member = (userId: string, displayName: string, role: CampaignRole, characterIds: string[] = []) => ({
@@ -117,7 +134,8 @@ const adapter: AxiosAdapter = (config) => {
   // /dev/themes-table: the theme in the query is the instance's, so ThemeProvider's own fetch paints it again, not Mistwarden.
   if (url === '/api/auth/appearance') return answer({ themeId: query.get('theme') ?? 'mistwarden', fontId: query.get('font') ?? 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' });
   if (url === `/api/campaigns/${CAMPAIGN_ID}/maps` && method === 'get') return STATE === 'error' ? fail(500, 'Failed to load scenes.') : answer({ maps: MAPS, folders: FOLDERS });
-  if (/\/maps\/[^/]+$/.test(url) && method === 'get') return answer({ map: MAPS.find((m) => url.endsWith(`/${m.id}`)) ?? MAPS[0] });
+  // The scene Edit scene opens has two conditions (?sketch has none: the sketch draws none).
+  if (/\/maps\/[^/]+$/.test(url) && method === 'get') return answer({ map: { ...(MAPS.find((m) => url.endsWith(`/${m.id}`)) ?? MAPS[0]), ...(!sketch && { sceneConditions: CONDITIONS }) } });
   if (url === `/api/campaigns/${CAMPAIGN_ID}/sessions` && method === 'get') return STATE === 'error' ? fail(500, 'Could not load past sessions.') : answer({ sessions: SESSIONS });
   if (url.endsWith('/characters/overview') && method === 'get') return STATE === 'error' ? fail(500, 'Could not load the party overview') : answer({ characters: OVERVIEW() });
   if (url.startsWith('/api/assets') && method === 'get') return answer({ assets: [], total: 0, page: 1, pageSize: 20, hasMore: false });
@@ -246,7 +264,7 @@ export function Rail({ label, children, height = 'h-[44rem]' }: { label: string;
       <LayoutProvider compact={!wide} layout={wide ? 'wide' : 'phone'}>
         {wide ? (
           <div className={cn('flex overflow-hidden rounded-xl border border-ink/10 bg-canvas', height)}>
-            <div className="relative w-96 shrink-0 overflow-hidden border-r border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]">{children}</div>
+            <div className="relative w-96 shrink-0 overflow-hidden border-r border-hairline bg-surface">{children}</div>
             <div className="min-w-0 flex-1 bg-[#14161b]" aria-hidden="true" />
           </div>
         ) : (
@@ -264,12 +282,22 @@ export function PanelBody({ children, className, scrolls = false }: { children: 
 }
 
 /** Presses what a dialog's state needs, once the panel has drawn: a button by its name, then optionally a menu row by its name. */
-export function usePress(steps: Array<{ name: string; row?: string; in?: string }> | null) {
+export function usePress(steps: Array<{ name: string; row?: string; in?: string; value?: string }> | null) {
   useEffect(() => {
     if (!steps) return undefined;
     let cancelled = false;
     (async () => {
       for (const step of steps) {
+        if (step.value !== undefined) {
+          // A step with a value types it into the field of that label, as React hears it.
+          const label = [...document.querySelectorAll('label')].find((l) => l.textContent?.trim() === step.name);
+          const input = label && document.getElementById(label.htmlFor);
+          if (input) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, step.value);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          continue;
+        }
         let target: HTMLElement | null = null;
         for (let i = 0; i < 60 && !target && !cancelled; i++) {
           target = [...(step.in ? document.querySelector(step.in) ?? document : document).querySelectorAll<HTMLElement>('button,[role=tab],[role=menuitem]')].find((b) => b.getAttribute('aria-label') === step.name || b.getAttribute('title') === step.name || b.textContent?.trim() === step.name) ?? null;

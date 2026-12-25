@@ -5,12 +5,14 @@
 // the drawn grid up with one printed on the picture.
 // ============================================
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import type { GridType } from '@/utils/tokenCentre';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
-import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
+import { NUMBER_BOX } from './npcEditor/shared';
+import { cn } from '@/utils/cn';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 
 // Short labels keep the three segments on one line; the title says it in full.
 const CHOICES: ReadonlyArray<{ type: GridType; label: string; title: string }> = [
@@ -32,7 +34,7 @@ export function gridOffsetWithinLimits(raw: string): number {
  * short to 0; each number it reads is passed on, and a new value from
  * outside (Apply) replaces the text.
  */
-function OffsetBox({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
+function OffsetBox({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   const [text, setText] = useState(String(value));
   const [shown, setShown] = useState(value);
   if (value !== shown) {
@@ -41,7 +43,7 @@ function OffsetBox({ id, value, onChange }: { id: string; value: number; onChang
   }
   return (
     <input
-      id={id}
+      aria-label={label}
       type="text"
       inputMode="decimal"
       value={text}
@@ -54,7 +56,7 @@ function OffsetBox({ id, value, onChange }: { id: string; value: number; onChang
         onChange(next);
       }}
       onBlur={() => setText(String(value))}
-      className="input-field w-24"
+      className={cn(NUMBER_BOX, 'w-18!')}
     />
   );
 }
@@ -74,42 +76,26 @@ export default function MapGridShapeFields({
   onOffsetX: (value: number) => void;
   onOffsetY: (value: number) => void;
 }) {
-  const xId = useId();
-  const yId = useId();
   return (
     <BlockStack>
       <Block>
-        <FieldLabel as="div">Grid Type</FieldLabel>
-        <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
-          {CHOICES.map(({ type, label, title }) => (
-            <button
-              key={type}
-              type="button"
-              title={title}
-              aria-pressed={gridType === type}
-              onClick={() => onGridType(type)}
-              className={`${SEGMENT_BUTTON} ${gridType === type ? SEGMENT_ON : SEGMENT_OFF}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <ChoiceSegments
+          label="Grid type"
+          value={gridType}
+          options={CHOICES.map(({ type, label }) => [type, label])}
+          onChange={onGridType}
+          className={SCENE_SEG}
+        />
         {gridType !== 'square' && (
           <Hint>Grid Size is the distance between neighbouring hex centres. Fog stays in squares, and templates are placed freely.</Hint>
         )}
       </Block>
 
       <Block>
-        <FieldLabel as="div">Grid Offset (px)</FieldLabel>
+        <FieldLabel as="div">Grid offset (px)</FieldLabel>
         <div className="flex gap-2">
-          <label htmlFor={xId} className="flex items-center gap-1.5 text-sm text-stone-gray">
-            X
-            <OffsetBox id={xId} value={offsetX} onChange={onOffsetX} />
-          </label>
-          <label htmlFor={yId} className="flex items-center gap-1.5 text-sm text-stone-gray">
-            Y
-            <OffsetBox id={yId} value={offsetY} onChange={onOffsetY} />
-          </label>
+          <OffsetBox label="Grid offset X" value={offsetX} onChange={onOffsetX} />
+          <OffsetBox label="Grid offset Y" value={offsetY} onChange={onOffsetY} />
         </div>
         <Hint>Where the grid starts, from the picture&apos;s top-left corner.</Hint>
       </Block>

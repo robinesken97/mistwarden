@@ -540,7 +540,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <option value="">All types</option>
             {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
           </FilterSelect>
-          <SourceFilter sources={importedSources} picks={sources} onPicks={setSources} />
+          <SourceFilter campaignId={campaign?.id ?? null} sources={importedSources} picks={sources} onPicks={setSources} />
           </LibraryFilterRow>
         )}
       />

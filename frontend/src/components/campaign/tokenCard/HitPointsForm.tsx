@@ -17,7 +17,7 @@
 // A fall (Damage with Fall on): the amount is the feet fallen; Apply rolls
 // 1d6 per 10 feet at the table (at most 20d6, utils/movementCost.ts
 // fallingDamage), deals the total as bludgeoning damage through the same
-// path, and puts Prone on the creature (handDamage.ts FALL_PRONE_EFFECT).
+// path, and puts Prone on the creature (dealFall.ts).
 //
 // Used on the token card (HpDamageSlot), in the token editor (NpcQuickEditor)
 // and under a combatant's hit points in the initiative list.
@@ -53,10 +53,9 @@ import { Row } from '@/components/ui/Row';
 import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
-import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
-import type { DiceRollEvent } from '@/types';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
-import { characterDamageRequest, fallRoll, FALL_PRONE_EFFECT, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
+import { dealFall } from './dealFall';
+import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
@@ -198,33 +197,6 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
   const attacker = mode === 'damage' && !falling ? turnAttacker(combat, token) : null;
   const fallDice = falling ? fallRoll(name, typed) : null;
 
-  /** A fall: roll its dice at the table, deal the total as bludgeoning damage, then put Prone on the creature. */
-  const applyFall = async () => {
-    if (!fallDice || 'error' in fallDice) throw new Error(fallDice?.error ?? 'Type how far the creature fell');
-    // The roll goes to the table as any roll; a refusal is said in the form's own line.
-    let rollRefused: string | null = null;
-    const tableRoll = async (roll: DiceRollEvent, onMade?: (id: string) => void) => {
-      const answer = await socket.rollDice(roll);
-      if (answer.ok) onMade?.(answer.id);
-      else rollRefused = answer.error;
-      return answer.ok;
-    };
-    const total = await rollForTotal(socket, tableRoll, { ...fallDice, kind: 'damage', ...tokenRollFields(token.id, mapId) });
-    if (total === null) throw new Error(`The fall was not rolled${rollRefused ? `: ${rollRefused}` : ''}. Deal the damage by hand`);
-    if (total > 0) {
-      if (creature) {
-        if (!mapId) throw new Error('The token\'s map is not loaded');
-        const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, total, 'bludgeoning', null, NO_TRAITS));
-        if (!ack.ok) throw new Error(ack.error);
-      } else {
-        socket.emitCharacterHpUpdate(characterDamageRequest(token.characterId!, total, 'bludgeoning', null, NO_TRAITS));
-        onResult?.([' falls and takes ', { what: String(total) }, ' bludgeoning damage']);
-      }
-    }
-    const prone = await socket.emitEffectApply({ targets: [token.characterId ? { characterId: token.characterId } : { tokenId: token.id }], effect: FALL_PRONE_EFFECT });
-    if (!prone.ok) throw new Error(`The damage is dealt, but Prone was not set: ${prone.error}`);
-  };
-
   const pickType = (next: DamageType) => { setType(next); rememberDamageType(next); };
 
   const apply = async () => {
@@ -233,7 +205,8 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
     setRefused(null);
     try {
       if (falling) {
-        await applyFall();
+        const fell = await dealFall(socket, token, mapId, typed);
+        if (!creature && fell > 0) onResult?.([' falls and takes ', { what: String(fell) }, ' bludgeoning damage']);
       } else if (mode === 'damage' && creature) {
         if (!mapId) throw new Error('The token\'s map is not loaded');
         const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, typed, type, weapon, byHand, attacker));

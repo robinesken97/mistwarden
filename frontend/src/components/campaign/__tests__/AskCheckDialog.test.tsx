@@ -7,7 +7,6 @@ import { useGameStore } from '@/stores/gameStore';
 import { TokenLayer, TokenType, type Token } from '@/types';
 
 const socket = vi.hoisted(() => ({ requestCheck: vi.fn() }));
-const showToast = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: {
     id: 'c1',
@@ -17,7 +16,6 @@ vi.mock('@/contexts/CampaignContext', () => ({
   useOptionalCampaign: () => null,
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import AskCheckDialog from '../AskCheckDialog';
 
@@ -46,7 +44,6 @@ it('asks the party for the skill with its own ability, no DC', async () => {
   await ask();
   expect(socket.requestCheck).toHaveBeenCalledWith({ targets: PARTY, check: { kind: 'skill', skill: 'perception' } });
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(showToast).toHaveBeenCalledWith('Asked 2 creatures: Wisdom (Perception) Check.', 'success');
 });
 
 it('sends another ability, and the DC with whether it is shown', async () => {

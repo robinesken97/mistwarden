@@ -51,6 +51,8 @@
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
  *   (`action`), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
+ * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
+ *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -72,6 +74,7 @@ import type {
   CombatEventSent,
   CombatMaskedCreature,
   CombatRoll,
+  CombatRollDice,
   CombatReaction,
   CombatTarget,
   CombatTargetSent,
@@ -149,6 +152,13 @@ const PLAYER_TARGET_FIELDS: ReadonlySet<string> = new Set(['cover', 'outcome', '
 
 /** A roll as a player is sent it: whether it was secret is the GM's to know. */
 const plainRoll = ({ secret: _secret, ...roll }: CombatRoll): CombatRoll => roll;
+
+/** The event's own roll: each effect's die with the effect's name only where the viewer may know it (CombatRollDice `from`); `actorId` absent where the actor is masked. */
+function attackRollFor(viewer: CombatViewer, roll: CombatRoll, actorId: string | undefined): CombatRoll {
+  const { dice, ...plain } = plainRoll(roll);
+  const told = (from: CombatRollDice['from']) => !!actorId && (from === 'table' ? sees(viewer, actorId) : from === 'sheet' && viewer.readsSave(actorId));
+  return { ...plain, ...(dice && { dice: dice.map(({ name, from, ...die }) => ({ ...die, ...(name && told(from) && { name }) })) }) };
+}
 
 function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEvent, actorMasked: boolean): CombatTargetSent | null {
   const applied = event.stage === 'applied';
@@ -251,7 +261,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     kind: actorMasked && kind === 'cast' ? KIND_OF_ROLL[event.against?.kind ?? 'none'] : kind,
     groupId: actorMasked ? null : groupId,
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
-    ...(roll && { roll: plainRoll(roll) }),
+    ...(roll && { roll: attackRollFor(viewer, roll, actorMasked ? undefined : event.actor?.tokenId) }),
     ...(maskStage && { stage: 'rolled' as const }),
     ...(awaitsDamage && { awaitsDamage, ...(viewer.controlsActor && { damageQuestion: questionOf(event, viewer) }) }),
     against,

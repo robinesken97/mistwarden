@@ -251,7 +251,7 @@ function OptionsLibraryContent() {
               </FilterSelect>
             )}
             {/* Conditions are core rules with one source: no Source filter. */}
-            {segment !== 'conditions' && rows.length > 0 && <SourceFilter scopes={scopes} sources={rows.map((e) => e.from.source)} picks={picks} onPicks={setPicks} />}
+            {segment !== 'conditions' && rows.length > 0 && <SourceFilter campaignId={campaignId} scopes={scopes} sources={rows.map((e) => e.from.source)} picks={picks} onPicks={setPicks} />}
           </LibraryFilterRow>
         )}
       />

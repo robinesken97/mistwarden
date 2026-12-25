@@ -7,7 +7,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import payloads from './fixtures/clientPayloads.json';
 import type { CombatDamageAnswer, CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
-import type { CheckRequest } from '@/types/initiativeTools';
+import type { EconomySetRequest } from '@/types/economy';
+import type { AfflictionAdvanceRequest, AfflictionApplyRequest, ConditionSourceRequest, WeaknessRequest } from '@/types/creatureActions';
+import type { CheckRequest } from '@/types/tableCards';
 import type { CreatureUpdateRequest, FormStartRequest } from '@/services/socket';
 
 /** A stand-in socket.io Socket: records each acknowledged emit and answers it with `answer`. */
@@ -100,6 +102,12 @@ describe('the combat event methods', () => {
     expect(said).toEqual(['The caster cannot cast in this form']);
   });
 
+  it('asked quietly, a refusal comes back whole and is said to nobody', async () => {
+    current().answer = { ok: false, error: 'No bat guano', anyway: true };
+    expect(await client.requestCombat(payloads['combat.request'][0] as CombatRequest, true)).toEqual({ ok: false, error: 'No bat guano', anyway: true });
+    expect(said).toEqual([]);
+  });
+
   it('counts a request without a connection as not made, and sends nothing', async () => {
     current().connected = false;
     expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server', local: true });
@@ -112,8 +120,23 @@ describe('the combat event methods', () => {
     await client.compareStealth();
     for (const { tokenId } of payloads['stealth.clear'] as Array<{ tokenId?: string }>) await client.clearStealth(tokenId);
     await client.suggestSurprise();
+    const events = ['check.request', 'stealth.compare', 'stealth.clear', 'surprise.suggest'] as const;
+    expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
+    // The caller says it, once.
+    expect(said).toEqual([]);
+  });
+
+  it("sends the DM's actions on a creature as the fixture has them, and says no refusal of its own", async () => {
+    current().answer = { ok: false, error: 'Token not found' };
     for (const data of payloads['initiative.rollGroup']) await client.rollInitiativeGroup(data);
-    const events = ['check.request', 'stealth.compare', 'stealth.clear', 'surprise.suggest', 'initiative.rollGroup'] as const;
+    for (const data of payloads['initiative.lair.set']) await client.setInLair(data);
+    for (const { tokenId } of payloads['breath.out']) await client.markOutOfBreath(tokenId);
+    for (const data of payloads['undead.weakness']) await client.setOffWeakness(data as WeaknessRequest);
+    for (const data of payloads['affliction.apply']) await client.applyAffliction(data as AfflictionApplyRequest);
+    for (const data of payloads['affliction.advance']) await client.advanceAffliction(data as AfflictionAdvanceRequest);
+    for (const data of payloads['condition.source']) await client.setConditionSource(data as ConditionSourceRequest);
+    for (const data of payloads['economy.set']) await client.setEconomy(data as EconomySetRequest);
+    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set'] as const;
     expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
     // The caller says it, once.
     expect(said).toEqual([]);
