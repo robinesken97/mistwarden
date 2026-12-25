@@ -19,12 +19,14 @@ import { toJson } from '../utils/prisma-json';
 import { deathSavesMode, type DeathSaveChange } from '../utils/rules/hitPoints';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { unmarkDeathSaveRolled } from '../websocket/initiativeState';
+import { makesDeathSave } from './deathSavePrompt';
 
 /** How long a `suggest` proposal can be accepted. */
 export const PROPOSAL_TTL_MS = 10 * 60_000;
 
 /** A death save outcome to apply: a d20 rolled, or what a hit point change does at 0. */
-export type DeathSaveStep = { kind: 'roll'; d20: number; /** What features added to the save (it counts towards the 10). */ bonus?: number } | { kind: 'hp'; reason: 'damage' | 'critical' | 'healed' };
+export type DeathSaveStep = { kind: 'roll'; d20: number; /** What features added to the save (it counts towards the 10). */ bonus?: number; /** The turn its save was marked in (initiativeState.ts actingTurn), or 'owed'; never sent. */ turn?: string } | { kind: 'hp'; reason: 'damage' | 'critical' | 'healed' };
 
 /** An open proposal as the owner and the GM are sent it. */
 export interface OpenDeathSaveProposal {
@@ -71,7 +73,9 @@ export async function holdRoll(campaignId: string, characterId: string): Promise
   return prisma.$transaction(async (tx) => {
     const [campaign] = await tx.$queryRaw<Array<{ automation: unknown }>>`SELECT automation FROM "Campaign" WHERE id = ${campaignId} FOR SHARE`;
     if (deathSavesMode(campaign?.automation) !== 'suggest') return { error: 'The rule for death saves has just changed. Roll again.' };
-    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const [character] = await tx.$queryRaw<Array<{ data: unknown }>>`SELECT data FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    // Healed, stable or dead since the roll was asked for: its close may have run before this row is there.
+    if (!makesDeathSave(character?.data)) return { error: 'No death save: the character makes none any more' };
     if (await tx.deathSaveProposal.findFirst({ where: { ...openRolls(campaignId), characterId }, select: { id: true } })) return { error: SAVE_WAITS };
     return tx.deathSaveProposal.create({
       data: { campaignId, characterId, step: { kind: 'roll' }, change: {}, expiresAt: new Date(Date.now() + ROLL_HOLD_MS) },
@@ -89,13 +93,18 @@ export async function keepRoll(id: string, step: DeathSaveStep, change: DeathSav
 
 /**
  * Close the open rolls of the campaign, or of one character, unapplied: it was healed, is stable or dead, or the campaign's
- * rule or scene changed. What a hit proposed stays, as it is no roll. Best-effort: it can still be dismissed by hand.
+ * rule changed. `again`: the save counts as not made, so its turn's mark is given back (the caller sends the order).
+ * What a hit proposed stays, as it is no roll. Best-effort: it can still be dismissed by hand.
  */
-export async function closeRollProposals(campaignId: string, characterId?: string): Promise<void> {
+export async function closeRollProposals(campaignId: string, { characterId, again = false }: { characterId?: string; again?: boolean } = {}): Promise<void> {
   await bestEffort('deathSave.proposals closed', async () => {
-    const rows = await prisma.deathSaveProposal.findMany({ where: { ...openRolls(campaignId), characterId }, select: { id: true, characterId: true } });
+    const rows = await prisma.deathSaveProposal.findMany({ where: { ...openRolls(campaignId), characterId }, select: { id: true, characterId: true, step: true } });
     if (rows.length === 0) return;
     await prisma.deathSaveProposal.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
+    for (const { characterId: id, step } of again ? rows : []) {
+      // A roll still in the air gives its own back (deathSave.roll).
+      if (isStep(step) && step.kind === 'roll' && step.turn) unmarkDeathSaveRolled(campaignId, step.turn === 'owed' ? id : undefined, step.turn);
+    }
     for (const id of new Set(rows.map((r) => r.characterId))) await sendProposals(getSocketInstance(), campaignId, id);
   });
 }

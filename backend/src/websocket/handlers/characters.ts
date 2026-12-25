@@ -1191,11 +1191,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       let held: string | null = null;
-      release = async () => {
+      const giveBack = async () => {
         release = null;
-        if (turn === 'marked' || turn === 'owed') unmarkDeathSaveRolled(campaignId, turn === 'owed' ? characterId : undefined, marked);
+        const claimed = turn === 'marked' || turn === 'owed';
+        if (claimed) unmarkDeathSaveRolled(campaignId, turn === 'owed' ? characterId : undefined, marked);
         if (held) await dropProposal(campaignId, characterId, held);
+        // An order sent meanwhile said the save was made, or was dropped for the mark's change.
+        if (claimed) await resendInitiativeState(io, campaignId);
       };
+      release = giveBack;
       // Off its turn in a fight a player's save is refused, unless one is owed from a turn Next Round passed over ('owed'); the GM may roll it any time, and `manual` only reports
       // the roll, so it refuses nothing. Outside a fight there is no turn, and every roll counts.
       const mode = await campaignDeathSavesMode(socket.campaignId);
@@ -1211,7 +1215,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (mode === 'suggest') {
         const hold = await holdRoll(campaignId, characterId);
         if ('error' in hold) {
-          await release();
+          await giveBack();
           socket.emit('error', { message: hold.error });
           return;
         }
@@ -1227,7 +1231,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           ...(secret && { secret: true }),
         }, socket);
         if (!rolled.ok) {
-          await release();
+          await giveBack();
           socket.emit('error', { message: rolled.error });
           return;
         }
@@ -1245,8 +1249,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // mark. Suggest: the outcome is proposed, and deathSave.accept applies
         // it; the proposal goes to the owner and the GM alone.
         const deathSave = { ...deathSaveRoll((character.data as CharacterHpData).deathSaves, d20, bonus), applied: false };
-        if (held && !(await keepRoll(held, { kind: 'roll', d20, ...(bonus && { bonus }) }, deathSave))) {
-          socket.emit('error', { message: 'This death save changes nothing: the character, the rule or the scene changed while it was rolled.' });
+        const saved = turn === 'owed' ? turn : turn === 'marked' ? marked : undefined;
+        if (held && !(await keepRoll(held, { kind: 'roll', d20, ...(bonus && { bonus }), ...(saved && { turn: saved }) }, deathSave))) {
+          await giveBack();
+          socket.emit('error', { message: 'This death save changes nothing: the character or the rule changed while it was rolled.' });
           return;
         }
         await emitToSheetHpReaders(io, socket.campaignId, characterId, 'deathSave.result', () => ({ characterId, d20, byHand: byHandRoll, mode, ...deathSave }));

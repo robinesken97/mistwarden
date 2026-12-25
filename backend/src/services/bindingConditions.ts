@@ -98,7 +98,7 @@ export async function settleHitPoints(campaignId: string, characterId: string, b
     const sheet = sheetAsRead(character.gameSystem, character.data);
     const { hp, deathSaves, exhaustionLevel } = (sheet ?? {}) as SheetState;
     // Healed, stable or dead: a death save still waiting for its answer has nothing left to change.
-    if (!makesDeathSave(hp, deathSaves, exhaustionLevel)) await closeRollProposals(campaignId, characterId);
+    if (!makesDeathSave(hp, deathSaves, exhaustionLevel)) await closeRollProposals(campaignId, { characterId });
     if (!sheetAtZero(sheet)) await wake(campaignId, characterId);
     else if (before !== undefined && (before === null || before > 0) && !sheetIsDead(sheet)) await fall(campaignId, character);
     if (sheetAtZero(sheet) || unconscious(sheetConditions('FIFTH_EDITION', sheet))) {

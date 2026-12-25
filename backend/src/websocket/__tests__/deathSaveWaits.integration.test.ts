@@ -3,7 +3,8 @@
  *
  * - While a rolled save's proposal is open, the next `deathSave.roll` is refused with the reason, for the player and the
  *   DM alike, and rolls nothing; of two rolls at once one proposes.
- * - What closes the proposal frees the roll: accepted, dismissed, expired, healed, dead, the rule or the scene changed.
+ * - What closes the proposal frees the roll: accepted, dismissed, expired, healed, dead, the rule changed (which
+ *   gives the turn's save back too). A scene change closes nothing.
  * - A restart keeps an open proposal, and a roll it cut off locks nobody out.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -15,11 +16,12 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { cleanupCampaigns, cleanupUsers, createTestCampaign, createTestUser, prisma, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import * as proposalStore from '../../services/deathSaveProposals';
 import { closeRollProposals, holdRoll, keepRoll, SAVE_WAITS } from '../../services/deathSaveProposals';
 import { GameSystem } from '../../game-systems';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, deathSaveRolledNow, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, deathSaveRolledNow, deathSavesOwedNow, oweDeathSave, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(30000);
 
@@ -108,6 +110,14 @@ afterAll(async () => {
   await cleanupUsers([gmId, ownerId]);
 });
 
+/** The character's turn (or the goblin's after it) in a running fight. */
+function fight(currentTokenId = 't'): void {
+  const entry = (tokenId: string, of: string | null): CombatantEntry => ({
+    tokenId, mapId: maps[0], name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: of,
+  });
+  setState(campaignId, { active: true, round: 1, currentTokenId, combatants: [entry('t', characterId), entry('goblin', null)] });
+}
+
 it('refuses the next roll while one waits, to the player and the DM, and rolls nothing', async () => {
   const [owner, gm] = [await connect('owner'), await connect('gm')];
   const id = await roll(owner);
@@ -134,9 +144,14 @@ it('makes one proposal and one logged roll of two rolls at the same moment', asy
 it('gives the turn back to a save refused for the one that waits, and it is rolled once that is answered', async () => {
   const owner = await connect('owner');
   const id = await roll(owner);
-  const entry: CombatantEntry = { tokenId: 't', mapId: maps[0], name: 't', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId };
-  setState(campaignId, { active: true, round: 1, currentTokenId: 't', combatants: [entry] });
+  fight();
+  const sent: Array<{ deathSaveRolled?: boolean }> = [];
+  owner.on('initiative.state', (s: { deathSaveRolled?: boolean }) => sent.push(s));
   await refused(owner);
+  // The order goes out again, so none sent while the mark stood is the last one.
+  await until(async () => sent.length > 0);
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.at(-1)?.deathSaveRolled).toBeUndefined();
   expect(deathSaveRolledNow(campaignId)).toBe(false);
   const emptied = waitForEvent<Proposals>(owner, 'deathSave.proposals', 5000);
   owner.emit('deathSave.dismiss', { characterId, proposalId: id });
@@ -172,7 +187,6 @@ describe('what closes the proposal frees the roll', () => {
       gm.emit('deathSave.accept', { characterId, proposalId: hit?.id });
     }],
     ['the rule changed', async () => expect((await rest.put(`/api/campaigns/${campaignId}`).send({ automation: { deathSaves: 'manual' } })).status).toBe(200)],
-    ['the scene changed', async () => expect((await rest.put(`/api/campaigns/${campaignId}/maps/${maps[1]}/set-current`)).status).toBe(200)],
   ])('%s', async (_how, close) => {
     const [owner, gm] = [await connect('owner'), await connect('gm')];
     const id = await roll(owner);
@@ -195,12 +209,15 @@ describe('what closes the proposal frees the roll', () => {
     expect(await roll(owner)).not.toBe(id);
   });
 
-  it('but not by a rule or a scene that stays as it was', async () => {
+  it('but not by the same rule saved again, nor by another scene: it is answered from there', async () => {
     const owner = await connect('owner');
-    await roll(owner);
+    const id = await roll(owner);
     expect((await rest.put(`/api/campaigns/${campaignId}`).send({ automation: { deathSaves: 'suggest' } })).status).toBe(200);
-    expect((await rest.put(`/api/campaigns/${campaignId}/maps/${maps[0]}/set-current`)).status).toBe(200);
+    expect((await rest.put(`/api/campaigns/${campaignId}/maps/${maps[1]}/set-current`)).status).toBe(200);
     await refused(owner);
+    const applied = waitForEvent<{ deathSaves: Saves }>(owner, 'character.hp.updated', 5000);
+    owner.emit('deathSave.accept', { characterId, proposalId: id });
+    expect((await applied).deathSaves).toEqual({ successes: 1, failures: 0 });
   });
 });
 
@@ -236,5 +253,52 @@ it('proposes nothing for a roll closed while its d20 was in the air, nor under a
   expect(await keepRoll(held.id, { kind: 'roll', d20: 12 }, {} as never)).toBe(false);
   await setRule('auto');
   expect(await holdRoll(campaignId, characterId)).toEqual({ error: expect.stringContaining('rule for death saves') });
+  expect(await proposals()).toEqual([]);
+});
+
+describe('a rule changed away from "propose" gives the turn\'s save back', () => {
+  const change = async () => expect((await rest.put(`/api/campaigns/${campaignId}`).send({ automation: { deathSaves: 'auto' } })).status).toBe(200);
+
+  it('of a save that waited: rolled again in the same turn, under the new rule', async () => {
+    fight();
+    const owner = await connect('owner');
+    await roll(owner);
+    expect(deathSaveRolledNow(campaignId)).toBe(true);
+    await change();
+    expect(deathSaveRolledNow(campaignId)).toBe(false);
+    const applied = waitForEvent<{ deathSaves: Saves }>(owner, 'character.hp.updated', 5000);
+    owner.emit('deathSave.roll', { characterId, result: 12 });
+    expect((await applied).deathSaves).toEqual({ successes: 1, failures: 0 });
+  });
+
+  it('of one owed from a passed turn, which is owed again', async () => {
+    fight('goblin');
+    oweDeathSave(campaignId, characterId);
+    await roll(await connect('owner'));
+    expect(deathSavesOwedNow(campaignId)).toEqual([]);
+    await change();
+    expect(deathSavesOwedNow(campaignId)).toEqual([characterId]);
+  });
+
+  it('of one whose d20 is still in the air', async () => {
+    fight();
+    const owner = await connect('owner');
+    // The rule changes once the d20 is rolled, before its proposal is kept.
+    const kept = jest.spyOn(proposalStore, 'keepRoll').mockImplementationOnce(async () => { await change(); return false; });
+    try {
+      const error = waitForEvent<{ message: string }>(owner, 'error', 5000);
+      owner.emit('deathSave.roll', { characterId, result: 12 });
+      expect((await error).message).toMatch(/changes nothing/);
+    } finally {
+      kept.mockRestore();
+    }
+    expect(deathSaveRolledNow(campaignId)).toBe(false);
+    expect(await proposals()).toEqual([]);
+  });
+});
+
+it('holds no place for a character healed since the roll was asked for', async () => {
+  await setSheet(3);
+  expect(await holdRoll(campaignId, characterId)).toEqual({ error: expect.stringMatching(/^No death save/) });
   expect(await proposals()).toEqual([]);
 });
