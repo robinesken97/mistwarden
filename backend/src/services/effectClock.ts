@@ -16,6 +16,7 @@
  * The turn hooks of a character's own features (Survivor) run after them, services/featureTurn.ts,
  * then a stat block creature's recharges, legendary actions and turn-start heals (Regeneration),
  * services/creatureCombat.ts, whose heal is a hook run here (runHook, on a row of its own),
+ * then what is left to a creature out of breath (services/suffocating.ts),
  * and then the clocks and turn-start damage of the map's areas, services/areaZones.ts.
  *
  * Hooks: a heal or damage on a character goes through its hit point change
@@ -84,6 +85,8 @@ import { tickControl } from './effectControl';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
+// A cycle (suffocating.ts says its rounds through tell), used at call time only.
+import { suffocated, suffocatingTurns } from './suffocating';
 import { sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { playersSeeNumbers } from './mapAreas';
@@ -623,22 +626,24 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       const rows = all.filter((r) => !suspended.has(r.id));
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
-      if (ticking.length === 0) return { rows, ticked: 0, expired: [] as string[], ended: [] as EndedRow[] };
+      if (ticking.length === 0) return { rows, ticked: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
       // Counted down in the database, not from what was read, so two turn changes at once cannot count one round twice.
       await tx.activeEffect.updateMany({ where: { id: { in: ticking.map((r) => r.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
       const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: ENDED_ROW_SELECT });
       if (over.length) await tx.activeEffect.deleteMany({ where: { id: { in: over.map((r) => r.id) } } });
-      return { rows, ticked: ticking.length, expired: over.map((r) => r.id), ended: over };
+      return { rows, ticked: ticking, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
     await clearEffectConditions(ended);
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
-    if (ticked > 0) await sendEffectsState(io, campaignId);
+    if (ticked.length > 0) await sendEffectsState(io, campaignId);
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
     // A stat block creature's recharges, legendary actions and turn-start heals (services/creatureCombat.ts).
     await onCreatureTurn(io, campaignId, change);
+    // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
+    await suffocatingTurns(io, campaignId, ticked, gone);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
@@ -663,9 +668,12 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
+  let breathless: ActiveEffect[] = [];
   const ended = await prisma.$transaction(async (tx) => {
     const suspended = await suspendedRows(tx, campaignId, await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } }));
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
+    // Whose rounds without air are over is said (services/suffocating.ts).
+    breathless = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 }, effect: { path: ['suffocating'], equals: true } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (rest) {
       const untils = rest === 'short' ? ['short'] : ['short', 'long', 'dawn'];
@@ -677,6 +685,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });
+  await suffocated(io, campaignId, breathless, false);
   await passAreaTime(io, campaignId, minutes);
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).

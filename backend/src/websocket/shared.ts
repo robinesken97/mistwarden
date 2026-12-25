@@ -417,6 +417,8 @@ export const SOCKET_CEILINGS = {
   // The DM's diseases, poisons and madness: an effect row each, and a save for a step.
   'affliction.apply': gmEvent('diseases and poisons applied'),
   'affliction.advance': gmEvent('diseases and poisons advanced'),
+  // A creature out of breath: one effect row.
+  'breath.out': gmEvent('creatures marked as out of breath'),
   // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],

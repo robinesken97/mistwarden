@@ -52,6 +52,7 @@ import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { clearTurnings } from '../../services/turnUndead';
 import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { onTurnChange } from '../../services/effectClock';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
@@ -3234,6 +3235,58 @@ describe('a hidden disease put on a creature and advanced', () => {
     expect(sick[who].filter(([e, p]) => e.startsWith('dice.rolled') && (p as { kind?: string }).kind === 'save')).toEqual([]);
     expect(sick[who].filter(([e]) => e === 'effects.state').flatMap(([, p]) => (p as { effects: unknown[] }).effects)).toEqual([]);
     expect(sick[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+});
+
+/**
+ * A creature marked as out of breath (services/suffocating.ts), on a hidden token and on the orc the players see: no member is
+ * told the mark, the rounds that give its Constitution away, nor what each turn says, and none may set it.
+ */
+describe('creatures out of breath, one of them hidden', () => {
+  const BREATH_FORMS: Forms = { name: /Out of breath/i, source: /suffocating/i, rounds: /last round|rounds? left/ };
+  const choked = {} as Record<Who, Array<[string, unknown]>>;
+  const marked = {} as Record<Who, Array<[string, unknown]>>;
+  const refused: Reply[] = [];
+  let automation: Prisma.InputJsonValue;
+  beforeAll(async () => {
+    automation = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } })).automation as Prisma.InputJsonValue;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(automation as object), effects: 'manual' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' || t.id === HIDDEN_TOKEN ? { ...t, characterId: null, statBlock: { ...block, abilities: { str: 10, dex: 10, con: 14, int: 10, wis: 10, cha: 10 } } } : t))) } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of MEMBERS) refused.push(await ask(who, 'breath.out', { tokenId: 'orc' }));
+    for (const who of WHO) heard[who] = [];
+    for (const tokenId of ['orc', HIDDEN_TOKEN]) expect(await ask('gm', 'breath.out', { tokenId })).toMatchObject({ ok: true, hidden: true, rounds: 2 });
+    await barrier();
+    for (const who of WHO) marked[who] = [...heard[who]];
+    for (let turn = 0; turn < 3; turn++) for (const next of ['orc', HIDDEN_TOKEN]) await onTurnChange(getSocketInstance(), campaignId, { prev: null, next, roundWrapped: false });
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); }
+    await barrier();
+    for (const who of WHO) choked[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM the mark and each turn of both', () => {
+    expect(found(JSON.stringify(choked.gm), BREATH_FORMS)).toEqual(every(BREATH_FORMS));
+    expect(choked.gm.filter(([e]) => e === 'effect.hook')).toHaveLength(6);
+  });
+
+  it('refuses every member the mark', () => {
+    expect(refused.map((r) => r.ok)).toEqual(MEMBERS.map(() => false));
+  });
+
+  it.each(MEMBERS)('%s is told nothing of it', (who) => {
+    // Not even an unchanged copy of the effects, the order or the map as the mark is set.
+    expect(marked[who].filter(([e]) => ['effects.state', 'initiative.state', 'map.data'].includes(e))).toEqual([]);
+    expect(found(JSON.stringify(choked[who]), BREATH_FORMS)).toEqual([]);
+    expect(choked[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
   });
 });
 

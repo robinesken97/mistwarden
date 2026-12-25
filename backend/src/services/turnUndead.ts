@@ -277,7 +277,7 @@ export async function resolveTurning(io: Server, actor: EconomyActor, { id, choi
 // ── What comes of it ──
 
 /** Every member's copy of the map, the order and the effects as they stand, for what follows to be sent only where one changes. */
-async function viewsBefore(io: Server, campaignId: string): Promise<ChangedOnly> {
+export async function viewsBefore(io: Server, campaignId: string): Promise<ChangedOnly> {
   const changed = new ChangedOnly();
   await changed.prime(async () => {
     const members = await campaignSockets(io, campaignId);

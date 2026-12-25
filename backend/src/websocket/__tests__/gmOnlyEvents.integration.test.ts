@@ -107,6 +107,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.audio.set': () => ({ assetId: null }),
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
+  'breath.out': () => ({ tokenId: tokenB }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'door.notice': () => ({ mapId, wallId: secretDoorId }),
@@ -214,11 +215,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * ever sent, and Knock on a locked door, which players were sent as closed
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
- * Undead card let pass (services/turnUndead.ts), what the DM asks and changes of a trap the players do not have
+ * Undead card let pass (services/turnUndead.ts), a stat block creature out of breath (services/suffocating.ts), what the DM asks and changes of a trap the players do not have
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'door.notice', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
+const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {

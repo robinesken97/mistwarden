@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the net and suffocating, server only)
+- A hit with a net restrains a creature of Large size or smaller, with the DC 10 Strength check to get free; the DM ends the effect when the net is cut (AC 10, 5 slashing damage). Huge and formless creatures are left alone.
+- The DM can mark a creature as out of breath. Its last rounds are counted and said at its turns, and then it drops to 0 hit points, by itself or by the DM's hand as the campaign's effects are set. No button for it yet.
+
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.
 - A 5E creature's card has the sheet's head (token ring, "size type | CR", hit points, AC and speeds, abilities with saves) and the tabs **Block**, **Effects** and **Info**. Alignment, armor, languages, hit dice, XP, the description, the DM's notes and the source moved to Info. In a fight the turn row stands over all tabs and Initiative shows the roll.
