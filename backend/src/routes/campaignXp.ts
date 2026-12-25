@@ -120,7 +120,7 @@ async function award(campaignId: string, userId: string, request: XpAward): Prom
 
 // ─── One award per requestId ─────────────────────────────────────
 // Kept in this process for an hour: a repeat (a double press, a retry after a
-// lost answer) gets the first answer. A refused or failed award is forgotten,
+// lost answer) gets the first answer with `repeated`, and adds nothing. A refused or failed award is forgotten,
 // so it may be sent again.
 
 const REQUEST_TTL_MS = 60 * 60 * 1000;
@@ -133,7 +133,9 @@ function awardOnce(campaignId: string, userId: string, request: XpAward): Promis
   const asked = JSON.stringify([[...new Set(request.characterIds)].sort(), request.pointsEach ?? null, request.total ?? null]);
   const earlier = answered.get(key);
   if (earlier) {
-    return earlier.asked === asked ? earlier.answer : Promise.resolve(refusal(409, 'That requestId was already used for another award.'));
+    return earlier.asked === asked
+      ? earlier.answer.then((a) => (a.status === 200 ? { ...a, body: { ...a.body, repeated: true } } : a))
+      : Promise.resolve(refusal(409, 'That requestId was already used for another award.'));
   }
   const answer = award(campaignId, userId, request);
   answered.set(key, { asked, expiresAt: now + REQUEST_TTL_MS, answer });

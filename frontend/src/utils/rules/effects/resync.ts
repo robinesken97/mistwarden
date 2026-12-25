@@ -26,14 +26,16 @@
  * the SRD table (evaluate.ts), so a corrected SRD mapping applies at once.
  * Nor are SRD spells that join a class list (rules/spellAbility.ts joinedSpells).
  * An instance mapping's effects are copied, since the evaluation reads no
- * instance rows.
+ * instance rows. So are those of its items (kind `item`), onto the inventory
+ * rows of their names that have none of their own (`withItemEffects`).
  */
 
 import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, readLevelFormula, sheetClassLevel, sheetClassLevels, type Breakdown } from '../fifthEdition';
 import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
-import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
+import { readEffects } from './model';
+import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, itemMappingKey, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
 
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
 export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
@@ -53,6 +55,18 @@ export function resolveMapping(origin: FeatureOrigin, name: string, rows: readon
   }
   for (const key of keys) if (SRD_FEATURES[key]) return { mapping: SRD_FEATURES[key], key, from: 'srd' };
   return undefined;
+}
+
+/**
+ * An inventory row with the effects the instance maps to its name (kind `item`, owner "*"); the row itself where it has effects of
+ * its own or its name none. By the name on the row and nothing else: a row under another name says nothing of what it truly is.
+ */
+export function withItemEffects<T extends object>(row: T, rows: readonly MappingRow[]): T {
+  const { name, effects } = row as { name?: unknown; effects?: unknown };
+  if (typeof name !== 'string' || readEffects(effects)) return row;
+  const keys = [itemMappingKey(name), `item:*:${baseFeatureName(name)}`];
+  const mapped = keys.map((key) => rows.find((r) => `${r.kind}:${r.owner}:${r.name}`.toLowerCase() === key)?.mapping.effects).find((e) => e?.length);
+  return mapped ? { ...row, effects: copy(mapped) } : row;
 }
 
 // ── Where a feature came from ──
@@ -248,7 +262,8 @@ export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: re
 
 // ── The re-sync ──
 
-export interface ResyncChange { index: number; feature: string; key: FeatureBlockKey | 'origin'; before: unknown; after: unknown }
+/** `item`: of the inventory row at `index`, not of a feature. */
+export interface ResyncChange { item?: true; index: number; feature: string; key: FeatureBlockKey | 'origin'; before: unknown; after: unknown }
 /**
  * A feature left alone, without an origin: none found, several (`candidates`),
  * or its name listed more than once on the sheet (which entry is which cannot
@@ -294,7 +309,8 @@ export function otherConflicts(sheet: unknown): OtherConflict[] {
  * effect term meets a typed "Other". Pure; a second run on its result changes
  * nothing. Where something changes, the features are written as the editor
  * writes them (`featuresAndTraits`, the templates' `features` folded in); an
- * entry nothing changes in is kept as stored.
+ * entry nothing changes in is kept as stored. An inventory row without effects
+ * of its own gets its instance mapping's; one that has some keeps them.
  */
 export function resyncFeatures(data: unknown, rows: readonly MappingRow[], library: OriginLibrary): ResyncResult {
   const sheet = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
@@ -349,5 +365,14 @@ export function resyncFeatures(data: unknown, rows: readonly MappingRow[], libra
     const { features: _templates, ...rest } = sheet;
     out = { ...rest, featuresAndTraits: next };
   }
+  const inventory = Array.isArray(sheet.inventory) ? (sheet.inventory as unknown[]) : [];
+  const items = inventory.map((row) => (row && typeof row === 'object' ? withItemEffects(row, rows) : row));
+  const filled = items.flatMap((row, index): ResyncChange[] => {
+    if (row === inventory[index]) return [];
+    const { name, effects } = row as { name: string; effects: unknown };
+    return [{ item: true, index, feature: name, key: 'effects', before: undefined, after: effects }];
+  });
+  if (filled.length) out = { ...(out as object), inventory: items };
+  changes.push(...filled);
   return { sheet: out, changes, unmapped, otherConflicts: otherConflicts(out) };
 }

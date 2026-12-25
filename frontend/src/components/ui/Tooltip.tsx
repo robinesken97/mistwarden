@@ -96,7 +96,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
       // A symbol (tap) is read by the tap itself: it shows at once, the next one hides it.
       onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : flash && window.matchMedia?.('(pointer: coarse)').matches ? flashNow : hide}
       tabIndex={tap ? 0 : undefined}
-      aria-describedby={visible ? id : undefined}
+      aria-describedby={visible && content ? id : undefined}
     >
       {children}
       {visible && content && (

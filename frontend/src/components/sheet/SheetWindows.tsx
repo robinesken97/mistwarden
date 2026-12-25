@@ -16,8 +16,9 @@ import { fifthEditionArmorClass, fifthEditionSpeed, type BreakdownTerm } from '@
 import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
+import FeatureSyncWindow from './FeatureSyncWindow';
 
-export type SheetWindow = 'armorClass' | 'speed' | 'maximum' | 'xp' | 'notes' | 'rollMode';
+export type SheetWindow = 'armorClass' | 'speed' | 'maximum' | 'xp' | 'notes' | 'rollMode' | 'features';
 
 interface Props {
   window: SheetWindow | null;
@@ -40,6 +41,7 @@ export default function SheetWindows({ window, ...rest }: Props) {
   if (window === 'xp') return <XpWindow {...rest} />;
   if (window === 'rollMode') return <RollModeWindow {...rest} />;
   if (window === 'notes') return <NotesWindow {...rest} />;
+  if (window === 'features' && rest.props.onChoicesChanged) return <FeatureSyncWindow characterId={rest.props.character.id} onChanged={rest.props.onChoicesChanged} onClose={rest.onClose} />;
   return null;
 }
 

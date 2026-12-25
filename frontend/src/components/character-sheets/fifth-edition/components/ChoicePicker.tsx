@@ -257,7 +257,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, re
   };
 
   // Where a pick can be replaced, the saved picks stand first under "Chosen" (with "Replace one" in its head), the rest under the choice's name.
-  const known = swap ? choice.picked.filter((p) => !draft.out.has(p.option)).map((p) => p.option) : choice.swapOpen ? choice.picked.map((p) => p.option) : [];
+  const known = swap || choice.swapOpen ? choice.picked.map((p) => p.option).filter((id) => !draft.out.has(id)) : [];
   const rows = [...new Set([...picked.keys(), ...offered.keys()])].map((id) => {
     const o = offered.get(id);
     const detail = picked.get(id)?.detail;

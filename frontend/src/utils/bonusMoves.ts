@@ -1,19 +1,20 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * What a sheet's features let it do as a bonus action besides attacks and spells (SRD 5.1), as data: `bonusActions`.
- * `bonusMoves` reads from it which standard actions the turn card offers both ways: Dash, Disengage and Hide, the way
- * that costs nothing (Cunning Action, Vanish) before the one that costs ki (Step of the Wind).
+ * `bonusMoves` reads from it which standard actions the turn card offers both ways: Dash, Disengage, Hide, Dodge and Use
+ * an Object, the way that costs nothing (Cunning Action, Fast Hands) before the one that costs ki (Step of the Wind).
  */
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { baseFeatureName, bonusActionMoves, collectModifiers } from '@/utils/rules/effects';
 import { sheetPools } from '@/utils/featureBlocks';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
-export type BonusAction = 'dash' | 'disengage' | 'hide';
+const BONUS_MOVES = ['dash', 'disengage', 'hide', 'dodge', 'useObject'] as const;
+export type BonusAction = (typeof BONUS_MOVES)[number];
 export interface BonusMove { ki?: { left: number; max: number } }
 
 /** A standard action by its key in the turn economy, or one of Fast Hands' own: a Sleight of Hand check, thieves' tools on a trap or a lock. */
-export type BonusUse = BonusAction | 'dodge' | 'useObject' | 'sleightOfHand' | 'thievesTools';
+export type BonusUse = BonusAction | 'sleightOfHand' | 'thievesTools';
 /** What it costs, from the pool of the feature that goes by one of `from`. */
 interface BonusCost { from: readonly string[]; amount: number }
 /** One bonus action a feature gives: any one of `does`, for `cost` where it has one, with what is left to pay it. */
@@ -48,7 +49,7 @@ export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
 
 export function bonusMoves(sheet: Sheet | undefined): Partial<Record<BonusAction, BonusMove>> {
   const given = bonusActions(sheet);
-  return Object.fromEntries((['dash', 'disengage', 'hide'] as const).flatMap((action) => {
+  return Object.fromEntries(BONUS_MOVES.flatMap((action) => {
     const ways = given.filter((a) => a.does.includes(action));
     const way = ways.find((a) => !a.cost) ?? ways[0];
     return way ? [[action, way.cost ? { ki: { left: way.cost.left, max: way.cost.max } } : {}]] : [];

@@ -59,6 +59,7 @@ import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { playerSource } from '../utils/afflictions';
+import { auraHolderOf } from '../utils/rules/effects/aura';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -236,6 +237,13 @@ export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, own
     && (levels.numbers || (!!row.sourceCharacterId && levels.readsWhole(row.sourceCharacterId)) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId)));
 }
 
+/** What of an aura works against the creature in it by a roll's advantage or disadvantage. */
+const againstRolls = (m: Effect['modifiers'][number]): boolean => m.kind === 'roll' && (m.on.kind === 'attackAgainst' || m.mode === 'dis');
+/** An aura of a holder the reader is not sent, without what a roll would give as its reason; any other effect as it is. */
+const unnamedAura = (effect: Effect): Effect => (auraHolderOf(effect) ? { ...effect, modifiers: effect.modifiers.filter((m) => !againstRolls(m)) } : effect);
+/** Whether an aura does nothing a reader could count beside those rolls and what it does as a turn starts or ends. */
+const tellsOnly = (effect: Effect): boolean => effect.tone === 'harmful' && (effect.modifiers.some(againstRolls) || !!effect.hooks?.length);
+
 /**
  * The rows as `viewer` is sent them. `owners` names each character's owner
  * (characterId to userId). The GM gets everything; anyone else an allowlist:
@@ -249,6 +257,8 @@ export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, own
  * - none of who applied it, what holds it, or whose clock it runs on;
  * - its mark (`markTargetId`) only where the marked creature is one they are sent;
  *   the owner of its source learns of any other only that one is set (`marked`);
+ * - an aura whose holder they are not sent without what it does to rolls against them (`unnamedAura`), and not at all where
+ *   nothing else of it is theirs to count: a reason on a roll would tell of the holder;
  * - the source's token or character id only where the source is one they
  *   are sent (Mistwarden, 2026-12-13: the map links a caster to its target
  *   and marks the caster concentrating).
@@ -316,7 +326,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
     const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
     const canEnd = player && !byArea && !isSuffocating(row) && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
-    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = effect;
+    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
+    if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
     // The DC of an escape: their own creature's, else as any target number.
     const escapeTold = !!escape && (levels.numbers || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
     // The mark only where its creature is one they are sent.

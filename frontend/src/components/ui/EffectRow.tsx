@@ -43,6 +43,8 @@ const ROW_DETAILS = 'flex flex-wrap gap-3 pb-2.5 pl-[3.25rem]';
 export interface EffectRowProps {
   /** The ring's symbol: a StateIcon at 20 px, or any 20 px symbol node. */
   icon: ReactNode;
+  /** `icon` is a whole 40 px disc of its own (tokenCard StateDisc): no ring round it. */
+  bare?: boolean;
   /** The ring's colour (a school's or class's, libraryRowContent; grey for none). */
   ring: string;
   /** A spell's whole disc (libraryRowContent spellSymbol), in place of `icon` and `ring`. */
@@ -63,11 +65,11 @@ export interface EffectRowProps {
   under?: ReactNode;
 }
 
-export default function EffectRow({ icon, ring, disc, tier, name, parts, chips, actions, slotWidth = 64, className, under }: EffectRowProps) {
+export default function EffectRow({ icon, bare, ring, disc, tier, name, parts, chips, actions, slotWidth = 64, className, under }: EffectRowProps) {
   return (
     <StaticLibraryRow
       className={className}
-      symbol={disc ? <SymbolDisc {...disc} className="size-10" /> : <SymbolDisc ring={ring} tier={tier} className="size-10">{icon}</SymbolDisc>}
+      symbol={bare ? icon : disc ? <SymbolDisc {...disc} className="size-10" /> : <SymbolDisc ring={ring} tier={tier} className="size-10">{icon}</SymbolDisc>}
       name={name}
       parts={parts ?? []}
       extra={chips}

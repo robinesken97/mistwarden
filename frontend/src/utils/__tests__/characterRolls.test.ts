@@ -266,7 +266,7 @@ describe('5E hit dice', () => {
     stats: {
       strength:     { score: 10, modifier: 0 },
       dexterity:    { score: 10, modifier: 0 },
-      constitution: { score: 14, modifier: conModifier },
+      constitution: { score: 10 + 2 * conModifier, modifier: conModifier },
       intelligence: { score: 10, modifier: 0 },
       wisdom:       { score: 10, modifier: 0 },
       charisma:     { score: 10, modifier: 0 },

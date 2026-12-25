@@ -66,6 +66,7 @@
 import { nameKept, type Seen } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
+import type { HitTraits } from '../utils/rules/effects/res';
 import { damageForOutcome } from '../utils/rules/combatResolve';
 import type {
   CombatConsequence,
@@ -226,6 +227,9 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
   return { ...(event.hit?.turnId && { turnId: event.hit.turnId }), ...(targetType && { targetType }) };
 }
 
+/** The traits as they always went out: that a spell deals the damage only the server reads (rules/effects/res.ts `fromSpells`). */
+const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits => traits;
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   if (event.announced) {
@@ -273,7 +277,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
       ...(options && { options }),
     }),
-    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: damage.traits }) } }),
+    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reacted && { reactions: reacted }),

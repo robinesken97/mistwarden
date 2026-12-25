@@ -4,7 +4,7 @@
 // (TokenCards.tsx, never in a production build). The states:
 //   ?creature            the DM's card of a charmed, frightened dragon that flies and burrows, with its afflictions
 //   ?creature=player     the card of a player's flying character, with Fly
-//   ?creature=menu       the DM's token menu on one of two selected creatures (&open: Weakness opened), beside it as a phone's sheet
+//   ?creature=menu       the DM's token menu on one of two selected creatures (&open: Weakness opened, &open=<id>: that submenu), beside it as a phone's sheet
 //   ?creature=height     a player's token menu with Height
 //   ?creature=dialog     the Affliction window (&affliction=<id>: drow-poison, madness-short ...)
 //   ?creature=done       the window after the server's answer
@@ -18,7 +18,8 @@ import type { EffectView } from '@/types/effects';
 import type { Effect } from '@/utils/rules/effects/model';
 import { useGameStore } from '@/stores/gameStore';
 import AfflictionDialog from '@/components/campaign/AfflictionDialog';
-import MapMenuRows from '@/components/campaign/MapMenuRows';
+import MapMenuRows, { MAP_MENU_BOX } from '@/components/campaign/MapMenuRows';
+import { cn } from '@/utils/cn';
 import SheetMenuRows from '@/components/campaign/compact/SheetMenuRows';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import { tokenMenuItems, type TokenMenuActions, type TokenMenuContext } from '@/components/campaign/map/tokenMenuItems';
@@ -61,7 +62,7 @@ const DONE: AfflictedTarget[] = [
 const noop = () => undefined;
 const ACTIONS = new Proxy({}, { get: () => noop }) as TokenMenuActions;
 const table = (extra: Partial<TokenMenuContext>): TokenMenuContext => ({
-  role: CampaignRole.GM, mayViewSheet: false, mayRoll: false, mayGrantTemporaryHp: true, mayRotate: true, mayTeleport: true, mapId: 'dev', maps: [], busy: { crossing: false, moving: false }, actions: ACTIONS, ...extra,
+  role: CampaignRole.GM, mayViewSheet: false, mayRoll: false, mayGrantTemporaryHp: true, mayRotate: true, mayTeleport: true, mapId: 'dev', maps: [{ id: 'dev', name: 'Crypt' }, { id: 'yard', name: 'Graveyard' }], busy: { crossing: false, moving: false }, actions: ACTIONS, ...extra,
 });
 const DM_MENU = table({ mayPush: true, creature: { groupIds: ['spawn', 'dragon'], inLair: false, mayRunOutOfBreath: true, weaknesses: ['sunlight', 'runningWater', 'stake'], mayAfflict: true } });
 const PLAYER_MENU = table({ role: CampaignRole.PLAYER, mayViewSheet: true, mayRoll: true, mayRaise: true });
@@ -72,7 +73,7 @@ export default function CreatureActionsSample({ state, query }: { state: string;
     useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), effects: EFFECTS, combat: COMBAT } as never);
     return null;
   });
-  const [submenu, setSubmenu] = useState<string | null>(query.has('open') ? 'weakness' : null);
+  const [submenu, setSubmenu] = useState<string | null>(query.has('open') ? query.get('open') || 'weakness' : null);
   if (state === 'dialog' || state === 'done') {
     return (
       <main className="min-h-page bg-canvas p-4 text-ink">
@@ -85,10 +86,10 @@ export default function CreatureActionsSample({ state, query }: { state: string;
     const items = state === 'menu' ? tokenMenuItems(SPAWN, DM_MENU) : tokenMenuItems(ILSE, PLAYER_MENU);
     return (
       <main className="flex min-h-page flex-wrap items-start gap-6 bg-canvas p-4 text-ink">
-        <div className="glass-panel flex w-72 flex-col border border-float-edge py-1 shadow-lg">
+        <div className={cn(MAP_MENU_BOX, 'w-64')}>
           <MapMenuRows items={items} onClose={noop} openSubmenu={submenu} onToggleSubmenu={(id) => setSubmenu((open) => (open === id ? null : id))} />
         </div>
-        <div className="w-88 max-w-full rounded-xl bg-surface"><SheetMenuRows items={items} onClose={noop} /></div>
+        <div className="w-88 max-w-full rounded-xl bg-surface"><SheetMenuRows items={items} onClose={noop} calm /></div>
       </main>
     );
   }

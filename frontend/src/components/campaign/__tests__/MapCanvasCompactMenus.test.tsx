@@ -131,6 +131,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvasOnly from '../MapCanvas';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
@@ -203,7 +204,7 @@ function rightClick(x: number, y: number) {
 
 /** The menu open on the map, or null. */
 function openMenu(): HTMLElement | null {
-  const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50.glass-panel');
+  const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50.rounded-xl');
   if (menus.length > 1) throw new Error(`${menus.length} menus open`);
   return menus[0] ?? null;
 }
@@ -268,8 +269,7 @@ describe('the token menu on the compact layout', () => {
     expect(sheetNamed('Goblin')).toHaveAttribute('aria-modal', 'true');
     expect(openMenu()).toBeNull();
     expect(sheetLabels()).toEqual([
-      'Rotate Left', 'Rotate Right', 'Teleport', 'Push or pull...', 'Size', 'Roll...', 'Edit Token', 'Add to Initiative', 'Affliction', 'Duplicate Token', 'Save as Template',
-      'Hide from Players', 'Obscure Identity', 'Hide Name from Players', 'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
+      'Roll', 'Apply effect', '---', 'Add to Initiative', '---', 'Rotate', 'Size', 'Move to Map', '---', 'Players see', '---', 'Edit', 'More', '---', 'Remove from Map',
     ]);
   });
 
@@ -303,6 +303,7 @@ describe('the token menu on the compact layout', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
+    fireEvent.click(menuRow('Rotate'));
     await choose('Rotate Right');
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { rotation: 45 });
@@ -315,7 +316,7 @@ describe('the token menu on the compact layout', () => {
     show(goblin());
     rightClick(0, 19);
     expect(sheetNamed('Goblin')).toBeInTheDocument();
-    await choose('Edit Token');
+    await choose('Edit');
 
     expect(onEditToken).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-goblin' }));
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
@@ -325,8 +326,8 @@ describe('the token menu on the compact layout', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.click(screen.getByRole('button', { name: 'Move to Map…' }));
-    expect(sheetLabels()).toEqual(['Back to Goblin', 'Move to Map…', 'Map B', 'Map C']);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to Map' }));
+    expect(sheetLabels()).toEqual(['Back to Goblin', 'Move to Map', 'Map B', 'Map C']);
     await choose('Map C');
 
     expect(h.api.moveTokens).toHaveBeenCalledWith('campaign-1', 'map-a', ['tok-goblin'], 'map-c');
@@ -354,22 +355,22 @@ describe('the token menu on the compact layout', () => {
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
   });
 
-  it("opens a creature's Roll... picker as a sheet at full height", async () => {
+  it("opens a creature's Roll picker as a sheet at full height", async () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    await choose('Roll...');
+    await choose('Roll');
 
     const picker = sheetNamed('Roll for Goblin');
     expect(picker).toHaveAttribute('aria-modal', 'true');
     expect(within(picker).getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
   });
 
-  it("opens a character's Roll... picker as a sheet at full height", async () => {
+  it("opens a character's Roll picker as a sheet at full height", async () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'));
     rightClick(2, 19);
-    await choose('Roll...');
+    await choose('Roll');
 
     expect(sheetNamed('Roll for Character')).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByText('Loading rolls')).toBeInTheDocument();
@@ -384,11 +385,11 @@ describe('the door menu on the compact layout', () => {
   }
   const rightClickDoor = () => fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
 
-  it("is an action sheet named by the door's state, the emoji shown but not read, with what it may become", () => {
+  it("is an action sheet named by the door's state, its symbol shown but not read, with what it may become", () => {
     renderWithDoor('door-closed');
     rightClickDoor();
     expect(sheetNamed('Closed Door')).toBeInTheDocument();
-    expect(within(sheetNamed('Closed Door')).getByText('🚪')).toHaveAttribute('aria-hidden', 'true');
+    expect(sheetNamed('Closed Door').querySelector('svg.lucide-door-closed')).toHaveAttribute('aria-hidden', 'true');
     expect(sheetLabels()).toEqual(['Open Door', 'Lock Door']);
     expect(openMenu()).toBeNull();
   });
@@ -421,7 +422,7 @@ describe('the token menu from the keyboard on the compact layout', () => {
     await act(async () => { fireEvent.keyDown(map, { key: 'Enter' }); });
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const first = document.activeElement as HTMLElement;
-    expect(first).toHaveTextContent('Rotate Left');
+    expect(first).toHaveTextContent('Roll');
 
     const held = createEvent.keyDown(first, { key: 'Enter', repeat: true });
     fireEvent(first, held);

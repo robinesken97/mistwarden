@@ -257,8 +257,8 @@ function againstParts(against: CombatEventHead['against'], rows: readonly Combat
   }
   if (!against) return [];
   const abilities = against.abilities.map(abilityOf);
-  if (against.dc !== null && abilities.length === 1) return [<DcPart key="dc" dc={against.dc} ability={abilities[0]} />];
-  return [...(against.dc !== null ? [<DcPart key="dc" dc={against.dc} />] : []), ...abilities.map((a) => <AbilityWord key={a} ability={a} />)];
+  if (against.dc !== null && abilities.length === 1) return [<DcPart key="dc" save dc={against.dc} ability={abilities[0]} />];
+  return [...(against.dc !== null ? [<DcPart key="dc" save dc={against.dc} />] : []), ...abilities.map((a) => <AbilityWord key={a} ability={a} />)];
 }
 
 interface PartProps { form: LogForm; lineGrid: boolean }

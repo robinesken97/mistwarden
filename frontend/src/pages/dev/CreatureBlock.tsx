@@ -115,7 +115,7 @@ export default function CreatureBlock() {
     <ToastProvider>
       <CampaignContext.Provider value={CAMPAIGN}>
       <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, getCreature: async () => ({ ok: true, creature: dragonView() }) }, joinedEpoch: 0 } as never}>
-        <div className="relative h-screen overflow-hidden bg-[#14161b]">
+        <div className="relative h-screen overflow-hidden bg-canvas">
           <StatBlockCards phone={!wide} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={noop} />
         </div>
       </WebSocketContext.Provider>

@@ -251,6 +251,88 @@ describe('instant death (SRD 5.1), where the table plays it', () => {
   });
 });
 
+describe('one hit of two damage types (`parts`)', () => {
+  type Stored = { hp: Hp; deathSaves?: { failures: number }; concentration?: { pendingSaves?: unknown[] } };
+  type Told = { hp: { current: number }; defense?: { line: string; from: number; to: number } };
+  const parts = [{ amount: 5, type: 'piercing' }, { amount: 6, type: 'poison' }];
+  /** The hit sent by the DM (or its player): the answer, the refusal said, what the table is told and what is stored. */
+  const hit = async (change: object, { hp = {}, over = {}, as = 'gm' }: { hp?: object; over?: object; as?: 'gm' | 'player' } = {}) => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet({ current: 5, maximum: 30, temporary: 0 }), hp: { current: 5, maximum: 30, temporary: 0, ...hp }, deathSaves: { successes: 0, failures: 0 }, ...over }) } });
+    const socket = await server.connectAndAuth(as === 'gm' ? gmCookie : await server.loginAs(playerId), campaignId);
+    const told: Told[] = [];
+    const refused: string[] = [];
+    socket.on('character.hp.updated', (p: Told) => told.push(p));
+    socket.on('error', (p: { message: string }) => refused.push(p.message));
+    const answer = await socket.timeout(5000).emitWithAck('character.hp.update', { characterId, ...change });
+    await new Promise((r) => setTimeout(r, 100));
+    socket.disconnect();
+    const now = (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as unknown as Stored;
+    return { ok: answer.ok as boolean, refused, told, hp: now.hp, failures: now.deathSaves?.failures, saves: now.concentration?.pendingSaves };
+  };
+
+  it('takes 5 hit points to 0 with no failed death save, in one change', async () => {
+    const done = await hit({ parts, critical: true });
+    expect(done).toMatchObject({ ok: true, refused: [], hp: { current: 0 }, failures: 0 });
+    expect(done.told).toHaveLength(1);
+  });
+
+  it('is one failure at 0 hit points, two on a critical hit', async () => {
+    expect(await hit({ parts }, { hp: { current: 0 } })).toMatchObject({ failures: 1 });
+    expect(await hit({ parts, critical: true }, { hp: { current: 0 } })).toMatchObject({ failures: 2 });
+  });
+
+  it('owes one concentration save, by the whole hit', async () => {
+    expect(await hit({ parts: [{ amount: 14, type: 'piercing' }, { amount: 12, type: 'poison' }] }, { hp: { current: 30 }, over: { concentration: { spell: 'Bless' } } }))
+      .toMatchObject({ hp: { current: 4 }, saves: [{ dc: 13, damage: 26 }] });
+  });
+
+  it('spends Relentless Endurance once, on the whole hit', async () => {
+    expect(await hit({ parts }, { over: { featuresAndTraits: ['Relentless Endurance'] } })).toMatchObject({ hp: { current: 1 }, failures: 0 });
+  });
+
+  it('meets a resistance to one of the types with that part alone, and none where the hit is magical', async () => {
+    const over = { activeEffects: [{ name: 'Stoneskin' }] };
+    const done = await hit({ parts }, { hp: { current: 30 }, over });
+    expect(done.hp.current).toBe(22);
+    expect(done.told[0].defense).toMatchObject({ from: 11, to: 8, line: 'Resisted: piercing ×½ (5 → 2)' });
+    const magical = await hit({ parts, magical: true }, { hp: { current: 30 }, over });
+    expect(magical.hp.current).toBe(19);
+    expect(magical.told[0].defense).toBeUndefined();
+  });
+
+  it('takes a part without a type as sent, and one from the character\'s own player', async () => {
+    expect(await hit({ parts: [{ amount: 3 }, { amount: 4, type: 'fire' }] }, { hp: { current: 30 }, as: 'player' })).toMatchObject({ ok: true, hp: { current: 23 } });
+  });
+
+  it('is refused where it is malformed, has too many parts or stands beside another form, and changes nothing', async () => {
+    const before = await storedHp();
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+    const malformed = 'parts must be 1 to 4 amounts of damage, each with a damage type or none';
+    const beside = 'parts takes the place of delta, current and damageType';
+    const cases: Array<[object, string]> = [
+      [{ parts: Array.from({ length: 5 }, () => ({ amount: 1, type: 'fire' })) }, malformed],
+      [{ parts: [] }, malformed],
+      [{ parts: { amount: 5 } }, malformed],
+      [{ parts: [{ amount: 5, type: 'sharp' }] }, malformed],
+      [{ parts: [{ amount: 2.5, type: 'fire' }] }, malformed],
+      [{ parts: [{ amount: 9, type: 'fire' }, { amount: -5, type: 'cold' }] }, malformed],
+      [{ parts: [{ amount: 5, type: 'fire', magical: true }] }, malformed],
+      [{ parts: [{ amount: 0, type: 'fire' }] }, malformed],
+      [{ parts: [{ amount: 100000 }, { amount: 1 }] }, 'delta must be a whole number of hit points from -100000 to 100000'],
+      [{ parts, delta: -5 }, beside],
+      [{ parts, current: 5 }, beside],
+      [{ parts, damageType: 'fire' }, beside],
+    ];
+    for (const [change, message] of cases) {
+      const refused = waitForEvent<{ message: string }>(gm, 'error');
+      expect(await gm.timeout(5000).emitWithAck('character.hp.update', { characterId, ...change })).toMatchObject({ ok: false });
+      expect((await refused).message).toBe(message);
+    }
+    gm.disconnect();
+    expect(await storedHp()).toEqual(before);
+  });
+});
+
 describe('a Horror d100 character', () => {
   type Sent = { hp: { current: number; max: number; temp: number } };
   const stored = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: horrorId } })).data as { hitPoints: unknown }).hitPoints;

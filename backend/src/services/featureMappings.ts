@@ -8,7 +8,8 @@
  *   and name, never by a template row, so they outlast a book's deletion,
  *   re-import and an SRD re-seed.
  * - Re-sync: the character's owner, or the GM of its campaign (while the owner
- *   is still in it), never a spectator; a 5E sheet. A dry run answers what
+ *   is still in it), never a spectator; a 5E sheet. The items of its
+ *   inventory get their mapping's effects with it. A dry run answers what
  *   would change and writes nothing; otherwise the change is made on the row
  *   read afresh under its lock.
  */
@@ -166,9 +167,11 @@ export async function syncAccess(characterId: string, userId: string, what = 'Fe
 /** The changed entries checked as a sheet save checks them; the first refusal, or null. */
 function entriesRefusal(result: ResyncResult): string | null {
   const entries = rec(result.sheet).featuresAndTraits as unknown[];
-  for (const index of new Set(result.changes.map((c) => c.index))) {
+  // An inventory row takes a mapping's effects, checked as the mapping was read.
+  const changes = result.changes.filter((c) => !c.item);
+  for (const index of new Set(changes.map((c) => c.index))) {
     const parsed = fifthEditionFeatureEntrySchema.safeParse(entries[index]);
-    if (!parsed.success) return `${result.changes.find((c) => c.index === index)!.feature}: ${parsed.error.issues[0]?.message ?? 'does not check'}`;
+    if (!parsed.success) return `${changes.find((c) => c.index === index)!.feature}: ${parsed.error.issues[0]?.message ?? 'does not check'}`;
   }
   return null;
 }

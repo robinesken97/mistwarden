@@ -44,9 +44,10 @@ export default function ConditionsSection({ token, gmView, interactive }: TokenC
               key={`${token.id}:${condition}`}
               icon={<StateDisc icon={state.icon} kind={ring} />}
               ring={KIND_RING[ring]}
+              bare
               name={condition}
               parts={summary ? [summary] : []}
-              chips={sourced ? <>{pill}<ConditionSource token={token} condition={sourced} /></> : pill || undefined}
+              chips={sourced ? <ConditionSource token={token} condition={sourced} before={pill} /> : pill || undefined}
             />
           );
         })}
