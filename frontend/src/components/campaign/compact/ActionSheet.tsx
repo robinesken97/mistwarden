@@ -142,7 +142,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
             <div ref={pageRef} data-action-sheet-page="" className="min-h-0 overflow-y-auto overscroll-contain">
               {submenu ? (
                 <>
-                  <button type="button" onClick={() => turnTo(null)} className={cn(SHEET_ROW, calm && CALM_ROW, 'font-medium text-ink-secondary hover:bg-ink/5')}>
+                  <button type="button" onClick={() => turnTo(null)} className={cn(calm ? CALM_ROW : SHEET_ROW, 'font-medium text-ink-secondary hover:bg-ink/5')}>
                     <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">Back to {title}</span>
                   </button>

@@ -26,17 +26,20 @@ export interface SheetMenuRowsProps {
   calm?: boolean;
 }
 
+const ROW = 'flex w-full items-center gap-3 px-4 text-left text-base transition-colors focus:outline-hidden focus-visible:bg-ink/5 disabled:cursor-not-allowed';
+
 /** A row's classes: 52 px or more, the width of the sheet, a rule under all but the last. */
-export const SHEET_ROW =
-  'flex w-full min-h-13 items-center gap-3 px-4 text-left text-base border-b border-hairline last:border-b-0 transition-colors focus:outline-hidden focus-visible:bg-ink/5 disabled:cursor-not-allowed';
+export const SHEET_ROW = `${ROW} min-h-13 border-b border-hairline last:border-b-0`;
+
+/** A map menu's row instead: 44 px, no rule of its own. */
+export const CALM_ROW = `${ROW} min-h-11 py-2`;
 
 function commandClass(item: MenuCommand, calm?: boolean): string {
   const { text, hover, dims } = commandLook(item);
-  return cn(SHEET_ROW, item.note && 'py-3', text, hover, dims, calm && CALM_ROW, calm && item.tone !== 'danger' && 'text-ink');
+  // A map menu is plain ink but for its danger entry: the tone's own class would win over an added one (cn only joins).
+  const plain = calm && item.tone !== 'danger';
+  return cn(calm ? CALM_ROW : SHEET_ROW, item.note && 'py-3', plain ? 'text-ink' : text, plain && item.strong && 'font-medium', calm ? 'hover:bg-fill' : hover, dims);
 }
-
-/** On SHEET_ROW for a map menu: 44 px, no rule of its own. */
-export const CALM_ROW = 'min-h-11 border-b-0 py-2';
 
 /** Runs a pressed action or submenu choice, closing the sheet first unless it keeps the menu open. */
 export function pressRow(item: MenuAction | SubmenuChoice, onClose: () => void): void {
