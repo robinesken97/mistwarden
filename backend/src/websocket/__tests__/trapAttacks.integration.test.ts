@@ -359,11 +359,148 @@ describe('Falling Net', () => {
   });
 });
 
+describe('a pit', () => {
+  const pit = (over: Record<string, unknown> = {}) => trap({ fallFt: 20, magical: false, label: 'Pit', ...over });
+  const conditions = async (id = 'goblin') => ((await tokenNow(id)).conditions ?? []).map((c) => c.toLowerCase());
+  const immune = (what: Record<string, unknown>) => tok('goblin', 10, 10, { statBlock: { ac: 15, abilities: { str: 10, dex: 10, con: 10 }, ...what } });
+
+  it('deals the fall beside its spikes, and leaves the creature prone', async () => {
+    const card = await fire(await pit({ extraDamage: '2d10', extraDamageType: 'piercing' }), 'goblin');
+    expect(card).toMatchObject({ fallFt: 20, extra: { dice: '2d10', damageType: 'piercing' } });
+    dice(d(10, 6, 5), d(6, 3, 4));
+    await resolve(card);
+    await until(async () => (await conditions()).includes('prone'), 'prone');
+    expect(dealt()).toEqual([expect.objectContaining({ dice: '2d10+2d6', damageType: null, rolled: 18, amount: 18, applied: true, parts: [
+      { dice: '2d10', type: 'piercing', amount: 11 }, { dice: '2d6', type: 'bludgeoning', onSave: 'full', amount: 7 },
+    ] })]);
+    expect(await hpOf('goblin')).toBe(60 - 18);
+    expect((await tokenNow('goblin')).position).toEqual({ x: 10, y: 10 });
+    // Prone from the fall lasts until it stands up, and ends with its effect.
+    const [row] = await prisma.activeEffect.findMany({ where: { campaignId } });
+    expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    await until(async () => (await conditions()).length === 0, 'standing');
+  });
+
+  it('is one hit on a character too, prone with it', async () => {
+    await setTokens([tok('hero', 10, 10, { type: 'player', controlledBy: playerId, characterId: heroId, statBlock: undefined, hp: null })]);
+    const card = await fire(await pit({ damage: '2d10', damageType: 'piercing' }), 'hero');
+    dice(d(10, 6, 5), d(6, 3, 4));
+    await resolve(card);
+    await until(() => said().some((t) => t.includes('prone')), 'prone');
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
+    expect((data as { hp: { current: number } }).hp.current).toBe(60 - 18);
+    expect(JSON.stringify(data).toLowerCase()).toContain('prone');
+    expect(of('character.hp.updated', heard)).toHaveLength(1);
+  });
+
+  it('has a passed save lessen the poison alone: the fall and the spikes stay whole', async () => {
+    const card = await fire(await pit({ fallFt: 10, damage: '2d10', damageType: 'piercing', damageOnSave: 'full', extraDamage: '4d10', extraDamageType: 'poison', extraDamageOnSave: 'half', saveAbility: 'con', saveDc: 13 }), 'goblin');
+    dice(d(10, 6, 5), d(10, 5, 5, 5, 6), d(6, 5), d(20, 18));
+    await resolve(card);
+    await until(() => dealt().length === 1, 'the hit');
+    expect(dealt()[0]).toMatchObject({ rolled: 37, amount: 11 + 10 + 5, save: { passed: true } });
+    expect(dealt()[0].parts!.map((p) => p.amount)).toEqual([11, 10, 5]);
+  });
+
+  it('with nothing but a fall resolves; a save that leaves nothing of the rest leaves the fall', async () => {
+    const card = await fire(await pit({ fallFt: 200, saveAbility: 'dex', saveDc: 10 }), 'goblin');
+    dice(Array.from({ length: 20 }, () => d(6, 1)).flat(), d(20, 20));
+    await resolve(card);
+    await until(async () => (await conditions()).includes('prone'), 'prone');
+    expect(dealt()[0]).toMatchObject({ dice: '20d6', damageType: 'bludgeoning', amount: 20, save: { passed: true } });
+  });
+
+  it.each([
+    ['an immunity', { damageImmunities: 'bludgeoning' }, 4, 60 - 11],
+    ['half of 1', { damageResistances: 'bludgeoning' }, 1, 60 - 11],
+  ])('leaves a creature standing that takes nothing from the fall by %s, whatever the spikes do', async (_why, defense, face, left) => {
+    await setTokens([immune(defense)]);
+    const card = await fire(await pit({ fallFt: 10, extraDamage: '2d10', extraDamageType: 'piercing' }), 'goblin');
+    dice(d(10, 6, 5), d(6, face));
+    await resolve(card);
+    await until(() => dealt().length === 1, 'the hit');
+    await sleep(300);
+    expect(await hpOf('goblin')).toBe(left);
+    expect(await conditions()).toEqual([]);
+  });
+
+  // A werewolf's immunity and a gargoyle's resistance, and Stoneskin's words in a stat block.
+  const FROM_ATTACKS = 'bludgeoning, piercing, and slashing from nonmagical attacks';
+  const STONESKIN = 'nonmagical bludgeoning, piercing, and slashing (from stoneskin)';
+  it.each([
+    ['an immunity to nonmagical attacks', { damageImmunities: `${FROM_ATTACKS} not made with silvered weapons` }, 4 + 11, true],
+    ['a resistance to nonmagical attacks', { damageResistances: FROM_ATTACKS }, 4 + 11, true],
+    ['a plain resistance to bludgeoning', { damageResistances: 'bludgeoning' }, 2 + 11, true],
+    ['a resistance to nonmagical damage', { damageResistances: STONESKIN }, 2 + 5, true],
+  ])('meets %s as damage no attack deals', async (_what, defense, lost, falls) => {
+    await setTokens([immune(defense)]);
+    const card = await fire(await pit({ fallFt: 10, extraDamage: '2d10', extraDamageType: 'piercing' }), 'goblin');
+    dice(d(10, 6, 5), d(6, 4));
+    await resolve(card);
+    await until(() => dealt().length === 1, 'the hit');
+    await until(async () => (await conditions()).includes('prone') === falls, 'prone');
+    expect(await hpOf('goblin')).toBe(60 - lost);
+    expect(dealt()[0]).toMatchObject({ magical: false, attack: false });
+  });
+
+  it('the save of a trap is no attack either, its attack roll is one', async () => {
+    await setTokens([immune({ damageImmunities: FROM_ATTACKS })]);
+    const roof = await fire(await trap({ damage: '2d10', damageType: 'bludgeoning', saveAbility: 'dex', saveDc: 15, magical: false }), 'goblin');
+    dice(d(10, 6, 5), d(20, 2));
+    await resolve(roof);
+    await until(() => dealt().length === 1, 'the roof');
+    expect(await hpOf('goblin')).toBe(60 - 11);
+    const blade = await fire(await trap({ attack: { bonus: 5, count: 1, targets: 'trigger' }, damage: '9', damageType: 'slashing', magical: false }), 'goblin');
+    dice(pick(0, 1), d(20, 15));
+    await resolve(blade);
+    await until(() => dealt().length === 2, 'the blade');
+    expect(await hpOf('goblin')).toBe(60 - 11);
+    expect(dealt()[1]).not.toHaveProperty('attack');
+  });
+
+  it('applied by hand, is told as no attack', async () => {
+    await setTokens([immune({ damageImmunities: FROM_ATTACKS })]);
+    const hit = (extra: object) => call(gm, 'token.damage', { mapId, tokenId: 'goblin', parts: [{ amount: 6, type: 'bludgeoning' }], magical: false, ...extra });
+    expect(await hit({})).toMatchObject({ ok: true, amount: 0 });
+    expect(await hit({ attack: false })).toMatchObject({ ok: true, amount: 6 });
+  });
+
+  it('knocks prone once where a failed save would too', async () => {
+    const card = await fire(await pit({ fallFt: 10, condition: 'prone', conditionLasts: 'removed', saveAbility: 'dex', saveDc: 15 }), 'goblin');
+    dice(d(6, 3), d(20, 2));
+    await resolve(card);
+    await until(async () => (await conditions()).includes('prone'), 'prone');
+    await sleep(300);
+    const rows = await prisma.activeEffect.findMany({ where: { campaignId } });
+    expect(rows).toHaveLength(1);
+    expect(await call(gm, 'effect.end', { id: rows[0].id })).toMatchObject({ ok: true });
+    await until(async () => (await conditions()).length === 0, 'standing');
+  });
+
+  it('proposes in suggest, and only says in manual', async () => {
+    const id = await pit({ fallFt: 10 });
+    await setMode('suggest');
+    const card = await fire(id, 'goblin');
+    dice(d(6, 3));
+    await resolve(card);
+    await until(() => said().length === 1, 'the proposal');
+    expect(said()[0]).toBe('Pit: goblin, accept to make it prone.');
+    expect(dealt()[0]).toMatchObject({ mode: 'suggest', amount: 3, applied: false, magical: false, attack: false });
+    expect(await prisma.activeEffect.findMany({ where: { campaignId }, select: { pending: true } })).toEqual([{ pending: true }]);
+    await setMode('manual');
+    await resolve(await fire(id, 'far'));
+    await until(() => said().length === 2, 'the line');
+    expect(said()[1]).toBe('Pit: far, falls 10 feet: prone, unless it takes no damage from the fall.');
+    expect(dealt()[1]).toMatchObject({ mode: 'manual', dice: '1d6', damageType: 'bludgeoning' });
+    expect(await hpOf('far')).toBe(60);
+  });
+});
+
 describe('what is stored', () => {
   it('a card from before these fields resolves as it did', async () => {
     const card = await fire(await trap({ damage: '4', damageType: 'fire', label: 'Old' }), 'goblin');
     const row = await prisma.triggerCard.findUniqueOrThrow({ where: { id: card.id } });
-    const { attack: _a, extraDamage: _e, extraDamageType: _t, damageOnSave: _d, extraDamageOnSave: _x, conditionAlways: _c, escapeDc: _s, escapeAbility: _b, magical: _m, ...old } = row.area as Record<string, unknown>;
+    const { attack: _a, extraDamage: _e, extraDamageType: _t, damageOnSave: _d, extraDamageOnSave: _x, conditionAlways: _c, escapeDc: _s, escapeAbility: _b, fallFt: _f, magical: _m, ...old } = row.area as Record<string, unknown>;
     await prisma.triggerCard.update({ where: { id: card.id }, data: { area: toJson(old) } });
     await resolve(card);
     await until(() => dealt().length === 1, 'the damage');
@@ -376,27 +513,30 @@ describe('what is stored', () => {
     const row = await prisma.mapArea.findUniqueOrThrow({ where: { id } });
     const back = NewAreaSchema.parse(JSON.parse(JSON.stringify(areaForArchive(row, gmId))));
     expect(back).toMatchObject({ ...DARTS, conditionAlways: 'restrained', escapeDc: 12, escapeAbility: 'dex' });
-    const { attack, extraDamage, conditionAlways, escapeDc } = NewAreaSchema.parse({ kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 1, anchorY: 1, damage: '2d6' });
-    expect([attack, extraDamage, conditionAlways, escapeDc]).toEqual([null, null, null, null]);
+    const pit = await prisma.mapArea.findUniqueOrThrow({ where: { id: await trap({ fallFt: 30 }) } });
+    expect(NewAreaSchema.parse(JSON.parse(JSON.stringify(areaForArchive(pit, gmId)))).fallFt).toBe(30);
+    const { attack, extraDamage, conditionAlways, escapeDc, fallFt } = NewAreaSchema.parse({ kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 1, anchorY: 1, damage: '2d6' });
+    expect([attack, extraDamage, conditionAlways, escapeDc, fallFt]).toEqual([null, null, null, null, null]);
   });
 
   it('a copy of the map keeps them, and a trap without them has none', async () => {
     await trap({ ...DARTS, conditionAlways: 'restrained', escapeDc: 12, escapeAbility: 'dex' });
     await trap({ damage: '2d6', label: 'Plain' });
+    await trap({ fallFt: 40, label: 'Shaft' });
     const agent = request.agent(createTestApp());
     expect((await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD })).status).toBe(200);
     const copy = await agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({});
     expect(copy.status).toBeLessThan(300);
     const areas = await prisma.mapArea.findMany({ where: { map: { campaignId }, mapId: { not: mapId } }, orderBy: { label: 'asc' } });
-    expect(areas).toMatchObject([{ ...DARTS, conditionAlways: 'restrained', escapeDc: 12, escapeAbility: 'dex' }, { label: 'Plain', damage: '2d6', attack: null, extraDamage: null, conditionAlways: null }]);
+    expect(areas).toMatchObject([{ ...DARTS, conditionAlways: 'restrained', escapeDc: 12, escapeAbility: 'dex' }, { label: 'Plain', damage: '2d6', attack: null, extraDamage: null, conditionAlways: null, fallFt: null }, { label: 'Shaft', fallFt: 40 }]);
   });
 
   it('a player\'s glyph has none of them', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
     const glyph = { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 500, anchorY: 500, hiddenFromPlayers: true, onceOnly: true, damage: '2d6' };
     expect((await call(player, 'area:add', { mapId, area: glyph })).ok).toBe(true);
-    for (const extra of [{ attack: { bonus: 1, count: 1, targets: 'trigger' } }, { extraDamage: '1d6' }, { damageOnSave: 'full' }, { conditionAlways: 'prone' }]) {
-      expect(await call(player, 'area:add', { mapId, area: { ...glyph, ...extra } })).toEqual({ ok: false, error: 'Only the DM can give a trigger attacks, a second kind of damage, or a condition no save prevents' });
+    for (const extra of [{ attack: { bonus: 1, count: 1, targets: 'trigger' } }, { extraDamage: '1d6' }, { damageOnSave: 'full' }, { conditionAlways: 'prone' }, { fallFt: 10 }]) {
+      expect(await call(player, 'area:add', { mapId, area: { ...glyph, ...extra } })).toEqual({ ok: false, error: 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents' });
     }
   });
 });
@@ -406,11 +546,11 @@ describe('a trap as area:add takes it', () => {
   const attack = { bonus: 8, count: 4, targets: 'random', rangeFt: 10 };
 
   it('holds its fields within their limits and to a trigger', () => {
-    for (const right of [{ attack }, { attack: { bonus: -5, count: 1, targets: 'trigger' }, burstFt: 10 }, { damage: '99' }, { extraDamage: '1' }, { condition: 'prone', saveAbility: 'str', escapeDc: 10, escapeAbility: 'str' }]) expect({ right, ok: ok(right) }).toEqual({ right, ok: true });
+    for (const right of [{ attack }, { attack: { bonus: -5, count: 1, targets: 'trigger' }, burstFt: 10 }, { damage: '99' }, { extraDamage: '1' }, { fallFt: 10 }, { fallFt: 200, burstFt: 10 }, { condition: 'prone', saveAbility: 'str', escapeDc: 10, escapeAbility: 'str' }]) expect({ right, ok: ok(right) }).toEqual({ right, ok: true });
     for (const wrong of [
       { attack: { ...attack, bonus: 21 } }, { attack: { ...attack, count: 11 } }, { attack: { ...attack, rangeFt: undefined } }, { attack, burstFt: 10 }, { attack: { bonus: 1, count: 1, targets: 'trigger', rangeFt: 5 } }, { attack: { ...attack, other: 1 } },
-      { damage: '0' }, { damage: '100' }, { extraDamageType: 'fire' }, { extraDamageOnSave: 'full' }, { damageOnSave: 'full' }, { escapeDc: 10, conditionAlways: 'prone' }, { conditionAlways: 'prone', condition: 'prone', saveAbility: 'str' }, { escapeDc: 10, escapeAbility: 'str' },
+      { fallFt: 5 }, { fallFt: 201 }, { fallFt: 12.5 }, { fallFt: 10, attack }, { damage: '0' }, { damage: '100' }, { extraDamageType: 'fire' }, { extraDamageOnSave: 'full' }, { damageOnSave: 'full' }, { escapeDc: 10, conditionAlways: 'prone' }, { conditionAlways: 'prone', condition: 'prone', saveAbility: 'str' }, { escapeDc: 10, escapeAbility: 'str' },
     ]) expect({ wrong, ok: ok(wrong) }).toEqual({ wrong, ok: false });
-    for (const onArea of [{ attack }, { damage: '5' }, { extraDamage: '1d6' }, { conditionAlways: 'prone' }]) expect({ onArea, ok: ok(onArea, 'area') }).toEqual({ onArea, ok: false });
+    for (const onArea of [{ attack }, { damage: '5' }, { extraDamage: '1d6' }, { conditionAlways: 'prone' }, { fallFt: 10 }]) expect({ onArea, ok: ok(onArea, 'area') }).toEqual({ onArea, ok: false });
   });
 });

@@ -7,17 +7,14 @@
  */
 
 import { useRef, useState } from 'react';
-import { Ellipsis, Heart } from 'lucide-react';
 import HitPointsForm, { HitResultLine, useHitResult } from '@/components/campaign/tokenCard/HitPointsForm';
 import type { HpMode } from '@/components/campaign/tokenCard/handDamage';
-import ScenesMenu from '@/components/campaign/ScenesMenu';
+import HitPointRow from '@/components/campaign/HitPointRow';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
 import Button from '@/components/ui/Button';
-import TitleTile from '@/components/ui/TitleTile';
-import { cn } from '@/utils/cn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { Token, TokenHp } from '@/types';
-import { MORE_DOTS, NUMBER_BOX } from './shared';
+import { NUMBER_BOX } from './shared';
 
 interface HitPointsBlockProps {
   token: Token;
@@ -58,7 +55,6 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
     );
   }
 
-  const half = Math.floor(amount / 2);
   return (
     <div ref={block} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       <div className="[&>[data-head-hp]]:mt-0"><HeadHitPoints current={hp.current} max={hp.max} temp={hp.temp} /></div>
@@ -68,32 +64,23 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
           mapId={mapId}
           mode={mode}
           onMode={setMode}
-          onClose={() => { holdFocus(); setDamage(null); done(); }}
+          onClose={() => { holdFocus(); setDamage(null); }}
           onResult={setResult}
           start={damage}
         />
       ) : (
-        <div className="@container">
-          <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @max-[18.125rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
-            <input inputMode="numeric" value={typed} onChange={(e) => setTyped(digits(e.target.value))} placeholder="0" aria-label="Hit points" className={`${NUMBER_BOX} rounded-[10px]`} />
-            <Button variant="soft" className="min-w-0 px-1" onClick={() => openDamage(amount)}>Damage</Button>
-            <Button variant="soft" className="min-w-0 px-1" onClick={() => { if (amount > 0) { onHeal(amount); done(); } }}>Heal</Button>
-            <ScenesMenu
-              label="More for the hit points"
-              title="More for the hit points."
-              sheetLead={<TitleTile icon={Heart} />}
-              buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink!')}
-              asPanel
-              items={[
-                { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },
-                { kind: 'command', id: 'temp', label: 'Temporary hit points', run: () => { onTemp(amount); done(); } },
-                { kind: 'command', id: 'set', label: 'Set hit points', disabled: typed === '', run: () => { onSet(amount); done(); } },
-              ]}
-            >
-              <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
-            </ScenesMenu>
-          </div>
-        </div>
+        <HitPointRow
+          onDamage={openDamage}
+          onHeal={onHeal}
+          items={(value, clear) => {
+            const half = Math.floor((value ?? 0) / 2);
+            return [
+              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },
+              { kind: 'command', id: 'temp', label: 'Temporary hit points', run: () => { onTemp(value ?? 0); clear(); } },
+              { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null, run: () => { onSet(value ?? 0); clear(); } },
+            ];
+          }}
+        />
       )}
       {result && <HitResultLine name={tokenDisplayName(token)} result={result} />}
     </div>

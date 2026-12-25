@@ -372,7 +372,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // to pick. Waking on damage, or when shaken awake with an action, is the GM's to end.
   sleep: {
     name: 'Sleep', source: { kind: 'spell', name: 'Sleep' }, duration: { rounds: 10 }, tone: 'harmful',
-    modifiers: [{ kind: 'condition', condition: 'unconscious' }],
+    modifiers: [{ kind: 'condition', condition: 'unconscious', sleep: true }],
   },
   // Frightened; it drops what it holds, and dashes away from the caster each turn. A save "if it ends its turn where it has no line
   // of sight to you" only: said, not rolled. Up to 1 minute, concentration.

@@ -19,10 +19,10 @@ export type TokenSense = 'darkvision' | 'blindsight' | 'truesight';
 /** The same bound the token schema puts on a sight radius, in squares. */
 const MAX_SENSE_SQUARES = 200;
 
-/** The feet a sheet (and the effects on it) gives of a sense; 0 for none or for anything that is not a sheet. */
+/** The feet a sheet (and the effects on it) gives of a sense; 0 for none or for anything that is not a sheet. One that waits for a state is left out: the token would keep it. */
 export function sheetSenseFeet(sheet: unknown, sense: TokenSense, applied?: readonly Effect[]): number {
   // The same reading the server syncs the token's senses by (routes/characters.ts).
-  return sheetSenses(sheet, applied)[sense];
+  return sheetSenses(sheet, applied, true)[sense];
 }
 
 /** Feet as squares on a map of this scale, as the server converts them (routes/characters.ts); not rounded: 60 ft at 25 ft a square is 2.4. */

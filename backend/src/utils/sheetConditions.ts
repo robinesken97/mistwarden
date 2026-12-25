@@ -39,7 +39,8 @@ import { withMapsLocked } from './mapTokens';
 import { withinExhaustion } from './travelFields';
 import { readJsonObject, readTokens, toJson } from './prisma-json';
 import { collectModifiers, strongestSense } from './rules/effects/evaluate';
-import { readEffects, type Effect } from './rules/effects/model';
+import { MAGICAL_SLEEP, readEffects, type Effect } from './rules/effects/model';
+import { traitModifiers } from './rules/creatureTraits';
 import { srdSpellEffect } from './rules/effects/srdSpells';
 import { TokenSightRadiusSchema } from '../validators/tokens';
 
@@ -150,7 +151,7 @@ export interface ImmunityInput {
 }
 
 /** One condition the creature cannot have, and what makes it so. `secret`: a hidden effect is among them. */
-export interface ImmuneCondition { condition: string; sources: string[]; secret: boolean }
+export interface ImmuneCondition { condition: string; sources: string[]; secret: boolean; /** What it is immune to, where that is not the condition itself (magical sleep). */ as?: string }
 
 /** "Exhaustion" in a stat block is the token's Exhausted. */
 const immunityKey = (name: string): string => {
@@ -170,7 +171,7 @@ export function statBlockConditionImmunities(statBlock: unknown): string[] {
  * Of `conditions`, those the creature is immune to: a `conditionImmunity`
  * modifier of its sheet (features, items in use, active effects, a hand
  * effect added by an SRD spell's name such as Mind Blank), of the table's
- * effects on it, or its stat block's Condition Immunities. SRD 5.1.
+ * effects on it, or its stat block's Condition Immunities or traits. SRD 5.1.
  */
 export function immuneConditions(conditions: readonly string[], input: ImmunityInput): ImmuneCondition[] {
   const by = new Map<string, { sources: Set<string>; secret: boolean }>();
@@ -196,12 +197,28 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
     }
   }
   for (const c of statBlockConditionImmunities(input.statBlock)) add(c, 'Stat block', false);
+  // A trait's name is the DM's, as the stat block is.
+  for (const { effectName, modifier } of traitModifiers(input.statBlock)) {
+    if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, true);
+  }
   const out: ImmuneCondition[] = [];
   for (const condition of conditions) {
     const entry = by.get(immunityKey(condition));
     if (entry) out.push({ condition, sources: [...entry.sources], secret: entry.secret });
   }
   return out;
+}
+
+/**
+ * `immuneConditions` of an effect's own `conditions`: one it gives as magical sleep only (a `condition` modifier marked
+ * `sleep`) is refused by a creature that magic cannot put to sleep too (SRD 5.1, Fey Ancestry).
+ */
+export function effectImmunities(effect: Pick<Effect, 'modifiers'>, conditions: readonly string[], input: ImmunityInput): ImmuneCondition[] {
+  const immune = immuneConditions(conditions, input);
+  const gives = (condition: string, sleep: boolean) => effect.modifiers.some((m) => m.kind === 'condition' && m.condition === condition && (m.sleep === true) === sleep);
+  const slept = conditions.filter((c) => gives(c, true) && !gives(c, false) && !immune.some((i) => i.condition === c));
+  const [awake] = slept.length > 0 ? immuneConditions([MAGICAL_SLEEP], input) : [];
+  return awake ? [...immune, ...slept.map((condition) => ({ ...awake, condition, as: MAGICAL_SLEEP }))] : immune;
 }
 
 /**
@@ -212,7 +229,7 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
 export function immunityRefusal(immune: readonly ImmuneCondition[], reveal: boolean): string | null {
   if (immune.length === 0) return null;
   const label = (c: string) => FIFTH_EDITION_CONDITIONS.find((name) => keyOf(name) === immunityKey(c)) ?? c;
-  const told = immune.map((i) => (reveal || (!i.secret && !i.sources.includes('Stat block')) ? `${label(i.condition)} (${i.sources.join(', ')})` : label(i.condition)));
+  const told = immune.map((i) => (reveal || (!i.secret && !i.sources.includes('Stat block')) ? `${label(i.as ?? i.condition)} (${i.sources.join(', ')})` : label(i.as ?? i.condition)));
   return `Immune to ${told.join(', ')}: the condition was not set`;
 }
 
@@ -359,9 +376,9 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
 // table's effects change (services/effectFollow.ts), from the rows in force on
 // the token and on the character it is bound to.
 
-/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. */
-export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined): number {
-  const feet = strongestSense(effects, 'darkvision');
+/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. `holder`: the creature as far as it is known (strongestSense). */
+export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined, holder?: unknown): number {
+  const feet = strongestSense(effects, 'darkvision', holder);
   if (feet <= 0) return 0;
   return Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
 }
@@ -399,7 +416,8 @@ export function tokensWithEffectSight<T extends { id: string; characterId?: stri
   const next = tokens.map((token) => {
     if (!token || typeof token !== 'object') return token;
     const effects = [...(targets.byToken.get(token.id) ?? []), ...(token.characterId ? targets.byCharacter.get(token.characterId) ?? [] : [])];
-    const sight = effectSightSquares(effects, feetPerSquare);
+    const { conditions, hp } = token as { conditions?: unknown; hp?: { current?: unknown; max?: unknown } | null };
+    const sight = effectSightSquares(effects, feetPerSquare, { conditions, hp: { current: hp?.current, maximum: hp?.max } });
     if ((token.effectSightRadius ?? 0) === sight) return token;
     changed = true;
     if (sight > 0) return { ...token, effectSightRadius: sight };

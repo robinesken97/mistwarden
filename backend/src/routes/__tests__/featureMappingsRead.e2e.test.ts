@@ -109,7 +109,18 @@ describe('GET /api/feature-mappings/origins', () => {
 
   it('gives an administrator and a player the same rows without a campaign', async () => {
     const q = { class: className, race: 'Nobody', background: 'Nothing' };
-    expect((await origins(admin, q)).body).toEqual((await origins(member, q)).body);
+    // Rows of the test files that run beside this one, named with their own run's id, come and go between the two reads.
+    const ofThisRun = (row: unknown) => {
+      const id = / ([0-9a-f]{8})$/.exec(typeof row === 'string' ? row : (row as { name: string }).name)?.[1];
+      return !id || id === run;
+    };
+    const settled = async (who: typeof admin) => {
+      const { library, ...rest } = (await origins(who, q)).body as { library: Record<string, unknown[]> };
+      return { ...rest, library: Object.fromEntries(Object.entries(library).map(([kind, rows]) => [kind, rows.filter(ofThisRun)])) };
+    };
+    const forAdmin = await settled(admin);
+    expect(JSON.stringify(forAdmin)).toContain(className);
+    expect(forAdmin).toEqual(await settled(member));
   });
 
   it('leaves out a book the campaign has switched off, as the campaign\'s class list does', async () => {

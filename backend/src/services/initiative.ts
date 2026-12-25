@@ -28,6 +28,8 @@ import {
   resolveStatBlockInitiative,
   DEFAULT_INITIATIVE_EXPRESSION,
 } from '../utils/rules/initiative';
+import { rerollLogText, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
+import { collectSheetFeatures } from '../utils/featureEntries';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -71,7 +73,7 @@ import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
 import { budgetsOf } from './movement';
-import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
+import { sheetHpRule, sheetReadByAll, tokenSheetIdsSentTo } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
@@ -449,7 +451,7 @@ export type PlayerRollGate = (
 const isUnnamed = (token: MapToken): boolean => token.obscured === true || token.nameHidden === true;
 
 /** What a token rolls: null where nothing system-specific applies. `hiddenCounts`: a condition players are not sent changed it (one only the GM sees, or any of an obscured token), so the dice would tell of it. */
-interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean }
+interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean; /** The character's reroll rules for the d20 (Lucky), named as whoever reads the roll may. */ rerolls: ReturnType<typeof rerollsFor> }
 
 /**
  * Work out what initiative actually means for these tokens.
@@ -470,7 +472,7 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
     // every member of any shared campaign, and anyone can be the GM of a
     // campaign they create, so a token bound to someone else's character
     // must not read that sheet.
-    characterIds.length ? prisma.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } }) : [],
+    characterIds.length ? prisma.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } }) : [],
   ]);
   const resolved = new Map<string, ResolvedInitiative>();
   for (const token of tokens) {
@@ -479,12 +481,16 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
     const character = characters.find((c) => c.id === token.characterId);
     let resolution: ResolvedInitiative['resolution'] = null;
     let hiddenCounts = false;
+    let rerolls: ResolvedInitiative['rerolls'] = [];
     if (character) {
       // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
       const sheet = sheetAsRead(character.gameSystem, character.data);
       const formDexterity = (await formViewOf(sheet))?.abilities.dex.score;
       const resolve = (data: unknown, conditions: readonly string[]) => resolveCharacterInitiative(character.gameSystem, data, { ...table, tokenConditions: conditions, trackEncumbrance: campaign?.trackEncumbrance }, formDexterity);
       resolution = resolve(sheet, tokenConditions);
+      // An initiative roll is a Dexterity check (SRD 5.1). The rule's name tells of the sheet: kept as services/dice.ts keeps it.
+      if (character.gameSystem === 'FIFTH_EDITION') rerolls = rerollsFor(collectSheetFeatures(sheet), 'check');
+      if (rerolls.length > 0 && (isUnnamed(token) || !(await sheetReadByAll(campaignId, character)))) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
       hiddenCounts = token.obscured === true && resolution?.label !== resolve({ ...(sheet as object), conditions: [] }, [])?.label;
     }
     if (!resolution && token.statBlock) {
@@ -496,7 +502,7 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
       // The others are sent no condition of an obscured token (utils/tokenMask.ts maskObscuredToken).
       hiddenCounts = resolution?.label !== resolve(token.obscured === true ? [] : shown)?.label;
     }
-    resolved.set(token.id, { resolution, hiddenCounts });
+    resolved.set(token.id, { resolution, hiddenCounts, rerolls });
   }
   return resolved;
 }
@@ -504,7 +510,7 @@ async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapTok
 /** A roll made: `dice` null where the value is no roll. */
 interface ThrownInitiative { value: number; dice: ReturnType<typeof rollDice> | null; expression: string }
 
-function throwInitiative(campaignId: string, resolution: ResolvedInitiative['resolution'], fallback: string): ThrownInitiative {
+function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<ResolvedInitiative, 'resolution' | 'rerolls'>, fallback: string): ThrownInitiative {
   // No dice. The value *is* the answer.
   if (resolution?.kind === 'fixed') return { value: resolution.value, dice: null, expression: '' };
   let expression = resolution ? resolution.expression : fallback;
@@ -516,7 +522,7 @@ function throwInitiative(campaignId: string, resolution: ResolvedInitiative['res
     logger.warn('initiative.roll derived an unparseable expression', { usedExpression: expression, campaignId });
     expression = DEFAULT_INITIATIVE_EXPRESSION;
   }
-  const dice = rollDice(expression);
+  const dice = rollDice(expression, undefined, rerolls.length > 0 ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
   return { value: dice.total, dice, expression };
 }
 
@@ -584,6 +590,8 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
     // to the player who rolled for it, who knows it. So is one whose name
     // the GM hides (Mistwarden, 2026-11-27).
     const publicName = isUnnamed(token) ? 'Unknown creature' : token.name;
+    const again = dice.rolls.flatMap((r) => r.rerolls ?? []);
+    const purposeFor = (name: string) => `${name} Initiative${again.length > 0 ? ` (${rerollLogText(again)})` : ''}`;
     // Rolled while the fight runs (a creature that joins it): the round and turn, as services/dice.ts keeps them.
     const moment = fightMoment(campaignId);
     const facts = moment ? { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId: token.id }) } : {};
@@ -597,7 +605,7 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
         breakdown: toJson({ ...dice, ...facts }),
         characterName: publicName,
         realName: together ?? (publicName !== token.name && token.name ? token.name : null),
-        purpose: `${publicName} Initiative`,
+        purpose: purposeFor(publicName),
         kind: 'initiative',
         label: publicName,
         secret,
@@ -611,13 +619,13 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
       expression: rolled.expression,
       result: rolled.value,
       breakdown: dice,
-      purpose: `${publicName} Initiative`,
+      purpose: purposeFor(publicName),
       kind: 'initiative',
       label: publicName,
       timestamp: stored.rolledAt.toISOString(),
       secret,
     };
-    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative`, label: token.name };
+    const named = { ...rollData, characterName: token.name, purpose: purposeFor(token.name), label: token.name };
     // A GM's copies also carry the name behind the placeholder; no one else's does.
     const forRole = <T extends object>(copy: T, role: string | undefined) => (role === 'GM' ? { ...copy, realName: stored.realName } : copy);
     const recipients = await recipientsSentToken(io, campaignId, token, mapId);
@@ -689,7 +697,7 @@ export async function rollInitiative(
   // always gets the default: they may control a token with no sheet and no
   // stat block (a GM can assign one to them), and without this they could
   // send `1d20+9999` and hand themselves the top of the order.
-  const rolled = throwInitiative(actor.campaignId, what.resolution, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION);
+  const rolled = throwInitiative(actor.campaignId, what, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION);
 
   // Persist to token, in the list as it is under the map's lock: the
   // copy fetched before the character lookups above is stale by now. A
@@ -745,13 +753,13 @@ export async function rollInitiativeGroup(
 
   const what = await resolveInitiative(actor, tokens);
   const members = tokens.map((token) => {
-    const { resolution, hiddenCounts } = what.get(token.id)!;
+    const { resolution, hiddenCounts, rerolls } = what.get(token.id)!;
     const expression = resolution?.kind === 'fixed' ? resolution.label : resolution?.expression ?? DEFAULT_INITIATIVE_EXPRESSION;
     // As the groups are made: no kind for one that rolls alone, and a mark on dice that would tell.
     const kind = { creatureTemplateId: isUnnamed(token) ? null : token.creatureTemplateId, expression: hiddenCounts ? `${expression} hidden` : expression };
-    return { tokenId: token.id, characterId: token.characterId, ...kind, resolution, hiddenCounts };
+    return { tokenId: token.id, characterId: token.characterId, ...kind, resolution, hiddenCounts, rerolls };
   });
-  const thrown = initiativeGroups(members).map((group) => ({ group, rolled: throwInitiative(campaignId, group[0].resolution, DEFAULT_INITIATIVE_EXPRESSION) }));
+  const thrown = initiativeGroups(members).map((group) => ({ group, rolled: throwInitiative(campaignId, group[0], DEFAULT_INITIATIVE_EXPRESSION) }));
 
   const sentOf = await everyPlayersSight(campaignId, data.mapId);
   const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const))));

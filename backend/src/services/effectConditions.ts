@@ -5,7 +5,7 @@
  *
  * - Set: when a row comes into force (applied by the GM or in `auto`, or a
  *   proposal accepted), each condition it names is put on its target, unless
- *   the target is immune (utils/sheetConditions.ts immuneConditions) or has it
+ *   the target is immune (utils/sheetConditions.ts effectImmunities) or has it
  *   already. A 5E character's sheet records it, under the sheet's row lock,
  *   and its tokens follow; a token without a sheet carries it on the token,
  *   under the map's lock. The row keeps the ones it set (`setConditions`), in
@@ -28,7 +28,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import {
-  FIFTH_EDITION_CONDITIONS, heldEffectsOn, immuneConditions, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
+  effectImmunities, FIFTH_EDITION_CONDITIONS, heldEffectsOn, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
 } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { resendInitiative } from './initiative';
@@ -42,7 +42,7 @@ import { endFormsOfRows, isFormRow } from './transform';
 import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
 import { aurasAfterEffects } from './areaZones';
-import { effectGivesAura } from '../utils/rules/effects/aura';
+import { effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle too, used at call time only.
@@ -56,10 +56,10 @@ export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacter
 export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true, remainingRounds: true, concentrationOf: true, pending: true, createdAt: true } as const;
 
 /** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature whose time it counted. */
-export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || givesAura(row) || row.concentrationOf !== null || isSummonClock(row);
+export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row);
 
-/** Whether an ended row gave its creature an aura (a generic aura from a spell): the map's zones are worked out again once it is gone. */
-const givesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && effectGivesAura(e); };
+/** Whether an aura may have ended with a row: it gave its creature one (a generic aura from a spell), or a state an aura may wait for. The map's zones are worked out again once it is gone. */
+const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && effectTouchesAura(e); };
 
 /** The conditions an effect gives, as a 5E sheet ticks them (lower case), once each. */
 export function effectConditions(effect: Effect | undefined): string[] {
@@ -215,7 +215,7 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
           if (!(await tx.activeEffect.findFirst({ where: { id: row.id, pending: false }, select: { id: true } }))) return { next: [...have] };
           const had = lower(have);
           const missing = wanted.filter((c) => !had.has(c));
-          const immune = immuneConditions(missing, { ...read, applied });
+          const immune = effectImmunities(effect, missing, { ...read, applied });
           // SRD 5.1, Petrified: immune to poison, so a new one does nothing.
           if (had.has('petrified') && missing.includes('poisoned')) immune.push({ condition: 'poisoned', sources: ['Petrified'], secret: false });
           refusal = immunityRefusal(immune, true);
@@ -252,8 +252,8 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // A summoned creature goes with the row that counted its time (services/summons.ts).
   await summonsOfEndedRows(rows);
-  // An aura that ended with its effect (its concentration, its duration) takes its zone rows with it (services/areaZones.ts).
-  if (rows.some(givesAura)) await bestEffort('areas.auras', () => aurasAfterEffects(getSocketInstance(), rows[0].campaignId, rows));
+  // An aura that ended with its effect (its concentration, its duration), or with the state it waited for, takes its zone rows with it (services/areaZones.ts).
+  if (rows.some(touchesAura)) await bestEffort('areas.auras', () => aurasAfterEffects(getSocketInstance(), rows[0].campaignId, rows));
   // End hooks (Haste's lethargy): their rows go in first, so a condition they give is not cleared below.
   if (opts.endHooks !== false && rows.some((r) => endHookEffect(r) !== null)) {
     await bestEffort('effects.endHooks', async () => {
@@ -269,12 +269,13 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   await bestEffort('effects.conditions.clear', async () => {
     for (const row of setting) {
       try {
-        await onTarget(row, async (tx, have) => {
+        await onTarget(row, async (tx, have, applied, read) => {
           const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
           const others = await tx.activeEffect.findMany({ where: { campaignId: row.campaignId, pending: false, id: { not: row.id }, ...target }, orderBy: { createdAt: 'asc' } });
           const gone = new Set<string>();
           for (const condition of row.setConditions) {
-            const heir = others.find((o) => effectConditions(readEffects([o.effect])?.[0]).includes(condition));
+            // Not a sleep its creature did not fall into (Fey Ancestry): it wakes from the knock-out that ends.
+            const heir = others.find((o) => { const e = readEffects([o.effect])?.[0]; return !!e && effectConditions(e).includes(condition) && !effectImmunities(e, [condition], { ...read, applied }).some((i) => i.as); });
             if (heir) await tx.activeEffect.update({ where: { id: heir.id }, data: { setConditions: { push: condition } } });
             else gone.add(condition.toLowerCase());
           }

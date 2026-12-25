@@ -5,7 +5,7 @@
  * where the trait is its own (Hill Dwarf); `*` where two species share a trait.
  */
 
-import type { DamageType } from './model';
+import { MAGICAL_SLEEP, type DamageType } from './model';
 import type { FeatureMapping } from './srdFeatures';
 
 const advantageOnSaves = (name: string, ...when: Array<'vsMagic' | 'vsPoison' | 'vsFrightened' | 'vsCharmed'>): FeatureMapping => ({
@@ -40,8 +40,14 @@ export const SRD_SPECIES_FEATURES: Record<string, FeatureMapping> = {
   'species:hill dwarf:dwarven toughness': {
     effects: [{ name: 'Dwarven Toughness', source: { kind: 'feature', name: 'Dwarven Toughness' }, modifiers: [{ kind: 'bonus', target: 'hpMaxPerLevel', amount: 1 }] }],
   },
-  // Fey Ancestry (Elf, Half-Elf): advantage on saves against being charmed.
-  'species:*:fey ancestry': advantageOnSaves('Fey Ancestry', 'vsCharmed'),
+  // Fey Ancestry (Elf, Half-Elf): advantage on saves against being charmed, and magic cannot put it to sleep.
+  'species:*:fey ancestry': {
+    effects: [{
+      name: 'Fey Ancestry',
+      source: { kind: 'feature', name: 'Fey Ancestry' },
+      modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsCharmed'] }, { kind: 'conditionImmunity', conditions: [MAGICAL_SLEEP] }],
+    }],
+  },
   // Gnome Cunning (Gnome): advantage on Intelligence, Wisdom and Charisma saves against magic.
   'species:gnome:gnome cunning': {
     effects: [{

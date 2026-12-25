@@ -38,7 +38,9 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
-import { holds, sheetTags } from '@/utils/rules/effects/evaluate';
+import { holds, sheetStates, sheetTags } from '@/utils/rules/effects/evaluate';
+import { settleStates } from '@/utils/rules/effects/states';
+import type { Effect } from '@/utils/rules/effects/model';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -227,12 +229,14 @@ export interface RiderOption extends Placed {
  * features already added this turn (the menu keeps that), and `targetType`
  * the target's creature type where it is known. A rider that spends a slot is
  * worked out at its lowest slot with one left; with none left it shows why.
- * One whose sheet tags do not hold (Rage in heavy armor) is not offered.
+ * One whose sheet tags do not hold (Rage in heavy armor), or whose state is off, is not offered: `applied` are the table's
+ * effects on the character, which switch a state on as the sheet's own active effects do.
  */
-export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string } = {}): RiderOption[] {
+export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string; applied?: readonly Effect[] } = {}): RiderOption[] {
   const tags = sheetTags(sheet);
+  const states = sheetStates(sheet, options.applied);
   return collectSheetFeatures(sheet).flatMap(({ rider: stored, ...feature }: FeatureEntry, index) => {
-    const f = { ...feature, rider: stored && srdRider(feature.name, stored) };
+    const f = { ...feature, rider: stored && settleStates(srdRider(feature.name, stored), states) };
     if (!f.rider || !holds(f.rider.when, tags)) return [];
     // Pact slots count at their level, as a cast spends them.
     const slotLevels = f.rider.slot ? castLevels(sheet, f.rider.slot.fromLevel).filter((l) => l.left > 0).map((l) => l.level) : [];

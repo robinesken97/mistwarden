@@ -33,6 +33,12 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), ...emits }, isConnected: true }),
 }));
 
+/** Next round and End combat stand behind the foot's "...". */
+const nextRound = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Next round' }));
+};
+
 const token = (id: string, name: string, controlledBy: string | null = null): Token => ({
   id, name, characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
   layer: TokenLayer.TOKEN, visible: true, controlledBy, rotation: 0, conditions: [], metadata: {},
@@ -111,7 +117,7 @@ describe("the GM's turn controls", () => {
     seat.role = 'GM';
     fight('h', 'turn-7');
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next turn' }));
     expect(emits.emitInitiativeNext).toHaveBeenCalledWith('turn-7');
   });
 
@@ -119,11 +125,11 @@ describe("the GM's turn controls", () => {
     seat.role = 'GM';
     fight('h', 'turn-7');
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: 'Next Round' }));
+    nextRound();
     expect(emits.emitInitiativeNextRound).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Pass the 1 turn left and start round 2?')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Next Round' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Next round' }));
     expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-7');
   });
 
@@ -132,7 +138,7 @@ describe("the GM's turn controls", () => {
     fight('h', 'turn-7');
     emits.emitInitiativeNext.mockResolvedValueOnce({ ok: false, error: TURN_CARDS_OPEN } as never);
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next turn' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Reaction cards are still open. If you pass, they count as Skip: nobody reacts and the attacks and spells waiting on them go on.')).toBeInTheDocument();
     // The turn passes while the dialog is open: the skip still names the refused turn, so the server passes nothing.
@@ -145,24 +151,28 @@ describe("the GM's turn controls", () => {
     seat.role = 'GM';
     fight('g', 'turn-8');
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: 'Next Round' }));
+    nextRound();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(emits.emitInitiativeNextRound).toHaveBeenCalledWith('turn-8');
   });
 
-  it('are 44 px buttons with visible labels, the two passes sharing the row equally', () => {
+  it('has one labelled button and "..." in the foot, under whose turn it is', () => {
     seat.role = 'GM';
     fight('h');
     render(<InitiativeTracker />);
-    const next = screen.getByRole('button', { name: 'Next Turn' });
-    const round = screen.getByRole('button', { name: 'Next Round' });
-    for (const b of [next, round]) {
-      expect(b).toHaveClass('h-11', 'whitespace-nowrap', 'min-w-0');
-      expect(b).not.toHaveAttribute('title');
-    }
-    expect(next.parentElement).toHaveClass('grid', 'grid-cols-2');
+    const next = screen.getByRole('button', { name: 'Next turn' });
+    expect(next).toHaveClass('h-11', 'min-w-0');
+    expect(next).not.toHaveAttribute('title');
     expect(next.parentElement?.children).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'End combat' })).toHaveClass('h-11', 'w-11');
+    expect(screen.getByText('Hero’s turn').closest('[data-turn-line]')?.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.click(screen.getByRole('button', { name: 'More for the fight' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Next round', 'Pass time', 'End combat']);
+  });
+
+  it('says "Your turn" to the player whose turn it is', () => {
+    fight('h');
+    render(<InitiativeTracker />);
+    expect(screen.getByText('Your turn')).toBeInTheDocument();
   });
 });
 
@@ -176,14 +186,14 @@ describe('starting combat', () => {
     seat.role = 'GM';
     ready();
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     expect(emits.emitInitiativeStart).not.toHaveBeenCalled();
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('switch', { name: 'Goblin surprised' })).toHaveAttribute('aria-checked', 'true');
     const hero = within(dialog).getByRole('switch', { name: 'Hero surprised' });
     expect(hero).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(hero);
-    fireEvent.click(within(dialog).getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Start combat/ }));
     expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['g', 'h'] });
   });
 
@@ -194,7 +204,7 @@ describe('starting combat', () => {
       combatants: [entry('h', 'Hero', 18, { imageUrl: 'https://example.test/hero.png', type: 'player' }), entry('g', 'Goblin', 12)],
     });
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     const dialog = screen.getByRole('dialog');
     const rows = dialog.querySelectorAll('.row.row-lead');
     expect(rows).toHaveLength(2);
@@ -204,18 +214,18 @@ describe('starting combat', () => {
     expect(dialog.querySelector('.modal-lead')).toHaveTextContent('A surprised creature cannot move');
   });
 
-  it("says why a picture is dimmed: a downed creature has the combat list's Down line, the others none", () => {
+  it("says why a picture is dimmed: a downed creature says Down behind its name, as in the combat list, the others not", () => {
     seat.role = 'GM';
     useGameStore.getState().setCombatState({
       active: false, round: 0, currentTokenId: null,
       combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12, { down: true })],
     });
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     // Sorted by name inside the one group: Goblin, then Hero.
     const [goblin, hero] = Array.from(screen.getByRole('dialog').querySelectorAll('.row.row-lead'));
-    expect(hero.querySelector('.row-line')).toBeNull();
-    expect(goblin.querySelector('.row-line')).toHaveTextContent('Down');
+    expect(hero).not.toHaveTextContent('Down');
+    expect(goblin.querySelector('.row-title')).toHaveTextContent('Down');
   });
 
   it('lists the creatures under Party, Friendly, Indifferent and Hostile with their counts, names sorted, and no head for one group alone', () => {
@@ -228,7 +238,7 @@ describe('starting combat', () => {
       ],
     });
     const { unmount } = render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Party1', 'Friendly1', 'Indifferent1', 'Hostile2']);
     expect(within(dialog).getAllByRole('switch').map((sw) => sw.getAttribute('aria-label'))).toEqual(
@@ -237,7 +247,7 @@ describe('starting combat', () => {
 
     useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('a', 'Ogre', 5, { disposition: 'hostile' }), entry('b', 'Troll', 4, { disposition: 'hostile' })] });
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     expect(within(screen.getByRole('dialog')).queryAllByRole('heading', { level: 3 })).toHaveLength(0);
   });
 
@@ -248,11 +258,11 @@ describe('starting combat', () => {
       combatants: [entry('t-ogre', 'Ogre', 5, { disposition: 'hostile' }), entry('t-hero', 'Hero', 18, { type: 'player', disposition: 'friendly' }), entry('t-mule', 'Mule', 4, { disposition: 'friendly' })],
     });
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Ogre surprised' }));
     fireEvent.click(within(dialog).getByRole('switch', { name: 'Mule surprised' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Start combat/ }));
     expect(emits.emitInitiativeStart).toHaveBeenCalledWith({ surprised: ['t-ogre', 't-mule'] });
   });
 
@@ -261,7 +271,7 @@ describe('starting combat', () => {
     seat.surprise = '2024-disadvantage-initiative';
     ready();
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByRole('button', { name: /Start Combat/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Start combat/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(emits.emitInitiativeStart).toHaveBeenCalledWith();
   });

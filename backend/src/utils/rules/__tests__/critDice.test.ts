@@ -31,6 +31,12 @@ describe('Brutal Critical', () => {
     expect(critDiceOf({ range: 150 }, mods(data), data).count).toBe(0);
   });
 
+  it('not on a melee weapon thrown, whatever the range says', () => {
+    const data = barbarian(17);
+    for (const range of [5, 20]) expect(critDiceOf({ range, thrown: true }, mods(data), data).count).toBe(0);
+    expect(critDiceOf({ range: 5, thrown: false }, mods(data), data).count).toBe(3);
+  });
+
   it('collected by class level, whether the feature is listed or not', () => {
     expect(sheetModifiers(barbarian(13)).filter((m) => m.modifier.kind === 'critDice').map((m) => m.source.name)).toEqual(['Brutal Critical']);
   });

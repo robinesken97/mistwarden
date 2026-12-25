@@ -32,6 +32,9 @@
  *   of your own turn, so a late `use` spends the slot and counts for that attack only (no reaction marked, no effect
  *   row). A reaction spent now closes only the cards that are not late, a late `use` the other late ones; one marked
  *   used by hand (`economy.set`) closes the cards that are not late.
+ * - The moments such a window opens at, one at a time (services/combatEvents.ts): a spell cast and an attack on a creature near
+ *   the reactor, before anything is rolled; a hit; damage taken, once the event is applied. A card names only what its reader's
+ *   creature sees (whoNotices), and a spell being cast by neither its name nor its level.
  * - An event card may also offer the attacker what a feature does on its hit for a cost (services/hitFollowUps.ts, Stunning
  *   Strike). It costs no reaction, so a reaction spent meanwhile leaves it open (`free`).
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
@@ -66,7 +69,8 @@ import { formCreatureOf, formOf } from './transform';
 import { whoSees } from './stealth';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { endRows, inForce, sendEffectsState } from './effects';
+import { endRows, inForce, seenBy, sendEffectsState } from './effects';
+import { sheetConditions } from '../utils/sheetConditions';
 import { economyOf, getState } from '../websocket/initiativeState';
 import { getSocketInstance } from '../websocket/utils';
 import type { Token } from '../websocket/shared';
@@ -347,6 +351,33 @@ export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'f
   if (token.disposition === 'hostile') return 'foes';
   if (token.type === 'player' || token.disposition === 'friendly') return 'party';
   return null;
+}
+
+/**
+ * Who of `reactors` sees `seen` where it stands now, by token id: noticed as an opportunity attack asks it (noticesMover,
+ * light, walls and fog with it), the conditions of both sheets counted, a DM-only one too. A creature hidden from the table
+ * is seen by none, and a player's creature sees only what its player is sent by name.
+ */
+export async function whoNotices(campaignId: string, mapId: string, reactors: readonly Token[], seen: Token): Promise<Set<string>> {
+  const map = seen.visible === false || reactors.length === 0 ? null : await mapTokens(campaignId, mapId);
+  if (!map) return new Set();
+  const inState = async (t: Token): Promise<Token> => {
+    const sheet = await tokenSheet(campaignId, t);
+    return { ...t, conditions: [...(t.conditions ?? []), ...(t.hiddenConditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])] };
+  };
+  const controllers = reactors.flatMap((r) => (r.controlledBy ? [r.controlledBy] : []));
+  const [target, inSight, players] = await Promise.all([
+    inState(seen), whoSees(campaignId, mapId, map.tokens, reactors, seen),
+    prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER', userId: { in: controllers } }, select: { userId: true } }),
+  ]);
+  const sent = await seenBy(campaignId, players.map(({ userId }) => ({ userId, role: 'PLAYER' })));
+  const noticing = await Promise.all(reactors.map(async (r) => {
+    if ((r.layer ?? 'token') !== (seen.layer ?? 'token')) return false;
+    const player = r.controlledBy ? sent.get(r.controlledBy) : undefined;
+    if (player && !player.tokenIds.has(seen.id)) return false;
+    return noticesMover(await inState(r), target, map, (await reactorBody(campaignId, r)).senses, !inSight || inSight.has(r.id));
+  }));
+  return new Set(reactors.filter((_, i) => noticing[i]).map((r) => r.id));
 }
 
 const OUT_OF_ACTION = INCAPACITATING;
