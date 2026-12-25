@@ -49,6 +49,7 @@ import { campaignEffectsMode, inForce } from '../../services/effects';
 import { endSheetConcentration } from '../../services/sheetConcentration';
 import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
+import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, saveRoller } from '../../services/effectClock';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
@@ -360,7 +361,7 @@ function noDeathSaveNeeded(stored: unknown): string | null {
 async function applyDeathSave(
   characterId: string,
   stepOrTake: DeathSaveStep | ((tx: Prisma.TransactionClient) => Promise<DeathSaveStep | null>),
-): Promise<Refusal | { hp: { current: number; max: number; temp: number; form?: { current: number; max: number } }; deathSave: DeathSaveChange; step: DeathSaveStep }> {
+): Promise<Refusal | { hp: { current: number; max: number; temp: number; form?: { current: number; max: number } }; deathSave: DeathSaveChange; step: DeathSaveStep; sheets: { before: unknown; after: unknown } }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     // A proposal is taken in the transaction that applies it: taken and applied together, or neither.
@@ -385,9 +386,10 @@ async function applyDeathSave(
     }
     if (!deathSave) return { error: 'Nothing to apply: the character has moved on since' };
     const current = deathSave.regainsHitPoint ? 1 : before;
-    await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed }) } });
+    const after = { ...sheet, hp: { ...sheet.hp, current }, deathSaves: deathSave.proposed };
+    await tx.character.update({ where: { id: characterId }, data: { data: toJson(after) } });
     // A form keeps its hit points: sent beside the own ones (a save applied in it, from a proposal made before).
-    return { hp: { current, max, temp, ...formHp(formOf(sheet)) }, deathSave, step };
+    return { hp: { current, max, temp, ...formHp(formOf(sheet)) }, deathSave, step, sheets: { before: sheet, after } };
   });
 }
 
@@ -534,7 +536,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     // Damage without the hit points lost above the maximum they know. At 0 whole: they see everything gone, as after any blow larger than what was left.
     const unseen = applied.hp.current > 0 ? stood - applied.hp.current + toldChange : 0;
     await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm });
-    return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered === true, taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, dead };
+    return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered === true, taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead };
   });
   if (!outcome) return false;
   await sendHpUpdated(io, campaignId, character.userId, characterId, {
@@ -548,6 +550,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).
   if (outcome.formEnded) await formEnded(io, campaignId, characterId, outcome.formEnded, 'zero', outcome.updated);
   await settleHitPoints(campaignId, characterId, outcome.before);
+  if (character.gameSystem === 'FIFTH_EDITION') await tellDeath(campaignId, characterId, outcome.stoodSheet, outcome.data);
   if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
@@ -779,7 +782,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
         const stood = extractCharacterHp(character.gameSystem, read as Record<string, unknown>);
         const room = stood && hpInPlay({ ...applied.hp, current: known(applied.hp.current) }).current - hpInPlay({ ...stood, current: known(stood.current) }).current;
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, room };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -805,6 +808,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // A form brought to 0 ends: its tokens look as before, its row ends (services/transform.ts).
       if (outcome.formEnded) await formEnded(io, campaignId, characterId, outcome.formEnded, 'zero', outcome.updated);
       await settleHitPoints(campaignId, characterId, outcome.before);
+      if (character.gameSystem === 'FIFTH_EDITION') await tellDeath(campaignId, characterId, outcome.stoodSheet, outcome.data);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
@@ -1271,6 +1275,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         deathSave: { ...outcome.deathSave, d20, byHand: byHandRoll },
       }));
       await settleHitPoints(socket.campaignId, characterId);
+      await tellDeath(socket.campaignId, characterId, outcome.sheets.before, outcome.sheets.after);
     } catch (error) {
       await release?.().catch(() => undefined);
       logger.error('deathSave.roll failed', { err: error });
@@ -1312,6 +1317,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         deathSave: { ...outcome.deathSave, ...(proposal.kind === 'roll' && { d20: proposal.d20 }) },
       }));
       await settleHitPoints(socket.campaignId, characterId);
+      await tellDeath(socket.campaignId, characterId, outcome.sheets.before, outcome.sheets.after);
     } catch (error) {
       logger.error('deathSave.accept failed', { err: error });
       socket.emit('error', { message: 'Failed to apply the death save.' });
