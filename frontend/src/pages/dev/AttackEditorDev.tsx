@@ -40,7 +40,7 @@ export default function AttackEditorDev() {
   const [data, setData] = useState({ characterName: 'Elowen Vance', attacks: OWN, inventory: [{ name: 'Quarterstaff' }] } as unknown as FifthEditionCharacterData);
   return (
     // The whole page is the editor's panel, so the sketch and the built part stand on the same ground.
-    <div className="min-h-screen bg-paper sm:py-2">
+    <div className="min-h-page bg-paper sm:py-2">
       <div className="mx-auto flow-root max-w-[28.5rem] bg-paper px-4" data-attack-editor="">
         <AttackEditor data={data} worked={STATE === 'empty' ? [] : WORKED} errors={STATE === 'error' ? { 'attacks.0.name': 'Name this attack, or remove it.' } : {}}
           newRow={(row) => row}
