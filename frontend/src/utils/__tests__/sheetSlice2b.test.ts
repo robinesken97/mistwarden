@@ -137,6 +137,7 @@ describe('Arcane Recovery', () => {
     expect(wizardLevel({ class: 'Fighter 3 / Wizard 4', level: 7, classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 4 }] })).toBe(4);
     expect(wizardLevel({ class: 'Fighter', level: 7, classes: [{ name: 'Fighter', level: 7 }] })).toBe(0);
     expect(wizardLevel({ class: 'Wizard', level: 5 })).toBe(5);
+    expect([wizardLevel({ class: 'Wizard 3 / Fighter 2', level: 5 }), wizardLevel({ class: 'Fighter 3 / Wizard 2', level: 5 })]).toEqual([3, 2]);
   });
   it('is not offered without the feature or a wizard level', () => {
     expect(arcaneRecovery(wizard({ featuresAndTraits: ['Spellcasting'] }))).toBeNull();

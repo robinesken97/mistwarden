@@ -110,6 +110,16 @@ const byClass = (key: string): boolean => {
   return kind === 'class' && owner !== '*';
 };
 
+/** The SRD features with effects that a sheet has by its classes alone, their keys split once: every read of the modifiers walks them. */
+interface ClassEffects { owner: string; name: string; level: number | undefined; effects: Effect[]; unlisted: { class: string; level: number } | undefined }
+let classEffects: ClassEffects[] | undefined;
+const srdClassEffects = (): ClassEffects[] => (classEffects ??= Object.entries(SRD_FEATURES).flatMap(([key, { effects, level }]) => {
+  const unlisted = SRD_UNLISTED_FEATURES[key];
+  if (!effects || (!unlisted && !byClass(key))) return [];
+  const { owner, name } = mappingKeyParts(key);
+  return [{ owner, name, level, effects, unlisted }];
+}));
+
 /** The inventory rows in use: equipped, and attuned where the item asks for it. */
 function rowsInUse(data: unknown): Array<Record<string, unknown>> {
   return list(rec(data).inventory).map(rec).filter((row) => row.equipped && !(row.requiresAttunement && !row.attuned));
@@ -190,21 +200,18 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
   const out: Effect[] = [];
   const unarmored = unarmoredDefenseClass(data);
   const replaced = replacedFeatures(data);
-  for (const [key, mapping] of Object.entries(SRD_FEATURES)) {
-    if (!mapping.effects) continue;
-    const unlisted = SRD_UNLISTED_FEATURES[key];
+  const levels = new Map<string, number>();
+  for (const c of sheetClassLevels(data)) levels.set(c.name.toLowerCase(), (levels.get(c.name.toLowerCase()) ?? 0) + c.level);
+  for (const { owner, name, level, effects, unlisted } of srdClassEffects()) {
     if (unlisted) {
-      const { owner, name } = mappingKeyParts(key);
-      if (!entries.has(name) && hasSubclass(data, owner, unlisted)) out.push(...mapping.effects); // a listed one speaks below
+      if (!entries.has(name) && hasSubclass(data, owner, unlisted)) out.push(...effects); // a listed one speaks below
       continue;
     }
-    if (!byClass(key)) continue;
-    const { owner, name } = mappingKeyParts(key);
     if (replaced.has(`${owner}:${name}`)) continue;
     // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
     if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
-    const has = mapping.level === undefined ? sheetHasClass(data, owner) : sheetClassLevel(data, owner) >= mapping.level;
-    if (has && !ownEffects(entries.get(name))) out.push(...mapping.effects); // a listed entry with its own effects speaks below
+    const has = level === undefined ? sheetHasClass(data, owner) : (levels.get(owner) ?? 0) >= level;
+    if (has && !ownEffects(entries.get(name))) out.push(...effects); // a listed entry with its own effects speaks below
   }
   for (const [name, entry] of entries) {
     const mapped = srdMappingByName(name);
@@ -697,8 +704,8 @@ export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.
  * once when the level that gives it is taken (levelUp.ts), by the difference
  * between the sheet after and before; it is never added to a stored score on read.
  */
-export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
-  return statTerms([`ability.${key}`], sheetModifiers(data), data).reduce((total, term) => total + term.amount, 0);
+export function abilityScoreBonus(data: unknown, key: AbilityKey, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
+  return statTerms([`ability.${key}`], mods, data).reduce((total, term) => total + term.amount, 0);
 }
 
 /**
