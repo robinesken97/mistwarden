@@ -1771,6 +1771,8 @@ export interface TokenMoveEndEvent {
   with?: Array<{ tokenId: string; x: number; y: number }>;
   /** The DM's, after `token.move.refused`: past the creature's speed, and not counted. */
   placeAnyway?: true;
+  /** The creatures this token grapples and takes along (map/grapples.ts): each ends beside it, at half its speed. At most 8. */
+  drag?: string[];
 }
 
 /** `token.move.refused`: the DM's own drop, past the speed of the creature whose turn it is, put back; sent again with `placeAnyway` it stands. */

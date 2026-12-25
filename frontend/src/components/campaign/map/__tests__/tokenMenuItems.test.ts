@@ -26,7 +26,7 @@ function actions(): Record<keyof TokenMenuActions, Mock<(...args: unknown[]) => 
     viewSheet: spy(), rollCharacter: spy(), grantTemporaryHp: spy(), rotate: spy(), resize: spy(), rollCreature: spy(), edit: spy(),
     addToInitiative: spy(), duplicate: spy(), saveAsTemplate: spy(), setVisible: spy(), setObscured: spy(), setNameHidden: spy(),
     setLayer: spy(), moveToMap: spy(), mountOn: spy(), dismount: spy(), remove: spy(), teleport: spy(), push: spy(),
-    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(),
+    rollGroup: spy(), setInLair: spy(), outOfBreath: spy(), weakness: spy(), afflict: spy(), setHeight: spy(), setTakeAlong: spy(),
   };
 }
 
@@ -438,5 +438,21 @@ describe("a player's Height", () => {
   it("is not there on another's token, nor for the DM or a spectator", () => {
     expect(height(tokenMenuItems(token(), context({ role: CampaignRole.PLAYER })))).toBeUndefined();
     for (const role of [CampaignRole.GM, CampaignRole.SPECTATOR]) expect(height(tokenMenuItems(token(), context({ role, mayRaise: true })))).toBeUndefined();
+  });
+});
+
+describe('Take along', () => {
+  it('is a check on a token that grapples a creature, keeps the menu open and asks for the other way', () => {
+    for (const on of [true, false]) {
+      const ctx = context({ role: CampaignRole.PLAYER, mayRotate: false, takesAlong: on });
+      const item = commandOf(tokenMenuItems(token(), ctx), 'take-along');
+      expect(item).toMatchObject({ checked: on, keepsOpen: true });
+      item.run?.();
+      expect(ctx.actions.setTakeAlong).toHaveBeenCalledWith(expect.anything(), !on);
+    }
+  });
+
+  it('is not there on one that holds nobody', () => {
+    expect(tokenMenuItems(token(), context()).some((i) => i.id === 'take-along')).toBe(false);
   });
 });

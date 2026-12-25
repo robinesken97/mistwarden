@@ -87,7 +87,7 @@ import type {
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
-import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
+import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
@@ -1452,6 +1452,16 @@ class SocketClient {
   /** GM: Knock on a door; the door itself comes as `wall:updated`. */
   knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who would notice a secret door in passing. */
+  noticeDoor(mapId: string, wallId: string): Promise<DoorNoticeAck> {
+    return this.askFor<DoorNoticeAck>('door.notice', { mapId, wallId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: a creature came near a secret door it notices, or may notice. */
+  onDoorNoticed(callback: EventCallback<DoorNoticedEvent>) {
+    this.addListener('door.noticed', callback);
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */

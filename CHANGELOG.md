@@ -4,6 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (doors, scenes and objects on the map)
+- The Walls tab makes a door **Secret** (a wall to the players while it is shut, with a **Find DC**) or **Stuck**, and gives it a **Break DC** of its own. The DM's map marks both. **Who notices?** in the door's menu says which characters would see it in passing, and a card tells the DM as one comes near.
+- The scene's conditions the players know of stand in the top bar beside the time of day.
+- The token editor has **Substance** for an object: what it is made of, its Armor Class, damage threshold and DC to break it, whether areas hit it, and the hit points the rules suggest.
+- Moving a grappler takes the grappled creature along. **Take along** in its token menu switches that off, and the measured path counts the double cost.
+
+### Fixed (what the map draws)
+- A fog cloud on a lit map hides what lies in it and behind it on a player's screen, as the server's rule has it.
+- The DM's player preview draws a secret door as a wall and a locked one as a closed one, and gives a token with a hidden name the hit points its player is sent, without the link to its sheet.
+
 ### Added (what the DM does to a creature, in its token menu and card)
 - In the token menu the DM rolls initiative for several selected creatures as a group, marks a creature as in its lair or out of breath, says that sunlight, running water or a stake befalls it, and puts a disease, a poison or a madness on it. Each entry is there only on a token it applies to, and a right-click on one of several selected tokens keeps them selected.
 - On the token card a disease or a poison has its next save or rest on its row, a Charmed or Frightened set by hand says whom it comes from, and Movement has Fly and Burrow for a creature with that speed.

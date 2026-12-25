@@ -10,6 +10,7 @@
 import { CampaignRole } from '@/types';
 import type { WallSegment, WallType } from '@/types/walls';
 import type { MenuItem } from '@/components/ui/menu';
+import { isUnfoundDoor } from '@/utils/doorLocks';
 
 export interface DoorMenuContext {
   /** The viewer's role in the campaign; null until it is known. */
@@ -18,6 +19,8 @@ export interface DoorMenuContext {
     /** Makes the door `type`, for everyone. */
     setType: (door: WallSegment, type: WallType) => void;
     knock: (door: WallSegment) => void;
+    /** Asks who would notice this secret door in passing (map/DoorNotices.tsx). */
+    notice?: (door: WallSegment) => void;
   };
 }
 
@@ -38,6 +41,7 @@ export function doorMenuItems(door: WallSegment, ctx: DoorMenuContext): MenuItem
   if (isGM && (door.type === 'door-locked' || (door.type === 'door-closed' && door.arcaneLock && !door.lockSuppressedRounds))) {
     items.push({ kind: 'command', id: 'knock', label: 'Knock', tone: 'brand', run: () => ctx.actions.knock(door) });
   }
+  if (isGM && isUnfoundDoor(door)) items.push({ kind: 'command', id: 'notice', label: 'Who notices?', run: () => ctx.actions.notice?.(door) });
   if (!isGM && door.type === 'door-locked') items.push({ kind: 'text', id: 'locked', label: 'This door is locked.' });
   return items;
 }

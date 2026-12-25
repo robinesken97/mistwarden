@@ -374,6 +374,8 @@ Your movement is visible to everyone in real time — your party can watch you c
 
 **Height.** When your character flies, climbs or comes back down, right-click your token (press and hold it on a touch screen) and choose its **Height** in feet, or **On the ground**. In a fight on your turn, the feet up or down count as movement. If your character has a flying or a burrowing speed, **Movement** on its token card has **Fly** and **Burrow** beside **Climb** and **Swim**.
 
+**Taking a grappled creature along.** While your character grapples a creature, moving your token takes the creature with it. On your turn in a fight each foot then usually costs double. To leave it behind, right-click your token and take the check off **Take along**.
+
 **When you can't move your token:**
 - If the session is **Paused**, moving and turning your token are disabled until the DM resumes. If the DM pauses while you are holding your token, it goes back to where it was
 - If your token hasn't been placed by the DM yet, it won't appear on the map
