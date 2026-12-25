@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (initiative for a group)
+- The server can roll initiative for several creatures at once: identical ones share one roll and stand together in the order (SRD 5.1). Players are not told which ones rolled together. No button for it yet.
+
+### Fixed (initiative of a creature with a condition)
+- A creature's initiative roll counts its conditions as a character's does: a poisoned goblin rolls with disadvantage where conditions on rolls are automatic. Where only the DM sees the condition, the roll goes into the log as a secret one.
+
 ### Added (a lair's turn)
 - The server stops at initiative count 20 for creatures the DM marks as in their lair, tells the DM which lair actions there are and which was used last round, and after each turn who has legendary actions left. Players are told nothing of it. The turn order's Next passes the stop; marking a lair has no button yet.
 

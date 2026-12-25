@@ -341,6 +341,7 @@ export const SOCKET_CEILINGS = {
   },
   // The GM's own rolls; a player's count against their dice rolls.
   'initiative.roll': initiative,
+  'initiative.rollGroup': initiative,
   'dice.clearHistory': gmEvent('requests to clear the dice log'),
   'exploration:reset': gmEvent('explored-area resets'),
   // Drawing on the map: one add per stroke, shape or label, which is a

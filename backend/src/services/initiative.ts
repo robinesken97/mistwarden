@@ -24,6 +24,7 @@ import { prisma } from '../config/database';
 import { rollDice, parseDiceExpression, DiceParserError } from '../utils/dice-parser';
 import {
   resolveCharacterInitiative,
+  initiativeGroups,
   resolveStatBlockInitiative,
   DEFAULT_INITIATIVE_EXPRESSION,
 } from '../utils/rules/initiative';
@@ -255,36 +256,45 @@ export async function resendInitiative(campaignId: string, options: { evenWhenEm
 }
 
 /**
- * Store a token's initiative on its map, in the list as it is under the map's
- * lock like every other write to a map's tokens. A token no longer on the
- * map is left alone, and the answer is false.
+ * Store tokens' initiative on their map, in the list as it is under the map's
+ * lock like every other write to a map's tokens, all in one write. A token no
+ * longer on the map is left alone; the answer is those that were there.
  */
-async function setTokenInitiative(mapId: string, tokenId: string, value: number | null): Promise<boolean> {
+async function setTokenInitiatives(mapId: string, values: ReadonlyMap<string, number | null>): Promise<Set<string>> {
   return withMapsLocked([mapId], async (tx) => {
     const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } });
-    const tokens = readTokens(fresh.tokens);
-    const index = tokens.findIndex((t) => t.id === tokenId);
-    if (index === -1) return false;
-    tokens[index] = { ...tokens[index], initiative: value };
-    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return true;
+    const there = new Set<string>();
+    const tokens = readTokens(fresh.tokens).map((t) => {
+      if (!values.has(t.id)) return t;
+      there.add(t.id);
+      return { ...t, initiative: values.get(t.id) ?? null };
+    });
+    if (there.size > 0) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    return there;
   });
 }
 
+/** The same for one token; false where it is no longer on the map. */
+const setTokenInitiative = async (mapId: string, tokenId: string, value: number | null): Promise<boolean> =>
+  (await setTokenInitiatives(mapId, new Map([[tokenId, value]]))).has(tokenId);
+
+type MapToken = ReturnType<typeof readTokens>[number];
+
 /**
- * Whether every member who is not a GM is sent `token`, online or not: it
- * stands on the map the table is showing, and the role filter keeps it for
- * each of them (visible, on their plane). A roll for a token some player is
+ * Those of `tokens` that every member who is not a GM is sent, online or not:
+ * they stand on the map the table is showing, and the role filter keeps them
+ * for each member (visible, on their plane). A roll for a token some player is
  * not sent is stored and sent as a secret roll.
  */
-async function sentToEveryPlayer(campaignId: string, token: ReturnType<typeof readTokens>[number], mapId: string): Promise<boolean> {
+async function sentToEveryPlayer(campaignId: string, tokens: readonly MapToken[], mapId: string): Promise<Set<string>> {
   const [campaign, members] = await Promise.all([
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
     prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
   ]);
-  if (campaign?.currentMapId !== mapId) return false;
+  if (campaign?.currentMapId !== mapId) return new Set();
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
-  return members.every((m) => filterTokensByRole([token], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).length > 0);
+  const sent = members.map((m) => new Set(filterTokensByRole([...tokens], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).map((t) => t.id)));
+  return new Set(tokens.map((t) => t.id).filter((id) => sent.every((ids) => ids.has(id))));
 }
 
 /** Who acts on the order: the GM over REST or a member's socket. */
@@ -432,6 +442,189 @@ export type PlayerRollGate = (
   state: CombatState,
 ) => string | null;
 
+/** Whether a token may not be named in front of everyone: obscured, or its name hidden by the GM. */
+const isUnnamed = (token: MapToken): boolean => token.obscured === true || token.nameHidden === true;
+
+/** What a token rolls: null where nothing system-specific applies. `hiddenCounts`: a condition only the GM sees changed it, so the dice would tell a player of it. */
+interface ResolvedInitiative { resolution: ReturnType<typeof resolveCharacterInitiative>; hiddenCounts: boolean }
+
+/**
+ * Work out what initiative actually means for these tokens.
+ *
+ * The server decides, not the client. It has to: this is the only side
+ * holding the character sheet, and Horror d100 has no initiative roll
+ * at all — combatants are ranked by Dexterity — which a client-supplied
+ * dice expression cannot express. Deciding here also means the tracker's
+ * die and the map menu produce the same number by construction rather
+ * than by both remembering to compute it the same way.
+ */
+async function resolveInitiative(actor: InitiativeActor, tokens: readonly MapToken[]): Promise<Map<string, ResolvedInitiative>> {
+  const { campaignId } = actor;
+  const characterIds = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
+  const [campaign, characters] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { gameSystem: true, automation: true, rules: true, trackEncumbrance: true } }),
+    // Only characters of this campaign. Character ids are visible to
+    // every member of any shared campaign, and anyone can be the GM of a
+    // campaign they create, so a token bound to someone else's character
+    // must not read that sheet.
+    characterIds.length ? prisma.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } }) : [],
+  ]);
+  const resolved = new Map<string, ResolvedInitiative>();
+  for (const token of tokens) {
+    const tokenConditions = Array.isArray(token.conditions) ? token.conditions : [];
+    const table = { automation: campaign?.automation, rules: campaign?.rules, tokenConditions };
+    const character = characters.find((c) => c.id === token.characterId);
+    let resolution: ResolvedInitiative['resolution'] = null;
+    let hiddenCounts = false;
+    if (character) {
+      // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
+      const sheet = sheetAsRead(character.gameSystem, character.data);
+      resolution = resolveCharacterInitiative(character.gameSystem, sheet, { ...table, trackEncumbrance: campaign?.trackEncumbrance }, (await formViewOf(sheet))?.abilities.dex.score);
+    }
+    if (!resolution && token.statBlock) {
+      const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
+      const told = resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, { ...table, tokenConditions: tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase())) });
+      // A player rolling for a creature of theirs rolls by what they are told of it.
+      resolution = actor.role === 'GM' ? resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, table) : told;
+      hiddenCounts = resolution?.label !== told?.label;
+    }
+    resolved.set(token.id, { resolution, hiddenCounts });
+  }
+  return resolved;
+}
+
+/** A roll made: `dice` null where the value is no roll. */
+interface ThrownInitiative { value: number; dice: ReturnType<typeof rollDice> | null; expression: string }
+
+function throwInitiative(campaignId: string, resolution: ResolvedInitiative['resolution'], fallback: string): ThrownInitiative {
+  // No dice. The value *is* the answer.
+  if (resolution?.kind === 'fixed') return { value: resolution.value, dice: null, expression: '' };
+  let expression = resolution ? resolution.expression : fallback;
+  try {
+    parseDiceExpression(expression);
+  } catch {
+    // A derived expression that will not parse is a bug on our side, not
+    // the caller's — fall back rather than failing the player's roll.
+    logger.warn('initiative.roll derived an unparseable expression', { usedExpression: expression, campaignId });
+    expression = DEFAULT_INITIATIVE_EXPRESSION;
+  }
+  const dice = rollDice(expression);
+  return { value: dice.total, dice, expression };
+}
+
+/**
+ * Put rolled tokens into the order, or give them their new place in it.
+ *
+ * Only a GM's roll adds a token, and only one that was not in the order when
+ * the roll began (`inOrder`): one that was, and is gone now, was removed
+ * meanwhile (or the fight ended), and stays out. A player's roll is refused
+ * before unless the token is already a combatant.
+ *
+ * The order as it is now, not a copy read before the roll's awaits: a
+ * concurrent roll re-sorts it, a remove shortens it, and the GM may have ended
+ * the fight, which writing the old copy back would undo.
+ */
+function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArray<{ token: MapToken; value: number }>, inOrder: ReadonlySet<string>, arrange?: (sorted: CombatantEntry[]) => CombatantEntry[]): void {
+  const current = getCombatState(actor.campaignId);
+  let changed = false;
+  for (const { token, value } of rolled) {
+    const entry = current.combatants.find((c) => c.tokenId === token.id);
+    if (!entry && (actor.role !== 'GM' || inOrder.has(token.id))) continue;
+    changed = true;
+    if (entry) {
+      entry.initiative = value;
+      continue;
+    }
+    current.combatants.push({
+      tokenId: token.id,
+      mapId,
+      name: token.name,
+      imageUrl: token.imageUrl || '',
+      initiative: value,
+      hp: token.hp ?? null,
+      type: token.type ?? 'npc',
+      disposition: token.disposition ?? null,
+      characterId: token.characterId ?? null,
+    });
+  }
+  if (!changed) return;
+  const sorted = sortCombatants(current.combatants);
+  current.combatants = arrange ? arrange(sorted) : sorted;
+  setCombatState(actor.campaignId, current);
+}
+
+/**
+ * Store a roll in the dice history and announce it, but only when dice
+ * were actually thrown. A Horror d100 character's initiative is
+ * simply their Dexterity, and a dice-log entry claiming otherwise would
+ * be a lie. The value still reaches everyone through the initiative
+ * broadcast.
+ *
+ * The roll is stored and ordered by now: a failure to write its dice
+ * log entry is logged, and the new order still goes out. `secret`: the roller
+ * and the GM see it, in the history too. `together` is what a GM is told of a
+ * roll made for several, beside the name everyone reads.
+ */
+async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, { token, rolled, secret, together }: { token: MapToken; rolled: ThrownInitiative; secret: boolean; together?: string }): Promise<void> {
+  const { campaignId } = actor;
+  const { dice } = rolled;
+  if (!dice) return;
+  await bestEffort('initiative.roll dice log', async () => {
+    const user = await prisma.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } });
+    // The server names the token; a name the client sends is not used.
+    // An obscured token is stored and sent under the placeholder, except
+    // to the player who rolled for it, who knows it. So is one whose name
+    // the GM hides (Mistwarden, 2026-11-27).
+    const publicName = isUnnamed(token) ? 'Unknown creature' : token.name;
+    // Rolled while the fight runs (a creature that joins it): the round and turn, as services/dice.ts keeps them.
+    const moment = fightMoment(campaignId);
+    const facts = moment ? { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId: token.id }) } : {};
+    const factsFor = (r: Recipient) => rollFactsSentTo({ userId: actor.userId, breakdown: facts }, r.userId, r.role === 'GM');
+    const stored = await prisma.diceRoll.create({
+      data: {
+        campaignId,
+        userId: actor.userId,
+        expression: rolled.expression,
+        result: rolled.value,
+        breakdown: toJson({ ...dice, ...facts }),
+        characterName: publicName,
+        realName: together ?? (publicName !== token.name && token.name ? token.name : null),
+        purpose: `${publicName} Initiative`,
+        kind: 'initiative',
+        label: publicName,
+        secret,
+      },
+    });
+    const rollData = {
+      id: stored.id,
+      userId: actor.userId,
+      userName: user?.displayName ?? 'GM',
+      characterName: publicName,
+      expression: rolled.expression,
+      result: rolled.value,
+      breakdown: dice,
+      purpose: `${publicName} Initiative`,
+      kind: 'initiative',
+      label: publicName,
+      timestamp: stored.rolledAt.toISOString(),
+      secret,
+    };
+    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative`, label: token.name };
+    // A GM's copies also carry the name behind the placeholder; no one else's does.
+    const forRole = <T extends object>(copy: T, role: string | undefined) => (role === 'GM' ? { ...copy, realName: stored.realName } : copy);
+    const recipients = await recipientsSentToken(io, campaignId, token, mapId);
+    for (const r of recipients) {
+      const isRoller = r.userId === actor.userId;
+      if (secret && !isRoller && r.role !== 'GM') continue;
+      if (secret && !isRoller) {
+        r.emit('dice.rolled.secret', { ...forRole(rollData, 'GM'), ...factsFor(r), originalRoller: actor.userId, isAuditView: true });
+      } else {
+        r.emit('dice.rolled', { ...forRole(isRoller ? named : rollData, r.role), ...factsFor(r) });
+      }
+    }
+  });
+}
+
 /**
  * Roll initiative for a token. The GM may roll for anything on the map; any
  * other role only through `playerGate`, which decides whether they may. The
@@ -480,40 +673,7 @@ export async function rollInitiative(
     if (refusal) return refuse(403, refusal);
   }
 
-  // Work out what initiative actually means for this combatant.
-  //
-  // The server decides, not the client. It has to: this is the only side
-  // holding the character sheet, and Horror d100 has no initiative roll
-  // at all — combatants are ranked by Dexterity — which a client-supplied
-  // dice expression cannot express. Deciding here also means the tracker's
-  // die and the map menu produce the same number by construction rather
-  // than by both remembering to compute it the same way.
-  let resolution = null as ReturnType<typeof resolveCharacterInitiative>;
-  if (token.characterId) {
-    // Only a character of this campaign. Character ids are visible to
-    // every member of any shared campaign, and anyone can be the GM of a
-    // campaign they create, so a token bound to someone else's character
-    // must not read that sheet.
-    const character = await prisma.character.findFirst({
-      where: { id: token.characterId, campaignId: actor.campaignId },
-      select: { gameSystem: true, data: true, campaign: { select: { automation: true, rules: true, trackEncumbrance: true } } },
-    });
-    if (character) {
-      // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
-      const sheet = sheetAsRead(character.gameSystem, character.data);
-      resolution = resolveCharacterInitiative(character.gameSystem, sheet, {
-        automation: character.campaign?.automation, rules: character.campaign?.rules, tokenConditions: Array.isArray(token.conditions) ? token.conditions : [], trackEncumbrance: character.campaign?.trackEncumbrance,
-      }, (await formViewOf(sheet))?.abilities.dex.score);
-    }
-  }
-  if (!resolution && token.statBlock) {
-    const campaign = await prisma.campaign.findUnique({
-      where: { id: actor.campaignId },
-      select: { gameSystem: true },
-    });
-    resolution = resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock);
-  }
-
+  const what = (await resolveInitiative(actor, [token])).get(tokenId)!;
   // Nothing system-specific applies (a flexible sheet, a bare NPC token).
   //
   // A client-supplied expression is honoured only for the GM, who can set
@@ -521,148 +681,112 @@ export async function rollInitiative(
   // always gets the default: they may control a token with no sheet and no
   // stat block (a GM can assign one to them), and without this they could
   // send `1d20+9999` and hand themselves the top of the order.
-  const fallbackExpression =
-    actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION;
-
-  let rolledValue: number;
-  let rollResult: ReturnType<typeof rollDice> | null = null;
-  let usedExpression = '';
-
-  if (resolution && resolution.kind === 'fixed') {
-    // No dice. The value *is* the answer.
-    rolledValue = resolution.value;
-  } else {
-    usedExpression = resolution ? resolution.expression : fallbackExpression;
-    try {
-      parseDiceExpression(usedExpression);
-    } catch {
-      // A derived expression that will not parse is a bug on our side, not
-      // the caller's — fall back rather than failing the player's roll.
-      logger.warn('initiative.roll derived an unparseable expression', {
-        usedExpression, campaignId: actor.campaignId,
-      });
-      usedExpression = DEFAULT_INITIATIVE_EXPRESSION;
-    }
-    rollResult = rollDice(usedExpression);
-    rolledValue = rollResult.total;
-  }
+  const rolled = throwInitiative(actor.campaignId, what.resolution, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION);
 
   // Persist to token, in the list as it is under the map's lock: the
   // copy fetched before the character lookups above is stale by now. A
   // token deleted meanwhile is not rolled for at all: the GM's roll used
   // to add it to the order anyway.
-  if (!(await setTokenInitiative(mapId, tokenId, rolledValue))) {
+  if (!(await setTokenInitiative(mapId, tokenId, rolled.value))) {
     if (actor.role !== 'GM') markPlayerRolled(actor.campaignId, tokenId, false);
     return refuse(404, 'Token not found');
   }
 
-  // Update in-memory state — add to combatants if not already present.
-  // Only for a GM, and only a token that was not in the order when the
-  // roll began: a player's roll is rejected above unless the token is
-  // already a combatant, and a combatant that has left the order since
-  // stays out.
-  //
-  // The order as it is now, not the copy read before the awaits above:
-  // a concurrent roll re-sorts it, a remove shortens it, and the GM may
-  // have ended the fight, which writing the old copy back would undo.
-  const current = getCombatState(actor.campaignId);
-  const combatantIndex = current.combatants.findIndex((c) => c.tokenId === tokenId);
-  if (combatantIndex !== -1) {
-    current.combatants[combatantIndex].initiative = rolledValue;
-    current.combatants = sortCombatants(current.combatants);
-    setCombatState(actor.campaignId, current);
-  } else if (actor.role === 'GM' && existingIndex === -1) {
-    // The GM's roll adds a token that was not in the order when the roll
-    // began. One that was, and is gone now, was removed meanwhile (or
-    // the fight ended), and stays out.
-    current.combatants.push({
-      tokenId,
-      mapId,
-      name: token.name,
-      imageUrl: token.imageUrl || '',
-      initiative: rolledValue,
-      hp: token.hp ?? null,
-      type: token.type ?? 'npc',
-      disposition: token.disposition ?? null,
-      characterId: token.characterId ?? null,
-    });
-    current.combatants = sortCombatants(current.combatants);
-    setCombatState(actor.campaignId, current);
-  }
+  placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
 
-  // Store the roll in the dice history and announce it, but only when dice
-  // were actually thrown. A Horror d100 character's initiative is
-  // simply their Dexterity, and a dice-log entry claiming otherwise would
-  // be a lie. The value still reaches everyone through the initiative
-  // broadcast below.
   const campaignId = actor.campaignId;
-  const roll = rollResult;
-  // The roll is stored and ordered by now: a failure to write its dice
-  // log entry is logged, and the new order below still goes out.
-  if (roll) await bestEffort('initiative.roll dice log', async () => {
-    const user = await prisma.user.findUnique({ where: { id: actor.userId }, select: { displayName: true } });
-    // The server names the token; a name the client sends is not used.
-    // An obscured token is stored and sent under the placeholder, except
-    // to the player who rolled for it, who knows it. So is one whose name
-    // the GM hides (Mistwarden, 2026-11-27).
-    const publicName = token.obscured === true || token.nameHidden === true ? 'Unknown creature' : token.name;
-    // A token some player is not sent makes a secret roll: the roller
-    // and the GM see it, in the history too.
-    const secret = !(await sentToEveryPlayer(campaignId, token, mapId));
-    // Rolled while the fight runs (a creature that joins it): the round and turn, as services/dice.ts keeps them.
-    const moment = fightMoment(campaignId);
-    const facts = moment ? { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId }) } : {};
-    const factsFor = (r: Recipient) => rollFactsSentTo({ userId: actor.userId, breakdown: facts }, r.userId, r.role === 'GM');
-    const stored = await prisma.diceRoll.create({
-      data: {
-        campaignId,
-        userId: actor.userId,
-        expression: usedExpression,
-        result: rolledValue,
-        breakdown: toJson({ ...roll, ...facts }),
-        characterName: publicName,
-        realName: publicName !== token.name && token.name ? token.name : null,
-        purpose: `${publicName} Initiative`,
-        kind: 'initiative',
-        label: publicName,
-        secret,
-      },
-    });
-    const rollData = {
-      id: stored.id,
-      userId: actor.userId,
-      userName: user?.displayName ?? 'GM',
-      characterName: publicName,
-      expression: usedExpression,
-      result: rolledValue,
-      breakdown: roll,
-      purpose: `${publicName} Initiative`,
-      kind: 'initiative',
-      label: publicName,
-      timestamp: stored.rolledAt.toISOString(),
-      secret,
-    };
-    const named = { ...rollData, characterName: token.name, purpose: `${token.name} Initiative`, label: token.name };
-    // A GM's copies also carry the name behind the placeholder; no one else's does.
-    const forRole = <T extends object>(copy: T, role: string | undefined) => (role === 'GM' ? { ...copy, realName: stored.realName } : copy);
-    const recipients = await recipientsSentToken(io, campaignId, token, mapId);
-    for (const r of recipients) {
-      const isRoller = r.userId === actor.userId;
-      if (secret && !isRoller && r.role !== 'GM') continue;
-      if (secret && !isRoller) {
-        r.emit('dice.rolled.secret', { ...forRole(rollData, 'GM'), ...factsFor(r), originalRoller: actor.userId, isAuditView: true });
-      } else {
-        r.emit('dice.rolled', { ...forRole(isRoller ? named : rollData, r.role), ...factsFor(r) });
-      }
-    }
-  });
+  // Where that cannot be read the roll stands, and its log entry is a secret one.
+  const sent = await sentToEveryPlayer(campaignId, [token], mapId).catch(() => new Set<string>());
+  await logInitiative(io, actor, mapId, { token, rolled, secret: what.hiddenCounts || !sent.has(tokenId) });
 
   await broadcastInitiativeState(io, campaignId);
   await onFeatureInitiative(io, campaignId, token.characterId);
   logger.debug('initiative.roll', {
-    rolled: !!rollResult, result: rolledValue, name: token.name, campaignId,
+    rolled: !!rolled.dice, result: rolled.value, name: token.name, campaignId,
   });
-  return { ok: true, value: rolledValue, rolled: !!rollResult };
+  return { ok: true, value: rolled.value, rolled: !!rolled.dice };
+}
+
+/**
+ * Roll initiative for several tokens of a map at once, the GM's: identical
+ * creatures share one roll (utils/rules/initiative.ts initiativeGroups), all
+ * others roll alone. Resolved, rolled, stored and logged as rollInitiative
+ * does each, with one write of the map, one change of the order and one send.
+ *
+ * Players are sent the order and the log as after single rolls. Nothing tells
+ * them which tokens rolled together: a log row names one creature, no count,
+ * and only one that all of them are sent by name; the count is in `realName`,
+ * the GMs' alone, and the groups in the answer.
+ */
+export async function rollInitiativeGroup(
+  io: Server,
+  actor: InitiativeActor,
+  data: { tokenIds: string[]; mapId: string },
+): Promise<InitiativeOutcome<{ rolls: Array<{ tokenIds: string[]; value: number }> }>> {
+  const { campaignId } = actor;
+  const map = await prisma.map.findUnique({ where: { id: data.mapId }, select: { campaignId: true, tokens: true } });
+  if (!map || map.campaignId !== campaignId) return refuse(404, 'Map not found');
+  const onMap = new Map(readTokens(map.tokens).map((t) => [t.id, t]));
+  const tokens = [...new Set(data.tokenIds)].flatMap((id) => onMap.get(id) ?? []);
+  if (tokens.length === 0) return refuse(404, 'Token not found');
+  const inOrder = new Set(getCombatState(campaignId).combatants.map((c) => c.tokenId));
+
+  const what = await resolveInitiative(actor, tokens);
+  const members = tokens.map((token) => {
+    const { resolution, hiddenCounts } = what.get(token.id)!;
+    const expression = resolution?.kind === 'fixed' ? resolution.label : resolution?.expression ?? DEFAULT_INITIATIVE_EXPRESSION;
+    return { tokenId: token.id, characterId: token.characterId, creatureTemplateId: token.creatureTemplateId, expression, token, resolution, hiddenCounts };
+  });
+  const thrown = initiativeGroups(members).map((group) => ({ group, rolled: throwInitiative(campaignId, group[0].resolution, DEFAULT_INITIATIVE_EXPRESSION) }));
+
+  // Read before anything is stored: who is sent what decides where a group stands and which rolls are secret.
+  const sent = await sentToEveryPlayer(campaignId, tokens, data.mapId);
+  const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const))));
+  const groups = thrown.map(({ group, rolled }) => ({ rolled, group: group.filter((m) => there.has(m.tokenId)) })).filter(({ group }) => group.length > 0);
+  if (groups.length === 0) return refuse(404, 'Token not found');
+
+  const values = new Map(groups.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const)));
+  placeRolled(actor, data.mapId, tokens.filter((t) => values.has(t.id)).map((token) => ({ token, value: values.get(token.id)! })), inOrder, (sorted) =>
+    groups.reduce((order, { group }) => standTogether(order, group.map((m) => m.tokenId), sent), sorted));
+
+  // One row for each roll, named for a member that may be named to everyone. In the order of those names, and the secret
+  // ones last: a player can tell from neither place nor time that a creature they are not sent rolled too.
+  const mayBeNamed = (m: (typeof members)[number]) => sent.has(m.tokenId) && !m.hiddenCounts && !isUnnamed(m.token);
+  const place = new Map(tokens.map((t, n) => [t.id, n]));
+  const rows = groups.map(({ group, rolled }) => ({ group, rolled, named: group.find(mayBeNamed) }));
+  const position = (row: (typeof rows)[number]) => (row.named ? place.get(row.named.tokenId)! : tokens.length + place.get(row.group[0].tokenId)!);
+  rows.sort((a, b) => position(a) - position(b));
+  const templateIds = rows.flatMap(({ group }) => (group.length > 1 ? [group[0].creatureTemplateId!] : []));
+  const kinds = new Map<string, string>();
+  if (templateIds.length > 0) {
+    await bestEffort('initiative.rollGroup names', async () => {
+      for (const t of await prisma.creatureTemplate.findMany({ where: { id: { in: templateIds } }, select: { id: true, name: true } })) kinds.set(t.id, t.name);
+    });
+  }
+  for (const { group, rolled, named } of rows) {
+    const { token, creatureTemplateId } = named ?? group[0];
+    const together = group.length > 1 ? `${kinds.get(creatureTemplateId ?? '') ?? token.name} x${group.length}` : undefined;
+    await logInitiative(io, actor, data.mapId, { token, rolled, secret: !named, together });
+  }
+
+  await broadcastInitiativeState(io, campaignId);
+  for (const characterId of new Set(groups.flatMap(({ group }) => group.flatMap((m) => m.characterId ?? [])))) {
+    await onFeatureInitiative(io, campaignId, characterId);
+  }
+  logger.debug('initiative.rollGroup', { tokens: tokens.length, rolls: groups.length, campaignId });
+  return { ok: true, rolls: groups.map(({ group, rolled }) => ({ tokenIds: group.map((m) => m.tokenId), value: rolled.value })) };
+}
+
+/**
+ * The order with a group side by side, in the order it has them: where the
+ * first member stands that every player is sent, so that a player sees no
+ * creature moved by one they are not sent; where none is, at the first member.
+ */
+export function standTogether(order: CombatantEntry[], tokenIds: readonly string[], sent: ReadonlySet<string>): CombatantEntry[] {
+  const inGroup = new Set(tokenIds);
+  const group = order.filter((c) => inGroup.has(c.tokenId));
+  const anchor = group.find((c) => sent.has(c.tokenId)) ?? group[0];
+  return order.flatMap((c) => (c === anchor ? group : inGroup.has(c.tokenId) ? [] : [c]));
 }
 
 /**
