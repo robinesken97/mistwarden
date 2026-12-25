@@ -27,7 +27,7 @@
  * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
-import { askedRoll } from '@/components/sheet/askedRoll';
+import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
 import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { useEffectsOfToken } from '@/stores/gameStore';
@@ -329,7 +329,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     if (views[side].realDice) {
       const sheet = side === 'attacker' ? attackerSheet : targetSheet;
       const known = sheet && askedRoll(sheet, { kind: 'ability', ability: of === 'athletics' ? 'str' : 'dex', skill: of }, applied[side].filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
-      const typed = await asked.typedRoll(known?.expression ?? rolled.expression, skillLabel(of), { icon: <Dices aria-hidden="true" className="size-5" /> }, known?.floor);
+      const typed = await asked.typedRoll(ruledD20(known?.expression ?? rolled.expression, contest[side].d20?.[of]), skillLabel(of), { icon: <Dices aria-hidden="true" className="size-5" /> }, known?.floor);
       if (!typed) return;
       rolled = { typed };
     }

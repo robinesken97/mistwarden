@@ -35,7 +35,7 @@ import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 import { rollForMember } from './dice';
-import { effectsOn, saveRoller, skillCheck } from './effectClock';
+import { d20Ruling, effectsOn, saveRoller, skillCheck, type D20Ruling } from './effectClock';
 import { seenBy, type Seen } from './effects';
 import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
@@ -79,7 +79,7 @@ export interface CheckState {
 }
 
 /** One creature's prompt, as its players are sent it (`check.prompt`). `dc` only where the DM shows it. */
-export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; dc?: number }
+export interface CheckPrompt { requestId: string; creatureId: string; characterId: string | null; tokenId: string | null; name: string; check: HeldRequest['check']; label: string; dc?: number; /** For real dice. */ d20?: D20Ruling }
 
 export type Verdict = 'success' | 'failure';
 
@@ -198,10 +198,19 @@ const stateOf = (r: HeldRequest, status: CheckState['status']): CheckState => ({
   verdict: status === 'done' || status === 'closed' ? verdictOf(r) : null,
 });
 
+/** By creature, the d20 the server would roll for each prompt still to answer: a player with real dice throws it by hand. Only a sheet has that switch. */
+const rulingsOf = async (r: HeldRequest): Promise<Map<string, D20Ruling | undefined>> => new Map(await Promise.all(r.creatures.filter((c) => !c.result && c.characterId).map(async (c) => {
+  // As rollFor makes the roll of a creature its player answers for: nothing only the GMs know of.
+  const ruled = r.check.kind === 'save'
+    ? (await saveRoller(r.campaignId, { targetCharacterId: c.characterId, targetTokenId: null }, r.check.ability, [], false))?.mode
+    : (await skillCheck(r.campaignId, { id: '', characterId: c.characterId, conditions: [] }, r.check.skill ?? '', r.check.ability, '1d20', false, [], false)).ruled;
+  return [c.creatureId, d20Ruling(ruled)] as const;
+})));
+
 /** The prompts a player has still to answer, kept as sent to them; each names its token only where they are sent it. */
-const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map(({ creatureId, characterId, tokenId, name }) => {
+const promptsFor = (r: HeldRequest, { of, seen }: Players, userId: string, d20: Awaited<ReturnType<typeof rulingsOf>>): CheckPrompt[] => r.creatures.filter((c) => !c.result && of.get(c.creatureId)!.includes(userId)).map(({ creatureId, characterId, tokenId, name }) => {
   r.prompted.set(creatureId, (r.prompted.get(creatureId) ?? new Set()).add(userId));
-  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }) };
+  return { requestId: r.id, creatureId, characterId, tokenId: tokenId && seen.get(userId)?.tokenIds.has(tokenId) ? tokenId : null, name, check: r.check, label: r.label, ...(r.showDc && { dc: r.dc! }), ...(d20.get(creatureId) && { d20: d20.get(creatureId) }) };
 });
 
 /** Whether a creature's prompt is this member's to see end: they are its player now, or were sent it. */
@@ -264,7 +273,8 @@ export async function requestCheck(io: Server, actor: EconomyActor, data: CheckR
   // Nothing is awaited between the count and the request being kept.
   if (campaignRequests(campaignId).length >= OPEN_REQUESTS_MAX) return refuse('Too many requests are open. Close one first.');
   requests.set(held.id, held);
-  await send(io, held, 'open', (userId) => ({ prompts: promptsFor(held, players, userId) }));
+  const d20 = await rulingsOf(held);
+  await send(io, held, 'open', (userId) => ({ prompts: promptsFor(held, players, userId, d20) }));
   return { ok: true, request: stateOf(held, 'open') };
 }
 
@@ -394,7 +404,7 @@ export async function closeCheck(io: Server, actor: EconomyActor, data: CheckClo
 export async function openRollRequests(campaignId: string, role: string | undefined, userId: string | undefined): Promise<{ states: CheckState[]; prompts: CheckPrompt[] }> {
   if (role === 'GM') return { states: campaignRequests(campaignId).map((r) => stateOf(r, 'open')), prompts: [] };
   if (role !== 'PLAYER' || !userId) return { states: [], prompts: [] };
-  const mine = await Promise.all(campaignRequests(campaignId).map(async (r) => ({ r, players: await playersOf(campaignId, r.creatures) })));
+  const mine = await Promise.all(campaignRequests(campaignId).map(async (r) => ({ r, players: await playersOf(campaignId, r.creatures), d20: await rulingsOf(r) })));
   // Read after the wait: what was answered or closed meanwhile asks nothing any more.
-  return { states: [], prompts: mine.flatMap(({ r, players }) => (requests.has(r.id) ? promptsFor(r, players, userId) : [])) };
+  return { states: [], prompts: mine.flatMap(({ r, players, d20 }) => (requests.has(r.id) ? promptsFor(r, players, userId, d20) : [])) };
 }

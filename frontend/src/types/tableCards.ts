@@ -12,6 +12,9 @@ import type { CreatureRef } from './effects';
 /** What a request asks: `skill` with a skill check. */
 export interface AskedCheck { kind: 'ability' | 'skill' | 'save'; ability: AbilityKey; skill?: string }
 
+/** For real dice, what the server would do to the d20: kept high or low, and a flat number (2024 exhaustion). No reason is sent. */
+export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number }
+
 /** `check.prompt`: one creature's prompt, to its players. `dc` only where the DM shows it. */
 export interface CheckPrompt {
   requestId: string;
@@ -24,6 +27,7 @@ export interface CheckPrompt {
   /** "Strength (Athletics) Check", "Dexterity Save". */
   label: string;
   dc?: number;
+  d20?: D20Ruling;
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */

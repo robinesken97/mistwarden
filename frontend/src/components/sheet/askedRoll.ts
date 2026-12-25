@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // The check or save as the server rolls it, for the number window of real dice (TableCards, the contest card).
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import type { AskedCheck } from '@/types/tableCards';
+import type { AskedCheck, D20Ruling } from '@/types/tableCards';
 import { collectModifiers, type Effect, type StatTarget } from '@/utils/rules/effects';
 import { checkTerms, rollDiceExpression, rollDiceTerms, sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, formatModifier, sheetAbilityModifier } from '@/utils/rules/fifthEdition';
@@ -20,3 +20,7 @@ export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, ski
   const floors = kind === 'save' ? [] : sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods).filter((r) => r.effect === 'min' && !r.conditional).map((r) => r.amount!);
   return { expression: `1d20${rollDiceExpression(rollDiceTerms(targets, mods, sheet))}${formatModifier(bonus)}`, ...(floors.length && { floor: Math.max(...floors) }) };
 }
+
+/** A d20 expression as the server rules it: the d20 thrown twice and one kept, its flat number at the end. */
+export const ruledD20 = (expression: string, { mode, modifier = 0 }: D20Ruling = {}) =>
+  `${mode ? expression.replace(/^1d20/, mode === 'advantage' ? '2d20kh1' : '2d20kl1') : expression}${modifier ? formatModifier(modifier) : ''}`;

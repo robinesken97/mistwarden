@@ -33,7 +33,7 @@ import { useToast } from '@/contexts/ToastContext';
 import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
 import { checkKey, turningKey, useTableCards } from '@/stores/tableCardsStore';
-import { askedRoll } from '@/components/sheet/askedRoll';
+import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
@@ -110,7 +110,7 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
   const byHand = async () => {
     const sheet = await api.getCharacter(prompt.characterId!).then((r) => r.character.data as FifthEditionCharacterData, () => null);
     const known = sheet && askedRoll(sheet, check, effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
-    const rolled = await asked.typedRoll(known?.expression ?? null, prompt.label, { icon: save ? ShieldCheck : Dices }, known?.floor);
+    const rolled = await asked.typedRoll(known ? ruledD20(known.expression, prompt.d20) : null, prompt.label, { icon: save ? ShieldCheck : Dices }, known?.floor, ruledD20('1d20', prompt.d20));
     if (rolled) await send({ typed: rolled });
   };
   const roll = () => void (realDice ? byHand() : send(typed ? { face } : {}));

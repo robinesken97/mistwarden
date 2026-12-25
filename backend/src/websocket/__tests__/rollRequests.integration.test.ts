@@ -362,6 +362,63 @@ describe('what counts on the roll', () => {
   });
 });
 
+describe('the d20 a number window asks for (real dice)', () => {
+  const promptFor = async (check: object) => {
+    heard.alice = [];
+    await ask([{ characterId: aliceId }], check);
+    return (await told('alice'))[0][1].d20;
+  };
+  const effect = (name: string, modifiers: object[], extra: object = {}) => prisma.activeEffect.create({ data: {
+    campaignId, targetCharacterId: aliceId, effect: toJson({ name, source: { kind: 'spell', name }, modifiers }), ...extra,
+  } });
+  const adv = { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' };
+  afterEach(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+  });
+
+  it('is plain where nothing changes it', async () => {
+    expect(await promptFor(FORCE)).toBeUndefined();
+    expect(await promptFor({ kind: 'save', ability: 'dex' })).toBeUndefined();
+  });
+
+  it('is kept low for a poisoned roller, without the reason, and not where the table rolls conditions by hand', async () => {
+    await sheet(aliceId, { conditions: ['poisoned'] });
+    expect(await promptFor(FORCE)).toEqual({ mode: 'disadvantage' });
+    await automation({ conditionsOnRolls: 'manual' });
+    expect(await promptFor(FORCE)).toBeUndefined();
+  });
+
+  it('is kept high by an effect with advantage, and plain where both cancel', async () => {
+    await effect('Keen', [adv]);
+    expect(await promptFor({ kind: 'save', ability: 'dex' })).toEqual({ mode: 'advantage' });
+    await sheet(aliceId, { conditions: ['restrained'] });
+    expect(await promptFor({ kind: 'save', ability: 'dex' })).toBeUndefined();
+  });
+
+  it('carries the number 2024 exhaustion takes off', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { exhaustion: '2024-stacking' } } });
+    await sheet(aliceId, { exhaustionLevel: 2 });
+    expect(await promptFor(FORCE)).toEqual({ modifier: -4 });
+    expect(await promptFor({ kind: 'save', ability: 'dex' })).toEqual({ modifier: -4 });
+  });
+
+  it('says nothing of an effect only the DM knows of', async () => {
+    await effect('Secret', [adv], { hidden: true });
+    expect(await promptFor({ kind: 'save', ability: 'dex' })).toBeUndefined();
+  });
+
+  it('is there again after a reload', async () => {
+    await sheet(aliceId, { conditions: ['poisoned'] });
+    await ask([{ characterId: aliceId }], FORCE);
+    await told('alice');
+    heard.alice = [];
+    sockets.alice.emit('reactions.request_state');
+    await new Promise((done) => setTimeout(done, 300));
+    expect((await told('alice'))[0][1].d20).toEqual({ mode: 'disadvantage' });
+  });
+});
+
 describe('the group\'s verdict', () => {
   const high = (who: Who, r: CheckState, id: string) => showing(20, () => answer(who, r, id));
   const low = (who: Who, r: CheckState, id: string) => showing(1, () => answer(who, r, id));

@@ -396,6 +396,29 @@ describe('Grapple and Shove', () => {
     expect((await call(player, 'contest.roll', { ...own, typed: { total: 30, natural: 20 } })).contest!.attacker.total).toBe(30);
   });
 
+  it('tells each roller the d20 their own side needs, fear in sight included, and not the other side\'s to a player', async () => {
+    await automation({ conditionsOnRolls: 'auto' });
+    const data = (conditions: string[]) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 }, conditions }) } });
+    await data(['frightened']);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, sourceTokenId: 'cultist', effect: toJson({
+      name: 'Dread', source: { kind: 'spell', name: 'Dread' }, modifiers: [{ kind: 'condition', condition: 'frightened' }],
+    }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId }), tok('cultist', 2, { conditions: ['Poisoned'] }),
+    ]) } });
+    try {
+      const mine = waitForEvent<Contest>(player, 'contest.state', 3000);
+      const dms = waitForEvent<Contest>(gm, 'contest.state', 3000);
+      await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' });
+      const [own, all] = await Promise.all([mine, dms]);
+      expect(own.attacker.d20).toEqual({ athletics: { mode: 'disadvantage' } });
+      expect(own.target.d20).toBeUndefined();
+      // The DM sees the character's side; the cultist has no sheet, so no real-dice switch.
+      expect(all.attacker.d20).toEqual(own.attacker.d20);
+      expect(all.target.d20).toBeUndefined();
+    } finally { await data([]); }
+  });
+
   /** Brann grapples (or shoves) the cultist: a modifier no d20 can make up decides it. */
   async function contest(winner: 'attacker' | 'target', extra: Record<string, unknown> = { kind: 'grapple' }): Promise<Contest> {
     const started = await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, ...extra });

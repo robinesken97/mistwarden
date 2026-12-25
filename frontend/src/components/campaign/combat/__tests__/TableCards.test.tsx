@@ -149,6 +149,23 @@ describe('a check the DM asks for, with the character\'s switch for real dice', 
     expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 18 } });
   });
 
+  it('asks for two d20 and the one the server rules, with its flat number added', async () => {
+    asked({ ...PROMPT, d20: { mode: 'disadvantage', modifier: -4 } });
+    await press('Roll');
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Roll the d20 twice and type the lower. 3 is added.');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Total rolled' }), '12{Enter}');
+    // Strength +4 and proficiency +3, less 4 for exhaustion.
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', typed: { total: 15 } });
+  });
+
+  it('says the higher of two where the total is typed whole', async () => {
+    getCharacter.mockRejectedValue(new Error('no'));
+    asked({ ...PROMPT, d20: { mode: 'advantage' } });
+    await press('Roll');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the total of the higher with your bonus.');
+  });
+
   it('asks for the whole total where the sheet cannot be read, and Cancel sends nothing', async () => {
     getCharacter.mockRejectedValue(new Error('no'));
     asked(PROMPT);

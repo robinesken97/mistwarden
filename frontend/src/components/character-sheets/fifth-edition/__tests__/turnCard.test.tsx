@@ -198,6 +198,14 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 21 } });
   });
 
+  it('asks for two d20 of a grapple where the server rules it, and says which counts', async () => {
+    wrap(<ContestCard contest={{ ...contest, attacker: { ...contest.attacker, d20: { athletics: { mode: 'disadvantage' } } } }} isGm={false} userId="u1" onDone={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Roll Athletics for Brann' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the lower.');
+    await type('4');
+    expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 10 } });
+  });
+
   it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total', async () => {
     ok.mockClear();
     wrap(<ReactionCard offer={offer} isGm={false} />);

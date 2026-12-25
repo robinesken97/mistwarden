@@ -65,6 +65,14 @@ export function diceToType(expression: string) {
   return { flat, low, high, note: flat ? `${roll} ${Math.abs(flat)} is ${flat > 0 ? 'added' : 'subtracted'}.` : roll };
 }
 
+/** What to type where the total is typed whole, as `expression` (a d20 alone, as ruled) asks for it. */
+function wholeNote(expression: string) {
+  const kept = /k([hl])/.exec(expression)?.[1];
+  const { flat } = diceToType(expression);
+  const roll = kept ? `Roll the d20 twice and type the total of the ${kept === 'h' ? 'higher' : 'lower'} with your bonus` : 'Roll the d20 and type the total with your bonus';
+  return `${roll}${flat ? `, ${Math.abs(flat)} ${flat > 0 ? 'added' : 'subtracted'}` : ''}.`;
+}
+
 const read = (text: string, low: number, high: number): number | null => {
   if (!/^-?\d{1,3}$/.test(text)) return null;
   const n = Number(text);
@@ -90,10 +98,10 @@ export function useAskRoll() {
   /**
    * A d20 roll the server takes as typed (save, scroll check, initiative): the app adds the bonus and says the d20's own 1 or 20
    * where it can tell it (one d20, no other dice). `expression` null: the bonus is not known here, so the total is typed.
-   * `floor`: a lower d20 counts as this.
+   * `floor`: a lower d20 counts as this. `bare`: the d20 as ruled, shown where the total is typed whole.
    */
-  const typedRoll = useCallback((expression: string | null, purpose: string, look: AskLook, floor?: number) =>
-    ask({ title: purpose, ...look, expression: expression ?? '1d20', count: 1, whole: expression === null, floor }).then((values): TypedRoll | null => {
+  const typedRoll = useCallback((expression: string | null, purpose: string, look: AskLook, floor?: number, bare = '1d20') =>
+    ask({ title: purpose, ...look, expression: expression ?? bare, count: 1, whole: expression === null, floor }).then((values): TypedRoll | null => {
       if (!values) return null;
       const shown = values[0]!;
       if (expression === null) return { total: shown };
@@ -108,7 +116,7 @@ export function useAskRoll() {
     open.current = null;
     setQuestion(null);
   };
-  const toType = question?.whole ? { low: -20, high: 99, note: 'Roll the d20 and type the total with your bonus.' }
+  const toType = question?.whole ? { low: -20, high: 99, note: wholeNote(question.expression!) }
     : question?.expression ? diceToType(question.expression) : null;
   const values = typed.map((text) => read(text, toType?.low ?? 1, toType?.high ?? 20));
   const complete = values.every((v) => v !== null);

@@ -18,7 +18,7 @@ import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
-import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
+import { equipItem, setEconomy, startContest, rollContest, useStandardAction, openContestsAsSent, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -113,11 +113,13 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       if (!campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
       const open = openFor(campaignId, role, userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
-      for (const contest of open.contests) socket.emit('contest.state', contest);
       for (const card of openTurnCards(campaignId, role)) socket.emit('undead.turn.card', card);
       for (const card of openEventPrompts(campaignId, role)) socket.emit('event.prompt', card);
       // Prompts first (quick, what a player acts on), then the events. Read after an await: a socket that joined another
       // campaign meanwhile is sent nothing of this one (as stillInCampaign does for the live sends).
+      const contests = await openContestsAsSent(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const contest of contests) socket.emit('contest.state', contest);
       const prompts = await openSavePrompts(campaignId, role, userId);
       if (socket.campaignId !== campaignId) return;
       for (const prompt of prompts) socket.emit('combat.save.prompt', prompt);
