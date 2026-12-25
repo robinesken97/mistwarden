@@ -171,10 +171,10 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
     <>
       <Modal open={!showDuplicateNamePrompt} onClose={onClose} title="Token image" icon={ImageIcon} size="sm" phoneSheet footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
         <input ref={imageFileRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           <div className="flex"><SearchBox value={pictureSearch} onChange={setPictureSearch} aria-label="Search token pictures" placeholder="Search by name or tag" /></div>
-          {/* The pictures scroll here, not in the grid, so a cut row fades. */}
-          <div ref={scroll.ref} className={cn('max-h-64 overflow-y-auto', scrollFade(scroll.more, { axis: 'y' }))}>
+          {/* The pictures scroll here, not in the grid, so a cut row fades. -m-0.5 takes back the grid's ring room. */}
+          <div ref={scroll.ref} className={cn('-m-0.5 max-h-64 overflow-y-auto', scrollFade(scroll.more, { axis: 'y' }))}>
             <AssetGrid
               type={AssetType.TOKEN}
               search={pictureSearch}
@@ -196,7 +196,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
             />
           </div>
           {/* 16 under the pictures, 8 between the button rows (sketch zeigen-npc-2). */}
-          <div className="mt-1 flex flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <div className="grid grid-cols-2 gap-2">
               <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
               {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen(true)}>Adjust framing</Button>}
