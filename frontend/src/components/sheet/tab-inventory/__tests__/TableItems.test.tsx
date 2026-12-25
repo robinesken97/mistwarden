@@ -55,12 +55,13 @@ const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client()
   <QueryClientProvider client={queries}><ToastProvider><ToastContainer />
     <WebSocketContext.Provider value={{ socket } as unknown as React.ContextType<typeof WebSocketContext>}>
       <CampaignContext.Provider value={(table ? { campaign: { id: 'k1', automation: {}, characters: [{ id: 'c1', userId: 'u1' }, { id: 'c2', userId: 'u1' }, { id: 'c3', userId: 'u2' }] }, userRole: role } : undefined) as unknown as React.ContextType<typeof CampaignContext>}>
-        <Sheet character={character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' })} live={live} realDice={realDice} />
+        <Sheet character={character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' })} live={live} onRoll={realDice === undefined ? undefined : vi.fn()} />
       </CampaignContext.Provider>
     </WebSocketContext.Provider>
   </ToastProvider></QueryClientProvider>
 );
-const show = (at: At = {}) => { const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
+/** Real dice are the sheet's own switch, kept in the browser (useSheetView). */
+const show = (at: At = {}) => { if (at.realDice !== undefined) localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: at.realDice })); const made = render(page(at)); fireEvent.click(screen.getByRole('tab', { name: 'Inventory' })); return made; };
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const open = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 const menu = (name: string) => { press(`More for ${name}`); return screen.getAllByRole('menuitem').map((i) => i.textContent); };

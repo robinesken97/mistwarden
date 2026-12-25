@@ -16,6 +16,12 @@ import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
 
 export interface SheetProps {
+  /** "One column" (useSheetView) where this browser chose neither way. */
+  oneColumnByDefault?: boolean;
+  /** Set by the Sheet for its tabs: everything in one column, and nothing rolls (real dice). */
+  column?: boolean;
+  /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
+  realDice?: boolean;
   character: Character;
   /**
    * The form's values while the sheet holds one (`hp.form`): the sheet opens on the form's stat block, the character's own sheet one tap
@@ -86,12 +92,6 @@ export interface SheetProps {
   advancement?: Advancement;
   /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
   rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
-  /** "One column" (useSheetView) where this browser chose neither way. */
-  oneColumnByDefault?: boolean;
-  /** Set by the Sheet for its tabs: everything in one column, and nothing rolls (real dice). */
-  column?: boolean;
-  /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
-  realDice?: boolean;
   /** The table's: the token the sheet was opened from, and whom it is shown to. */
   tokenId?: string;
   viewerId?: string;
