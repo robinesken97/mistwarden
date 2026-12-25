@@ -55,7 +55,7 @@ export const DISEASES: readonly Disease[] = [
     kind: 'disease', id: 'sight-rot', name: 'Sight Rot', catches: 'beasts and humanoids', infectionDc: 15,
     incubation: { count: 1, unit: 'day' }, longRestSave: null,
     stages: ['-1', '-2', '-3', '-4', '-5 and blinded'],
-    cure: 'Three doses of Eyebright ointment, one before a long rest; once blinded, magic such as Lesser Restoration or Heal.',
+    cure: 'Three doses of Eyebright ointment, one before a long rest. Blindness lasts until magic such as Lesser Restoration or Heal restores the sight.',
   },
 ];
 
@@ -246,6 +246,13 @@ export function stateId(affliction: Affliction, state: AfflictionState): string 
   return [`${PREFIX}${affliction.id}`, ...parts, ...(state.incubating ? ['i'] : []), ...(state.deep ? ['deep'] : []), ...(state.sense ? [state.sense] : [])].join(';');
 }
 
+/** An effect's source as a player is sent it: without the state an affliction keeps in its id (a DC, an incubation, a d100). */
+export function playerSource<T extends { id?: string }>(source: T): T {
+  if (!source.id?.startsWith(PREFIX)) return source;
+  const { id: _state, ...shown } = source;
+  return shown as T;
+}
+
 /** The affliction and state a `source.id` holds, or null for any other. */
 export function readStateId(id: unknown): { affliction: Affliction; state: AfflictionState } | null {
   if (typeof id !== 'string' || !id.startsWith(PREFIX)) return null;
@@ -272,6 +279,8 @@ export interface Step {
   text: string[];
   /** Cackle Fever's third failed save: an indefinite madness is owed. */
   madness?: true;
+  /** Sight Rot cured after it had blinded: the blindness stays until magic restores the sight. */
+  blinded?: true;
 }
 
 /** Whether the next step needs a saving throw, and its DC. */
@@ -299,7 +308,7 @@ export function afterRest(affliction: Disease, state: AfflictionState, saveResul
   if (affliction.id === 'sight-rot') {
     if (ointment) {
       const doses = (state.doses ?? 0) + 1;
-      return doses >= EYEBRIGHT_DOSES ? RECOVERED(affliction.name) : { state: { ...state, doses }, text: [`Eyebright ointment, dose ${doses} of ${EYEBRIGHT_DOSES}: no worse after this rest.`] };
+      return doses >= EYEBRIGHT_DOSES ? { ...RECOVERED(affliction.name), ...((state.penalty ?? 1) >= SIGHT_ROT_PENALTY_MAX && { blinded: true as const }) } : { state: { ...state, doses }, text: [`Eyebright ointment, dose ${doses} of ${EYEBRIGHT_DOSES}: no worse after this rest.`] };
     }
     const penalty = Math.min(SIGHT_ROT_PENALTY_MAX, (state.penalty ?? 1) + 1);
     return { state: { ...state, penalty }, text: [penalty >= SIGHT_ROT_PENALTY_MAX ? 'The penalty is -5: the creature is blinded.' : `The penalty worsens to -${penalty}.`] };

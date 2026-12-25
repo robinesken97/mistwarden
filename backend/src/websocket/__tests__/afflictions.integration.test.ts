@@ -266,6 +266,47 @@ describe('affliction.advance', () => {
     expect(await sourceIds()).toEqual(['aff:sewer-plague;x=2']);
   });
 
+  it('keeps the disease where the new row is refused', async () => {
+    const gm = await seat('gm');
+    const id = await afflict(gm, 'sewer-plague');
+    const before = await rows();
+    // The database itself refuses any new effect of this campaign for one step.
+    const name = `refuse_effect_${runId}`;
+    await prisma.$executeRawUnsafe(`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`);
+    try {
+      await prisma.$executeRawUnsafe(`CREATE TRIGGER ${name} BEFORE INSERT ON "ActiveEffect" FOR EACH ROW WHEN (NEW."campaignId" = '${campaignId}') EXECUTE FUNCTION ${name}()`);
+      expect(await call(gm.socket, 'affliction.advance', { id, result: 'failure' })).toMatchObject({ ok: false });
+      expect(await rows()).toEqual(before);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP FUNCTION ${name}() CASCADE`);
+    }
+    expect(await call(gm.socket, 'affliction.advance', { id, result: 'failure' })).toMatchObject({ ok: true });
+  });
+
+  it('cures Sight Rot at -5 with the third dose and leaves the blindness until the DM ends it', async () => {
+    const gm = await seat('gm');
+    let id = await afflict(gm, 'sight-rot');
+    for (let rest = 0; rest < 4; rest++) id = (await call(gm.socket, 'affliction.advance', { id })).id!;
+    for (let dose = 0; dose < 2; dose++) id = (await call(gm.socket, 'affliction.advance', { id, ointment: true })).id!;
+    const cured = await call(gm.socket, 'affliction.advance', { id, ointment: true });
+    expect(cured).toMatchObject({ ok: true, recovered: true, id: expect.any(String) });
+    expect((await rows()).map((r) => [r.id, r.hidden, (r.effect as { name: string }).name])).toEqual([[cured.id, true, 'Blinded (Sight Rot)']]);
+    expect((await rows())[0].effect).toMatchObject({ modifiers: [{ kind: 'condition', condition: 'blinded' }] });
+    expect(await tokenConditions('rat')).toContain('Blinded');
+    expect(await call(gm.socket, 'affliction.advance', { id: cured.id })).toMatchObject({ ok: false });
+    expect(await call(gm.socket, 'effect.end', { id: cured.id })).toMatchObject({ ok: true });
+    expect(await tokenConditions('rat')).toEqual([]);
+  });
+
+  it('leaves a condition the DM unticked off as the poison goes on', async () => {
+    const gm = await seat('gm');
+    const id = await afflict(gm, 'crawler-mucus');
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === 'rat' ? { ...t, conditions: ['Poisoned'] } : t))) } });
+    await call(gm.socket, 'affliction.advance', { id, result: 'failure' });
+    expect(await tokenConditions('rat')).toEqual(['Poisoned']);
+  });
+
   it('refuses what has nothing to advance', async () => {
     const gm = await seat('gm');
     const mad = await afflict(gm, 'madness-indefinite');

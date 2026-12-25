@@ -115,7 +115,10 @@ describe('afterRest', () => {
     const one = afterRest(rot, startState(rot), null, 1, true).state!;
     expect(one).toEqual({ penalty: 1, doses: 1 });
     const two = afterRest(rot, one, null, 1, true).state!;
-    expect(afterRest(rot, two, null, 1, true).state).toBeNull();
+    const cured = afterRest(rot, two, null, 1, true);
+    expect(cured.state).toBeNull();
+    expect(cured.blinded).toBeUndefined();
+    expect(afterRest(rot, { penalty: 5, doses: 2 }, null, 1, true)).toMatchObject({ state: null, blinded: true });
   });
 
   it('an incubating disease first shows its symptoms, with no save', () => {

@@ -11,7 +11,7 @@
  */
 
 import type { Server } from 'socket.io';
-import type { ActiveEffect } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { rollDice } from '../utils/dice-parser';
@@ -26,7 +26,7 @@ import {
 } from '../utils/afflictions';
 import type { AfflictionAdvance, AfflictionApply } from '../validators/afflictions';
 import { applyEffect, endRows, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
-import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { clearEffectConditions, effectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 import { rollOneDie, rollRowSave, saveTags } from './effectClock';
 
 type Creature = AfflictionApply['targets'][number];
@@ -105,7 +105,6 @@ function refusalFor(affliction: Affliction, immune: Immunities): string | null {
 }
 
 const onTarget = (t: Resolved) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId });
-const targetOf = (row: ActiveEffect): Creature => (row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId ?? '' });
 
 async function carries(campaignId: string, target: Resolved, affliction: Affliction): Promise<boolean> {
   const rows = await prisma.activeEffect.findMany({ where: { campaignId, ...onTarget(target) }, select: { effect: true } });
@@ -118,6 +117,44 @@ async function put(io: Server, member: EffectMember, target: Creature, effect: E
   if (!outcome.ok) return outcome;
   // The table's own guard against a double tap answered with the row already there.
   return outcome.created.length ? { ok: true, id: outcome.created[0] } : refuse('That was applied a moment ago');
+}
+
+/**
+ * End a row and, where `effect` is given, put a new one in its place, in one transaction: a refused create
+ * leaves the old row as it was. The new row is the old one with the new effect, the conditions it set still
+ * its own, so none comes off in between and one the DM unticked stays off. Null where the row is gone (of two
+ * requests for the same step, one finds it so).
+ */
+async function replaceRow(io: Server, campaignId: string, rowId: string, effect: Effect | null): Promise<{ id?: string } | null> {
+  const ended: EndedRow[] = [];
+  const made = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "ActiveEffect" WHERE id = ${rowId} FOR UPDATE`;
+    const old = await tx.activeEffect.findFirst({ where: { id: rowId, campaignId } });
+    if (!old) return null;
+    if (!effect) {
+      await endRows(tx, { id: rowId, campaignId }, ended);
+      return { added: false };
+    }
+    await tx.activeEffect.delete({ where: { id: rowId } });
+    const { id: _id, createdAt: _createdAt, control: _control, effect: was, ...kept } = old;
+    const row = await tx.activeEffect.create({ data: { ...kept, effect: effect as unknown as Prisma.InputJsonValue } });
+    const before = effectConditions(readEffects([was])?.[0]);
+    return { id: row.id, added: effectConditions(effect).some((c) => !before.includes(c)) };
+  });
+  if (!made) return null;
+  await resendEffects(campaignId, io);
+  await clearEffectConditions(ended);
+  // Only a condition the old effect did not give is new to the creature (Sight Rot reaching -5).
+  if (made.id && made.added) await setEffectConditions(io, campaignId, [made.id]);
+  return { id: made.id };
+}
+
+/** What Sight Rot leaves behind: blinded until magic restores the sight, no longer the disease (no `source.id`). */
+function blindnessLeft(name: string): { effect: Effect; text: string[] } {
+  return {
+    effect: { name: `Blinded (${name})`, source: { kind: 'condition', name }, modifiers: [{ kind: 'condition', condition: 'blinded' }], duration: { until: 'manual' }, tone: 'harmful' },
+    text: ['It stays blinded until magic such as Lesser Restoration or Heal restores its sight: end the effect then.'],
+  };
 }
 
 /** The DM puts an affliction on creatures. An immune one, or one that has it already, is answered so and the rest go on. */
@@ -187,7 +224,7 @@ export interface Advanced {
  * The DM steps one creature's affliction on: a disease after a long rest, a
  * poison after its repeated save. The save is the server's roll (secret for a
  * hidden row) or the result the DM gives. The old row ends and, unless the
- * creature recovered, a new one holds the new state.
+ * creature recovered, a new one holds the new state (replaceRow).
  */
 export async function advanceAffliction(io: Server, member: EffectMember, data: AfflictionAdvance): Promise<EffectOutcome<Advanced>> {
   if (member.role !== 'GM') return refuse('Only the DM can advance a disease or poison');
@@ -224,19 +261,11 @@ export async function advanceAffliction(io: Server, member: EffectMember, data: 
     text.push(`Indefinite madness rolled (d100: ${roll}): ${madnessRow(table, roll)!.text} Put it on the creature with affliction.apply.`);
   }
 
-  // Ending the row first claims it: of two requests for the same step, one finds it gone.
-  const ended: EndedRow[] = [];
-  if ((await endRows(prisma, { id: row.id, campaignId }, ended)) === 0) return refuse('Effect not found');
-  await clearEffectConditions(ended);
-  if (!step.state) {
-    await resendEffects(campaignId, io);
-    return { ok: true, recovered: true, ...(save && { save }), text };
-  }
-  const built = afflictionEffect(affliction, step.state, row.remainingRounds ?? undefined);
-  const made = await put(io, member, targetOf(row), built.effect, row.hidden);
-  if (!made.ok) {
-    await resendEffects(campaignId, io);
-    return made;
-  }
-  return { ok: true, recovered: false, id: made.id, ...(save && { save }), text: [...text, ...built.text] };
+  // Sight Rot cured once it has blinded: the disease ends, the blindness stays on a row of its own for the DM to end.
+  const next = step.state
+    ? afflictionEffect(affliction, step.state, row.remainingRounds ?? undefined)
+    : step.blinded ? blindnessLeft(affliction.name) : null;
+  const made = await replaceRow(io, campaignId, row.id, next?.effect ?? null);
+  if (!made) return refuse('Effect not found');
+  return { ok: true, recovered: !step.state, ...(made.id && { id: made.id }), ...(save && { save }), text: [...text, ...(next?.text ?? [])] };
 }

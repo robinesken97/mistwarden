@@ -1668,6 +1668,35 @@ describe('a hidden disease put on a creature and advanced', () => {
   });
 });
 
+/** A disease the DM shows the table: its name and what it does, never the state in `source.id` (the DC, the incubation, a d100). */
+describe('a disease the DM shows, on a creature the players are sent', () => {
+  const STATE_FORMS: Forms = { state: /aff:/ };
+  const shown = {} as Record<Who, Array<[string, unknown]>>;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'affliction.apply', { affliction: 'cackle-fever', targets: [{ tokenId: 'orc' }], hidden: false, incubating: true })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); }
+    await barrier();
+    for (const who of WHO) shown[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('sends the GM the state', () => {
+    expect(found(JSON.stringify(shown.gm), STATE_FORMS)).toEqual(every(STATE_FORMS));
+  });
+
+  it.each(MEMBERS)('%s is sent its name without the state', (who) => {
+    expect(JSON.stringify(shown[who])).toContain('Cackle Fever');
+    expect(found(JSON.stringify(shown[who]), STATE_FORMS)).toEqual([]);
+  });
+});
+
 /**
  * Casts with neither an attack nor a save (`heal`, `effect`, `cast`), asked by the GM: Aldra heals Bob's rogue, the orc and
  * the hidden creature with one roll; the hidden creature then puts Shield of Faith on the orc and makes a cast with no
