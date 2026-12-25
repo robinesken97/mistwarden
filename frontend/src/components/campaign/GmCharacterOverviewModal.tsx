@@ -29,8 +29,8 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import FramedPicture from '@/components/assets/FramedPicture';
-import TokenSymbol, { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { classSymbol } from '@/utils/libraryRowContent';
+import TokenSymbol from '@/components/campaign/TokenSymbol';
+import { classFacts } from '@/components/character/characterFacts';
 import { HpBar } from '@/components/ui/HpField';
 import { headBarFill } from '@/components/sheet-head/bar';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
@@ -57,6 +57,7 @@ import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/in
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
 import { TokenType, type Character, type GmOverviewCharacter } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 
 export interface GmCharacterOverviewModalProps {
   open: boolean;
@@ -316,6 +317,7 @@ export default function GmCharacterOverviewModal({
               const is5e = character.gameSystem === 'FIFTH_EDITION';
               const sheet = is5e ? (character.data as FifthEditionCharacterData) : null;
               const displayName = (sheet?.characterName?.trim() || character.name).trim();
+              const classes = sheet ? classFacts(sheetClassLevels(sheet)) : [];
               const classLine = sheet
                 ? `Level ${sheet.level ?? 1} ${sheet.class || 'Adventurer'}`
                 : isGameSystem(character.gameSystem)
@@ -325,10 +327,7 @@ export default function GmCharacterOverviewModal({
               // Class and player as parts of the row's second line (the rows' parts: a short hairline between them, never a middle dot, whole parts wrap).
               const subLine = (
                 <span className="library-row-parts">
-                  <span>
-                    {sheet && <SymbolGlyph src={classSymbol({ name: sheet.class ?? '' }).src} className="mr-1.5 inline-block size-3.5 align-[-2px]" />}
-                    {classLine}
-                  </span>
+                  {classes.length ? classes.map((part, i) => <span key={i}>{part}</span>) : <span>{classLine}</span>}
                   {owner && <span>{owner}</span>}
                 </span>
               );
