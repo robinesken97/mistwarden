@@ -1098,6 +1098,68 @@ describe('the names of the DM\'s folders', () => {
   });
 });
 
+/** A random table and its roll are the DM's (routes/campaignTables.ts); a shared roll is a chat message of its results. */
+describe('a roll on the DM\'s random table', () => {
+  const TABLE = `Wolf table ${runId}`;
+  const RESULT = `A wolf howls ${runId}`;
+  const SECRETS = new RegExp([TABLE, RESULT].join('|'));
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const tables = () => `/api/campaigns/${campaignId}/tables`;
+  let tableId: string;
+
+  const roll = async (share: boolean) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const res = await agents.gm.post(`${tables()}/${tableId}/roll`).send({ share });
+    await barrier();
+    return { res, told: Object.fromEntries(WHO.map((who) => [who, heard[who].filter(([event]) => !/dice\.roll/.test(event))])) as Record<Who, Array<[string, unknown]>> };
+  };
+  const loads = async (who: Who) => JSON.stringify(await Promise.all(['', '/log?limit=100', '/messages?limit=100'].map(async (rest) => (await agents[who].get(`/api/campaigns/${campaignId}${rest}`).expect(200)).body as unknown)));
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const made = await agents.gm.post(tables()).send({ name: TABLE, die: 'd6', rows: [{ from: 1, to: 6, text: RESULT }] });
+    expect(made.status).toBe(201);
+    tableId = made.body.table.id;
+  });
+  afterAll(async () => {
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await prisma.message.deleteMany({ where: { campaignId, content: RESULT } });
+  });
+
+  it.each(MEMBERS)('%s is refused the tables and the roll', async (who) => {
+    for (const res of [await agents[who].get(tables()), await agents[who].post(`${tables()}/${tableId}/roll`).send({ share: true })]) {
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(res.body)).not.toMatch(SECRETS);
+    }
+  });
+
+  it('kept secret, is sent to nobody and is in no read', async () => {
+    const { res, told } = await roll(false);
+    expect(JSON.stringify(res.body)).toContain(RESULT);
+    expect(told).toEqual({ gm: [], alice: [], bob: [], carl: [], spec: [] });
+    for (const who of WHO) expect(await loads(who)).not.toMatch(SECRETS);
+  });
+
+  it('shared, tells every member the result and never the table\'s name', async () => {
+    const { res, told } = await roll(true);
+    expect(res.body.shared).toBe(true);
+    for (const who of WHO) {
+      expect(told[who]).toEqual([['chat.message', expect.objectContaining({ type: 'GM', content: RESULT })]]);
+      expect(JSON.stringify(told[who])).not.toContain(TABLE);
+      expect(JSON.stringify(told[who])).not.toContain(tableId);
+    }
+    for (const who of MEMBERS) {
+      const all = await loads(who);
+      expect(all).toContain(RESULT);
+      expect(all).not.toContain(TABLE);
+    }
+  });
+});
+
 /**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the

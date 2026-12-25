@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 44 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 45 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -80,6 +80,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 44 models grouped by dom
 - `AtmospherePlaylist` — a GM's playlist of the campaign's audio tracks (`campaignId`), with whether it plays shuffled; `ownerUserId` is for a user's own playlists, which nothing makes yet. Deleted with its campaign or owner
 - `AtmospherePlaylistTrack` — one track of a playlist: the audio asset, its `position`, and its duration in seconds when the GM's browser read it. Deleted with its playlist or its asset. What plays now is not a row: it is the `atmosphereAudio` key of `Campaign.vibeSettings` (`services/nowPlaying.ts`)
 - `AtmosphereMood` — a GM's mood (`campaignId`): a name, the map's tint (`hue`, `#RRGGBB`), a weather `effect` or none, and a playlist or none (`SetNull` when the playlist is deleted), in `position` order. `ownerUserId` is for a user's own moods, which nothing makes yet. A campaign gets the six starter moods the first time its moods are listed, once (`Campaign.moodsSeeded`). The mood in force is not a row: it is `mood` in the now-playing state. Deleted with its campaign or owner
+- `CampaignTable` — a GM's random table (`campaignId`): a name, a die expression and its `rows` as JSON (`from`, `to`, `text`, optionally the `tableId` of another table of the campaign). The rows cover the die's totals once each (`services/randomTables.ts`). Sent to the GM alone; a roll is not a row. Deleted with its campaign
 
 **Platform**
 - `SystemLog` — admin-visible audit log. The admin MFA rule also reads its rows: the policy's start date and each administrator's 7-day restart are lines there (`services/adminMfaPolicy.ts`)
