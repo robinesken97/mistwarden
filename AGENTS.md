@@ -17,7 +17,7 @@ This file says where things are and what you would get wrong without it. Details
 | `frontend/src/components/ui/` | shared blocks: `Row`, `Block`, `Modal`, `Button`, `Select`, `PromptCard`, `RollEntry`, `Tooltip`. Build from these, never a second version |
 | `frontend/src/components/campaign/` | the table. `MapCanvas.tsx` (very large, search it), `map/layers/draw*.ts` drawing, `combat/` cards and log |
 | `frontend/src/components/character-sheets/` | one folder per game system |
-| `frontend/src/pages/dev/` | sample pages of real components (`/dev/blocks`, `/dev/combat`, `/dev/equipment?sheet`), development builds only, most need no backend. Routes in `App.tsx` |
+| `frontend/src/pages/dev/` | sample pages of real components (`/dev/blocks`, `/dev/combat`, `/dev/sheet`), development builds only, most need no backend. Routes in `App.tsx` |
 | `mcp/` | MCP server that builds scenes over the public API |
 
 ## Traps

@@ -21,7 +21,9 @@ const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 const emitHitDiceSpend = vi.fn();
 let atTheTable = true;
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+// The new sheet's Attacks group asks the Item Library for its items: these renders have no query client.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedItems: () => ({ linked: [] }) }));
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }), useCampaignItemsQuery: () => ({ data: undefined }), useCampaignSpellsQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -42,7 +44,27 @@ function open(character: Character) {
 }
 
 const rollMode = () => screen.queryByRole('group', { name: 'Roll mode' });
-const choose = (label: string) => fireEvent.click(within(rollMode()!).getByRole('button', { name: label }));
+// The 5E sheet keeps Roll mode in its "..." menu, in a window of its own; the other systems show it in the dialog.
+const openSheetMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+function openModes() {
+  openSheetMenu();
+  fireEvent.click(screen.getByRole('menuitem', { name: /Roll mode/ }));
+}
+const choose = (label: string) => {
+  const inMenu = !rollMode();
+  if (inMenu) openModes();
+  fireEvent.click(within(rollMode()!).getByRole('button', { name: label }));
+  if (inMenu) fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+};
+/** The head's pill, which says a mode left on and ends it on a press. */
+const pill = () => screen.queryByRole('button', { name: /back to Normal/ });
+const dexSave = () => screen.getByRole('button', { name: /^Dexterity saving throw/ });
+/** Whether the 5E sheet's menu offers Roll mode. */
+function menuOffersModes() {
+  openSheetMenu();
+  return !!screen.queryByRole('menuitem', { name: /Roll mode/ });
+}
+
 const rolled = () => rollDice.mock.calls.map((call) => {
   const roll = call[0] as { expression: string; purpose: string };
   return [roll.expression, roll.purpose];
@@ -56,6 +78,7 @@ beforeEach(() => {
 describe('Roll mode on a 5E sheet', () => {
   it('starts at Normal, offering Normal, Advantage and Disadvantage', () => {
     open(mine(fifthEditionCharacter()));
+    openModes();
 
     const modes = within(rollMode()!).getAllByRole('button');
     expect(modes.map((mode) => mode.textContent)).toEqual(['Normal', 'Advantage', 'Disadvantage']);
@@ -66,10 +89,10 @@ describe('Roll mode on a 5E sheet', () => {
     open(mine(fifthEditionCharacter({ attacks: [spear] })));
 
     choose('Advantage');
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
+    fireEvent.click(dexSave());
     fireEvent.click(screen.getByText('Stealth'));
-    fireEvent.click(screen.getByText('STR'));
-    fireEvent.click(screen.getByRole('button', { name: 'To hit +4' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Strength check/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll Spear: to hit +4' }));
 
     expect(rolled()).toEqual([
       ['2d20kh1+0', 'Dexterity Save (Advantage)'],
@@ -83,10 +106,10 @@ describe('Roll mode on a 5E sheet', () => {
     open(mine(fifthEditionCharacter()));
 
     choose('Disadvantage');
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
+    fireEvent.click(dexSave());
+    fireEvent.click(dexSave());
     choose('Normal');
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }));
+    fireEvent.click(dexSave());
 
     expect(rolled()).toEqual([
       ['2d20kl1+0', 'Dexterity Save (Disadvantage)'],
@@ -107,23 +130,22 @@ describe('Roll mode on a 5E sheet', () => {
     expect(emitHitDiceSpend).toHaveBeenLastCalledWith(expect.objectContaining({ index: 0, heal: true }));
   });
 
-  it('is marked while it is set to anything but Normal', () => {
+  it('is said in the head while it is set to anything but Normal, and a press there ends it', () => {
     open(mine(fifthEditionCharacter()));
 
-    const advantage = within(rollMode()!).getByRole('button', { name: 'Advantage' });
-    expect(advantage.className).not.toMatch(/\btext-warning-ink\b/);
+    expect(pill()).toBeNull();
     choose('Advantage');
-
-    expect(advantage).toHaveAttribute('aria-pressed', 'true');
-    expect(advantage.className).toMatch(/\btext-warning-ink\b/);
-    expect(within(rollMode()!).getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(pill()!);
+    expect(pill()).toBeNull();
+    fireEvent.click(dexSave());
+    expect(rolled()).toEqual([['1d20+0', 'Dexterity Save']]);
   });
 
   it("gives way to the roll menu's choice, so the menu's Normal rolls one d20", () => {
     open(mine(fifthEditionCharacter()));
 
     choose('Advantage');
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), { clientX: 40, clientY: 40 });
+    fireEvent.contextMenu(dexSave(), { clientX: 40, clientY: 40 });
     // The popup opens on Normal whatever the sheet's Roll mode; its die rolls the mode selected there.
     expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
@@ -137,8 +159,7 @@ describe('Roll mode on a 5E sheet', () => {
     first.unmount();
 
     open(mine(fifthEditionCharacter()));
-
-    expect(within(rollMode()!).getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
+    expect(pill()).toBeNull();
   });
 });
 
@@ -162,20 +183,6 @@ describe('where Roll mode sits in the header', () => {
     expect(close.parentElement!.className.split(/\s+/)).toContain('justify-self-end');
   });
 
-  // The 5E sheet names itself, so its dialog has no title bar: the close
-  // button sits in a slim strip above the sheet, and Roll mode is in the
-  // sheet's own header, under its buttons, where the rolls are.
-  it("on a 5E sheet sits in the sheet's header, under its buttons, the close button alone above", () => {
-    open(mine(fifthEditionCharacter()));
-
-    const close = screen.getByRole('button', { name: 'Close dialog' });
-    const group = rollMode()!;
-    expect(close.closest('[data-sheet-shell="header"]')).not.toContainElement(group);
-    expect(group.closest('[data-sheet-header]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Long rest' }).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(close.className.split(/\s+/)).not.toContain('absolute');
-    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
-  });
 });
 
 describe('Roll mode on a Fantasy d20 sheet', () => {
@@ -221,28 +228,28 @@ describe('where Roll mode is not offered', () => {
     render(<CharacterSheetViewerModal character={fifthEditionCharacter()} onClose={() => {}} />);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(rollMode()).toBeNull();
+    expect(menuOffersModes()).toBe(false);
   });
 
   it("on another player's character, which a player may read but not roll for", () => {
     open({ ...fifthEditionCharacter(), userId: 'someone-else', campaignId: 'camp-1' } as Character);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(rollMode()).toBeNull();
+    expect(menuOffersModes()).toBe(false);
   });
 });
 
 describe('the dialog around a sheet', () => {
-  // The 5E sheet's own 1100 px window; every other system keeps the frame's max-w-6xl.
-  it('is 1100 px wide for the 5E sheet alone', () => {
+  // The 5E sheet's window is as wide as its panel; every other system keeps the frame's max-w-6xl.
+  it('is a panel\'s width for the 5E sheet alone', () => {
     const fifth = open(mine(fifthEditionCharacter()));
-    expect(screen.getByRole('dialog').className).toContain('max-w-[1100px]');
+    expect(screen.getByRole('dialog').className).toContain('max-w-[30rem]');
     expect(screen.getByRole('dialog').className).not.toContain('max-w-6xl');
     fifth.unmount();
     for (const other of [fantasyD20Character(), horrorD100Character()]) {
       const view = open(mine(other));
       expect(screen.getByRole('dialog').className).toContain('max-w-6xl');
-      expect(screen.getByRole('dialog').className).not.toContain('1100');
+      expect(screen.getByRole('dialog').className).not.toContain('30rem');
       view.unmount();
     }
   });

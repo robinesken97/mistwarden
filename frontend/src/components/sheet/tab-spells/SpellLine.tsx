@@ -40,7 +40,7 @@ import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 import { spellKind } from '@/utils/spellKinds';
-import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
+import { higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { markOf, type SpellsRow } from './model';
 import '@/styles/note-markdown.css';
 
@@ -168,7 +168,9 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   const description = linked ? full.data?.description : spell.description;
   const paragraph = description ? higherLevelsText(description) : null;
-  const higher = paragraph ?? (/\s[a-z]/i.test(linked?.higherLevel ?? '') ? linked!.higherLevel : null);
+  // The spell's own paragraph, else the library's words, else what its dice say ("+1d6 per slot level above 3rd").
+  const higher = paragraph ?? (/\s[a-z]/i.test(linked?.higherLevel ?? '') ? linked!.higherLevel
+    : higherLevelLine({ level }, linked?.higherLevel)?.replace(/^At higher levels: /, ''));
   const text = description && paragraph ? withoutHigherLevels(description) : description;
   const bonus = fifthEditionSpellAttackBonus(castSheet);
   const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;

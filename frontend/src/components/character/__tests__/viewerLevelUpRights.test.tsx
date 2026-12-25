@@ -15,8 +15,8 @@ vi.mock('@/services/api', () => {
   const api = { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }) };
   return { api, default: api };
 });
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onLevelUp, levelUpDisabled, levelUpHint }: { onLevelUp?: () => void; levelUpDisabled?: boolean; levelUpHint?: string }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onLevelUp, levelUpDisabled, levelUpHint }: { onLevelUp?: () => void; levelUpDisabled?: boolean; levelUpHint?: string }) => (
     <p>{onLevelUp ? (levelUpDisabled ? `level-up disabled: ${levelUpHint}` : 'level-up offered') : 'no level-up'}</p>
   ),
 }));

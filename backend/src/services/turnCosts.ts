@@ -82,6 +82,8 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   if (cost.haste) return cost.hasted && !e.hasteUsed ? byHaste() : null;
   // Haste's action gives the net the one attack it has.
   if (cost.net && cost.hasted && !e.hasteUsed && attacked(e)) return byHaste();
+  // A net after another weapon is alone with an action that is still free (Action Surge); the attack left of the first one stays.
+  if (cost.net && !e.action && attacked(e)) return { economy: { ...e, action: true }, act: { took: 'action', ...second(e) } };
   const open = e.attacks;
   if (open && cost.loading && shotMade(e, cost, { took: 'attack', ...(open.second && { second: true }) })) {
     // The next shot is another action's: Action Surge's, with what the first one has left beside it, else Haste's.

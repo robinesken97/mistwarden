@@ -18,14 +18,13 @@ import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
-import { Hint } from '@/components/ui/Block';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DcPart from '@/components/ui/DcPart';
-import { DieIcon } from '@/components/ui/DieButton';
 import { What, Who } from '@/components/ui/FeedLine';
+import { Hint } from '@/components/ui/Block';
+import HandRollField from '@/components/ui/HandRollField';
 import IconButton from '@/components/ui/IconButton';
-import { Input } from '@/components/ui/Input';
 import { SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import PromptCard from '@/components/ui/PromptCard';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -36,6 +35,7 @@ import { cn } from '@/utils/cn';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
+import { typedTotal } from '@/utils/typedTotal';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { CombatConsequence, CombatEventSent, CombatFollowUp, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
@@ -80,11 +80,13 @@ export interface SavePromptCardProps {
   bonusOf: (ability: AbilityKey) => number | null;
   /** The campaign rolls its dice at the table: the d20 may be typed in (the server refuses one otherwise). */
   atTable: boolean;
+  /** The player rolls real dice (the sheet's switch): with `atTable` the whole total is typed in place of the d20. */
+  realDice?: boolean;
   busy?: boolean;
   onAnswer: (answer: CombatSaveAnswer) => void;
 }
 
-export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = false, onAnswer }: SavePromptCardProps) {
+export function SavePromptCard({ prompt, event, token, bonusOf, atTable, realDice = false, busy = false, onAnswer }: SavePromptCardProps) {
   const { eventId, tokenId, abilities } = prompt;
   const [entered, setTyped] = useState('');
   // The GM may switch the dice back to the app while the card is open: what was typed no longer counts.
@@ -96,10 +98,11 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
   const choice = picked ?? best;
   const ability = abilities ? choice : prompt.ability;
   const bonus = ability ? bonusOf(ability) : null;
+  const total = realDice ? typedTotal(typed) : null;
   const face = Number(typed);
-  const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
+  const valid = realDice ? total !== null : /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
   const withAbility = abilities && choice ? { ability: choice } : {};
-  const roll = () => onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility });
+  const roll = () => onAnswer(total !== null ? { eventId, tokenId, choice: 'typed', total, ...withAbility } : typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility });
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
@@ -122,7 +125,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
           slots={[{ width: STATUS_SLOT, node: <span className="flex w-full justify-center"><span data-outcome="yours" className={cn('text-base leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span></span> }]}
         />
       )}
-      primary={{ label: typed && valid ? `Save with a ${face}` : 'Roll save', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
+      primary={{ label: typed && valid ? total !== null ? `Save with ${total}` : `Save with a ${face}` : 'Roll save', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
       secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail' }), disabled: busy }}
       className={cn(PLACE, 'max-w-[28rem]')}
     >
@@ -133,10 +136,10 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
               options={known.map(([a, b]) => [a, b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`] as const)} />
           )}
           {atTable && (
-            <form className="flex items-center gap-3" data-by-hand onSubmit={(e) => { e.preventDefault(); if (valid && !busy) roll(); }}>
-              <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" autoComplete="off" placeholder="d20" maxLength={2} value={typed} onChange={(e) => setTyped(e.target.value.trim())} className="min-h-11 text-center" /></div>
-              <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} className="shrink-0" />{typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'}</span></Hint>
-            </form>
+            <HandRollField value={typed} onChange={setTyped} onEnter={() => { if (valid && !busy) roll(); }}
+              {...(realDice
+                ? { label: 'Total rolled by hand', placeholder: 'Total', maxLength: 3, hint: typed && !valid ? 'A whole number, -20 to 99.' : 'Real dice? Type the total with your bonus.' }
+                : { label: 'd20 rolled by hand', placeholder: 'd20', maxLength: 2, hint: typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.' })} />
           )}
         </>
       )}

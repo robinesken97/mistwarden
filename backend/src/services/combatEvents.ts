@@ -157,7 +157,9 @@ import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
-import { answeredOnce } from './answeredOnce';
+import { answeredOnce, type Repeated } from './answeredOnce';
+import { typedRefusal } from './typedRolls';
+import type { TypedRoll } from '../validators/typedRoll';
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
@@ -193,7 +195,7 @@ import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { unlockedDamage } from '../utils/rules/effects/bonusAttacks';
 import { noteOutcome } from './turnEvents';
-import { economyOf, getState as getCombatState } from '../websocket/initiativeState';
+import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
@@ -594,6 +596,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
         seeTargetNumbers: flags?.playersSeeTargetNumbers === true,
         seeDefenses: flags?.playersSeeDefenses === true,
         namesSheet: namesSheetOf(reader),
+        turnTold: (turnId) => toldTurnId(getCombatState(campaignId), turnId, (tokenId) => mine?.listed?.has(tokenId) === true),
         knowsType: (tokenId) => {
           const sheet = sheetOfTarget(tokenId);
           return sheet && mine?.tokenIds.has(tokenId) && namesSheetOf(reader)(sheet.id) && sheetRule.whole(reader, sheet) ? typeOf(tokenId) : null;
@@ -825,7 +828,7 @@ type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; 
 const once = answeredOnce<RequestAnswer>();
 
 /** A request that carries an id is acted on once: again with the same id it is answered as the first was. One refused is asked anew. */
-export const requestCombat = (io: Server, member: CombatMember, request: CombatRequest & TurnFields): Promise<RequestAnswer> =>
+export const requestCombat = (io: Server, member: CombatMember, request: CombatRequest & TurnFields): Promise<RequestAnswer & Repeated> =>
   once(member, request.requestId, () => resolveRequest(io, member, request));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
@@ -1549,7 +1552,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
 }
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
-async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
+async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
@@ -1560,7 +1563,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none). So
   // does the spell where someone who reads the roll is not sent who cast it.
   const saved = await rollRowSave(io, campaignId, row, ability, (audience.actorTold && (event.spell?.name ?? event.feature?.name)) || 'Save', null, undefined, {
-    ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }),
+    ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }), ...(answer?.typed && { typed: answer.typed }),
     ...(target.disadvantage && { disadvantage: target.disadvantage }),
     combat: { combatEventId: event.id, audience, ...(token.nameHidden && { tokenId: token.id }) }, tags,
   });
@@ -2634,8 +2637,6 @@ export async function eventTokens(campaignId: string, event: CombatEvent): Promi
   return mapId ? (await tableMap(campaignId, mapId))?.tokens ?? [] : [];
 }
 
-export const FACE_REFUSAL = 'This campaign rolls its dice in the app: roll the save here';
-
 /** A pending save answered by its creature's player or the GM. */
 export async function answerSave(io: Server, member: CombatMember, answer: CombatSaveAnswer): Promise<CombatOutcomeOf> {
   return oneAtATime(answer.eventId, async () => {
@@ -2646,8 +2647,8 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     // A secret event's saves are the GM's (askSaves): a player's answer to one stored waiting from before is refused as any other not theirs.
     if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId) || (event.secret && member.role !== 'GM')) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
-    // A d20 face typed in only where the campaign rolls its dice at the table (automation.dice); in the app, the app rolls it.
-    if (answer.choice === 'face' && (await campaignSettings(member.campaignId)).automation.dice !== 'table') return refuse(FACE_REFUSAL);
+    const inApp = answer.choice === 'face' || answer.choice === 'typed' ? await typedRefusal(member.campaignId) : null;
+    if (inApp) return refuse(inApp);
     const against = event.against?.kind === 'dc' ? event.against : null;
     if (answer.choice !== 'fail' && answer.ability && !(against?.abilities ?? [against?.ability]).includes(answer.ability)) return refuse('That save is not made with that ability');
     if (answer.choice === 'fail') {
@@ -2656,7 +2657,7 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
       await saveDamage(member.campaignId, event, target, token);
     } else {
       const audience = (await audiences(member.campaignId, event)).target(token.id);
-      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.ability && { ability: answer.ability }) }, audience);
+      await rollSave(io, member.campaignId, event, target, token, { roller: member, ...(answer.choice === 'face' && { face: answer.face }), ...(answer.choice === 'typed' && { typed: { total: answer.total, natural: answer.natural } }), ...(answer.ability && { ability: answer.ability }) }, audience);
     }
     await afterAnswer(io, member.campaignId, event);
     return { ok: true };

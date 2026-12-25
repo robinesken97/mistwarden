@@ -195,6 +195,8 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     : 'No campaign. Rolls stay on this page and in this browser.';
   const wide = useMediaQuery('(min-width: 1100px)');
   const phone = useMediaQuery('(max-width: 639px)');
+  // A phone at an analog table: everything in one column until the player chooses otherwise.
+  const narrow = useMediaQuery('(max-width: 699px)');
 
   return (
     <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas" onClickCapture={host.onClickCapture}>
@@ -211,6 +213,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
           <InstanceLibraryContext.Provider value={!campaignId}>
             <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
               <Sheet
+                oneColumnByDefault={narrow && !character.campaignId}
                 character={character}
                 wide={wide}
                 printable
@@ -233,7 +236,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
           <CombatSavePrompts socket={socket} automation={campaign?.automation} onRefused={(error) => showToast(error, 'error')} />
         </>
       )}
-      {host.actions.dialogs}
+      {host.dialogs}
     </div>
   );
 }
