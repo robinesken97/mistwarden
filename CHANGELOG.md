@@ -25,6 +25,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (conditions of a scene, on the server)
 - The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone, and in who would notice a hider, a trap or a secret door. What a creature's blindsight reaches is not affected in the DM's rolls. No screen sets them yet.
+- A condition can ask for a save every so many minutes. When time passes outside a fight or on a day of travel, the DM is told how many saves are due; nothing rolls by itself.
 
 ### Added (classes and level in the list of your characters, server only)
 - The server's list of your own characters names each 5E character's classes and level. No screen shows them yet.

@@ -27,6 +27,7 @@ import { ImportMapSchema } from '../../validators/campaignImport';
 import { clearStealth } from '../../services/stealth';
 import { clearState, setState } from '../initiativeState';
 import { toJson } from '../../utils/prisma-json';
+import * as sceneMath from '../../utils/sceneConditions';
 
 jest.setTimeout(60000);
 
@@ -293,11 +294,107 @@ describe('a day of travel', () => {
   });
 });
 
+describe('saves every so many minutes', () => {
+  const save = { ability: 'con', dc: 13, everyMinutes: 60 };
+  const fumes = (more: object = {}) => ({ ...ash(false, [], 'Fumes'), save, ...more });
+  const lines: string[] = [];
+  const hook = (p: { text: string }) => { lines.push(p.text); };
+  const stored = async (id = mapId) => (await prisma.map.findUniqueOrThrow({ where: { id } })).sceneConditions as Array<{ passedMinutes?: number }>;
+  const pass = (payload: object) => call(gmSocket, 'time.pass', payload);
+  const FOR = 'DC 13 Constitution (Brann). Rounds of combat are not counted.';
+  beforeAll(() => { gmSocket.on('effect.hook', hook); });
+  afterAll(() => { gmSocket.off('effect.hook', hook); });
+  beforeEach(() => { lines.length = 0; });
+
+  it('come due as time passes, the rest kept, and the DM alone is told', async () => {
+    await scene([fumes(), { ...ash(true), save: { ...save, everyMinutes: 500 } }, ash(true, [], 'Drizzle')]);
+    await pass({ minutes: 50 });
+    await barrier();
+    expect(lines).toEqual([]);
+    // 50 and 90 are two hours and 20 minutes.
+    await pass({ minutes: 90 });
+    await barrier();
+    expect(lines).toEqual([`Fumes: 2 saves due, ${FOR}`]);
+    expect((await stored()).map((c) => c.passedMinutes)).toEqual([20, 140, undefined]);
+    await pass({ rest: 'short' });
+    await pass({ rest: 'long' });
+    await barrier();
+    expect(lines.slice(1)).toEqual([`Fumes: 1 save due, ${FOR}`, `Fumes: 8 saves due, ${FOR}`, `Ashfall: 1 save due, ${FOR}`]);
+    expect((await stored()).map((c) => c.passedMinutes)).toEqual([20, 180, undefined]);
+    expect(JSON.stringify(heard)).not.toMatch(/map\.changed|effect\.hook|Fumes|saves? due/);
+  });
+
+  it('count a rest as long as the campaign\'s rest variant says', async () => {
+    const after = async (restVariant: string, rest: string) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });
+      await scene([fumes()]);
+      lines.length = 0;
+      await pass({ rest });
+      await barrier();
+      return [lines.map((l) => l.replace(`, ${FOR}`, '')), (await stored())[0].passedMinutes];
+    };
+    try {
+      expect(await after('gritty', 'long')).toEqual([['Fumes: 168 saves due'], 0]);
+      expect(await after('epic', 'short')).toEqual([[], 5]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    }
+  });
+
+  it('keep the server\'s count over a save of the list, whatever is sent; another save starts anew', async () => {
+    await scene([fumes({ passedMinutes: 20 })]);
+    for (const sent of [{ passedMinutes: 59 }, { passedMinutes: 'x' }, { passedMinutes: -1 }, {}, { label: 'Smoke', shown: true }]) {
+      const res = await set([fumes(sent)]);
+      expect([res.status, res.body.map?.sceneConditions[0].passedMinutes]).toEqual([200, 20]);
+    }
+    expect((await player.get(url())).body.map.sceneConditions).toEqual([{ id: 'Fumes', label: 'Smoke', effects: [] }]);
+    for (const change of [{ dc: 14 }, { ability: 'wis' }, { everyMinutes: 30 }]) {
+      await scene([fumes({ passedMinutes: 20 })]);
+      expect((await set([fumes({ save: { ...save, ...change } })])).body.map.sceneConditions[0].passedMinutes).toBe(0);
+    }
+    expect((await set([ash(false, [], 'Fumes')])).body.map.sceneConditions).toEqual([ash(false, [], 'Fumes')]);
+    expect((await set([fumes({ passedMinutes: 30 })])).body.map.sceneConditions[0].passedMinutes).toBe(0);
+    for (const bad of [{ ...save, dc: 31 }, { ...save, dc: 0 }, { ...save, everyMinutes: 1441 }, { ...save, everyMinutes: 0 }, { ...save, ability: 'luck' }, { ...save, onFail: 'x' }, { dc: 10 }]) {
+      expect((await set([fumes({ save: bad })])).status).toBe(400);
+    }
+  });
+
+  it('count a day of travel that lets its hours pass, once, and no other map than the current one', async () => {
+    // By default the day waits for the DM's confirm, and its time with it.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    await scene([fumes()]);
+    const other = await prisma.map.create({ data: { campaignId, name: 'Elsewhere', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [], sceneConditions: toJson([fumes()]) } });
+    try {
+      const travel = (dayId: string, more: object) => gm.post(`/api/campaigns/${campaignId}/travel/apply`).send({ characterIds: [brann], pace: 'normal', hours: 2.5, perCharacter: { pounds: 1, gallons: 1 }, dayId, ...more });
+      expect((await travel(randomUUID(), {})).status).toBe(200);
+      await barrier();
+      expect(lines).toEqual([]);
+      const dayId = randomUUID();
+      for (let i = 0; i < 2; i++) expect((await travel(dayId, { passTime: true })).status).toBe(200);
+      await barrier();
+      expect(lines).toEqual([`Fumes: 2 saves due, ${FOR}`]);
+      expect((await stored())[0].passedMinutes).toBe(30);
+      expect((await stored(other.id))[0]).not.toHaveProperty('passedMinutes');
+    } finally {
+      await prisma.map.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('do not undo the time where counting them fails', async () => {
+    await scene([fumes()]);
+    const failing = jest.spyOn(sceneMath, 'passSceneMinutes').mockImplementation(() => { throw new Error('gone wrong'); });
+    try { expect(await pass({ minutes: 60 })).toMatchObject({ ok: true }); expect(failing).toHaveBeenCalled(); } finally { failing.mockRestore(); }
+    expect((await stored())[0]).not.toHaveProperty('passedMinutes');
+  });
+});
+
 describe('copies and archives', () => {
-  const list = [ash(true), ash(false, ['hotWeather', 'rangedDisadvantage'], 'Embers')];
+  // Its count of minutes starts again wherever it is copied to.
+  const timed = (passedMinutes: number) => ({ ...ash(false, ['hotWeather', 'rangedDisadvantage'], 'Embers'), save: { ability: 'con', dc: 10, everyMinutes: 60 }, passedMinutes });
+  const list = [ash(true), timed(0)];
 
   it('a duplicate, a template and a map made from it keep the list', async () => {
-    await scene(list);
+    await scene([ash(true), timed(45)]);
     expect((await gm.post(url('/duplicate')).send({})).body.map.sceneConditions).toEqual(list);
     const template = (await gm.post(url('/save-as-template')).send({})).body.map;
     expect(template.sceneConditions).toEqual(list);
@@ -306,7 +403,7 @@ describe('copies and archives', () => {
   });
 
   it('an archive carries it; one without it, or with one that cannot be read, gives none', async () => {
-    await scene(list);
+    await scene([ash(true), timed(45)]);
     const file = path.join(SCRATCH, 'scene.mistwarden');
     await (await prepareCampaignExport(campaignId, { userId: gmId, isAdmin: false }, { includeAudio: false })).writeTo(fs.createWriteStream(file));
     const imported = (await importCampaign(file, gmId)).campaignId;

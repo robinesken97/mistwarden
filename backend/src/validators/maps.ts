@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 import { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS } from './mapLimits';
+import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { GRID_TYPES } from '../utils/tokenCentre';
 import { FolderPlaceSchema } from './folders';
 
@@ -264,6 +265,13 @@ export type SceneEffect = (typeof SCENE_EFFECTS)[number];
 export const MAX_SCENE_CONDITIONS = 5;
 const SCENE_LABEL_MAX = 60;
 
+/** A save a condition asks for every so many minutes (services/sceneSaves.ts): the numbers are the DM's own. */
+const SceneSaveSchema = z.object({
+  ability: z.enum(ABILITY_KEYS, { error: 'the ability of a save is str, dex, con, int, wis or cha' }),
+  dc: z.int('the DC of a save is a whole number from 1 to 30').min(1, 'the DC of a save is a whole number from 1 to 30').max(30, 'the DC of a save is a whole number from 1 to 30'),
+  everyMinutes: z.int('a save comes every 1 to 1440 minutes').min(1, 'a save comes every 1 to 1440 minutes').max(1440, 'a save comes every 1 to 1440 minutes'),
+}, { error: 'a save is { ability, dc, everyMinutes }' }).strict();
+
 const SceneConditionSchema = z.object({
   id: z.string({ error: 'each needs an id' }).min(1, 'each needs an id').max(64, 'an id is at most 64 characters'),
   label: z.string({ error: 'each needs a label' }).trim().min(1, 'each needs a label').max(SCENE_LABEL_MAX, `a label is at most ${SCENE_LABEL_MAX} characters`),
@@ -271,7 +279,10 @@ const SceneConditionSchema = z.object({
   shown: z.boolean({ error: 'shown must be true or false' }),
   effects: z.array(z.enum(SCENE_EFFECTS, { error: `an effect is one of ${SCENE_EFFECTS.join(', ')}` }), { error: 'effects must be a list' })
     .refine((list) => new Set(list).size === list.length, 'an effect is named once'),
-}, { error: 'each is { id, label, shown, effects }' }).strict();
+  save: SceneSaveSchema.optional(),
+  /** Minutes since its last save, the server's own count: one sent is ignored (utils/sceneConditions.ts keptMinutes), whatever it is. */
+  passedMinutes: z.int().min(0).optional().catch(undefined),
+}, { error: 'each is { id, label, shown, effects, save? }' }).strict();
 export type SceneCondition = z.infer<typeof SceneConditionSchema>;
 
 /** `Map.sceneConditions`, the whole list as the DM sets it. */

@@ -29,3 +29,34 @@ export const sceneChangeReachesPlayers = (before: unknown, after: unknown): bool
 
 /** The entries with this effect. */
 export const sceneWith = (stored: unknown, effect: SceneEffect): SceneCondition[] => readSceneConditions(stored).filter((c) => c.effects.includes(effect));
+
+// ── Saves every so many minutes ──
+
+const sameSave = (a: SceneCondition['save'], b: SceneCondition['save']): boolean =>
+  a?.ability === b?.ability && a?.dc === b?.dc && a?.everyMinutes === b?.everyMinutes;
+
+/** A list with every count of minutes at its start: 0 with a save, none without. For a copy and an import. */
+export const fromZero = (list: readonly SceneCondition[]): SceneCondition[] =>
+  list.map(({ passedMinutes: _count, ...c }) => (c.save ? { ...c, passedMinutes: 0 } : c));
+
+/** A list the DM sends, with the minutes stored for the entry of the same id and save: never those sent. A changed save starts at 0. */
+export function keptMinutes(stored: unknown, sent: readonly SceneCondition[]): SceneCondition[] {
+  const before = new Map(readSceneConditions(stored).map((c) => [c.id, c]));
+  return fromZero(sent).map((c) => (c.save && sameSave(before.get(c.id)?.save, c.save) ? { ...c, passedMinutes: before.get(c.id)!.passedMinutes ?? 0 } : c));
+}
+
+/** An entry with saves due, and how many. */
+export interface SavesDue { label: string; save: NonNullable<SceneCondition['save']>; saves: number }
+
+/** The list after these minutes, each entry's rest kept for the next time, and the saves that came due. */
+export function passSceneMinutes(list: readonly SceneCondition[], minutes: number): { list: SceneCondition[]; due: SavesDue[] } {
+  const due: SavesDue[] = [];
+  const after = list.map((c) => {
+    if (!c.save) return c;
+    const passed = (c.passedMinutes ?? 0) + minutes;
+    const saves = Math.floor(passed / c.save.everyMinutes);
+    if (saves > 0) due.push({ label: c.label, save: c.save, saves });
+    return { ...c, passedMinutes: passed % c.save.everyMinutes };
+  });
+  return { list: after, due };
+}
