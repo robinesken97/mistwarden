@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the old 5E sheet goes)
+- A 5E sheet opened in its window is the new sheet. It asks about Undead or Fiend for a smite against a target of unknown kind, saves fewer prepared spells than the maximum, and closes a concentration save in every mode.
+
 ### Added (the new character sheet)
 - In Wild Shape or another form, the form's page says under its switch which ability scores are the form's and which the character's own.
 

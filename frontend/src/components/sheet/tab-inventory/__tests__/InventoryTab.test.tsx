@@ -144,6 +144,13 @@ describe('Inventory tab', () => {
     expect(live.setItemQuantity).toHaveBeenCalledWith(5, 'Javelin', 4);
   });
 
+  it('says the spell and the save DC where the item\'s roll grows with the charges', () => {
+    const wand = { name: 'Wand of Fireballs', charges: { max: 7, used: 0, recharge: 'dawn' }, useRoll: '8d6', useRollPerCharge: '1d6' };
+    const panel = show({ live: fake(), data: { ...gear, inventory: [wand] } });
+    open('Wand of Fireballs');
+    expect(panel.textContent).toContain('Fireball, save DC 15');
+  });
+
   it('asks before spending a charge where the rule suggests', () => {
     const live = fake({ ammoCharges: 'suggest' });
     show({ live });

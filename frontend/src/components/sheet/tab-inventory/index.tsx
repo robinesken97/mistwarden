@@ -8,7 +8,7 @@
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
  */
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Coins, FlameKindling, Hand, Hash, Heart, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
@@ -30,9 +30,11 @@ import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { BlockHeader, Hint } from '@/components/ui/Block';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -519,7 +521,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const spent = row.ammoSpent ?? 0;
     const ammo = items && (ammoKindOf(row) || spent > 0);
     const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge;
-    const spells = table ? itemSpellsOf(row)?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
+    const itemSpells = live ? itemSpellsOf(row) : undefined;
+    const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
     const max = chargesOf(row);
     const left = max ? max.max - max.used : 0;
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
@@ -570,6 +573,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
             </li>
           ))}
         </ul>
+      ),
+      // What the die below casts and the DC to save against it: its Cast rows are left out.
+      scales && !spells.length && itemSpells?.saveDc !== undefined && (
+        <Hint key="scales-save">
+          {itemSpells.spells.map((spell) => <Fragment key={spell.name}><span className="whitespace-nowrap"><CastSymbol name={spell.name} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />{spell.name}</span>, </Fragment>)}
+          save <DcPart save dc={itemSpells.saveDc} />.
+        </Hint>
       ),
       scales && <ChargeSpend key="scales" item={row} index={index} charges={charges!} live={live!} />,
       areaCampaign && makesArea(name) && <div key="area" className="empty:hidden"><PlaceItemArea name={name} symbol={carriedSymbol(row, link)} /></div>,
