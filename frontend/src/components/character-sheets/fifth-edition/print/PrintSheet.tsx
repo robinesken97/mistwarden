@@ -125,6 +125,15 @@ function chunks(text: string): string[] {
   }, []);
 }
 
+/** One row per class's hit dice, from three classes on one per die size, the largest first. */
+function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ die: string; max: number; of?: string }> {
+  const rows = (data.hitDice ?? []).map((hd) => ({ die: hd.die ?? hd.total ?? '', max: hitDiceMaximum(hd) ?? hd.remaining, of: hd.class }));
+  if (classes < 3) return rows;
+  const sizes = new Map<string, number>();
+  for (const { die, max } of rows) sizes.set(die, (sizes.get(die) ?? 0) + max);
+  return [...sizes].map(([die, max]) => ({ die, max })).sort((a, b) => hitDieSize(b.die)! - hitDieSize(a.die)!);
+}
+
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
 export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4', spells }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
   const data = character.data as FifthEditionCharacterData;
@@ -187,9 +196,12 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const identity = [
     <>Level {data.level}</>,
     data.race && <><PrintPicture src={originSymbol('species', { name: data.race }).src} />{data.race}</>,
-    data.class && (classNames.length > 1
-      ? sheetClassLevels(data).map((c, i) => <Fragment key={c.name}>{i > 0 && ' / '}<PrintPicture src={classPicture({ name: c.name })} />{c.name} {c.level}</Fragment>)
-      : <><PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</>),
+    ...(!data.class ? [] : classNames.length > 1
+      // Up to two classes stand as one part, from three on each is its own: a line breaks between parts only.
+      ? (classNames.length < 3
+        ? [sheetClassLevels(data).map((c, i) => <Fragment key={c.name}>{i > 0 && ' / '}<PrintPicture src={classPicture({ name: c.name })} />{c.name} {c.level}</Fragment>)]
+        : sheetClassLevels(data).map((c) => <><PrintPicture src={classPicture({ name: c.name })} />{c.name} {c.level}</>))
+      : [<><PrintPicture src={classPicture({ name: classNames[0]! })} />{data.class}</>]),
     data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>{data.background}</>,
     data.alignment,
     data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
@@ -281,11 +293,10 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
             <h2 className="pp-h print-heading">Combat</h2>
             <div className="print-keep pp-mid">
               <p className="pp-castline">
-                  {(data.hitDice ?? []).map((hd, i) => {
-                    const max = hitDiceMaximum(hd) ?? hd.remaining;
-                    const size = hitDieSize(hd.die ?? hd.total ?? '');
+                  {hitDiceRows(data, classNames.length).map(({ die, max, of }, i, rows) => {
+                    const size = hitDieSize(die);
                     const face = ([4, 6, 8, 10, 12, 20] as const).find((n) => n === size);
-                    return <span key={i}>{i === 0 && <strong>Hit dice </strong>}{face && <Ico><DieIcon face={face} /></Ico>}{hd.die ?? hd.total ?? ''} <Circles count={max} label="hit dice" />{(data.hitDice!.length > 1 && hd.class) ? ` ${hd.class}` : ''}</span>;
+                    return <span key={i}>{i === 0 && <strong>Hit dice </strong>}{face && <Ico><DieIcon face={face} /></Ico>}{die} <Circles count={max} label="hit dice" />{(rows.length > 1 && of) ? ` ${of}` : ''}</span>;
                   })}
                   <span><strong>Death saves </strong><Ico><Check /></Ico><Circles count={3} label="successes" /> <Ico><X /></Ico><Circles count={3} label="failures" /></span>
               </p>

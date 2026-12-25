@@ -266,7 +266,7 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
             return <>{level} <Circles count={Math.min(chip.total, 9)} label={`${level} level slots`} /></>;
           })} /></p>
         )}
-        <div className={classes.length > 1 ? 'pp-casters' : undefined}>
+        {classes.length >= 3 ? <CastingTable classes={classes} prepare={prepare} /> : <div className={classes.length > 1 ? 'pp-casters' : undefined}>
           {classes.map(({ name, ability, sheet }, at) => (
             <p key={name ?? ''}>
               {name && <span className="pp-castline"><strong><PrintPicture src={classPicture({ name })} />{name}</strong></span>}{' '}
@@ -278,10 +278,32 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
               ]} />
             </p>
           ))}
-        </div>
+        </div>}
       </div>
       {marks.length > 0 && <p className="pp-marks">{marks.map((mark, i) => <span key={i}>{mark}</span>)}</p>}
     </div>
+  );
+}
+
+/** Three casting classes and more: one row each, the figures in columns. */
+function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: string; ability: string; sheet: FifthEditionCharacterData }>; prepare: (name: string | undefined, at: number) => number | undefined }) {
+  const prepared = classes.map(({ name }, at) => prepare(name, at));
+  const some = prepared.some((n) => n !== undefined);
+  return (
+    <table className="pp-table pp-values pp-casting">
+      <thead><tr><th>Class</th><th>Ability</th><th><Ico><ShieldCheck /></Ico>Save DC</th><th><Ico><Crosshair /></Ico>Attack</th>{some && <th>Prepare</th>}</tr></thead>
+      <tbody>
+        {classes.map(({ name, ability, sheet }, at) => (
+          <tr key={name ?? ''}>
+            <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>
+            <td><Ability name={ability} /></td>
+            <td>{fifthEditionSpellSaveDC(sheet)}</td>
+            <td>{formatModifier(fifthEditionSpellAttackBonus(sheet))}</td>
+            {some && <td>{prepared[at]}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

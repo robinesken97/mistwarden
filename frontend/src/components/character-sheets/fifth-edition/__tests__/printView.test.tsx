@@ -602,6 +602,21 @@ describe('the printed equipment', () => {
   });
 });
 
+describe('a sheet of many classes', () => {
+  it('groups the hit dice by die size and sets the casting classes in a table', async () => {
+    const classes = [['Fighter', 10], ['Cleric', 8], ['Wizard', 6], ['Sorcerer', 6]] as const;
+    const base = wizard();
+    renderPage('', { ...base, data: { ...(base.data as object), class: 'Fighter / Cleric / Wizard / Sorcerer', classes: classes.map(([name]) => ({ name, level: 1 })),
+      hitDice: classes.map(([name, die]) => ({ die: `d${die}`, maximum: 1, remaining: 1, class: name })), spellcasting: { ...(base.data as { spellcasting: object }).spellcasting, class: 'Cleric' } } });
+    await waitFor(() => expect(document.querySelectorAll('.pp-casting tbody tr').length).toBeGreaterThan(0));
+    const rows = [...document.querySelector('.pp-casting')!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent);
+    expect([...new Set(rows)].sort()).toEqual(['Cleric', 'Sorcerer', 'Wizard']);
+    // d10, d8 and the two d6 together.
+    const circles = [...document.querySelectorAll('[aria-label="hit dice"]')].map((c) => c.childElementCount);
+    expect([...new Set(circles)].sort()).toEqual([1, 2]);
+  });
+});
+
 describe('a group on the printed pages', () => {
   it('keeps its head with two rows and says "continued" over the rows a next page takes', () => {
     const made = section('gear', 'Equipment', ['Rope', 'Torch', 'Flint', false]);

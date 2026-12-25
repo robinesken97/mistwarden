@@ -672,6 +672,15 @@ p.pp-marks-grid {
 .pp-table tr {
   break-inside: avoid;
 }
+/* Spellcasting of three classes and more. */
+.pp-casting :is(th, td) {
+  text-align: center;
+  white-space: nowrap;
+}
+.pp-table.pp-casting .pp-weapon {
+  width: 30%;
+}
+
 /* A text over its whole width, or in two columns that end level (print/PrintFlow). */
 .pp-flow-cols {
   display: none;

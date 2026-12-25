@@ -86,7 +86,7 @@ function classSample(id: string, name: string, race: string, classes: Array<[str
   const base = sheet(name, classes.map(([cls]) => cls).join(' / '), level, scores, saves, {
     race, classes: classes.map(([cls, n]) => ({ name: cls, level: n })), background: 'Acolyte', alignment: 'Neutral good', playerName: 'Sam', experiencePoints: XP_BY_LEVEL[level - 1],
     // `die` is the first class's; a second class brings its own.
-    armorClass: 16, hp: { current: 0, maximum: level * (die / 2 + 3), temporary: 0 }, hitDice: classes.flatMap(([cls, n], i) => hitDice(`d${i === 0 ? die : SECOND_DIE[cls]}`, n, cls)),
+    armorClass: 16, hp: { current: 0, maximum: level * (die / 2 + 3), temporary: 0 }, hitDice: classes.flatMap(([cls, n], i) => hitDice(`d${i === 0 ? die : SECOND_DIE[cls] ?? CLASSES[cls]?.die ?? 8}`, n, cls)),
     skills: { athletics: { proficient: true }, insight: { proficient: true }, perception: { proficient: true } },
     attacks: [attack('Longsword', 6, '1d8+3', 'slashing'), attack('Javelin', 6, '1d6+3', 'piercing', { properties: ['thrown 30/120'] })],
     proficiencies: { armor: 'Light armor, medium armor', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Dwarvish' }, ...more,
@@ -129,6 +129,20 @@ for (const [cls, c] of Object.entries(CLASSES)) {
     ], c.scores, c.saves, c.die, { classes: [{ name: cls, level, ...(level >= 3 && { subclass: c.sub[0] }) }], ...(c.cast && { spellcasting: { class: cls, ability: c.cast[1], slots: slots(SLOTS[c.cast[0]][level]), spells: [] } }) });
   }
 }
+
+// The extreme case: thirteen classes at once, the thirteenth invented.
+const EVERY = [...Object.keys(CLASSES), 'Tinker'].map((cls): [string, number] => [cls, cls === 'Paladin' || cls === 'Ranger' ? 2 : 1]);
+CHARACTERS.everyone = classSample('everyone', 'Ode the Many', 'Human', EVERY, [
+  ...EVERY.flatMap(([cls, level]) => (CLASSES[cls]?.own ?? []).filter(([at]) => at <= level).map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'class', cls, at])),
+  ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [13, 13, 14, 13, 14, 14], [0, 2], 12, {
+  spellcasting: {
+    class: 'Bard', ability: 'charisma', slots: slots([4, 3, 3, 3, 2]),
+    spells: ([['Bard', 'Healing Word'], ['Cleric', 'Guidance'], ['Cleric', 'Bless'], ['Druid', 'Cure Wounds'], ['Paladin', 'Divine Favor'], ['Ranger', 'Detect Magic'], ['Sorcerer', 'Fire Bolt'], ['Sorcerer', 'Magic Missile'], ['Warlock', 'Expeditious Retreat'], ['Wizard', 'Mage Hand'], ['Wizard', 'Shield']] as const)
+      .map(([cls, name]) => srdRow(name, { class: cls })),
+  },
+});
+CHARACTERS.everyone = { ...CHARACTERS.everyone!, campaignId: 'dev-print' };
 
 CHARACTERS['barbarian-fighter'] = classSample('barbarian-fighter', 'Korga', 'Tiefling', [['Barbarian', 5], ['Fighter', 1]], [
   ...(['Rage', 'Unarmored Defense', 'Reckless Attack', 'Danger Sense', 'Extra Attack', 'Fast Movement'] as const).map((title): [string, FeatureOrigin['kind'], string] => [title, 'class', 'Barbarian']),
