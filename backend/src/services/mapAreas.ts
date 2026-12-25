@@ -25,7 +25,8 @@ import { dropStaleCrossings } from './areaTriggers';
 import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
-import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
+import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas, spellOfArea } from './areaConcentration';
+import { areaConcentration } from './creatureConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { getSpiritVisibilityBatch, wallsSentTo } from '../utils/spirit-layer';
 import { turnEndStand } from '../utils/areaGeometry';
@@ -78,7 +79,7 @@ export interface AreaSent {
   movementCost: number | null;
   /** When its dice are dealt: `enter`, `moved` (per 5 feet travelled inside) or `turnEnd` (areaLimits.ts AREA_DAMAGE_WHEN). */
   damageWhen: string;
-  /** The character whose concentration holds it; it ends with that concentration. */
+  /** The character, or the stat block creature's token, whose concentration holds it; it ends with that concentration. */
   concentrationOf: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (services/areaTriggers.ts). */
   kind: string;
@@ -419,7 +420,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     // Among the walls as this member is sent them: a secret door is no door to a player.
     if (area.triggerDoorId && !isDoorOn(wallsSentTo(actor.role, map.wallSegments), area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
-    const unheld = await concentrationRefusal(tx, actor, area);
+    const unheld = await concentrationRefusal(tx, actor, area, readTokens(map.tokens));
     if (unheld) return { refused: unheld };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
@@ -476,6 +477,13 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters, seeNumbers), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
+  // Placed for a creature: it concentrates on that spell from now on (services/creatureConcentration.ts).
+  if (row.concentrationOf && !(await prisma.character.count({ where: { id: row.concentrationOf } }))) {
+    await bestEffort('areas.concentration', async () => {
+      const spell = await spellOfArea(prisma, row);
+      if (spell) await areaConcentration(actor.campaignId, row.concentrationOf!, spell, row.id);
+    });
+  }
   await bestEffort('areas.appear', () => appearSaves(io, actor.campaignId, row.id));
   // After the area is out: what it dispelled ends its caster's concentration.
   await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, dispelled));

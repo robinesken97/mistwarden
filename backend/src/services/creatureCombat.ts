@@ -15,7 +15,7 @@
  *   sunlight") or the text does not say what happens at 0 hit points.
  * - `restCreatures` gives back, after a rest the DM passes (time.pass), what
  *   recharges after it, and after a long one Legendary Resistance, the uses a
- *   day, spell slots and spells a day.
+ *   day, spell slots and spells a day. A long one ends its concentration.
  * - `updateCreature` is the GM's change by hand (`token.creature.update`):
  *   mark an entry used or ready, spend a legendary action at its cost, use a
  *   Legendary Resistance, set a count, or take a form its Shapechanger trait
@@ -56,6 +56,9 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
+// Cycles (both reach this file), used at call time only.
+import { endConcentrationOf, type NewConcentration } from './concentration';
+import { begun, dismissSave, heldUp, rollSave } from './creatureConcentration';
 
 /** A token a stat block drives: one with a stat block and no character. */
 export const isStatBlockCreature = (token: Token | undefined): token is Token => !!token && !token.characterId && !!token.statBlock && typeof token.statBlock === 'object';
@@ -118,16 +121,23 @@ export async function creatureAtZero(io: Server, campaignId: string, mapId: stri
   });
 }
 
+/** The GM's view, with the effects and areas its concentration holds up now, by id. */
+type CreatureSent = Omit<CreatureView, 'concentration'> & { concentration: (NonNullable<CreatureView['concentration']> & NewConcentration['held']) | null };
+async function viewOf(campaignId: string, token: Token): Promise<CreatureSent> {
+  const view = creatureView(token.statBlock, token.creatureState);
+  return { ...view, concentration: view.concentration && { ...view.concentration, ...(await heldUp(campaignId, token.id)) } };
+}
+
 /** `token.creature.state`, to the GM alone. */
 export async function sendCreatureState(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
-  const payload = { mapId, tokenId: token.id, creature: creatureView(token.statBlock, token.creatureState) };
+  const payload = { mapId, tokenId: token.id, creature: await viewOf(campaignId, token) };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('token.creature.state', payload);
   }
 }
 
 /** The token's map, where the combat or the caller names none: the campaign's map that holds it. */
-async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
+export async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
   const listed = getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.mapId;
   const maps = await prisma.map.findMany({ where: { campaignId, ...(listed && { id: listed }) }, select: { id: true, tokens: true } });
   for (const map of maps) {
@@ -162,13 +172,13 @@ async function writeState<T>(campaignId: string, mapId: string, tokenId: string,
 }
 
 /** The GM's view of a creature on a map, or why there is none. */
-export async function readCreature(campaignId: string, mapId: string, tokenId: string): Promise<{ creature: CreatureView } | { error: string }> {
+export async function readCreature(campaignId: string, mapId: string, tokenId: string): Promise<{ creature: CreatureSent } | { error: string }> {
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
   if (!map) return { error: 'Map not found' };
   const token = readTokens(map.tokens).find((t) => t.id === tokenId);
   if (!token) return { error: 'Token not found on this map' };
   if (!isStatBlockCreature(token)) return { error: 'That token has no stat block of its own' };
-  return { creature: creatureView(token.statBlock, token.creatureState) };
+  return { creature: await viewOf(campaignId, token) };
 }
 
 /** The map the table is on, where it is this one, sent again: a player only where their copy changed. */
@@ -179,7 +189,7 @@ async function sendMapNow(io: Server, campaignId: string, mapId: string, audienc
 }
 
 /** The GM's change by hand, stored and sent to the GM. A form changes the token's size, which the table is sent with the map. */
-export async function updateCreature(io: Server, campaignId: string, mapId: string, tokenId: string, update: CreatureUpdate): Promise<{ creature: CreatureView } | { error: string }> {
+export async function updateCreature(io: Server, campaignId: string, mapId: string, tokenId: string, update: CreatureUpdate): Promise<{ creature: CreatureSent } | { error: string }> {
   const changed = update.form === undefined ? null : new ChangedOnly();
   if (changed) await changed.prime(() => sendMapNow(io, campaignId, mapId, 'players', changed));
   const written = await writeState(campaignId, mapId, tokenId, (token, feetPerSquare) => {
@@ -203,7 +213,26 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
   if ('error' in written) return written;
   await sendCreatureState(io, campaignId, mapId, written.token);
   if (changed) await sendMapNow(io, campaignId, mapId, 'everyone', changed);
-  return { creature: creatureView(written.token.statBlock, written.token.creatureState) };
+  return { creature: await viewOf(campaignId, written.token) };
+}
+
+/** A change to a creature's concentration by hand. */
+export interface ConcentrationUpdate { start?: { spell: string; librarySpellId?: string }; end?: true; save?: 'roll' | 'dismiss' }
+
+/**
+ * The GM starts or ends a creature's concentration, or answers the save it owes (services/creatureConcentration.ts). Its
+ * own step beside updateCreature: what it held ends with it, and a save is rolled.
+ */
+export async function updateConcentration(io: Server, campaignId: string, mapId: string, tokenId: string, change: ConcentrationUpdate): Promise<{ creature: CreatureSent } | { error: string }> {
+  const found = await readCreature(campaignId, mapId, tokenId);
+  if ('error' in found) return found;
+  let refused: { error: string } | null = null;
+  if (change.save) refused = await (change.save === 'roll' ? rollSave : dismissSave)(io, campaignId, mapId, tokenId);
+  else if (change.start) {
+    const { spell, librarySpellId } = change.start;
+    await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, { name: spell, id: librarySpellId }), held: await heldUp(campaignId, tokenId) });
+  } else if (!(await endConcentrationOf(campaignId, { tokenId }, () => true)).ended) refused = { error: 'It concentrates on nothing' };
+  return refused ?? readCreature(campaignId, mapId, tokenId);
 }
 
 /** A row for a stat block trait's hook: on the token, from nobody, never named to a player. */
@@ -296,6 +325,9 @@ export async function onCreatureCombatStart(io: Server, campaignId: string): Pro
 export async function restCreatures(io: Server, campaignId: string, rest: 'short' | 'long'): Promise<void> {
   await bestEffort('creature.rest', async () => {
     const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+    // A long rest ends a concentration, as the sheet's own rest does.
+    const concentrating = rest === 'long' ? maps.flatMap((m) => readTokens(m.tokens)).filter((t) => readCreatureState(t.creatureState).concentration) : [];
+    for (const { id: tokenId } of concentrating) await endConcentrationOf(campaignId, { tokenId }, () => true);
     for (const map of maps) {
       const ids = readTokens(map.tokens).filter((t) => isStatBlockCreature(t) && t.creatureState && restState(t.statBlock, t.creatureState, rest).restored.length).map((t) => t.id);
       for (const id of ids) {

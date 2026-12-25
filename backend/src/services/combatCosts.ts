@@ -209,7 +209,8 @@ function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spel
  */
 async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
   const name = lower(spell.name);
-  const held = rec(rec(sheet).concentration);
+  // A creature's token keeps it in the shape a sheet does.
+  const held = rec(rec(sheet ?? caster.creatureState).concentration);
   if (lower(held.spell) === name || (!!spell.id && held.librarySpellId === spell.id)) return true;
   const casting = rec(rec(sheet).spellcasting);
   const known = [...list(casting.spells).map((s) => rec(s).name), ...list(casting.cantrips)].some((n) => lower(n) === name);

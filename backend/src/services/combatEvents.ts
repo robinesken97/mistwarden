@@ -188,7 +188,8 @@ import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { castingSheet } from './spellAbility';
 import { sheetSpellAbility } from '../utils/rules/spellAbility';
-import { endSheetConcentration } from './sheetConcentration';
+import { endConcentrationOf } from './concentration';
+import { castConcentration } from './creatureConcentration';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -238,7 +239,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
-      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true, components: true,
+      level: true, school: true, classes: true, concentration: true, area: true, range: true, duration: true, castingTime: true, components: true,
       ritual: true, projectiles: true, projectilesPerSlot: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
@@ -972,6 +973,16 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM', anyway: request.anyway === true, castFrom: request.castFrom,
   }) : null;
   if (materials && !materials.ok) return materials;
+  // A creature's cast of a concentration spell: asked for before anything is spent, begun once the cast is accepted.
+  const concentration = newCast && !asReaction && actor && !actorSheet && request.spell && (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? await castConcentration(io, {
+    campaignId, gm: member.role === 'GM', actor, spell: request.spell, row: await spellRowOf(campaignId, request.spell), automation: settings.automation, anyway: request.anyway === true,
+  }) : null;
+  if (concentration && 'refusal' in concentration) return { ...refuse(concentration.refusal), anyway: true };
+  /** The GM's answer waits for it, so the next request finds it. A player's never does: it would come later where there is an old one to end. */
+  const concentrate = async () => {
+    const begun = concentration?.begin();
+    if (member.role === 'GM') await begun;
+  };
   if (ask) for (const [i, { token }] of targets.entries()) {
     const why = await ask.leftOutBy(token);
     if (why) event.targets[i].leftOut = why;
@@ -1046,6 +1057,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       delete event.onSuccess;
       await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     }
+    await concentrate();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }
   if (asReaction) {
@@ -1085,6 +1097,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     });
     stands = answer.ok;
     if (!answer.ok) return answer;
+    await concentrate();
     const done = { ok: true as const, eventId: event.id, groupId: groupOf };
     if (!waits && request.kind === 'attack' && actor) {
       const helps = await afterAttack(io, asked, event, targets[0].token, unseen, claim?.frenzy === true);
@@ -2194,11 +2207,11 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
   }
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
-  const characterId = event.actor?.characterId;
-  if (!characterId || !event.spell) return;
-  const { spell } = event;
+  if (!event.actor || !event.spell) return;
+  const { actor: { characterId, tokenId }, spell } = event;
   await bestEffort('combat.countered', async () => {
-    const { character, ended } = await endSheetConcentration(campaignId, characterId, (sheet) => concentratesOn(sheet, spell));
+    if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
+    const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));
     if (ended) await emitCharacterUpdated(campaignId, character, { characterId, userId: character.userId, tokensChanged: false });
   });
 }

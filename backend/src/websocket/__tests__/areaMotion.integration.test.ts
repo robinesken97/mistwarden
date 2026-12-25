@@ -29,7 +29,7 @@ import { areasFor, resendAreas } from '../../services/mapAreas';
 import { clearRammed } from '../../services/areaMove';
 import { clearPushesMade } from '../../services/pushGrants';
 import { endConcentrationOfAreas } from '../../services/areaConcentration';
-import * as sheetConcentration from '../../services/sheetConcentration';
+import * as concentration from '../../services/concentration';
 import { clearOffers } from '../../services/reactions';
 import * as shared from '../shared';
 import { notifyCharacterChanged } from '../utils';
@@ -917,8 +917,8 @@ describe('an area and the concentration that holds it', () => {
   it('one caster\'s sheet failing does not skip the next', async () => {
     const second = await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Cora', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Cora', concentration: { spell: 'Wall of Fire' } }) } });
     await concentrateOn('Wall of Fire');
-    const real = sheetConcentration.endSheetConcentration;
-    const spy = jest.spyOn(sheetConcentration, 'endSheetConcentration').mockRejectedValueOnce(new Error('boom')).mockImplementation(real);
+    const real = concentration.endConcentrationOf;
+    const spy = jest.spyOn(concentration, 'endConcentrationOf').mockRejectedValueOnce(new Error('boom')).mockImplementation(real);
     try {
       await endConcentrationOfAreas(campaignId, [{ concentrationOf: charId, spellId: null, label: 'Wall of Fire' }, { concentrationOf: second.id, spellId: null, label: 'Wall of Fire' }]);
     } finally { spy.mockRestore(); }
