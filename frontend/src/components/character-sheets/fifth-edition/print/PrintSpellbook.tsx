@@ -291,9 +291,9 @@ function levelTitle(level: number, chips: ReturnType<typeof slotChips>) {
   const name = `${ORDINAL[level - 1]} level`;
   const count = (pact: boolean) => Math.min(9, chips.filter((c) => c.level === level && (c.label === 'Pact') === pact).reduce((sum, c) => sum + c.total, 0));
   return (
-    <span>
-      {name}
-      {count(false) > 0 && <> <Circles count={count(false)} label={`${name} slots`} /></>}
+    <span className="pp-level">
+      <span>{name}</span>
+      {count(false) > 0 && <Circles count={count(false)} label={`${name} slots`} />}
       {count(true) > 0 && <span className="pp-pact">Pact <Circles count={count(true)} label="pact slots" /></span>}
     </span>
   );

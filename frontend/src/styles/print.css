@@ -911,8 +911,15 @@ p.pp-marks-grid {
   margin-block: -0.4em 0;
 }
 /* A warlock's pact slots, apart from the others of their level. */
+/* A level's head: 12 px of ink from the word to its slots, the circles standing on the baseline, a capital's height as they are. */
+.pp-level,
 .pp-pact {
-  margin-left: 4mm;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2.9mm;
+}
+.pp-pact {
+  margin-left: 1.1mm;
 }
 /* Two casting classes, each in its half. */
 .pp-casters {
