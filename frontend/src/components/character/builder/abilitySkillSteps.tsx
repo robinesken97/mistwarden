@@ -15,7 +15,7 @@ import type { Ability, ClassProgression } from '@/utils/levelUp';
 import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
-import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented } from './ui';
+import { AddButton, CARD, CARD_TITLE, Dot, DotList, LABEL_ICON, ORIGIN_TINT, PICKABLE, RemoveButton, Segmented, Sep } from './ui';
 import { SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
 
@@ -78,7 +78,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
   const pick = (i: number, a: Ability | '') => { const next = [...state.speciesChoices]; next[i] = a as Ability; set({ speciesChoices: next }); };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3 lg:gap-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
         <Segmented label="Method" options={offered} value={state.method} onChange={method} className="w-full lg:w-[560px] lg:shrink-0" />
         <div className="flex min-h-11 flex-1 flex-col justify-center gap-1.5">
@@ -139,7 +139,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className={cn(CARD, 'flex flex-col gap-2.5 p-4')}>
-          <div className={CARD_TITLE}>Species bonus{speciesName ? ` · ${speciesName}` : ''}</div>
+          <div className={CARD_TITLE}>Species bonus{speciesName && <><Sep />{speciesName}</>}</div>
           {flexible && (
             <>
               <Segmented label="Species bonus split" options={SPLITS} value={state.flexibleSplit ?? 'two'} onChange={(flexibleSplit) => set({ flexibleSplit, speciesChoices: [] })} />
@@ -284,8 +284,8 @@ export function SkillsStep({ state, set, numbers, background, prog, offers }: St
   const toPick = (choice?.count ?? 0) + (numbers.skillChoices ?? 0);
 
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3 lg:min-h-0 lg:flex-row lg:gap-4">
+      <section className="flex min-w-0 flex-col gap-3 lg:flex-1">
         <div className="flex items-center gap-2.5">
           <div className="min-w-0 flex-1">
             <div className="text-base font-bold text-ink">Skills</div>

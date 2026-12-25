@@ -202,7 +202,7 @@ describe('New character', () => {
     };
     await add('Kettle', '1', 'Boils water.');
     await add('Glimmer', '0', 'A faint light.');
-    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Cantrips · 1', 'Level 1 · 1']);
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Cantrips1', 'Level 11']);
     await userEvent.click(within(dialog).getByRole('button', { name: /^Glimmer/ }));
     expect(within(dialog).getByText('A faint light.')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Remove Glimmer' }));

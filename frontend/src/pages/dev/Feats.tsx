@@ -40,7 +40,7 @@ const OPTIONS: CharacterOptions = {
 const LEVELS = Array.from({ length: 20 }, (_, i) => ({ features: i === 0 ? ['Fighting Style', 'Second Wind'] : i === 3 ? ['Ability Score Improvement'] : [] }));
 const FIGHTER: ClassListRow = {
   id: 'cl-fighter', name: 'Fighter', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
-  progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: LEVELS },
+  progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: LEVELS, proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons' } },
 };
 const STARTER = {
   characterName: 'New Character', class: 'Fighter', level: 1, race: 'Human', proficiencyBonus: 2,
@@ -54,6 +54,7 @@ const BRANN = {
   data: {
     ...STARTER, characterName: 'Brann', level: 3, race: 'Dwarf', classes: [{ name: 'Fighter', level: 3 }],
     stats: { strength: score(12), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(10), charisma: score(8) },
+    proficienciesAndLanguages: ['All armor', 'Shields', 'Simple weapons', 'Martial weapons'],
     hp: { maximum: 28, current: 28, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 3 }],
     featuresAndTraits: [{ name: 'Test Feat', source: 'srd', description: 'Taken before.', origin: { kind: 'feat', owner: 'Test Feat' } }, { name: 'Sample Habit', source: 'srd', description: 'Taken before.', origin: { kind: 'feat', owner: 'Sample Habit' } }],
   },

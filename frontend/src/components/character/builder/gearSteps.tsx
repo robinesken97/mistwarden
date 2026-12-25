@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /** The builder's last three steps: equipment, spells, name and picture. */
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Library, Upload } from 'lucide-react';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
@@ -15,7 +15,8 @@ import type { BackgroundRow } from '@/types/characterOptions';
 import { ItemPicker, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import ListChoice from '@/components/character-sheets/fifth-edition/components/ListChoice';
-import { CARD, CARD_TITLE, DotList } from './ui';
+import { RowGroup } from '@/components/ui/Row';
+import { CARD, CARD_TITLE, DotList, Sep } from './ui';
 import { Aside } from './originSteps';
 import BackstoryHelp from '@/components/ai/BackstoryHelp';
 import { AddedItem, EntryList, ItemEntry, SpellEntry } from './libraryEntries';
@@ -45,10 +46,10 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
   const lines = prog?.startingEquipment ?? [];
   const gold = state.gold ?? background?.data.gold ?? 0;
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+    <div className="flex flex-1 flex-col gap-3 lg:min-h-0 lg:flex-row lg:gap-4">
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
-          <div className={CARD_TITLE}>Starting equipment{className ? ` · ${className}` : ''}</div>
+          <div className={CARD_TITLE}>Starting equipment{className && <><Sep />{className}</>}</div>
           {lines.length === 0 && <p className="text-[13px] text-ink-muted">{className ? `${className} lists no starting equipment here. Add what you carry on the right.` : 'Choose a class for its starting equipment, or add items on the right.'}</p>}
           {lines.map((options, i) => {
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
@@ -67,15 +68,15 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
             );
           })}
           {lines.some((options) => options.length === 1) && (
-            <EntryList campaignId={campaignId} kind="items">
+            <EntryList campaignId={campaignId}>
               {lines.filter((options) => options.length === 1).map(([item], i) => <ItemEntry key={i} campaignId={campaignId} name={item} origin="class" showWeight={showWeight} />)}
             </EntryList>
           )}
         </div>
         {background && background.data.equipment.length > 0 && (
           <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
-            <div className={CARD_TITLE}>From the background · {background.name}</div>
-            <EntryList campaignId={campaignId} kind="items">
+            <div className={CARD_TITLE}>From the background<Sep />{background.name}</div>
+            <EntryList campaignId={campaignId}>
               {background.data.equipment.map((e, i) => <ItemEntry key={i} campaignId={campaignId} name={e} origin="background" showWeight={showWeight} />)}
             </EntryList>
           </div>
@@ -87,7 +88,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
         {state.items.length > 0 && (
           // Never shrunk by the aside's column: the aside scrolls instead.
           <div className="shrink-0">
-            <EntryList campaignId={campaignId} kind="items">
+            <EntryList campaignId={campaignId}>
               {state.items.map((item, i) => (
                 <AddedItem key={i} campaignId={campaignId} item={item} showWeight={showWeight}
                   onQuantity={(quantity) => set({ items: state.items.map((x, j) => (j === i ? { ...x, quantity } : x)) })}
@@ -121,18 +122,19 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   const mine = state.lessons?.[lesson.key];
   const spells = mine?.spells ?? [];
   const pick = lesson.pick!;
+  const done = spells.length >= pick.count;
   const write = (next: { list?: string; spells: BuilderState['spells'] }) => set({ lessons: { ...state.lessons, [lesson.key]: next } });
   return (
     <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
       <div className={CARD_TITLE}>{lesson.feature}</div>
-      <p className="text-[13px] text-ink-muted">{offerLine(lesson.owner, pick)}.</p>
+      <p className={cn('text-[13px] text-ink-muted', spells.length > 0 && '[text-box:trim-end_cap_alphabetic]')}>{offerLine(lesson.owner, pick)}.</p>
       {pick.lists && <ListChoice label={`${lesson.feature}: spell list`} value={pick.list!} options={pick.lists} onChange={(list) => write({ list, spells: [] })} />}
       {spells.length > 0 && (
-        <EntryList campaignId={campaignId} kind="spells">
-          {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={lesson.from === 'species' ? 'species' : 'extra'} onRemove={() => write({ ...mine, spells: spells.filter((x) => x !== s) })} />)}
-        </EntryList>
+        <ul className="mt-1">
+          {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} onRemove={() => write({ ...mine, spells: spells.filter((x) => x !== s) })} />)}
+        </ul>
       )}
-      <Button type="button" variant="secondary" icon={Library} onClick={() => setDraft({ out: new Set(), in: new Map() })} className="h-11 justify-center rounded-[10px]">Choose {pick.level === 0 ? (pick.count === 1 ? 'a cantrip' : 'cantrips') : 'spells'}</Button>
+      <Button type="button" variant="secondary" icon={Library} onClick={() => setDraft({ out: new Set(), in: new Map() })} className="h-11 justify-center rounded-[10px]">{done ? 'Change' : 'Choose'} {pick.level === 0 ? (pick.count === 1 ? (done ? 'cantrip' : 'a cantrip') : 'cantrips') : 'spells'}</Button>
       {draft && (
         <SpellStep choice={{ feature: lesson.feature, className: pick.list }} option={lesson.feature} name={lesson.feature} learn={pick} saved={spells.map((s) => s.name)} draft={draft} onDraft={setDraft} campaignId={campaignId}
           onSpell={(s) => found.set(s.name.trim().toLowerCase(), { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })}
@@ -162,30 +164,29 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     return `Added ${s.name}.`;
   };
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+    <div className="flex flex-1 flex-col gap-3 lg:min-h-0 lg:flex-row lg:gap-4">
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div className={cn(CARD, 'flex flex-col gap-2 p-4')}>
-          <div className={CARD_TITLE}>Spells{className ? ` · ${className} ${classLevel}` : ''}</div>
+          <div className={CARD_TITLE}>Spells{className && <><Sep />{className} {classLevel}</>}</div>
           {!caster && <p className="text-[13px] text-ink-muted">{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
           {caster && (
             <p className="text-[13px] text-ink-muted">
-              {[row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean).join(' · ')}
+              {[row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean)
+                .map((part, i) => <Fragment key={part}>{i > 0 && <Sep />}{part}</Fragment>)}
             </p>
           )}
-          {state.spells.length === 0 && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
+          {state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0) && <p className="text-[13px] text-ink-muted">None chosen yet.</p>}
           {lessons.flatMap((l) => lessonSpells(l, state)
             .filter((t) => state.spells.some((s) => s.name.trim().toLowerCase() === t.name.trim().toLowerCase()))
             .map((t) => <p key={`${l.key}:${t.name}`} className="text-[13px] text-warning-ink">{l.feature} teaches {t.name} already. It counts there, so choose another for the class.</p>))}
           {spellsByLevel(state.spells).map((group) => (
-            <div key={group.level} className="flex flex-col gap-1.5">
-              <h3 className="font-sans text-[13px] font-bold text-ink">{group.level === 0 ? 'Cantrips' : levelInWords(group.level)} <span className="font-normal text-ink-muted">· {group.spells.length}</span></h3>
-              <EntryList campaignId={campaignId} kind="spells">
+            <RowGroup key={group.level} title={group.level === 0 ? 'Cantrips' : levelInWords(group.level)} count={group.spells.length}>
+              <ul>
                 {group.spells.map((s) => (
-                  <SpellEntry key={s.name} campaignId={campaignId} spell={s} origin={s.librarySpellId ? 'class' : 'extra'}
-                    onRemove={() => set({ spells: state.spells.filter((x) => x !== s) })} />
+                  <SpellEntry key={s.name} campaignId={campaignId} spell={s} onRemove={() => set({ spells: state.spells.filter((x) => x !== s) })} />
                 ))}
-              </EntryList>
-            </div>
+              </ul>
+            </RowGroup>
           ))}
         </div>
         {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
@@ -220,8 +221,8 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
   picture: string | null; onPicture: (file: File | null) => void; summary: Array<{ key: string; origin: 'species' | 'class' | 'background' | 'extra'; children: React.ReactNode }>;
 }) {
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto">
+    <div className="flex flex-1 flex-col gap-3 lg:min-h-0 lg:flex-row lg:gap-4">
+      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div className={cn(CARD, 'grid grid-cols-1 gap-4 p-4 sm:grid-cols-[120px_minmax(0,1fr)]')}>
           <div className="flex flex-col items-center gap-2">
             <span className="grid size-[120px] place-items-center overflow-hidden rounded-full border-2 border-ink/12 bg-canvas">

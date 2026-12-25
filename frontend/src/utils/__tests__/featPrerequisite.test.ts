@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { FeatRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { featStanding, prerequisiteMet } from '../featPrerequisite';
+import { buildCharacter, emptyBuilderState } from '../characterBuilder';
 
 const sheet = (data: Record<string, unknown> = {}): FifthEditionCharacterData => ({
   race: 'High Elf', stats: { strength: { score: 12, modifier: 1 }, dexterity: { score: 14, modifier: 2 } }, featuresAndTraits: [], ...data,
@@ -36,6 +37,14 @@ describe('prerequisiteMet', () => {
     expect(prerequisiteMet('Elf', sheet({ race: 'Half-Elf' }), SPECIES)).toBe(false);
     expect(prerequisiteMet('A heart of stone', sheet(), SPECIES)).toBeUndefined();
   });
+});
+
+it('reads the armor a Fighter 1 of the builder has', () => {
+  // The SRD Fighter's proficiencies, as the class import reads them.
+  const cls = { name: 'Fighter', source: 'srd', description: null, progression: { hitDie: 10, savingThrows: ['strength', 'constitution'] as const, casterKind: 'none' as const, subclassLevel: 3,
+    levels: Array.from({ length: 20 }, () => ({ features: [] })), proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons' } } };
+  const sheet = buildCharacter({ proficienciesAndLanguages: [], featuresAndTraits: [], inventory: [], hp: { maximum: 10, current: 10, temporary: 0 } } as unknown as FifthEditionCharacterData, { ...emptyBuilderState(), cls: { name: 'Fighter', level: 1 } } as never, { cls: cls as never, library: [cls as never] });
+  expect(prerequisiteMet('Proficiency with heavy armor', sheet, [])).toBe(true);
 });
 
 describe('featStanding', () => {
