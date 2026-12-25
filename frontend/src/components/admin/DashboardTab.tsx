@@ -64,7 +64,7 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
 
   const uploads = stats?.uploadsDisk;
   const count = (value: number | undefined, name: string, line?: string) => (
-    <Row lead={<span className="w-14 shrink-0 text-center text-base font-bold text-ink tabular-nums">{value ?? '\u2014'}</span>} title={name} line={line} />
+    <Row lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{value ?? '\u2014'}</span>} title={name} line={line} />
   );
 
   return (
@@ -91,14 +91,15 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
             </div>
           )}
           <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
-            <RowGroup title="System overview" icon={BarChart3} headAs="h2">
+            {/* The figures' column is wider than a ring: it fits "185.5 MB" (rules §2, a value column takes the leading slot). */}
+            <RowGroup title="System overview" icon={BarChart3} headAs="h2" className="[&_.row]:grid-cols-[4.5rem_minmax(0,1fr)_auto]! [&_.row-ring]:w-18!">
               {count(stats?.userCount, 'Users')}
               {count(stats?.campaignCount, 'Campaigns', stats ? `${stats.activeCampaignCount} active` : undefined)}
               {count(stats?.sessionCount, 'Sessions', stats ? `${stats.activeSessionCount} live` : undefined)}
               {count(stats?.characterCount, 'Characters')}
               {count(stats?.mapCount, 'Maps')}
               <Row
-                lead={<span className="w-14 shrink-0 text-center text-base font-bold text-ink tabular-nums">{stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014'}</span>}
+                lead={<span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums">{stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014'}</span>}
                 title="Storage"
                 line={uploads && <span className={cn(uploads.warning && 'text-danger-ink')}>{formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free on disk</span>}
               />

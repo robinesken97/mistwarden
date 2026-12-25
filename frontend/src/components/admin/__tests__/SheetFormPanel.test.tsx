@@ -28,14 +28,14 @@ describe('Sheet form PDF', () => {
   it('says when no form is uploaded', async () => {
     api.getSheetForm.mockRejectedValue({ response: { status: 404 } });
     show();
-    expect(await screen.findByText('No form uploaded.')).toBeInTheDocument();
-    expect(screen.getByText('Upload form…')).toBeInTheDocument();
+    expect(await screen.findByText('No form uploaded')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload form' })).toBeInTheDocument();
   });
 
   it('counts the uploaded form’s fields it fills', async () => {
     api.getSheetForm.mockResolvedValue(await form(['CharacterName', 'Race ', 'Something else']));
     show();
-    expect(await screen.findByText('A form is uploaded: Mistwarden fills 2 of its 3 fields.')).toBeInTheDocument();
+    expect(await screen.findByText('Mistwarden fills 2 of its 3 fields.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument();
   });
 
@@ -43,8 +43,8 @@ describe('Sheet form PDF', () => {
     api.getSheetForm.mockRejectedValue({ response: { status: 404 } });
     api.uploadSheetForm.mockRejectedValue({ isAxiosError: true, response: { status: 400, data: { message: 'The PDF has no form fields to fill.' } } });
     show();
-    await screen.findByText('No form uploaded.');
-    fireEvent.change(screen.getByLabelText('Upload form…'), { target: { files: [new File(['%PDF-1.7'], 'plain.pdf', { type: 'application/pdf' })] } });
+    await screen.findByText('No form uploaded');
+    fireEvent.change(screen.getByLabelText('Sheet form PDF file'), { target: { files: [new File(['%PDF-1.7'], 'plain.pdf', { type: 'application/pdf' })] } });
     expect(await screen.findByRole('alert')).toHaveTextContent('The PDF has no form fields to fill.');
   });
 });

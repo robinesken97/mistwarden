@@ -173,16 +173,17 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
 
   const reload = () => loadAdminAssets(adminAssetsPage, adminAssetsScope, adminAssetsType, debouncedAdminAssetsSearch, adminAssetsOwner);
   const filtered = !!(adminAssetsScope || adminAssetsType || adminAssetsSearch || adminAssetsOwner);
-  const filter = (label: string, value: string, options: [string, string][], set: (value: string) => void, title?: string) => (
+  // `words`: what the closed filter shows and keeps room for, where the menu's own words are too long for a third of the row.
+  const filter = (label: string, value: string, options: [string, string][], set: (value: string) => void, title?: string, words?: { short: string; widest: string[] }) => (
     <FilterSelect
       aria-label={label}
       title={title}
       value={value}
       onChange={(e) => set(e.target.value)}
-      short={options.find(([v]) => v === value)?.[1] ?? ''}
-      widest={options.map(([, words]) => words)}
+      short={words?.short ?? options.find(([v]) => v === value)?.[1] ?? ''}
+      widest={words?.widest ?? options.map(([, label]) => label)}
     >
-      {options.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+      {options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
     </FilterSelect>
   );
   const menuAsset = menu && adminAssets.find((a) => a.id === menu.key);
@@ -263,7 +264,7 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
           {filter('Scope', adminAssetsScope, SCOPES, setAdminAssetsScope)}
           {filter('Type', adminAssetsType, TYPES, setAdminAssetsType)}
           {/* An asset whose uploader was deleted, in no campaign, is readable by admins alone. */}
-          {filter('Uploader', adminAssetsOwner, OWNERS, setAdminAssetsOwner)}
+          {filter('Uploader', adminAssetsOwner, OWNERS, setAdminAssetsOwner, undefined, { short: adminAssetsOwner ? 'No uploader' : 'Any uploader', widest: ['Any uploader', 'No uploader'] })}
         </LibraryFilterRow>
       </div>
 

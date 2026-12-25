@@ -19,7 +19,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { classSymbol } from '@/utils/libraryRowContent';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Row, RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -53,6 +53,7 @@ type Kind = (typeof LIBRARY_KINDS)[number] | 'tables';
 const kindLabel = (k: Kind) => (k === 'tables' ? 'Tables' : KIND_LABELS[k]);
 const kindIcon = (k: Kind) => (k === 'tables' ? Dices : KIND_ICONS[k]);
 const count = (counts: LibrarySource['counts'], k: Kind) => counts[k] ?? 0;
+const counted = (k: Kind, n: number) => (k === 'tables' ? `${n} ${n === 1 ? 'table' : 'tables'}` : countOf(k, n));
 
 /** What a book's second line says: its tag, edition and when it came. */
 const bookLine = (s: LibrarySource) => facts(tagLabel(s.tag), s.edition, s.builtIn ? 'Built in' : `Imported ${importedDay(s.importedAt)}`);
@@ -169,10 +170,7 @@ export default function AdminLibraryTab() {
             {sources.map((s) => (
               <div key={s.tag} role="row" data-menu={s.tag} className={gridRow} style={columns}>
                 {bookRing}
-                <span role="rowheader" className="flex min-w-0 flex-col gap-3 pl-3">
-                  <b className="text-base leading-tight font-semibold text-ink">{sourceName(s)}</b>
-                  <span className="text-sm leading-tight text-ink-muted">{bookLine(s)}</span>
-                </span>
+                <span role="rowheader" className="min-w-0 pl-3"><RowText title={sourceName(s)} line={bookLine(s)} /></span>
                 {cells(s.counts)}
                 <span role="cell" className="flex justify-end">{more(s)}</span>
               </div>
@@ -195,7 +193,8 @@ export default function AdminLibraryTab() {
                 line={(
                   <>
                     {bookLine(s)}
-                    <span className="mt-3 block">{facts(...kinds.filter((k) => count(s.counts, k) > 0).map((k) => `${count(s.counts, k)} ${kindLabel(k).toLowerCase()}`))}</span>
+                    {/* flow-root: the wrapper's 12 px do not collapse into the lines of parts around them. */}
+                    <span className="row-line flow-root">{facts(...kinds.filter((k) => count(s.counts, k) > 0).map((k) => counted(k, count(s.counts, k))))}</span>
                   </>
                 )}
                 trailing={more(s)}
@@ -203,7 +202,7 @@ export default function AdminLibraryTab() {
             ))}
             <Row
               title="All books, after duplicates"
-              line={facts(...kinds.filter((k) => count(total, k) > 0).map((k) => `${count(total, k)} ${kindLabel(k).toLowerCase()}`))}
+              line={facts(...kinds.filter((k) => count(total, k) > 0).map((k) => counted(k, count(total, k))))}
             />
           </>
         ))}

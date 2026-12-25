@@ -439,12 +439,13 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     const isSelf = u.id === userId;
     const isPending = u.isApproved === false;
     const open = openId === u.id;
-    const wide = open ? undefined : 'max-sm:hidden';
+    const wide = open ? undefined : 'max-sm:hidden!';
     const fact = (words: string) => <span className={wide}>{words}</span>;
     return (
       <Row
         key={u.id}
         data-menu={u.id}
+        className="relative"
         fill={open ? 'max-sm:before:bg-fill max-sm:before:ring-1 max-sm:before:ring-inset max-sm:before:ring-brand/50' : undefined}
         lead={<span className="size-10"><Avatar name={u.displayName} /></span>}
         title={

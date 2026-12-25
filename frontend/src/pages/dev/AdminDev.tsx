@@ -91,7 +91,7 @@ const asset = (id: string, type: string, scope: string, name: string, size: numb
      campaign: campaignId ? { id: campaignId, name: 'Harbour of Glass' } : null });
 const ASSETS = EMPTY ? [] : [
   asset('a1', 'MAP', 'CAMPAIGN', 'Drowned chapel', 4.2 * MB, 'u-maren', 'hog'),
-  asset('a2', 'AUDIO', 'PERSONAL', 'Tide bells', 6.1 * MB, 'u-jonas'),
+  asset('a2', 'AUDIO', 'USER', 'Tide bells', 6.1 * MB, 'u-jonas'),
   asset('a3', 'TOKEN', 'GLOBAL', 'Lighthouse keeper', 0.3 * MB),
   asset('a4', 'DOCUMENT', 'GLOBAL', 'Letter from the harbour master with a very long file name indeed', 1.4 * MB, null),
 ];

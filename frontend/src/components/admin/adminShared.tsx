@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** What the Admin page's tabs share: how they write dates, their rows' second lines and slots, and their loading and failed states. */
 
+import { isValidElement } from 'react';
 import { createPortal } from 'react-dom';
 import { RefreshCw } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -57,9 +58,9 @@ export function expiresIn(dateStr: string | null, now: Date = new Date()): strin
   return minutes < 60 ? `Expires in ${minutes} min` : `Expires in ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
-/** A row's second line: its facts apart by short hairlines, what is empty left out. */
+/** A row's second line: its facts apart by short hairlines, what is empty left out. A part given as an element hands its class to the part's box, so a hidden part takes its hairline with it. */
 export const facts = (...parts: (React.ReactNode | false | null | undefined)[]) => (
-  <span className="library-row-parts">{parts.filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span>
+  <span className="library-row-parts">{parts.filter(Boolean).map((part, i) => <span key={i} className={isValidElement<{ className?: string }>(part) ? part.props.className : undefined}>{part}</span>)}</span>
 );
 
 /** Where a row's "..." stands: a 44 px hit area that does not make the row taller. */
