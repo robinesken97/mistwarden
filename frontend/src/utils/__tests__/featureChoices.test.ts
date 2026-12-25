@@ -35,3 +35,10 @@ describe('picks kept for a save', () => {
     expect(addPicks({ x: [tome, learn] }, 'x', [{ action: 'unpick', feature: 'x', option: 'Pact of the Tome' }])).toEqual({ x: [] });
   });
 });
+
+it('asks a Hunter for the prey at 3rd level and writes the pick as the sheet lists it', () => {
+  const hunter = { classes: [{ name: 'Ranger', level: 3, subclass: 'Hunter' }], level: 3, featuresAndTraits: [{ name: "Hunter's Prey", description: '' }] };
+  const made = withPicks(hunter, [], { 'subclass:hunter:hunter\'s prey': [{ action: 'pick', feature: "subclass:hunter:hunter's prey", option: 'Colossus Slayer' }] });
+  expect(made.changes).toHaveLength(1);
+  expect(JSON.stringify((made.sheet as { featuresAndTraits: unknown }).featuresAndTraits)).toContain("Hunter's Prey: Colossus Slayer");
+});
