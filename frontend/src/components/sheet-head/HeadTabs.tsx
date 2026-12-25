@@ -35,7 +35,7 @@ interface HeadTabsProps<Id extends string> {
 }
 
 /** The 12 px round flare on each side of the active tab's foot. */
-const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 before:bg-[radial-gradient(circle_at_0_0,transparent_11.5px,rgb(var(--rgb-bg-surface))_12px)] after:absolute after:bottom-0 after:left-full after:size-3 after:-scale-x-100 after:bg-[radial-gradient(circle_at_0_0,transparent_11.5px,rgb(var(--rgb-bg-surface))_12px)]';
+const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 before:bg-[radial-gradient(circle_at_0_0,transparent_calc(0.75rem-0.5px),rgb(var(--rgb-bg-surface))_0.75rem)] after:absolute after:bottom-0 after:left-full after:size-3 after:-scale-x-100 after:bg-[radial-gradient(circle_at_0_0,transparent_calc(0.75rem-0.5px),rgb(var(--rgb-bg-surface))_0.75rem)]';
 
 export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush, wrap, controls }: HeadTabsProps<Id>) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);

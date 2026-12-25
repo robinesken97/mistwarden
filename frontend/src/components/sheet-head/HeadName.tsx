@@ -11,13 +11,14 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { INK, INK_ROW } from './types';
 
+import HeadPill, { type ModePill } from './HeadPill';
 import { SKETCH_LINE } from './InkIcon';
 
 interface HeadNameProps {
   name: string;
   /** "Human", "Paladin 5": one part each. */
   type?: ReactNode[];
-  pill?: string;
+  pill?: string | ModePill;
   /** State rings (and a "+10" pill), then the head's buttons (IconButton ghost size="hit"). */
   rings?: ReactNode;
   buttons?: ReactNode;
@@ -47,6 +48,9 @@ export default function HeadName({ name, type, pill, rings, buttons, creature, l
     if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(measure);
     watch.observe(root);
+    // The panel's fold button comes into the slot after the first measure.
+    const slot = root.querySelector('[data-head-slot]');
+    if (slot) watch.observe(slot);
     return () => watch.disconnect();
   }, [type, rings, buttons]);
 
@@ -60,9 +64,7 @@ export default function HeadName({ name, type, pill, rings, buttons, creature, l
         <h2 className={cn('min-w-0 font-body text-2xl leading-[1.875rem] font-bold break-words text-ink', INK)}>{name}</h2>
         {pill && (
           <span className={cn(INK_ROW, 'shrink-0 text-2xl font-bold')}>
-            <span className="inline-flex h-6 items-center rounded-full bg-fill px-2.5 text-xs font-semibold text-ink-muted">
-              <span className={INK}>{pill}</span>
-            </span>
+            <HeadPill pill={pill} />
           </span>
         )}
       </div>

@@ -58,6 +58,18 @@ describe('Inventory tab', () => {
     expect(panel.textContent).toContain('Off hand');
   });
 
+  // Pact of the Blade names one melee weapon; the old window's row had the button.
+  it('marks the weapon a feature names, melee for the pact weapon', () => {
+    const markWeapon = vi.fn();
+    const inventory = [...gear.inventory, { name: 'Longbow', weight: 2, equippable: true }];
+    show({ live: fake({ markWeapon }), data: { ...gear, inventory, features: [{ name: 'Pact of the Blade', description: '' }] } });
+    open('Greatsword');
+    fireEvent.click(button('Pact weapon: Greatsword'));
+    expect(markWeapon).toHaveBeenCalledWith(2, 'Greatsword', 'pactWeapon', true);
+    open('Longbow');
+    expect(screen.queryByRole('button', { name: 'Pact weapon: Longbow' })).toBeNull();
+  });
+
   it('leaves weight out where the campaign does not track it', () => {
     expect(show({ track: false }).textContent).not.toMatch(/\d lb/);
   });

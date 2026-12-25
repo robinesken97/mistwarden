@@ -26,12 +26,12 @@ it('starts folded below 1,280 px and open from there, and saves neither start', 
 it('keeps a tab the user opened or folded, on any width', () => {
   wide(false);
   const { result } = renderHook(() => useWidePanel());
-  act(() => result.current.choose({ open: true, party: true }));
-  expect(result.current).toMatchObject({ open: true, party: true });
+  act(() => result.current.choose({ open: true, part: 'party' }));
+  expect(result.current).toMatchObject({ open: true, part: 'party' });
   wide(true);
   const again = renderHook(() => useWidePanel()).result.current;
-  expect(again).toMatchObject({ open: true, party: true });
-  act(() => again.choose({ open: false, party: false }));
+  expect(again).toMatchObject({ open: true, part: 'party' });
+  act(() => again.choose({ open: false, part: 'sheet' }));
   wide(true);
   expect(renderHook(() => useWidePanel()).result.current.open).toBe(false);
 });
@@ -40,9 +40,18 @@ it('drops the old column sizes and ignores a saved value it cannot read', () => 
   localStorage.setItem('react-resizable-panels:cozyvtt-session-layout', '{"party":0,"map":75,"rail":25}');
   localStorage.setItem(WIDE_PANEL_KEY, '{not json');
   wide(true);
-  expect(renderHook(() => useWidePanel()).result.current).toMatchObject({ open: true, party: false });
+  expect(renderHook(() => useWidePanel()).result.current).toMatchObject({ open: true, part: 'session' });
   expect(localStorage.getItem('react-resizable-panels:cozyvtt-session-layout')).toBeNull();
   localStorage.setItem(WIDE_PANEL_KEY, '{"open":"yes"}');
   wide(false);
   expect(renderHook(() => useWidePanel()).result.current.open).toBe(false);
+});
+
+it('reads a choice saved before the sheet had its place', () => {
+  const part = (saved: object) => {
+    localStorage.setItem(WIDE_PANEL_KEY, JSON.stringify(saved));
+    return renderHook(() => useWidePanel()).result.current.part;
+  };
+  expect([part({ open: true, party: true }), part({ open: true, party: false }), part({ open: true, part: 'sheet' }), part({ open: true, part: 'gone' })])
+    .toEqual(['party', 'session', 'sheet', 'session']);
 });

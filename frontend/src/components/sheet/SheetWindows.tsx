@@ -1,11 +1,12 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * The windows behind the sheet menu: a number typed by hand (Armor Class, Speed, Max hit points), XP, and the notes
+ * The windows behind the sheet menu: a number typed by hand (Armor Class, Speed, Max hit points), XP, the roll mode, and the notes
  * with the portrait. All write through the live actions the old sheet uses.
  */
 
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Footprints, Heart, Image, NotebookPen, Sparkles, UserRound } from 'lucide-react';
+import { Dices, Footprints, Heart, Image, NotebookPen, Sparkles, UserRound } from 'lucide-react';
+import { RollModeControl } from '@/components/character-sheets/RollModeControl';
 import { Button, Input, Modal } from '@/components/ui';
 import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { RowGroup } from '@/components/ui/Row';
@@ -16,7 +17,7 @@ import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
 
-export type SheetWindow = 'armorClass' | 'speed' | 'maximum' | 'xp' | 'notes';
+export type SheetWindow = 'armorClass' | 'speed' | 'maximum' | 'xp' | 'notes' | 'rollMode';
 
 interface Props {
   window: SheetWindow | null;
@@ -37,11 +38,25 @@ export default function SheetWindows({ window, ...rest }: Props) {
   if (window === 'armorClass' || window === 'speed') return <ValueWindow stat={window} {...rest} />;
   if (window === 'maximum') return <MaximumWindow {...rest} />;
   if (window === 'xp') return <XpWindow {...rest} />;
+  if (window === 'rollMode') return <RollModeWindow {...rest} />;
   if (window === 'notes') return <NotesWindow {...rest} />;
   return null;
 }
 
 type WindowProps = Omit<Props, 'window'>;
+
+/** The d20 rolls' mode until it is changed; the head shows it while it is not Normal. */
+function RollModeWindow({ props, onClose }: WindowProps) {
+  const { character, rollMode = 'normal', onRollModeChange } = props;
+  return (
+    <Modal open onClose={onClose} title="Roll mode" icon={Dices} size="sm" phoneSheet footer={<Button variant="soft-accent" onClick={onClose}>Done</Button>}>
+      <div className="flex flex-col gap-3">
+        <RollModeControl mode={rollMode} onChange={(mode) => onRollModeChange?.(mode)} gameSystem={character.gameSystem} sheet />
+        <p className={HINT}>Every d20 rolled from this sheet, until you change it.</p>
+      </div>
+    </Modal>
+  );
+}
 
 /** One field over its hint, with Cancel and the button that takes what is typed. */
 function FieldWindow({ title, icon, label, done = 'Done', ready, start, placeholder, hint, extra, onDone, onClose }: {

@@ -15,6 +15,8 @@ import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
 import { LIBRARY_KEY, NO_COVER, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, NowPlaying } from '@/types';
+import { useOpenSheet } from '@/stores/openSheetStore';
+import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
 const state = vi.hoisted(() => ({
@@ -56,18 +58,19 @@ function stubWidth(wide: boolean) {
   }));
 }
 
-function renderTable({ isOwner = false, layout, status }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string } = {}) {
+function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string; gameSystem?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
     onLeft: vi.fn(),
   };
-  render(
-    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, party: <div>Party part</div> }}>
-      <DesktopTable layout={layout} campaign={status ? ({ ...campaign, status } as Campaign) : campaign} isOwner={isOwner} {...props} />
-    </TableHosts>,
+  const table = (as = layout) => (
+    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <div>Sheet part</div>, party: <div>Party part</div> }}>
+      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
+    </TableHosts>
   );
-  return props;
+  const { rerender } = render(table());
+  return { ...props, turn: (as: 'phone' | 'tablet') => rerender(table(as)) };
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -90,7 +93,8 @@ beforeEach(() => {
   useAtmosphereStore.getState().reset();
   window.localStorage.clear();
   useGameStore.getState().clearGameState();
-  useTableChrome.setState({ library: null, libraryTab: null });
+  useTableChrome.setState({ library: null, libraryTab: null, waiting: 0 });
+  useOpenSheet.setState({ asked: null, raised: 0, shown: null });
   stubWidth(false);
 });
 
@@ -199,6 +203,85 @@ describe('the tabs and their panel', () => {
     stubWidth(false);
     renderTable();
     expect(selectedTabs()).toEqual([tab('Notes')]);
+  });
+});
+
+describe('the character sheet', () => {
+  const FIFTH = { gameSystem: 'FIFTH_EDITION' };
+  const shown = () => useTableChrome.getState().sheetShown;
+  const raise = () => act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
+
+  it('is the first tab at a 5E table, for the DM and players alone', () => {
+    const first = () => screen.getAllByRole('tab')[0].getAttribute('id');
+    renderTable(FIFTH);
+    expect(first()).toBe('session-tab-sheet');
+    for (const [role, more] of [['SPECTATOR', FIFTH], ['PLAYER', { gameSystem: 'FLEXIBLE' }]] as const) {
+      cleanup();
+      state.role = role;
+      renderTable(more);
+      expect(first()).toBe('session-tab-party');
+    }
+    cleanup();
+    renderTable(FIFTH);
+    expect(first()).toBe('session-tab-sheet');
+  });
+
+  it('comes up when one is asked for, over a Library panel too', () => {
+    renderTable(FIFTH);
+    act(() => openLibrary('spells'));
+    raise();
+    expect(folded()).toBe(false);
+    expect(selectedTabs().map((t) => t.id)).toEqual(['session-tab-sheet']);
+    expect(shown()).toBe(true);
+    fireEvent.click(tab('Party'));
+    expect(shown()).toBe(false);
+    raise();
+    expect(shown()).toBe(true);
+  });
+
+  it.each(['tablet', 'phone'] as const)('comes up at the middle height on a %s, in front of what waits', (layout) => {
+    renderTable({ ...FIFTH, layout });
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    raise();
+    expect(panel().dataset.dockSize).toBe('mid');
+    expect(shown()).toBe(true);
+  });
+
+  it('stays shown as the tablet turns, and does not come up over a folded dock from Party', () => {
+    const { turn } = renderTable(FIFTH);
+    raise();
+    turn('tablet');
+    expect(shown()).toBe(true);
+    cleanup();
+    localStorage.clear();
+    const party = renderTable(FIFTH);
+    fireEvent.click(tab('Party'));
+    party.turn('tablet');
+    expect(shown()).toBe(false);
+    expect(panel().dataset.dockSize).toBe('folded');
+  });
+
+  it('shows for a reader without the tab, and the Log comes back without a sheet', () => {
+    state.role = 'SPECTATOR';
+    renderTable(FIFTH);
+    raise();
+    expect(selectedTabs()).toHaveLength(0);
+    expect(folded()).toBe(false);
+    act(() => useOpenSheet.setState({ shown: null }));
+    expect(selectedTabs()).toHaveLength(1);
+  });
+
+  it('stays beside the map while an area is placed, and folds where it lies on it', () => {
+    renderTable(FIFTH);
+    raise();
+    act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT)); });
+    expect(folded()).toBe(false);
+    cleanup();
+    renderTable({ ...FIFTH, layout: 'tablet' });
+    raise();
+    act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT)); });
+    expect(panel().dataset.dockSize).toBe('folded');
+    expect(shown()).toBe(false);
   });
 });
 

@@ -53,7 +53,7 @@ const paladin = sheetOf({
   spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [] },
 });
 
-const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn() };
+const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() };
 type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
 function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null }: Extra & { start: FifthEditionCharacterData }) {
@@ -62,7 +62,7 @@ function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, cri
   const riderPicks = useState({});
   const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: 'auto', recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; } } as unknown as SheetLive;
+  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; } } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
   return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
@@ -487,5 +487,23 @@ describe('Reactions', () => {
     draw({ start: fighter, part: Reactions, view: true });
     expect(screen.getByText('Opportunity Attack')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Opportunity Attack with/ })).toBeNull();
+  });
+});
+
+describe('a weapon spell cast from its attack', () => {
+  const favored = sheetOf({
+    classes: [{ name: 'Paladin', level: 5 }], inventory: [{ name: 'Longsword', equipped: true }],
+    spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }] },
+  });
+
+  it('has its Cast under each weapon, and a reader has none', async () => {
+    draw({ start: favored });
+    const casts = screen.getAllByRole('button', { name: 'Cast Divine Favor' });
+    expect(casts).toHaveLength(2);
+    await userEvent.click(casts[0]);
+    expect(roll.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Divine Favor', slotLevel: 1 }));
+    cleanup();
+    draw({ start: favored, view: true });
+    expect(screen.queryByRole('button', { name: 'Cast Divine Favor' })).toBeNull();
   });
 });
