@@ -83,7 +83,7 @@ beforeAll(async () => {
     { userId: pId, campaignId, role: 'PLAYER', characterIds: [charA] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       tok('tokA', { characterId: charA, controlledBy: pId, type: 'player' }),
       tok('gob'),

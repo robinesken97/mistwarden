@@ -34,6 +34,8 @@ export interface TurnMovement {
   /** The turn's action and bonus action as the server marks them. */
   actionUsed: boolean;
   bonusUsed: boolean;
+  /** Nonmagical difficult terrain costs it nothing more (TurnEconomy.strides). */
+  strides: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -51,7 +53,8 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed };
+  const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides === true : false));
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -73,6 +76,7 @@ const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
 
 const NO_CELLS: ReadonlySet<string> = new Set();
 const NO_COSTS: ReadonlyMap<string, number> = new Map();
+const NO_MAGIC = { cells: NO_CELLS, costs: NO_COSTS };
 
 /**
  * The measured path's token and its budget: the token on the ruler's start
@@ -90,6 +94,8 @@ export function useMovePath(
   costly: ReadonlyMap<string, number> = NO_COSTS,
   /** The tokens whose move takes a grappled creature along at half their speed (map/grapples.ts). */
   halved: ReadonlySet<string> = NO_CELLS,
+  /** What of the areas' ground a spell made: all that slows a token that `strides`, as the server counts it on its turn. */
+  magic: { cells: ReadonlySet<string>; costs: ReadonlyMap<string, number> } = NO_MAGIC,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -100,7 +106,9 @@ export function useMovePath(
   const fighting = useTurnMovement(token?.id);
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
-  const difficult = useMemo(() => new Set([...difficultCellSet(cells), ...areaCells]), [cells, areaCells]);
+  const strides = moved?.strides === true;
+  const difficult = useMemo(() => (strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
+  const ground = strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
   const dragging = !!moved && !!token && halved.has(token.id);
   const feetPerSquare = (map?.feetPerSquare || 5) * (dragging ? 2 : 1);
@@ -115,7 +123,7 @@ export function useMovePath(
   const statSpeed = token?.statBlock?.speed;
   const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions);
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly, size, slowed }, movedFt, budgetFt }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, costly, slowed, movedFt, budgetFt],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed }, movedFt, budgetFt }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, movedFt, budgetFt],
   );
 }

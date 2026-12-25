@@ -492,10 +492,43 @@ export function isRangedWeapon(weapon: WeaponSide): boolean {
   return range ? range === 'ranged' : !!srdWeaponByName(weapon.name ?? '')?.ranged;
 }
 
-/** An item's symbol by its kind (a bag for any other), in a grey ring; a `weapon` known to be ranged shows the bow. */
+/**
+ * The common SRD gear, packs and tools with a drawing of their own, by a word of the name; the first row that matches wins
+ * ("crossbow bolt case" is a case, "potter's tools" no pot). Only for kinds that say no more than "a thing": a weapon,
+ * armour, potion or ring keeps its kind's symbol, and what no row knows keeps the sack.
+ */
+const GEAR: ReadonlyArray<readonly [RegExp, string]> = ([
+  ['bedroll', 'rolled-cloth'], ['blanket', 'blanket'], ['torch(es)?', 'torch'], ['rope', 'knot'],
+  ['waterskin|canteen', 'water-flask'], ['rations?|food', 'meal'], ['tinderbox|flint and steel', 'campfire'],
+  ['mess kit|cook[’\']s|pot', 'camp-cooking-pot'], ['thieves|lockpicks?', 'lockpicks'], ['backpack|pack', 'school-bag'],
+  ['holy symbol|reliquary|emblem', 'holy-grail'], ['herbalism|mistletoe|herbs?', 'herbs-bundle'], ['healer[’\']s', 'first-aid-kit'],
+  ['poisoner[’\']s|poison', 'poison-bottle'], ['calligrapher[’\']s|forgery|ink|quill', 'quill-ink'], ['(spell)?book|tome', 'book-cover'],
+  ['parchment|paper|letter', 'item-scroll'], ['chest|case', 'chest'], ['candles?', 'candles'], ['lantern|lamp', 'lantern'],
+  ['crowbar', 'crowbar'], ['hammer', 'claw-hammer'], ['pitons?|spikes?|nails?', 'nails'], ['grappling|climber[’\']s', 'grapple'],
+  ['clothes|outfit|vestments', 'shirt'], ['cloak|robes?', 'cloak'], ['tent', 'camping-tent'], ['pouch', 'pouch-with-beads'],
+  ['lock', 'padlock'], ['key', 'key'], ['manacles|chain(?! mail| shirt)', 'manacles'], ['spyglass', 'spyglass'], ['magnifying', 'magnifying-glass'],
+  ['bell', 'ringing-bell'], ['whistle', 'whistle'], ['ladder', 'ladder'], ['pole', 'bo'], ['barrel', 'barrel'], ['basket', 'basket'],
+  ['bucket', 'empty-wood-bucket'], ['tankard|brewer[’\']s', 'beer-stein'], ['jug|pitcher', 'jug'],
+  ['vial|bottle|flask|acid|oil|holy water|antitoxin|perfume', 'square-bottle'], ['soap', 'soap'], ['sealing wax', 'wax-seal'],
+  ['caltrops', 'caltrops'], ['ball bearings', 'marbles'], ['shovel', 'spade'], ['pick', 'war-pick'], ['crystal|orb', 'crystal-ball'],
+  ['quiver', 'quiver'], ['arrows?|bolts?|bullets?|needles?', 'arrow-cluster'], ['smith[’\']s', 'anvil-impact'],
+  ['carpenter[’\']s|woodcarver[’\']s', 'hand-saw'], ['painter[’\']s', 'paint-brush'],
+  ['weaver[’\']s|leatherworker[’\']s|cobbler[’\']s|sewing', 'sewing-needle'], ['navigator[’\']s|cartographer[’\']s', 'compass'],
+  ['mason[’\']s', 'trowel'], ['tinker[’\']s', 'gears'], ['disguise', 'domino-mask'], ['flute|shawm', 'flute'], ['drum', 'drum'],
+  ['lute|viol|dulcimer', 'guitar'], ['lyre', 'lyre'], ['horn', 'hunting-horn'], ['bagpipes', 'bagpipes'], ['dice', 'rolling-dices'],
+  ['cards?', 'card-random'], ['fishing', 'fishing-pole'], ['scales?(?! mail)', 'scales'], ['abacus', 'abacus'], ['hourglass', 'hourglass'],
+  ['mirror', 'mirror-mirror'],
+] as const).map(([words, drawing]) => [new RegExp(`\\b(${words})\\b`, 'i'), drawing.startsWith('item-') ? drawing : `gear-${drawing}`]);
+const PLAIN_KINDS: ReadonlySet<string> = new Set(['', 'gear', 'wondrous', 'tool']);
+
+/**
+ * An item's symbol in a grey ring: a named piece of gear its own, else its kind's (a sack for any other); a `weapon` known to
+ * be ranged shows the bow. The sheet's Inventory, the Item Library and the printed sheet all draw it from here.
+ */
 export function itemSymbol(kind: string, weapon?: WeaponSide | null): { src: string; ring: string } {
   const shown = kind === 'weapon' && weapon && isRangedWeapon(weapon) ? 'bow' : kind;
-  return { src: ICON_URLS[`item-${shown}`] ?? ICON_URLS.item, ring: KIND_RING.plain };
+  const own = PLAIN_KINDS.has(kind) && weapon?.name ? GEAR.find(([words]) => words.test(weapon.name!))?.[1] : undefined;
+  return { src: ICON_URLS[own ?? `item-${shown}`] ?? ICON_URLS.item, ring: KIND_RING.plain };
 }
 
 type CarriedFacts = WeaponSide & { kind?: string | null };

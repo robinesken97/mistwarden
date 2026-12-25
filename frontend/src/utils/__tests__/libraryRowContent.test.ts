@@ -174,6 +174,25 @@ describe("a Library row's symbol", () => {
     expect(items.size).toBe(kinds.length + 1);
     for (const src of [...spells, ...items]) expect(src).toBeTruthy();
   });
+  it('gives common gear, packs and tools a drawing of their own by name, the same everywhere', () => {
+    // One name for each row of the map: each finds a drawing of its own, none the sack or the fallback.
+    const names = ['Bedroll', 'Blanket', 'Torches (10)', 'Hempen Rope (50 feet)', 'Waterskin', 'Rations (1 day)', 'Tinderbox', 'Mess kit', 'Thieves\u2019 tools',
+      "Explorer's Pack", 'Holy symbol', 'Herbalism kit', "Healer's kit", "Poisoner's kit", "Calligrapher's supplies", 'Spellbook', 'Parchment (10 sheets)', 'Map case', 'Candle',
+      'Lantern, hooded', 'Crowbar', 'Hammer', 'Pitons (10)', 'Grappling hook', "Traveler's clothes", 'Robes', 'Tent, two-person', 'Pouch', 'Lock', 'Key', 'Manacles', 'Spyglass',
+      'Magnifying glass', 'Bell', 'Signal whistle', 'Ladder', 'Pole (10-foot)', 'Barrel', 'Basket', 'Bucket', 'Tankard', 'Jug', 'Holy water (flask)', 'Soap', 'Sealing wax',
+      'Caltrops', 'Ball bearings', 'Shovel', "Miner's pick", 'Crystal', 'Quiver', 'Crossbow bolts (20)', "Smith's tools", "Carpenter's tools", "Painter's supplies",
+      "Weaver's tools", "Navigator's tools", "Mason's tools", "Tinker's tools", 'Disguise kit', 'Flute', 'Drum', 'Lute', 'Lyre', 'Horn', 'Bagpipes', 'Dice set', 'Playing cards',
+      'Fishing tackle', "Merchant's scale", 'Abacus', 'Hourglass', 'Mirror, steel'];
+    const drawn = names.map((name) => itemSymbol('gear', { name }).src);
+    expect(new Set(drawn).size).toBe(names.length);
+    for (const plain of [itemSymbol('gear').src, itemSymbol('relic').src]) expect(drawn).not.toContain(plain);
+    // A sheet's row and a Library's row of one item draw the same, whatever kind says no more than "a thing".
+    for (const kind of ['', 'wondrous', 'tool']) expect(itemSymbol(kind, { name: 'Bedroll' }).src).toBe(drawn[0]);
+    expect(carriedSymbol({ name: 'Bedroll' }).src).toBe(drawn[0]);
+    // What no row knows keeps the sack, a weapon or armour its kind, and a word inside another word is no match.
+    for (const name of ['Odd trinket', "Potter's wheel", 'Chain Mail', 'Scale mail']) expect(itemSymbol('gear', { name }).src).toBe(itemSymbol('gear').src);
+    expect(itemSymbol('weapon', { name: 'War pick' }).src).toBe(itemSymbol('weapon').src);
+  });
   it('shows a bow for a ranged weapon, by its weapon kind and not its name; a thrown melee weapon and one of unknown kind keep the sword', () => {
     const sword = itemSymbol('weapon').src;
     const bow = itemSymbol('bow').src;

@@ -107,7 +107,7 @@ beforeAll(async () => {
     ],
   });
   const map = (name: string, toks: unknown) => prisma.map.create({
-    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(toks) },
+    data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(toks) },
   });
   mapId = (await map('Hall', tokens())).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -691,6 +691,20 @@ describe('the mark of an opportunity attack', () => {
     await until(() => offersTo('alice').length === 1, 'the card');
     expect(await use('alice')).toEqual({ ok: true });
   };
+
+  it('is rolled with disadvantage against a creature whose feature says so, and says why to the GM alone', async () => {
+    await automation({ effects: 'auto', opportunityAttacks: 'manual' });
+    await setTokens((t) => at('orc', 1, 2)(at('dog', 9, 9)(t)));
+    const strikeAlice = (extra: object = {}) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d20+29' }, damage: { expression: '1d1' }, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5 }, ...extra });
+    const rolled = async (extra: object = {}) => { const { eventId } = await strikeAlice(extra); await until(() => !!last('gm', eventId!)?.roll, 'the roll'); return last('gm', eventId!)!; };
+    await setSheet(aliceId, ward([opportunity({ do: 'hindered' })]));
+    expect((await rolled({ reaction: true })).roll).toMatchObject({ mode: 'disadvantage' });
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(heard[who])).not.toContain("disadvantage on opportunity attacks");
+    // The attack of its own turn is not hindered.
+    expect((await rolled()).roll?.mode).toBeUndefined();
+    await setSheet(aliceId, plain());
+    expect((await rolled({ reaction: true })).roll?.mode).toBeUndefined();
+  });
 
   it('is kept where the attack could not be rolled', async () => {
     await opened();
