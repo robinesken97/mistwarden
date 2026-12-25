@@ -96,9 +96,9 @@ const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: bool
   round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.slowedByExhaustion && slowed ? slowed.share : 1));
 
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
-async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[]) {
+async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[], began?: Began) {
   const { passivePerceptionModifier, canUseStealth, milesPerHour, milesPerDay } = travelPace(request.pace, request.difficultTerrain);
-  const slowed = await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
+  const slowed = began ? began.slowed : await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
   const body: CheckRequest | null = request.check && ready.length
     ? { targets: ready.map((c) => ({ characterId: c.id })), check: { kind: 'skill', skill: 'survival' }, dc: request.check.dc }
     : null;
@@ -117,7 +117,7 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
   };
 }
 
-const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
+const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: !!request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
 /** Inventory rows that name rations ("Trail rations"), for the DM to see. Nothing is taken off. */
@@ -227,15 +227,15 @@ const REASON = { 'already-applied': ALREADY, 'not-found': NOT_HERE, changed: 'Th
 // Kept in this process for an hour, as the experience route keeps its answers: the same day sent again answers the same dice.
 
 const KEPT_MS = 60 * 60 * 1000;
-interface Kept { asked: string; /** The sheet's numbers when it was answered: once they are others, the day is rolled anew. */ present: TravelNumbers; outcome: TravelOutcome; expiresAt: number }
+interface Kept { asked: string; outcome: TravelOutcome; expiresAt: number }
 const kept = new Map<string, Kept>();
 const keyOf = (campaignId: string, dayId: string, characterId: string) => JSON.stringify([campaignId, dayId, characterId]);
 
-/** What was rolled for the character on this day, while its sheet still holds the numbers it was answered with. */
+/** What was rolled for the character on this day, while its sheet still holds the numbers it was worked out from. */
 function keptFor(key: string, now: TravelNumbers): Kept | undefined {
   for (const [k, entry] of kept) if (entry.expiresAt <= Date.now()) kept.delete(k);
   const entry = kept.get(key);
-  if (entry && !same(entry.present, now)) kept.delete(key);
+  if (entry && !same(entry.outcome.before, now)) kept.delete(key);
   return kept.get(key);
 }
 
@@ -253,6 +253,16 @@ async function saveAsker(campaignId: string, c: Found): Promise<AskSave> {
   };
 }
 
+/** How the group set out, by campaign and `dayId`: once levels are written the same day would come to other miles. */
+interface Began { route: string; slowed: Slowed | null; miles: number; expiresAt: number }
+const begun = new Map<string, Began>();
+const routeOf = (day: { pace?: TravelPace; hours?: number; difficultTerrain?: boolean }) => JSON.stringify([day.pace, day.hours, !!day.difficultTerrain]);
+function beganWith(campaignId: string, day: { dayId: string; pace?: TravelPace; hours?: number; difficultTerrain?: boolean }): Began | undefined {
+  for (const [k, entry] of begun) if (entry.expiresAt <= Date.now()) begun.delete(k);
+  const entry = begun.get(JSON.stringify([campaignId, day.dayId]));
+  return entry?.route === routeOf(day) ? entry : undefined;
+}
+
 /** The day rolled, and written where the campaign's effects are `auto`. Null where the `dayId` was rolled for another day. */
 export async function applyTravel(campaignId: string, userId: string, request: TravelApply) {
   return inTurn(campaignId, async () => {
@@ -263,32 +273,34 @@ export async function applyTravel(campaignId: string, userId: string, request: T
     const askedOf = (c: Found) => JSON.stringify(dayOf(request, c.id));
     const key = (id: string) => keyOf(campaignId, request.dayId, id);
     if (ready.some((c) => { const held = keptFor(key(c.id), travelNumbers(c.sheet)); return held && held.asked !== askedOf(c); })) return null;
-    const keep = (c: Found, outcome: TravelOutcome, present: TravelNumbers) => kept.set(key(c.id), { asked: askedOf(c), present, outcome, expiresAt: Date.now() + KEPT_MS });
     for (const c of ready) {
       const result = (status: TravelStatus, reasons: string[], outcome?: TravelOutcome) => results.set(c.id, { ...outcome, characterId: c.id, name: c.name, status, reasons });
       if (c.sheet.lastTravelDay === request.dayId) { result('already-applied', [ALREADY]); continue; }
       if (mode === 'manual') { result('by-hand', ['This campaign keeps effects by hand: the preview has the numbers']); continue; }
-      const now = travelNumbers(c.sheet);
-      const outcome = keptFor(key(c.id), now)?.outcome ?? await travelDay(c.who, dayOf(request, c.id), await saveAsker(campaignId, c));
+      const outcome = keptFor(key(c.id), travelNumbers(c.sheet))?.outcome ?? await travelDay(c.who, dayOf(request, c.id), await saveAsker(campaignId, c));
       if (!outcome) { result('by-hand', ['The server cannot roll its save: roll it by hand']); continue; }
       const dies = diedOfExhaustion(outcome.after.exhaustionLevel);
       result('waiting', dies ? [...outcome.reasons, 'Confirm it: exhaustion 6 is never written by itself'] : outcome.reasons, outcome);
-      keep(c, outcome, now);
-      if (!same(outcome.before, now)) results.set(c.id, { ...results.get(c.id)!, reasons: [...outcome.reasons, REASON.changed], present: now });
-      else if (mode === 'auto' && !dies) writes.push({ characterId: c.id, next: outcome.after, from: outcome.before });
+      kept.set(key(c.id), { asked: askedOf(c), outcome, expiresAt: Date.now() + KEPT_MS });
+      if (mode === 'auto' && !dies) writes.push({ characterId: c.id, next: outcome.after, from: outcome.before });
     }
-    const group = await journey(campaignId, request, ready);
+    const began = beganWith(campaignId, request);
+    const group = await journey(campaignId, request, ready, began);
+    if (!began) {
+      const slowed = await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
+      begun.set(JSON.stringify([campaignId, request.dayId]), { route: routeOf(request), slowed, miles: group.miles, expiresAt: Date.now() + KEPT_MS });
+    }
     let timePassed = false;
     if (writes.length) {
       const { outcomes, first } = await store(campaignId, userId, request.dayId, writes);
       for (const [id, written] of outcomes) {
         const result = results.get(id)!;
+        // Written, or worked out from numbers the sheet no longer holds: the next apply rolls from the present ones.
+        kept.delete(key(id));
         if (written.status === 'changed') {
-          kept.get(key(id))!.present = written.present;
           results.set(id, { ...result, reasons: [...result.reasons, REASON.changed], present: written.present });
           continue;
         }
-        kept.delete(key(id));
         results.set(id, { ...result, status: written.status, reasons: written.status === 'applied' ? result.reasons : [...result.reasons, REASON[written.status]] });
       }
       if (first) timePassed = await afterStore(campaignId, request, group.miles, request.pace);
@@ -302,10 +314,11 @@ export async function confirmTravel(campaignId: string, userId: string, request:
   return inTurn(campaignId, async () => {
     const rows = await charactersOf(campaignId, request.characters.map((c) => c.characterId));
     const writes = request.characters.filter((c) => found(rows.get(c.characterId))).map(({ characterId, before, ...next }) => ({ characterId, next, ...(before && { from: before }) }));
-    // The levels the group travelled with: read before they are written.
+    // The miles the day was applied with; without them, by the levels of these characters before they are written.
+    const began = beganWith(campaignId, request);
     const slowed = await slowest(campaignId, writes.map((w) => { const row = rows.get(w.characterId)!; return { name: row.name, level: exhaustionLevel((row.data as { exhaustionLevel?: unknown } | null)?.exhaustionLevel) }; }));
     const { pace, hours, difficultTerrain, slowedByExhaustion } = request;
-    const miles = pace && hours !== undefined ? milesOf({ pace, hours, difficultTerrain, slowedByExhaustion }, slowed) : null;
+    const miles = began?.miles ?? (pace && hours !== undefined ? milesOf({ pace, hours, difficultTerrain, slowedByExhaustion }, slowed) : null);
     const { outcomes, first } = writes.length ? await store(campaignId, userId, request.dayId, writes) : { outcomes: new Map<string, Written>(), first: false };
     const characters = request.characters.map(({ characterId }): TravelResult => {
       const row = rows.get(characterId);

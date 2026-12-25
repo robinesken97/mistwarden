@@ -512,8 +512,9 @@ nothing. Each character has a `status`: `applied`, `waiting` (send its `after` t
 `confirm`), `already-applied` (its sheet holds this `dayId`), `by-hand`, `dead` or
 `not-found`. What was rolled and not written is kept in memory for an hour: the same
 `dayId` answers the same dice while the sheet's numbers stand, and `409` with other
-hours, weather or food. A sheet that changed meanwhile waits, with its numbers now as
-`present`. Exhaustion 6 is death and waits in every mode. A save is a secret
+hours, weather or food. A sheet that changed during the rolls waits, with its numbers
+now as `present`; sent again, the day is rolled from those. The miles stay those of
+the first `apply`, for the chat line of a `confirm` too. Exhaustion 6 is death and waits in every mode. A save is a secret
 roll of the DM and the character's player.
 
 `confirm` takes `{ dayId, characters }`, each character with `characterId`,

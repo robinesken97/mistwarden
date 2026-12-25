@@ -247,7 +247,7 @@ describe('apply', () => {
       expect((await withDice([20], () => send('apply', body))).body.characters).toMatchObject([{ saves: [{ passed: true }], after: { exhaustionLevel: 1 } }]);
     });
 
-    it('keeps them where the sheet changed while they were rolled', async () => {
+    it('rolls anew where the sheet changed while they were rolled', async () => {
       const body = day({ hours: 9, dayId: randomUUID() });
       // The DM sets a level by hand between the roll and the write.
       const roll = jest.spyOn(effectClock, 'rollRowSave').mockImplementationOnce(async () => {
@@ -256,20 +256,57 @@ describe('apply', () => {
       });
       const first = await send('apply', body);
       expect(first.body.characters).toMatchObject([{ status: 'waiting', before: { exhaustionLevel: 0 }, present: { exhaustionLevel: 2 } }]);
-      const again = await send('apply', body);
-      expect(again.body.characters).toMatchObject([{ status: 'waiting', after: { exhaustionLevel: 1 }, present: { exhaustionLevel: 2 } }]);
-      expect(saves(again)).toEqual(saves(first));
-      expect(roll).toHaveBeenCalledTimes(1);
       roll.mockRestore();
       expect(await stored()).toMatchObject({ exhaustionLevel: 2 });
 
       // Confirmed by the old numbers it is refused with the present ones, by those it is written.
-      const { after, before, present } = again.body.characters[0];
+      const { after, before, present } = first.body.characters[0];
       const confirm = (from: Body) => send('confirm', { dayId: body.dayId, characters: [{ characterId: aldra, ...after, exhaustionLevel: 3, before: from }] });
       expect((await confirm(before)).body.characters).toMatchObject([{ status: 'changed', present: { exhaustionLevel: 2, needsExhaustion: 0, daysWithoutFood: 0 } }]);
       expect(await stored()).not.toHaveProperty('lastTravelDay');
       expect((await confirm(present)).body.characters).toMatchObject([{ status: 'applied' }]);
       expect((await stored()).exhaustionLevel).toBe(3);
+
+      // Without a confirm, the same day rolls from the sheet as it is now.
+      const other = { ...body, dayId: randomUUID() };
+      const changing = jest.spyOn(effectClock, 'rollRowSave').mockImplementationOnce(async () => {
+        await setSheet({ exhaustionLevel: 2 });
+        return { total: 5, passed: false, named: [] };
+      });
+      await send('apply', other);
+      changing.mockRestore();
+      expect((await withDice([20], () => send('apply', other))).body.characters).toMatchObject([{ status: 'applied', saves: [{ passed: true }], before: { exhaustionLevel: 2 }, after: { exhaustionLevel: 2 } }]);
+    });
+
+    it('is the same day with and without a false switch', async () => {
+      await setMode('suggest');
+      const body = day({ hours: 9, dayId: randomUUID() });
+      await withDice([1], () => send('apply', body));
+      expect((await send('apply', { ...body, hotWeather: false })).status).toBe(200);
+      expect((await send('apply', { ...body, hotWeather: true })).status).toBe(409);
+    });
+  });
+
+  describe('the miles of a day begun', () => {
+    it('stay as they were once the levels are written', async () => {
+      await setSheet({ exhaustionLevel: 1 });
+      const body = day({ hours: 9, dayId: randomUUID(), slowedByExhaustion: true });
+      expect((await withDice([1], () => send('apply', body))).body).toMatchObject({ miles: 27, characters: [{ status: 'applied', after: { exhaustionLevel: 2 } }] });
+      const again = (await send('apply', body)).body;
+      expect(again).toMatchObject({ miles: 27, characters: [{ status: 'already-applied' }] });
+      expect(again.pace.reasons).toEqual([]);
+    });
+
+    it('are said by a confirm that names part of the group', async () => {
+      await setMode('suggest');
+      const slow = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Brin', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ exhaustionLevel: 2 })) } })).id;
+      const dayId = randomUUID();
+      expect((await send('apply', day({ dayId, characterIds: [aldra, slow], slowedByExhaustion: true }))).body.miles).toBe(12);
+      const numbers = { exhaustionLevel: 0, needsExhaustion: 0, daysWithoutFood: 0 };
+      await send('confirm', { dayId, characters: [{ characterId: aldra, ...numbers }], announce: true, pace: 'normal', hours: 8 });
+      await barrier();
+      expect(heard.bob.filter(([e]) => e === 'chat.system').map(([, p]) => (p as { content: string }).content)).toEqual(['The group travels 12 miles at a normal pace.']);
+      await prisma.character.delete({ where: { id: slow } });
     });
   });
 
