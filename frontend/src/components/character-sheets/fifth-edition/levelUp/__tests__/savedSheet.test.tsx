@@ -164,6 +164,22 @@ describe('what the level-up saves', () => {
     expect(await save(2)).toMatchSnapshot();
   });
 
+  it('a known spell replaced by another, offered from the class list only', async () => {
+    const row = { name: 'Hex', level: 1, class: 'Warlock', prepared: false, ritual: false, concentration: true };
+    open(character({ class: 'Warlock', level: 3, classes: [{ name: 'Warlock', level: 3, subclass: 'The Fiend' }], spellcasting: { class: 'Warlock', ability: 'Charisma', spells: [row] } as never }));
+    await ready();
+    await nextUntil('Spells');
+    click('Replace a spell you know');
+    click(/^Hex/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Misty Step' }));
+    expect(screen.queryByRole('button', { name: 'Add Magic Missile' })).not.toBeInTheDocument();
+    expect(screen.getByText('Hex → Misty Step')).toBeInTheDocument();
+    await nextUntil('Summary');
+    expect(screen.getByText('Replaced spell')).toBeInTheDocument();
+    const saved = await save(4);
+    expect(saved.data.spellcasting!.spells!.map((x) => x.name)).toEqual(['Misty Step']);
+  });
+
   it('a warlock', async () => {
     open(character({ class: 'Warlock', classes: [{ name: 'Warlock', level: 1, subclass: 'The Fiend' }] }));
     await ready();

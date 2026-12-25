@@ -16,7 +16,7 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Award, BookOpen, ChartColumn, Check, ChevronsUp, CircleCheckBig, ClipboardList, Dices, Gem, Heart,
+  ArrowLeftRight, Award, BookOpen, ChartColumn, Check, ChevronsUp, CircleCheckBig, ClipboardList, Dices, Gem, Heart,
   Minus, Plus, Shield, ShieldCheck, Sparkles, Star, Users, WandSparkles, X,
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -49,6 +49,7 @@ import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInt
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { ORDINAL } from '@/utils/featureUses';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
@@ -73,12 +74,13 @@ import {
   prepareLevelUpWithOffers,
   withSubclassCasting,
   proposeClassSplit,
+  replaceableSpells,
   type Ability,
   type LevelUpChoices,
   type LibraryClass,
 } from '@/utils/levelUp';
 import type { Character } from '@/types';
-import type { FifthEditionCharacterData, FifthEditionClassLevel } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
 import ListChoice from '../components/ListChoice';
@@ -242,6 +244,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const [stepIndex, setStepIndex] = useState(0);
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [spellsBefore, setSpellsBefore] = useState<typeof spells | null>(null);
+  // The known spell given up and its successor; `replacing` is the row the picker is open for.
+  const [replaced, setReplaced] = useState<LevelUpChoices['replaceSpell']>();
+  const [replacing, setReplacing] = useState<{ index: number; name: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -302,7 +307,12 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   })();
   // A lesson's spells count only while its feature is gained (not after another feat, the points instead, or Skip).
   const picked = spells.filter((s) => !s.lesson || lessons.some((o) => o.feature === s.lesson));
-  const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}) };
+  // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
+  const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
+  // A replacement chosen for another class, or of a level this class has no slot for, is not the new choice's.
+  const replaceable = castCls ? replaceableSpells(sheet, castCls.name, needsSplit ? classes : undefined) : [];
+  const swap = replaced && replaced.spell.level <= ownSpellLevel && replaceable.some((r) => r.index === replaced.index && r.spell.name === replaced.name) ? replaced : undefined;
+  const choices: LevelUpChoices | null = base && { ...base, ...(picked.length && !skipped.has('spells') ? { spells: picked } : {}), ...(swap && !skipped.has('spells') ? { replaceSpell: swap } : {}) };
 
   // What the engine makes of the choices so far, for every step and the summary; cheap, so worked out each render.
   const prepared = (() => {
@@ -323,8 +333,6 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const pickLists = [...new Set(picks.flatMap((o) => (o.pick?.list ? [o.pick.list.trim().toLowerCase()] : [])))];
   const spellLists = pickLists.length && castCls ? [...new Set([...pickLists, ...(castCls.progression.casterKind !== 'none' ? [castCls.name.trim().toLowerCase()] : [])])] : undefined;
   const caster = !!castCls && (castCls.progression.casterKind !== 'none' || slotChips(sheet).length > 0 || picks.length > 0);
-  // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
-  const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
   const spellLevelLimit = castCls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
   // A lesson's spell may be of a higher level than the class learns (a feat's 1st-level spell for a Fighter).
   const pickerLevel = Math.max(spellLevelLimit, ...picks.map((o) => o.pick!.level));
@@ -496,10 +504,34 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             lists={picks.flatMap((o) => (o.pick!.lists ? [{ feature: o.feature, value: o.pick!.list!, options: o.pick!.lists }] : []))}
             // The spells picked from the old list go with it, and no other lesson's.
             onList={(feature, list) => { setListOf((l) => ({ ...l, [feature]: list })); setSpells((all) => all.filter((s) => s.lesson !== feature)); }}
+            replaceable={replaceable.map((r) => r.spell)}
+            swap={swap}
+            onReplace={(at) => setReplacing({ index: replaceable[at].index, name: replaceable[at].spell.name })}
+            onKeep={() => setReplaced(undefined)}
           />
         )}
         {step === 'summary' && <SummaryStep className={classRow?.name ?? ''} die={classRow?.progression.hitDie ?? 8} sheet={sheet} prepared={prepared} skipped={skipped} spellsKnown={preview?.spellsKnown === undefined ? undefined : { was: known.spells, now: preview.spellsKnown }} />}
       </StepFrame>
+
+      {replacing && campaignId && castCls && (
+        <SpellPicker
+          campaignId={campaignId}
+          title={`Replace ${replacing.name}`}
+          subtitle={pickerSubtitle(name, sheet)}
+          phoneSheetHandle={false}
+          minLevel={1}
+          maxLevel={ownSpellLevel}
+          classLists={[castCls.name.trim().toLowerCase()]}
+          onClose={() => setReplacing(null)}
+          onPick={(s) => {
+            const known = [...(sheet.spellcasting?.spells ?? []), ...picked].some((x) => sameName(x.name, s.name));
+            if (known) return { refused: `${s.name} is known already.` };
+            setReplaced({ ...replacing, spell: { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id } });
+            setReplacing(null);
+            return `${s.name} replaces ${replacing.name}.`;
+          }}
+        />
+      )}
 
       {spellsBefore && campaignId && (
         <SpellPicker
@@ -512,7 +544,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
           onDone={() => setSpellsBefore(null)}
           onPick={(s) => {
-            if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
+            if (picked.some((x) => sameName(x.name, s.name)) || (swap && sameName(swap.spell.name, s.name))) return { refused: `${s.name} is chosen already.` };
             const lesson = pickedLesson(picks, s, castCls?.name, picked);
             if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
             setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
@@ -918,7 +950,7 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   );
 }
 
-function SpellsStep({ campaignId, before, after, className, preview, known, spells, onChange, onPick, maxLevel, offers, lists, onList }: {
+function SpellsStep({ campaignId, before, after, className, preview, known, spells, onChange, onPick, maxLevel, offers, lists, onList, replaceable, swap, onReplace, onKeep }: {
   campaignId: string | null;
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
@@ -935,8 +967,15 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
   /** The lessons that ask for a class list first. */
   lists: Array<{ feature: string; value: string; options: string[] }>;
   onList: (feature: string, list: string) => void;
+  /** The known spells one of which may be given up, none where the class has no such rule. */
+  replaceable: FifthEditionSpell[];
+  swap: LevelUpChoices['replaceSpell'];
+  /** The place in `replaceable` of the spell to give up. */
+  onReplace: (at: number) => void;
+  onKeep: () => void;
 }) {
   const [level, setLevel] = useState(0);
+  const [giving, setGiving] = useState(false);
   const add = (name: string) => {
     if (spells.some((s) => sameName(s.name, name))) return false;
     onChange([...spells, { name, level }]);
@@ -976,6 +1015,30 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
           </Select>
         </OwnEntry>
       </RowGroup>
+      {replaceable.length > 0 && (
+        <RowGroup title="Replace a spell" icon={ArrowLeftRight}>
+          {swap ? (
+            <Entry title={`${swap.name} → ${swap.spell.name}`} lead={<SymbolDisc {...spellSymbol({ name: swap.spell.name })} className="size-10" />} line="Optional"
+              control={(
+                <button type="button" onClick={() => { onKeep(); setGiving(false); }} aria-label={`Keep ${swap.name}`}
+                  className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+                  <X className="size-5" aria-hidden="true" />
+                </button>
+              )} />
+          ) : (
+            <>
+              <AddRow label="Replace a spell you know" expanded={giving} onClick={() => setGiving(!giving)} />
+              {giving && (
+                <div role="group" aria-label="The spell to give up">
+                  <BlockRows>
+                    {replaceable.map((s, i) => <ChoiceRow key={`${s.name}-${i}`} lead={<SymbolDisc {...spellSymbol(s)} className="size-10" />} title={s.name} line={levelInWords(s.level)} selected={false} onClick={() => onReplace(i)} />)}
+                  </BlockRows>
+                </div>
+              )}
+            </>
+          )}
+        </RowGroup>
+      )}
     </StepColumns>
   );
 }
@@ -1003,7 +1066,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
 }) {
   if (!prepared?.entry || !prepared.after) return <StepColumns><p className={PROSE}>{prepared?.error ?? 'Choose a class first.'}</p></StepColumns>;
   const { entry, after } = prepared;
-  const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[] };
+  const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[]; replacedSpell?: { from: string; to: string } };
   const added = (after.featuresAndTraits ?? []).slice((sheet.featuresAndTraits ?? []).length).map((f) => (typeof f === 'string' ? f : f.name));
   // A pool each, never a sum: a new class's first die stands beside the others, not on top of them.
   const pools = after.hitDice ?? [];
@@ -1033,6 +1096,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
     ...(proficiencies.length ? [{ title: 'Proficiencies', line: proficiencies.join(' '), icon: CircleCheckBig }] : []),
     ...(chosen.spells?.length ? [{ title: 'Spells', line: chosen.spells.join(', '), icon: Sparkles }] : []),
+    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: `${chosen.replacedSpell.from} → ${chosen.replacedSpell.to}`, icon: ArrowLeftRight }] : []),
     { title: 'Hit points', line: `${chosen.hp === 'average' ? 'Average' : `Rolled ${entry.hpRoll}`}, ${signed(entry.hpGain)}.`, icon: Heart },
     ...(skipped.size ? [{ title: 'Skipped', line: `${[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}.`, icon: ClipboardList }] : []),
   ];

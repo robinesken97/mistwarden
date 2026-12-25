@@ -228,8 +228,8 @@ function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] 
 /** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
 /** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
-export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
-  subtitle?: string | readonly string[]; maxLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
+export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, minLevel = 0, initialLevel, classLists, byClass, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
+  subtitle?: string | readonly string[]; maxLevel?: number; minLevel?: number; initialLevel?: number; classLists?: readonly string[]; byClass?: boolean; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   /** Off over a phone sheet (the level-up), as Modal's: that one already shows its grab handle. */
   phoneSheetHandle?: boolean;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
@@ -241,7 +241,7 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
   const [level, setLevel] = useState(initialLevel === undefined ? '' : String(initialLevel));
   const [list, setList] = useState('');
   const classed = byClass ?? (classLists?.length ?? 0) > 1;
-  const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, classLists]);
+  const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && s.level >= minLevel && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, minLevel, classLists]);
   const lists = useMemo(() => [...new Set(spells.flatMap((s) => listsOf(s, classLists)))].sort((a, b) => Number(a === NO_LIST) - Number(b === NO_LIST) || a.localeCompare(b)), [spells, classLists]);
   // Rows: by level, then name, under their level; or under each class list they are on, each list's by level then name.
   const found = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)))
