@@ -10,6 +10,9 @@
 //   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end | pass; ?open=prepared: not started; ?open=start: not started and the Start Combat dialog (who is surprised) open;
 //                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them)
 //   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
+//   ?c=initiative&open=check | stealth | xp   the DM's windows: Ask for a check, Compare Stealth (state=empty: nobody hides), Award XP; &refuse: the server refuses each
+//   ?c=initiative&open=menu                 the "..." menu of the fight; with prepared's data: ?c=initiative&open=preparedMenu (Roll for all as groups)
+//   ?c=initiative&open=prepared&rate=step | below | refused   how hard the fight is, over Start combat (left out: no encounter budget, no line)
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
 //   ?c=overview&state=empty|filled|long|error   Party overview dialog (?points: inspiration as points, the − count + in the row)
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
@@ -82,9 +85,9 @@ const combat = (): CombatState => {
     })),
   };
   return {
-    active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'start', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
+    active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'preparedMenu' && OPEN !== 'start', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
-      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
+      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: (OPEN === 'prepared' || OPEN === 'preparedMenu') && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
       ...(i === 5 ? { surprised: true as const } : {}), ...(i === 2 ? { down: true } : {}),
     })),
@@ -105,7 +108,8 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End session' }], add: [{ name: 'Add combatant' }], endCombat: [{ name: 'More for the fight' }, { name: 'End combat' }], skip: [{ name: 'Next turn' }], start: [{ name: 'Start combat' }], pass: [{ name: 'More for the fight' }, { name: 'Pass time' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End session' }], add: [{ name: 'Add combatant' }], endCombat: [{ name: 'More for the fight' }, { name: 'End combat' }], skip: [{ name: 'Next turn' }], start: [{ name: 'Start combat' }], pass: [{ name: 'More for the fight' }, { name: 'Pass time' }],
+  menu: [{ name: 'More for the fight' }], preparedMenu: [{ name: 'More for the fight' }], check: [{ name: 'More for the fight' }, { name: 'Ask for a check' }], stealth: [{ name: 'More for the fight' }, { name: 'Compare Stealth' }], xp: [{ name: 'More for the fight' }, { name: 'Award XP' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
@@ -220,6 +224,7 @@ function Roster() {
 const INDEX: Array<[string, string]> = [
   ['initiative, filled', '?c=initiative'], ['initiative, empty', '?c=initiative&state=empty'], ['initiative, long', '?c=initiative&state=long'], ['initiative, not started', '?c=initiative&open=prepared'],
   ['initiative, player', '?c=initiative&player'], ['initiative, add dialog', '?c=initiative&open=add'], ['initiative, end combat', '?c=initiative&open=endCombat'],
+  ['initiative, ask for a check', '?c=initiative&open=check'], ['initiative, compare Stealth', '?c=initiative&open=stealth'], ['initiative, award XP', '?c=initiative&open=xp'], ['initiative, who is surprised', '?c=initiative&open=start'], ['initiative, how hard the fight is', '?c=initiative&open=prepared&rate=step'], ['initiative, menu before the fight', '?c=initiative&open=preparedMenu'],
   ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'], ['overview, inspiration as points', '?c=overview&points'],
   ['session, preparation', '?c=session&open=prep'], ['session, running', '?c=session&open=running'], ['session, paused', '?c=session&open=paused'], ['session, end dialog', '?c=session&open=end'],
   ['session, empty history', '?c=session&open=running&state=empty'], ['session, long history', '?c=session&open=running&state=long'], ['session, history error', '?c=session&open=running&state=error'], ['session, player', '?c=session&open=running&player'],

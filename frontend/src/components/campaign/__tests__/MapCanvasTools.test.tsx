@@ -145,6 +145,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmCard, gmMode, openGmTab, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -1303,15 +1304,15 @@ describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
   it.each([
     ['Hide from Players', {}],
     ['Obscure Identity', {}],
-    ['Send to Spirit Realm', {}],
-    ['Return to Material Plane', { layer: 'spirit' }],
+    ['Spirit Realm', {}],
+    ['Spirit Realm', { layer: 'spirit' }],
   ] as const)('say why when %s is refused', async (item, extra) => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19, extra as Partial<Token>));
     h.updateToken.mockRejectedValue(refused('The map is being changed by someone else'));
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText(item));
+    fireEvent.click(menuRow(item));
 
     expect(await screen.findByText('The map is being changed by someone else')).toBeInTheDocument();
   });
@@ -1322,7 +1323,7 @@ describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
     h.updateToken.mockRejectedValue(refused());
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Hide from Players'));
+    fireEvent.click(menuRow('Hide from Players'));
 
     expect(await screen.findByText('Could not hide the token from players.')).toBeInTheDocument();
   });
@@ -1356,7 +1357,7 @@ describe('a character dropped from the roster', () => {
 
 describe("a player's right-click on a token", () => {
   // The token menu's box, drawn whether or not anything in it applies.
-  const tokenMenu = () => document.querySelector('.glass-panel.fixed');
+  const tokenMenu = () => document.querySelector('.fixed.z-50.rounded-xl');
 
   it('opens nothing for a creature, where the menu would offer them nothing', () => {
     h.set({ userRole: 'PLAYER' });

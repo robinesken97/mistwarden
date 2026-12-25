@@ -76,6 +76,14 @@ describe('a caster-only spell cast from the sheet', () => {
       expect(emitEffectApply.mock.calls[0][0].markTarget).toEqual(markTarget);
     });
 
+  it.each<[string, Partial<Token>, boolean | undefined]>([
+    ['sent as down', { down: true }, true], ['sent with 0 hit points', { hp: { current: 0, max: 9, temp: 0 } }, true],
+    ['sent with no hit points and no word of it', {}, undefined], ['standing', { hp: { current: 3, max: 9, temp: 0 } }, undefined], ['an object', { down: true, type: 'object' as Token['type'] }, undefined],
+  ])('tells the spells of a target %s only what this viewer is sent', (_what, over, down) => {
+    select({ ...token('orc'), ...over } as Token);
+    expect(setup().hook.result.current.sheetProps.live!.targetDown).toBe(down);
+  });
+
   it('sends no mark for a spell that marks nothing: the server would refuse it', async () => {
     select(token('orc'));
     const { cast, emitEffectApply } = setup();

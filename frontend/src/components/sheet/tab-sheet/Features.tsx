@@ -31,8 +31,10 @@ import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
+import { featureNotes } from '@/utils/rules/effects/evaluate';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
+import { channelUses, featureUse, useFeatureTable, type FeatureTable } from './FeatureUse';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
 import '@/styles/note-markdown.css';
 
@@ -66,6 +68,9 @@ interface Shared {
   spellcasting: TabProps['data']['spellcasting'];
   openRow: TabProps['openRow'];
   onChoose: (feature: string, option?: string) => void;
+  data: TabProps['data'];
+  /** What the server needs to work a use out; null away from a table. */
+  table: FeatureTable | null;
   /** What the rules give by the feature of this name, for its second line. */
   rules: (name: string) => string[];
 }
@@ -79,7 +84,7 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose, rules }: RowProps) {
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, choices, spellcasting, openRow, onChoose, rules, data, table }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
@@ -116,7 +121,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     control = { node: <SheetRowButton disabled={spentOut} aria-label={`Give ${feature.name}`} onClick={() => setDialog('give')}>Give</SheetRowButton>, part: spentOut ? 'No uses left' : undefined };
   } else if (shape) {
     control = { node: <SheetRowButton disabled={!!noShape || shape.busy} aria-label={`Use ${feature.name}`} onClick={() => setDialog('shape')}>Use</SheetRowButton>, part: noShape };
-  } else if (amount && poolActions) {
+  } else if (table && onSetUses) {
+    control = featureUse({ table, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
+  }
+  if (!control && amount && poolActions) {
     control = { node: <SheetRowButton aria-label={`Use ${feature.name}`} onClick={() => { if (openRow.key !== key) openRow.toggle(key); }}>Use</SheetRowButton> };
   }
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
@@ -133,8 +141,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const spentSome = count.left < count.max;
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;
-  const buttons = (spendHere || (giveBack && spentSome)) && (
+  const channel = table && onSetUses ? channelUses({ table, sheet: data, index, feature, onSetUses }) : [];
+  const buttons = (channel.length > 0 || spendHere || (giveBack && spentSome)) && (
     <div className="flex flex-wrap gap-2">
+      {channel}
       {spendHere && <Button type="button" variant="soft" disabled={count.left <= 0} onClick={spendHere}>Use one</Button>}
       {giveBack && spentSome && <Button type="button" variant="soft" onClick={giveBack}>Give one back</Button>}
     </div>
@@ -200,17 +210,19 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const attacks = attacksPerActionOf(core.mods.table, data);
   const immunities = conditionImmunities(core.mods.table);
   const gifts = grantOptions(data);
+  const notes = featureNotes(data);
+  const table = useFeatureTable(character.id, campaignId, !!onSetFeatureUses);
   // Font of Magic and Sorcery Points are one pool: the first of them counts and pays.
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   const shared: Shared = {
-    campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
+    data, table, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
     foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools,
     // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.
     rules: (name) => {
       const own = (source: string) => mappingName(source) === mappingName(name);
       const to = immunities.filter((c) => c.sources.some(own)).map((c) => c.condition);
-      return [...(to.length ? [`Immune to ${to.join(', ')}`] : []), ...(attacks && own(attacks.from) ? [`${attacks.count} attacks per action`] : [])];
+      return [...(to.length ? [`Immune to ${to.join(', ')}`] : []), ...(attacks && own(attacks.from) ? [`${attacks.count} attacks per action`] : []), ...notes.filter((n) => own(n.name)).map((n) => n.text)];
     },
   };
   return (

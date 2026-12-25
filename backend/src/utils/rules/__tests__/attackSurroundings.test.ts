@@ -209,6 +209,23 @@ describe('an effect against its holder that waits for something', () => {
     expect(said(orc(3, { down: true }), guard, rage)).toEqual([]);
   });
 
+  it('from an aura: for attackers on its holder\'s side, while the holder stands there openly, and never named', () => {
+    const mark = on('orc', { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:m:priest:g-test-dread' }, modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] }] } as Effect);
+    const said = (holder: Partial<ContextToken> | null, attacker: Partial<ContextToken> = {}) => {
+      const [a, b] = [{ ...hero(), ...attacker }, orc()];
+      return targetContext(a, b, board(a, b, ...(holder ? [{ ...orc(9), id: 'priest', disposition: 'friendly', ...holder }] : [])), [mark]).against;
+    };
+    expect(said({})).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
+    expect(said({ disposition: 'hostile' })).toEqual([]);
+    expect(said({}, { disposition: 'hostile', type: 'npc', characterId: null })).toEqual([]);
+    // Without a disposition: hostile, or the party with a character, as the aura's rows are put on (services/areaZones.ts sideOf).
+    const bare = { disposition: undefined, type: 'npc', controlledBy: null, characterId: null };
+    expect(said(bare)).toEqual([]);
+    expect(said(bare, bare)).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
+    expect(said({ ...bare, characterId: 'c9' })).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
+    for (const hidden of [{ visible: false }, { obscured: true }, { layer: 'spirit' }, null]) expect(said(hidden)).toEqual([]);
+  });
+
   it('is only told, never counted, where the table cannot know it', () => {
     const ctx = against(['inDimLight']);
     expect(ctx.against).toEqual([{ label: 'Target guarded', effect: 'dis', conditional: expect.any(String) }]);

@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-14.
-import type { RingKind } from '@/utils/spellKinds';
+import { RING_TONE, type RingKind } from '@/utils/spellKinds';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import StateIcon from '@/components/ui/StateIcon';
 import ActionIcon from '@/components/ui/ActionIcon';
@@ -21,13 +21,9 @@ export const STATE_KIND_TONE: Readonly<Record<RingKind, string>> = {
   concentration: 'bg-brand text-brand-text! ring-brand-ink/70',
 };
 
-/**
- * A state's 40 px symbol in an effect row (approved token mock, cards 7 and
- * 8): its 28 px pictogram on a disc of its kind's colour, ringed as the map's
- * badge. Fills EffectRow's ring whole.
- */
+/** A state's 40 px symbol in an effect row: the sheet's Effects tab's ring (RING_TONE), the glyph in ink on no fill (Robin 22.12.). */
 export function StateDisc({ icon, kind }: { icon: StateIconName; kind: RingKind }) {
-  return <span className={cn('grid size-10 place-items-center rounded-full text-white ring-2', STATE_KIND_TONE[kind])}><StateIcon name={icon} size={28} /></span>;
+  return <span aria-hidden="true" className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', RING_TONE[kind])}><StateIcon name={icon} size={20} /></span>;
 }
 
 /** The quiet grey ring of a rule's row (the library's no-school spell ring): an action is only offered, colour on a disc means a state in force. */

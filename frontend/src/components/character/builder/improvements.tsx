@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { PickerDialog, pickerSubtitle } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import Markdown from '@/components/common/Markdown';
@@ -47,7 +47,7 @@ function FeatText({ row }: { row: FeatRow }) {
 const hasFeatText = (row: FeatRow) => !!(row.data.prerequisite || (row.data.abilityBonus?.from.length === 1) || row.description);
 
 /** The campaign's feats in a dialog (search, a description under each row), or one of the player's own, and beside it the ability where the feat raises one of several; `className` places both in the row. */
-export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className?: string; facts?: FeatFacts }) {
+export function FeatSelect({ feat, feats, onChange, className, facts, subtitle }: { subtitle?: string[]; feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className?: string; facts?: FeatFacts }) {
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
   const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
@@ -69,7 +69,7 @@ export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: 
         </Select>
       )}
       {picking && (
-        <PickerDialog title="Choose a feat" icon={<SymbolGlyph src={originSymbol('feat', { name: '' }).src} />} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
+        <PickerDialog title="Choose a feat" subtitle={subtitle} icon={<SymbolGlyph src={originSymbol('feat', { name: '' }).src} />} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
           rows={shown.map((f) => {
             const s = facts?.sheet && featStanding(f, facts.sheet, facts.species, facts.holdsChoice ? feat?.name : undefined);
             return {
@@ -147,7 +147,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
         </div>
         {chosen.mode === 'feat' ? (
           <>
-            <FeatSelect facts={facts} feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} className={cn(COL_B, 'lg:row-start-1')} />
+            <FeatSelect subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} facts={facts} feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} className={cn(COL_B, 'lg:row-start-1')} />
             <FeatDetails feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} />
           </>
         ) : (
@@ -176,7 +176,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
           return (
             <div key={`s${i}`} role="group" aria-label={`Species feat ${i + 1}`} className={cn(ROW, 'border-l-success-ink')}>
               <div className={LABEL}>Species feat</div>
-              <FeatSelect facts={facts} feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
+              <FeatSelect subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} facts={facts} feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
               <FeatDetails feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} />
             </div>
           );
@@ -190,7 +190,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
                 <RemoveButton label={`Remove extra feat ${feat?.name ?? ''}`.trim()} onClick={() => set({ extraFeats: state.extraFeats.filter((_, j) => j !== i) })} />
               </div>
             )}
-            <FeatSelect facts={facts} feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
+            <FeatSelect subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} facts={facts} feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
             <FeatDetails feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} />
           </div>
         ))}

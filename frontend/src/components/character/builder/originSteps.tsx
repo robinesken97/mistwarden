@@ -55,8 +55,8 @@ function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fall
   const m = mark(name, fallback ?? OWN_MARK);
   return (
     <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full"
-      style={{ width: size, height: size, background: 'radial-gradient(circle at 50% 40%,#3a3843,#17161b)', boxShadow: `inset 0 0 0 ${size === 52 ? 3 : 2}px ${m.ring}` }}>
-      <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none" stroke="#f2f0f7" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>
+      style={{ width: size, height: size, background: 'radial-gradient(circle at 50% 40%,var(--color-disc-centre),var(--color-disc-edge))', boxShadow: `inset 0 0 0 ${size === 52 ? 3 : 2}px ${m.ring}` }}>
+      <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none" stroke="var(--color-disc-glyph)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>
     </span>
   );
 }

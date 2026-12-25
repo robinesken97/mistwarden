@@ -33,6 +33,8 @@ import { abilityTermOf,
   type BreakdownTerm,
   type EffectiveStat,
   type OtherSpeedKind,
+  sheetAbilityModifier,
+  sheetAbilityScore,
 } from '@/utils/rules/fifthEdition';
 import { breakdownText } from '@/utils/breakdownText';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
@@ -285,7 +287,9 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)]!;
     const rolls = !!input.onRoll && !(restsOwn(abilityKey) && locked);
     const checkOn = { kind: 'check' as const, ability: abilityKey };
-    const checkWorked = breakdown([abilityTermOf(abilityKey, stat.modifier), ...checkTerms(data, abilityKey, mods.rolled)]);
+    // With what items in use make of the score, as the saves and skills count it.
+    const modifier = sheetAbilityModifier(data, key);
+    const checkWorked = breakdown([abilityTermOf(abilityKey, modifier), ...checkTerms(data, abilityKey, mods.rolled)]);
     const checkDice = [`check.${abilityKey}`, 'check.all'] as const;
     const check: RollSpec = {
       expression: `1d20${mods.bonusDice(...checkDice)}${formatModifier(checkWorked.total)}`,
@@ -294,7 +298,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
       notes: notes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', checkOn),
       workings: workings(checkWorked, checkOn, undefined, checkDice),
     };
-    abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
+    abilities.push({ ability: key, modifier: shown(modifier), score: sheetAbilityScore(data, key, stat.score), ...(rolls && { check }) });
 
     // A sheet that stores no save for an ability is not proficient in it: the figure still stands.
     const save = data.savingThrows?.[key];

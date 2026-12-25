@@ -8,6 +8,7 @@
  *
  * Modified for Mistwarden on 2026-11-24: added the mistwarden theme and font.
  * Modified for Mistwarden on 2026-12-20: four themes; a retired one is read as its successor.
+ * Modified for Mistwarden on 2026-12-25: a custom theme needs only its primary colour.
  */
 
 import { z } from 'zod';
@@ -68,11 +69,14 @@ export const FONT_IDS = [
 
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
+// Only the primary is needed (the frontend derives the rest); `scheme` picks light or dark while no background does.
+// A record stored with all four colours reads as all four set.
 export const CustomThemeColorsSchema = z.object({
   primary: z.string().regex(HEX_COLOR_REGEX, 'primary must be #RRGGBB'),
-  accent: z.string().regex(HEX_COLOR_REGEX, 'accent must be #RRGGBB'),
-  background: z.string().regex(HEX_COLOR_REGEX, 'background must be #RRGGBB'),
-  text: z.string().regex(HEX_COLOR_REGEX, 'text must be #RRGGBB'),
+  accent: z.string().regex(HEX_COLOR_REGEX, 'accent must be #RRGGBB').optional(),
+  background: z.string().regex(HEX_COLOR_REGEX, 'background must be #RRGGBB').optional(),
+  text: z.string().regex(HEX_COLOR_REGEX, 'text must be #RRGGBB').optional(),
+  scheme: z.enum(['light', 'dark']).optional(),
 }).strict();
 
 export type CustomThemeColors = z.infer<typeof CustomThemeColorsSchema>;

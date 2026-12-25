@@ -34,6 +34,9 @@
  *   advantage on saving throws against poison for 1 hour; basic poison coats
  *   one slashing or piercing weapon or up to three pieces of ammunition for
  *   1 minute.
+ * - Manuals and Tomes (six): 48 hours of study over at most 6 days raise a
+ *   score and its maximum by 2, and the book loses its magic for a century.
+ *   The study and the century are the table's; the book is used up.
  * - Attunement: a creature can't attune to more than one copy of an item.
  *
  * shortcut: which ammunition a weapon fires is read off the names (a bow arrows, a crossbow bolts, a sling bullets, a blowgun needles); the SRD names the pairs only in its item names. A weapon of another name takes any ammunition row, the first that has some.
@@ -41,10 +44,13 @@
  */
 
 import { srdChargedItem } from './effects/chargedItems';
+import { sheetTotalLevel } from './effects/formula';
 import type { Effect } from './effects/model';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
 import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
-import { deathSaveStatus, makesDeathSave, stabilize, type DeathSaves } from './hitPoints';
+import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
+import { withStoredTotals } from './storedTotals';
+import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
 
 /** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
 export interface UseRow {
@@ -420,6 +426,41 @@ const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'heal
 
 /** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
 export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);
+
+/** The ability each of the SRD's Manuals and Tomes raises. */
+const ABILITY_BOOKS: ReadonlyMap<string, FifthEditionAbilityName> = new Map([
+  ['manual of bodily health', 'constitution'], ['manual of gainful exercise', 'strength'], ['manual of quickness of action', 'dexterity'],
+  ['tome of clear thought', 'intelligence'], ['tome of leadership and influence', 'charisma'], ['tome of understanding', 'wisdom'],
+]);
+export const BOOK_RAISE = 2;
+/** The highest score a sheet holds (validators/game-systems/fifthEdition.schema.ts abilityScoreSchema). */
+export const SCORE_MAX = 30;
+const TOTAL_FIELDS = ['stats', 'savingThrows', 'skills', 'passivePerception', 'initiative', 'spellcasting'] as const;
+/** The ability a Manual or Tome raises, by the row's name; null for any other item. */
+export const abilityBookOf = (row: Pick<UseRow, 'name'>): FifthEditionAbilityName | null => ABILITY_BOOKS.get(gearKey(row.name)) ?? null;
+
+/**
+ * What a Manual or Tome read makes of a sheet: the stored score 2 higher, past its usual maximum of 20, and the totals stored
+ * beside it (storedTotals.ts). `sheet` in the answer holds the fields that change. Constitution takes the hit
+ * points of every level along, as a level-up does: the maximum by the stored score, on which what an item in use adds stands
+ * (evaluate.ts hpMaxTerms), the current ones by the score as it counts, and none for the dead. Refused at the sheet's limit.
+ */
+export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName): UseOutcome<{ score: number; sheet: object }> {
+  const { stats, hp } = sheet as { stats?: Record<string, { score?: unknown } | undefined>; hp?: { current?: unknown; maximum?: unknown } };
+  const before = stats?.[ability]?.score;
+  if (typeof before !== 'number') return { ok: false, error: `The sheet has no ${ability} score` };
+  if (before >= SCORE_MAX) return { ok: false, error: `The ${ability} score is ${before} already, the most a sheet holds` };
+  const score = Math.min(SCORE_MAX, before + BOOK_RAISE);
+  const raised = { ...stats, [ability]: { ...stats![ability], score, modifier: abilityModifier(score) } };
+  const totals = withStoredTotals(sheet, { ...sheet, stats: raised }) as Record<string, unknown>;
+  const changed = Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]]));
+  if (ability !== 'constitution' || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return { ok: true, score, sheet: changed };
+  const level = sheetTotalLevel(sheet);
+  const counts = (of: object, stored: number) => abilityModifier(sheetAbilityScore(of, ability, stored));
+  const gained = (counts({ ...sheet, stats: raised }, score) - counts(sheet, before)) * level;
+  const maximum = hp.maximum + (abilityModifier(score) - abilityModifier(before)) * level;
+  return { ok: true, score, sheet: { ...changed, hp: { ...hp, maximum, current: hp.current + (sheetIsDead(sheet) ? 0 : gained) } } };
+}
 
 /** What is left to use in the row: a kit's uses, those of its unopened kits too, else its pieces. */
 export const gearLeft = (row: UseRow): number => {

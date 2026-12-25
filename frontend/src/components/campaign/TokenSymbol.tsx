@@ -9,7 +9,7 @@
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { DAMAGE_GLYPHS } from '@/components/ui/DamageTypeIcon';
 import type { DiscSymbol } from '@/utils/optionIcons';
-import { CREATURE_DISC, hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
+import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Token } from '@/types';
 import type { SpellTier } from '@/utils/libraryRowContent';
@@ -40,7 +40,7 @@ export default function TokenSymbol({ icon, name, type, disposition, className =
 }) {
   return (
     // The letter is 16 px in a 40 px ring, 14 in a smaller one, 0.4 of a larger one (the token card's 44 and 72 px): the ring is the letter's container, 4 px less inside its border.
-    <SymbolDisc src={icon ? tokenIconUrl(icon) : undefined} ring={hueColour(TOKEN_RING_HUES[tokenKind(type, disposition)])} {...CREATURE_DISC} className={`${className} @container`}>
+    <SymbolDisc src={icon ? tokenIconUrl(icon) : undefined} ring={tokenRing(tokenKind(type, disposition))} {...CREATURE_DISC} className={`${className} @container`}>
       {icon ? undefined : <span className="text-sm font-bold leading-none [text-box:trim-both_cap_alphabetic] @min-[2.25rem]:text-base @min-[2.5rem]:text-lg @min-[4.25rem]:text-[1.75rem]">{tokenLetter(name)}</span>}
     </SymbolDisc>
   );

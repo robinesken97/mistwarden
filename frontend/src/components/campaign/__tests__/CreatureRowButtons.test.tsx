@@ -109,8 +109,8 @@ it("names the form's button that removes a trait", async () => {
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await screen.findByText('Boss Bat');
   await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
-  await userEvent.click(screen.getByRole('button', { name: /Advanced Stats/ }));
-  const traits = screen.getByText('Traits', { selector: 'label' }).parentElement!;
+  await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
+  const traits = screen.getByText('Traits').parentElement!.parentElement!;
   await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
 
   expect(screen.getByTitle('Remove')).toHaveAttribute('aria-label', 'Remove');

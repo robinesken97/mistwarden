@@ -18,13 +18,14 @@
  * - `item.use`: adventuring gear used on the character or a creature the
  *   actor is sent. A healer's kit makes a dying one stable (one use of ten);
  *   antitoxin puts an hour's effect on who drinks it. Either takes an action,
- *   so a character that cannot act uses neither.
+ *   so a character that cannot act uses neither. A Manual or Tome raises its
+ *   score by 2, once, and is used up; its 48 hours of study are the table's.
  *
  * The campaign's `automation.ammoCharges` decides for ammunition and charges
  * as it does for the sheet's Use (frontend sheetMechanics chargeSpendChoice):
  * `auto` (its default) spends, `suggest` spends unless the client says
  * `spend: false` (the player was asked), `manual` never does and only answers.
- * A scroll is used up whatever the rule says: reading it is what uses it.
+ * A scroll, a Manual or a Tome is used up whatever the rule says: reading it is what uses it.
  *
  * Every change is made under the character's row lock, read afresh, and goes
  * out as `character.updated`. Who may (checked by websocket/handlers/itemUse.ts):
@@ -56,7 +57,7 @@ import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
-  basicPoisonEffect, quantityOf,
+  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -277,7 +278,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
 }
 
 /** What `item.use` answers: the gear, whether it did anything, whether a use or piece was spent and what is left in the row. */
-export interface GearAnswer { item: UsedGear; done: boolean; spent: boolean; left: number; warning?: string }
+/** `ability` and `score`: what a Manual or Tome raised, and to what. */
+export interface GearAnswer { item: UsedGear | 'abilityBook'; done: boolean; spent: boolean; left: number; warning?: string; ability?: string; score?: number }
 
 /** A player's one answer for every creature the kit does nothing for: it never says why, nor how the creature stands. */
 export const KIT_CANNOT_HELP = "The healer's kit cannot help that creature";
@@ -295,6 +297,7 @@ async function campaignToken(campaignId: string, tokenId: string) {
 export async function useGear(io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> {
   const at = rowAt(inventoryOf(sheetOf(character.data)), data.itemIndex, data.itemName);
   if (!at.ok) return at;
+  if (abilityBookOf(at.row)) return data.weapon || data.targetTokenId ? refuse(`${at.row.name} is read by the one who carries it`) : readBook(actor, character, { ...data, itemName: at.row.name });
   const gear = usedGearOf(at.row);
   if (!gear) return refuse(`${at.row.name} is not used this way`);
   if (gear === 'basicPoison' ? !data.weapon : !!data.weapon) return refuse(gear === 'basicPoison' ? 'Name the weapon the poison coats' : `${at.row.name} goes on no weapon`);
@@ -318,6 +321,20 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   const said = [surprised, unable, used.ok ? used.warning : null].filter(Boolean);
   return used.ok && said.length > 0 ? { ...used, warning: said.join('. ') } : used;
 }
+
+/** The score and the book in one write, so that a book is read once whoever asks twice; none left is a refusal for the DM too. */
+const readBook = (actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> => changeInventory<GearAnswer>(actor, character, (sheet) => {
+  const inventory = inventoryOf(sheet);
+  const at = rowAt(inventory, data.itemIndex, data.itemName);
+  if (!at.ok) return at;
+  const ability = abilityBookOf(at.row)!;
+  const spent = spendGear(inventory, data.itemIndex);
+  if (!spent.ok) return spent;
+  const read = readAbilityBook(sheet, ability);
+  if (!read.ok) return read;
+  const used = afterUse(sheet, spent.inventory, data.itemIndex);
+  return { ok: true, inventory: used.inventory, sheet: { ...used.sheet, ...read.sheet }, item: 'abilityBook', done: true, spent: true, left: spent.left, ability, score: read.score };
+});
 
 /** The token the character acts by: the one in the fight, else one on the map shown; none of its own where it has none, its sheet then says it all. */
 async function actingToken(campaignId: string, characterId: string, inFight: string | undefined): Promise<Parameters<typeof incapacitatedRefusal>[2]> {

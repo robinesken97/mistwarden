@@ -19,7 +19,7 @@ import { useMemo, useState, type ComponentType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft, ArrowRight, Award, BookOpen, Box, Check, ChevronsUp, Dices, Heart, HeartPlus, Library, Loader2,
-  Minus, PenLine, Plus, ShieldCheck, Sparkles, Target, WandSparkles, X,
+  Minus, PenLine, Plus, ShieldCheck, Sparkles, WandSparkles, X,
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
@@ -116,11 +116,11 @@ function ClassMark({ name, large = false }: { name: string; large?: boolean }) {
   const mark = CLASS_MARKS[name.trim().toLowerCase()] ?? PLAIN_MARK;
   return (
     <span
-      className={cn('grid shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,#3a3843,#17161b)]', large ? 'size-[3.25rem]' : 'size-10')}
+      className={cn('grid shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,var(--color-disc-centre),var(--color-disc-edge))]', large ? 'size-[3.25rem]' : 'size-10')}
       style={{ boxShadow: `inset 0 0 0 ${large ? 3 : 2}px ${mark.ring}` }}
       aria-hidden="true"
     >
-      <svg className={large ? 'size-[1.625rem]' : 'size-5'} viewBox="0 0 24 24" fill="none" stroke="#f2f0f7" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={mark.path} /></svg>
+      <svg className={large ? 'size-[1.625rem]' : 'size-5'} viewBox="0 0 24 24" fill="none" stroke="var(--color-disc-glyph)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={mark.path} /></svg>
     </span>
   );
 }
@@ -603,7 +603,7 @@ function pactTile(before: FifthEditionCharacterData | null, after: FifthEditionC
 function dcTile(before: FifthEditionCharacterData, after: FifthEditionCharacterData | null, className: string | undefined) {
   const was = before.spellcasting?.spellSaveDC;
   if (typeof was !== 'number') return [];
-  const tile = { key: 'dc', label: 'Spell save DC', icon: Target };
+  const tile = { key: 'dc', label: 'Spell save DC', icon: ShieldCheck };
   const cast = after && withSpellAbility(after, { class: className });
   if (!cast || cast === after) return [{ ...tile, was, now: after?.spellcasting?.spellSaveDC ?? '–' }];
   const held = castingClasses(before).some((c) => sameName(c.name, className ?? ''));

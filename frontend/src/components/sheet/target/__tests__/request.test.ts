@@ -76,6 +76,19 @@ describe('event or plain roll, as the row is pressed', () => {
     for (const c of cases) expect(way({}, c)).toMatchObject({ way: 'plain', hint: true });
   });
 
+  it('a DM\'s own spell of several effects is not sent without its choice, one of one effect is; one of the instance\'s in place of the SRD\'s several too', () => {
+    const effect = (name: string) => ({ name, source: { kind: 'spell' as const, name }, modifiers: [] });
+    const mapped = (name: string, ...effects: string[]) => [{ kind: 'spell', owner: '*', name, mapping: { effects: effects.map(effect) } }];
+    const hex = { saveAbility: 'wisdom' } as const;
+    const press = (name: string, linked: Partial<SpellSummary>, mappings: SpellPressInput['mappings'], more: Partial<SpellPressInput> = {}) => way({}, spellPress(ctx, spell(name, linked, { ...more, mappings }), none));
+    const several = 'comes in several effects';
+    for (const [linked, more] of [[hex, {}], [{ attackType: 'ranged', damage: '1d6 cold' }, {}], [{}, {}], [{ healing: '1d8' }, { heal: '1d8' }]] as const) {
+      expect(press('Test Hex', linked, mapped('test hex', 'Hex A', 'Hex B'), more)).toMatchObject({ way: 'plain', hint: true, reason: expect.stringContaining(several) });
+      expect(press('Test Hex', linked, mapped('test hex', 'Hex A'), more).way).toBe('event');
+    }
+    expect(press('Bestow Curse', hex, mapped('bestow curse', 'Test Curse')).way).toBe('event');
+  });
+
   it('says nothing of a row that asks for no target: a spell on the caster, an action without attack or save', () => {
     expect(way({}, spellPress(ctx, spell('Shield', { range: 'Self' }), none))).toMatchObject({ way: 'plain', hint: false });
     expect(way({}, spellPress(ctx, spell("Hunter's Mark", { range: '90 feet' }), none))).toMatchObject({ way: 'plain', hint: false });

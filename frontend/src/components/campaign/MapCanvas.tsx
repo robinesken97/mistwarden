@@ -141,8 +141,9 @@ import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
 import { hiddenByInvisibility } from '@/utils/tokenMask';
-import { areaLights, darknessOutlines, darknessTest } from '@/utils/areaGeometry';
-import { burningSideArea } from './map/spellWalls';
+import { areaLights, darknessOutlines, fogAreas, sightTest } from '@/utils/areaGeometry';
+import { wallForPlayers } from '@/utils/doorLocks';
+import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
 import { isPointVisible } from '@/utils/raycasting';
@@ -155,6 +156,8 @@ import { characterTokenRequest, readCharacterTokenDrag } from '@/utils/character
 import { controlsToken } from '@/utils/tokenOwnership';
 import { ROTATION_STEP, turned } from '@/utils/tokenRotation';
 import { createTokenTurns } from './map/tokenTurns';
+import { cn } from '@/utils/cn';
+import ApplyEffectDialog from '@/components/campaign/ApplyEffectDialog';
 import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMenuView } from './map/tokenMenuItems';
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
@@ -172,6 +175,8 @@ import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import PushDialog from './map/PushDialog';
 import { useCreatureActions } from './map/useCreatureActions';
+import { useDoorNotices } from './map/DoorNotices';
+import { grapplesOf, slowedGrapplers } from './map/grapples';
 import type { ForcedMoveRequest } from '@/types/movement';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -211,13 +216,14 @@ import { SymbolGlyph } from './OptionIcon';
 import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 import { useAreaMove } from './map/useAreaMove';
 import { AreaCardFloat } from './map/AreaCard';
+import { TrapSenseNotice } from './map/TrapNotices';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import StatBlockCards from './map/StatBlockCards';
 import { useStatBlockCards } from './map/statCardSlots';
 import { resizeUpdate } from './map/tokenResize';
-import MapMenuRows from '@/components/campaign/MapMenuRows';
-import { flipOntoScreen, type MenuAction } from '@/components/ui/menu';
+import MapMenuRows, { MAP_MENU_BOX } from '@/components/campaign/MapMenuRows';
+import { findCommand, flipOntoScreen, moveFocus } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -568,6 +574,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [isMovingTokenLayer, setIsMovingTokenLayer] = useState(false);
   /** The token menu's submenu that is open, by its item's id (Move to Map…). */
   const [tokenMenuSubmenu, setTokenMenuSubmenu] = useState<string | null>(null);
+  /** The token whose Apply effect the menu opened. */
+  const [applyingFrom, setApplyingFrom] = useState<string | null>(null);
   /**
    * Close the token menu. Focus that was in it goes back to the map, so the
    * keys keep working after a choice from the menu; focus a click has taken
@@ -597,6 +605,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [temporaryHpTokenId, setTemporaryHpTokenId] = useState<string | null>(null);
   // Push or pull... (D2, map/PushDialog.tsx): the token it moves.
   const [pushTokenId, setPushTokenId] = useState<string | null>(null);
+  // Sense traps (map/TrapNotices.tsx): the creature that casts Find Traps; `asked` makes a second press ask again.
+  const [sensing, setSensing] = useState<{ token: Token; asked: number } | null>(null);
   /**
    * Where the token menu was last opened. A roll picker its Roll... opens
    * stands there; the items themselves carry no position.
@@ -765,6 +775,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Never on a map being prepared: a preview records the previewed player's
   // explored memory, of ground they have never been sent.
   const previewing = isGM && gmPreviewPlayerView && previewSelection !== null && !isPreparing;
+  // The cards told to the DM alone stand outside the map (TriggerPrompts).
+  useEffect(() => {
+    useTableChrome.setState({ playerPreview: previewing });
+    return () => useTableChrome.setState({ playerPreview: false });
+  }, [previewing]);
   const previewEffects = useMemo(() => tableEffects.filter((e) => !e.hidden), [tableEffects]);
   // Opening a map to prepare turns it off, so Back to the table comes back
   // to the GM's own view.
@@ -797,8 +812,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const previewReveals = useMemo(() => previewRevealsFor(previewViewer), [previewViewer]);
   // Whose sheets a token names to the previewed viewer, as the server decides it (previewSheetNamed).
   const previewSheets = useMemo<PreviewSheets>(
-    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null }),
-    [campaign?.characters, campaign?.memberships, previewViewer]
+    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null, hp: characterHpCache }),
+    [campaign?.characters, campaign?.memberships, previewViewer, characterHpCache]
   );
   const viewerOwn = previewing ? previewOwn : isOwnToken;
   const previewChoices = useMemo(
@@ -993,7 +1008,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   );
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
-  const darknessFn = useMemo(() => darknessTest(darkness), [darkness]);
+  // The fog no line of sight crosses (Fog Cloud), for the same rule. The GM holds areas a player is not sent, about a token hidden from them or on the other plane: those hide nothing in a preview.
+  const hiddenBearers = isGM ? tokens.filter((t) => !t.visible || t.layer !== (previewedPlane === 'spirit' ? TokenLayer.SPIRIT : TokenLayer.TOKEN)).map((t) => t.id).join() : '';
+  const fog = useMemo(() => (areaFrame ? fogAreas(mapAreas.areas, areaFrame).filter((a) => !a.follows || !hiddenBearers.split(',').includes(a.follows)).map((a) => a.outline) : []), [areaFrame, mapAreas.areas, hiddenBearers]);
+  const darknessFn = useMemo(() => sightTest(darkness, fog.map((outline) => ({ outline }))), [darkness, fog]);
   // The lights spell areas shed (Light, Daylight; areaGeometry.ts areaLights), counted as map lights, as the server counts them.
   const spellLights = useMemo(() => (areaFrame ? areaLights(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The squares areas make difficult terrain (Spike Growth, Web): the move ruler counts them as the server does (terrain mock 7).
@@ -1289,10 +1307,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const effectiveRulerOrigin = isGM ? rulerOrigin : (myToken ? myToken.position : null);
   // p08: a ruler started on a token's square measures that token's move, square by square, against its budget.
   const movementCounted = movementRule(campaign?.automation) === 'auto';
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts);
+  // Grappled creatures a move takes along (map/grapples.ts), on for each new grapple; `leftBehind` holds the grapples switched off.
+  const [leftBehind, setLeftBehind] = useState<ReadonlySet<string>>(new Set());
+  const takenAlong = (token: Pick<Token, 'id' | 'characterId'>): Token[] =>
+    grapplesOf(token, tokens, tableEffects).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
+  // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
+  const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -2027,6 +2051,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     socketInstance.on('token:appeared', handleTokenAppeared);
     socketInstance.on('token:disappeared', handleTokenDisappeared);
     socketInstance.on('map:settings:updated', handleSettingsUpdated);
+    // The DM's, after a save of a scene's conditions: the attack preview reads them from the map. A player's come with the map.
+    const handleSceneUpdated = ({ mapId, sceneConditions }: { mapId: string; sceneConditions: CampaignMap['sceneConditions'] | null }) =>
+      updateMap(mapId, (latest) => ({ ...latest, sceneConditions: sceneConditions ?? [] }));
+    socketInstance.on('map:scene:updated', handleSceneUpdated);
 
     // Light source events, applied unless they echo this page's own edit,
     // as for walls above.
@@ -2068,6 +2096,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       socketInstance.off('token:appeared', handleTokenAppeared);
       socketInstance.off('token:disappeared', handleTokenDisappeared);
       socketInstance.off('map:settings:updated', handleSettingsUpdated);
+      socketInstance.off('map:scene:updated', handleSceneUpdated);
       socketInstance.off('wall:added', handleWallAdded);
       socketInstance.off('wall:removed', handleWallRemoved);
       socketInstance.off('wall:updated', handleWallUpdated);
@@ -2341,7 +2370,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // or in their line of sight (carriedLightCounts): what the server counts.
     const mine = new Set(myTokens.map((t) => t.id));
     const keep = candidates.map((l, i) => seesAll || i < mapLights.length
-      || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside, bearers[i - mapLights.length].invisible));
+      || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside, bearers[i - mapLights.length].invisible, darknessFn));
     const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
     const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
     const lits: Lit[] = enabledLights.map((l, i) => ({
@@ -2360,8 +2389,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const d = Math.hypot(dx, dy) || 1;
       return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
     });
-    return { vision, enabledLights, globalIllumination, canSee, darkness };
-  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness]);
+    return { vision, enabledLights, globalIllumination, canSee, darkness, fog };
+  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness, fog]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -2396,6 +2425,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     tokenTakesClick: ({ gridPoint }) => draggedToken !== null || getMovableTokenAtPosition(gridPoint.x, gridPoint.y) !== null,
     carryWallHistory, socket, ownEdits, showToast, markDirty,
   });
+
+  // What a player preview draws of the walls: a secret door is a wall, a locked one a closed one.
+  const playersWalls = useMemo(() => (isGM ? wallSegments.map(wallForPlayers) : wallSegments), [isGM, wallSegments]);
+
+  // Who notices a secret door, for the DM (map/DoorNotices.tsx).
+  const doorNotices = useDoorNotices({ socket, isGM, mapId: currentMap?.id, walls: wallSegments, away: previewing, say: showToast });
 
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
@@ -2684,6 +2719,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             lightVision: rule.vision.lightVision,
             globalIllumination: rule.globalIllumination,
             darkness: rule.darkness,
+            fog: rule.fog,
             lightingCanvas: lightingOffscreenRef,
             coverageCanvas: lightCoverageOffscreenRef,
             lightCanvas: lightOnlyOffscreenRef,
@@ -2739,7 +2775,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // 8. Wall segments — GM sees all (+ endpoint nodes while a wall tool is
         //    active); players see doors (LOS-filtered under dynamic lighting)
         drawWalls(ctx, {
-          wallSegments,
+          wallSegments: renderIsGM ? wallSegments : playersWalls,
           isGM: renderIsGM,
           wallColor,
           hoveredWallId,
@@ -2936,7 +2972,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, areaTargetOverlay]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, areaFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, areaTargetOverlay]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -3330,12 +3366,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const pickUp: TokenMoveStartEvent = { tokenId: token.id, mapId: currentMap.id };
         socket!.emitTokenMoveStart(pickUp);
       }
+      // Not one put down beside it anyway, nor its own mount or rider.
+      const apart = new Set([...others.map((o) => o.token.id), ...coupledIds(tokens, token.id)]);
+      const dragged = takenAlong(token).map((t) => t.id).filter((id) => !apart.has(id));
       const event: TokenMoveEndEvent = {
         tokenId: token.id,
         mapId: currentMap.id,
         x: square.x,
         y: square.y,
         ...(others.length > 0 && { with: others.map((o) => ({ tokenId: o.token.id, x: o.square.x, y: o.square.y })) }),
+        ...(dragged.length > 0 && { drag: dragged }),
       };
       socket!.emitTokenMoveEnd(event);
     } else {
@@ -4381,6 +4421,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
     mayRaise: isOwnToken(token) && canMoveToken(token),
+    takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
 
   /**
@@ -4652,19 +4693,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
 
   /** One command of the token menu (map/tokenMenuItems.ts) for this viewer, if the menu offers it. */
-  const tokenMenuCommand = (token: Token, id: string): MenuAction | undefined => {
-    const item = tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions }).find((i) => i.id === id);
-    return item?.kind === 'command' && item.run ? item : undefined;
-  };
+  const tokenMenuCommand = (token: Token, id: string) =>
+    findCommand(tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions }), id);
 
   /**
    * The menu's Hide from / Reveal to Players for each of `tokens` it would
    * change: hide them all while any is shown to the players, else reveal
    * them all, so a mixed selection ends up one way rather than swapped.
    */
-  const visibilityCommands = (tokens: readonly Token[]): MenuAction[] => {
+  const visibilityCommands = (tokens: readonly Token[]) => {
     const hide = tokens.some((t) => t.visible);
-    return tokens.filter((t) => t.visible === hide).map((t) => tokenMenuCommand(t, 'visibility')).filter((i): i is MenuAction => !!i);
+    return tokens.filter((t) => t.visible === hide).map((t) => tokenMenuCommand(t, 'visibility')).filter((i) => i !== undefined);
   };
 
   /**
@@ -4675,6 +4714,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const items = tokenMenuItems(liveMenuToken(token), { ...tokenMenuView(token), actions: tokenMenuActions });
     const out: BarAction[] = [];
     if (isGM && !previewing && token.statBlock && !token.characterId) out.push({ id: 'stat-block', label: 'Stat block', icon: BookOpen, run: () => openStatBlock(token) });
+    // The bar's own words where they differ from the menu's: a button says what it does, the menu's check what is on.
+    const words: Record<string, string> = { edit: 'Edit Token', visibility: token.visible ? 'Hide from Players' : 'Reveal to Players' };
     const icons: Array<[string, LucideIcon, boolean?]> = [
       ['view-sheet', ScrollText], ['roll', Dices], ['roll-creature', Dices], ['edit', Pencil],
       ['visibility', token.visible ? EyeOff : Eye],
@@ -4683,11 +4724,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       ['remove', Trash2, true],
     ];
     for (const [id, icon, danger] of icons) {
-      const item = items.find((i) => i.id === id);
-      if (item?.kind !== 'command' || !item.run) continue;
-      const run = item.run;
-      out.push({ id, label: item.label, icon, danger, run: (at) => { rememberMenuPoint(at.x, at.y); run(); } });
+      const item = findCommand(items, id);
+      if (!item) continue;
+      out.push({ id, label: words[id] ?? item.label, icon, danger, run: (at) => { rememberMenuPoint(at.x, at.y); item.run(); } });
     }
+    // More where the menu holds anything the bar does not: a submenu counts as one.
     const commands = items.filter((i) => i.kind === 'command').length;
     if (commands > out.filter((a) => a.id !== 'stat-block').length) out.push({ id: 'more', label: 'More actions', icon: Ellipsis, run: () => openTokenMenuAt(token) });
     return out;
@@ -4703,11 +4744,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const visibility = visibilityCommands(shown);
     if (visibility.length > 0) {
       const hide = shown.some((t) => t.visible);
-      out.push({ id: 'visibility', label: visibility[0].label, icon: hide ? EyeOff : Eye, run: () => { for (const item of visibility) item.run?.(); } });
+      out.push({ id: 'visibility', label: hide ? 'Hide from Players' : 'Reveal to Players', icon: hide ? EyeOff : Eye, run: () => { for (const item of visibility) item.run(); } });
     }
-    const removals = shown.map((t) => tokenMenuCommand(t, 'remove')).filter((i): i is MenuAction => !!i);
+    const removals = shown.map((t) => tokenMenuCommand(t, 'remove')).filter((i) => i !== undefined);
     if (removals.length > 0) {
-      out.push({ id: 'remove', label: 'Remove from Map', icon: Trash2, danger: true, run: () => { setRemovingTokens([]); for (const item of removals) item.run?.(); } });
+      out.push({ id: 'remove', label: 'Remove from Map', icon: Trash2, danger: true, run: () => { setRemovingTokens([]); for (const item of removals) item.run(); } });
     }
     return out;
   };
@@ -4757,8 +4798,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const tokenMenuActions: TokenMenuActions = {
     ...creatureActions.actions,
+    setTakeAlong: (token, on) => {
+      const held = grapplesOf(token, tokens, tableEffects).map((g) => g.effectId);
+      setLeftBehind((off) => new Set(on ? [...off].filter((id) => !held.includes(id)) : [...off, ...held]));
+    },
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
     push: (token) => setPushTokenId(token.id),
+    ...(!previewing && { senseTraps: (token: Token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })) }),
+    applyEffect: (token) => setApplyingFrom(token.id),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
     viewSheet: (token) => {
       if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });
@@ -6326,6 +6373,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
 
+      {/* Find Traps from a token's menu: what the server says it senses, a table notice (map/TrapNotices.tsx). */}
+      {isGM && !previewing && sensing && <TrapSenseNotice key={sensing.asked} token={sensing.token} areas={mapAreas.areas} onClose={() => setSensing(null)} />}
+
       {/* The tapped area: what it covers, as this screen draws it, and Delete for who may (map/AreaCard.tsx). */}
       {selectedArea && areaFrame && (() => {
         const box = areaBounds(placedAreaPath(selectedArea, areaFrame).hit);
@@ -6345,6 +6395,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             cover={{ ...mapCover, bottom: Math.max(mapCover.bottom, notices) }}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
+            trap={selectedArea.kind === 'trigger' && isGM && !previewing && !isBurningSide(selectedArea) ? { area: selectedArea, tokens: tokens ?? [], who: setOffAt?.id } : undefined}
             setOff={selectedArea.kind === 'trigger' && isGM && !previewing ? { who: setOffAt?.name ?? null, run: () => void setOffTrigger(selectedArea.id) } : undefined}
           />
         );
@@ -6523,6 +6574,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           )}
           leading={<TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />}
           items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
+          calm
           onClose={closeTokenMenu}
           onPlaced={(edge) => keepInViewBeside(contextMenu.token, edge)}
         />
@@ -6531,7 +6583,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className="fixed z-50 glass-panel border border-float-edge shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -6539,9 +6591,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
             onClick={(e) => e.stopPropagation()}
             // A held Enter that opened the menu must not press its first item.
-            onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); moveFocus(e); }}
           >
-            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-4 pt-1 pb-2">
+            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-3 pt-2 pb-3">
               <TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />
               <div className="min-w-0 flex-1">
                 <p className={`m-0 break-words text-base leading-6 ${TITLE_FACE}`}>{tokenDisplayName(contextMenu.token)}</p>
@@ -6666,6 +6718,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       })()}
 
       {creatureActions.dialog}
+      {doorNotices.cards}
+
+      {/* Apply effect, from the token menu (the GM's), as from the token card. It goes with the token. */}
+      {isGM && applyingFrom && (() => {
+        const token = tokens.find((t) => t.id === applyingFrom);
+        return token ? <ApplyEffectDialog source={token} onClose={() => setApplyingFrom(null)} /> : null;
+      })()}
 
       {/* Push or pull..., from the token menu (D2). It goes with the token. */}
       {pushTokenId && socket && currentMap?.id && (() => {
@@ -6724,12 +6783,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           map/doorMenuItems.ts. Same flex-column sizing as the token menu
           above, drawn on the body and placed as it is; see the notes there. */}
       {doorContextMenu && compact && (() => {
-        const menu = headedMenu(doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType, knock: (door) => void knockDoor(door) } }), 'Door');
+        const menu = headedMenu(doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType, knock: (door) => void knockDoor(door), notice: (door) => void doorNotices.ask(door) } }), 'Door');
         return (
           <ActionSheet
             open
+            calm
             title={menu.title}
-            leading={menu.mark ? <span aria-hidden="true" className="text-2xl leading-none">{menu.mark}</span> : undefined}
+            leading={menu.icon ? <menu.icon className="size-6 shrink-0 text-brand-ink" aria-hidden="true" /> : undefined}
             items={menu.items}
             onClose={() => setDoorContextMenu(null)}
           />
@@ -6739,7 +6799,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={doorMenuRef}
-            className="fixed z-50 glass-panel border border-float-edge shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className={cn(MAP_MENU_BOX, 'fixed z-50 w-max min-w-[12.5rem] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
             style={{
               left: `${doorMenuPos ? doorMenuPos.x : doorContextMenu.x}px`,
               top: `${doorMenuPos ? doorMenuPos.y : doorContextMenu.y}px`,
@@ -6748,7 +6808,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             onClick={(e) => e.stopPropagation()}
           >
             <MapMenuRows
-              items={doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType, knock: (door) => void knockDoor(door) } })}
+              items={doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType, knock: (door) => void knockDoor(door), notice: (door) => void doorNotices.ask(door) } })}
               onClose={() => setDoorContextMenu(null)}
             />
           </div>

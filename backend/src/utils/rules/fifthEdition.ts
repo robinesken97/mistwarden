@@ -497,10 +497,24 @@ export function spellcastingAbilityModifier(data: unknown): number {
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
-/** An ability's score as the sheet reads it: the stored one with the bonuses of items in use (an Ioun Stone). `name` is the stats key ("dexterity"). */
+/** An ability as a form gives it (Wild Shape, Polymorph), for a copy of the sheet that is never stored: `ofForm` keeps the items worn, which merge or fall, from changing it. */
+export const formAbility = (score: number): { score: number; modifier: number; ofForm: true } => ({ score, modifier: abilityModifier(score), ofForm: true });
+
+/** An ability's score as the sheet reads it: the stored one with what items in use make of it (an Ioun Stone, an Amulet of Health); a form's as it is. `name` is the stats key ("dexterity"). */
 export function sheetAbilityScore(data: unknown, name: string, stored: number): number {
+  if ((data as { stats?: Record<string, { ofForm?: unknown } | undefined> } | null | undefined)?.stats?.[name]?.ofForm === true) return stored;
   const i = FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName);
   return i < 0 ? stored : modifiedStat(data, `score.${ABILITY_KEYS[i]}`, stored);
+}
+
+/**
+ * What a total stored on the sheet (a skill's, a save's, initiative's) was worked out from: the scores and the proficiency
+ * bonus as typed. The items, features and effects that change them are read live and are in no stored total, so whatever
+ * reads an "Other" back out of one takes away these numbers and not the raised ones.
+ */
+export function sheetAsStored(data: unknown): Record<string, unknown> {
+  const { stats, level, proficiencyBonus, skills, savingThrows, spellcasting, initiative, initiativeBonus } = recOf(data);
+  return { stats, level, proficiencyBonus, skills, savingThrows, spellcasting, initiative, initiativeBonus };
 }
 
 /** The proficiency bonus a sheet records, falling back to the level-1 value, with the bonuses of items in use (an Ioun Stone of Mastery). */
@@ -604,7 +618,7 @@ export function fifthEditionBackfilledSpellSaveDCBonus(data: unknown): number | 
   if (!spellcastingAbilityKey(spellcasting.ability)) return null;
 
   const derived =
-    SPELL_SAVE_DC_BASE + sheetProficiencyBonus(sheet) + spellcastingAbilityModifier(sheet);
+    SPELL_SAVE_DC_BASE + sheetProficiencyBonus(sheetAsStored(sheet)) + spellcastingAbilityModifier(sheetAsStored(sheet));
   return stored - derived;
 }
 
@@ -621,7 +635,7 @@ export function fifthEditionBackfilledSpellAttackBonus(data: unknown): number | 
   if (stored === 0) return null;
   if (!spellcastingAbilityKey(spellcasting.ability)) return null;
 
-  const derived = sheetProficiencyBonus(sheet) + spellcastingAbilityModifier(sheet);
+  const derived = sheetProficiencyBonus(sheetAsStored(sheet)) + spellcastingAbilityModifier(sheetAsStored(sheet));
   return stored - derived;
 }
 
@@ -1110,7 +1124,7 @@ export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods
     ...statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data),
   ];
   // "Other" is worked out with the skill's own ability, so a stored total keeps what it held; then the first term, the ability's, changes.
-  const own = otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey));
+  const own = otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey), sum(derivedSkillTerms(sheetAsStored(data), skillKey)));
   if (!used) return withTerms(own, extra);
   const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(used)];
   return breakdown([abilityTermOf(name, sheetAbilityModifier(data, name)), ...own.terms.slice(1), ...extra]);
@@ -1129,19 +1143,18 @@ export function fifthEditionSaveBreakdown(data: unknown, ability: string, mods: 
     ...(known ? grantedProficiencyTerms({ what: 'save', ability: key }, sheetEntry(data, 'savingThrows', ability)?.proficient === true ? 'proficient' : 'none', mods, data) : []),
     ...statTerms(known ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data),
   ];
-  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability)), extra);
+  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability), sum(derivedSaveTerms(sheetAsStored(data), ability))), extra);
 }
 
 /** A breakdown with more terms after its own; the same breakdown where there are none. */
 const withTerms = (b: Breakdown, extra: BreakdownTerm[]): Breakdown => (extra.length ? breakdown([...b.terms, ...extra]) : b);
 
-/** The derived terms plus the other bonus; a stored total from an older sheet shows as the difference. */
-function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[]): Breakdown {
-  const derived = sum(terms);
+/** The derived terms plus the other bonus; a stored total from an older sheet shows as its difference to `asStored`, what the terms come to on the sheet as stored (sheetAsStored). */
+function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[], asStored: number): Breakdown {
   const other = wholeNumber(entry?.otherBonus);
   if (other !== null) return breakdown([...terms, { label: 'Other', amount: other }]);
   const stored = wholeNumber(entry?.bonus);
-  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - derived }]);
+  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - asStored }]);
 }
 
 /**
@@ -1154,12 +1167,12 @@ function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: B
  * the editor itself worked out would turn a change of score into a bonus.
  */
 export function fifthEditionBackfilledSkillOtherBonus(data: unknown, skillKey: string): number | null {
-  return backfilledOther(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(data, skillKey));
+  return backfilledOther(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(sheetAsStored(data), skillKey));
 }
 
 /** The same for a saving throw. */
 export function fifthEditionBackfilledSaveOtherBonus(data: unknown, ability: string): number | null {
-  return backfilledOther(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(data, ability));
+  return backfilledOther(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(sheetAsStored(data), ability));
 }
 
 function backfilledOther(entry: Record<string, unknown> | undefined, derived: number): number | null {
@@ -2728,7 +2741,8 @@ export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
  * `reroll`: a die showing `atMost` or less is rolled once more, and the new
  * roll stands even if it is as low (once: a rerolled die is not rerolled).
  * On an attack, check or save it is the d20 that is rerolled; on damage every
- * die of the roll, and with `weaponOnly` only on a weapon's damage roll.
+ * die of the roll, with `weaponOnly` only on a weapon's damage roll, and with
+ * `damageType` only the dice of that type.
  *   The halfling's Lucky trait: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 }
  *   Great Weapon Fighting:      { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true }
  *
@@ -2740,6 +2754,7 @@ export interface RerollRule {
   on: RerollRollKind[];
   atMost?: number;
   weaponOnly?: boolean;
+  damageType?: DamageType;
 }
 
 /** A reroll rule as stored, or undefined. `extraD20` takes d20 rolls only; `reroll` needs `atMost` from 1 to 19. */
@@ -2748,17 +2763,19 @@ export function readRerollRule(raw: unknown): RerollRule | undefined {
   if (r.type !== 'reroll' && r.type !== 'extraD20') return undefined;
   const on = Array.isArray(r.on) ? [...new Set(r.on.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
   if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
+  if (r.damageType !== undefined && !(DAMAGE_TYPES as readonly unknown[]).includes(r.damageType)) return undefined;
   // What the rule does not use is kept as stored, so a save writes back what it read.
-  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }) };
+  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
   if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
   return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
 }
 
-/** A reroll that applies to one roll: dice of these sides (20, or any for damage) showing `atMost` or less, and why. */
+/** A reroll that applies to one roll: dice of these sides (20, or any for damage), of `damageType` where it names one, showing `atMost` or less, and why. */
 export interface ApplicableReroll {
   sides: number | 'any';
   atMost: number;
   reason: string;
+  damageType?: DamageType;
 }
 
 /**
@@ -2770,17 +2787,18 @@ export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: Rero
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
     // An initiative roll is a Dexterity check (SRD 5.1).
     if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
-    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name }];
+    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });
 }
 
 /**
  * Whether a die showing `value` on `sides` is rolled again, and by which
- * rule's reason; null for none. The first rule that applies is named.
+ * rule's reason; null for none. The first rule that applies is named. `type`: the
+ * damage type the die is of, where the roll says so.
  */
-export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number): string | null {
-  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost)?.reason ?? null;
+export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number, type?: DamageType | null): string | null {
+  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost && (!r.damageType || r.damageType === type))?.reason ?? null;
 }
 
 /** The dice of a roll as the log line lists the rerolled ones: "Lucky: 1 → 14; Great Weapon Fighting: 2 → 5". */

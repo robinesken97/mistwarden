@@ -147,6 +147,11 @@ export interface AlwaysSpells { level: number; spells: string[]; option?: string
 const IOUN_SCORES = { agility: 'dex', fortitude: 'con', insight: 'wis', intellect: 'int', leadership: 'cha', strength: 'str' } as const;
 const titled = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/** An SRD item that makes a score a number while it is worn: "It has no effect on you if" the score is that high already. */
+const scoreItem = (name: string, key: AbilityKey, value: number): [string, FeatureMapping] =>
+  [`item:*:${name.toLowerCase()}`, { effects: [{ name, source: { kind: 'item', name }, modifiers: [{ kind: 'set', target: `score.${key}`, value, ifHigher: true }] }] }];
+const GIANT_STRENGTH = { hill: 21, stone: 23, frost: 23, fire: 25, cloud: 27, storm: 29 } as const;
+
 const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   // Applies while equipped, and attuned where the row asks, as an item's own acBonus does.
   'item:*:ring of protection': {
@@ -167,6 +172,15 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   ...Object.fromEntries(Object.entries(IOUN_SCORES).map(([variant, key]) => [`item:*:ioun stone of ${variant}`, { effects: [{ name: `Ioun Stone of ${titled(variant)}`, source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: `score.${key}`, amount: 2, max: 20 }] }] }])),
   'item:*:ioun stone of protection': { effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }] },
   'item:*:ioun stone of mastery': { effects: [{ name: 'Ioun Stone of Mastery', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'proficiencyBonus', amount: 1 }] }] },
+  // SRD 5.1, Magic Items: a score set while worn. The belt by its giant, as the row names it (itemMappingKey).
+  ...Object.fromEntries([
+    scoreItem('Gauntlets of Ogre Power', 'str', 19), scoreItem('Headband of Intellect', 'int', 19), scoreItem('Amulet of Health', 'con', 19),
+    ...Object.entries(GIANT_STRENGTH).map(([giant, value]) => scoreItem(`Belt of ${titled(giant)} Giant Strength`, 'str', value)),
+  ]),
+  // Its Constitution alone: the dwarves it impresses, the beard and what it gives to those who are no dwarf are its text, for the table.
+  'item:*:belt of dwarvenkind': {
+    effects: [{ name: 'Belt of Dwarvenkind', source: { kind: 'item', name: 'Belt of Dwarvenkind' }, modifiers: [{ kind: 'bonus', target: 'score.con', amount: 2, max: 20 }] }],
+  },
   // SRD 5.1, Special Weapons. A hit with it alone (evaluate.ts collectTriggers); cutting it free is the DM ending the effect.
   'item:*:net': {
     effects: [{
@@ -189,9 +203,11 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
 
 export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_CHOICE_FEATURES, ...SRD_OTHER_FEATURES };
 
-/** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, otherwise the base name. */
+/** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, "Belt of Giant Strength (Hill)" and "Belt of Hill Giant Strength" one belt, otherwise the base name. */
 export function itemMappingKey(rowName: string): string {
   const variant = /^ioun stone\s*(?:\(\s*([a-z ]+?)\s*\)|of\s+([a-z ]+?))\s*$/i.exec(rowName.trim());
+  const belt = /^belt of (?:([a-z]+) giant strength|giant strength\s*\(\s*([a-z]+)(?: giants?)?\s*\))\s*$/i.exec(rowName.trim());
+  if (belt) return `item:*:belt of ${(belt[1] ?? belt[2]).toLowerCase()} giant strength`;
   return `item:*:${variant ? `ioun stone of ${(variant[1] ?? variant[2]).toLowerCase()}` : baseFeatureName(rowName)}`;
 }
 
