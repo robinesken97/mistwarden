@@ -3,7 +3,7 @@
  */
 
 import React, { Component, ReactNode } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { DialogHeading } from '@/components/ui/Modal';
 
@@ -52,7 +52,7 @@ export class CharacterSheetErrorBoundary extends Component<Props, State> {
 
       return (
         <div className="mx-auto w-full max-w-104 p-4">
-          <DialogHeading icon={AlertCircle} title="Error loading character sheet" />
+          <DialogHeading icon={TriangleAlert} title="Error loading character sheet" />
           <p className="hint mt-4 text-sm break-words text-ink-muted">
             {this.state.error?.message || 'An unexpected error occurred while loading the character sheet. Your data is safe. Try again.'}
           </p>

@@ -20,7 +20,7 @@ import { Lantern } from './MistwardenArt';
 export const AUTH_BODY = 'flex flex-col [&>:first-child]:mt-4!';
 export const AUTH_LINK = 'inline-flex min-h-11 items-center rounded-ui px-2 text-sm font-semibold whitespace-nowrap text-brand-ink hover:underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-brand';
 /** The full-width button of a card (with Button's soft variants). */
-export const AUTH_BUTTON = 'mt-4 w-full';
+export const AUTH_BUTTON = 'mt-4 w-full disabled:bg-fill! disabled:text-ink-muted! disabled:opacity-100!';
 /** A way on that is a link, drawn as the card's primary button. */
 export const AUTH_LINK_BUTTON = 'mt-4 flex h-11 w-full items-center justify-center rounded-[10px] bg-accent px-4 text-sm pointer-coarse:text-base font-semibold text-accent-text hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 

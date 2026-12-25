@@ -402,7 +402,6 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
         value={setupToken}
         onChange={(e) => setSetupToken(e.target.value)}
         error={fieldErrors.setupToken}
-        inputClassName="font-mono"
         placeholder="Paste the token from the backend log"
         autoComplete="off"
         spellCheck={false}
@@ -508,7 +507,7 @@ interface Step4Props {
 
 function Step4Review({ adminData, systemConfig }: Step4Props) {
   const fact = (name: string, value: string) => (
-    <Row flush title={name} trailing={<span className="text-sm wrap-anywhere text-ink-muted">{value}</span>} />
+    <Row title={name} trailing={<span className="text-sm wrap-anywhere text-ink-muted">{value}</span>} />
   );
   return (
     <>

@@ -69,8 +69,8 @@ export default function ProtectedRoute({
         <div className={AUTH_BODY}>
           <AuthLead>You don't have permission to access this page. Ask an admin for access.</AuthLead>
           <div className="mt-4">
-            <Row flush title="Required role" trailing={<span className="text-ink-muted">{requireRole}</span>} />
-            <Row flush title="Your role" trailing={<span className="text-ink-muted">{user.platformRole}</span>} />
+            <Row title="Required role" trailing={<span className="inline-block lowercase text-ink-muted first-letter:uppercase">{requireRole}</span>} />
+            <Row title="Your role" trailing={<span className="inline-block lowercase text-ink-muted first-letter:uppercase">{user.platformRole}</span>} />
           </div>
           <Button variant="soft" onClick={() => window.history.back()} className={AUTH_BUTTON}>
             Go back
