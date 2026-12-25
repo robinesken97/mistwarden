@@ -15,12 +15,13 @@ describe('5E prepared spells, AC bonus and AC base', () => {
   it('keeps them, and leaves a blank sheet without them', () => {
     const data = parsed({
       preparedMaxMode: 'manual', preparedMax: 7,
-      spellcasting: { spells: [spell({ alwaysPrepared: true })] },
+      spellcasting: { spells: [spell({ alwaysPrepared: true, class: 'Artisan', ability: 'int' })] },
       inventory: [{ name: 'Ring of Protection', acBonus: 1 }],
       activeEffects: [{ id: 'e1', name: 'Mage Armor', acBase: 13 }],
     });
     expect(data).toMatchObject({ preparedMaxMode: 'manual', preparedMax: 7 });
     expect((data?.spellcasting as { spells: Array<Record<string, unknown>> }).spells[0].alwaysPrepared).toBe(true);
+    expect((data?.spellcasting as { spells: Array<Record<string, unknown>> }).spells[0]).toMatchObject({ class: 'Artisan', ability: 'int' });
     expect((data?.inventory as Array<Record<string, unknown>>)[0].acBonus).toBe(1);
     expect((data?.activeEffects as Array<Record<string, unknown>>)[0].acBase).toBe(13);
     const plain = parsed({});
@@ -38,6 +39,7 @@ describe('5E prepared spells, AC bonus and AC base', () => {
     [{ preparedMax: -1 }],
     [{ preparedMax: 2.5 }],
     [{ spellcasting: { spells: [spell({ alwaysPrepared: 'yes' })] } }],
+    [{ spellcasting: { spells: [spell({ ability: 'intelligence' })] } }],
     [{ inventory: [{ name: 'Ring', acBonus: 99 }] }],
     [{ activeEffects: [{ id: 'e1', name: 'Mage Armor', acBase: -1 }] }],
   ])('refuses %j', (extra) => {

@@ -12,7 +12,7 @@ import {
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
 import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
-import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
+import { ABILITY_KEYS, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
 import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
@@ -449,6 +449,8 @@ const spellSchema = z.object({
   alwaysPrepared: z.boolean().optional(),
   // Mistwarden (2026-12-12): the class the spell is prepared for, for that class's own maximum.
   class: shortText.optional(),
+  // Mistwarden (2026-12-25): the ability it is cast with, where its class does not say (utils/rules/spellAbility.ts).
+  ability: z.enum(ABILITY_KEYS).optional(),
   ritual: z.boolean(),
   concentration: z.boolean(),
   // A spell of the player's own: what it does (Mistwarden, 2026-12-08).

@@ -105,6 +105,16 @@ describe('filling a sheet form', () => {
     expect(text('CharacterName')).toBe('Ilsa');
   });
 
+  it('names the numbers of a second casting class on the added page, the form\'s boxes keep the sheet\'s', () => {
+    const values = sheetFormValues(wizard({ level: 6, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] }));
+    expect(values.text['SpellcastingAbility 2']).toBe('Intelligence');
+    const alone = Number(sheetFormValues(wizard({ level: 6 })).text['SpellSaveDC 2']);
+    expect(values.text['SpellSaveDC 2']).toBe(String(alone));
+    // Intelligence +3, Wisdom +0.
+    expect(values.overflow).toContainEqual({ title: 'More spellcasting', text: expect.stringContaining(`Cleric: Wisdom, save DC ${alone - 3}, attack +`) });
+    expect(sheetFormValues(wizard()).overflow).toEqual([]);
+  });
+
   it('puts what does not fit on a page added at the end', async () => {
     const many = Array.from({ length: SPELL_ROWS[1].length + 2 }, (_, i) => ({ name: `Spell ${i + 1}`, level: 1, prepared: false, ritual: false, concentration: false }));
     const longFeature = { name: 'Arcane Recovery', description: 'Recover spell slots. '.repeat(120) };

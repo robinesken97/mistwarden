@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { innateSpells } from '../rules/effects';
-import { innateAttack, innateDC, restInnate, setInnatePick, setInnateUsed, spendInnate } from '../innateSpells';
+import { restInnate, setInnatePick, setInnateUsed, spendInnate } from '../innateSpells';
+import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '../rules/fifthEdition';
+import { withSpellAbility } from '../rules/spellAbility';
 import { takeRest } from '../featureUses';
 import { castText } from '../sheetMechanics';
 
@@ -61,8 +63,8 @@ describe('innate spells: Infernal Legacy (Tiefling)', () => {
   it('works the save DC and attack with Charisma, not the sheet ability', () => {
     const sheet = tiefling(5); // Charisma 16 (+3), proficiency +3, the sheet's own ability Intelligence 10 (+0)
     const rebuke = innateSpells(sheet)[1];
-    expect(innateDC(sheet, rebuke)).toBe(8 + 3 + 3);
-    expect(innateAttack(sheet, rebuke)).toBe(3 + 3);
+    expect(fifthEditionSpellSaveDC(withSpellAbility(sheet, rebuke))).toBe(8 + 3 + 3);
+    expect(fifthEditionSpellAttackBonus(withSpellAbility(sheet, rebuke))).toBe(3 + 3);
   });
   it('says the feature in the log', () => {
     expect(castText('Hellish Rebuke', { source: 'Infernal Legacy', level: 2 })).toBe('casts Hellish Rebuke (2nd level, Infernal Legacy)');

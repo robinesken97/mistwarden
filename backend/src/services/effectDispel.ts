@@ -40,6 +40,7 @@ import { rollForMember } from './dice';
 import { clearEffectConditions } from './effectConditions';
 import { memberToldLevel, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
 import { sheetReadByAll } from './sheetHp';
+import { castingSheet } from './spellAbility';
 
 /** Thrown inside a transaction to roll it back. */
 class Refused extends Error {}
@@ -90,7 +91,7 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   const need = dispelNeed(effect, data.slotLevel, data.spellLevel);
   if ('refused' in need) return refuse(need.refused);
   const told = await memberToldLevel(member, row);
-  const own = caster ? casterCheck(caster.sheet) : undefined;
+  const own = caster ? casterCheck(await castingSheet(member.campaignId, caster.sheet, { name: 'Dispel Magic' })) : undefined;
   // Who is not told the level is refused the same whether or not it takes a check.
   if (caster && !own && ('check' in need || !told)) return refuse(`${caster.name} has no spellcasting ability`);
   if ('check' in need) {

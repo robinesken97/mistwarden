@@ -19,7 +19,7 @@ import type { FeatureMapping } from './srdFeatures';
 const named = (...names: string[]): ChoiceOption[] => names.map((name) => ({ name }));
 const effect = (name: string, ...modifiers: Modifier[]): Effect[] => [{ name, source: { kind: 'feature', name }, modifiers }];
 /** "You can cast <spell> ... at will, without expending a spell slot." Declared (model.ts `spell`); not evaluated yet. */
-const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true }) });
+const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true, class: 'Warlock' }) });
 /** "You can cast <spell> once using a warlock spell slot. You can't do so again until you finish a long rest." */
 const oncePerLongRest: FeatureMapping = { uses: { max: 1, recharge: 'long' } };
 
@@ -152,7 +152,7 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:visions of distant realms': atWill('Visions of Distant Realms', 'Arcane Eye'),
   'class:*:whispers of the grave': atWill('Whispers of the Grave', 'Speak with Dead'),
   // Pact of the Chain: "You learn the find familiar spell and can cast it as a ritual" (a ritual takes no slot). Declared, as atWill's.
-  'class:*:pact of the chain': { effects: effect('Pact of the Chain', { kind: 'spell', spell: 'Find Familiar', noSlot: true }) },
+  'class:*:pact of the chain': { effects: effect('Pact of the Chain', { kind: 'spell', spell: 'Find Familiar', noSlot: true, class: 'Warlock' }) },
   // Pact of the Tome: "choose three cantrips from any class's spell list": the level-up's spell step reads `learn`.
   'class:*:pact of the tome': { learn: { pick: { count: 3, level: 0 } } },
 };

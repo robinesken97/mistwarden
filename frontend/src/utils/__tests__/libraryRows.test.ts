@@ -103,6 +103,13 @@ describe('a spell picked from the library', () => {
     expect(withLibrarySpell(rows, spell())).toEqual(rows);
   });
 
+  it('is the spell of the character\'s one class that has it on its list', () => {
+    const of = (classes: string[], listed: string[]) => withLibrarySpell([], spell({ classes: listed }), { level: 6, classes: classes.map((name) => ({ name, level: 3 })) })[0].class;
+    expect(of(['Cleric', 'Wizard'], ['Sorcerer', 'Wizard'])).toBe('Wizard');
+    expect(of(['Cleric', 'Wizard'], ['Cleric', 'Wizard'])).toBeUndefined();
+    expect(of(['Cleric', 'Wizard'], ['Druid'])).toBeUndefined();
+  });
+
   it('applied again keeps prepared, and resolves by its id', () => {
     const [row] = withLibrarySpell([], spell());
     const prepared = { ...row, prepared: true, name: 'My lance' };

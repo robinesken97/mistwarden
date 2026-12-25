@@ -139,6 +139,16 @@ describe('Destroy Undead by cleric level', () => {
     expect((await effectsNow()).map((r) => r.targetTokenId).sort()).toEqual(RANKS.slice(destroyed).map(([id]) => id).sort());
   });
 
+  it('uses the cleric\'s DC for a wizard and cleric whose sheet names the wizard', async () => {
+    await setSheet(2, {
+      classes: [{ name: 'Wizard', level: 1 }, { name: 'Cleric', level: 2 }], level: 3, spellcasting: { class: 'Wizard', ability: 'intelligence' },
+      stats: { wisdom: { score: 16, modifier: 3 }, intelligence: { score: 10, modifier: 0 } },
+    });
+    await place(undead('skeleton', 'Skeleton', 2, FAILS));
+    expect(await turn()).toEqual({ ok: true });
+    expect((await told()).dc).toBe(13);
+  });
+
   it('changes only at those levels', () => {
     expect([1, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 20].map(destroysUpTo)).toEqual([null, null, 0.5, 0.5, 1, 1, 2, 2, 3, 3, 4, 4]);
   });

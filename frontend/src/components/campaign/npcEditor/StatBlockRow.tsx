@@ -44,27 +44,29 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
   const ring = 'grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary';
   return (
     <div>
-      <Row
-        className="pb-0!"
-        lead={<span className={ring}><ScrollText className="size-5" aria-hidden="true" /></span>}
-        title="Stat block"
-        line={parts.length > 0 ? <span className="library-row-parts">{parts.map((p) => <span key={p}>{p}</span>)}</span> : undefined}
-        trailing={
-          <ScenesMenu
-            label="More for the stat block"
-            title="More for the stat block."
-            buttonClassName={ROW_DOTS}
-            asPanel
-            items={[
-              { kind: 'command', id: 'edit', label: 'Edit', run: () => onOpen(open === 'edit' ? null : 'edit') },
-              { kind: 'command', id: 'view', label: 'View', run: () => onOpen(open === 'view' ? null : 'view') },
-              { kind: 'command', id: 'remove', label: 'Remove stat block', tone: 'danger', run: () => setRemoving(true) },
-            ]}
-          >
-            <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
-          </ScenesMenu>
-        }
-      />
+      {/* The block below brings its own distance: the row gives its air back. */}
+      <div className="-mb-(--row-air)">
+        <Row
+          lead={<span className={ring}><ScrollText className="size-5" aria-hidden="true" /></span>}
+          title="Stat block"
+          line={parts.length > 0 ? <span className="library-row-parts">{parts.map((p) => <span key={p}>{p}</span>)}</span> : undefined}
+          trailing={
+            <ScenesMenu
+              label="More for the stat block"
+              title="More for the stat block."
+              buttonClassName={ROW_DOTS}
+              asPanel
+              items={[
+                { kind: 'command', id: 'edit', label: 'Edit', run: () => onOpen(open === 'edit' ? null : 'edit') },
+                { kind: 'command', id: 'view', label: 'View', run: () => onOpen(open === 'view' ? null : 'view') },
+                { kind: 'command', id: 'remove', label: 'Remove stat block', tone: 'danger', run: () => setRemoving(true) },
+              ]}
+            >
+              <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
+            </ScenesMenu>
+          }
+        />
+      </div>
       {open && <div onBlur={onLeave}>{children}</div>}
       <ConfirmDialog
         isOpen={removing}
