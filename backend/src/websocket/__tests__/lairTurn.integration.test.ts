@@ -15,10 +15,13 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { initiativeForGM, sendInitiativeState } from '../../services/initiative';
+import { forgetSentOrders, initiativeForGM, sendInitiativeState } from '../../services/initiative';
 import type { LairNotice, LegendaryNotice } from '../../services/lairTurn';
 import { getSocketInstance } from '../utils';
-import { clearAllState, clearState, flushCombatStates, getState, getVersion, loadCombatStates, setState, type CombatState, type CombatantEntry } from '../initiativeState';
+import { clearAllState, clearState, flushCombatStates, getState, getVersion, loadCombatStates, setState as putState, type CombatState, type CombatantEntry } from '../initiativeState';
+
+/** A fight put in place without a send: what each was sent before says nothing of it. */
+const setState: typeof putState = (...of) => { forgetSentOrders(); putState(...of); };
 
 jest.setTimeout(30000);
 
@@ -353,6 +356,8 @@ describe('while the turn is held', () => {
 
   it('does not lose a send to the table that was on its way', async () => {
     await fight([['brann', 25], ['wyrm', 15]]);
+    // News for everyone, as the first order after a start would be.
+    forgetSentOrders();
     const sending = sendInitiativeState(getSocketInstance(), campaignId);
     await Promise.all([sending, next()]);
     await settle();

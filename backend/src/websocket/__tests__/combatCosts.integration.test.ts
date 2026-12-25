@@ -143,6 +143,23 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
 });
 
+describe('a net after another weapon in the same Attack action', () => {
+  const net = (extra: Extra = {}, socket = player) => swing({ weapon: { name: 'Net' }, weaponAttack: { range: 5, properties: ['Thrown'] }, ...extra }, socket);
+  const ALONE = 'With a net you make only one attack with the action, and another was made with it';
+
+  it('is refused for a player with the way to go on, and tells the DM', async () => {
+    expect(await swing()).toMatchObject({ ok: true });
+    expect(await net()).toEqual({ ok: false, error: ALONE, anyway: true });
+    expect(economy()).toMatchObject({ attacks: { left: 1, of: 2 } });
+    expect(await net({ anyway: true })).toMatchObject({ ok: true, warning: expect.stringContaining(ALONE) });
+    // `anyway` opens nothing else.
+    expect(await swing({ anyway: true })).toMatchObject({ ok: false, error: TOO_MANY });
+    fight();
+    await swing({}, gm);
+    expect(await net({}, gm)).toMatchObject({ ok: true, warning: expect.stringContaining(ALONE) });
+  });
+});
+
 describe('the Attack action', () => {
   it.each([[5, 2], [11, 3], [20, 4]])('of a fighter of level %i gives %i attacks, and auto refuses one more', async (level, count) => {
     await setSheet(classes('Fighter', level));

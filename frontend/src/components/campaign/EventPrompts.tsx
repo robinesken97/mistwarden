@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dices, Gavel, HeartCrack, HeartPulse, Hourglass, Plus, ShieldCheck, Skull, StickyNote, Sword, Trash2, type LucideIcon } from 'lucide-react';
+import { Dices, Gavel, HeartCrack, HeartPulse, Hourglass, Plus, ShieldCheck, Skull, StickyNote, Sword, Swords, Trash2, type LucideIcon } from 'lucide-react';
 import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
@@ -213,7 +213,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
 
   return (
     <>
-      <Modal
+      <Modal mid
         icon={Gavel}
         open
         onClose={close}
@@ -242,7 +242,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
             )}
           </Field>
           {draft.when === 'bigHit' && (
-            <Field label="Least damage" required hint="From one hit." error={draft.amount !== '' && badAmount ? `A whole number from 1 to ${LIMITS.amount}.` : null}>
+            <Field label="Least damage" icon={<Swords />} required hint="From one hit." error={draft.amount !== '' && badAmount ? `A whole number from 1 to ${LIMITS.amount}.` : null}>
               {(control) => <Input {...control} inputMode="numeric" className={FIELD_BOX} value={draft.amount} maxLength={4} onChange={(e) => set({ amount: e.target.value })} />}
             </Field>
           )}

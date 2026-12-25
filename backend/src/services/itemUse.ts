@@ -43,6 +43,7 @@ import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { rollForMember } from './dice';
+import { answeredOnce } from './answeredOnce';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
@@ -293,8 +294,14 @@ async function campaignToken(campaignId: string, tokenId: string) {
   return maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
 }
 
+const once = answeredOnce<Outcome<GearAnswer>>();
+
+/** `item.use`: sent again with its `requestId`, it is answered as the first time and takes no second piece. */
+export const useGear = (io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> =>
+  once(actor, data.requestId, () => useGearNow(io, actor, character, data));
+
 /** Use the healer's kit or the antitoxin of the row (utils/rules/itemUse.ts). The DM is answered a warning where a player is refused. */
-export async function useGear(io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> {
+async function useGearNow(io: Server, actor: ItemActor, character: Character, data: ItemUse): Promise<Outcome<GearAnswer>> {
   const at = rowAt(inventoryOf(sheetOf(character.data)), data.itemIndex, data.itemName);
   if (!at.ok) return at;
   if (abilityBookOf(at.row)) return data.weapon || data.targetTokenId ? refuse(`${at.row.name} is read by the one who carries it`) : readBook(actor, character, { ...data, itemName: at.row.name });
@@ -309,8 +316,8 @@ export async function useGear(io: Server, actor: ItemActor, character: Character
   if (surprised && actor.role !== 'GM') return refuse(surprised);
   const { refusal, warning: unable } = await incapacitatedRefusal(actor.campaignId, actor.role, await actingToken(actor.campaignId, character.id, entry?.tokenId));
   if (refusal) return refuse(refusal);
-  // Who it is used on, as an effect's target is read: a player names only a creature they are sent.
-  const found = data.targetTokenId ? await resolveTargets(actor, [{ tokenId: data.targetTokenId }]) : null;
+  // A player names only a creature they are sent, an obscured one too: the same tokens as a combat.request.
+  const found = data.targetTokenId ? await resolveTargets(actor, [{ tokenId: data.targetTokenId }], 'sent') : null;
   if (found && !found.ok) return found;
   const target = found?.targets[0] ?? { characterId: character.id };
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
