@@ -407,6 +407,8 @@ describe('the DM, sending the same payloads', () => {
   });
 
   it.each(Object.entries(REACHES_TABLE_AS))('%s reaches the table as %s, with no error', async (event, broadcast) => {
+    // The fight stands at its first turn, which has none before it.
+    if (event === 'initiative.previous') setState(campaignId, { ...getState(campaignId), currentTokenId: tokenB });
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {
       const timer = setTimeout(() => resolve('neither'), 3000);
