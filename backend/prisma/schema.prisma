@@ -1036,6 +1036,13 @@ model MapArea {
   storedSpellLevel    Int?
   /// The slot a spell glyph is cast with, when above 3rd (SRD At Higher Levels): it holds a spell up to this level; null is 3rd
   glyphSlotLevel      Int?
+  /// A trap's (services/trapDetection.ts): the DC to notice it, the DC to disable it, whether it is magical, and then the DC to dispel it. The GM's alone
+  detectDc            Int?
+  disableDc           Int?
+  magical             Boolean?
+  dispelDc            Int?
+  /// Disarmed: it stays on the GM's map and never fires until it is armed again. Found is not hiddenFromPlayers
+  disabled            Boolean         @default(false)
   createdAt           DateTime        @default(now())
 
   @@index([mapId])

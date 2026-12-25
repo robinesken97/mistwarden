@@ -308,6 +308,17 @@ describe('passive Perception, for each pair', () => {
     expect(await pair()).toEqual([['brann', 9, true], ['elf', 9, false]]);
   });
 
+  it('a blinded watcher only hears, in bright light and without the map\'s lighting, but for what its blindsight reaches', async () => {
+    for (const lightingEnabled of [true, false]) {
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled, globalIllumination: true } });
+      await place(brann(), goblin(6, { conditions: ['Blinded'] }));
+      await hide('brann');
+      expect(await pair()).toEqual([['brann', 9, true]]);
+      await place(brann(), goblin(6, { conditions: ['Blinded'], blindsightRadius: 6 }));
+      expect(await pair()).toEqual([['brann', 9, false]]);
+    }
+  });
+
   it('counts the hiding one\'s own torch, though its token is hidden from the players', async () => {
     await place(elf(12, { visible: false, light: { enabled: true, brightRadius: 1, dimRadius: 2 } }), goblin(6));
     await hide('elf');

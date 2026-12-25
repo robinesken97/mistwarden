@@ -17,7 +17,7 @@ import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/
 import { canDraw, drawRefusal, canEraseDrawing, eraseRefusal, drawingSentTo, canReadMap } from './permissions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { drawingShare } from '../validators/drawings';
-import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, type NewArea } from '../validators/areas';
+import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasTrapFields, type NewArea } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
@@ -100,6 +100,12 @@ export interface AreaSent {
   storedSpellLevel: number | null;
   /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
   glyphSlotLevel: number | null;
+  /** A trap's, to the DM alone and on a trigger alone: the DCs to notice, disable and dispel it, whether it is magical, and whether it is disarmed. */
+  detectDc?: number | null;
+  disableDc?: number | null;
+  magical?: boolean | null;
+  dispelDc?: number | null;
+  disabled?: boolean;
   createdAt: string;
 }
 
@@ -150,6 +156,7 @@ export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
+export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
 export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
@@ -213,7 +220,7 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
 export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): A {
   if (role === 'GM') return area;
   // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
-  const known = 'triggerOn' in area ? { ...area, ...GLYPH_UNSENT } : area;
+  const known = 'triggerOn' in area ? withoutTrapRules({ ...area, ...GLYPH_UNSENT }, userId) : area;
   const ownSpell = !!userId && (area.authorId === userId || (!!area.concentrationOf && casters.get(area.concentrationOf) === userId));
   const seen = seeNumbers || ownSpell || area.saveDc === null ? known : { ...known, saveDc: null };
   if (!seen.concentrationOf) return seen;
@@ -230,6 +237,24 @@ export async function playersSeeNumbers(db: Pick<typeof prisma, 'campaign'> | Pr
 const GLYPH_UNSENT = {
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
 } as const satisfies Partial<AreaSent>;
+
+/** What a shown trap deals, its save, whom it waits for and how often, its spell and its rounds, as anyone but the GM is sent them: as those of an area that has none. */
+const TRAP_UNSENT = {
+  damage: null, damageType: null, saveAbility: null, saveDc: null, triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, spellId: null, remainingRounds: null,
+} as const satisfies Partial<AreaSent>;
+
+/**
+ * A trigger as a member is sent it: its place, shape, label and look. What it does stays the GM's, and so does that it has a
+ * condition or a DC at all, so those fields are left out. A member's own glyph keeps what they gave it: once only and without a
+ * DC, as a player places one, so one who was the GM once is not sent the rules of the traps they placed then.
+ */
+function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
+  const { detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, ...kept } = area as Partial<AreaSent>;
+  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !_disabled;
+  if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
+  const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
+  return { ...shown, ...TRAP_UNSENT } as unknown as A;
+}
 
 /** A stored area as it is sent. */
 export function areaSent(row: MapArea): AreaSent {
@@ -275,6 +300,7 @@ export function areaSent(row: MapArea): AreaSent {
     storedSpellName: row.storedSpellName,
     storedSpellLevel: row.storedSpellLevel,
     glyphSlotLevel: row.glyphSlotLevel,
+    ...(row.kind === 'trigger' && { detectDc: row.detectDc, disableDc: row.disableDc, magical: row.magical, dispelDc: row.dispelDc, disabled: row.disabled }),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -362,6 +388,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
     // A player places a trigger only as its caster places a Glyph of Warding: hidden, once only (playersGlyph).
     if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };
+    // How hard it is to find and to disarm is the DM's to say, on a glyph too.
+    if (actor.role !== 'GM' && hasTrapFields(area)) return { refused: AREA_TRAP_GM_ONLY };
     if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
     const unheld = await concentrationRefusal(tx, actor, area);
@@ -518,6 +546,27 @@ export async function dropAreas(campaignId: string, mapId: string, rows: Readonl
   await announceRemoved(campaignId, mapId, rows);
   await bestEffort('areas.crossings', () => dropStaleCrossings(getSocketInstance(), campaignId));
   if (rows.some(changesSight)) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
+}
+
+/**
+ * A trap came onto the players' map (`area:added`) or left it (`area:removed`): to the players and spectators alone, the
+ * DMs being sent the change itself (services/trapDetection.ts). Called under the map's lock, in the transaction of the change,
+ * so that players hear of two changes in the order they were made.
+ */
+export async function tellAreaShown(tx: Prisma.TransactionClient, campaignId: string, row: MapArea, shown: boolean): Promise<void> {
+  const casters = await casterPlayers(tx, [row]);
+  const seeNumbers = await playersSeeNumbers(tx, campaignId);
+  const sent = areaSent(row);
+  const io = getSocketInstance();
+  if (shown) {
+    await emitToMapReadersAs(io, campaignId, row.mapId, 'area:added', (role, userId) =>
+      role === 'GM' ? null : { event: 'area:added', data: { mapId: row.mapId, area: areaForReader(sent, role, userId, casters, seeNumbers) } satisfies AreaAddedBroadcast }
+    );
+    return;
+  }
+  await emitToMapReadersAs(io, campaignId, row.mapId, 'area:removed', (role) =>
+    role === 'GM' ? null : { event: 'area:removed', data: { mapId: row.mapId, areaId: row.id } satisfies AreaRemovedBroadcast }
+  );
 }
 
 type RemovedArea = Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight' | 'effect' | 'hiddenFromPlayers'>;
