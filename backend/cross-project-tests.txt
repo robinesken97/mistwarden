@@ -21,6 +21,7 @@ src/utils/__tests__/gameSystemCompatibility.test.ts
 src/utils/__tests__/sheetConditions.test.ts
 src/utils/__tests__/styleAllowlists.test.ts
 src/utils/__tests__/visionParity.test.ts
+src/utils/__tests__/xpAward.test.ts
 src/utils/rules/__tests__/conditionSources.test.ts
 src/utils/rules/__tests__/effectsParity.test.ts
 src/utils/rules/__tests__/equipCosts.test.ts
@@ -28,7 +29,11 @@ src/utils/rules/__tests__/fifthEdition.test.ts
 src/utils/rules/__tests__/hitPoints.test.ts
 src/utils/rules/__tests__/horrorD100.test.ts
 src/utils/rules/__tests__/itemUse.test.ts
+<<<<<<< HEAD
 src/utils/rules/__tests__/spellAbility.test.ts
+=======
+src/utils/rules/__tests__/spellComponents.test.ts
+>>>>>>> origin/dev
 src/utils/rules/__tests__/tableRules.test.ts
 src/utils/rules/__tests__/transform.test.ts
 src/utils/rules/__tests__/worldRules.test.ts

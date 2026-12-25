@@ -13,6 +13,11 @@
  *   `automation.standardActions`: `auto` marks it, `suggest` marks it unless
  *   the client says `spend: false` (the card asked the player), `manual`
  *   never does; the player marks it by hand (`economy.set`).
+ *   Help that names a creature (SRD 5.1, Help) puts an effect on it until the
+ *   helper's next turn starts: "Helped against" on an enemy within 5 feet
+ *   (attacks against it at advantage; the ally it is meant for is the effect's
+ *   `source.id`), or "Helped" on the ally (ability checks at advantage).
+ *   shortcut: both outlast the one roll the rule gives, and "Helped against" serves every attacker: the DM ends it by hand.
  * - `economy.set` changes the economy by hand (a turn field tapped by hand).
  *   While the campaign's movement rule is on (utils/movementCost.ts
  *   movementRule) Dash is not taken back once the feet moved need it, and the
@@ -33,7 +38,8 @@
  *   something is in the way it is said, for the DM to move by hand. The effect goes through
  *   applyEffect as the one who started the contest, so the campaign's
  *   `automation.effects` decides for a player's creature as it does for any
- *   effect on another creature.
+ *   effect on another creature. The target is at most one size larger than
+ *   the attacker (SRD 5.1): a player is refused, the DM is answered a warning.
  *
  * - `economy.use` `standUp` stands a prone creature up: half its speed is
  *   added to the feet it moved (refused without enough left, or at speed 0;
@@ -57,8 +63,11 @@ import { prisma } from '../config/database';
 import { readTokens } from '../utils/prisma-json';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { canControlToken } from './permissions';
-import { forceMove, playersSeeing, sightAudience } from './forcedMove';
-import { applyEffect, sendEffectsState, type EffectMember } from './effects';
+import { forceMove, memberSent, playersSeeing, sightAudience } from './forcedMove';
+import { formCreatureOf, formOf } from './transform';
+import { sheetAsRead } from '../legacy/sheetConversion';
+import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
+import { applyEffect, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { takeOffCondition } from './effectConditions';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '../utils/movementCost';
@@ -122,11 +131,27 @@ const combatantOf = (campaignId: string, tokenId: string) => {
 
 // ── Tokens ──
 
-/** A map's tokens and how many feet a square is, or null where the map is not the campaign's. */
-export async function mapTokens(campaignId: string, mapId: string): Promise<{ tokens: Token[]; feetPerSquare: number } | null> {
-  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, tokens: true, feetPerSquare: true } });
+type TableMap = Omit<ContextMap, 'tokens'> & { tokens: Token[] };
+
+/** A map's tokens, how many feet a square is and its grid (to measure on), or null where the map is not the campaign's. */
+export async function mapTokens(campaignId: string, mapId: string): Promise<TableMap | null> {
+  const map = await prisma.map.findUnique({
+    where: { id: mapId },
+    select: { campaignId: true, tokens: true, feetPerSquare: true, diagonalRule: true, gridType: true, width: true, height: true, gridSize: true, gridOffsetX: true, gridOffsetY: true },
+  });
   if (!map || map.campaignId !== campaignId) return null;
-  return { tokens: readTokens(map.tokens), feetPerSquare: map.feetPerSquare || 5 };
+  const { campaignId: _own, tokens, feetPerSquare, diagonalRule, gridType, ...grid } = map;
+  return {
+    ...grid, tokens: readTokens(tokens), feetPerSquare: feetPerSquare || 5,
+    diagonalRule: diagonalRule as ContextMap['diagonalRule'], gridType: gridType as ContextMap['gridType'],
+  };
+}
+
+/** The 5E sheet of a token's character in this campaign, as it is read; null for a token without one. */
+export async function tokenSheet(campaignId: string, token: Pick<Token, 'characterId'>): Promise<unknown> {
+  if (!token.characterId) return null;
+  const c = await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { gameSystem: true, data: true } });
+  return c ? sheetAsRead(c.gameSystem, c.data) : null;
 }
 
 /** Send `event` to the GMs and to the players who control any of `controllers`; a function `payload` is asked for each reader's copy. Best-effort. */
@@ -182,6 +207,35 @@ export const DODGING_EFFECT = {
   tone: 'beneficial',
 } as const satisfies EffectApply['effect'];
 
+/** What Help with an attack puts on the enemy; its `source.id` is the ally's token id (services/effects.ts keeps that from who is not sent the ally). */
+export const HELPED_AGAINST = 'Helped against';
+/** What Help with a task puts on the ally. */
+export const HELPED = 'Helped';
+
+/** Help that names a creature: the effect and who carries it, checked before anything is spent (SRD 5.1, Help). */
+async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
+  const map = await mapTokens(actor.campaignId, mapId);
+  // A player names and measures only what they are sent whole; the answer is the same for a token that is not there.
+  const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
+  const named = (tokenId: string) => (actor.role === 'GM' || seen?.tokenIds.has(tokenId) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
+  const helper = map?.tokens.find((t) => t.id === data.tokenId);
+  const target = named(data.targetTokenId!);
+  const ally = data.allyTokenId ? named(data.allyTokenId) : undefined;
+  if (!map || !helper || !target || (data.allyTokenId && !ally)) return refuse('Token not found');
+  if (target.id === helper.id || ally?.id === helper.id) return refuse('A creature cannot help itself');
+  const source = { kind: 'feature', name: 'Help' } as const;
+  if (data.help === 'check') {
+    return { ok: true, targetTokenId: target.id, effect: { name: HELPED, source, modifiers: [{ kind: 'roll', on: { kind: 'check' }, mode: 'adv' }], duration: { rounds: 1 }, tone: 'beneficial' } };
+  }
+  if (ally!.id === target.id) return refuse('The ally and the enemy must be two creatures');
+  if (tokenDistanceFt(helper, target, map) > 5) return refuse('Help with an attack needs the enemy within 5 feet of the helper');
+  return {
+    ok: true,
+    targetTokenId: target.id,
+    effect: { name: HELPED_AGAINST, source: { ...source, id: ally!.id }, modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }], duration: { rounds: 1 }, tone: 'harmful' },
+  };
+}
+
 /** The server puts a rule's own effect on a creature, on the actor's behalf (the GM's reach: a clock token, any target). */
 const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.campaignId, userId: actor.userId, role: 'GM' });
 
@@ -193,6 +247,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
   if (data.action === 'standUp') return standUp(io, actor, found.token, settings);
+  const help = data.targetTokenId ? await helpEffect(actor, data, found.mapId) : null;
+  if (help && !help.ok) return help;
   const mode = modeOf(settings.automation, 'standardActions');
   const slot = data.slot ?? 'action';
   const spend = spendsSlot(mode, data.spend);
@@ -221,6 +277,12 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
       targets: [{ tokenId: data.tokenId }], effect: DODGING_EFFECT, sourceTokenId: data.tokenId, clockTokenId: data.tokenId,
     });
     if (!applied.ok) return refuse(`The action is marked, but Dodging was not set: ${applied.error}`);
+  }
+  if (help) {
+    const applied = await applyEffect(io, asRules(actor), {
+      targets: [{ tokenId: help.targetTokenId }], effect: help.effect, sourceTokenId: data.tokenId, clockTokenId: data.tokenId,
+    });
+    if (!applied.ok) return refuse(`The action is marked, but ${help.effect.name} was not set: ${applied.error}`);
   }
   return changed;
 }
@@ -270,7 +332,7 @@ export async function equipItem(io: Server, actor: EconomyActor, data: EconomyEq
 }
 
 /** Whether a token is prone: its own conditions (a 5E sheet's follow onto its tokens, an effect's are set there). */
-function isProne(token: Token): boolean {
+export function isProne(token: Token): boolean {
   return (token.conditions ?? []).some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone');
 }
 
@@ -430,8 +492,34 @@ const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' 
 
 const sendContest = (io: Server, held: HeldContest) => emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', held.contest);
 
+const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
+/** The species of SRD 5.1 that are Small; a sheet stores no size. */
+const SMALL_SPECIES = /\b(halfling|gnome)\b/i;
+
+/**
+ * A creature's size: a form's creature, else Small for a sheet of a Small species, else the stat block's size word or the
+ * footprint (utils/rules/targetContext.ts, which sizes its second token). Null where nothing tells it.
+ */
+async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
+  const sheet = await tokenSheet(campaignId, token);
+  if (sheet && formOf(sheet)) {
+    const form = await formCreatureOf(sheet);
+    const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
+    return targetContext(other, { ...token, statBlock: { creatureType: line } } as Token, map).size;
+  }
+  const race = (sheet as { race?: unknown } | null)?.race;
+  if (typeof race === 'string' && SMALL_SPECIES.test(race)) return 'Small';
+  return targetContext(other, token, map).size;
+}
+
+/** Whether `target` is more than one size larger than `attacker` (SRD 5.1, Grappling and Shoving); false where a size is unknown. */
+async function tooLarge(campaignId: string, attacker: Token, target: Token, map: TableMap): Promise<boolean> {
+  const [own, theirs] = await Promise.all([sizeOf(campaignId, attacker, target, map), sizeOf(campaignId, target, attacker, map)]);
+  return !!own && !!theirs && SIZE_ORDER.indexOf(theirs) - SIZE_ORDER.indexOf(own) > 1;
+}
+
 /** Start a Grapple or Shove: the attacker's action is spent as a standard action's is. */
-export async function startContest(io: Server, actor: EconomyActor, data: ContestStart): Promise<Outcome<{ contest: Contest }>> {
+export async function startContest(io: Server, actor: EconomyActor, data: ContestStart): Promise<Outcome<{ contest: Contest; warning?: string }>> {
   if (data.tokenId === data.targetTokenId) return refuse('A creature cannot grapple or shove itself');
   const { automation, rules } = await campaignSettings(actor.campaignId);
   if (rules.grapple === '2024-save') return refuse('This campaign uses the 2024 grapple, a saving throw: roll it by hand');
@@ -440,11 +528,14 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
   if (!attacker || !target) return refuse('Token not found');
   if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
-  if (actor.role !== 'GM' && target.visible === false) return refuse('Token not found');
+  if (actor.role !== 'GM' && (target.visible === false || !(await memberSent(actor.campaignId, actor, target.id)))) return refuse('Token not found');
   if (campaignContests(actor.campaignId).length >= OPEN_CONTESTS_MAX) return refuse('Too many contests are open. Finish one first.');
 
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), rules, 'act');
   if (surprised) return refuse(surprised);
+  // A player is told no more than that: a size or a species may be the DM's secret.
+  const outsized = await tooLarge(actor.campaignId, attacker, target, map!);
+  if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
   // In a fight, the attacker spends its action (one attack of it, SRD 5.1); out of one there is nothing to spend.
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const spend = spendsSlot(modeOf(automation, 'standardActions'), data.spend);
@@ -471,7 +562,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   };
   contests.set(held.contest.id, held);
   await sendContest(io, held);
-  return { ok: true, contest: held.contest };
+  // The warning goes to the DM's own request alone, never on the contest both sides are sent.
+  return { ok: true, contest: held.contest, ...(outsized && { warning: `The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.` }) };
 }
 
 /** One side rolls its check on the server, as any roll is made and logged; with both in, the contest is decided. */
