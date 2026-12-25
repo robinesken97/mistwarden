@@ -35,7 +35,7 @@ import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
 import { abilityModifier, fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
-import { hitDiceMaximum } from '@/utils/hitDice';
+import { hitDiceMaximum, hitDicePoolName } from '@/utils/hitDice';
 import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
@@ -1114,14 +1114,16 @@ function SummaryStep({ sheet, prepared, skipped }: {
   const { entry, after } = prepared;
   const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[] };
   const added = (after.featuresAndTraits ?? []).slice((sheet.featuresAndTraits ?? []).length).map((f) => (typeof f === 'string' ? f : f.name));
-  // Every pool together, so a new class's first die counts on top of the others.
-  const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
-  const hdBefore = hitDice(sheet);
-  const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
+  // A pool each: a new class's first die stands beside the others, not on top of them.
+  const pools = after.hitDice ?? [];
+  const hitDice = pools.map((pool, i) => {
+    const was = sheet.hitDice?.find((p) => p.class === pool.class);
+    return { key: `hd-${i}`, label: hitDicePoolName(pools, i), icon: Dices, was: (was && hitDiceMaximum(was)) ?? 0, now: hitDiceMaximum(pool) ?? 0 };
+  });
   const tiles: Array<{ key: string; label: string; icon: LabelIcon; was: React.ReactNode; now: React.ReactNode }> = [
     { key: 'level', label: 'Level', icon: ChevronsUp, was: sheet.level, now: after.level },
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
-    ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', icon: Dices, was: hdBefore, now: hdAfter }] : []),
+    ...hitDice,
     ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), icon: ABILITY_ICONS[a as Ability], was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
     ...dcTile(sheet, after, entry.className),
     { key: 'pb', label: 'Proficiency', icon: Award, was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },

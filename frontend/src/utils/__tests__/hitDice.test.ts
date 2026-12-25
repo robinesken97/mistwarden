@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { hitDieSize, spendRoll, canSpendHitDie, hitDieExpression, hitDiceMaximum } from '../hitDice';
+import { hitDicePoolName, hitDieSize, spendRoll, canSpendHitDie, hitDieExpression, hitDiceMaximum } from '../hitDice';
 
 describe('hitDieSize', () => {
   it('reads the die out of a pool', () => {
@@ -179,5 +179,13 @@ describe('canSpendHitDie', () => {
   it('refuses when the total is not a die, however many remain', () => {
     expect(canSpendHitDie({ class: 'fighter', total: '', remaining: 5 }, 2)).toBe(false);
     expect(canSpendHitDie({ class: 'fighter', total: 'five', remaining: 5 }, 2)).toBe(false);
+  });
+});
+
+describe('hitDicePoolName', () => {
+  it('names a pool by its class and die once there are two, and leaves a single one as it is', () => {
+    const [fighter, wizard] = [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 3 }, { class: 'Wizard', total: '2d6', remaining: 1 }] as never[];
+    expect(hitDicePoolName([fighter], 0)).toBe('Hit dice');
+    expect([0, 1].map((i) => hitDicePoolName([fighter, wizard], i))).toEqual(['Hit dice (Fighter, d10)', 'Hit dice (Wizard, d6)']);
   });
 });

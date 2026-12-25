@@ -57,6 +57,17 @@ describe('UndoLevelUpDialog', () => {
     expect(list('Changed since, stays')).toHaveTextContent('Spell slots');
   });
 
+  it('keeps two classes\' hit dice apart: only the pool that changed goes back, by its class', () => {
+    const dice = (wizard: number) => [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 3 }, { class: 'Wizard', die: 'd6', maximum: wizard, remaining: wizard }];
+    show({
+      level: 5, hitDice: dice(2),
+      levelUps: [{ at: '', level: 5, className: 'Wizard', classLevel: 2, hpGain: 4, changes: [{ path: 'level', before: 4, after: 5 }, { path: 'hitDice', before: dice(1), after: dice(2) }] }],
+    } as unknown as FifthEditionCharacterData);
+    const back = screen.getByRole('list', { name: 'Goes back' });
+    expect(back).toHaveTextContent('Hit Dice (Wizard, d6)2 to 1');
+    expect(back).not.toHaveTextContent('Fighter');
+  });
+
   it('keeps a refusal outside what scrolls, over the buttons', () => {
     render(<UndoLevelUpDialog data={sheet} problem="The sheet could not be saved." busy={false} onCancel={vi.fn()} onConfirm={vi.fn()} />);
     const alert = screen.getByRole('alert');

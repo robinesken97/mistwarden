@@ -352,8 +352,8 @@ describe('what the table hears of an NPC sheet besides the sheet', () => {
     for (const who of PLAYERS) {
       expect(heard[who].some(([event]) => event === 'dice.rolled')).toBe(false);
       const states = heard[who].filter(([event]) => event === 'initiative.state').map(([, state]) => state as { deathSaveRolled?: boolean });
-      expect(states.length).toBeGreaterThan(0);
-      expect(states.some((state) => state.deathSaveRolled)).toBe(false);
+      // Their copy says nothing of it, so none is sent.
+      expect(states).toEqual([]);
       expect(heardText(who)).not.toMatch(NPC_SHEET);
     }
     // Nor does the stored log tell them.

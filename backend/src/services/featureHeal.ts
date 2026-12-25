@@ -48,6 +48,7 @@ import { slotClaim, takeClaim } from './combatCosts';
 import { hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
+import { answeredOnce } from './answeredOnce';
 import { endRows, inForce, resolveTargets, seenBy, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
@@ -75,27 +76,18 @@ async function placedTokens(campaignId: string): Promise<PlacedToken[]> {
     .flatMap((m) => readTokens(m.tokens).map((token) => ({ token, mapId: m.id })));
 }
 
-const answers = new Map<string, Promise<HealAnswer>>();
-const ANSWER_TTL_MS = 10 * 60 * 1000;
-const ANSWERS_MAX = 5000;
+const once = answeredOnce<HealAnswer>();
 /** One healing at a time per campaign: two healers who heal each other never wait for each other's sheet. */
 const queues = new Map<string, Promise<unknown>>();
 
-export async function healByFeature(io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer> {
-  const key = JSON.stringify([member.campaignId, member.userId, data.requestId]);
-  const before = answers.get(key);
-  if (before) return before;
+export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer> => once(member, data.requestId, () => {
   const run = () => heal(io, member, character.id, data);
   const answer = (queues.get(member.campaignId) ?? Promise.resolve()).then(run, run);
   const queued = answer.catch(() => undefined);
   queues.set(member.campaignId, queued);
   void queued.then(() => { if (queues.get(member.campaignId) === queued) queues.delete(member.campaignId); });
-  if (answers.size >= ANSWERS_MAX) answers.delete(answers.keys().next().value!);
-  answers.set(key, answer);
-  const forget = () => { if (answers.get(key) === answer) answers.delete(key); };
-  void answer.then((a) => (a.ok ? void setTimeout(forget, ANSWER_TTL_MS).unref() : forget()), forget);
   return answer;
-}
+});
 
 /** What a creature got; `reached`: its healing was written, or there was none to write. */
 interface Healed { gained: number; told: number; reached: boolean; dead?: boolean }
@@ -393,9 +385,4 @@ async function toldOf(member: HealMember, patients: readonly Patient[], given: R
     // Two tokens of one character are told apart by nothing: each has the whole of it.
     return p.named.map((n) => ({ ...n, ...(got && reads && { gained: member.role === 'GM' ? got.gained : got.told }) }));
   });
-}
-
-/** Forget the answers kept (tests). */
-export function clearHealAnswers(): void {
-  answers.clear();
 }

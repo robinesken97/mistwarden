@@ -37,7 +37,7 @@ const SECRETS: ItemSecretEntry[] = [
   { id: 's3', kind: 'unidentified', visibleName: 'Old Cloak', rows: [], trueName: 'Cloak of Protection, uncommon', notCounted: [], trueRow: { name: 'Cloak of Protection' } },
 ];
 
-type Ack = { ok: true; [key: string]: unknown } | { ok: false; error: string };
+type Ack = { ok: true; [key: string]: unknown } | { ok: false; error: string; local?: true };
 const heard: Record<string, (data: never) => void> = {};
 const socket = {
   on: vi.fn(), off: vi.fn(), applyItem: vi.fn(async (_: unknown): Promise<Ack> => ({ ok: true, done: true, spent: true, left: 8 })), askAboutItem: vi.fn(async (_: unknown): Promise<Ack> => ({ ok: true })),
@@ -109,7 +109,7 @@ describe('gear used on somebody', () => {
     fireEvent.click(use);
     fireEvent.click(use);
     await said("Healer's Kit used on Odo. 8 left.");
-    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 0, itemName: "Healer's Kit", targetTokenId: 't2' });
+    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 0, itemName: "Healer's Kit", targetTokenId: 't2', requestId: expect.any(String) });
     expect(live.useItem).not.toHaveBeenCalled();
     expect(live.setCharges).not.toHaveBeenCalled();
     expect(screen.queryByRole('combobox', { name: 'Target' })).toBeNull();
@@ -132,7 +132,7 @@ describe('gear used on somebody', () => {
     expect(options('Target')).toEqual(['Aldric', 'Odo']);
     fireEvent.click(screen.getByRole('option', { name: 'Aldric' }));
     press('Use');
-    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledWith({ characterId: 'c1', itemIndex: 1, itemName: 'Antitoxin (vial)' }));
+    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledWith({ characterId: 'c1', itemIndex: 1, itemName: 'Antitoxin (vial)', requestId: expect.any(String) }));
     unmount();
     show({ role: 'GM' });
     open('Antitoxin (vial)');
@@ -148,7 +148,7 @@ describe('gear used on somebody', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Longsword' }));
     press('Coat');
     await said('Longsword is coated with Basic poison (vial). 8 left.');
-    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 2, itemName: 'Basic poison (vial)', weapon: 'Longsword' });
+    expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 2, itemName: 'Basic poison (vial)', weapon: 'Longsword', requestId: expect.any(String) });
   });
 
   it('says a refusal and keeps the question; where the campaign asks, the use may go uncounted', async () => {
@@ -159,7 +159,29 @@ describe('gear used on somebody', () => {
     press('Use');
     await said("The healer's kit cannot help that creature.");
     press('Do not count');
-    await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith({ characterId: 'c1', itemIndex: 0, itemName: "Healer's Kit", spend: false }));
+    await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith({ characterId: 'c1', itemIndex: 0, itemName: "Healer's Kit", spend: false, requestId: expect.any(String) }));
+  });
+
+  it('sends a use that got no answer again with its id, after the row was closed too, and another use with a new one', async () => {
+    const id = (n: number) => (socket.applyItem.mock.calls[n][0] as { requestId: string }).requestId;
+    socket.applyItem.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    const first = show();
+    open("Healer's Kit");
+    press("Use Healer's Kit on someone");
+    press('Use');
+    await said('No answer from the server.');
+    first.unmount();
+    show();
+    open("Healer's Kit");
+    press("Use Healer's Kit on someone");
+    press('Use');
+    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledTimes(2));
+    expect(id(1)).toBe(id(0));
+    await said("Healer's Kit used on Aldric. 8 left.");
+    press("Use Healer's Kit on someone");
+    press('Use');
+    await waitFor(() => expect(socket.applyItem).toHaveBeenCalledTimes(3));
+    expect(id(2)).not.toBe(id(0));
   });
 
   it('has the plain use and nothing of the table on a character\'s own page', () => {

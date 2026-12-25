@@ -42,7 +42,7 @@ import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { playerController } from './effectClock';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
@@ -237,6 +237,8 @@ export interface TurnClaim {
   spend: boolean;
   /** A player in auto is refused; else the asker is told. */
   strict: boolean;
+  /** The request says `anyway`: what may be asked back (NET_ALONE) goes on. */
+  anyway?: boolean;
   /** What this attack can open (rules/effects/bonusAttacks.ts): recorded with it, in every mode. */
   hooks: TurnEvent['hooks'];
   /** By hand: an attack or a cast that nothing counts, which ends the straight walk before it all the same. */
@@ -258,7 +260,7 @@ export async function turnClaim(
   if (gameSystem && gameSystem !== 'FIFTH_EDITION') return null;
   // By hand nothing is counted or asked for, but what an attack opens is told all the same.
   const manual = mode === 'manual';
-  const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', hooks: [], frenzy: false };
+  const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', ...(request.anyway && { anyway: true }), hooks: [], frenzy: false };
   if (manual) claim.endsWalk = !(request.kind === 'attack' && request.reaction);
   if (manual && (request.kind !== 'attack' || request.spell || (request.bonus && request.bonus !== 'unlocked'))) return claim;
   const problem = (text: string | null) => { if (text) claim.problems.push(text); };
@@ -317,7 +319,7 @@ export async function turnClaim(
   claim.hooks = bonusHooks(modifiersOf(sheet, held)).flatMap(({ feature, hook }) => (opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
   if (manual) return claim;
   claim.cost = {
-    kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk,
+    kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk, ...(isNet(facts.name) && { net: true }),
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
   };
   return claim;
@@ -334,7 +336,7 @@ export function slotClaim(role: string | undefined, gameSystem: string | null, s
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
  * `undo` gives the payment back (null where nothing was counted). `open`: the opened bonus attack it is.
  */
-export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus } | { ok: false; error: string } {
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus } | { ok: false; error: string; anyway?: true } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
@@ -353,12 +355,12 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     if (walk) delete e.straight;
     if (!cost) return e;
     const { economy, problems, open: taken } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
-    if (claim.strict && problems.length > 0) return problems[0];
+    if (claim.strict && problems.some((p) => p !== NET_ALONE || !claim.anyway)) return problems[0];
     warnings.push(...problems);
     open = taken;
     return economy;
   });
-  if (!counted.ok) return counted;
+  if (!counted.ok) return counted.error === NET_ALONE ? { ok: false, error: NET_ALONE, anyway: true } : counted;
   // A ray refused nothing and counted nothing where the cast is over its rays: nothing to give back then.
   const back = cost?.kind === 'ray' ? (warnings.length > 0 ? null : (e: typeof counted.economy) => giveRayBack(e, cost.group)) : (e: typeof counted.economy) => {
     const given = giveBack(e, eventId);

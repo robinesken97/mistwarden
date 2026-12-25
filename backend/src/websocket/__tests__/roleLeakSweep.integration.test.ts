@@ -45,8 +45,8 @@ import { backgroundWork } from '../../utils/backgroundWork';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
-import { clearState, getState, setState } from '../initiativeState';
-import { rollInitiative } from '../../services/initiative';
+import { clearState, getState, setState as putState } from '../initiativeState';
+import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -64,6 +64,9 @@ import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
 import { getSocketInstance } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+
+/** A fight put in place without a send: what each was sent before says nothing of it. */
+const setState: typeof putState = (...of) => { forgetSentOrders(); putState(...of); };
 
 jest.setTimeout(120000);
 
