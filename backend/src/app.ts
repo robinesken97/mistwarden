@@ -31,6 +31,7 @@ import campaignGalleryRoutes from './routes/campaignGallery';
 import campaignPlaylistRoutes from './routes/campaignPlaylists';
 import userPlaylistRoutes from './routes/userPlaylists';
 import campaignMoodRoutes from './routes/campaignMoods';
+import campaignTableRoutes from './routes/campaignTables';
 import campaignAiRoutes from './routes/campaignAi';
 import userRoutes from './routes/users';
 import characterRoutes from './routes/characters';
@@ -267,6 +268,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns', campaignGalleryRoutes);
   app.use('/api/campaigns', campaignPlaylistRoutes);
   app.use('/api/campaigns', campaignMoodRoutes);
+  app.use('/api/campaigns', campaignTableRoutes);
   // Mistwarden: a user's own playlists, for every campaign they run.
   app.use('/api/playlists', userPlaylistRoutes);
   app.use('/api/campaigns', campaignAiRoutes);
