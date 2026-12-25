@@ -20,7 +20,11 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked, writersWaitingFor } from '../../utils/mapTokens';
-import { clearState, getState, getVersion, setState, type CombatState } from '../initiativeState';
+import { clearState, getState, getVersion, setState as putState, type CombatState } from '../initiativeState';
+import { forgetSentOrders } from '../../services/initiative';
+
+/** A fight put in place without a send: what each was sent before says nothing of it. */
+const setState: typeof putState = (...of) => { forgetSentOrders(); putState(...of); };
 
 jest.setTimeout(30000);
 

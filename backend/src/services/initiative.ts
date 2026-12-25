@@ -17,7 +17,7 @@
  * the exception: it checks the token's controller itself, as it reads the token.
  */
 
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { prisma } from '../config/database';
@@ -87,6 +87,7 @@ import { turnPassRefusal } from './combatEvents';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
+  id?: string;
   emit(event: 'initiative.state', state: CombatState): unknown;
   emit(event: 'dice.rolled' | 'dice.rolled.secret', roll: Record<string, unknown>): unknown;
 };
@@ -137,6 +138,12 @@ function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisi
 /** Campaigns with a send to everyone started and not yet made, as services/effects.ts keeps them. */
 const owedToAll = new Set<string>();
 
+/** The copy each socket was last sent, as a digest, by campaign: a member whose copy is still that one is sent nothing. */
+const lastSent = new Map<string, Map<string, string>>();
+/** Forget them: for tests that put a fight in place without sending it. */
+export const forgetSentOrders = (): void => lastSent.clear();
+const digest = (order: CombatState): string => createHash('sha1').update(JSON.stringify(order)).digest('base64');
+
 /**
  * Send the order to the given sockets, or to every socket in the campaign,
  * each as they may see it. The combatants' tokens are read as they are now,
@@ -145,7 +152,9 @@ const owedToAll = new Set<string>();
  * token's entry, one on a map the campaign is not showing, and hit points
  * behind a bar the GM keeps off, never reach them, nor the character of a
  * combatant the map does not send them (tokensForOrder). The stored state is the GM's view and is not changed.
- * `changed`: a member is sent it only where their copy changed (websocket/changedOnly.ts).
+ * Of a send to everyone a member hears only where their copy is not the one they were last sent, so nobody can tell that
+ * something happened to a creature they are not sent; the given sockets are always answered. `changed`: compared with
+ * their copy as it stood before the caller's change instead (websocket/changedOnly.ts).
  */
 export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[], changed?: ChangedOnly): Promise<void> {
   const state = getCombatState(campaignId);
@@ -162,9 +171,17 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const recipients: Recipient[] = only ?? (await campaignSockets(io, campaignId)).map((s) => s as unknown as Recipient);
   if (recipients.length === 0 && !only) owedToAll.delete(campaignId);
   if (recipients.length === 0 || overtaken()) return;
+  const sent = lastSent.get(campaignId) ?? new Map<string, string>();
+  lastSent.set(campaignId, sent);
+  // Sockets that are gone.
+  if (!only) for (const id of [...sent.keys()]) if (!recipients.some((r) => r.id === id)) sent.delete(id);
   const send = (r: Recipient, order: CombatState) => {
-    const passes = !changed || changed.passes(r, 'initiative.state', order);
-    if (passes || (!changed?.priming && owedToAll.has(campaignId))) r.emit('initiative.state', order);
+    const copy = digest(order);
+    const news = r.id === undefined || sent.get(r.id) !== copy;
+    const passes = changed ? changed.passes(r, 'initiative.state', order) || (!changed.priming && news && owedToAll.has(campaignId)) : !!only || r.role === 'GM' || news;
+    if (!passes) return;
+    if (r.id !== undefined) sent.set(r.id, copy);
+    r.emit('initiative.state', order);
   };
 
   // Nothing in the order means nothing to look up: every client asks for

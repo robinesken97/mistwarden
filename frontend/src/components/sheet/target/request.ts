@@ -31,7 +31,7 @@ import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/ef
 import { noDamageOnCast } from '@/utils/spellDice';
 import { spellRangeKind } from '@/utils/spells';
 import { isDown } from '@/utils/rules/targetContext';
-import { randomId } from '@/utils/uuid';
+import { sending } from './keptIds';
 import { actionArea } from './reach';
 
 /** The most targets a request names (backend validators/effects.ts EFFECT_TARGETS_MAX). */
@@ -340,9 +340,6 @@ export interface PressSend {
  * The `send` of one press, for TargetChoice. One id for it: sent again after no answer came, with the same targets, the
  * server gives its first answer and nothing counts twice. Anything else (another target, `anyway`) is a new request.
  */
-/** The requests that got no answer, over every bar: the same again goes with its id and counts once, until the same creature's next cast or attack of that name was taken. */
-const unanswered = new Map<string, { id: string; by: string }>();
-
 /** Who does what: the creature, and its spell, weapon, action or feature. */
 const doneBy = (request: CombatRequest | undefined): string => {
   const { actorTokenId, spell, weapon, action, feature } = (request ?? {}) as { actorTokenId?: string | null } & Partial<Record<'spell' | 'weapon' | 'action' | 'feature', { name: string }>>;
@@ -355,15 +352,11 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     if (!built.ok) return built.reason === COVER_REFUSAL ? { ok: false, error: TOTAL_COVER, unsent: true } : { ok: false, error: built.reason, plain: true };
     const request = cast?.spell(targets);
     const anyway = how.anyway ?? (agreed || undefined);
-    const { active, round, currentTokenId } = useGameStore.getState().combat;
-    // The same press on a later turn is a new attack.
-    const what = JSON.stringify([built.requests, turn, anyway, active && [round, currentTokenId]]);
-    const known = unanswered.get(what);
+    const kept = sending(doneBy(built.requests[0]), [built.requests, turn, anyway]);
+    const { id } = kept;
     // Not of one sent before: the server may have taken it, and its material with it.
-    const problem = !known && request && cast?.problem?.(request);
+    const problem = !kept.again && request && cast?.problem?.(request);
     if (problem) return { ok: false, error: problem, unsent: true };
-    const id = known?.id ?? randomId();
-    const by = doneBy(built.requests[0]);
     const requests = built.requests.map((request, i) => withTurn(request, { ...turn, requestId: i === 0 ? id : `${id}:${i}`, ...(anyway && { anyway }) }));
     // The first answer of all, kept for a sheet that throws after it: the event stands then.
     let first: CombatRequestAck | undefined;
@@ -377,12 +370,11 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     }
     if (!sent.ok && sent.unsent) return { ok: false, error: sent.error, unsent: true };
     if (!sent.ok && sent.local) {
-      unanswered.set(what, { id, by });
+      kept.answered({ lost: true });
       return { ok: false, error: sent.error, lost: true };
     }
-    unanswered.delete(what);
+    kept.answered({ taken: sent.ok });
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
-    for (const [other, kept] of unanswered) if (kept.by === by) unanswered.delete(other);
     after?.(built, sent.eventIds);
     const said = [sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };

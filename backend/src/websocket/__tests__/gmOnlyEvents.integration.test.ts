@@ -26,7 +26,8 @@ import { toJson } from '../../utils/prisma-json';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
+import { setState as putState, getState, clearState, type CombatantEntry } from '../initiativeState';
+import { forgetSentOrders } from '../../services/initiative';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
 import { tellDeath } from '../../services/deathNotice';
@@ -35,6 +36,9 @@ import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 import { RateLimiter } from '../shared';
+
+/** A fight put in place without a send: what each was sent before says nothing of it. */
+const setState: typeof putState = (...of) => { forgetSentOrders(); putState(...of); };
 
 jest.setTimeout(30000);
 

@@ -545,9 +545,9 @@ async function campaignCharacters(campaignId: string, ids: string[]): Promise<Ma
  * to one of this campaign's (an effect on a character shows on every token of
  * it), else the token. For a player, only what they are sent: each target
  * must be a token they see whole or a character they own or see a token of.
- * `controlled` is whether the person acting controls it.
+ * `controlled` is whether the person acting controls it. `by` 'sent': every token they are sent, an obscured one too.
  */
-export async function resolveTargets(member: EffectMember, targets: EffectApply['targets']): Promise<EffectOutcome<{ targets: Target[] }>> {
+export async function resolveTargets(member: EffectMember, targets: EffectApply['targets'], by: 'tokenIds' | 'sent' = 'tokenIds'): Promise<EffectOutcome<{ targets: Target[] }>> {
   const gm = member.role === 'GM';
   const characterIds = [...new Set(targets.flatMap((t) => ('characterId' in t ? [t.characterId] : [])))];
   const tokenIds = targets.flatMap((t) => ('tokenId' in t ? [t.tokenId] : []));
@@ -568,7 +568,7 @@ export async function resolveTargets(member: EffectMember, targets: EffectApply[
     }
     const token = rawTokens.get(t.tokenId);
     // The same answer for a token that is not there, one on another map and one they are not sent.
-    if (!gm && (!token || !seen?.tokenIds.has(t.tokenId))) return refuse('You cannot see that token');
+    if (!gm && (!token || !seen?.[by].has(t.tokenId))) return refuse('You cannot see that token');
     if (!token) return refuse('Token not found');
     const characterId = token.characterId && owners.has(token.characterId) ? token.characterId : null;
     if (characterId) {
