@@ -76,7 +76,7 @@ export default function TokenTransferConfirmation({
         onChange={() => toggleToken(token.id)}
         // The token's picture and its name in the accent ink, as the combat list and the Start Combat dialog show them.
         lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={down} slot />}
-        title={<span className="text-brand-ink">{token.name}</span>}
+        title={token.name}
         pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
         // As the Start Combat dialog: the dimmed picture says why.
         line={down ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
