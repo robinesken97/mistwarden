@@ -150,6 +150,35 @@ describe('concentration.roll', () => {
     await prisma.diceRoll.deleteMany({ where: { campaignId } });
   });
 
+  it('counts what a feature gives this save and what the attacker takes from it, on auto alone the first', async () => {
+    const holds = (modifier: object) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: characterId, effect: toJson({ name: 'Test Focus', source: { kind: 'feature', name: 'Test Focus' }, modifiers: [modifier] }) } });
+    const owner = await connect('owner');
+    const d20 = async (mode?: string) => {
+      const rolled = waitForEvent<{ expression: string; purpose: string }>(owner, 'dice.rolled');
+      owner.emit('concentration.roll', { characterId, ...(mode && { mode }) });
+      const { expression, purpose } = await rolled;
+      return [/^\dd20(?:k[hl]1)?/.exec(expression)?.[0], purpose];
+    };
+    const save = { dc: 10, damage: 4 };
+    await holds({ kind: 'roll', on: { kind: 'save', ability: 'con' }, mode: 'adv', when: ['toConcentrate'] });
+    await setSheet(sheet(30, [save]));
+    expect(await d20()).toEqual(['2d20kh1', 'Constitution Save (Concentration) (Advantage)']);
+    await setSheet(sheet(30, [save]));
+    expect(await d20('disadvantage')).toEqual(['1d20', 'Constitution Save (Concentration)']);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { concentration: 'suggest', conditionsOnRolls: 'suggest' } } });
+    await setSheet(sheet(30, [save]));
+    expect(await d20()).toEqual(['1d20', 'Constitution Save (Concentration)']);
+    // Whoever hits it hinders the save: noted with it, counted in every mode.
+    await holds({ kind: 'concentrationHinder' });
+    await setSheet(sheet(30));
+    owner.emit('character.hp.update', { characterId, delta: -4, attackerCharacterId: characterId });
+    await until(async () => !!(await stored()).concentration?.pendingSaves?.length);
+    expect((await stored()).concentration?.pendingSaves).toEqual([{ ...save, disadvantage: true }]);
+    expect(await d20()).toEqual(['2d20kl1', 'Constitution Save (Concentration) (Disadvantage)']);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  });
+
   it('rolls the oldest once, logs it, and says the result to the owner and the DM only', async () => {
     await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
     const [owner, tab, other] = [await connect('owner'), await connect('owner'), await connect('other')];

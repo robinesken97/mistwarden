@@ -225,13 +225,15 @@ function listsOf(spell: SpellSummary, classLists?: readonly string[]): string[] 
 
 /** `maxLevel`: only spells up to that level, as a level-up may learn (Mistwarden, 2026-12-06). */
 /** `classLists`: only the spells on one of these classes' lists (spellOnClassList), as a feature's pick from a list (Bonus Cantrip) asks. */
+/** `ritual`: only those with the ritual tag. */
+/** `schools`: only spells of these schools (a feature's pick). */
 /** `only`: only the spells of these ids, where the list is worked out by the caller (a replacement: the class's list and what features add to it). */
 /** `byClass`: the spells stand under the class lists they are on, each head with the class's symbol (a spell on several lists under each; chosen in one is chosen in all); true where the pick draws on several lists (Pact of the Tome: any class's), by default where `classLists` names more than one. One list, or none asked: by level. */
 /** `groupBy`: as `byClass`, but offering every spell, under each of the names it gives a spell (a character's casting classes), else "Other spells"; `onPick` hears the group. */
 /** `title`, `action`, `chosenId`: as PickerDialog's, for a field that takes one spell ("Use", Apply effect). `icon`: the title tile's. */
 /** `toggles` and `rowState`: a picker that takes several, each taken back by its check (a feature's spells to learn: Pact of the Tome's cantrips), as PickerDialog's `toggles`. */
-export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, minLevel = 0, initialLevel, classLists, only, byClass, groupBy, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
-  subtitle?: string | readonly string[]; maxLevel?: number; minLevel?: number; initialLevel?: number; classLists?: readonly string[]; only?: ReadonlySet<string>; byClass?: boolean; groupBy?: (spell: SpellSummary) => readonly string[]; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
+export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9, minLevel = 0, initialLevel, ritual, schools, classLists, only, byClass, groupBy, icon = Sparkles, title = 'Add spell from library', subtitle, action, chosenId, toggles, rowState, phoneSheetHandle }: PickerProps<SpellSummary> & {
+  subtitle?: string | readonly string[]; maxLevel?: number; minLevel?: number; initialLevel?: number; ritual?: boolean; schools?: readonly string[]; classLists?: readonly string[]; only?: ReadonlySet<string>; byClass?: boolean; groupBy?: (spell: SpellSummary) => readonly string[]; icon?: ReactElement | LucideIcon; title?: string; action?: string; chosenId?: string;
   /** Off over a phone sheet (the level-up), as Modal's: that one already shows its grab handle. */
   phoneSheetHandle?: boolean;
   toggles?: Omit<PickerToggles, 'onUnpick'> & { onUnpick: (spell: SpellSummary) => void };
@@ -248,14 +250,14 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
     const on = groupBy(s);
     return on.length ? on : [NO_LIST];
   };
-  const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && s.level >= minLevel && (!only || only.has(s.id)) && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, minLevel, only, classLists]);
+  const spells = useMemo(() => (query.data ?? []).filter((s) => s.level <= maxLevel && s.level >= minLevel && (!ritual || s.ritual) && (!schools || schools.includes(s.school?.toLowerCase() ?? '')) && (!only || only.has(s.id)) && (!classLists?.length || classLists.some((c) => spellOnClassList(s, c)))), [query.data, maxLevel, minLevel, ritual, schools, only, classLists]);
   const lists = [...new Set(spells.flatMap(under))].sort((a, b) => Number(a === NO_LIST) - Number(b === NO_LIST) || a.localeCompare(b));
   // Rows: by level, then name, under their level; or under each class list they are on, each list's by level then name.
   const found = spells.filter((s) => contains(s.name, search) && (level === '' || s.level === Number(level)))
     .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   const placed = classed ? lists.flatMap((l) => (list === '' || list === l ? found.filter((s) => under(s).includes(l)).map((s) => [l, s] as const) : [])) : found.map((s) => [levelInWords(s.level), s] as const);
   // A filter with nothing to choose is not drawn: one level (cantrips only) leaves the level filter out, and a classed list with one level offers the class instead.
-  const levelFilter = maxLevel > 0;
+  const levelFilter = maxLevel > minLevel;
   const classFilter = classed && (!levelFilter || !!groupBy) && lists.length > 1;
   // A level beside the facts only where the rows differ in it: not under a level filter, and not where the list offers one level.
   const levelPart = classed && levelFilter && level === '' && new Set(spells.map((s) => s.level)).size > 1;

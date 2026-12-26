@@ -12,8 +12,8 @@ import type { CreatureRef } from './effects';
 /** What a request asks: `skill` with a skill check. */
 export interface AskedCheck { kind: 'ability' | 'skill' | 'save'; ability: AbilityKey; skill?: string }
 
-/** For real dice, what the server would do to the d20: kept high or low, and a flat number (2024 exhaustion). No reason is sent. */
-export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number }
+/** For real dice, what the server would do to the d20: kept high or low, and a flat number (2024 exhaustion). No reason is sent. `plus`: a bonus of the roller's own feature that counts on this save, by name. */
+export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }
 
 /** `check.prompt`: one creature's prompt, to its players. `dc` only where the DM shows it. */
 export interface CheckPrompt {

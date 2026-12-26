@@ -115,7 +115,7 @@ export interface ReactionOffer {
 }
 
 /** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
-export interface ReactionChoice { key: string; name: string; slotLevels?: number[] }
+export interface ReactionChoice { key: string; name: string; slotLevels?: number[]; /** An opportunity attack's: the weapons it is made with, where not every one will do. */ weapons?: string[] }
 
 /** What a `use` names on an event card. */
 export interface ReactionAnswer { option?: string; slotLevel?: number }
@@ -601,8 +601,8 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const barred = await reactionsBarred(event.campaignId, foes.map((f) => f.foe));
   let offered = 0;
   for (const { foe, weapons } of foes.filter((f) => !barred.has(f.foe.id))) {
-    const attack = weapons ? `Attack with ${weapons.join(' or ')}` : 'Attack';
-    const options = does(foe.id, 'spell') ? [{ key: ATTACK_OPTION, name: attack }, { key: SPELL_OPTION, name: 'Cast a spell of 1 action at it alone' }] : weapons && [{ key: ATTACK_OPTION, name: attack }];
+    const attack = weapons ? { key: ATTACK_OPTION, name: `Attack with ${weapons.join(' or ')}`, weapons } : { key: ATTACK_OPTION, name: 'Attack' };
+    const options = does(foe.id, 'spell') ? [attack, { key: SPELL_OPTION, name: 'Cast a spell of 1 action at it alone' }] : weapons && [attack];
     const offer = await offerReaction(io, event.campaignId, foe, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
       triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${weapons ? 'enters' : 'leaves'} your reach.`, mode, ...(options && { options }),

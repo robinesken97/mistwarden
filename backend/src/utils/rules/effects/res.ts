@@ -51,8 +51,8 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
-/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save). `spell`: a spell deals it. */
-export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }
+/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save), true: a weapon's does. `spell`: a spell deals it, `trap`: a trap. */
+export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean; trap?: boolean }
 /** The traits of an event's damage by whether a spell deals it: a spell's is magical. */
 export const spellTraits = (spell: boolean): HitTraits => (spell ? { magical: true, spell: true } : { magical: false });
 const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hit === 'boolean' ? { magical: hit } : hit ?? {});
@@ -73,6 +73,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
     // Not got through by what the hit is made with: it was never against this.
     if (m.attacks && traits.attack === false && !traits.magical) continue;
     if (m.fromSpells && !traits.spell) continue;
+    if (m.fromTraps && !traits.trap) continue;
     if (!holds(m, type, traits)) { missed.push({ m, name: source.name }); continue; }
     held.push(m);
     if (!by[m.level].includes(source.name)) by[m.level].push(source.name);
@@ -101,12 +102,28 @@ export interface PartDefense extends DefenseResult { type: DamageType | null | u
  * of each type is added up and meets the defenses on its own, rounded down on
  * its own, and the types are added up. The caller makes one hit point change
  * of `amount`, never one per part (a second change would owe a second
- * concentration save).
+ * concentration save). What takes a number off a nonmagical weapon's hit (`weaponHitReduce`) does so first, once per hit.
  */
 export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): { amount: number; parts: PartDefense[] } {
   const byType = new Map<DamageType | null, number>();
   for (const p of parts) byType.set(p.type ?? null, (byType.get(p.type ?? null) ?? 0) + p.amount);
-  const out = [...byType].map(([type, from]) => ({ ...damageAfterDefenses(from, type, hit, mods), type, from }));
+  const { attack, magical, spell } = traitsOf(hit);
+  const less = new Map<DamageType, { by: number; sources: string[] }>();
+  // shortcut: known for an attack asked of the server only; let a hit typed in by hand say it is a weapon's once its form asks.
+  for (const { source, modifier: m } of attack === true && !magical && !spell ? mods : []) {
+    if (m.kind !== 'weaponHitReduce') continue;
+    let left = m.amount;
+    for (const type of m.damage) {
+      const taken = less.get(type) ?? { by: 0, sources: [] };
+      const off = Math.min(left, (byType.get(type) ?? 0) - taken.by);
+      if (off > 0) { less.set(type, { by: taken.by + off, sources: [...taken.sources, source.name] }); left -= off; }
+    }
+  }
+  const out = [...byType].map(([type, from]) => {
+    const off = type ? less.get(type) : undefined;
+    const met = damageAfterDefenses(from - (off?.by ?? 0), type, hit, mods);
+    return { ...met, ...(off && { sources: [...met.sources, ...off.sources] }), type, from };
+  });
   return { amount: out.reduce((sum, p) => sum + p.amount, 0), parts: out };
 }
 
@@ -115,10 +132,12 @@ export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTr
  * target's. A `defensePierce` of the damage type takes the target's resistance to it away (`ignoreResistance`), or lets an
  * immunity count as a resistance (`immunityAsResistance`). Each type of a defense is judged on its own; a vulnerability, and
  * everything that is no defense, stays. An immunity that counts as a resistance is not then ignored as one: with both, the
- * damage is halved. Pass the result to hitAfterDefenses or damageAfterDefenses in the target's place.
+ * damage is halved. Pass the result to hitAfterDefenses or damageAfterDefenses in the target's place. `hit`: what the damage
+ * comes from, as some ignore it for their spells alone.
  */
-export function defensesAgainst(attacker: readonly SourcedModifier[], target: readonly SourcedModifier[]): SourcedModifier[] {
-  const pierced = (pierce: (typeof DEFENSE_PIERCES)[number]) => new Set(attacker.flatMap(({ modifier: m }) => (m.kind === 'defensePierce' && m.pierce === pierce ? m.damage : [])));
+export function defensesAgainst(attacker: readonly SourcedModifier[], target: readonly SourcedModifier[], hit?: boolean | HitTraits): SourcedModifier[] {
+  const spell = !!traitsOf(hit).spell;
+  const pierced = (pierce: (typeof DEFENSE_PIERCES)[number]) => new Set(attacker.flatMap(({ modifier: m }) => (m.kind === 'defensePierce' && m.pierce === pierce && (spell || !m.spell) ? m.damage : [])));
   const ignored = pierced('ignoreResistance');
   const lowered = pierced('immunityAsResistance');
   if (ignored.size === 0 && lowered.size === 0) return [...target];
@@ -129,6 +148,13 @@ export function defensesAgainst(attacker: readonly SourcedModifier[], target: re
     if (m.level === 'resistance') return as(m.damage.filter((t) => !ignored.has(t)), 'resistance');
     return [...as(m.damage.filter((t) => !lowered.has(t)), 'immunity'), ...as(m.damage.filter((t) => lowered.has(t)), 'resistance')];
   });
+}
+
+/** The least a die of this damage type counts as in the damage of a spell of the creature with these modifiers, and the feature that says so. */
+export function leastDamageDie(caster: readonly SourcedModifier[], type: DamageType | null | undefined): { value: number; reason: string } | null {
+  if (!type) return null;
+  return caster.reduce<{ value: number; reason: string } | null>((best, { modifier: m, source }) =>
+    (m.kind === 'defensePierce' && m.leastDie && m.damage.includes(type) && m.leastDie > (best?.value ?? 1) ? { value: m.leastDie, reason: source.name } : best), null);
 }
 
 const MARK: Record<DefenseLevel | 'both', string> = { resistance: 'Resisted', immunity: 'Immune', vulnerability: 'Vulnerable', both: 'Resisted and vulnerable' };

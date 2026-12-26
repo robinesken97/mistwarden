@@ -123,6 +123,33 @@ describe('healing by a feature', () => {
     expect(socket.healByFeature).toHaveBeenCalledWith(expect.objectContaining({ targets: [{ characterId: 'c1', points: 10 }, { characterId: 'maren', points: 20 }] }));
   });
 
+  it('an amount for several creatures asks whom, up to its number; one that needs a healer\'s kit is off without', async () => {
+    const own = (name: string, heal: object) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'heal', action: 'action', ...heal }] }] });
+    const rally = own('Test Rally', { amount: 8, temp: true, to: 'several', atMost: 2, feet: 30, oncePerTarget: 'short' });
+    const mend = own('Test Mend', { amount: 4, kit: true, to: 'one', feet: 5, oncePerTarget: 'short' });
+    onMap({ id: 'w', name: 'Wolf', characterId: null, layer: 'token' });
+    act(() => useGameStore.setState({ selectedTokenId: 'w' }));
+    show(of('Fighter', 5, [rally, mend], { inventory: [] }));
+    expect(button('Use Test Mend')).toBeDisabled();
+    expect(screen.getByText('No healer\'s kit')).toBeTruthy();
+    await openWindow('Use Test Rally');
+    const dialog = within(screen.getByRole('dialog', { name: 'Test Rally' }));
+    expect(dialog.getByRole('button', { name: 'Use' })).toBeDisabled();
+    await userEvent.click(await dialog.findByRole('switch', { name: 'Maren' }));
+    const switches = dialog.getAllByRole('switch');
+    expect(switches).toHaveLength(3);
+    await userEvent.click(dialog.getByRole('switch', { name: 'Wolf' }));
+    expect(dialog.getByText('2 of 2')).toBeTruthy();
+    await userEvent.click(switches[0]);
+    expect(dialog.getByRole('alert')).toHaveTextContent('Choose at most 2.');
+    await userEvent.click(switches[0]);
+    await userEvent.click(dialog.getByRole('button', { name: 'Use' }));
+    expect(socket.healByFeature).toHaveBeenCalledWith(expect.objectContaining({ featureName: 'Test Rally', targets: [{ characterId: 'maren' }, { tokenId: 'w' }] }));
+    cleanup();
+    show(of('Fighter', 5, [mend], { inventory: [{ name: 'Healer\'s Kit', quantity: 1 }] }));
+    expect(button('Use Test Mend')).toBeEnabled();
+  });
+
   it('Second Wind and Stillness of Mind ask for no target; a question is answered with Use anyway, under a new id', async () => {
     show(fighter);
     await userEvent.click(button('Use Second Wind'));

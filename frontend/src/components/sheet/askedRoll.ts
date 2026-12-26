@@ -22,5 +22,5 @@ export function askedRoll(sheet: FifthEditionCharacterData, { kind, ability, ski
 }
 
 /** A d20 expression as the server rules it: the d20 thrown twice and one kept, its flat number at the end. */
-export const ruledD20 = (expression: string, { mode, modifier = 0 }: D20Ruling = {}) =>
-  `${mode ? expression.replace(/^1d20/, mode === 'advantage' ? '2d20kh1' : '2d20kl1') : expression}${modifier ? formatModifier(modifier) : ''}`;
+export const ruledD20 = (expression: string, { mode, modifier = 0, plus }: D20Ruling = {}) =>
+  `${mode ? expression.replace(/^1d20/, mode === 'advantage' ? '2d20kh1' : '2d20kl1') : expression}${plus ? formatModifier(plus.amount) : ''}${modifier ? formatModifier(modifier) : ''}`;

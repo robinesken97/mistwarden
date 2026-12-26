@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** Which of the four tabs the sheet has, and the Effects tab's count. */
 
-import { innateEntries } from '@/utils/sheetSpells';
+import { innateSpells } from '@/utils/rules/effects/innate';
 import type { EffectView } from '@/types/effects';
 import { hasSpellcasting } from '@/utils/rules/fifthEdition';
 import { effectCount } from '../tab-effects/model';
@@ -15,7 +15,7 @@ export interface TabModel {
 }
 
 export function tabModel(core: SheetCore, effects: readonly EffectView[], characterId: string): TabModel[] {
-  const spells = hasSpellcasting(core.data) || innateEntries(core.data).length > 0;
+  const spells = hasSpellcasting(core.data) || innateSpells(core.data).length > 0;
   const count = effectCount(core, effects, characterId);
   return [
     { id: 'sheet', label: 'Sheet' },

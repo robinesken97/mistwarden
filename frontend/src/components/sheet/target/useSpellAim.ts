@@ -11,7 +11,7 @@ import type { CastRequest } from '@/components/character-sheets/fifth-edition/sh
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import api from '@/services/api';
 import { WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
-import type { Metamagic } from '@/utils/rules/effects';
+import { attackSpellRange, spellIgnores, type Metamagic } from '@/utils/rules/effects';
 import { charismaCount } from '@/utils/rules/effects/castingOptions';
 import type { CombatCasting } from '@/utils/rules/effects/combatEvent';
 import { requestSpellArea, type SpellAoE } from '@/utils/spells';
@@ -68,6 +68,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
   const campaignId = props.character.campaignId ?? null;
   const sheet = props.character.id;
   const { data } = core;
+  const { rolled } = core.mods;
 
   return useMemo(() => {
     if (!place) return null;
@@ -83,8 +84,8 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
         };
         const at = (level: number | null): Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> & { self: boolean; attack: boolean; reachFt: TargetChoice['reachFt'] } | null => {
           const input = { ...cast.press(level), mappings, ...(Object.keys(casting).length > 0 && { casting }) };
-          const range = spellReach(input.linked?.range, cast.metamagic.includes('Distant Spell'));
-          const reach = range === 'self' ? null : range;
+          const range = spellReach(input.linked?.attackType ? attackSpellRange(input.linked.range, rolled) : input.linked?.range, cast.metamagic.includes('Distant Spell'));
+          const reach = range === 'self' ? null : range && { ...range, ignore: spellIgnores(rolled) };
           const decision = decide(spellPress(ctx, input, (id, picked) => situationOf(id, reach, picked)));
           if (decision.way === 'plain') return null;
           const { pressed } = decision;
@@ -136,7 +137,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
       read: (spellId) => client.fetchQuery({ queryKey: ['campaign-spell', campaignId, spellId], queryFn: () => api.getCampaignSpell(campaignId, spellId) })
         .then((spell) => spell.description ?? '', () => ''),
     };
-  }, [place, mappings, client, campaignId, sheet, data]);
+  }, [place, mappings, client, campaignId, sheet, data, rolled]);
 }
 
 /** Said once a spell that rolls was cast as before though a map was there: no event can say it. Not over a cast the server refused, which stays open. */

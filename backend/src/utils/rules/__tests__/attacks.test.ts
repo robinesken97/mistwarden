@@ -345,6 +345,8 @@ describe('a carried flask', () => {
 
   it('takes a bonus to every attack roll, none of ranged weapons, no damage bonus and no rider', () => {
     const bonus = (target: string): SourcedModifier => ({ source: { kind: 'feature', name: target }, effectName: target, modifier: { kind: 'bonus', target: target as 'attack.all', amount: 2 } });
+    const skilled: SourcedModifier = { effectName: 'Test Brawl', source: { kind: 'feature', name: 'Test Brawl' }, modifier: { kind: 'proficiency', what: 'weapon', key: 'improvised', level: 'proficient' } };
+    expect(flasks(sheet(), [skilled]).slice(0, 2).map((a) => [a.attackBonus, a.proficient])).toEqual([[6, true], [6, true]]);
     const [acid] = flasks(sheet(), [bonus('attack.all'), bonus('attack.ranged'), bonus('damage.all')]);
     expect([acid.attackBonus, acid.damageRoll, acid.riders, acid.attacksPerAction]).toEqual([5, '2d6', [], undefined]);
   });

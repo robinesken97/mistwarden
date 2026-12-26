@@ -1149,7 +1149,14 @@ export async function endEffectsOfTokens(campaignId: string, gone: ReadonlyArray
   const sourced = await tx.activeEffect.findMany({ where: { campaignId, OR: [{ sourceTokenId: { in: ids } }, { sourceCharacterId: { in: characterIds } }] } });
   const left = sourced.length ? [...(await campaignTokens(campaignId, tx)).values()] : [];
   const holds = sourced.filter((r) => isHold(r, readEffects([r.effect])?.[0]) && grapplerGone(r, left)).map((r) => r.id);
-  return endRows(tx, { campaignId, OR: [{ targetTokenId: { in: ids } }, { concentrationOf: { in: ids } }, { id: { in: holds } }] }, ended);
+  // A state against one of them (states.ts namesFoe) is over; against a character, once no token of it is left.
+  const named = await tx.activeEffect.findMany({ where: { campaignId, OR: [...ids, ...characterIds].map((id) => ({ effect: { path: ['markTargetId'], equals: id } })) } });
+  const standing = named.length && characterIds.length ? [...(await campaignTokens(campaignId, tx)).values()].filter((t) => !ids.includes(t.id)) : [];
+  const against = named.filter((r) => {
+    const effect = readEffects([r.effect])?.[0];
+    return effect && namesFoe(effect) && !standing.some((t) => t.characterId === effect.markTargetId);
+  }).map((r) => r.id);
+  return endRows(tx, { campaignId, OR: [{ targetTokenId: { in: ids } }, { concentrationOf: { in: ids } }, { id: { in: [...holds, ...against] } }] }, ended);
 }
 
 /** A character that leaves its campaign takes every effect with it: on it, and those its concentration held or it cast. */

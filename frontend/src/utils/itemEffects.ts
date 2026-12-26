@@ -63,6 +63,7 @@ const rollOf = (key: string): RollSelector => ROLLS.find(([on]) => rollKey(on) =
 const IN_USE = '[]';
 const SHEET_WORDS: Partial<Record<string, string>> = {
   noBodyArmor: 'Without armor', noShield: 'Without a shield', noHeavyArmor: 'Without heavy armor', wearingArmor: 'In armor', oneMeleeWeaponOnly: 'With one melee weapon alone', hears: 'While hearing',
+  holdingShield: 'With a shield', wearingHeavyArmor: 'In heavy armor', meleeWeaponEachHand: 'With a melee weapon in each hand',
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tagWords = (tag: string): string => SHEET_WORDS[tag] ?? capital((CONTEXT_WORDS as Record<string, string>)[tag] ?? `while ${tag.replace(/^state:/, '')}`);

@@ -633,6 +633,8 @@ export interface Campaign {
   gameSystem: GameSystem | null;
   status: CampaignStatus;
   currentMapId: string | null;
+  /** The current scene's picture, in the campaign list and for its GM alone. */
+  currentMapImageUrl?: string;
   vibeSettings: VibeSettings;
   currentVibe: string | null;
   spiritLayerEnabled: boolean;
@@ -2245,7 +2247,7 @@ export interface HitDiceSpendEvent {
 /** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack, `silvered`/`adamantine` what the weapon is made of (5E, `delta` only). */
 /** `itemId`: the weapon from the Item Library; it gives the damage type where none is sent, and its magic, silvering and adamantine. */
 /** `parts` in place of `delta`: one hit of up to four typed parts; each type meets the defenses on its own, and the hit points change once, by the sum. */
-export type CharacterHpUpdateEvent = { characterId: string; current?: never; critical?: boolean; magical?: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a trap's save). */ attack?: boolean; itemId?: string; attackerCharacterId?: string; shareId?: string } & ({ delta: number; damageType?: string; parts?: never } | { parts: Array<{ amount: number; type?: string }>; delta?: never; damageType?: never }) | { characterId: string; current: number; delta?: never; parts?: never };
+export type CharacterHpUpdateEvent = { characterId: string; current?: never; critical?: boolean; magical?: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a trap's save). */ attack?: boolean; /** A trap deals it. */ trap?: boolean; itemId?: string; attackerCharacterId?: string; shareId?: string } & ({ delta: number; damageType?: string; parts?: never } | { parts: Array<{ amount: number; type?: string }>; delta?: never; damageType?: never }) | { characterId: string; current: number; delta?: never; parts?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {
@@ -2295,7 +2297,7 @@ export interface CreatureConcentration {
   /** The round of the fight it began in. */
   round?: number;
   /** Constitution saves owed for damage, oldest first; with `total` failed already and offered, no longer owed. */
-  pendingSaves?: Array<{ dc: number; damage: number; total?: number | null }>;
+  pendingSaves?: Array<{ dc: number; damage: number; disadvantage?: true; total?: number | null }>;
 }
 
 /** The same for a stat block creature, to the GM alone. `total` null: its save failed or held without a roll. */

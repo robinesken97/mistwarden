@@ -176,6 +176,16 @@ describe('a weapon with the loading property', () => {
     expect(await bolt({}, gm)).toMatchObject({ ok: true, warning: expect.stringContaining(LOADED) });
   });
 
+  it('shoots with every attack where a feature sets the property aside for crossbows, and for them alone', async () => {
+    await setSheet({ featuresAndTraits: [{ name: 'Test Quick Loader', effects: [{ name: 'Test Quick Loader', source: { kind: 'feature', name: 'Test Quick Loader' }, modifiers: [{ kind: 'attackIgnore', on: 'ranged', ignore: 'crossbowLoading' }] }] }] });
+    expect(await bolt()).toMatchObject({ ok: true });
+    expect(await bolt()).toMatchObject({ ok: true });
+    fight();
+    const dart = { weapon: { name: 'Blowgun' }, weaponAttack: { range: 25, properties: ['Ammunition', 'Loading'] } };
+    expect(await bolt(dart)).toMatchObject({ ok: true });
+    expect(await bolt(dart)).toEqual({ ok: false, error: LOADED });
+  });
+
   it('is warned of in suggest, and not looked at by hand', async () => {
     // With bolts: a shot with none left is warned of too (Ammunition and charges).
     await setSheet({ inventory: [{ name: 'Crossbow bolts', quantity: 20 }] });
@@ -414,6 +424,17 @@ describe('bonus attacks', () => {
     expect((await swing(off)).ok).toBe(true);
     expect(economy()).toMatchObject({ action: true, bonus: true, attacks: { left: 0, of: 2 } });
     expect((await swing(off)).error).toBe('The bonus action is used this turn');
+  });
+
+  it('a feature lets the second weapon be any one-handed melee one', async () => {
+    await setSheet({ featuresAndTraits: [{ name: 'Test Paired Blades', effects: [{ name: 'Test Paired Blades', source: { kind: 'feature', name: 'Test Paired Blades' }, modifiers: [{ kind: 'offhandAnyMelee' }] }] }] });
+    const off = (name: string, properties: string[] = []) => swing({ weapon: { name: `${name} (Off-hand)` }, weaponAttack: { range: 5, properties } });
+    expect((await swing({ weapon: { name: 'Unarmed Strike' } })).ok).toBe(true);
+    expect((await off('Battleaxe')).ok).toBe(false);
+    fight();
+    expect((await swing()).ok).toBe(true);
+    expect((await off('Greataxe', ['Two-handed'])).ok).toBe(false);
+    expect((await off('Battleaxe')).ok).toBe(true);
   });
 
   it('a monk has one unarmed strike with Martial Arts, two with Flurry of Blows', async () => {

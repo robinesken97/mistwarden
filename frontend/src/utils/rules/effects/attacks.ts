@@ -635,11 +635,15 @@ export const sneakWeaponOf = (attack: OptionAttack, worked: boolean): boolean | 
 export function attackIgnores(attack: OptionAttack, mods: readonly SourcedModifier[]): Array<{ ignore: AttackIgnore; from: string }> {
   const out: Array<{ ignore: AttackIgnore; from: string }> = [];
   for (const { source, modifier: m } of mods) {
-    if (m.kind !== 'attackIgnore' || !attackFits(attack, m.on) || out.some((o) => o.ignore === m.ignore)) continue;
+    if (m.kind !== 'attackIgnore' || m.on === 'spell' || !attackFits(attack, m.on) || out.some((o) => o.ignore === m.ignore)) continue;
     out.push({ ignore: m.ignore, from: source.name });
   }
   return out;
 }
+
+/** The rules the sheet's modifiers set aside on its spell attacks. */
+export const spellIgnores = (mods: readonly SourcedModifier[]): AttackIgnore[] =>
+  [...new Set(mods.flatMap(({ modifier: m }) => (m.kind === 'attackIgnore' && m.on === 'spell' ? [m.ignore] : [])))];
 
 /**
  * A weapon attack's reach and range as the roll reads them (rules/targetContext.ts attackSituation): `reach` in feet for a
@@ -768,18 +772,21 @@ const holdsSome = (row: Record<string, unknown>): boolean => typeof row.quantity
 
 /**
  * A carried flask as an attack (SRD 5.1, Adventuring Gear: a ranged attack, up to 20 feet, treating it as an improvised
- * weapon): Dexterity without proficiency, no modifier on its damage and no weapon's riders; bonuses to every attack roll
+ * weapon): Dexterity without proficiency (a feature may give it: `proficiency` of a weapon, `improvised`), no modifier on its damage and no weapon's riders; bonuses to every attack roll
  * count, those of ranged weapons do not. No damage line for one whose hit deals none at once.
  */
 function flaskAttack(name: string, flask: ThrownFlask, origin: AttackOrigin, mods: readonly SourcedModifier[], data: unknown): DerivedAttack {
-  const toHit = breakdown([abilityTerm(data, 'dex'), ...statTerms(['attack.all'], mods, data)]);
+  const proficient = mods.some(({ modifier: m }) => m.kind === 'proficiency' && m.what === 'weapon' && m.key.trim().toLowerCase() === 'improvised');
+  const toHit = breakdown([
+    abilityTerm(data, 'dex'), ...(proficient ? [{ label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' as const }] : []), ...statTerms(['attack.all'], mods, data),
+  ]);
   const crit = critRangeOf(mods);
   const hurts = flask === 'acid' || flask === 'holyWater' ? GEAR_VIALS[flask].damage : null;
   return {
     name, derivedFrom: origin, mode: 'computed', source: 'srd',
     attackBonus: toHit.total, toHit, toHitDice: bonusDice(['attack.all'], mods, data),
     damageRoll: hurts?.dice ?? '', damageType: hurts?.type ?? '', damage: breakdown([]),
-    range: GEAR_VIALS[flask].throwFt, properties: ['improvised'], ability: 'dex', proficient: false, riders: [],
+    range: GEAR_VIALS[flask].throwFt, properties: ['improvised'], ability: 'dex', proficient, riders: [],
     ...(crit && { critRange: crit }),
   };
 }
@@ -858,9 +865,11 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   // A linked weapon whose row keeps no data of its own (from before rows did) takes its hand as its library item says.
   const { main, off: inOff } = equipPlaces(list(data.inventory).map((raw, i) => (library?.[i]?.kind === 'weapon' ? { ...itemRowData(library[i]), ...rec(raw) } : raw)));
   const marks = markedWeapons(sheet);
+  const anyMelee = mods.some(({ modifier: m }) => m.kind === 'offhandAnyMelee');
   const light = (index: number | null) => {
-    const stats = index === null ? undefined : weapons[index]?.stats;
-    return !!stats && !stats.ranged && stats.properties.includes('light');
+    const weapon = index === null ? undefined : weapons[index];
+    if (!weapon || weapon.stats.ranged) return false;
+    return weapon.stats.properties.includes('light') || (anyMelee && weapon.row.hands !== 2 && !weapon.stats.properties.includes('two-handed'));
   };
   const offHand = !shield && light(main) && light(inOff) ? inOff : null;
   weapons.forEach((weapon, index) => {

@@ -185,7 +185,7 @@ function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: 
 export interface ChoiceOptionView { option: string; name: string; available: boolean; unmet: string[]; detail?: 'required'; prereq?: ChoicePrereq; learn?: NonNullable<LearnSpells['pick']> }
 
 /** The spells a picked option lets the character pick (its mapping's `learn.pick`): how many, up to which level (0: cantrips), from which class's list (any where absent), the ones chosen, and how many are still open. */
-export interface ChoiceLearnView { count: number; level: number; list?: string; lists?: string[]; spells: string[]; open: number }
+export interface ChoiceLearnView { count: number; level: number; ritual?: true; list?: string; lists?: string[]; spells: string[]; open: number }
 
 /** A choice as the sheet lists it. `open`: picks still to make (the sheet's "Choose" marker); `over`: picks past the count. */
 export interface ChoiceView {
@@ -312,7 +312,7 @@ function learnView(r: Resolved, name: string, pick: ChoicePick, rows: readonly M
   const learn = optionMapping(r, name, rows)?.mapping.learn?.pick;
   if (!learn) return undefined;
   const spells = pick.spells ?? [];
-  return { count: learn.count, level: learn.level, ...(learn.list && { list: learn.list }), ...(learn.lists && { lists: learn.lists }), spells, open: Math.max(0, learn.count - spells.length) };
+  return { count: learn.count, level: learn.level, ...(learn.ritual && { ritual: learn.ritual }), ...(learn.list && { list: learn.list }), ...(learn.lists && { lists: learn.lists }), spells, open: Math.max(0, learn.count - spells.length) };
 }
 
 const inventoryOf = (sheet: Record<string, unknown>): Array<Record<string, unknown>> => (Array.isArray(sheet.inventory) ? sheet.inventory.map(rec) : []);
@@ -651,6 +651,7 @@ export function learnChoiceSpell(data: unknown, rows: readonly MappingRow[], inp
   const mine = picks[at].spells ?? [];
   if (mine.some((n) => lower(n) === lower(spell.name))) return refuse(`${spell.name} is chosen already`);
   if (spell.level > learn.level) return refuse(learn.level === 0 ? `${spell.name} is not a cantrip` : `${spell.name} is above level ${learn.level}`);
+  if (learn.ritual && !spell.ritual) return refuse(`${spell.name} is no ritual`);
   const lists = learn.list ? [learn.list] : learn.lists;
   if (lists && !(spell.classes ?? []).some((c) => lists.some((l) => lower(c) === lower(l)))) return refuse(`${spell.name} is not on the ${lists.join(' or ')} spell list`);
   if (knowsSpell(sheet, spell.name)) return refuse(`${spell.name} is known already`);

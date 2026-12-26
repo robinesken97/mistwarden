@@ -85,13 +85,13 @@ export function useSheetStrength(characterId: string): number | undefined {
 }
 
 /** Why this creature cannot stand up now, and what it costs: the server checks the same and has the last word (services/turnEconomy.ts standUp). With the movement rule off it costs nothing. */
-export function standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }: Pick<TurnMovement, 'movedFt' | 'budgetFt' | 'walkFt' | 'dashed' | 'dashes'>, counted: boolean): { refusal: string | null; cost: string | null } {
+export function standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes, rises }: Pick<TurnMovement, 'movedFt' | 'budgetFt' | 'walkFt' | 'dashed' | 'dashes' | 'rises'>, counted: boolean): { refusal: string | null; cost: string | null } {
   // The speed the budget is made of; standing up costs half the walking speed.
   const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
   const standSpeed = standUpSpeedFt(walkFt, speed);
   return {
-    refusal: counted && speed !== null && standSpeed !== null ? standUpRefusal(standSpeed, { dashed, dashes, movementFt: movedFt }, speed) : null,
-    cost: !counted ? null : standSpeed === null ? 'Half speed' : `${standUpCostFt(standSpeed)} ft`,
+    refusal: counted && speed !== null && standSpeed !== null ? standUpRefusal(standSpeed, { dashed, dashes, movementFt: movedFt }, speed, rises) : null,
+    cost: !counted ? null : rises ? '5 ft' : standSpeed === null ? 'Half speed' : `${standUpCostFt(standSpeed)} ft`,
   };
 }
 

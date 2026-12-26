@@ -42,6 +42,7 @@ import { creatureHurt } from '../../services/creatureConcentration';
 import { stirred } from '../../services/idleTurn';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 // A cycle (it deals damage through this file), used at call time only.
+import { characterModifiers, hindersConcentration } from '../../services/hitFollowUps';
 import { onTraitDeath } from '../../services/monsterTraits';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
@@ -62,12 +63,13 @@ export async function hitByItem(campaignId: string, reader: ItemReader, itemId: 
 }
 
 /** What a typed hit is made with: the item's traits, and any the sender sets on top. */
-export const withTraits = (item: HitTraits | undefined, sent: { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }): HitTraits => ({
+export const withTraits = (item: HitTraits | undefined, sent: { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean; trap?: boolean }): HitTraits => ({
   magical: item?.magical === true || sent.magical === true,
   silvered: item?.silvered === true || sent.silvered === true,
   adamantine: item?.adamantine === true || sent.adamantine === true,
   ...(sent.attack === false && { attack: false }),
   ...(sent.spell === true && { spell: true }),
+  ...(sent.trap === true && { trap: true }),
 });
 
 /** What a hit on a token met: each typed part after the defenses, their result lines, and the stat block text the rules could not read. */
@@ -145,7 +147,7 @@ export async function damageToken(
   io: Server,
   campaignId: string,
   /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers: one may ignore a resistance. */ attacker?: readonly SourcedModifier[]; /** At 0 hit points it is knocked out, not dead: what it does as it dies does not come. */ knockOut?: boolean; /** Damage it takes from sunlight, which mist is not immune to (utils/creatureForms.ts). */ sunlight?: true },
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers, where it is no character: one may ignore a resistance. */ attacker?: readonly SourcedModifier[]; /** At 0 hit points it is knocked out, not dead: what it does as it dies does not come. */ knockOut?: boolean; /** Damage it takes from sunlight, which mist is not immune to (utils/creatureForms.ts). */ sunlight?: true },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
   /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
@@ -156,6 +158,8 @@ export async function damageToken(
   const { mapId, tokenId, parts, traits } = hit;
   const mode = await campaignEffectsMode(campaignId);
   const acts = mode !== 'manual';
+  const attacker = await characterModifiers(campaignId, hit.attackerCharacterId);
+  const hindered = hindersConcentration(attacker);
   const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' } as const;
@@ -171,7 +175,7 @@ export async function damageToken(
     const form = formOfToken(token);
     const own = hit.sunlight && form?.nonmagicalImmune?.exceptSunlight ? [] : formDefenses(form);
     const water = await immersedAgainst(tx, campaignId, { tokenId }, parts.map((p) => p.type));
-    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own, ...water], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
+    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own, ...water], parts, traits, { attacker: hit.attacker ?? attacker, conditions: token.conditions });
     // An object the DM gave a substance: its immunities and damage threshold, after the resistances. Why nothing came through is the DM's alone.
     const object = objectOf(token);
     const asObject = object ? objectHit(defended.parts, object.damageThreshold) : null;
@@ -199,7 +203,7 @@ export async function damageToken(
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
     tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
     // The save its concentration owes for the damage (utils/concentrationSaves.ts), in the same write.
-    const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + amount - met } }, tokens[index]);
+    const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + amount - met } }, tokens[index], hindered);
     tokens[index] = hurt;
     const atZero = droppedToZero(hp.current, next.current) ? formEndedAtZero(tokens, tokenId, map) : null;
     const now = { ...map, tokens: atZero?.tokens ?? tokens };
@@ -289,7 +293,7 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
 export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
    * TOKEN.DAMAGE — the GM deals typed damage to a token without a sheet.
-   * Takes `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine?, attack?, spell?, attackerCharacterId? }`:
+   * Takes `{ mapId, tokenId, parts: [{ amount, type? }], itemId?, magical?, silvered?, adamantine?, attack?, spell?, trap?, attackerCharacterId? }`:
    * one hit, one part per damage type (a weapon and its riders). `itemId` is
    * the weapon from the Item Library: it gives a part without a type the
    * weapon's, and its magic, silvering and adamantine. The token's stat block

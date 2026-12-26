@@ -202,7 +202,8 @@ export function TableCharacterNotices({ userId, mine, isGm }: {
 
 function CharacterNotices({ characterId, userId, isGm }: { characterId: string; userId: string; isGm: boolean }) {
   const { socket } = useWebSocket();
-  const automation = useOptionalCampaign()?.campaign?.automation;
+  const campaign = useOptionalCampaign()?.campaign;
+  const automation = campaign?.automation;
   const [character, setCharacter] = useState<Character | null>(null);
 
   // The character as stored, read now and again when its hit points or sheet change.
@@ -236,7 +237,7 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
     rollContext: tokenId && mapId ? { tokenId, mapId } : undefined,
     local: realDice && shown && data ? {
       roll: async ({ dc }) => {
-        const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem);
+        const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem, campaign);
         const total = await asked.total(expression, purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
         if (total === null) return null;
         const passed = total >= dc;

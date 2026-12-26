@@ -259,6 +259,9 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   }
   const mover = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const { strides } = mover;
+  // No difficult terrain slows it on a turn it dashes, creatures in the way and an area's dearer foot (`costly`) included.
+  const acting = getState(campaignId).combatants.find((c) => c.tokenId === token.id);
+  const runs = mover.runs && !!acting && !!economyOf(acting).dashed;
   const feetPerSquare = map.feetPerSquare || 5;
   const hex = isHexGrid(map);
 
@@ -286,9 +289,9 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
 
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const areas = strides ? map.areas.filter(areaIsMagical) : map.areas;
-  const terrain = new Set([...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
-  const inTheWay = !strides && crossed.some(counts) ? new Set([...terrain, ...others.filter(counts).flatMap(cellsOf)]) : null;
-  const costly = areaMovementCosts(areas, frame);
+  const terrain = new Set(runs ? [] : [...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
+  const inTheWay = !strides && !runs && crossed.some(counts) ? new Set([...terrain, ...others.filter(counts).flatMap(cellsOf)]) : null;
+  const costly = areaMovementCosts(runs ? [] : areas, frame);
   // shortcut: the drop says only where the move ends, so the straight line is counted; a walk around difficult terrain counts as if through it until the drag's path reaches the server.
   const rulesOf = (slowed: boolean, difficult: ReadonlySet<string>, dear: ReadonlyMap<string, number>): MoveRules =>
     ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly: dear, size: token.size, slowed });
@@ -354,7 +357,7 @@ export function releaseMove(move: ReservedMove | null): void {
   changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
-type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>;
+type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises'>>;
 
 /** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
 export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<{ gm: Budgets; told: Budgets } | undefined> {
@@ -366,11 +369,11 @@ export async function budgetsOf(campaignId: string, state: CombatState, tokens: 
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
-  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides'>): Budgets => new Map([...movers].map(([id, mover]) => {
-    const { speeds: s, strides } = of(mover);
+  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides' | 'runs' | 'rises'>): Budgets => new Map([...movers].map(([id, mover]) => {
+    const { speeds: s, strides, runs, rises } = of(mover);
     const economy = economyOf(entries.get(id)!);
     const speed = turnSpeed(s, economy.moving);
-    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(strides && { strides: true as const }) }];
+    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(runs && economy.dashed ? { strides: 'all' as const } : strides && { strides: true as const }), ...(rises && { rises: true as const }) }];
   }));
   return { gm: budgets((m) => m), told: budgets((m) => m.told) };
 }

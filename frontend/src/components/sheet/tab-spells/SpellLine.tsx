@@ -37,7 +37,7 @@ import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowConten
 import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
+import { attackSpellRange, readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
@@ -97,13 +97,15 @@ export interface SpellLineProps {
   onToggle: () => void;
   /** The tab's row menu (useRowMenu): a spell with an area has Place area in it. */
   rows: ReturnType<typeof useRowMenu>;
+  /** Opens the window of a feature's pick, to put another spell in its place. */
+  onRepick: (key: string) => void;
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
   /** Prepare mode: the switch in place of Cast; `locked` is a spell always prepared. */
   prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, rows, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, rows, onRepick, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
   // A long casting that is done is cast by its button, not ended.
@@ -131,7 +133,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   });
 
   const time = castingTimeOf(row);
-  const range = linked?.range ?? spell.range;
+  const range = linked?.attackType ? attackSpellRange(linked.range, mods) : linked?.range ?? spell.range;
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
@@ -234,6 +236,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   // At the end of the opened row, with what else is pressed there: beside Cast it squeezes the second line.
   const dots = !prepare && place ? <RowMore name={spell.name} menuKey={rowKey} open={!!menu} onPress={rows.toggleMenu} /> : null;
   const removable = !!live?.changeSpells && !innate;
+  const repick = live?.changeSpells && innate?.pick ? () => onRepick(innate.key) : undefined;
 
   const concentrate = live && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
 
@@ -270,10 +273,11 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {/* One row, filling the width. */}
-      {((end && !prepare) || concentrate || removable || dots) && (
+      {((end && !prepare) || concentrate || removable || repick || dots) && (
         <div className="mt-1 flex items-center gap-2">
           {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'min-w-0 flex-1 px-2 text-sm'), children: <span className={TRIM}>Cast again</span> })}
           {concentrate && <SheetRowButton className="min-w-0 flex-1 px-2!" onClick={concentrate}>Concentrate</SheetRowButton>}
+          {repick && <SheetRowButton className="min-w-0 flex-1 px-2!" aria-label={`Change ${spell.name}`} onClick={repick}>Change</SheetRowButton>}
           {removable && (
             <SheetRowButton className="min-w-0 flex-1 px-2! text-danger-ink!" onBlur={remove.reset}
               onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>

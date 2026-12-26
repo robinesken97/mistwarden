@@ -100,7 +100,9 @@ import { MISS_HITS } from '../utils/rules/effects/dice';
 import { soundDamageParts, typesOfDice, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { soundRollTerms } from '../utils/rules/effects/rollTerms';
 import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
-import { collectModifiers } from '../utils/rules/effects/evaluate';
+import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { leastDamageDie } from '../utils/rules/effects/res';
+import { attackerModifiers } from './hitFollowUps';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 import { playsSheet, sheetPlayers } from '../utils/standIns';
@@ -159,6 +161,10 @@ export interface CombatRoll {
   alsoNames?: string[];
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
   reroll?: (sides: number, value: number, at: { term: number }) => string | null;
+  /** The caster's modifiers where the damage is its spell's: one may say the least a die counts as (res.ts leastDamageDie). */
+  spellOf?: readonly SourcedModifier[];
+  /** The feature that rolls the first dice twice for the higher total (combatEvents.ts diceTwice). */
+  twice?: string;
 }
 
 /** How long after a cast its own damage or healing still stands with it. */
@@ -372,6 +378,8 @@ export async function rollForMember(
   nameSentTo?: NamedTo,
   /** Called back by services/combatEvents.ts missToHit, which holds the attack's event: spend the use and log it, and change nothing else. */
   turned = false,
+  /** The modifiers of who cast what a zone deals (services/areaZones.ts): what its features do to those dice. The roll is not theirs, so it never says by which. */
+  zoneOf?: readonly SourcedModifier[],
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -531,9 +539,11 @@ export async function rollForMember(
   const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await ruleRefusal(token.characterId)) ? token.characterId : null;
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
+  // The damage of a spell the sheet told it casts: what its features do to those dice.
+  const casts = combat?.spellOf ?? zoneOf ?? (ruled && kind === 'damage' && parsed.data.castEventId ? await attackerModifiers(roller.campaignId, { id: token?.id ?? '', characterId: ruled }) : undefined);
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
   // where the roll names no character), keeps it.
-  const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
+  const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor || !!casts?.length || !!combat?.twice) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
   if (plainReason) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
   const castReroll: CombatRoll['reroll'] = plainReason ? (sides, value, at) => combat?.reroll?.(sides, value, at) && 'Reroll' || null : combat?.reroll;
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
@@ -541,9 +551,10 @@ export async function rollForMember(
   const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;
   // A rule for one damage type keeps to the dice the roll says are of it.
   const types = rerolls.some((r) => r.damageType) ? typesOfDice(parsed.data.damageParts, parsed.data.expression) : [];
+  const leastOf = casts?.length ? typesOfDice(parsed.data.damageParts, parsed.data.expression).map((type) => leastDamageDie(casts, type)).map((l) => l && (plainReason || zoneOf ? { ...l, reason: 'Minimum' } : l)) : [];
   const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value, types[at.term]) : null) ?? castReroll?.(sides, value, at) ?? null
-    : undefined);
+    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice));
   const rollResult = floor ? withD20Floor(diceRolled, plainReason ? { ...floor, reason: 'Minimum' } : floor) : diceRolled;
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   const purposeFor = (whole: boolean) => {

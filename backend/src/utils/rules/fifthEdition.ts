@@ -1407,7 +1407,7 @@ interface WornArmor {
 }
 
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
-function armorOfRow(row: Record<string, unknown>): WornArmor | null {
+export function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
   const byName = typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined;
   const armor = recOf(row.armor ?? byName);
@@ -1445,6 +1445,17 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
   const worn = wornArmor(data);
   return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
 }
+
+/** What the worn shield adds to the Armor Class, its magic with it; 0 without one. */
+export const fifthEditionShieldBonus = (data: unknown): number => {
+  const inventory = recOf(data).inventory;
+  const shields = (Array.isArray(inventory) ? inventory : []).flatMap((raw) => {
+    const [worn] = wornArmor({ inventory: [raw] });
+    const own = recOf(raw).acBonus;
+    return worn?.kind === 'shield' ? [worn.value + worn.magic + (typeof own === 'number' ? own : 0)] : [];
+  });
+  return Math.max(0, ...shields);
+};
 
 /** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
 export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
@@ -1599,6 +1610,8 @@ function inEachHand(raw: unknown, use: EquipSlotUse): boolean {
   const row = recOf(raw);
   return row.hand === 'each' && use.hands === 1 && typeof row.quantity === 'number' && row.quantity >= 2;
 }
+
+export const isInEachHand = (raw: unknown): boolean => inEachHand(raw, equipSlotUse(raw));
 
 /** The hands an equipped row fills: its item's, or both where one is in each (equipSlotUse's 2 also means two-handed, so that is not said there). */
 export const handsFilled = (raw: unknown, use = equipSlotUse(raw)): number => (inEachHand(raw, use) ? 2 : use.hands);
@@ -1898,7 +1911,10 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item', key: 'armor' });
     if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item', key: 'armor' });
     if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
-    else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
+    else if (body.kind === 'medium') {
+      const cap = mods.reduce((most, { modifier: m }) => (m.kind === 'mediumArmor' ? Math.max(most, m.dexCap ?? 0) : most), 2);
+      terms.push({ ...abilityTermOf('dexterity', Math.min(cap, dex)), ...(dex > cap && { label: `Dexterity (max ${cap})` }) });
+    }
   } else {
     // The highest base wins, the usual one on a tie; a base without `ifHigher` is used whatever the usual one gives.
     const candidates = baseCandidates('ac', mods, data);

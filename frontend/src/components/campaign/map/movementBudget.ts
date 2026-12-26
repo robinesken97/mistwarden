@@ -38,7 +38,9 @@ export interface TurnMovement {
   actionUsed: boolean;
   bonusUsed: boolean;
   /** Nonmagical difficult terrain costs it nothing more (TurnEconomy.strides). */
-  strides: boolean;
+  strides: boolean | 'all';
+  /** Standing up costs it 5 feet (TurnEconomy.rises). */
+  rises: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -56,8 +58,9 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
-  const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides };
+  const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides ?? false : false));
+  const rises = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.rises === true : false));
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides, rises };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -95,7 +98,7 @@ function useSheetStrides(characterId: string | null | undefined, socket?: Heard)
     if (!characterId) return;
     let stale = false;
     const take = (character: Character) => {
-      const strides = character.gameSystem === 'FIFTH_EDITION' && collectModifiers({ sheet: character.data }).some(({ modifier }) => modifier.kind === 'terrain');
+      const strides = character.gameSystem === 'FIFTH_EDITION' && collectModifiers({ sheet: character.data }).some(({ modifier }) => modifier.kind === 'terrain' && modifier.ignores === 'nonmagical');
       if (!stale) setStrider(strides ? characterId : null);
     };
     const changed = (data: { characterId?: string; character?: Character }) => { if (data.characterId === characterId && data.character?.data) take(data.character); };
@@ -137,9 +140,9 @@ export function useMovePath(
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
   const sheetStrides = useSheetStrides(moved ? null : token?.characterId, socket);
-  const strides = moved ? moved.strides === true : sheetStrides;
-  const difficult = useMemo(() => (strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
-  const ground = strides ? magic.costs : costly;
+  const strides = moved ? moved.strides : sheetStrides;
+  const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
+  const ground = strides === 'all' ? NO_COSTS : strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
   const dragging = !!moved && !!token && halved.has(token.id);
   const feetPerSquare = (map?.feetPerSquare || 5) * (dragging ? 2 : 1);

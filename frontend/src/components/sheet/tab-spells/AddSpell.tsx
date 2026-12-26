@@ -23,26 +23,92 @@ import { cn } from '@/utils/cn';
 import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { castingClasses, spellLists } from '@/utils/rules/spellAbility';
 import { levelName } from '@/utils/sheetMechanics';
+import { setInnatePick } from '@/utils/innateSpells';
+import { innateSpells, type InnateSpell } from '@/utils/rules/effects';
 import { addLibrarySpells, addTypedSpell } from '@/utils/sheetSpells';
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-export function AddSpellRow({ sheet, onPress }: { sheet: FifthEditionCharacterData; onPress: () => void }) {
-  const full = listIsFull(sheet.spellcasting?.spells);
+/** A row that adds something to the list: a dashed ring with a plus, pressed as a whole. */
+function PlusRow({ title, line, disabled, onPress }: { title: string; line?: string; disabled?: boolean; onPress: () => void }) {
   return (
     <div data-row-item="">
       <Row
         className="relative"
         lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-dashed border-ink/30 text-ink-secondary"><Plus className="size-5" /></span>}
         title={(
-          <button type="button" disabled={full} onClick={onPress}
+          <button type="button" disabled={disabled} onClick={onPress}
             className={cn(CAP, 'block min-h-0! min-w-0! text-left text-ink-secondary outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand disabled:opacity-50')}>
-            Add spell
+            {title}
           </button>
         )}
-        line={full ? listFullMessage(SHEET_LIST_MAX) : undefined}
+        line={line}
       />
     </div>
+  );
+}
+
+export function AddSpellRow({ sheet, onPress }: { sheet: FifthEditionCharacterData; onPress: () => void }) {
+  const full = listIsFull(sheet.spellcasting?.spells);
+  return <PlusRow title="Add spell" disabled={full} line={full ? listFullMessage(SHEET_LIST_MAX) : undefined} onPress={onPress} />;
+}
+
+/** A spell a feature gives without a slot and lets the player pick (rules/effects/innate.ts `pick`). */
+type SpellPick = InnateSpell & { pick: NonNullable<InnateSpell['pick']> };
+const isPick = (s: InnateSpell): s is SpellPick => !!s.pick;
+/** The picks still to make. */
+export const openPicks = (sheet: FifthEditionCharacterData): SpellPick[] => innateSpells(sheet).filter(isPick).filter((s) => !s.spell);
+const pickName = ({ level }: SpellPick['pick']) => (level ? `${levelName(level).replace(' ', '-')} spell` : 'cantrip');
+
+export function SpellPickRow({ of, onPress }: { of: SpellPick; onPress: () => void }) {
+  return <PlusRow title={`Choose a ${pickName(of.pick)}`} line={of.source} onPress={onPress} />;
+}
+
+/** The window of such a pick, the first one or another in its place: the spells of its level, on its list and of its schools; by name for a character without a campaign. */
+export function SpellPickWindow({ sheet, pickKey, campaignId, changeSpells, onClose }: {
+  sheet: FifthEditionCharacterData;
+  pickKey: string;
+  campaignId: string | null;
+  changeSpells: NonNullable<SheetLive['changeSpells']>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState('');
+  const found = innateSpells(sheet).filter(isPick);
+  const of = found.find((s) => s.key === pickKey);
+  if (!of) return null;
+  const { level, list, schools } = of.pick;
+  const title = `Choose a ${pickName(of.pick)}`;
+  const take = (spell: string) => {
+    changeSpells((stored) => setInnatePick(stored, pickKey, spell));
+    onClose();
+  };
+  if (campaignId) {
+    return (
+      <SpellPicker
+        campaignId={campaignId} title={title} subtitle={of.source} action="Choose" onClose={onClose}
+        minLevel={level} maxLevel={level} classLists={list ? [list] : undefined} schools={schools}
+        onPick={(spell) => {
+          if (found.some((s) => s.source === of.source && s.spell?.toLowerCase() === spell.name.toLowerCase())) return { refused: `${spell.name} is chosen already.` };
+          take(spell.name);
+          return `Chose ${spell.name}.`;
+        }}
+      />
+    );
+  }
+  return (
+    <Modal mid open onClose={onClose} title={title} icon={Sparkles} size="sm" phoneSheet
+      footer={(
+        <>
+          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft-accent" disabled={!name.trim()} onClick={() => take(name)}>Choose</Button>
+        </>
+      )}>
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) take(name); }}>
+        <Field label="Name">
+          {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" data-autofocus />}
+        </Field>
+      </form>
+    </Modal>
   );
 }
 

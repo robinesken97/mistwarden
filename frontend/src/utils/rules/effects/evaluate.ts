@@ -19,6 +19,7 @@ import { type FeatureCost,
   abilityTermOf,
   abilityModifier,
   armorDrawbacks,
+  armorOfRow,
   exhaustionHitPointMaximum,
   exhaustionLevel,
   fifthEditionWornArmor,
@@ -33,12 +34,13 @@ import { type FeatureCost,
   type ExhaustionRule,
   type RollModeReason,
   handsFilled,
+  isInEachHand,
 } from '../fifthEdition';
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
-import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
@@ -156,12 +158,13 @@ const STEALTH_DISADVANTAGE: Modifier = { kind: 'roll', on: { kind: 'check', abil
  * Dexterity checks, saves and attacks without proficiency in it, labelled "<armor> (not proficient)", and on Stealth
  * where the armor has it. Counted as the campaign's Conditions on rolls says (rollModes.ts applyRollMode).
  */
-function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName: string): SourcedModifier[] {
+function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName: string, mods: readonly SourcedModifier[]): SourcedModifier[] {
   const { unproficient, stealth } = armorDrawbacks(data, row);
+  const quiet = stealth && armorOfRow(row)?.kind === 'medium' && mods.some(({ modifier: m }) => m.kind === 'mediumArmor' && m.quiet);
   const source: EffectSource = { kind: 'item', name: rowName };
   return [
     ...(unproficient ? UNPROFICIENT_ARMOR.map((modifier) => ({ source: { ...source, name: `${rowName} (not proficient)` }, effectName: rowName, modifier })) : []),
-    ...(stealth ? [{ source, effectName: rowName, modifier: STEALTH_DISADVANTAGE }] : []),
+    ...(stealth && !quiet ? [{ source, effectName: rowName, modifier: STEALTH_DISADVANTAGE }] : []),
   ];
 }
 
@@ -271,12 +274,13 @@ const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
   return applied.filter((e) => !(down && endsUnconscious(e)));
 };
 
-/** The modifiers without the resistances whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts) ask none. */
-function settledResists(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
+/** The modifiers without the resistances, hit reductions and bonus attacks whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts, bonusAttacks.ts) ask none. */
+function settledWhens(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
   let tags: Record<SheetTag, boolean> | undefined;
   return mods.flatMap((sourced) => {
-    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.when) return [sourced];
-    const { when, ...modifier } = sourced.modifier;
+    const m = sourced.modifier;
+    if ((m.kind !== 'resist' && m.kind !== 'bonusAttack' && m.kind !== 'weaponHitReduce') || !m.when) return [sourced];
+    const { when, ...modifier } = m;
     tags ??= sheetTags(data);
     return holds(when, tags) ? [{ ...sourced, modifier }] : [];
   });
@@ -315,7 +319,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
-    out.push(...armorRollModifiers(data, row, rowName));
+    out.push(...armorRollModifiers(data, row, rowName, out));
     out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
@@ -323,7 +327,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
   const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
-  return settledHearing(settledPicks(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), entries), data);
+  return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), data), data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
@@ -355,7 +359,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
  * modifiers, where one may ignore a resistance (res.ts defensesAgainst).
  */
 export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, hit?: boolean | HitTraits, attacker: readonly SourcedModifier[] = []): DefenseResult {
-  return damageAfterDefenses(amount, type, hit, type ? defensesAgainst(attacker, collectModifiers({ sheet, applied })) : []);
+  return damageAfterDefenses(amount, type, hit, type ? defensesAgainst(attacker, collectModifiers({ sheet, applied }), hit) : []);
 }
 
 /**
@@ -371,15 +375,15 @@ export function defendedNpcHit(
   { attacker = [], conditions }: { attacker?: readonly SourcedModifier[]; conditions?: readonly string[] } = {},
 ): { amount: number; parts: PartDefense[]; unread: string[] } {
   const own = statBlockDefenses(statBlock);
-  return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })])), unread: own.unread };
+  return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })], hit)), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
 export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModifiers({ sheet: data });
 
 /**
- * The sheet tags that hold on this sheet: no body armor, no heavy armor, no shield, body armor worn, and one
- * melee weapon in use and no other weapon. A weapon is a row in use that the SRD weapon table names.
+ * The sheet tags that hold on this sheet: body armor and a shield worn or not, one
+ * melee weapon in use and no other weapon, and one in each hand. A weapon is a row in use that the SRD weapon table names.
  */
 // shortcut: a library weapon the SRD table does not name is not counted for `oneMeleeWeaponOnly`; pass the library links here once sheetTags takes them.
 export function sheetTags(data: unknown): Record<SheetTag, boolean> {
@@ -387,11 +391,15 @@ export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const weapons = rowsInUse(data).flatMap((row) => {
     const stats = rowWeaponStats(row) ?? (typeof row.name === 'string' && typeof row.kind !== 'string' ? srdWeaponByName(row.name) : undefined);
     // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon, nor is one of the row in each hand.
-    return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
+    return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')), each: isInEachHand(row) }] : [];
   });
   const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
   const hears = !(Array.isArray(rec(data).conditions) && (rec(data).conditions as unknown[]).some(isDeafened));
-  return { hears, noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
+  const meleeWeaponEachHand = weapons.filter((w) => !w.ranged && !w.twoHands).length === 2 || weapons.some((w) => !w.ranged && w.each);
+  return {
+    hears, noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly,
+    holdingShield: shield, wearingHeavyArmor: body === 'heavy', meleeWeaponEachHand,
+  };
 }
 
 const isDeafened = (c: unknown): boolean => typeof c === 'string' && c.trim().toLowerCase() === 'deafened';
@@ -420,12 +428,13 @@ function settledAncestry(mods: readonly SourcedModifier[], data: unknown): Sourc
   });
 }
 
-/** The modifiers with a resistance to what its feature was picked for (`ofPick`): the types its entry on the sheet names in brackets; left out while it names none. */
-function settledPicks(mods: readonly SourcedModifier[], entries: ReadonlyMap<string, Record<string, unknown>>): SourcedModifier[] {
+/** The modifiers with a resistance to, or a way past one of, what its feature was picked for (`ofPick`): the types its entries on the sheet name in brackets, each time it was taken; left out while they name none. */
+function settledPicks(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
   return mods.flatMap((sourced) => {
-    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.ofPick) return [sourced];
+    if ((sourced.modifier.kind !== 'resist' && sourced.modifier.kind !== 'defensePierce') || !sourced.modifier.ofPick) return [sourced];
     const { ofPick: _settled, ...modifier } = sourced.modifier;
-    const picked = /\(([^()]*)\)\s*$/.exec(named(entries.get(baseFeatureName(sourced.source.name))?.name, ''))?.[1].split(',') ?? [];
+    const picked = [...list(rec(data).featuresAndTraits), ...list(rec(data).features)].map((f) => (typeof f === 'string' ? f : named(rec(f).name, '')))
+      .filter((name) => baseFeatureName(name) === baseFeatureName(sourced.source.name)).flatMap((name) => /\(([^()]*)\)\s*$/.exec(name)?.[1].split(',') ?? []);
     const damage = [...new Set([...modifier.damage, ...picked.flatMap((p) => readDamageType(p) ?? [])])];
     return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
   });
@@ -535,6 +544,9 @@ export function baseCandidates(target: StatTarget, mods: readonly SourcedModifie
   });
 }
 
+/** Whether these modifiers give this small rule of its own (model.ts KNACKS). */
+export const hasKnack = (mods: readonly SourcedModifier[], does: Knack): boolean => mods.some(({ modifier: m }) => m.kind === 'knack' && m.does === does);
+
 /** How a roll-context tag reads after the outcome in a roll's note, as the SRD words it: "Advantage against magic: Gnome Cunning". */
 export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsMagic: 'against magic',
@@ -560,7 +572,12 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   fromAuraSide: 'from the side of the aura\'s holder',
   byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
   vsFiendUndeadSpell: 'against the spells of fiends and undead',
+  vsSpellWithin5ft: 'against the spells of a caster within 5 feet',
+  onlyTarget: 'against what targets you alone',
+  toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
+  vsGrappled: 'against a creature you grapple',
+  vsTrap: 'against traps',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

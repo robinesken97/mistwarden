@@ -91,7 +91,7 @@ import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
 import { hiddenSheetConditions, sheetConditions } from '../utils/sheetConditions';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
-import { readMovers, turnSpeed, type CreatureSpeeds } from './creatureSpeeds';
+import { readMovers, turnSpeed, type CreatureSpeeds, type Mover } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { d20Ruling, skillCheck, type D20Ruling } from './effectClock';
@@ -439,16 +439,16 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
     if (!mover) return null;
     // Half the walking speed, out of what the best speed leaves: a flyer stands and flies on (SRD 5.1, Using Different Speeds).
-    const stand = (speeds: CreatureSpeeds) => {
+    const stand = ({ speeds, rises }: Pick<Mover, 'speeds' | 'rises'>) => {
       const best = turnSpeed(speeds, undefined);
       const speed = standUpSpeedFt(speeds.walk, best);
       if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
-      return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+      return standUpRefusal(speed, e, best, rises) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed, rises)) };
     };
-    const stood = stand(mover.speeds);
+    const stood = stand(mover);
     if (typeof stood !== 'string' || actor.role === 'GM') return stood;
     // A player reads the refusal that follows from what they know; where none does, no more than that.
-    const known = stand(mover.told.speeds);
+    const known = stand(mover.told);
     return typeof known === 'string' ? known : 'It cannot stand up now';
   });
   if (!changed.ok) return changed;

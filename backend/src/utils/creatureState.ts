@@ -92,7 +92,7 @@ function storedConcentration(value: unknown): CreatureConcentration | undefined 
   const { spell, librarySpellId, startedAt, holding, round, pendingSaves } = rec(value);
   if (!text(spell) || !text(startedAt)) return undefined;
   const owed = (Array.isArray(pendingSaves) ? pendingSaves : []).map(rec)
-    .flatMap(({ dc, damage, total }) => (whole(dc) && whole(damage) ? [{ dc, damage, ...((total === null || Number.isInteger(total)) && { total: total as number | null }) }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
+    .flatMap(({ dc, damage, total, disadvantage }) => (whole(dc) && whole(damage) ? [{ dc, damage, ...(disadvantage === true && { disadvantage: true as const }), ...((total === null || Number.isInteger(total)) && { total: total as number | null }) }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
   return { spell, ...(text(librarySpellId) && { librarySpellId }), startedAt, ...((holding === 'readied' || holding === 'casting') && { holding }), ...(whole(round) && { round }), ...(owed.length > 0 && { pendingSaves: owed }) };
 }
 
@@ -406,10 +406,10 @@ const likeSheet = (token: { hp?: { current: number; max: number; temp?: number }
  * `after` with the Constitution save it owes where its hit points fell from `before`'s while it concentrates, by the
  * rule a sheet's follow (concentrationSaves.ts withConcentrationSave). `owes`: a save was added.
  */
-export function withSaveOwed<T extends { hp?: { current: number; max: number; temp?: number } | null; creatureState?: CreatureCombatState | null }>(before: T, after: T): { token: T; owes: boolean } {
+export function withSaveOwed<T extends { hp?: { current: number; max: number; temp?: number } | null; creatureState?: CreatureCombatState | null }>(before: T, after: T, hindered = false): { token: T; owes: boolean } {
   const held = readCreatureState(after.creatureState).concentration;
   if (!held) return { token: after, owes: false };
-  const next = withConcentrationSave(likeSheet(before, readCreatureState(before.creatureState).concentration), likeSheet(after, held)).concentration!;
+  const next = withConcentrationSave(likeSheet(before, readCreatureState(before.creatureState).concentration), likeSheet(after, held), false, hindered).concentration!;
   if (next === held) return { token: after, owes: false };
   return { token: { ...after, creatureState: storedCreatureState({ ...readCreatureState(after.creatureState), concentration: next }) }, owes: !!next.pendingSaves?.length };
 }

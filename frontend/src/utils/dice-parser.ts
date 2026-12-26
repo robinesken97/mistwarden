@@ -139,8 +139,19 @@ function keptCount(term: DiceTerm): number {
  */
 export type RerollRule = (sides: number, value: number, at: { term: number }) => string | null;
 
+/** The least each die of a dice term counts as, and the rule that says so; null where none does. Asked after a reroll. */
+export type LeastDie = (at: { term: number }) => { value: number; reason: string } | null;
+
+/** A dice term rolled a second time as a whole: the higher total stands, each die it changed listed in `rerolls` under the rule's name. */
+function higherOfTwo(first: DiceRoll, second: DiceRoll, reason: string): DiceRoll {
+  if (second.total! <= first.total!) return first;
+  const changed = first.results!.flatMap((from, index) => (from === second.results![index] ? [] : [{ index, from, to: second.results![index], reason }]));
+  return { ...second, rerolls: [...(first.rerolls ?? []), ...changed] };
+}
+
 /** Roll a dice term, the `term`-th of its expression. */
-function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule, at = { term: 0 }): DiceRoll {
+function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule, at = { term: 0 }, least?: LeastDie): DiceRoll {
+  const floor = least?.(at) ?? null;
   const results: number[] = [];
   const rerolls: NonNullable<DiceRoll['rerolls']> = [];
   for (let i = 0; i < term.count; i++) {
@@ -149,8 +160,10 @@ function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule,
     const spent = term.sides === 20 && term.modifier !== undefined && rerolls.length > 0;
     const reason = spent ? null : reroll?.(term.sides, first, at) ?? null;
     // Once: the new roll stands, however low.
-    const value = reason ? rollDie(term.sides, random) : first;
-    if (reason) rerolls.push({ index: i, from: first, to: value, reason });
+    const rolled = reason ? rollDie(term.sides, random) : first;
+    if (reason) rerolls.push({ index: i, from: first, to: rolled, reason });
+    const value = floor ? Math.max(rolled, Math.min(floor.value, term.sides)) : rolled;
+    if (floor && value !== rolled) rerolls.push({ index: i, from: rolled, to: value, reason: floor.reason });
     results.push(value);
   }
 
@@ -304,9 +317,11 @@ const ranges: Arithmetic<Range> = {
  * @param expression Dice expression like "2d6+3", "4d6kh3", "2d20kh1+5"
  * @param random Where each die's result comes from; set results only for the practice campaign's sample rolls
  * @param reroll Which dice are rolled again, once (a feature's reroll rule); each is listed in its term's `rerolls`
+ * @param least The least a die counts as (a feature's rule for its spells' damage), listed there too where it changes one
+ * @param twice The rule that rolls the first dice term twice for the higher total (a weapon's own damage dice)
  * @returns RollResult with detailed breakdown
  */
-export function rollDice(expression: string, random: () => number = Math.random, reroll?: RerollRule): RollResult {
+export function rollDice(expression: string, random: () => number = Math.random, reroll?: RerollRule, least?: LeastDie, twice?: string): RollResult {
   // Validation
   if (!expression || expression.trim().length === 0) {
     throw new DiceParserError('Empty expression');
@@ -381,7 +396,9 @@ export function rollDice(expression: string, random: () => number = Math.random,
         values.set(index, read);
         formulaParts.push(read.toString());
       } else {
-        const diceRoll = rollDiceTerm(read, random, reroll, { term: diceTerm++ });
+        const at = { term: diceTerm++ };
+        const roll = () => rollDiceTerm(read, random, reroll, at, least);
+        const diceRoll = twice && at.term === 0 ? higherOfTwo(roll(), roll(), twice) : roll();
         rolls.push(diceRoll);
         values.set(index, diceRoll.total!);
         formulaParts.push(diceRoll.total!.toString());

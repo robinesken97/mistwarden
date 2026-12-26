@@ -151,7 +151,7 @@ import { damageToken } from '../websocket/handlers/damage';
 import { straightPath } from '../utils/movementCost';
 import { playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
-import { isDead } from './hitFollowUps';
+import { characterModifiers, isDead } from './hitFollowUps';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
 const EFFECT_NAMES: Record<string, string> = { slowed: 'Slowed', damage: 'Damage zone', protection: 'Aura of Protection', courage: 'Aura of Courage' };
@@ -744,15 +744,20 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const kept = !!sight && !sight.every;
   const keeper = kept && token.visible !== false ? await playerController(campaignId, token.controlledBy ?? null) : null;
   const audience = kept && token.visible !== false && sight ? sightAudience(sight) : undefined;
+  // Whose damage it is: the character a zone follows (Spirit Guardians), else the one whose concentration holds it. A creature's (its token's id) has no such features.
+  const caster = follow?.characterId ?? area.concentrationOf;
+  const dealer = caster ? (await prisma.character.findFirst({ where: { id: caster, campaignId }, select: { id: true } }))?.id : undefined;
+  const dealt = await characterModifiers(campaignId, dealer);
   const rolled = rolls ? await rollForMember(io, keeper ?? gm, {
     expression: rolls, characterName: token.name, purpose: `${name} damage${typesText(parts)}`, kind: 'damage',
-    ...(parts.length > 1 && { damageParts: parts.map((p) => ({ expression: p.dice, type: p.type })) }),
+    ...((parts.length > 1 || (dealt.length > 0 && type)) && { damageParts: parts.map((p) => ({ expression: p.dice, type: p.type })) }),
     tokenId: token.id, mapId: area.mapId, ...((row.hidden || kept) && { secret: true }),
-  }, undefined, undefined, undefined, audience) : null;
+  }, undefined, undefined, undefined, audience, undefined, undefined, undefined, area.spellId ? dealt : undefined) : null;
   if (rolled && !rolled.ok) return byHand();
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
-    tags: saveTags({ spell: !!area.spellId, named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
+    // Never `vsSpellWithin5ft`: that is asked of the cast alone (services/combatEvents.ts), and what a zone does later is no spell being cast.
+    tags: saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
     ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
   if (saved) judged?.(saved.passed);
@@ -770,7 +775,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     const amount = amounts.reduce((sum, n) => sum + n, 0);
     const hits = mergedByType(parts.map((p, i) => ({ amount: amounts[i], type: p.type })));
     // Only a trap's attack roll is an attack: a fall and a save meet no defense "from nonmagical attacks" (utils/rules/effects/res.ts).
-    const traits = { magical: area.magical !== false, ...(!area.attack && { attack: false }), ...(area.spellId && { spell: true }) };
+    const traits = { magical: area.magical !== false, ...(!area.attack && { attack: false }), ...(area.spellId && { spell: true }), ...(when === 'trigger' && { trap: true }) };
     const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
     // Whether the fall itself hurts, asked before the hit: an immunity, or half of 1, leaves the creature standing.
     const fell = parts.findIndex((p) => p.fall);
@@ -778,13 +783,13 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     let applied = false;
     if (mode === 'auto' && amount > 0) {
       if (row.targetCharacterId) {
-        // A zone that follows its caster (Spirit Guardians) is the caster's damage: a kill is theirs (services/featureKill.ts).
+        // The caster's damage: a kill is theirs (services/featureKill.ts).
         const [{ type: only }] = hits;
         // Of two kinds, each meets its defenses and the sheet takes one total: one hit, one save for concentration.
-        const total = hits.length > 1 ? (await defend(campaignId, token, hits, traits, acts, [])).amount : amount;
-        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, follow?.characterId, critical));
+        const total = hits.length > 1 ? (await defend(campaignId, token, hits, traits, acts, dealt)).amount : amount;
+        applied = total === 0 || !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -total, hits.length === 1 && only ? { type: only, ...traits } : undefined, dealer, critical));
       } else {
-        const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { ...traits, silvered: false, adamantine: false }, attackerCharacterId: follow?.characterId, critical });
+        const hit = await damageToken(io, campaignId, { mapId: area.mapId, tokenId: token.id, parts: hits, traits: { ...traits, silvered: false, adamantine: false }, attackerCharacterId: dealer, critical });
         applied = !('error' in hit);
       }
     }

@@ -27,6 +27,39 @@ const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => {
   return shown;
 };
 
+describe('a spell the player picks for a feature', () => {
+  const pick = { kind: 'spell', pick: { id: 'first', level: 1, list: 'wizard' }, noSlot: true, uses: { max: 1, recharge: 'long' } };
+  const data = (innate?: unknown[]) => ({
+    ...tiefling(1), race: 'Human', featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [pick] }] }],
+    spellcasting: { ...tiefling(1).spellcasting, ...(innate && { innate }) },
+  }) as unknown as ReturnType<typeof tiefling>;
+  const choose = (button: string) => {
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    const window = within(screen.getByRole('dialog', { name: /Choose a 1st-level spell/ }));
+    fireEvent.change(window.getByLabelText('Name'), { target: { value: 'Shield' } });
+    fireEvent.click(window.getByRole('button', { name: 'Choose' }));
+  };
+
+  it('is a row until it is made, and stands on the sheet then', () => {
+    const changeSpells = vi.fn();
+    show(data(), { changeSpells });
+    choose('Choose a 1st-level spell');
+    expect(changeSpells.mock.calls[0][0](data())).toMatchObject({ spellcasting: { innate: [{ key: 'test gift|first', spell: 'Shield' }] } });
+  });
+  it('can be changed in the opened row of the spell', () => {
+    const changeSpells = vi.fn();
+    show(data([{ key: 'test gift|first', spell: 'Sleep' }]), { changeSpells });
+    expect(screen.queryByRole('button', { name: 'Choose a 1st-level spell' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Sleep/ }));
+    choose('Change Sleep');
+    expect(changeSpells.mock.calls[0][0](data([{ key: 'test gift|first', spell: 'Sleep' }]))).toMatchObject({ spellcasting: { innate: [{ key: 'test gift|first', spell: 'Shield' }] } });
+  });
+  it('is no row for a reader', () => {
+    show(data());
+    expect(screen.queryByRole('button', { name: 'Choose a 1st-level spell' })).toBeNull();
+  });
+});
+
 describe('an innate spell row', () => {
   it('shows the feature and its uses in the level group of the spell, from the level the feature gives it', () => {
     const { unmount } = show(tiefling(2));

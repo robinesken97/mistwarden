@@ -405,6 +405,17 @@ describe('a reaction with a choice', () => {
     expect(ok).not.toHaveBeenCalled();
   });
 
+  it('attacks with the weapon the card names, not with the sheet\'s first', async () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    const attack: ReactionOffer = { ...offer, id: 'r6', kind: 'opportunityAttack', eventId: undefined, text: 'Cult Fanatic enters your reach.', options: [{ key: 'attack', name: 'Attack with Glaive', weapons: ['Glaive'] }] };
+    const two = { ...SHEET, attacks: [...SHEET.attacks!, { name: 'Glaive', attackBonus: 4, range: 10, damageRoll: '1d10+3', damageType: 'slashing' }] } as FifthEditionCharacterData;
+    ok.mockClear();
+    wrap(<ReactionCard offer={attack} isGm={false} />, two);
+    expect(screen.queryByRole('radio', { name: 'Longsword' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    await waitFor(() => expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+4', purpose: expect.stringContaining('Glaive') })));
+  });
+
   it('says Reaction ready only of a readied action', () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
     wrap(<ReactionCard offer={{ ...offer, id: 'r5', kind: 'ready', text: 'The door opens.', options: undefined }} isGm={false} />);

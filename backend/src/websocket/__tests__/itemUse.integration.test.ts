@@ -293,6 +293,13 @@ describe('adventuring gear used (item.use)', () => {
     expect((await inventory())[0]).toEqual({ ...KIT, charges: { max: 10, used: 1, recharge: 'none' } });
   });
 
+  it('gives the creature 1 hit point besides, by a feature of who stabilizes it', async () => {
+    const source = { kind: 'feature', name: 'Test Mender' };
+    await own([KIT], { featuresAndTraits: [{ name: 'Test Mender', effects: [{ name: 'Test Mender', source, modifiers: [{ kind: 'knack', does: 'kitHeals' }] }] }] });
+    expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: friendId } })).data).toMatchObject({ hp: { current: 1 } });
+  });
+
   it('takes one use of two requests at once', async () => {
     const answers = await Promise.all([use(player, { targetTokenId: 'oswin' }), use(player, { targetTokenId: 'oswin' })]);
     expect(answers.filter((a) => a.ok)).toHaveLength(1);
