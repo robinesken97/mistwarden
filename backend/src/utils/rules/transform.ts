@@ -51,8 +51,10 @@ export type Ability = (typeof ABILITIES)[number];
 const SHEET_ABILITY: Record<Ability, string> = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' };
 const PHYSICAL: readonly Ability[] = ['str', 'dex', 'con'];
 
-/** Archdruid (SRD 5.1, Druid 20): Wild Shape an unlimited number of times, unless an optional feature took its place. */
-export const wildShapeUnlimited = (sheet: unknown): boolean => sheetClassLevel(sheet, 'druid') >= 20 && !replacedFeatures(sheet).has('druid:archdruid');
+/** Whether the sheet has Archdruid (SRD 5.1, Druid 20), unless an optional feature took its place. */
+export const isArchdruid = (sheet: unknown): boolean => sheetClassLevel(sheet, 'druid') >= 20 && !replacedFeatures(sheet).has('druid:archdruid');
+/** Archdruid: Wild Shape an unlimited number of times. */
+export const wildShapeUnlimited = isArchdruid;
 
 /** One round is six seconds: an hour is 600 rounds (SRD 5.1, Combat: The Order of Combat). */
 export const ROUNDS_PER_HOUR = 600;

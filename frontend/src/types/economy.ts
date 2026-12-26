@@ -98,6 +98,8 @@ export interface CountedAct {
   spell?: 'bonus' | 'cantrip' | 'other';
   group?: string;
   rays?: number;
+  /** One of the attacks of Whirlwind Attack or Volley: the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
   unlocked?: string;

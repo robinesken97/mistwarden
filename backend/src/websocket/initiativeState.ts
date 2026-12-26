@@ -165,6 +165,8 @@ export interface CountedAct {
   /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */
   group?: string;
   rays?: number;
+  /** One attack of a feature that makes one against each creature near (Whirlwind Attack, Volley): the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
   /** The effect Frenzy this attack put on (services/combatCosts.ts startFrenzy): taking the attack back takes it off. */
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple: once a turn. Sent to the DM alone (toldEconomy). */

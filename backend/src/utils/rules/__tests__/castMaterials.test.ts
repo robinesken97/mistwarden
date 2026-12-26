@@ -34,6 +34,14 @@ describe('castMaterials', () => {
     expect(castMaterials(sheet([{ name: 'Holy symbol' }], both), { ...spell, class: 'Cleric' }, HUM, 'all').missing).toBeNull();
   });
 
+  it('asks an Archdruid for no material without a price in a druid spell, and for any other as ever', () => {
+    const druid = (level: number, more: object[] = []) => sheet([], { class: 'Druid', classes: [{ name: 'Druid', level }, ...more], spellcasting: { class: 'Druid', ability: 'wisdom' } });
+    expect(castMaterials(druid(20), spell, HUM, 'all').missing).toBeNull();
+    expect(castMaterials(druid(20), spell, MEND, 'all').missing).toContain('blue opal');
+    expect(castMaterials(druid(19), spell, HUM, 'all').missing).toContain('a tuning fork');
+    expect(castMaterials(druid(20, [{ name: 'Wizard', level: 1 }]), { ...spell, class: 'Wizard' }, HUM, 'all').missing).toContain('a tuning fork');
+  });
+
   it('reads the line of the sheet\'s own spell before the library\'s', () => {
     expect(castMaterials(sheet([]), { ...spell, components: 'V' }, MEND, 'all').missing).toBeNull();
     expect(castMaterials(sheet([]), { ...spell, components: HUM.components }, null, 'all').missing).toContain('a tuning fork');

@@ -87,7 +87,7 @@ function noteText(note: LogNote): ReactNode {
       return (
         <>
           {note.abilities.map((a, i) => <Fragment key={a}>{i > 0 && ' or '}<Ability ability={fullAbility(a)} /></Fragment>)} save,{' '}
-          {note.damage === 'half' ? <Named icon={<ElementIcon name="half" size={16} />}>half</Named> : 'nothing'} on a success.
+          {note.damage === 'half' ? <Named icon={<ElementIcon name="half" size={16} />}>half</Named> : note.damage === 'full' ? 'all of it' : 'nothing'} on a success.
         </>
       );
     case 'automatic': {

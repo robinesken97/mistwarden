@@ -9,6 +9,7 @@
 
 import type { ActiveEffect } from '@prisma/client';
 import { featureAuraAreas, featureAuraId, tokenHolderConscious, zoneEffect, zoneTargets, type AuraArea, auraHolderConscious } from '../areaZones';
+import { sideOf } from '../../utils/rules/effects/aura';
 import { projectEffects, type Seen } from '../effects';
 import type { Effect } from '../../utils/rules/effects/model';
 import type { AreaFrame } from '../../utils/areaGeometry';
@@ -31,7 +32,8 @@ const far = tok('far', 10, 2, { disposition: 'friendly' });
 const foe = tok('foe', 2, 3, { disposition: 'hostile' });
 const tokens = [priest, near, far, foe];
 const applied = (effect: Effect) => new Map([['t:priest', [effect]]]);
-const reached = (areas: AuraArea[]) => zoneTargets(areas, tokens, frame, new Set()).map((t) => t.tokenId).sort();
+const sidesOf = (all: typeof tokens) => new Map(all.map((t) => [t.id, sideOf(t, { played: !!t.controlledBy, npc: false })]));
+const reached = (areas: AuraArea[]) => zoneTargets(areas, tokens, frame, new Set(), sidesOf(tokens)).map((t) => t.tokenId).sort();
 
 describe('a generic aura on its holder\'s token', () => {
   it('is a sphere of its reach on the token, following it, with its grants', () => {
@@ -49,7 +51,7 @@ describe('a generic aura on its holder\'s token', () => {
   it('reaches every creature in its radius with reach all, never one out of it nor an object', () => {
     const crate = tok('crate', 2, 1, { type: 'object' });
     const areas = featureAuraAreas('m', [...tokens, crate], new Map(), frame, applied(spell('all')));
-    expect(zoneTargets(areas, [...tokens, crate], frame, new Set()).map((t) => t.tokenId).sort()).toEqual(['foe', 'near', 'priest']);
+    expect(zoneTargets(areas, [...tokens, crate], frame, new Set(), sidesOf([...tokens, crate])).map((t) => t.tokenId).sort()).toEqual(['foe', 'near', 'priest']);
   });
 
   it('is none while its holder is unconscious (0 hit points, or the condition), or with no effect giving it', () => {
