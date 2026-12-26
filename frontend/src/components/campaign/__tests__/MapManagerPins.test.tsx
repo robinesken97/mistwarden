@@ -145,10 +145,13 @@ it('keeps one token question when the pinned scene becomes active while it is op
   const { rerender } = render(<MapManager isOpen onClose={() => {}} />);
   await card('Crypt');
   await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
-  await screen.findByRole('dialog', { name: 'Switch map' });
-  tableOn = rows[0].id;
+  const dialog = await screen.findByRole('dialog', { name: 'Switch map' });
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: /Hero/ }));
+  // Crypt goes from Pinned to Live under the open question.
+  tableOn = rows[1].id;
   rerender(<MapManager isOpen onClose={() => {}} />);
   expect(screen.getAllByRole('dialog', { name: 'Switch map' })).toHaveLength(1);
+  expect(screen.getByRole('checkbox', { name: /Hero/ })).toBeChecked();
 });
 
 it('keeps the live scene under Live, not among the pins', async () => {

@@ -107,7 +107,8 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
             )}
           </span></div>
         )}
-        <Hint id={hintId}>Opens the spell picker. The destination is the green ghost on the map. Without line of sight the DM can still confirm.</Hint>
+        {/* A paragraph of its own: 12 px of ink under the facts' symbols. */}
+        <Hint id={hintId} className={dest ? 'mt-1' : undefined}>Opens the spell picker. The destination is the green ghost on the map. Without line of sight the DM can still confirm.</Hint>
       </Block>
       <Block>
         <BlockHeader tone="sub" as="div">Take along</BlockHeader>

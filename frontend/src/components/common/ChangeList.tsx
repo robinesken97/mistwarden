@@ -80,7 +80,7 @@ export function RingSymbol({ children, grey = false, ring, className }: { childr
 export function ListScroll({ children }: { children: ReactNode }) {
   // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
-  return <div ref={ref} className={cn('-mt-1 min-h-0 overflow-y-auto pt-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>{children}</div>;
+  return <div ref={ref} data-list-scroll="" className={cn('-mt-1 min-h-0 overflow-y-auto pt-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>{children}</div>;
 }
 
 /** The lead line and what it lists, and under them a refusal, which stands over the buttons whatever the list's length. */

@@ -535,7 +535,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     };
     return [move, ...moveRows(at(-1), at(1))];
   };
-  /** Show this scene to the table (Set active); the token question comes under its row. */
+  /** Show this scene to the table (Set active). */
   const setActive = (map: CampaignMap) => { setError(null); void tableSwitch.requestSwitch(map); };
   const sceneMenu = (map: CampaignMap): MenuItem[] => {
     const active = map.id === activeMapId;
@@ -583,18 +583,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const at = (dir: -1 | 1) => (folderOrderAfterMove(folders, path, dir) ? () => { void moveFolder(path, dir); } : null);
     return moveRows(at(-1), at(1));
   };
-  /** The token question for the scene being switched to, a dialog of its own. */
-  const switchQuestion = (map: CampaignMap) => tableSwitch.pending?.id === map.id && (
-    <TokenTransferConfirmation
-      tokens={tableSwitch.tableTokens}
-      fromMap={currentMap}
-      targetMap={map}
-      onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
-      onCancel={tableSwitch.cancel}
-      isSwitching={tableSwitch.switching}
-    />
-  );
-
   const query = search.trim();
 
   /**
@@ -605,8 +593,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const sceneRow = (map: CampaignMap, pinnedShow = false) => {
     const active = map.id === activeMapId;
     const preparing = map.id === preparedMapId;
-    // The token question is asked once: by the pinned row where the scene has one.
-    const ask = pinnedShow || query !== '' || flat || !map.pinnedAt || active || preparing;
     const tap = map.isTemplate || preparing ? undefined : active
       ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
       : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
@@ -642,7 +628,6 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         >
           {tap && <button type="button" aria-label={tap.label} aria-description={map.name} title={tap.title} disabled={tap.busy} onClick={tap.run} className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-progress" />}
         </Row>
-        {ask && switchQuestion(map)}
       </Fragment>
     );
   };
@@ -834,6 +819,18 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           tableName={currentMap?.name}
           onSubmit={(request) => handleCopy(copying.kind, copying.map, request)}
           onClose={() => setCopying(null)}
+        />
+      )}
+
+      {/* The token question, a dialog of its own, asked once here: the rows move between groups while it is open, and its ticks stay. */}
+      {tableSwitch.pending && (
+        <TokenTransferConfirmation
+          tokens={tableSwitch.tableTokens}
+          fromMap={currentMap}
+          targetMap={tableSwitch.pending}
+          onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
+          onCancel={tableSwitch.cancel}
+          isSwitching={tableSwitch.switching}
         />
       )}
 

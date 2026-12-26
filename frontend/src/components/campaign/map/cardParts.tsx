@@ -479,7 +479,8 @@ export interface RailCardProps {
  * the map's height (the dock is its size container).
  */
 export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel = 'Close', tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
-  const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+  // The last rows pull up to 1rem of their air past the body (.row-list's margins): hidden alone, that is no more to show.
+  const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y', parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
   return (
     <section
       aria-label={label}
