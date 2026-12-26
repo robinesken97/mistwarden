@@ -92,6 +92,9 @@ export const DiceRollSchema = z.object(
         { error: 'dieAction must be { characterId, featureIndex, featureName }' }
       )
       .nullish(),
+    // An attack roll's: the sheet's attack it is made with, whose ammunition it fires (services/itemUse.ts fireShot). A second
+    // roll of the same attack (an extra d20, a reroll) names none. Never a reason to refuse the roll.
+    shot: z.object({ characterId: z.string().min(1).max(100), attack: z.string().min(1).max(200) }).nullish().catch(undefined),
     // The attack roll this damage belongs to. Never a reason to refuse the roll: one that is no such roll of this
     // roller's is dropped (services/dice.ts attackOf).
     attackRollId: z.string().max(100).nullish().catch(undefined),

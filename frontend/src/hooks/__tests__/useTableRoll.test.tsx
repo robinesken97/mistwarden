@@ -18,6 +18,7 @@ let socket: { rollDice: typeof rollDice } | null = { rollDice };
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import { tokenRollFields, useTableRoll } from '../useTableRoll';
+import { useGameStore } from '@/stores/gameStore';
 
 beforeEach(() => {
   showToast.mockReset();
@@ -159,4 +160,33 @@ describe('the attack a damage roll belongs to', () => {
     await act(async () => { await result.current(attack('Mace', who)); });
     expect(await make(damage('Mace', who))).toEqual([undefined, undefined]);
   });
+});
+
+it('names the attack an attack roll fires, and nothing for any other roll', async () => {
+  rollDice.mockResolvedValue({ ok: true, id: 'r-1' });
+  const { result } = renderHook(() => useTableRoll(socket as never));
+  const sent = async (roll: DiceRollEvent) => {
+    rollDice.mockClear();
+    await act(async () => { await result.current(roll); });
+    return rollDice.mock.calls[0]![0].shot;
+  };
+  const mine = { characterId: 'c1' };
+
+  expect(await sent({ expression: '1d20+5', purpose: 'Shortbow Attack (Advantage)', ...mine })).toEqual({ characterId: 'c1', attack: 'Shortbow' });
+  expect(await sent({ expression: '17', purpose: 'Hand Crossbow (Off-hand) Attack', ...mine })).toEqual({ characterId: 'c1', attack: 'Hand Crossbow (Off-hand)' });
+  expect(await sent({ expression: '1d6+3', purpose: 'Shortbow Damage', ...mine })).toBeUndefined();
+  // A second die of the same attack.
+  expect(await sent({ expression: '1d20', purpose: 'Shortbow Attack', ...mine, extraD20: { characterId: 'c1', featureIndex: 0, featureName: 'x' } })).toBeUndefined();
+  expect(await sent({ expression: '1d20+5', purpose: 'Bite Attack' })).toBeUndefined();
+  // A roll from the map's menus names the token alone.
+  useGameStore.setState({ tokens: { t1: { id: 't1', characterId: 'c2' } as never } });
+  expect(await sent({ expression: '1d20+5', purpose: 'Longbow Attack', tokenId: 't1', mapId: 'm1' })).toEqual({ characterId: 'c2', attack: 'Longbow' });
+  useGameStore.setState({ tokens: {} });
+});
+
+it('says what the server says of the ammunition', async () => {
+  rollDice.mockResolvedValueOnce({ ok: true, id: 'r-1', warning: 'No arrows left for Shortbow' });
+  const { result } = renderHook(() => useTableRoll(socket as never));
+  await act(async () => { await result.current({ expression: '1d20+5', purpose: 'Shortbow Attack', characterId: 'c1' }); });
+  expect(showToast).toHaveBeenCalledWith('No arrows left for Shortbow', 'info');
 });

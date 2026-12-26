@@ -414,3 +414,66 @@ describe('basic poison', () => {
     expect(await inventory()).toMatchObject({ 'Poison, basic (vial)': 2 });
   });
 });
+
+describe('a shot (SRD 5.1, Ammunition)', () => {
+  const QUIVER = [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 2 }, { name: 'Hand Crossbow' }, { name: 'Crossbow bolts', quantity: 5 }, { name: 'Dagger' }];
+  const shoot = (extra: Extra = {}, socket = player) => swing({ weapon: { name: 'Shortbow' }, weaponAttack: { range: 80, properties: ['ammunition', 'two-handed'] }, ...extra }, socket);
+  const arrows = async () => (((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { inventory: Array<Extra & { name: string }> }).inventory).find((r) => r.name === 'Arrows');
+  beforeEach(async () => { await setSheet({ inventory: QUIVER }); fight('brann', false); });
+
+  it('takes one arrow an attack, one for a request sent twice, and warns where none is left', async () => {
+    const requestId = randomUUID();
+    const first = await shoot({ requestId });
+    expect(first).toMatchObject({ ok: true });
+    expect(await shoot({ requestId })).toMatchObject({ ok: true, eventId: first.eventId });
+    expect(await arrows()).toMatchObject({ quantity: 1, ammoSpent: 1 });
+    expect((await shoot()).warning).toBe('That was the last of the Arrows');
+    expect(await shoot()).toMatchObject({ ok: true, warning: 'No arrows left for Shortbow' });
+    expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
+  });
+
+  it('takes a bolt for the off-hand crossbow, nothing for a melee attack or a dagger thrown', async () => {
+    expect((await shoot({ weapon: { name: 'Hand Crossbow (Off-hand)' }, bonus: 'offHand' })).ok).toBe(true);
+    expect(await inventory()).toMatchObject({ 'Crossbow bolts': 4, Arrows: 2 });
+    await swing();
+    await swing({ weapon: { name: 'Dagger' }, weaponAttack: { range: 60, properties: ['finesse', 'light', 'thrown (20/60)'], thrown: true } });
+    expect(await inventory()).toMatchObject({ Dagger: 1, 'Crossbow bolts': 4, Arrows: 2 });
+  });
+
+  it('offers the arrow in suggest and leaves it by hand', async () => {
+    await automation('auto', { ammoCharges: 'suggest' });
+    const answer = await shoot();
+    expect(answer).toMatchObject({ ok: true, ammo: { characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 } });
+    expect(await arrows()).toMatchObject({ quantity: 2 });
+    expect(await call(player, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' })).toMatchObject({ ok: true, spent: true, left: 1 });
+    await automation('auto', { ammoCharges: 'manual' });
+    expect(await shoot()).not.toHaveProperty('ammo');
+    expect(await arrows()).toMatchObject({ quantity: 1 });
+  });
+
+  it('gives the arrow back where the attack waited on a reaction card and could not be rolled then', async () => {
+    const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
+    const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
+    fight();
+    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, controlledBy: null, disposition: 'hostile' } });
+    const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
+    expect((await shoot()).ok).toBe(true);
+    expect(await arrows()).toMatchObject({ quantity: 1, ammoSpent: 1 });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Extra[]).filter((t) => t.id !== 'troll')) } });
+    await call(gm, 'reaction.resolve', { id: (await card).id, choice: 'skip' });
+    for (let i = 0; i < 60 && (await arrows())!.quantity !== 2; i++) await new Promise((r) => setTimeout(r, 50));
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+  });
+
+  it('takes one for an attack rolled with no target, typed too, and for no other roll', async () => {
+    const roll = (extra: Extra = {}, socket = player) => call(socket, 'dice.roll', { expression: '1d20+5', kind: 'attack', purpose: 'Shortbow Attack', characterId: charId, shot: { characterId: charId, attack: 'Shortbow' }, ...extra });
+    expect(await roll()).toMatchObject({ ok: true });
+    expect(await roll({ expression: '17' })).toMatchObject({ ok: true, warning: 'That was the last of the Arrows' });
+    expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
+    await setSheet({ inventory: QUIVER });
+    await roll({ kind: 'damage' });
+    await roll({ shot: undefined });
+    await roll({}, other);
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+  });
+});

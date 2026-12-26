@@ -180,7 +180,7 @@ import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
 import { attackMade } from './idleTurn';
-import { giveThrownBack, takeThrown } from './itemUse';
+import { fireShot, giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
@@ -1053,7 +1053,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The last checks: a refusal above spends no reaction and nothing of the turn.
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
-  const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend) : null;
+  // A weapon's attack fires its ammunition (SRD 5.1); a thrown weapon keeps its own piece.
+  const shot = request.kind === 'attack' && !request.spell && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
+  const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend)
+    : shot && actorSheet ? await fireShot(member, actorSheet.id, shot.attack, shot.properties) : null;
   if (piece && !piece.ok) {
     counted.undo?.();
     return piece;
@@ -1089,7 +1092,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
   const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
-  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }) };
+  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   const pay = ask?.pay ?? materials?.pay;

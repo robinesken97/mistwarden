@@ -1857,10 +1857,15 @@ export interface DiceRollEvent {
   damageParts?: DamageRollPart[];
   /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */
   attackRollId?: string;
+  /** An attack roll's: the sheet's attack it is made with, whose ammunition it fires (hooks/useTableRoll.ts). */
+  shot?: { characterId: string; attack: string };
 }
 
+/** A piece of ammunition suggest mode offers for an attack already rolled: `item.ammo.spend` with its `characterId` and `attack` takes it. */
+export interface AmmoOffer { characterId: string; attack: string; ammoName: string; left: number }
+
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
-export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
+export type DiceRollAck = { ok: true; id: string; warning?: string; ammo?: AmmoOffer } | { ok: false; error: string };
 
 /** The server's answer to `character.die.grant`: the die added to the recipient's sheet, and a warning where a limit was passed. */
 export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string; on?: string[] }; warning?: string } | { ok: false; error: string };

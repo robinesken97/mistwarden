@@ -4,6 +4,7 @@
 
 import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
+import { useGameStore } from '@/stores/gameStore';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel, splitReason } from '@/utils/rollKinds';
 import type { DiceRollEvent, DiceRolledEvent } from '@/types';
@@ -21,7 +22,8 @@ import type socketClient from '@/services/socket';
  * parser and would refuse it for the same reason, which is said here. A
  * sheet hands it one when its damage is clicked and is not dice.
  *
- * A damage roll names the attack roll it belongs to (attackFor).
+ * A damage roll names the attack roll it belongs to (attackFor), an attack
+ * roll the attack whose ammunition it fires (shotOf).
  */
 export function useTableRoll(
   socket: typeof socketClient | null | undefined
@@ -35,14 +37,24 @@ export function useTableRoll(
     const problem = diceExpressionProblem(roll.expression);
     const answer = problem !== null
       ? { ok: false as const, error: problem }
-      : socket ? await socket.rollDice({ ...roll, ...attackFor(roll) }) : { ok: false as const, error: 'Not connected to server' };
+      : socket ? await socket.rollDice({ ...roll, ...attackFor(roll), ...shotOf(roll) }) : { ok: false as const, error: 'Not connected to server' };
     if (!answer.ok) showToast(`Roll not made: ${answer.error}`, 'error');
     else {
       rememberAttack(roll, answer.id);
       onMade?.(answer.id);
+      if (answer.warning) showToast(answer.warning, 'info');
     }
     return answer.ok;
   }, [socket, showToast]);
+}
+
+/** The attack an attack roll fires, for the character's ammunition. A die rolled alone or a second d20 of the attack fires nothing. */
+function shotOf(roll: DiceRollEvent): Pick<DiceRollEvent, 'shot'> {
+  if (roll.kind !== 'attack' || roll.extraD20 || roll.dieAction || roll.grantedDie?.alone) return {};
+  // The map's menus name the token alone.
+  const characterId = characterOf(roll) ?? (roll.tokenId ? useGameStore.getState().tokens[roll.tokenId]?.characterId : undefined);
+  const attack = rolledWith(roll).replace(/ \d+$/, '');
+  return characterId && attack ? { shot: { characterId, attack } } : {};
 }
 
 /** How long after an attack a damage roll still counts as its. */

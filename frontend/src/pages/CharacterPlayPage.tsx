@@ -16,6 +16,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
+import { useAmmoOffers } from '@/hooks/useAmmoOffers';
 import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
@@ -185,6 +186,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     },
   });
   const { showToast } = useToast();
+  useAmmoOffers(joined ? socket : null, showToast);
   const { sheetProps } = host.actions;
   const data = character.data as FifthEditionCharacterData;
   const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
