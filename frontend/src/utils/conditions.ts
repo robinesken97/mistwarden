@@ -1,6 +1,6 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
-// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
 /**
  * Condition abbreviations for token badges.
