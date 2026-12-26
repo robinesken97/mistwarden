@@ -51,7 +51,7 @@ import { resendInitiativeState } from './initiative';
 import { noticeRule } from './ruleNotice';
 import { endConcentrationOf } from './concentration';
 import { formOf } from './transform';
-import { takeTurn } from './turnCosts';
+import { castAnyway, takeTurn } from './turnCosts';
 // Cycles (both read this file), used at call time only.
 import { castInFormRefusal, isSpoken, spellRowOf, tableMap } from './combatEvents';
 import { endReadyCard } from './reactions';
@@ -201,7 +201,7 @@ async function begin(io: Server, actor: EconomyActor, token: Token, known: Known
       before = e;
       const { economy, problems } = takeTurn(e, randomUUID(), { kind: 'cast', slot: 'action', cantrip: known.level === 0 }, spendsSlot(mode, data.spend));
       if (problems.length > 0 && mode !== 'manual' && ((mode === 'auto' && actor.role !== 'GM') || (e.action && spendsSlot(mode, data.spend)))) return problems[0];
-      if (mode !== 'manual') warnings.push(...problems);
+      if (mode !== 'manual') warnings.push(...problems.map(castAnyway));
       return put(mode === 'manual' ? e : economy);
     });
     if (!changed.ok) return changed;

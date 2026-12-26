@@ -48,7 +48,7 @@ import { playerController } from './effectClock';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { castAnyway, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
@@ -450,7 +450,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     if (!cost || (flurry && !ownTurn)) return struck;
     const { economy, problems, open: taken } = takeTurn(struck, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.some((p) => p !== NET_ALONE || !claim.anyway)) return problems[0];
-    warnings.push(...problems);
+    warnings.push(...problems.map(castAnyway));
     open = taken;
     return economy;
   });
