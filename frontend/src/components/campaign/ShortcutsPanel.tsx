@@ -66,7 +66,7 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
   return (
     <Modal open={open} onClose={onClose} title="Keyboard shortcuts" icon={Keyboard} size="md" fitContent>
       {/* Head stays, the list scrolls under it and fades where there is more. */}
-      <ScrollBody className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto px-u16 pb-u16">
+      <ScrollBody label="Shortcut list" className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto px-u16 pb-u16">
       <ModalLead>
         Click the map first, so the keys go to it. Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
       </ModalLead>

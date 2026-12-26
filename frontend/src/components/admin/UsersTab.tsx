@@ -440,6 +440,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
       <Row
         key={u.id}
         data-menu={u.id}
+        className={cn(!isPending && 'row-wide-line')}
         lead={<span className="size-10"><Avatar name={u.displayName} /></span>}
         title={
           <>
@@ -454,7 +455,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
           u.email,
           isPending ? `Signed up ${daysAgo(u.createdAt)}` : `Joined ${shortDay(u.createdAt)}`,
           !isPending && (u.lastLoginAt ? `Last login ${daysAgo(u.lastLoginAt)}` : 'Never signed in'),
-          !isPending && u.mfaEnabled ? 'MFA on' : 'MFA off',
+          !isPending && (u.mfaEnabled ? 'MFA on' : 'MFA off'),
           u.templateEditor && 'Templates',
           u.globalAssetManager && 'Global assets',
           resendInviteResult?.id === u.id && <span role="status">{resendInviteResult.message}</span>,

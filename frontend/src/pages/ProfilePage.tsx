@@ -864,7 +864,7 @@ export default function ProfilePage() {
             title="Delete account"
             icon={Trash2}
             headAs="h2"
-            className="[&_.group-word_*]:text-danger-ink!"
+            className="[&>.group-head_.group-word_*]:text-danger-ink!"
             note={deleteConfirmOpen
               ? 'This cannot be undone. What stays is no longer linked to you.'
               : 'Permanently delete your account, characters, personal notes and personal files. This cannot be undone.'}
@@ -877,18 +877,18 @@ export default function ProfilePage() {
               <form onSubmit={handleDeleteAccount}>
                 <RowGroup title="Deleted">
                   <div className="row-list">
-                    <Row lead={<RingSymbol grey><UserRound /></RingSymbol>} title="Your account and profile" />
-                    <Row lead={<RingSymbol grey><NotebookPen /></RingSymbol>} title="Characters, personal notes and saved rolls" />
-                    <Row lead={<RingSymbol grey><ImageIcon /></RingSymbol>} title="Your avatar and unused files" line="Personal files you uploaded that nothing uses." />
+                    <Row lead={<RingSymbol><UserRound /></RingSymbol>} title="Your account and profile" />
+                    <Row lead={<RingSymbol><NotebookPen /></RingSymbol>} title="Characters, personal notes and saved rolls" />
+                    <Row lead={<RingSymbol><ImageIcon /></RingSymbol>} title="Your avatar and unused files" line="Personal files you uploaded that nothing uses." />
                   </div>
                 </RowGroup>
                 <RowGroup title="Stays">
-                  <div className="row-list pb-3">
-                    <Row lead={<RingSymbol grey><MessageSquare /></RingSymbol>} title="Chat messages and dice rolls" line="They stay where they are. A whisper is still read by the other person in it." />
-                    <Row lead={<RingSymbol grey><FileText /></RingSymbol>} title="Files and documents in campaigns" line="Files you uploaded into a campaign and documents you shared into one stay there." />
-                    <Row lead={<RingSymbol grey><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="They stay on the server with no owner. The campaign cannot show them again until an administrator moves them there." />
-                    <Row lead={<RingSymbol grey><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns. Delete any you want gone first." />
-                    <Row lead={<RingSymbol grey><Crown /></RingSymbol>} title="Campaigns you own" line="They pass to whoever runs them as DM. One you run yourself has to be handed to another DM, or deleted, first." />
+                  <div className="row-list pb-7">
+                    <Row lead={<RingSymbol><MessageSquare /></RingSymbol>} title="Chat messages and dice rolls" line="They stay where they are. A whisper is still read by the other person in it." />
+                    <Row lead={<RingSymbol><FileText /></RingSymbol>} title="Files and documents in campaigns" line="Files you uploaded into a campaign and documents you shared into one stay there." />
+                    <Row lead={<RingSymbol><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="They stay on the server with no owner. The campaign cannot show them again until an administrator moves them there." />
+                    <Row lead={<RingSymbol><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns. Delete any you want gone first." />
+                    <Row lead={<RingSymbol><Crown /></RingSymbol>} title="Campaigns you own" line="They pass to whoever runs them as DM. One you run yourself has to be handed to another DM, or deleted, first." />
                   </div>
                 </RowGroup>
                 {deleteError && <p role="alert" className="pb-6 text-sm text-danger-ink">{deleteError}</p>}

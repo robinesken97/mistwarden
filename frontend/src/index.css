@@ -1038,6 +1038,16 @@ select:not([multiple], [size]) {
 }
 /* Stacked, a one-line text block has nothing beside it to line up with: its ink, so the row's 12 px of air hold (Inspiration effect). */
 .row.row-stack > .row-text:not(:has(> .row-line)) { min-height: 0; }
+/* On a phone the controls stand on the title's line and the second line takes the whole width under them (admin users). */
+@media (max-width: 39.999rem) {
+  .row.row-lead.row-wide-line { grid-template-rows: auto auto; align-content: center; }
+  .row-wide-line > .row-ring { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+  .row-wide-line > .row-text { display: contents; }
+  .row-wide-line > .row-text > .row-title { grid-column: 2; grid-row: 1; align-self: center; }
+  .row-wide-line > .row-text > .row-line { grid-column: 2 / -1; grid-row: 2; }
+  /* The controls' 40 px boxes take no height: the title's line keeps its place, 12 px over the facts. */
+  .row-wide-line > .row-trail { grid-column: 3; grid-row: 1; align-self: center; margin-block: -.9375rem; }
+}
 /* A text or field at the left and a 240 px action at the right from the tablet up, under it on a phone. */
 .row.row-split { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 @media (min-width: 48rem) { .row.row-split { grid-template-columns: minmax(0, 1fr) 15rem; } }

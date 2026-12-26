@@ -16,7 +16,7 @@
 // "press outside"), and keeps the focus where it was.
 // ============================================
 
-import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { MAX_REM, placeByAnchor } from '@/components/ui/anchorPanel';
@@ -155,7 +155,8 @@ const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="
 function MenuFade({ panel, more }: { panel: React.RefObject<HTMLDivElement | null>; more: ScrollMore }) {
   const start = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  // useEffect, not layout: it must run (and subscribe) after the panel's own placeByAnchor, which moves what this follows.
+  useEffect(() => {
     const place = () => {
       const r = panel.current?.getBoundingClientRect();
       if (!r) return;

@@ -3,7 +3,7 @@
 
 import WarningCard from '@/components/admin/WarningCard';
 import { Fragment, useState, useEffect, useCallback, type ReactNode } from 'react';
-import { BarChart3, BookOpen, ChevronRight, Gamepad2, HardDrive, Layers, Map as MapIcon, Shield, Swords, UserRound, Users, type LucideIcon } from 'lucide-react';
+import { BarChart3, BookOpen, ChevronRight, Gamepad2, HardDrive, Layers, Map as MapIcon, Shield, Swords, UserRound, Users, type LucideIcon, Activity, Server, Database, Radio } from 'lucide-react';
 import { useLiveConnectionCheck } from '@/hooks/useLiveConnectionCheck';
 import { adminService } from '@/services/admin.service';
 import type { SystemStats, AdminHealth } from '@/types';
@@ -105,10 +105,10 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
                 <RowGroup title="Assets by type" icon={Layers} headAs="h2">
                   {stats.assetBreakdown.map((row) => (
                     <Fragment key={row.type}>
-                      {fact(TYPE_ICONS[row.type as keyof typeof TYPE_ICONS] ?? Layers, typeName(row.type), row.count, formatFileSize(row.sizeBytes, ADMIN_SIZES))}
+                      {fact(TYPE_ICONS[row.type as keyof typeof TYPE_ICONS] ?? Layers, typeName(row.type), files(row.count), formatFileSize(row.sizeBytes, ADMIN_SIZES))}
                     </Fragment>
                   ))}
-                  {fact(Layers, 'Total', stats.assetBreakdown.reduce((s, r) => s + r.count, 0), formatFileSize(stats.totalStorageBytes, ADMIN_SIZES))}
+                  {fact(Layers, 'Total', files(stats.assetBreakdown.reduce((s, r) => s + r.count, 0)), formatFileSize(stats.totalStorageBytes, ADMIN_SIZES))}
                 </RowGroup>
               )}
             </div>
@@ -118,6 +118,8 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
     </>
   );
 }
+
+const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
 /** "MAP" as the table writes it: "Map". */
 const typeName = (type: string) => type.charAt(0) + type.slice(1).toLowerCase();
@@ -159,10 +161,10 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   const live = useLiveConnectionCheck(answers);
   const api: PartState = health || failed?.reachedServer ? 'working' : failed ? 'down' : 'not known';
   const database = health?.services.database;
-  const parts: [string, PartState][] = [
-    ['Server', api],
-    ['Database', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known'],
-    ['Live connection', live],
+  const parts: [string, PartState, LucideIcon][] = [
+    ['Server', api, Server],
+    ['Database', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known', Database],
+    ['Live connection', live, Radio],
   ];
   const status = !health
     ? failed ? 'Unknown' : 'Checking.'
@@ -182,11 +184,12 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
 
   return (
     <RowGroup title="Health" icon={Shield} headAs="h2">
-      <Row title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
+      <Row lead={<RingSymbol grey><Activity aria-hidden="true" /></RingSymbol>} title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
         trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `Live connection: ${PART_TEXT[heard]}` : ''}</span></>} />
-      {parts.map(([label, state]) => (
+      {parts.map(([label, state, Icon]) => (
         <Row
           key={label}
+          lead={<RingSymbol grey><Icon aria-hidden="true" /></RingSymbol>}
           title={label}
           line={label === 'Live connection' && guide ? (live === 'down' ? 'Tables cannot connect.' : 'Tables work, but slower.') : undefined}
           trailing={word(PART_TEXT[state], PART_COLOUR[state])}
