@@ -610,7 +610,8 @@ function writeNow(campaignId: string): Promise<void> {
   const write = async () => {
     const value = stored(campaignId);
     const json = value ? JSON.stringify(value) : null;
-    await prisma.$executeRaw`UPDATE "Campaign" SET "combatState" = ${json}::jsonb WHERE id = ${campaignId}`;
+    // The time is bound, not NOW(): the column holds UTC, whatever zone the database keeps.
+    await prisma.$executeRaw`UPDATE "Campaign" SET "combatState" = ${json}::jsonb, "combatChangedAt" = ${new Date()} WHERE id = ${campaignId}`;
   };
   const chain = (writeChains.get(campaignId) ?? Promise.resolve()).then(write, write);
   writeChains.set(campaignId, chain);

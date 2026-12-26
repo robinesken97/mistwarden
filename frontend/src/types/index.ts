@@ -641,6 +641,8 @@ export interface Campaign {
   chatCooldownSeconds: number;
   /** Players may draw on the map and point the laser; the GM always may. */
   playersMayDraw: boolean;
+  /** Hours without play after which an open session ends by itself; 0: never. */
+  endSessionAfterHours?: number;
   /** A token placed from a creature takes the stat block's size; off, it starts at 1x1. */
   useCreatureSize?: boolean;
   /** The sheets show the weight a character carries and what it does to them; off, they hide it. Absent, on. */
@@ -1543,6 +1545,7 @@ export interface UpdateCampaignRequest {
   chatCooldownEnabled?: boolean;
   chatCooldownSeconds?: number;
   playersMayDraw?: boolean;
+  endSessionAfterHours?: number;
   /** A token placed from a creature takes the stat block's size. */
   useCreatureSize?: boolean;
   trackEncumbrance?: boolean;

@@ -18,6 +18,10 @@ const resumeSession = vi.fn();
 const endSession = vi.fn();
 const setActiveSession = vi.fn();
 const updateCampaignStatus = vi.fn();
+const listSessions = vi.fn();
+const reopenSession = vi.fn();
+const updateCampaign = vi.fn();
+const refreshCampaign = vi.fn();
 let context: { status: CampaignStatus; activeSession: { id: string; sessionNumber: number; startedAt: string } | null };
 
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -27,10 +31,11 @@ vi.mock('@/contexts/CampaignContext', () => ({
     activeSession: context.activeSession,
     setActiveSession,
     updateCampaignStatus,
+    refreshCampaign,
   }),
 }));
 vi.mock('@/services/api', () => {
-  const client = { startSession: (...args: unknown[]) => startSession(...args), resumeSession: (...args: unknown[]) => resumeSession(...args), endSession: (...args: unknown[]) => endSession(...args) };
+  const client = { startSession: (...args: unknown[]) => startSession(...args), resumeSession: (...args: unknown[]) => resumeSession(...args), endSession: (...args: unknown[]) => endSession(...args), listSessions: (...args: unknown[]) => listSessions(...args), reopenSession: (...args: unknown[]) => reopenSession(...args), updateCampaign: (...args: unknown[]) => updateCampaign(...args) };
   return { api: client, default: client };
 });
 
@@ -45,6 +50,10 @@ beforeEach(() => {
   endSession.mockReset();
   setActiveSession.mockReset();
   updateCampaignStatus.mockReset();
+  listSessions.mockReset().mockResolvedValue({ sessions: [] });
+  reopenSession.mockReset();
+  updateCampaign.mockReset().mockResolvedValue({});
+  refreshCampaign.mockReset();
 });
 
 describe('SessionControls', () => {
@@ -132,5 +141,38 @@ describe('SessionControls', () => {
     startSession.mockRejectedValue(new Error('no'));
     fireEvent.click(button('Start session')!);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+});
+
+describe('reopening and the forgotten session', () => {
+  const ended = { ...open, endedAt: '2026-10-18T22:00:00.000Z', notes: null };
+
+  it('offers the last ended session beside Start and reopens it', async () => {
+    context = { status: CampaignStatus.INACTIVE, activeSession: null };
+    listSessions.mockResolvedValue({ sessions: [ended] });
+    reopenSession.mockResolvedValue({ session: open });
+    render(<SessionControls />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reopen session 3' }));
+
+    await waitFor(() => expect(reopenSession).toHaveBeenCalledWith('campaign-1', 'session-3'));
+    await waitFor(() => expect(setActiveSession).toHaveBeenCalledWith(open));
+    expect(updateCampaignStatus).toHaveBeenCalledWith(CampaignStatus.ACTIVE);
+  });
+
+  it('offers none while a session is open', () => {
+    context = { status: CampaignStatus.ACTIVE, activeSession: open };
+    render(<SessionControls />);
+    expect(listSessions).not.toHaveBeenCalled();
+  });
+
+  it('saves the hours after which a forgotten session ends', async () => {
+    context = { status: CampaignStatus.INACTIVE, activeSession: null };
+    render(<SessionControls />);
+
+    fireEvent.change(document.querySelector('select')!, { target: { value: '48' } });
+
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('campaign-1', { endSessionAfterHours: 48 }));
+    await waitFor(() => expect(refreshCampaign).toHaveBeenCalled());
   });
 });

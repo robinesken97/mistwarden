@@ -4,7 +4,8 @@
  *
  * The DM's group "Session" of the Session panel: the open session as a row
  * (its state, since when, the time), and Start, Pause, Resume and End
- * (nacht/skizzen/leiste-neu/3a, 2026-12-23).
+ * (nacht/skizzen/leiste-neu/3a, 2026-12-23). Between sessions the last one
+ * can be reopened; under the buttons, when a forgotten one ends by itself.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -12,11 +13,13 @@ import { Clock, Pause, Play } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import Toast, { useToast } from '@/components/Toast';
 import api from '@/services/api';
-import { CampaignStatus } from '@/types';
+import { CampaignStatus, type SessionSummary } from '@/types';
 import EndSessionModal from '@/components/campaign/EndSessionModal';
 import { HandoutRing } from '@/components/campaign/HandoutsDialogs';
 import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { Select } from '@/components/ui/Select';
+import { SettingsRow } from '@/components/ui/SettingsBlocks';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 
@@ -61,7 +64,7 @@ function useSessionTimer(startedAt: string | null): string {
 // ============================================
 
 export default function SessionControls() {
-  const { campaign, userRole, activeSession, setActiveSession, updateCampaignStatus } = useCampaign();
+  const { campaign, userRole, activeSession, setActiveSession, updateCampaignStatus, refreshCampaign } = useCampaign();
   const { toast, showToast, hideToast } = useToast();
 
   const [isLoading, setIsLoading] = useState(false);
@@ -76,6 +79,21 @@ export default function SessionControls() {
   const isRunning = !!activeSession && !isPaused;
   // The server keeps no time of a pause, so the clock of a paused session goes on from the start, muted.
   const elapsed = useSessionTimer(activeSession?.startedAt ?? null);
+
+  // The last session, when it has ended and none is open: the one that can be reopened.
+  const [lastEnded, setLastEnded] = useState<SessionSummary | null>(null);
+  const campaignId = campaign?.id;
+  const openId = activeSession?.id;
+  useEffect(() => {
+    setLastEnded(null);
+    if (!campaignId || openId || userRole !== 'GM') return;
+    let current = true;
+    api.listSessions(campaignId)
+      .then(({ sessions }) => { if (current && sessions[0]?.endedAt) setLastEnded(sessions[0]); })
+      // Without the list there is no Reopen button; Start still works.
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, [campaignId, openId, userRole]);
 
   // ============================================
   // Session Actions
@@ -139,6 +157,37 @@ export default function SessionControls() {
     }
   }, [campaign, isLoading, updateCampaignStatus, setActiveSession, showToast]);
 
+  const handleReopen = useCallback(async () => {
+    if (!campaign || !lastEnded || isLoading) return;
+    setIsLoading(true);
+    setError('');
+    try {
+      const result = await api.reopenSession(campaign.id, lastEnded.id);
+      updateCampaignStatus(CampaignStatus.ACTIVE);
+      setActiveSession({
+        id: result.session.id,
+        sessionNumber: result.session.sessionNumber,
+        startedAt: result.session.startedAt,
+      });
+      showToast(`Session ${result.session.sessionNumber} reopened!`, 'success');
+    } catch (err) {
+      setError(apiErrorMessage(err) || 'Failed to reopen session.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [campaign, lastEnded, isLoading, updateCampaignStatus, setActiveSession, showToast]);
+
+  const handleEndAfter = useCallback(async (hours: number) => {
+    if (!campaign) return;
+    setError('');
+    try {
+      await api.updateCampaign(campaign.id, { endSessionAfterHours: hours });
+      await refreshCampaign();
+    } catch (err) {
+      setError(apiErrorMessage(err) || 'Failed to save the setting.');
+    }
+  }, [campaign, refreshCampaign]);
+
   // End session goes through the modal
   const handleEndConfirm = useCallback(async (saveState: boolean, notes: string) => {
     if (!campaign || !activeSession || isLoading) return;
@@ -196,9 +245,12 @@ export default function SessionControls() {
           <Row lead={<HandoutRing icon={Clock} />} title="No session running" />
         )}
 
-        <div className={cn('mt-1 grid gap-2', activeSession && 'grid-cols-2')}>
+        <div className={cn('mt-1 grid gap-2', (activeSession || lastEnded) && 'grid-cols-2')}>
           {!activeSession && (
             <Button variant="soft-accent" data-tour="start-session" className={action} onClick={handleStart} loading={isLoading}>Start session</Button>
+          )}
+          {!activeSession && lastEnded && (
+            <Button variant="soft" className={action} onClick={handleReopen} disabled={isLoading}>Reopen session {lastEnded.sessionNumber}</Button>
           )}
           {isPaused && <Button variant="soft-accent" className={action} onClick={handleResume} loading={isLoading}>Resume</Button>}
           {isRunning && <Button variant="soft" className={action} onClick={handlePause} disabled={isLoading}>Pause</Button>}
@@ -210,6 +262,15 @@ export default function SessionControls() {
             Players can’t move tokens. Rolls they make with the dice keys of the log stay on their own screens. Rolls from a sheet or a Roll menu still reach the table.
           </p>
         )}
+
+        <SettingsRow className="mt-3" label="End a forgotten session" hint="After this long without play.">
+          <Select aria-label="End a forgotten session" value={String(campaign?.endSessionAfterHours ?? 24)} onChange={(e) => { void handleEndAfter(Number(e.target.value)); }}>
+            <option value="0">Off</option>
+            <option value="12">12 hours</option>
+            <option value="24">24 hours</option>
+            <option value="48">48 hours</option>
+          </Select>
+        </SettingsRow>
       </RowGroup>
 
       {/* End Session Modal */}

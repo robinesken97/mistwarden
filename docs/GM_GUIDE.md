@@ -1318,13 +1318,23 @@ Click **Resume** when you're ready to continue. The same session carries on, and
 
 Click **End session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is stored too and is still there next time, so end combat before you finish if you want a clean slate.
 
-Switch off **Save game state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed; the next game is a new session.
+Switch off **Save game state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed with **Resume**; the next game is a new session, unless you reopen the last one (below).
 
 The dialog also offers a **Session notes** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** in **Notes**, on the **Sessions** tab, newest first under its month, with the date and how long you played. It is the recap your players read before the next game, so write it for them rather than as a private reminder — there is nowhere here that hides notes from the table.
 
 Leaving it blank is fine; the session still appears in the list, marked as having no notes.
 
 *Screenshot pending — End session confirmation dialog.*
+
+### A forgotten session ends by itself
+
+A session you never ended, running or paused, ends by itself once nothing has happened at the table for 24 hours: no chat message, roll, attack or damage, no turn in the initiative tracker, no change to a character sheet of the campaign and none to the map the table is on, such as a moved token. A page left open counts as nothing. It is the time since the last of these, not since the start. The session's end time is that last activity, so the length shown stays true, and the chat says *Session 12 ended by itself after 24 hours without play.* The server checks every few minutes, and when it starts.
+
+**End a forgotten session**, under the session buttons in the **Session** tab, sets this to 12, 24 or 48 hours, or **Off**.
+
+### Reopening the last session
+
+Ended too early, or by itself? While no session is open, **Reopen session 12** stands beside **Start session**. It opens the last ended session again, however it ended, with the same number, notes and log, and its timer counts from the original start. Notes you write when you end it again are added under the earlier ones. Once you have started a newer session, the older one stays ended.
 
 ### Editing or clearing a past session's notes
 

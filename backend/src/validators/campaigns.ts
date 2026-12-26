@@ -239,6 +239,7 @@ export const UpdateCampaignSchema = z.object({
   chatCooldownEnabled: z.boolean({ error: 'chatCooldownEnabled must be true or false' }).optional(),
   chatCooldownSeconds: z.number({ error: COOLDOWN_MESSAGE }).int(COOLDOWN_MESSAGE).min(1, COOLDOWN_MESSAGE).max(300, COOLDOWN_MESSAGE).optional(),
   playersMayDraw: z.boolean({ error: 'playersMayDraw must be true or false' }).optional(),
+  endSessionAfterHours: z.literal([0, 12, 24, 48], { error: 'endSessionAfterHours must be 0, 12, 24 or 48' }).optional(),
   useCreatureSize: z.boolean({ error: 'useCreatureSize must be true or false' }).optional(),
   trackEncumbrance: z.boolean({ error: 'trackEncumbrance must be true or false' }).optional(),
   playersReadImportedTexts: z.boolean({ error: 'playersReadImportedTexts must be true or false' }).optional(),

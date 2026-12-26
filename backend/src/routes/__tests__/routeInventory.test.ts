@@ -104,6 +104,7 @@ const TESTED: Record<string, string> = {
   'PUT /api/campaigns/:campaignId/sessions/:sessionId/pause': 'routes/__tests__/sessionResume.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/resume': 'routes/__tests__/sessionResume.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/sessions/:sessionId/end': 'routes/__tests__/sessionLifecycle.e2e.test.ts',
+  'POST /api/campaigns/:campaignId/sessions/:sessionId/reopen': 'routes/__tests__/sessionAutoEnd.e2e.test.ts',
   'GET /api/campaigns/:campaignId/export': 'routes/__tests__/campaignArchiveLimits.e2e.test.ts',
   'POST /api/campaigns/import/preview': 'routes/__tests__/campaignImportBounds.e2e.test.ts',
   'POST /api/campaigns/import': 'routes/__tests__/campaignImportAllowlist.e2e.test.ts',

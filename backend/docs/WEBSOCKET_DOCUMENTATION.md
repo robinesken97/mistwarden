@@ -58,9 +58,11 @@ Five things people expect on the socket are not there:
   one token change with socket events of its own (below).
 - **Starting, pausing, resuming and ending a session** are REST calls too
   (`POST /api/campaigns/{campaignId}/sessions`, then `PUT .../sessions/{sessionId}/pause`,
-  `PUT /api/campaigns/{campaignId}/resume` and `PUT .../sessions/{sessionId}/end`). The
-  socket only carries the `session.*` announcements the server broadcasts when
-  one of them happens.
+  `PUT /api/campaigns/{campaignId}/resume` and `PUT .../sessions/{sessionId}/end`), and so is
+  reopening the last ended one (`POST .../sessions/{sessionId}/reopen`, announced as
+  `session.resumed`). The socket only carries the `session.*` announcements the server
+  broadcasts when one of them happens; `session.ended` also comes by itself when a forgotten
+  session has had no activity for the campaign's `endSessionAfterHours`.
 - **Saving the vibe periods** (Time of Day) is a REST call (`PUT /api/campaigns/{campaignId}/vibe`,
   or `vibeSettings` in `PUT /api/campaigns/{campaignId}`, which saves them the same way);
   switching period is `vibe.update`. The save sends every connected member
@@ -1848,7 +1850,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `reaction.offer` | The GM and the tokens' players; the sender | `economy.ts` |
 | `reaction.resolved` | The GM and the tokens' players | `reactions.ts` |
 | `roster.updated` | Members the handler picks; one user's sockets; the campaign | `utils.ts` |
-| `session.ended` | The campaign | `campaigns.ts` |
+| `session.ended` | The campaign | `sessionEnd.ts` |
 | `session.paused` | The campaign | `campaigns.ts` |
 | `session.resumed` | The campaign | `campaigns.ts` |
 | `session.started` | The campaign | `campaigns.ts` |

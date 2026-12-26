@@ -20,11 +20,12 @@ import { setupTokenHint } from './services/setupToken';
 import { backupsInProgress } from './services/backupsInProgress';
 import { personalFilesBeingRemoved } from './services/accountDeletion';
 import { makeDummyPasswordHash } from './services/auth';
-import { backgroundWork } from './utils/backgroundWork';
+import { backgroundWork, inBackground } from './utils/backgroundWork';
 import { convertStoredHorrorD100SheetsAtStart } from './legacy/storedHorrorD100Sheets';
 import { loadCombatStates } from './websocket/initiativeState';
 import { markConditionsHiddenBefore } from './services/effectConditions';
 import { endTokenFormsWithoutRow } from './services/transform';
+import { endForgottenSessions } from './services/sessionEnd';
 
 // An error nothing caught is written to the log before the process ends.
 onProcessFailure();
@@ -69,6 +70,9 @@ void makeDummyPasswordHash();
  * answered converted and converted when saved (legacy/sheetConversion.ts).
  */
 async function start(): Promise<void> {
+  // First, so none of the writes below counts as play in a session left open
+  // while the server was off.
+  await endForgottenSessions().catch((err: unknown) => logger.error('Could not end forgotten sessions at start', { err }));
   await convertStoredHorrorD100SheetsAtStart(prisma);
   // The fights under way when the server stopped. A failure is logged and
   // the server starts all the same, with no fight under way.
@@ -76,6 +80,7 @@ async function start(): Promise<void> {
   // Before anyone reads a sheet or a token; a failure is logged and the server starts all the same.
   await markConditionsHiddenBefore();
   await endTokenFormsWithoutRow().catch((err: unknown) => logger.error('Could not end the forms left over at start', { err }));
+  setInterval(() => inBackground('forgotten sessions ended', () => endForgottenSessions()), 5 * 60_000).unref();
   httpServer.listen(PORT, () => {
     logger.info(`Mistwarden Backend running on port ${PORT}`);
     logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);

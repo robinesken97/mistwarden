@@ -2784,6 +2784,14 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 300
+                endSessionAfterHours:
+                  type: integer
+                  enum: [0, 12, 24, 48]
+                  description: >-
+                    Hours without play after which an open session, running or
+                    paused, ends by itself at the time of its last activity; 0:
+                    never. Anything else answers 400 with
+                    "endSessionAfterHours must be 0, 12, 24 or 48".
                 playersMayDraw:
                   type: boolean
                   description: >-
@@ -7890,7 +7898,8 @@ paths:
                   nullable: true
                   description: >-
                     The session recap, at most 2000 characters, stored
-                    trimmed. Empty, blank, null or missing leaves the existing
+                    trimmed and added under any notes the session already has (a
+                    reopened one). Empty, blank, null or missing leaves the existing
                     notes alone. Editing them afterwards uses
                     `PUT .../sessions/{sessionId}/notes`, with the same limit.
       responses:
@@ -7977,6 +7986,66 @@ paths:
                       notes: { type: string, nullable: true }
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: No session with this id in this campaign
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/campaigns/{campaignId}/sessions/{sessionId}/reopen:
+    post:
+      tags:
+        - Sessions
+      summary: Reopen the last session
+      description: >-
+        Open the campaign's last session again after it ended, by hand or by
+        itself (GM only): same number, notes and log, running. The campaign is
+        set ACTIVE with `lastPlayedAt` now, a "Session N has been reopened."
+        system message is posted, and `session.resumed` (`{ sessionId,
+        sessionNumber, startedAt }`) is broadcast. 400 with `A session is
+        already active or paused. Resume or end it first.`, or `Only the last
+        session can be reopened` once a newer one was started.
+      operationId: reopenSession
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Session reopened
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  session:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      sessionNumber:
+                        type: integer
+                      startedAt:
+                        type: string
+                        format: date-time
+        '400':
+          description: A session is open, or this one is not the last
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -21442,6 +21511,10 @@ components:
           type: boolean
           default: true
           description: Whether players may draw on the map while the session is live; the GM always may.
+        endSessionAfterHours:
+          type: integer
+          default: 24
+          description: Hours without play after which an open session ends by itself; 0 never.
         useCreatureSize:
           type: boolean
           default: false

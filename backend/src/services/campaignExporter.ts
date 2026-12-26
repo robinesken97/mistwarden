@@ -468,6 +468,7 @@ export async function prepareCampaignExport(
     spiritLayerEnabled: campaign.spiritLayerEnabled,
     spiritLayerStyle: campaign.spiritLayerStyle,
     playersMayDraw: campaign.playersMayDraw,
+    endSessionAfterHours: campaign.endSessionAfterHours,
     useCreatureSize: campaign.useCreatureSize,
     trackEncumbrance: campaign.trackEncumbrance,
     playersReadImportedTexts: campaign.playersReadImportedTexts,
