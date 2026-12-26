@@ -161,7 +161,7 @@ export default function CharacterTemplatesPage() {
 
       {templatesQuery.isPending ? (
         <RowGroup title="Templates" headAs="h2">
-          <span role="status" className="sr-only">Loading templates</span>
+          <span role="status" data-page-loading="" className="sr-only">Loading templates</span>
           {[0, 1, 2].map((i) => (
             <Row
               key={i}

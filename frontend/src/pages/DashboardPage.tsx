@@ -46,8 +46,6 @@ import { gameSystemName } from '@/constants/game-systems';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
 import CampaignTile from '@/components/dashboard/CampaignTile';
-import { NightSceneBox } from '@/components/common/MistwardenArt';
-import { cn } from '@/utils/cn';
 
 /** The symbol of one's own seat in a campaign, as the members list draws it. */
 const SEAT = { [CampaignRole.GM]: Crown, [CampaignRole.PLAYER]: Gamepad2, [CampaignRole.SPECTATOR]: Eye };
@@ -63,8 +61,7 @@ const STATUS: Record<CampaignStatus, string> = {
 
 const lastPlayed = (date: string | null) => (date ? since('Last played', date) : 'Never played');
 
-/** `fit`: draft layouts, set by the dev page alone (?fit=a|b|c). */
-export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
+export default function DashboardPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -177,11 +174,9 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
     };
   };
 
-  // Draft b shows every campaign as a tile, draft c the one last played; the rest stay rows.
+  // The campaign last played stands large; the others stay rows.
   const latest = [...campaigns].sort((a, b) => (b.lastPlayedAt ?? '').localeCompare(a.lastPlayedAt ?? ''))[0];
-  const tiled = fit === 'b' ? campaigns : fit === 'c' && latest ? [latest] : [];
-  const listed = campaigns.filter((c) => !tiled.includes(c));
-  const wide = fit === 'b' || fit === 'c';
+  const listed = campaigns.filter((c) => c !== latest);
 
   const isNew = campaigns.length === 0;
   // With no campaign the empty state holds "Create campaign"; the row would be the same button twice.
@@ -205,8 +200,6 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
       title="Dashboard"
       subtitle={user?.displayName ? `Welcome back, ${user.displayName}.` : 'Welcome back.'}
       name="Mistwarden"
-      hug={fit === 'a' || fit === 'c'}
-      scene={!!fit}
       logo={<img src={mascotUrl} alt="" className="size-8 object-contain" />}
       actions={(
         <>
@@ -234,10 +227,6 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
         </>
       )}
     >
-      {/* Draft b: at least as tall as the board, so the campaigns take what is left and About stands at the foot. */}
-      <div className={fit === 'b' ? 'flex min-h-full flex-col' : undefined}>
-      <div className={wide ? cn('flex flex-col', fit === 'b' && 'flex-1') : 'md:grid md:grid-cols-2 md:items-start md:gap-x-8'}>
-        <div className={wide ? cn('flex flex-col', fit === 'b' && 'flex-1') : undefined}>
           {!invitationsQuery.isPending && invitations.length > 0 && (
             <RowGroup title="Pending invitations" icon={Mail} headAs="h2">
               {invitations.map((invitation) => {
@@ -256,7 +245,7 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
             </RowGroup>
           )}
 
-          <RowGroup title="Your campaigns" icon={MapIcon} headAs="h2" className={fit === 'b' ? 'flex flex-1 flex-col' : undefined} {...handlers}>
+          <RowGroup title="Your campaigns" icon={MapIcon} headAs="h2" {...handlers}>
             {error && !loading && (
               <>
                 <p role="alert" className="text-sm text-danger-ink">{error}</p>
@@ -265,7 +254,7 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
             )}
             {campaignsQuery.isPending && (
               <>
-                <span role="status" className="sr-only">Loading campaigns</span>
+                <span role="status" data-page-loading="" className="sr-only">Loading campaigns</span>
                 {[0, 1, 2].map((i) => (
                   <Row
                     key={i}
@@ -283,27 +272,22 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
                 action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
               />
             )}
-            {tiled.length > 0 && (
-              <div className={cn('grid grid-cols-1 gap-4', fit === 'b' && 'auto-rows-fr', fit === 'b' && tiled.length > 1 && 'md:grid-cols-2', fit === 'b' && 'flex-1')}>
-                {tiled.map((campaign) => {
-                  const { role, Seat, mayDelete, line } = campaignFacts(campaign);
-                  return (
-                    <div key={campaign.id} className="flex flex-col" data-menu={mayDelete ? `campaign:${campaign.id}` : undefined}>
-                      <CampaignTile
-                        campaign={campaign}
-                        role={role}
-                        seat={<RingSymbol grey><Seat /></RingSymbol>}
-                        seatTitle={`Your role: ${CAMPAIGN_ROLE_LABEL[role]}`}
-                        line={line}
-                        more={mayDelete ? more(campaign.name, `campaign:${campaign.id}`) : null}
-                        onOpen={() => navigate(`/campaigns/${campaign.id}`)}
-                        tall={fit === 'b'}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            {latest && (() => {
+              const { role, Seat, mayDelete, line } = campaignFacts(latest);
+              return (
+                <div data-menu={mayDelete ? `campaign:${latest.id}` : undefined}>
+                  <CampaignTile
+                    campaign={latest}
+                    role={role}
+                    seat={<RingSymbol grey><Seat /></RingSymbol>}
+                    seatTitle={`Your role: ${CAMPAIGN_ROLE_LABEL[role]}`}
+                    line={line}
+                    more={mayDelete ? more(latest.name, `campaign:${latest.id}`) : null}
+                    onOpen={() => navigate(`/campaigns/${latest.id}`)}
+                  />
+                </div>
+              );
+            })()}
             {listed.map((campaign) => {
               const { role, Seat, mayDelete, line } = campaignFacts(campaign);
               return (
@@ -339,12 +323,10 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
             )}
           </RowGroup>
 
-          {!wide && files}
-        </div>
 
-        {/* In one column the first head here follows the left column's last row, whose air counts into the gap. */}
-        <div className={wide ? 'md:grid md:grid-cols-2 md:items-start md:gap-x-8 [&>*>.row-group:first-child>.group-head]:[--sub-air:var(--row-air)]' : 'max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]'}>
-        <div className="max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]">
+        {/* Each column's first head follows the campaigns' last row, whose air counts into the gap. */}
+        <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8 [&>*>.row-group:first-child>.group-head]:[--sub-air:var(--row-air)]">
+        <div>
           {/* Also while the list is loading or could not be read: the way to My Characters stays. */}
           <RowGroup title="Your characters" icon={UserRound} headAs="h2">
             {characters.slice(0, 2).map((character) => {
@@ -382,18 +364,13 @@ export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
           {/* Notes and saved rolls from campaigns the user was removed from */}
           <LeftCampaignNotes />
         </div>
-        {wide && <div>{files}</div>}
+        <div>{files}</div>
         </div>
-      </div>
 
       {/* 24 px of ink under the last row, so the foot stands apart from the list; the row's air and the button's own 44 px count. */}
-      <div className={cn('-mt-1.25 flex justify-center', fit === 'b' && 'mt-auto')}>
+      <div className="-mt-1.25 flex justify-center">
         <AboutButton short />
       </div>
-      {/* A phone has no room round the board: a strip of the scene under the last group (b and c carry it in the tile). */}
-      {fit === 'a' && <NightSceneBox className="relative -mx-4 h-40 md:hidden" />}
-      </div>
-
       {menu && menuItems && (
         <ScenesMenu
           key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}

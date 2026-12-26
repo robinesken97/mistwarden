@@ -13,7 +13,6 @@
 //   ?state=long              long names, the rarer statuses, an owner who is not the DM
 //   ?state=robin             one campaign, one character, no playlist (the live page of 26.12.)
 //   ?state=full              6 campaigns, 9 characters, 4 playlists
-//   ?fit=a|b|c               the draft layouts that fit the screen
 //   ?user                    not an administrator
 // ============================================
 
@@ -25,7 +24,6 @@ import api from '@/services/api';
 
 const QUERY = new URLSearchParams(window.location.search);
 const STATE = QUERY.get('state') ?? 'default';
-const FIT = QUERY.get('fit') as 'a' | 'b' | 'c' | null;
 const NAME = STATE === 'robin' || STATE === 'full' ? 'Robin' : 'Maren';
 
 const CONTEXT = {
@@ -134,7 +132,7 @@ export default function DashboardDev() {
   return (
     <AuthContext.Provider value={CONTEXT}>
       <QueryClientProvider client={client}>
-        <DashboardPage fit={FIT ?? undefined} />
+        <DashboardPage />
       </QueryClientProvider>
     </AuthContext.Provider>
   );

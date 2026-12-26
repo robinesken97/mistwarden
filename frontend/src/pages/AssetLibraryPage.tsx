@@ -234,7 +234,7 @@ export default function AssetLibraryPage() {
         <RowGroup title="Assets" icon={Layers} headAs="h2" count={loading || assetsQuery.isError ? undefined : selectedTags.length > 0 ? `${filteredAssets.length} of ${totalCount}` : totalCount}>
           {loading ? (
             <>
-              <span role="status" className="sr-only">Loading assets</span>
+              <span role="status" data-page-loading="" className="sr-only">Loading assets</span>
               <div className={gridClass}>
                 {[0, 1, 2, 3].map((i) => <AssetCardSkeleton key={i} viewMode={viewMode} />)}
               </div>

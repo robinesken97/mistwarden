@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-26.
 // ============================================
-// CampaignTile: a campaign as a wide tile on the dashboard (draft, dev switch ?fit=b|c). Its current
+// CampaignTile: the campaign last played, as a wide tile on the dashboard. Its current
 // scene's picture lies dimmed behind it for the DM alone (a player must not see a map without its
 // fog); without one, the night scene stands there.
 // ============================================
@@ -26,11 +26,9 @@ interface CampaignTileProps {
   line: ReactNode;
   more: ReactNode;
   onOpen: () => void;
-  /** Takes the height left over; without it the tile is as tall as its content. */
-  tall?: boolean;
 }
 
-export default function CampaignTile({ campaign, role, seat, seatTitle, line, more, onOpen, tall }: CampaignTileProps) {
+export default function CampaignTile({ campaign, role, seat, seatTitle, line, more, onOpen }: CampaignTileProps) {
   const maps = useQuery({
     queryKey: ['dashboardScene', campaign.id],
     queryFn: () => api.listMaps(campaign.id),
@@ -39,24 +37,24 @@ export default function CampaignTile({ campaign, role, seat, seatTitle, line, mo
   const picture = maps.data?.maps.find((m) => m.id === campaign.currentMapId)?.imageUrl;
   const members = campaign.memberships ?? [];
   return (
-    <div className={cn('relative isolate flex flex-col gap-4 overflow-hidden rounded-xl bg-fill p-4', tall && 'min-h-44 flex-1', !picture && 'max-md:min-h-64')}>
-      {!picture && <NightSceneBox className="absolute inset-0 -z-10" />}
+    <div className="relative isolate flex min-h-64 flex-col justify-end overflow-hidden rounded-xl bg-fill p-4">
+      {!picture && <NightSceneBox className="absolute inset-0 -z-20" />}
       {picture && (
         <>
           <img src={picture} alt="" className="absolute inset-0 -z-20 size-full object-cover" />
-          <span aria-hidden="true" className="absolute inset-0 -z-10 bg-canvas/80" />
+          <span aria-hidden="true" className="absolute inset-0 -z-20 bg-canvas/50" />
         </>
       )}
-      <div className="flex items-start justify-between">
+      {/* The calm surface under the words. */}
+      <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-t from-canvas/90 via-canvas/60 via-35% to-transparent to-70%" />
+      {/* One row: ring and words at the left, members, Open and "..." at the right; a phone puts the buttons under. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 md:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
         <span title={seatTitle}>{seat}<span className="sr-only">{seatTitle}</span></span>
-        <span className="-mt-1 flex">{more}</span>
-      </div>
-      <div className="mt-auto flex flex-wrap items-end justify-between gap-x-4 gap-y-4">
-        <div className="min-w-0 flex-1 basis-64">
-          <h3 className={cn(CARD_TITLE_CLASS, 'break-words')}>{campaign.name}</h3>
-          <p className="row-line mt-2 text-sm text-ink-secondary">{line}</p>
+        <div className="min-w-0">
+          <h3 className={cn(CARD_TITLE_CLASS, 'break-words [text-box:trim-both_cap_alphabetic]')}>{campaign.name}</h3>
+          <p className="row-line mt-3! text-sm text-ink-secondary">{line}</p>
         </div>
-        <div className="flex flex-1 flex-wrap items-center justify-between gap-4 sm:flex-none">
+        <div className="col-span-3 row-start-2 flex flex-wrap items-center justify-between gap-4 md:col-span-1 md:col-start-3 md:row-start-1">
           <ul aria-label="Members" className="flex gap-1">
             {members.slice(0, SHOWN).map((m) => (
               <li key={m.userId} title={m.user?.displayName} className="size-8 rounded-full border-[1.5px] border-ink-muted text-sm">
@@ -68,8 +66,10 @@ export default function CampaignTile({ campaign, role, seat, seatTitle, line, mo
             ))}
             {members.length > SHOWN && <li className="grid h-8 place-items-center pl-1 text-sm text-ink-muted">+{members.length - SHOWN}</li>}
           </ul>
-          <Button variant="primary" className="ml-auto min-w-28" aria-label={`Open ${campaign.name}`} onClick={onOpen}>Open</Button>
+          <Button variant="soft-accent" className="ml-auto min-w-28" aria-label={`Open ${campaign.name}`} onClick={onOpen}>Open</Button>
         </div>
+        {/* In the column of the rows' "..." under the tile. */}
+        <span className="col-start-3 row-start-1 -mr-4 flex justify-end md:col-start-4">{more}</span>
       </div>
     </div>
   );

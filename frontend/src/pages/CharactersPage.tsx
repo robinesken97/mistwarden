@@ -268,7 +268,7 @@ export default function CharactersPage() {
 
       {loading && (
         <RowGroup title="Characters" headAs="h2">
-          <span role="status" className="sr-only">Loading your characters</span>
+          <span role="status" data-page-loading="" className="sr-only">Loading your characters</span>
           {[0, 1, 2].map((i) => (
             <Row
               key={i}
