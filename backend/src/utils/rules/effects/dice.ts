@@ -98,7 +98,7 @@ export function namedCostAfter(features: readonly FeatureEntry[], names: readonl
   return { features: features.map((f, i) => (i === payer.at ? charged : f)), spent: { from: payer.name, amount } };
 }
 
-/** The features with `amount` given back to what `name` paid it from (namedCostAfter's `spent`): its pool, else its uses, never above what they hold. */
+/** The features with `amount` given back to what `name` took it from (namedCostAfter's `spent`): its pool, else its uses, never above what they hold. */
 export function namedCostBack(features: readonly FeatureEntry[], name: string, amount: number): FeatureEntry[] {
   const at = features.findIndex((f) => baseFeatureName(f.name) === baseFeatureName(name));
   return features.map((f, i) => {

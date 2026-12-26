@@ -5,7 +5,8 @@
  */
 
 import type { MapArea } from '@prisma/client';
-import { fireWalls, firstEntry, isBurningSide, sideOf, turnKey, zoneEffect, zoneTargets, zoneTouches } from '../areaZones';
+import { fireWalls, firstEntry, isBurningSide, turnKey, zoneEffect, zoneTargets, zoneTouches } from '../areaZones';
+import { sideOf } from '../../utils/rules/effects/aura';
 import { areaWalls, type AreaFrame } from '../../utils/areaGeometry';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { Token } from '../../websocket/shared';
@@ -68,9 +69,10 @@ describe('who a zone touches', () => {
   const wolf = tok('wolf', 5, 6);
   const crate = tok('crate', 5, 4, { type: 'object' });
 
-  it('puts players, friendly creatures and characters on one side, others by disposition', () => {
+  it('puts players and friendly creatures on one side, others by disposition, whether or not they have a sheet', () => {
     expect([cleric, fighter, goblin, wolf].map(sideOf)).toEqual(['party', 'party', 'hostile', 'hostile']);
     expect(sideOf(tok('merchant', 0, 0, { disposition: 'neutral' }))).toBe('neutral');
+    expect([{ characterId: 'c9', disposition: 'hostile' }, { characterId: 'c9' }, { controlledBy: 'u1' }, { type: 'player', disposition: 'hostile' }].map((t) => sideOf(tok('x', 0, 0, t as never)))).toEqual(['hostile', 'hostile', 'party', 'party']);
   });
 
   it('spares the creature an area follows and its side; never an object', () => {

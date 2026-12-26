@@ -422,11 +422,44 @@ describe('a save before the attack (Sanctuary, Tranquility, Nature\'s Sanctuary)
     expect(await call(gm, 'contest.start', { mapId, tokenId: 'weak', targetTokenId: 'hero', kind: 'grapple' })).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
   });
 
+  it('is not asked for an attack that is refused for something else', async () => {
+    await sanctuary({ tokenId: 'other' });
+    fightOf('hero', 'other');
+    // Dice nobody rolls; an action that is used.
+    expect(await strike('hero', 'other', { roll: { expression: '1d20+1d0' } }, player)).toMatchObject({ ok: false, error: expect.not.stringContaining('Sanctuary') });
+    getState(campaignId).combatants[0].economy = { action: true, bonus: true, reaction: false, movementFt: 0 };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', standardActions: 'auto' } } });
+    expect(await strike('hero', 'other', {}, player)).toMatchObject({ ok: false, error: expect.not.stringContaining('Sanctuary') });
+    expect(await call(player, 'contest.start', { mapId, tokenId: 'hero', targetTokenId: 'other', kind: 'shove' })).toMatchObject({ ok: false, error: expect.not.stringContaining('Sanctuary') });
+    expect(await saves()).toBe(0);
+  });
+
+  it('a refused attack gives the turn back as it was, a shove too', async () => {
+    await sanctuary();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', standardActions: 'auto' } } });
+    for (const ask of [() => strike('weak', 'hero'), () => call(gm, 'contest.start', { mapId, tokenId: 'weak', targetTokenId: 'hero', kind: 'shove' })]) {
+      clearWards(campaignId);
+      fightOf('weak', 'hero');
+      expect(await ask()).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
+      expect(getState(campaignId).combatants[0].economy).toMatchObject({ action: false });
+      expect(getState(campaignId).combatants[0].economy?.attacks).toBeUndefined();
+      expect(getState(campaignId).combatants[0].economy?.counted).toBeUndefined();
+    }
+  });
+
+  it('two attacks at once leave one mark', async () => {
+    await store(sheet('Druid', 14, { classes: [{ name: 'Druid', level: 14, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: "Nature's Sanctuary", description: '' }] }));
+    const both = await Promise.all([strike('firm', 'hero'), strike('firm', 'hero')]);
+    expect(both.map((b) => b.ok)).toEqual([true, true]);
+    expect(await rowsOn({ targetTokenId: 'firm' })).toHaveLength(1);
+  });
+
   it('suggest rolls and only says it, manual rolls nothing', async () => {
     await sanctuary();
     await auto('suggest');
     expect(await strike('weak', 'hero')).toMatchObject({ ok: true, warning: expect.stringContaining('failed the save') });
     expect(await saves()).toBe(1);
+    clearWards(campaignId);
     await auto('manual');
     expect(await strike('weak', 'hero')).toMatchObject({ ok: true, warning: expect.stringMatching(/first a Wisdom save, DC \d+/) });
     expect(await saves()).toBe(1);
@@ -594,6 +627,16 @@ describe('Quivering Palm (Way of the Open Hand)', () => {
     expect(targets[0].consequences).toBeUndefined();
   });
 
+  it('with attack damage by hand a failed save takes it to 0 hit points all the same', async () => {
+    await set('orc');
+    clearState(campaignId);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'manual' } } });
+    const { eventId } = await release('orc');
+    expect(await eventAt(eventId!, 'resolved')).toMatchObject({ targets: [{ outcome: 'fail', consequences: [{ kind: 'killed', status: 'proposed' }] }] });
+    expect(await call(gm, 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await eventually(async () => (await tokenNow('orc')).hp!.current, (hp) => hp === 0);
+  });
+
   it('a creature that does not bear it is refused to the player, and the DM goes on', async () => {
     clearState(campaignId);
     expect(await release('orc')).toMatchObject({ ok: false, error: 'Quivering Palm is not set in that creature' });
@@ -660,6 +703,19 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
     await endConcentrationOf(campaignId, { characterId: heroId }, () => true);
     await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.length === 0);
     expect(await rowsOn({ targetCharacterId: heroId })).toEqual([]);
+  });
+
+  it('of a villain with a sheet: the party is frightened, its own side and a neutral creature are not', async () => {
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Vhar', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson({ ...sorcerer(), conditions: [] }) } });
+    await store({ ...sheet('Fighter', 1), stats: { ...sheet('Fighter', 1).stats, wisdom: stat(1) }, proficiencyBonus: 2 });
+    await place(hero(), foe('vhar', 2, { characterId: npc.id, hp: null }), foe('weak', 3, body(-40)), foe('trader', 4, { ...body(-40), disposition: 'neutral' }));
+    fightOf('vhar', 'hero', 'weak', 'trader');
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: npc.id }], effect: switchableStates(sorcerer()).find((s) => s.key === 'draconic-fear')!.effect, sourceCharacterId: npc.id })).toMatchObject({ ok: true });
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
+    for (const [a, b] of [['vhar', 'hero'], ['hero', 'weak'], ['weak', 'trader']]) await turn(a, b);
+    dice.mockRestore();
+    await eventually(async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as unknown as { conditions: string[] }).conditions, (c) => c.join() === 'frightened');
+    expect([(await tokenNow('weak')).conditions, (await tokenNow('trader')).conditions]).toEqual([[], []]);
   });
 
   it('with too few points a player is refused and nothing is on; the DM goes on', async () => {
@@ -755,6 +811,59 @@ describe('Stand Against the Tide (Hunter)', () => {
     offers.length = 0;
     await eventAt(await swing(), 'applied');
     expect(offers).toEqual([]);
+  });
+
+  /** The missed attack as sent, turned on the ogre: the mode of its d20 and what the DM reads of it. */
+  let dice: jest.SpyInstance | undefined;
+  afterEach(() => { dice?.mockRestore(); });
+  const turned = async (roll: Extra) => {
+    events.length = 0;
+    offers.length = 0;
+    clearState(campaignId);
+    fightOf('orc', 'hero', 'ogre');
+    // Every d20 an 11: no natural 20 hits the hunter.
+    dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    const id = await swing({ roll });
+    expect(await call(player, 'reaction.resolve', { id: (await card(id))!.id, choice: 'use' })).toMatchObject({ ok: true });
+    const again = (await eventually(last, (e) => !!e?.roll && e.stage === 'applied'))!;
+    return [again.roll!.mode, again.targets[0].byTraits];
+  };
+  const effectOn = (tokenId: string, name: string, modifiers: unknown[]) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: tokenId, effect: toJson({ name, source: { kind: 'manual', name }, modifiers }) } });
+
+  it('is rolled for the new target: the first one\'s part of the mode goes, the attacker\'s own stays, the new one\'s comes', async () => {
+    // A hunter that dodges: the disadvantage was all its own.
+    expect(await turned({ expression: '2d20kl1-40', own: {} })).toEqual([undefined, undefined]);
+    // A restrained hunter gave advantage.
+    expect(await turned({ expression: '2d20kh1-40', own: {} })).toEqual([undefined, undefined]);
+    // The attacker is poisoned.
+    expect(await turned({ expression: '2d20kl1-40', own: { dis: true } })).toEqual(['disadvantage', undefined]);
+    // Cancelled against the hunter: its own disadvantage alone is left.
+    expect(await turned({ expression: '1d20-40', settled: true, own: { dis: true } })).toEqual(['disadvantage', undefined]);
+    await effectOn('ogre', 'Test Net', [{ kind: 'condition', condition: 'restrained' }]);
+    expect(await turned({ expression: '1d20-40' })).toEqual(['advantage', undefined]);
+    expect(await turned({ expression: '2d20kl1-40', own: {} })).toEqual(['advantage', undefined]);
+    // The two cancel.
+    expect(await turned({ expression: '2d20kl1-40', own: { dis: true } })).toEqual([undefined, undefined]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await effectOn('ogre', 'Dodging', [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }]);
+    expect(await turned({ expression: '2d20kh1-40', own: {} })).toEqual(['disadvantage', undefined]);
+  });
+
+  it('an older client\'s d20, or one picked by hand, stands as sent, and the DM alone reads so', async () => {
+    const said = ['The d20 is as it was rolled against the first target'];
+    expect(await turned({ expression: '2d20kl1-40' })).toEqual(['disadvantage', said]);
+    expect(await turned({ expression: '1d20-40', settled: true })).toEqual([undefined, said]);
+    expect(await turned({ expression: '1d20-40' })).toEqual([undefined, undefined]);
+    expect(seenByPlayer.join()).not.toMatch(/first target|"own"/);
+  });
+
+  it('reaches as far as the stat block says, which the client does not send', async () => {
+    const giant = { statBlock: { ac: 10, creatureType: 'Huge giant', actions: [{ name: 'Greatclub', description: 'Melee Weapon Attack: +14 to hit, reach 10 ft., one target. Hit: 5 (1d1 + 4) bludgeoning damage.' }] } };
+    await place(hero(1), foe('orc', 2, giant), foe('ogre', 3), foe('far', 4), foe('past', 5));
+    const id = await swing({ weapon: { name: 'Greatclub' }, weaponAttack: undefined });
+    expect((await card(id))!.options!.map((o) => o.name)).toEqual(['Stand Against the Tide: ogre', 'Stand Against the Tide: far']);
+    expect(await call(player, 'reaction.resolve', { id: offers[0].id, choice: 'use', option: 'feature:stand against the tide>far' })).toMatchObject({ ok: true });
+    expect(await eventually(() => events.filter((e) => e.targets[0]?.creature.tokenId === 'far').at(-1), (e) => e?.stage === 'applied')).toMatchObject({ weapon: { name: 'Greatclub' } });
   });
 
   it('is not offered for a hit, a ranged attack, or with nobody beside the attacker; skipped, nothing follows', async () => {

@@ -533,7 +533,15 @@ export interface CombatAttackRequest {
    * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode). The dice effects on
    * the actor add (Bless, Bane) are the server's to add: one that stands here already counts once.
    */
-  roll: { expression: string; settled?: true };
+  roll: {
+    expression: string; settled?: true;
+    /**
+     * What of the d20's mode is the attacker's own, whoever it attacks (its conditions, its sheet's features, water): sent beside a d20
+     * that is not plain where `conditionsOnRolls` is auto and the mode was not picked by hand. Read where the attack is repeated against
+     * another creature (Stand Against the Tide): the first target's part is dropped and the new one's added. Trusted as the modifiers are.
+     */
+    own?: { adv?: true; dis?: true };
+  };
   /**
    * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
    * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).

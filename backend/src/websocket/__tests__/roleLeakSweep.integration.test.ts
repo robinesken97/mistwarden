@@ -4367,7 +4367,8 @@ describe('Countercharm by a hidden bard, and by a creature in sight', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     sheetBefore = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
     await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(sheetBefore as object), classes: [{ name: 'Bard', level: 6 }], level: 6, hp: { current: 20, maximum: 20, temporary: 0 }, conditions: [] }) } });
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    // On the party's side: a sheet alone puts it on none (effects/aura.ts sideOf).
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, disposition: 'friendly' } : t))) } });
     await listen(heardThen, async () => {
       expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect: performance })).toMatchObject({ ok: true });
       expect(await reached()).toBe(2);
@@ -7098,9 +7099,9 @@ describe('high class features of a hidden creature, and a disadvantage for a cre
 
 /**
  * States of features (services/featureStates.ts): a hidden creature's rage from its start to its idle end, one the DM starts hidden on
- * Bob's character, the marks of who attacked (services/idleTurn.ts), and an opportunity attack card that goes as its cause does.
+ * Bob's character, and the marks of who attacked (services/idleTurn.ts).
  */
-describe('the states of features, and a card whose cause is gone', () => {
+describe('the states of features', () => {
   const STATE_FORMS: Forms = { rage: /\brage\b/i, server: /stirred|switched/ };
   const acted = {} as Record<Who, Array<[string, unknown]>>;
   const kept: Array<[string, object]> = [];
@@ -7159,7 +7160,7 @@ describe('the states of features, and a card whose cause is gone', () => {
 });
 
 /**
- * A hidden creature's Draconic Presence on the orc and its Quivering Palm on Bob's character, a Sanctuary the DM hides on an orc Alice attacks, and
+ * A hidden creature's Draconic Presence and Quivering Palm on Bob's character, a Sanctuary the DM hides on an orc Alice attacks, and
  * an attack Bob's character may turn on another with the hidden creature beside it (services/effectClock.ts auraSaveHook,
  * hitFollowUps.ts `mark`, wards.ts, combatEvents.ts openMissedWindow).
  */
@@ -7192,12 +7193,12 @@ describe('a presence, a mark and a ward the DM hides, and an attack turned away 
       combatants: [HIDDEN_TOKEN, 'orc', 'bob', 'pc'].map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : tokenId === 'pc' ? wizardId : hiddenSheetId, economy: undefined })),
     });
     const card = (eventId: string, text: string) => (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId && o.text?.includes(text));
-    // The presence: the orc's turn starts in it, its d20 a 1 (a creature with a sheet counts as the party's: areaZones.ts sideOf).
+    // The presence: Bob's turn starts in it, his d20 a 1.
     const { effect } = switchableStates(terror).find((s) => s.key === 'draconic-fear')!;
     expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect, sourceCharacterId: hiddenSheetId, hidden: true })).toMatchObject({ ok: true });
-    turnOf('orc');
+    turnOf('bob');
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
-    await onTurnChange(server.io, campaignId, { prev: HIDDEN_TOKEN, next: 'orc', roundWrapped: false } as never);
+    await onTurnChange(server.io, campaignId, { prev: 'orc', next: 'bob', roundWrapped: false } as never);
     dice.mockRestore();
     // The mark, past the card of Stunning Strike.
     turnOf(HIDDEN_TOKEN);

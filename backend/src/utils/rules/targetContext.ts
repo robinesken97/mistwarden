@@ -29,7 +29,7 @@ import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type
 import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
-import { auraHolderOf } from './effects/aura';
+import { areAllies, auraHolderOf } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
 import { sameWeaponKind, type AttackReach } from './effects/attacks';
@@ -170,7 +170,7 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
       const holder = map.tokens.find((t) => t.id === auraHolderOf({ source }));
       if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
       label = 'Target in an aura';
-      holds = { ...ctx, fromAuraSide: auraSide(holder) === auraSide(attacker) };
+      holds = { ...ctx, fromAuraSide: areAllies(holder, attacker) };
     }
     return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
   }));
@@ -213,10 +213,6 @@ function side(token: ContextToken): TargetDisposition | null {
   if (token.disposition) return token.disposition as TargetDisposition;
   return token.type === 'player' ? 'friendly' : null;
 }
-
-/** The side an aura tells friend from foe by, as services/areaZones.ts sideOf puts its rows on: the party (a player's, a friendly one, a character), else its disposition, hostile where it has none. */
-const auraSide = (token: ContextToken): TargetDisposition =>
-  (token.type === 'player' || token.disposition === 'friendly' || token.characterId ? 'friendly' : (token.disposition as TargetDisposition | null | undefined) ?? 'hostile');
 
 /** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
 export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
@@ -417,6 +413,9 @@ function sightAreas(areas: readonly ContextArea[], tokens: readonly ContextToken
     && tokens.some((t) => t.id === a.followTokenId && t.visible !== false && !t.obscured && (t.layer === undefined || t.layer === 'token')));
   return [...shownAreas(areas), ...areasAtTokens(borne, tokens, frame)];
 }
+
+/** The reasons of attackSituation that hold for this target alone; the others hold for the attacker, whoever it attacks. */
+export const ABOUT_TARGET: ReadonlySet<string> = new Set(['Long range', 'Flanking', 'Too close for the weapon', 'Target unseen', 'Unseen by the target']);
 
 /** SRD 5.1, Special Weapons: "You have disadvantage when you use a lance to attack a target within 5 feet of you." */
 export const LANCE_TOO_CLOSE = 'Too close for the weapon';

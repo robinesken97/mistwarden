@@ -111,7 +111,7 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { blocksSight } from '../utils/raycasting';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
-import { auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
+import { areAllies, auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
 import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
@@ -179,15 +179,6 @@ export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'dama
   return { name, source, modifiers: [], tone: 'harmful' };
 }
 
-/** A token's side, for "its allies": the party (players, friendly creatures, characters) or its disposition, an NPC with none hostile. */
-export function sideOf(t: Pick<Token, 'type' | 'disposition' | 'characterId'>): string {
-  if (t.type === 'player' || t.disposition === 'friendly' || t.characterId) return 'party';
-  return t.disposition ?? 'hostile';
-}
-
-/** Whether two creatures are enemies: on two sides, or one of them marked hostile and the other not. A sheet alone puts a creature on the party's side (sideOf), the DM's own among them. */
-export const areFoes = (a: Token, b: Token): boolean => sideOf(a) !== sideOf(b) || (a.type !== 'player' && a.disposition === 'hostile') !== (b.type !== 'player' && b.disposition === 'hostile');
-
 /**
  * Whether the area acts on this token: Aura of Protection on its creature's side, a generic aura as its `reach` says (effects/aura.ts
  * auraReaches), an area that follows a creature on all but that side, any other on everyone. An object is hit only by damage that is no aura's, and only
@@ -195,9 +186,9 @@ export const areFoes = (a: Token, b: Token): boolean => sideOf(a) !== sideOf(b) 
  */
 export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach }, token: Token, follow: Token | undefined): boolean {
   if (token.type === 'object') return objectOf(token)?.takesAreas === true && !!area.damage && !area.followTokenId;
-  if (area.effect === 'aura') return !!follow && auraReaches(area.reach, sideOf(token) === sideOf(follow), token.id === follow.id);
-  if (area.effect === 'protection' || area.effect === 'courage') return !!follow && sideOf(token) === sideOf(follow);
-  if (area.followTokenId) return !!follow && token.id !== follow.id && sideOf(token) !== sideOf(follow);
+  if (area.effect === 'aura') return !!follow && auraReaches(area.reach, token, follow, token.id === follow.id);
+  if (area.effect === 'protection' || area.effect === 'courage') return !!follow && (token.id === follow.id || areAllies(token, follow));
+  if (area.followTokenId) return !!follow && token.id !== follow.id && !areAllies(token, follow);
   return true;
 }
 

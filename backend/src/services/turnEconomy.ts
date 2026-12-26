@@ -660,8 +660,6 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   // SRD 5.1, Charmed: a grapple and a shove are attacks (services/bindingSources.ts).
   const charm = await againstCharmer(actor, attacker, data.mapId, [target.id]);
   if (charm.refusal) return refuse(charm.refusal);
-  const ward = await againstWard(io, actor, attacker, [target]);
-  if (ward.refusal) return refuse(ward.refusal);
   // A player is told no more than that: a size or a species may be the DM's secret.
   const outsized = await tooLarge(actor.campaignId, attacker, target, map!);
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
@@ -670,6 +668,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   let over: string | null = null;
   let pushFt: 5 | 10 = 5;
   let ended = false;
+  const before = combatantOf(actor.campaignId, data.tokenId)?.economy;
+  let sends = false;
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
@@ -700,8 +700,15 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
       return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;
-    if (spend || data.slot || ended) await resendInitiativeState(io, actor.campaignId);
+    sends = spend || !!data.slot || ended;
   }
+  // SRD 5.1, Sanctuary: once nothing else can refuse it, and with the turn as it was where the save fails (services/wards.ts).
+  const ward = await againstWard(io, actor, attacker, [target]);
+  if (ward.refusal) {
+    changeEconomy(actor.campaignId, data.tokenId, () => before ?? freshEconomy());
+    return refuse(ward.refusal);
+  }
+  if (sends) await resendInitiativeState(io, actor.campaignId);
 
   const held: HeldContest = {
     campaignId: actor.campaignId,

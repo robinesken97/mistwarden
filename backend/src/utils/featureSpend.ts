@@ -140,7 +140,7 @@ export async function takeNamedCost(tx: Prisma.TransactionClient, characterId: s
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }), spent: charged.spent };
 }
 
-/** Gives `amount` back to the feature `name` that paid it (takeNamedCost), under the row's lock; null for a character that is gone. The caller has checked who may. */
+/** Gives `amount` back to the feature `name` it was taken from (takeNamedCost), under the row's lock; null for a character that is gone. The caller has checked who may. */
 export async function giveNamedCostBack(tx: Prisma.TransactionClient, characterId: string, name: string, amount: number): Promise<Character | null> {
   const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
   if (!fresh) return null;

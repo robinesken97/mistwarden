@@ -30,13 +30,13 @@ import { heldEffectsOn, immuneConditions, sheetConditions } from '../utils/sheet
 import { cellAt, tokenCentre, type GridType } from '../utils/tokenCentre';
 import type { CombatArea, CombatEvent, CombatSaveRequest, CombatTarget } from '../utils/rules/effects/combatEvent';
 import type { Effect, FeatureSaveAttack } from '../utils/rules/effects/model';
+import { areAllies } from '../utils/rules/effects/aura';
 import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackName, saveAttackOf, saveAttackSpent } from '../utils/rules/effects/saveAttack';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import type { Token } from '../websocket/shared';
 import { getSocketInstance } from '../websocket/utils';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
-import { sideOf } from './areaZones';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { sheetOf, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -270,7 +270,7 @@ async function isSafe(member: CombatMember, userId: string, actor: Token, target
 
 /** Why the feature does not work on this creature, or null: decided on what the server knows, whatever the asker does. */
 async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveAttack, user: Token, token: Token): Promise<CombatTarget['leftOut'] | null> {
-  if (attack.allies && sideOf(token) === sideOf(user)) return 'ally';
+  if (attack.allies && areAllies(token, user)) return 'ally';
   const type = creatureTypeOf(token);
   const among = (types: readonly string[]) => !!type && types.some((t) => t.trim().toLowerCase() === type);
   if ((attack.only && !among(attack.only)) || (attack.notOn && among(attack.notOn))) return 'type';

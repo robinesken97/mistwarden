@@ -5,7 +5,8 @@
  * SRD 5.1, Sanctuary: "any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom
  * saving throw. On a failed save, the creature must choose a new target or lose the attack or spell." An area is not stopped.
  *
- * - `againstWard` is asked by combat.request and contest.start before anything is spent, so choosing a new target costs nothing.
+ * - `againstWard` is asked by combat.request and contest.start once nothing else can refuse the attack, and what it took goes back on a
+ *   failure: an attack that is refused for another reason asks for no save, and choosing a new target costs nothing.
  *   By `automation.effects`: `auto` rolls the save and refuses the attack on a failure, `suggest` rolls it and says what it came to,
  *   `manual` only says that it is due.
  * - A failure holds while the attacker spends nothing of its turn: a new target, or the attack marked as used by hand, is the way on.
@@ -22,6 +23,7 @@
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
+import { areFoes } from '../utils/rules/effects/aura';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
 import type { CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -32,7 +34,6 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { knownTypeOf } from './areaTriggers';
-import { areFoes } from './areaZones';
 // Cycles (combatEvents.ts and turnEconomy.ts import this file), used at call time only.
 import { harmful } from './bindingSources';
 import { sheetOf } from './combatEvents';
@@ -134,10 +135,8 @@ export async function againstWard(io: Server, asker: Asker, attacker: Token, tar
           continue;
         }
         passed = saved.passed;
-        if (mode !== 'suggest') {
-          const mine = answers.get(campaignId) ?? new Map<string, Kept>();
-          answers.set(campaignId, mine.set(key, { passed, turn, at: Date.now() }));
-        }
+        const mine = answers.get(campaignId) ?? new Map<string, Kept>();
+        answers.set(campaignId, mine.set(key, { passed, turn, at: Date.now() }));
         if (passed && safe) {
           await markSafe(io, campaignId, onAttacker(attacker, by?.id), wardSource(w, target), safe);
         }

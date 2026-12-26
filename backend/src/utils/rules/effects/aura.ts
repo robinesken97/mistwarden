@@ -23,14 +23,29 @@ const worked = (value: DiceFormula, holder: unknown): DiceFormula => ({ count: M
 const isDice = (value: Formula | DiceFormula): value is DiceFormula => typeof value === 'object' && 'sides' in value && 'count' in value;
 const some = (value: number | DiceFormula): boolean => (typeof value === 'number' ? value : (value.count as number)) > 0;
 
+/** What of a token says whose side it is on. */
+export interface Sided { type?: string; disposition?: string | null; controlledBy?: string | null }
 /**
- * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, and else by side
- * (`sameSide`: the creature is on the holder's side). Allies where `reach` is absent.
+ * A token's side, for every aura: a player's own token is the party's, else its disposition decides (friendly, hostile, neutral). With
+ * none set, one a player controls is the party's and any other hostile. A sheet says nothing: the DM's villains have one too.
  */
-export function auraReaches(reach: AuraReach | undefined, sameSide: boolean, isHolder: boolean): boolean {
+export function sideOf({ type, disposition, controlledBy }: Sided): 'party' | 'hostile' | 'neutral' {
+  if (type === 'player' || disposition === 'friendly') return 'party';
+  if (disposition === 'hostile' || disposition === 'neutral') return disposition;
+  return controlledBy ? 'party' : 'hostile';
+}
+/** Whether two creatures are on one side, and whether on opposite ones. A neutral creature is nobody's ally and nobody's enemy. */
+export const areAllies = (a: Sided, b: Sided): boolean => sideOf(a) !== 'neutral' && sideOf(a) === sideOf(b);
+export const areFoes = (a: Sided, b: Sided): boolean => sideOf(a) !== 'neutral' && sideOf(b) !== 'neutral' && sideOf(a) !== sideOf(b);
+
+/**
+ * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, a neutral creature where it reaches all,
+ * and else by side. Allies where `reach` is absent.
+ */
+export function auraReaches(reach: AuraReach | undefined, creature: Sided, holder: Sided, isHolder: boolean): boolean {
   if (isHolder) return reach !== 'enemies';
   if (reach === 'all') return true;
-  return reach === 'enemies' ? !sameSide : sameSide;
+  return reach === 'enemies' ? areFoes(creature, holder) : areAllies(creature, holder);
 }
 
 /**
