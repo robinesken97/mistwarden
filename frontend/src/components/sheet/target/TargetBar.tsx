@@ -211,12 +211,28 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   if (!mine.length) {
     return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close" />;
   }
+  // Several lines scroll under one Close, as the list of rays does under its Cancel; a single one keeps its own at its end.
+  const several = mine.length > 1 || linesOf(eventEntry(mine[0].id, mine[0], [], viewer)).rows.length > 1;
+  const lines = mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} closes={!several} />);
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
-      {mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} />)}
+      {several ? (
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div role="group" aria-label="Results" tabIndex={0} className="flex max-h-44 min-w-0 flex-1 flex-col gap-4 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{lines}</div>
+          {RESULT_CLOSE}
+        </div>
+      ) : lines}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
     </div>
   );
+};
+
+const RESULT_CLOSE = <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>;
+
+/** The lines one event shows: one that names them all where several targets have nothing of their own (Bless), else one each. */
+const linesOf = (entry: ReturnType<typeof eventEntry>) => {
+  const together = entry.rows.length > 1 && entry.rows.every((r) => !r.result && !r.middle);
+  return { together, rows: together ? entry.rows.slice(0, 1) : entry.rows };
 };
 
 const COLUMN = 'flex w-18 shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-hairline pl-3';
@@ -245,12 +261,10 @@ function Names({ names, count }: { names: string; count: number }) {
 }
 
 /** The sketch's `.lg`: who was attacked with what, the die with its total, and what was taken or is still to come. */
-const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer }> = ({ props, core, result, event, viewer }) => {
+const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer; closes: boolean }> = ({ props, core, result, event, viewer, closes }) => {
   // The words, the ring and the figures are the log's own reading of the event.
   const entry = eventEntry(event.id, event, [], viewer);
-  // Several targets with nothing of their own to show (Bless) are one line that names them; else each has its line.
-  const together = entry.rows.length > 1 && entry.rows.every((r) => !r.result && !r.middle);
-  const rows = together ? entry.rows.slice(0, 1) : entry.rows;
+  const { together, rows } = linesOf(entry);
   const names = entry.rows.map((r) => r.name.text + (r.name.hidden ? ' (hidden)' : '')).join(', ');
   const waits = event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage);
   const forDm = !viewer.isGm && !!event.damage && event.stage === 'resolved';
@@ -307,7 +321,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
                 <span className={`text-sm text-ink-muted ${CAPS}`}>Damage</span>
               </div>
             ) : null}
-            <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>
+            {closes && RESULT_CLOSE}
           </div>
         );
       })}

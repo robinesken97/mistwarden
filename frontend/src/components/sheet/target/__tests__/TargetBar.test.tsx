@@ -272,6 +272,17 @@ describe('the result after a cast on several targets', () => {
     tall.mockRestore();
   });
 
+  it('scrolls a line per target inside a height limit, under one Close', () => {
+    const targets = Array.from({ length: 10 }, (_, i) => on(`Orc ${i + 1}`, { outcome: 'fail' }));
+    const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['dex'] }, targets });
+    const list = within(strip).getByRole('group', { name: 'Results' });
+    expect(list).toHaveClass('max-h-44', 'overflow-y-auto');
+    expect(list).toHaveTextContent(/Orc 1\D.*Orc 10/);
+    const close = within(strip).getAllByRole('button', { name: 'Close' });
+    expect(close).toHaveLength(1);
+    expect(list).not.toContainElement(close[0]);
+  });
+
   it('gives each its own strip where each has its own roll or outcome', () => {
     const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['cha'] }, targets: [on('Orc', { outcome: 'fail' }), on('Wolf', { outcome: 'success' })] });
     expect(strip).toHaveTextContent(/Orc.*Fail.*Wolf.*Success/);

@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (casts, the result strip, the log and real dice)
 - A spell that stays with its caster and attacks as it is cast, such as Spiritual Weapon, works with a target: the first attack deals its damage on a hit and the weapon stays for its duration.
 - After a cast on several targets the result strip names all of them, or how many when the names do not fit, and keeps no empty die column.
+- A result with a line for each target, such as Fireball on many creatures, scrolls within a set height and has one Close.
 - A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
 - With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
 - A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
