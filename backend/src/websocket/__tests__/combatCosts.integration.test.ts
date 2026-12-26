@@ -671,6 +671,16 @@ describe('a cast', () => {
       for (let i = 1; i < beams; i++) expect((await shot('Eldritch Blast', { groupId: cast.groupId })).ok).toBe(true);
       expect((await shot('Eldritch Blast', { groupId: cast.groupId })).ok).toBe(false);
     }
+    // Twinned Spell gives a second attack to a cast that makes one, and none to a cast that makes more.
+    await prisma.spellTemplate.create({ data: { campaignId, name: `Shard ${runId}`, level: 1, castingTime: '1 action', classes: ['Sorcerer'], projectiles: 1, projectilesPerSlot: 1 } });
+    for (const [name, level, slotLevel, attacks] of [['Eldritch Blast', 4, undefined, 2], ['Eldritch Blast', 5, undefined, 2], [`Shard ${runId}`, 5, 1, 2], [`Shard ${runId}`, 5, 3, 3]] as const) {
+      fight();
+      await setSheet({ ...classes('Sorcerer', level), featuresAndTraits: [{ name: 'Metamagic (Twinned Spell)', description: '' }] });
+      const spell = { ...twin, spell: { name, ...(slotLevel && { slotLevel }) } };
+      const cast = await shot(name, spell);
+      for (let i = 1; i < attacks; i++) expect(await shot(name, { ...spell, groupId: cast.groupId, targetTokenId: 'mira' })).toMatchObject({ ok: true });
+      expect((await shot(name, { ...spell, groupId: cast.groupId })).error).toBe('Every ray of this cast is made');
+    }
   });
 
   it('of a spell that is not prepared is refused in auto, warned about in suggest and to the DM, left alone by hand', async () => {

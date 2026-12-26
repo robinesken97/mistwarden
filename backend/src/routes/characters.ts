@@ -973,6 +973,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       && (sheetData as { concentration?: unknown }).concentration && isRaging(sheetData) && !isRaging(character.data)
       && (await campaignConcentrationMode(character.campaignId)) === 'auto') sheetData = withoutConcentration(sheetData);
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
+    const hpOf = (sheet: unknown) => (sheet as { hp?: Prisma.JsonValue } | null | undefined)?.hp;
+    const namesHp = hpOf(sheetData) !== undefined;
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
     // Run under the row's lock, in the transaction that writes the sheet: an effect that starts or ends meanwhile changes the
     // maximum, and what caps its sheet (services/effectFollow.ts) waits for the same lock.
@@ -1009,7 +1011,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // whatever the request sent for it, and writes none the stored sheet
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
-      const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
+      // The form stored now: one that started or ended since the read above is not put back.
+      const formed = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      // Hit points the save did not name came with the form read above: where that form is over, its end wrote newer ones.
+      if (!namesHp && hpOf(formed) !== undefined && !formOf(storedData)) Object.assign(formed as object, { hp: hpOf(storedData) });
+      const withRecord = sheetKeepingConversionRecord(sheetSystem, formed, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
       // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
       const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;
