@@ -93,7 +93,7 @@ async function calm(path, width, height) {
   const page = await open(path, width, height);
   await page.keyboard.press('Escape');
   await page.mouse.move(1, 1);
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1500); // the phone's map moves to its token after it loads
   return page.screenshot();
 }
 
