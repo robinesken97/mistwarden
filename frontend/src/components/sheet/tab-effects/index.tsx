@@ -42,7 +42,7 @@ import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { conditionKey } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
 import { ABILITY_NAME, mayEscape, useEscape, useOwnToken } from '@/components/character/useEscape';
 import DcPart from '@/components/ui/DcPart';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
@@ -194,7 +194,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const marked = effect.markTargetId ? actions.nameOf(effect.markTargetId) : undefined;
     const fromName = [view.sourceCharacterId, view.sourceTokenId].filter((id) => id && id !== characterId).map((id) => actions.nameOf(id!)).find(Boolean)
       ?? (effect.source.name !== effect.name ? effect.source.name : undefined);
-    const rounds = view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : undefined;
+    const rounds = view.remainingRounds !== null ? timeSpan(view.remainingRounds) : undefined;
     const left = rounds ?? effectLeft(view);
     const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName && !open ? [`from ${fromName}`] : [])];
     // The clock is always in sight; only "until ended" says nothing beside another fact.

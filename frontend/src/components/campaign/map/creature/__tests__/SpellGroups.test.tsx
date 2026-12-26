@@ -11,7 +11,7 @@ import type { CreatureCasting, CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
 
-const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
   campaign: { id: 'c', gameSystem: 'FIFTH_EDITION', automation: {} as Record<string, string> },
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
@@ -298,5 +298,50 @@ describe('a creature\'s spells in its block', () => {
   it('says that a spell list could not be read', () => {
     show({}, { unread: true });
     expect(screen.getByText('A spell list of this stat block could not be read. Count it by hand.')).toBeTruthy();
+  });
+
+  const holding = (spell: string) => useGameStore.getState().setTokens([{ ...token('mage', 1), creatureState: { concentration: { spell } } } as Token, token('orc', 2)], 'm');
+  const fogStart = { mapId: 'm', tokenId: 'mage', concentration: { start: { spell: 'Fog Cloud', librarySpellId: 'fo' } } };
+
+  it('begins the concentration of a spell cast without a target', async () => {
+    useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)], 'm');
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
+  });
+
+  it('starts nothing where that spell is the one held, begun by the area placed for it', async () => {
+    holding('Fog Cloud');
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+  });
+
+  it('asks first where another spell is held, and "Keep it" keeps it', async () => {
+    holding('Bane');
+    show();
+    await press('Cast Fog Cloud');
+    await screen.findByText('End concentration on Bane?');
+    expect(stepSpell).not.toHaveBeenCalled();
+    await press('Keep it');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalledWith('fog cloud', 1));
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+  });
+
+  it('"End it" begins the new one, and by hand nothing is asked or started', async () => {
+    holding('Bane');
+    show();
+    await press('Cast Fog Cloud');
+    await screen.findByText('End concentration on Bane?');
+    await press('End it');
+    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
+    cleanup();
+    vi.clearAllMocks();
+    campaign.campaign.automation = { concentration: 'manual' };
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
+    expect(socket.updateCreature).not.toHaveBeenCalled();
   });
 });

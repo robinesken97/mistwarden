@@ -262,6 +262,8 @@ export interface TurnClaim {
   uses?: 'readied' | 'casting';
   /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
   frenzy: boolean;
+  /** A strike of Flurry of Blows: paired on the turn in every mode (takeClaim), the DM's secret one too. `gm`: asked by the DM. */
+  flurry?: { gm: boolean };
   /** What the DM alone is told once the request is accepted, or null. Not to be waited for: the asker's answer must not come later for it. */
   forDm?: () => Promise<string | null>;
 }
@@ -294,6 +296,7 @@ export async function turnClaim(
   const manual = mode === 'manual';
   const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', ...(request.anyway && { anyway: true }), hooks: [], frenzy: false };
   if (manual) claim.endsWalk = !(request.kind === 'attack' && request.reaction);
+  if (request.kind === 'attack' && !request.spell && !request.reaction && request.bonus === 'flurry') claim.flurry = { gm: role === 'GM' };
   // A spell let go or a long casting that is done: whatever the mode, it is cast now and held no more.
   if (request.spell && !rayOfThisTurn && !request.goesOn && inFight(getState(campaignId), actor.id)) {
     const row = await spellRow();
@@ -414,7 +417,7 @@ export function slotClaim(role: string | undefined, gameSystem: string | null, s
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
  * `undo` gives the payment back (null where nothing was counted). `open`: the opened bonus attack it is.
  */
-export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus } | { ok: false; error: string; anyway?: true } {
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus; ki?: boolean } | { ok: false; error: string; anyway?: true } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
@@ -429,16 +432,23 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     const cast = changeEconomy(campaignId, tokenId, (e) => { held = e[uses]; return held ? withoutHeld(e, uses) : null; });
     return { ok: true, warnings: claim.problems, undo: cast.ok && held ? () => changeEconomy(campaignId, tokenId, (e) => ({ ...e, [uses]: held })).ok : null };
   }
+  const flurry = !!claim.flurry && inFight(state, tokenId);
+  // Refused as the other ki moves are off the monk's turn (the DM may).
+  if (flurry && !claim.flurry!.gm && !ownTurn) return { ok: false, error: 'Not your turn' };
   const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
-  const counts = inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
+  const counts = flurry || inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
   let open: OpenBonus | undefined;
+  let ki: boolean | undefined;
   const counted = changeEconomy(campaignId, tokenId, (before) => {
     const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: ['attackAction'], hooks: claim.hooks }] } : before;
     if (walk) delete e.straight;
-    if (!cost) return e;
-    const { economy, problems, open: taken } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
+    const struck = flurry ? { ...e, flurry: [...(e.flurry ?? []), eventId] } : e;
+    if (flurry) ki = (e.flurry?.length ?? 0) % 2 === 0;
+    // Off its turn (the DM) nothing of a turn is taken.
+    if (!cost || (flurry && !ownTurn)) return struck;
+    const { economy, problems, open: taken } = takeTurn(struck, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.some((p) => p !== NET_ALONE || !claim.anyway)) return problems[0];
     warnings.push(...problems);
     open = taken;
@@ -450,7 +460,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     const given = giveBack(e, eventId);
     return walk && !e.straight ? { ...(given ?? e), straight: walk } : given;
   };
-  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }) };
+  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }), ...(flurry && { ki }) };
 }
 
 // ── Help and Frenzy ──
