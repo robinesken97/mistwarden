@@ -242,7 +242,7 @@ function Terrain() {
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Token card</h2>
                 <div className="relative h-[8rem] rounded-xl bg-[#14161b]">
-                  <TokenDetailsCard token={FANATIC} square={FANATIC.position} hp={null} mayMove gmView terrain="In Spike Growth, difficult terrain" />
+                  <TokenDetailsCard token={FANATIC} hp={null} mayMove gmView terrain="In Spike Growth, difficult terrain" />
                 </div>
               </section>
               <section className="flex flex-col gap-2">

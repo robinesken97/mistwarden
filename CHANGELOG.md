@@ -13,6 +13,17 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A creature's editor says that a grown block shows its printed numbers. A replacing growth formula keeps the printed number, a lowered and raised hit point maximum heals nobody, and damage after other words of a "Hit:" grows too.
 - The builder's "Starting level", gold and sources stand centred, the gold box is as wide as its largest value, and scrolled content fades out at an editor's foot.
 
+### Changed (pages, files, admin and scene windows)
+- A window's buttons stay in view while its content scrolls, and narrow windows fill their width with them.
+- Deleting something for good looks the same everywhere: a red button and the name under the title.
+- Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
+- The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
+- Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
+
+### Changed (table windows and cards)
+- The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
+- A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
+
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.

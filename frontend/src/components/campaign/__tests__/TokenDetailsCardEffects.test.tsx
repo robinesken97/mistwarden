@@ -25,7 +25,7 @@ const effect = (id: string, name: string, extra: Partial<EffectView> = {}): Effe
   effect: { name, source: { kind: 'spell', name }, modifiers: [] }, ...extra,
 });
 const show = (t: Token, props: { onClose?: () => void; docked?: boolean } = {}) =>
-  render(<TokenDetailsCard token={t} square={t.position} hp={null} mayMove onEndEffect={socket.emitEffectEnd} onAcceptEffect={socket.emitEffectAccept} {...props} />);
+  render(<TokenDetailsCard token={t} hp={null} mayMove onEndEffect={socket.emitEffectEnd} onAcceptEffect={socket.emitEffectAccept} {...props} />);
 
 beforeEach(() => {
   cleanup();
@@ -124,7 +124,7 @@ describe('the rows (approved token mock, cards 7 and 8)', () => {
 
   it('gives the GM a Hide switch beside End, pressed and chipped Hidden on a DM-only effect', async () => {
     useGameStore.setState({ effects: [effect('e1', 'Bane', { hidden: true }), effect('e2', 'Bless')] });
-    render(<TokenDetailsCard token={token()} square={{ x: 4, y: 19 }} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={socket.emitEffectEnd} onHideEffect={socket.emitEffectHide} />);
+    render(<TokenDetailsCard token={token()} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={socket.emitEffectEnd} onHideEffect={socket.emitEffectHide} />);
     const bane = screen.getByText('Bane').closest('li')!;
     expect(within(bane).getByRole('button', { name: 'Hide Bane' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(bane).getByText('Hidden')).toBeTruthy();

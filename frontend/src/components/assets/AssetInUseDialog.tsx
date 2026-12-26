@@ -41,10 +41,11 @@ export default function AssetInUseDialog({
     <ConfirmDialog
       isOpen={isOpen}
       title="Asset is in use"
-      message={`“${assetName}” is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it.`}
+      subtitle={assetName}
+      message="This asset is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it."
       confirmLabel="Delete anyway"
       icon={TriangleAlert}
-      variant="quiet"
+      variant="danger"
       isLoading={isLoading}
       onConfirm={onConfirm}
       onCancel={onCancel}

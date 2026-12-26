@@ -101,9 +101,9 @@ const create = async () => {
 describe('Draw a map', () => {
   it('starts at 70 px a square on parchment, with no picture to choose', () => {
     open();
-    expect(screen.getByRole('spinbutton', { name: 'Detail (pixels per square)' })).toHaveValue(70);
-    expect(screen.getByRole('button', { name: 'Parchment' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('It is painted at 1,400 × 1,400 px.')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Grid size (px)' })).toHaveValue(70);
+    expect(screen.getByRole('radio', { name: 'Parchment' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText('It is painted at 1400 × 1400 px.')).toBeInTheDocument();
     expect(screen.queryByText(/Drawn at/)).toBeNull();
   });
 
@@ -112,7 +112,7 @@ describe('Draw a map', () => {
     setSize('Width (squares)', 100);
     setSize('Height (squares)', 100);
     expect(screen.getByText('Drawn at 40 px a square so it can be edited on any device.')).toBeInTheDocument();
-    expect(screen.getByText('It is painted at 4,000 × 4,000 px.')).toBeInTheDocument();
+    expect(screen.getByText('It is painted at 4000 × 4000 px.')).toBeInTheDocument();
   });
 
   it('refuses a map too large to draw even at the smallest grid size', () => {
@@ -129,7 +129,7 @@ describe('Draw a map', () => {
     name('  The Crypt ');
     setSize('Width (squares)', 100);
     setSize('Height (squares)', 50);
-    fireEvent.click(screen.getByRole('button', { name: 'Stone' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Stone' }));
     await create();
 
     // One canvas a pixel a square, filled with the colour chosen, and let go of after;
@@ -219,7 +219,7 @@ describe('Create scene\'s size boxes', () => {
   // Their labels were tied to nothing, so a screen reader named the boxes nothing.
   it('are named by their labels', () => {
     open();
-    for (const name of ['Width (squares)', 'Height (squares)', 'Detail (pixels per square)']) {
+    for (const name of ['Width (squares)', 'Height (squares)', 'Grid size (px)']) {
       expect(screen.getByRole('spinbutton', { name })).toBeInTheDocument();
     }
   });

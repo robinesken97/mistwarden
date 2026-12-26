@@ -120,7 +120,7 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
         </EditorField>
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Race" id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Species" id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
         <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.background || ''} onChange={(value) => update('background', value)} />

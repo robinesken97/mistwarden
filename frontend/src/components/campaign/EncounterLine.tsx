@@ -10,6 +10,7 @@ import { Hint } from '@/components/ui/Block';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import TurnLine from './TurnLine';
+import { formatCount } from '@/utils/format';
 
 /** The most tokens one rating takes (backend validators/xp.ts). */
 const TOKENS_MAX = 200;
@@ -39,7 +40,7 @@ export default function EncounterLine({ campaignId, tokenIds }: { campaignId: st
   return (
     <TurnLine
       ring={<span className="grid size-8 place-items-center"><Swords className="size-6" /></span>}
-      sub={`${data.adjustedXp.toLocaleString()} adjusted XP.${without > 0 ? ` ${without} without XP.` : ''}`}
+      sub={`${formatCount(data.adjustedXp)} adjusted XP.${without > 0 ? ` ${without} without XP.` : ''}`}
     >
       {data.step ? data.step.name : `Below ${data.thresholds[0].name}`}
     </TurnLine>

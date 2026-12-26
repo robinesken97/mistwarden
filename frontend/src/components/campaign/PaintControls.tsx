@@ -132,6 +132,8 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
     <ColourGrid label={label} swatches={PAINT_COLOURS} value={settings[slot]} onChange={(value) => onSettingsChange({ [slot]: value })} />
   );
 
+  const toolHint = <Hint className={strip ? 'mb-u16' : undefined}>{HINTS[tool]}</Hint>;
+
   return (
     <RailCard
       title="Mapmaker"
@@ -141,9 +143,11 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       strip={strip}
       // The sketch's phone sheet holds the whole card; a strip leaves the map room to paint on.
       // shortcut: a phone on its side leaves about 100 px of body (no head there, Done closes); a side card when Robin asks.
-      className={strip ? 'max-h-[70cqh]! short:max-h-[75cqh]!' : undefined}
+      className={strip ? 'max-h-[75cqh]!' : undefined}
       headProps={strip ? { className: 'short:hidden' } : drag?.head}
-      foot={(
+      foot={(<>
+        {/* A strip has no room for the whole body: the hint stands over the buttons, never cut. */}
+        {strip && toolHint}
         <ButtonRow more={<CardMore actions={[
           { id: 'download', label: 'Download picture', run: onDownload },
           ...(drag?.reset ? [{ id: 'reset', label: 'Reset position', run: drag.reset }] : []),
@@ -153,7 +157,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
             {saving ? <Loader2 className="mx-auto size-5 animate-spin" aria-hidden="true" /> : 'Save'}
           </CardButton>
         </ButtonRow>
-      )}
+      </>)}
     >
       <Hint>{unsaved && !saving ? 'Not saved yet. After Done it stays on your screen until you save.' : 'Until you save, your painting stays on your screen only.'}</Hint>
       {signedOut && unsaved && <SignedOutNotice />}
@@ -181,7 +185,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
           <span className={SEGMENT_LABEL}>Redo</span>
         </button>
       </div>
-      <Hint>{HINTS[tool]}</Hint>
+      {!strip && toolHint}
 
       {tool === 'select' && selection && (
         <div role="group" aria-label="Selection" className="mt-u12 grid shrink-0 grid-cols-4 gap-u8">

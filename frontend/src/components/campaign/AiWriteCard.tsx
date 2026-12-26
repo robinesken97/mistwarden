@@ -101,7 +101,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
     try {
       await api.createNote(campaignId, preview.title, preview.text);
       useOpenNote.getState().refresh?.();
-      setStatus({ error: false, text: `Saved as “${preview.title}” in Notes.` });
+      setStatus({ error: false, text: `Saved as "${preview.title}" in Notes.` });
     } catch (err) {
       setStatus({ error: true, text: apiErrorMessage(err) ?? 'The note could not be saved.' });
     } finally {
@@ -112,7 +112,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
   const insert = () => {
     if (!preview || !openNote) return;
     openNote.insert(preview.text);
-    setStatus({ error: false, text: `Inserted into “${openNote.title}”.` });
+    setStatus({ error: false, text: `Inserted into "${openNote.title}".` });
   };
 
   const body = (
@@ -152,7 +152,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
       {status && !status.error ? (
         <p role="status" className="hint text-sm text-ink-muted">{status.text}</p>
       ) : preview && !status && (
-        <Hint>{openNote ? `Inserts at the cursor in “${openNote.title}”, open in Notes.` : 'No note open in Notes. Open one to insert into it.'}</Hint>
+        <Hint>{openNote ? `Inserts at the cursor in "${openNote.title}", open in Notes.` : 'No note open in Notes. Open one to insert into it.'}</Hint>
       )}
       {preview && (
         <div className="mt-u4 grid shrink-0 grid-cols-2 gap-u8">

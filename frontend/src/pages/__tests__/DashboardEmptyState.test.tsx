@@ -26,5 +26,13 @@ import DashboardPage from '../DashboardPage';
 
 it('names the Dungeon Master in full where a newcomer first reads of the role', () => {
   render(<DashboardPage />);
-  expect(screen.getByText(/As its Dungeon Master \(DM\), you'll be able to invite players/)).toBeTruthy();
+  expect(screen.getByText(/its Dungeon Master \(DM\)/)).toBeTruthy();
+});
+
+it('offers each empty column its first step as a button, "Create campaign" once and alone in the primary colour', () => {
+  render(<DashboardPage />);
+  const create = screen.getAllByRole('button', { name: 'Create campaign' });
+  expect(create).toHaveLength(1);
+  const character = screen.getByRole('button', { name: 'Create character' });
+  expect(create[0].className).not.toBe(character.className);
 });

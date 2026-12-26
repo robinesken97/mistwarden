@@ -8,8 +8,8 @@
 // what a button hopes for. Rendered for the DM alone (MapCanvas).
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useId, useRef, useState } from 'react';
-import { EyeOff } from 'lucide-react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { Token } from '@/types';
@@ -95,7 +95,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <StatusPill size="md" tone={shown ? 'ok' : 'warn'} icon={shown ? undefined : EyeOff}>{shown ? 'Found' : 'Hidden'}</StatusPill>
+          {shown ? <StatusPill size="md" tone="ok">Found</StatusPill> : <HiddenMark />}
           <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Disabled' : 'Armed'}</StatusPill>
         </div>
         <div className="grid grid-cols-2 gap-3">

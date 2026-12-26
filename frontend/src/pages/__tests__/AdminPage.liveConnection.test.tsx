@@ -133,8 +133,8 @@ describe('the WS light on the status card', () => {
   it('does not say Working before the check has answered', async () => {
     renderPage();
 
-    await waitFor(() => expect(part('DB')).toBe('Working'));
-    expect(part('WS')).toBe('Checking.');
+    await waitFor(() => expect(part('Database')).toBe('Working'));
+    expect(part('Live connection')).toBe('Checking.');
     expect(screen.queryByText('Healthy')).toBeNull();
   });
 
@@ -144,7 +144,7 @@ describe('the WS light on the status card', () => {
 
     act(() => socket.connectOver('websocket'));
 
-    await waitFor(() => expect(part('WS')).toBe('Working'));
+    await waitFor(() => expect(part('Live connection')).toBe('Working'));
     expect(screen.getByText('Healthy')).toBeInTheDocument();
     expect(socket.disconnect).toHaveBeenCalled();
     sentNothing(socket);
@@ -159,7 +159,7 @@ describe('the WS light on the status card', () => {
       socket.io.engine.fire('upgrade', { name: 'websocket' });
     });
 
-    await waitFor(() => expect(part('WS')).toBe('Working'));
+    await waitFor(() => expect(part('Live connection')).toBe('Working'));
     expect(socket.disconnect).toHaveBeenCalled();
     sentNothing(socket);
   });
@@ -170,10 +170,10 @@ describe('the WS light on the status card', () => {
     const socket = await opened();
 
     act(() => socket.connectOver('polling'));
-    expect(part('WS')).toBe('Checking.');
+    expect(part('Live connection')).toBe('Checking.');
     await act(() => vi.advanceTimersByTimeAsync(60_000));
 
-    expect(part('WS')).toBe('Polling only');
+    expect(part('Live connection')).toBe('Polling only');
     expect(screen.getByText('Degraded')).toBeInTheDocument();
     expect(screen.getByText(/Tables work, but slower/)).toBeInTheDocument();
     expectGuideLink(screen.getByRole('link', { name: /WebSocket settings/ }), 'minimum-proxy-requirements');
@@ -187,7 +187,7 @@ describe('the WS light on the status card', () => {
 
     act(() => socket.fire('connect_error', new Error('xhr poll error')));
 
-    await waitFor(() => expect(part('WS')).toBe('Down'));
+    await waitFor(() => expect(part('Live connection')).toBe('Down'));
     expect(screen.getByText('Degraded')).toBeInTheDocument();
     expect(screen.getByText(/Tables cannot connect/)).toBeInTheDocument();
     expectGuideLink(
@@ -205,7 +205,7 @@ describe('the WS light on the status card', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(60_000));
 
-    expect(part('WS')).toBe('Down');
+    expect(part('Live connection')).toBe('Down');
     expect(socket.disconnect).toHaveBeenCalled();
     sentNothing(socket);
   });
@@ -251,14 +251,14 @@ describe('the WS light on the status card', () => {
     renderPage();
     const first = await opened();
     act(() => first.connectOver('websocket'));
-    await waitFor(() => expect(part('WS')).toBe('Working'));
+    await waitFor(() => expect(part('Live connection')).toBe('Working'));
 
     await userEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 
     await waitFor(() => expect(live.sockets).toHaveLength(2));
-    expect(part('WS')).toBe('Checking.');
+    expect(part('Live connection')).toBe('Checking.');
     act(() => live.sockets[1].fire('connect_error', new Error('websocket error')));
-    await waitFor(() => expect(part('WS')).toBe('Down'));
+    await waitFor(() => expect(part('Live connection')).toBe('Down'));
   });
 
   // The row went from Checking. to its answer with nothing to tell a screen
@@ -267,14 +267,14 @@ describe('the WS light on the status card', () => {
   it('says the answer to a screen reader once, and not each check that ends the same', async () => {
     renderPage();
     const first = await opened();
-    const card = screen.getByText('WS').closest('section');
+    const card = screen.getByText('Live connection').closest('section');
     if (!(card instanceof HTMLElement)) throw new Error('The health group is not on the page');
     const said = within(card).getByRole('status');
     expect(said).toHaveTextContent(/^$/);
 
     act(() => first.connectOver('websocket'));
-    await waitFor(() => expect(said).toHaveTextContent('WS: Working'));
-    for (const label of ['API', 'DB', 'WS']) {
+    await waitFor(() => expect(said).toHaveTextContent('Live connection: Working'));
+    for (const label of ['Server', 'Database', 'Live connection']) {
       expect(screen.getByText(label).closest('[aria-live], [role="status"], [role="alert"], [role="log"]')).toBeNull();
     }
 
@@ -284,15 +284,15 @@ describe('the WS light on the status card', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Refresh/ }));
     await waitFor(() => expect(live.sockets).toHaveLength(2));
-    expect(part('WS')).toBe('Checking.');
+    expect(part('Live connection')).toBe('Checking.');
     act(() => live.sockets[1].connectOver('websocket'));
-    await waitFor(() => expect(part('WS')).toBe('Working'));
+    await waitFor(() => expect(part('Live connection')).toBe('Working'));
     expect(changes.concat(watcher.takeRecords())).toEqual([]);
 
     await userEvent.click(screen.getByRole('button', { name: /Refresh/ }));
     await waitFor(() => expect(live.sockets).toHaveLength(3));
     act(() => live.sockets[2].fire('connect_error', new Error('websocket error')));
-    await waitFor(() => expect(said).toHaveTextContent('WS: Down'));
+    await waitFor(() => expect(said).toHaveTextContent('Live connection: Down'));
     watcher.disconnect();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
+import { formatCount,
   formatDate,
   formatDateTime,
   formatRelativeTime,
@@ -162,7 +162,7 @@ describe('formatDuration', () => {
 
   it('gives the largest whole unit, as the Admin Panel shows timeouts', () => {
     expect(lengths.map((ms) => formatDuration(ms, 'largest'))).toEqual(
-      ['0s', '29s', '30s', '1m', '1m', '1h', '1h', '2h', '1d'],
+      ['0s', '29s', '30s', '1m', '1m', '1h', '1h', '2h', '1 day'],
     );
   });
 
@@ -184,5 +184,12 @@ describe('dayText', () => {
     expect(dayText(new Date(2026, 8, 6), now)).toBe('6 Sep');
     expect(dayText(new Date(2025, 11, 16), now)).toBe('16 Dec 2025');
     expect(dayText(new Date(2026, 8, 6), now, true)).toBe('6 Sep 2026');
+  });
+});
+
+describe('formatCount', () => {
+  it('groups from five digits on, with a point', () => {
+    expect(formatCount(1350)).toBe('1350');
+    expect(formatCount(30000)).toBe('30.000');
   });
 });

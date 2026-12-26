@@ -33,6 +33,8 @@ import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
 import { TOUR_START_EVENT } from '@/components/campaign/tour/tourSteps';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { Table, noop } from './panelHarness';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 
 const KIND = new URLSearchParams(window.location.search).get('c') ?? 'aiwrite';
 
@@ -76,7 +78,7 @@ function Rail() {
       <RailCard title="Draw" icon={ic(Pencil)} label="Drawing tools" closeLabel="Put the drawing tools away" onClose={noop}><p className="text-sm text-ink-muted">Pick a pen.</p></RailCard>
       <RailCard title="Measure" icon={ic(Ruler)} onClose={noop}><p className="text-sm text-ink-muted">Drag on the map.</p></RailCard>
       <RailCard title="Spell area" icon={ic(Zap)} onClose={noop}><p className="text-sm text-ink-muted">Choose a shape.</p></RailCard>
-      <RailCard title="Teleport" closeLabel="Close Teleport" onClose={noop}><p className="text-sm text-ink-muted">Pick a square.</p></RailCard>
+      <RailCard title="Teleport" icon={<SymbolGlyph src={teleportSymbol} />} closeLabel="Close Teleport" onClose={noop}><p className="text-sm text-ink-muted">Pick a square.</p></RailCard>
       <RailCard title="Spirit Layer" icon={Ghost} onClose={noop}><p className="text-sm text-ink-muted">Show the spirit tokens.</p></RailCard>
       <RailCard title="Active effects" icon={Sparkles} onClose={noop}><p className="text-sm text-ink-muted">Nothing active.</p></RailCard>
     </div>

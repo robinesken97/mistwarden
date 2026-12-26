@@ -23,11 +23,11 @@ export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)]';
 
 /** The filled search field with its magnifier, and an X once something is typed. */
-export function SearchBox({ value, onChange, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (value: string) => void }) {
+export function SearchBox({ value, onChange, well = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (value: string) => void; /** On a page: the black well of every field. */ well?: boolean }) {
   return (
-    <div className="relative min-w-0 flex-1 rounded-ui bg-fill">
+    <div className={cn('relative min-w-0 flex-1 rounded-ui', !well && 'bg-fill')}>
       <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-      <Input type="search" {...props} value={value} onChange={(e) => onChange(e.target.value)} className={cn('h-11 border-transparent bg-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', value && 'pr-11')} />
+      <Input type="search" {...props} value={value} onChange={(e) => onChange(e.target.value)} className={cn('h-11 border-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', !well && 'bg-transparent', value && 'pr-11')} />
       {value && (
         <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
           <X className="size-5" aria-hidden="true" />

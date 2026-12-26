@@ -77,7 +77,7 @@ function Doors() {
       <RailCard title="DM tools" icon={Layers} onClose={noop}>
         <GmWallControls wallMode="wall-select" onWallModeChange={noop} wallType="wall" onWallTypeChange={noop} snapToGrid onSnapToGridChange={noop} snapToEndpoint={false} onSnapToEndpointChange={noop}
           wallCount={9} onClearAll={noop} wallColor="#f97316" onWallColorChange={noop} selectedCount={1} selectedSegmentType={door.type} selectedDoorLock={doorLockOf(door)}
-          onSelectedDoorLockChange={(change) => setDoor((d) => withDoorLock(d, change))} />
+          onSelectedDoorLockChange={(change) => setDoor((d) => withDoorLock(d, change))} onUndo={noop} onRedo={noop} />
       </RailCard>
       <Stage label="The DM's map: secret, stuck, both" draw={drawDm} />
       <Stage label="A player's map" draw={drawPlayer} />
