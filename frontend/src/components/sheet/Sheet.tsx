@@ -57,7 +57,7 @@ const RING_TONE = { concentration: 'concentration', harms: 'harm', helps: 'plain
 /** As many state rings as fit beside the name; more are counted in a "+N". */
 const RINGS_SHOWN = 3;
 /** The wide band's left side: name and hit points in one row, the facts under them, beside them from 1400 px. */
-const BAND_LEFT = 'grid min-w-0 content-center grid-cols-[minmax(0,1fr)_12rem] items-center gap-x-6 gap-y-3 pr-6 min-[1400px]:grid-cols-[minmax(0,1fr)_11rem_15rem] [&_[data-head-name]>.parts-line]:col-span-1 [&>*]:col-span-full [&>:first-child]:col-span-1 [&>:first-child]:col-start-1 [&>:first-child]:row-start-1';
+const BAND_LEFT = 'grid min-w-0 content-center grid-cols-[minmax(0,1fr)_12rem] items-center gap-x-6 gap-y-3 pr-6 min-[1400px]:grid-cols-[minmax(0,1fr)_11rem_15rem] min-[1400px]:[&_[data-head-name]>.parts-line]:col-span-1 [&>*]:col-span-full [&>:first-child]:col-span-1 [&>:first-child]:col-start-1 [&>:first-child]:row-start-1';
 const BAND_FACTS = '[&>[data-head-facts]]:mt-0 min-[1400px]:col-span-1! min-[1400px]:col-start-3 min-[1400px]:row-start-1';
 
 interface Props extends SheetProps {
