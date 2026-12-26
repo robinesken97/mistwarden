@@ -287,10 +287,11 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
     });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
     const ids = gone.map((t) => t.id);
-    const held = await tx.activeEffect.findMany({ where: { campaignId, concentrationOf: { in: ids } }, select: { targetTokenId: true } });
+    // What ends on somebody else (its concentration, its hold) is told, although the creature itself never was.
+    const onThem = await tx.activeEffect.count({ where: { campaignId, targetTokenId: { in: ids } } });
     const rows: EndedRow[] = [];
-    const ended = await endEffectsOfTokens(campaignId, ids, tx, rows);
-    return { gone, freed, fates, rows, ended, elsewhere: held.some((r) => !r.targetTokenId || !ids.includes(r.targetTokenId)), changed: next.filter((t) => !before.includes(t)) };
+    const ended = await endEffectsOfTokens(campaignId, gone, tx, rows);
+    return { gone, freed, fates, rows, ended, elsewhere: ended > onThem, changed: next.filter((t) => !before.includes(t)) };
   });
   if (!done) return;
   // The order loses them in the same breath: nothing is awaited between the write and this.

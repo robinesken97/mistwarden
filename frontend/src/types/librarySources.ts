@@ -124,6 +124,9 @@ export interface RuleParams {
   playersPushFreely?: boolean;
   castInForm?: boolean;
   waterCombat?: boolean;
+  waterFire?: boolean;
+  longCasting?: boolean;
+  longRestLimit?: boolean;
   instantDeath?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;

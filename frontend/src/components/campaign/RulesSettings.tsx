@@ -380,6 +380,24 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
+            <SettingsRow label="Fire under water" hint="Creatures under water take half damage from fire.">
+              <OnOff label="Fire under water" checked={table.waterFire} onChange={(v) => saveTable({ waterFire: v },
+                v ? 'Fire does half damage under water now.' : 'Fire does full damage under water now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
+            <SettingsRow label="Long casting times" hint="In a fight, a spell that takes a minute or more needs the action of each turn. When off, one action casts it.">
+              <OnOff label="Long casting times" checked={table.longCasting} onChange={(v) => saveTable({ longCasting: v },
+                v ? 'Long casting times take each turn\'s action now.' : 'One action casts any spell now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
+            <SettingsRow label="One long rest a day" hint="Tells you of a second long rest within 24 hours of the campaign's time. It can be taken anyway.">
+              <OnOff label="One long rest a day" checked={table.longRestLimit} onChange={(v) => saveTable({ longRestLimit: v },
+                v ? 'You are told of a second long rest now.' : 'Long rests are not counted now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments

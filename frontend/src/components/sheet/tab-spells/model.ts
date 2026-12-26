@@ -3,13 +3,13 @@
 
 import { innateEntries } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { castingTimeOf, spellCost, type Cost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
-import type { FifthEditionCharacterData, FifthEditionSpell as Spell, FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems';
+import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEditionSpell as Spell, FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import type { InnateSpell } from '@/utils/rules/effects';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
 import { castingClasses, spellClass } from '@/utils/rules/spellAbility';
-import { levelName, type SlotPool } from '@/utils/sheetMechanics';
+import { concentratesOn, levelName, type SlotPool } from '@/utils/sheetMechanics';
 
 export type SpellFilter = 'all' | Cost | 'ritual' | 'concentration';
 
@@ -55,6 +55,10 @@ export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArr
   ];
 }
 
+/** Whether the sheet concentrates on the row's spell. */
+export const concentratesOnRow = (held: FifthEditionConcentration | null | undefined, { spell, linked }: Pick<SpellsRow, 'spell' | 'linked'>) =>
+  concentratesOn(held, { id: linked?.id ?? spell.librarySpellId, name: spell.name });
+
 /** An innate spell stands under the level it is cast at. */
 export const levelOf = (row: SpellsRow) => row.innate?.level ?? row.spell.level;
 
@@ -62,9 +66,9 @@ export const levelOf = (row: SpellsRow) => row.innate?.level ?? row.spell.level;
  * One group per level with a shown spell; unfiltered also each level that only has slots. A pact pool stands beside the level's own.
  * The spell concentrated on (`held`) stays under every filter: its row holds the only End.
  */
-export function levelGroups(spellcasting: Spellcasting | undefined, rows: readonly SpellsRow[], filter: SpellFilter, held?: string): LevelGroup[] {
+export function levelGroups(spellcasting: Spellcasting | undefined, rows: readonly SpellsRow[], filter: SpellFilter, held?: FifthEditionConcentration | null): LevelGroup[] {
   const chips = slotChips({ spellcasting });
-  const shown = rows.filter((row) => filter === 'all' || row.spell.name === held
+  const shown = rows.filter((row) => filter === 'all' || concentratesOnRow(held, row)
     || (filter === 'ritual' || filter === 'concentration' ? row.spell[filter] : spellCost(castingTimeOf(row))?.cost === filter));
   const levels = [...new Set([...shown.map(levelOf), ...(filter === 'all' ? chips.map((chip) => chip.level) : [])])].sort((a, b) => a - b);
   return levels.map((level) => ({

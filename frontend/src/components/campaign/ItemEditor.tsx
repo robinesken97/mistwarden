@@ -189,13 +189,14 @@ export function draftInput(d: Draft): ItemInput | string {
 }
 
 /** The count, the die and, for the damage, its type. `of` tells a screen reader which dice these are. */
-function DiceFields({ value, onChange, of = '', type }: {
+export function DiceFields({ value, onChange, of = '', type }: {
   value: string; onChange: (dice: string) => void; of?: string; type?: ReactNode;
 }) {
   const [count, die] = splitDice(value);
   const countId = useId();
   return (
-    <div className="field-row grid grid-cols-[1fr_1.2fr_2.4fr] items-start gap-x-2">
+    // The die is never narrower than its "d12": on a phone the letters broke under each other.
+    <div className="field-row grid grid-cols-[1fr_minmax(max-content,1.2fr)_2.4fr] items-start gap-x-2">
       <EditorField label="Dice" htmlFor={countId}>
         <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
       </EditorField>

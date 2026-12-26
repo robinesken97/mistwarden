@@ -75,12 +75,23 @@ export interface TurnEconomy {
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
-  readied?: { trigger: string };
+  readied?: {
+    trigger: string;
+    /** The spell cast with Ready, held by concentration until it is let go (services/heldSpells.ts). */
+    spell?: HeldSpell;
+    /** The reaction was taken: the spell is let go and can be cast now. */
+    released?: true;
+  };
+  /**
+   * A spell with a casting time of a minute or more under way (services/heldSpells.ts): how many turns' actions it takes,
+   * how many it has had, and the creature's turn (turnsBegun) that gave the last one. Goes on past a turn start.
+   */
+  casting?: { spell: HeldSpell; rounds: number; done: number; at: number };
   /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts moveIsSlowed). Absent: not chosen, any speed the creature has (services/creatureSpeeds.ts moveKinds). */
   moving?: MoveMode;
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
   weaponChanges?: number;
-  /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
+  /** Each Dash, Disengage and Dodge taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
   taken?: TakenMove[];
   /**
    * The Attack action under way (services/turnCosts.ts): the weapon attacks still to make and how many it gave, both null
@@ -90,6 +101,11 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /**
+   * The Flurry of Blows strikes of this turn, by combat event id, in every automation mode and the DM's secret ones too: an
+   * odd number leaves one strike open, and each pair costs 1 ki (services/combatCosts.ts takeClaim). To the DM and the controller.
+   */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn: `action` was free again. */
@@ -105,6 +121,9 @@ export interface TurnEconomy {
   /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
   open?: OpenBonus[];
 }
+
+/** A spell its caster holds: the library's id where it has one, and the slot it goes with (null for a cantrip or a ritual). */
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
 
 /** An attack or a Dash of this turn. */
 export interface TurnEvent {
@@ -152,8 +171,8 @@ export interface CountedAct {
   unlocked?: string;
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
+/** One Dash, Disengage or Dodge: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage' | 'dodge'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
@@ -161,11 +180,11 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
+/** The economy without what a readied action waits for, the spell being cast, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
-    readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+    readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
   } = economy;
   return rest;
 }
@@ -248,7 +267,8 @@ export function startTurn(state: CombatState): CombatState {
   // What the turn before opened is over with it.
   for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; delete c.economy.struck; }
   if (acting) {
-    acting.economy = freshEconomy();
+    const { casting } = economyOf(acting);
+    acting.economy = { ...freshEconomy(), ...(casting && { casting }) };
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
   }
   state.turnId = randomUUID();

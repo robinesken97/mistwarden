@@ -62,6 +62,12 @@ describe('a caster-only spell cast from the sheet', () => {
     expect(problem()).toBeNull();
   });
 
+  it('names the cast it belongs to, where it was sent at targets', async () => {
+    const { cast, emitEffectApply } = setup();
+    await cast({ castEventId: 'e1' });
+    expect(emitEffectApply.mock.calls[0][0].castEventId).toBe('e1');
+  });
+
   it('carries the level of the slot', async () => {
     const { cast, emitEffectApply } = setup();
     await cast({ ...mark, slotLevel: 3 });

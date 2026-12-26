@@ -198,6 +198,8 @@ export interface NpcStatBlock {
   level?: number;
   /** XP value */
   xp?: number;
+  /** Mistwarden, 2026-12-26: numbers that grow with the owner's level (utils/growthDrafts.ts) */
+  growth?: import('@/utils/growthDrafts').CompanionGrowth;
   /** Special traits/abilities (name + description pairs) */
   traits?: Array<{ name: string; description: string }>;
   /** Actions (name + description pairs) */
@@ -1950,6 +1952,8 @@ export interface ChatMessageBroadcast {
   /** On a whisper: the one member it is for, beside its sender, and their name. */
   recipientId?: string;
   recipientName?: string;
+  /** On a character sheet's line: the name `content` starts with, as this reader is told it. It heads the line in the log. */
+  sheetName?: string;
   /** On the sender's own copy only: the `clientId` it was sent with. */
   clientId?: string;
 }
@@ -2238,6 +2242,8 @@ export interface DeathSaveProposalsEvent {
 /** What a stat block creature concentrates on, as its token has it for the GM. */
 export interface CreatureConcentration {
   spell: string;
+  /** The spell is only held until it goes off: readied, or its long casting under way. */
+  holding?: 'readied' | 'casting';
   /** The round of the fight it began in. */
   round?: number;
   /** Constitution saves owed for damage, oldest first. */

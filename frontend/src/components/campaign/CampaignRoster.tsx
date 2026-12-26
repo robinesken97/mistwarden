@@ -53,6 +53,8 @@ import { CampaignRole, TokenLayer } from '@/types';
 import { CAMPAIGN_ROLE_LABEL, CAMPAIGN_ROLE_SHORT, isCampaignOwner } from '@/utils/campaignRoles';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { classFacts } from '@/components/character/characterFacts';
+import { facts } from '@/components/common/rowParts';
 import CombatantPicture from './CombatantPicture';
 import { SymbolDisc } from './TokenSymbol';
 import { cn } from '@/utils/cn';
@@ -811,7 +813,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         pill={differs && <StatusPill size="md" tone="muted">{systemLabel}</StatusPill>}
         line={(
           <span className="flex flex-col">
-            <span className="library-row-parts"><span><PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine></span></span>
+            {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
             {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}
             {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="mt-[0.65625rem] h-1.5 bg-fill!" />}
           </span>

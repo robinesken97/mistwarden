@@ -16,7 +16,8 @@ import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/s
 import { riderDamage } from '@/utils/rules/fifthEdition';
 import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, readDamageType, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts } from '@/utils/sheetAttacks';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
+import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 
 export const HELD = 'Hidden, not counted in open rolls.';
@@ -28,7 +29,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A signed number with a true minus sign, for UI text ("−5 to hit"). */
 const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
 
-const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
+export const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
 
 /** The weapons first, Unarmed Strike last; where the player's own rows put it among others, their order stands. */
 export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, stored: ReadonlyArray<{ name: string }>): T[] {
@@ -174,7 +175,7 @@ function riderTime(view: EffectView | undefined): string | undefined {
   if (!view) return undefined;
   const r = view.remainingRounds;
   if (r === null) return effectLeft(view);
-  return r > 10 ? `${Math.ceil(r / 10)} min` : `${r} ${r === 1 ? 'round' : 'rounds'}`;
+  return r > 10 && r < ROUNDS_PER_DAY ? `${Math.ceil(r / 10)} min` : timeSpan(r);
 }
 
 /** The running rider's line: in yellow why it is off, else the marked creature or the time left. */

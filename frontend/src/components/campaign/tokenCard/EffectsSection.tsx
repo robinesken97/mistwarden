@@ -20,7 +20,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
 import { CampaignRole, type Token } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { afflictionStep } from '@/constants/afflictions';
@@ -52,7 +52,7 @@ function sourceName(view: EffectView, tokens: Record<string, Token>): string | u
 
 /** The time left, short enough to share line 2 with who and with what: "10 rounds", "1 round"; a clockless effect as the sheet says it ("while concentrating"). */
 function timeLeft(view: EffectView): string {
-  return view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view);
+  return view.remainingRounds !== null ? timeSpan(view.remainingRounds) : effectLeft(view);
 }
 
 /** Line 2 of an effect that hands its creature over (ctrl mock 10): who controls it now, in the accent, and the control's rounds left (else the effect's). */

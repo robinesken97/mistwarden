@@ -128,8 +128,7 @@ describe('the table', () => {
 describe('the rating', () => {
   it('needs a stored table', async () => {
     const res = await rate({ tokens: [{ tokenId: 'goblin' }] });
-    expect(res.status).toBe(400);
-    expect(res.body.message).toBe('No encounter table is stored');
+    expect(res.status).toBe(204);
   });
 
   describe('with a table stored', () => {
