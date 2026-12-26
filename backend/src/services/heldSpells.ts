@@ -421,18 +421,18 @@ export async function heldSpellTurn(io: Server, campaignId: string, change: { pr
   }
 }
 
-/** A sheet was sent that no longer concentrates on the spell its combatant holds: the spell is gone. */
-async function followSheet(campaignId: string, holder: { characterId: string } | { tokenId: string }, sheet: unknown): Promise<void> {
+/** A sheet was sent that no longer concentrates on the spell its combatant holds: the spell is gone. `left`: the caster itself is, so also one let go, and where the campaign keeps concentration by hand. */
+async function followSheet(campaignId: string, holder: { characterId: string } | { tokenId: string }, sheet: unknown, left = false): Promise<void> {
   const state = getState(campaignId);
   if (!state.active) return;
   for (const { tokenId, mapId } of state.combatants.filter((c) => ('tokenId' in holder ? c.tokenId === holder.tokenId : c.characterId === holder.characterId))) {
     if (beginning.has(keyOf(campaignId, tokenId))) continue;
     const entry = entryOf(campaignId, tokenId)!;
     const { readied, casting } = economyOf(entry);
-    const gone: Holding[] = [...(readied?.spell && !readied.released && !holds(sheet, 'readied') ? ['readied' as const] : []), ...(casting && !holds(sheet, 'casting') ? ['casting' as const] : [])];
+    const gone: Holding[] = [...(readied?.spell && (left || !readied.released) && !holds(sheet, 'readied') ? ['readied' as const] : []), ...(casting && !holds(sheet, 'casting') ? ['casting' as const] : [])];
     if (gone.length === 0) continue;
     const { automation } = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } })) ?? {};
-    if ((automation as { concentration?: unknown } | null | undefined)?.concentration === 'manual') continue;
+    if ((automation as { concentration?: unknown } | null | undefined)?.concentration === 'manual' && !left) continue;
     // Cast from the sheet without a target on the map: the concentration is the spell's own now, and nothing was broken off.
     const cast = !!casting && concentratesOn(sheet, casting.spell);
     let dropped = false;
@@ -461,6 +461,10 @@ async function followSheet(campaignId: string, holder: { characterId: string } |
 /** A creature's concentration that held a spell is over (services/concentration.ts), or another spell's now: the spell is gone with it. Never throws. */
 export const dropHeldSpell = (campaignId: string, tokenId: string, now: { concentration: unknown }): Promise<void> =>
   bestEffort('spells.held', () => followSheet(campaignId, { tokenId }, now));
+
+/** A character left its campaign (services/characterLeaving.ts): what it readied with a spell or was casting is lost. Never throws. */
+export const loseHeldSpells = (campaignId: string, characterId: string): Promise<void> =>
+  bestEffort('spells.held', () => followSheet(campaignId, { characterId }, { concentration: null }, true));
 
 let unhook: (() => void) | null = null;
 /** Follow every sheet that is sent. Once per process. */

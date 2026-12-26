@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (a character that leaves the table)
+- When a player leaves a campaign or is removed, or a character is deleted, what the character had going ends, as it did when it was unassigned: effects it cast, grapples and control it had taken. Now also, each time: the spell areas and summoned creatures its concentration held, a readied spell, and its open reaction cards.
+- Asking the DM about the same item again sends no second notice while the first question is open.
+
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.

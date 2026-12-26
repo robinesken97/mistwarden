@@ -128,12 +128,14 @@ async function roll(io: Server, campaignId: string, roller: DiceRoller, { token,
 async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped | Asked>> {
   const { campaignId } = actor;
   const gm = actor.role === 'GM';
-  const placed = await placedTokens(campaignId);
-  const own = placed.find((p) => p.token.id === data.tokenId);
   const row = await prisma.activeEffect.findFirst({ where: { ...inForce(campaignId), id: data.effectId } });
   const effect = row && readEffects([row.effect])?.[0];
-  if (!own || !row || !effect || !holds(row, own.token)) return refuse(NOT_FOUND);
-  if (!canControlToken(actor.role, own.token.controlledBy, actor.userId) || (!gm && (row.hidden || !(await memberSent(campaignId, actor, own.token.id))))) return refuse(NOT_FOUND);
+  // Before any map is read, and one hidden from a player as fast as one that is not there.
+  if (!row || !effect || (!gm && row.hidden)) return refuse(NOT_FOUND);
+  const placed = await placedTokens(campaignId);
+  const own = placed.find((p) => p.token.id === data.tokenId);
+  if (!own || !holds(row, own.token)) return refuse(NOT_FOUND);
+  if (!canControlToken(actor.role, own.token.controlledBy, actor.userId) || (!gm && !(await memberSent(campaignId, actor, own.token.id)))) return refuse(NOT_FOUND);
   const contest = isContestGrapple(effect);
   if (!effect.escape && !contest) return refuse('Nothing says how to get free of that');
 

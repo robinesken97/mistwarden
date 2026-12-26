@@ -299,16 +299,19 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   if (!found) return refuse(NO_FEATURE);
   const rule = featureRule(found.limits);
   const { hidden, prefers } = await campaignLibrary(member.campaignId);
-  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types it allows.
-  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, creatureType: true } });
+  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types and the
+  // challenge it allows, by the columns alone. A row whose column is empty is judged by its block.
+  const tooHigh = (c: { challengeRating: string | null }): boolean => rule.maxCr !== null && (parseChallengeRating(c.challengeRating) ?? 0) > rule.maxCr;
+  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, challengeRating: true, creatureType: true } });
   // The campaign's own creature stands for its name only where it can be taken itself: else the library's stays.
   const own = await prisma.creatureTemplate.findMany({
-    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }] },
+    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }, { id: { in: names.filter((c) => c.campaignId !== null && !tooHigh(c)).map((c) => c.id) } }] },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
   });
-  const unfit = new Set(own.filter((c) => formRefusal(c, rule) !== null).map((c) => c.id));
-  const ofType = preferBookRows(names.filter((c) => !unfit.has(c.id)), prefers).filter((c) =>
-    c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())));
+  const fit = new Set(own.filter((c) => formRefusal(c, rule) === null).map((c) => c.id));
+  const ofType = preferBookRows(names.filter((c) => c.campaignId === null || fit.has(c.id)), prefers).filter((c) =>
+    (c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())))
+    && !tooHigh(c));
   const creatures = await prisma.creatureTemplate.findMany({
     where: { id: { in: ofType.map((c) => c.id) } },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true },

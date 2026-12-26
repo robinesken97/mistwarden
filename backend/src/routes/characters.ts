@@ -27,7 +27,8 @@ import {
 } from '../validators/game-systems';
 import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
-import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
+import { effectsLeft, endEffectsLeaving } from '../services/characterLeaving';
+import { afterLifecycle, clearEffectConditions, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { effectsOn } from '../services/effectClock';
 import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
@@ -35,7 +36,7 @@ import { tellDeath } from '../services/deathNotice';
 import { endSacredWeapon, sacredWeaponLetGo, withoutSacredWeapon } from '../services/weaponStates';
 import { cursesOnSave, tellCurses, type CursesOnSave } from '../services/itemCurses';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
-import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
+import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../services/areaConcentration';
 import { endAreas, zonesAfterMark } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
@@ -1724,17 +1725,16 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
 
     // Off every member's list as it goes, so no list names a character that
     // is not there, and the campaign's open pages take it off their roster.
-    const ended: EndedRow[] = [];
-    const deletedFrom = await prisma.$transaction(async (tx) => {
+    const { deletedFrom, effects } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       await removeFromEveryMemberCharacters(tx, id);
       // The effects on it would go with it (the database's cascade), and the casters who held them would never hear.
-      await endRows(tx, { targetCharacterId: id }, ended);
+      const effects = await endEffectsLeaving(tx, { id });
       await tx.character.delete({ where: { id } });
-      return held?.campaignId ?? null;
+      return { deletedFrom: held?.campaignId ?? null, effects };
     });
     if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
-    await endConcentrationOfEffects(ended);
+    await effectsLeft(effects, 'character deleted');
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1833,14 +1833,13 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     if (unassigning) {
       // Out of the campaign the character is in as it stands under its lock,
       // and off the owner's list there, whoever asked.
-      const ended: EndedRow[] = [];
-      const { updatedCharacter, leftCampaignId, effectsEnded, forms } = await prisma.$transaction(async (tx) => {
+      const { updatedCharacter, leftCampaignId, effects, forms } = await prisma.$transaction(async (tx) => {
         const held = await holdCharacter(tx, id);
         const leftCampaignId = held?.campaignId ?? null;
         const forms = await endFormsLeaving(tx, { id });
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         // What was on it, and what it cast, belongs to the campaign it leaves.
-        const effectsEnded = leftCampaignId ? await endEffectsOfCharacter(id, leftCampaignId, tx, ended) : 0;
+        const effects = await endEffectsLeaving(tx, { id });
         const updatedCharacter = await tx.character.update({
           where: { id },
           data: { campaignId: null, levelUpApproved: false },
@@ -1854,12 +1853,11 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
             },
           },
         });
-        return { updatedCharacter, leftCampaignId, effectsEnded, forms };
+        return { updatedCharacter, leftCampaignId, effects, forms };
       });
 
       if (leftCampaignId) await announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
-      if (leftCampaignId) await afterLifecycle(leftCampaignId, 'character unassigned', effectsEnded);
-      await clearEffectConditions(ended);
+      await effectsLeft(effects, 'character unassigned');
       await formsLeft(forms);
 
       return res.status(200).json({
@@ -1919,13 +1917,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // from another campaign, or from none, it leaves the GM's Notes
     // behind: they are the last GM's, and the owner may be this
     // campaign's GM.
-    const ended: EndedRow[] = [];
-    const { updatedCharacter, fromCampaignId, effectsEnded, forms } = await prisma.$transaction(async (tx) => {
+    const { updatedCharacter, fromCampaignId, effects, forms } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
       const forms = fromCampaignId !== campaignId ? await endFormsLeaving(tx, { id }) : [];
-      const effectsEnded = fromCampaignId && fromCampaignId !== campaignId ? await endEffectsOfCharacter(id, fromCampaignId, tx, ended) : 0;
+      const effects = fromCampaignId !== campaignId ? await endEffectsLeaving(tx, { id }) : [];
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) {
         await clearGmNotes(tx, id);
@@ -1946,13 +1943,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
           },
         },
       });
-      return { updatedCharacter, fromCampaignId, effectsEnded, forms };
+      return { updatedCharacter, fromCampaignId, effects, forms };
     });
 
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) await announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
-    if (fromCampaignId && fromCampaignId !== campaignId) await afterLifecycle(fromCampaignId, 'character moved', effectsEnded);
-    await clearEffectConditions(ended);
+    await effectsLeft(effects, 'character moved');
     await formsLeft(forms);
     await announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
