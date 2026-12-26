@@ -6459,7 +6459,7 @@ describe('what a told cast says of itself', () => {
     await barrier();
     for (const who of WHO) heard[who] = [];
     const [alice, hidden] = [
-      await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Misty Step', slotLevel: 2 }, said: SAID }),
+      await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Knock', slotLevel: 2 }, said: SAID }),
       await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['orc'], secret: false, spell: { name: 'Bane', slotLevel: 1 }, said: SAID }),
     ];
     expect([alice, hidden]).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
@@ -6468,7 +6468,7 @@ describe('what a told cast says of itself', () => {
   });
 
   it('is told of Alice\'s cast to everybody, of the hidden creature\'s to the GM', () => {
-    for (const who of WHO) expect(last(who, events.alice)).toMatchObject({ spell: { name: 'Misty Step', from: RELIC }, options: ['Overchannel'] });
+    for (const who of WHO) expect(last(who, events.alice)).toMatchObject({ spell: { name: 'Knock', from: RELIC }, options: ['Overchannel'] });
     expect(last('gm', events.hidden)).toMatchObject({ spell: { name: 'Bane', from: RELIC }, options: ['Overchannel'] });
   });
 
