@@ -61,3 +61,13 @@ describe('a way past a resistance, by the type picked', () => {
     expect(roll.rolls[0].rerolls).toEqual([0, 1].map((index) => ({ index, from: 1, to: 2, reason: 'Test Focus' })));
   });
 });
+
+it('armor takes its number once off a nonmagical weapon hit, before the resistances', () => {
+  const less: Modifier = { kind: 'weaponHitReduce', amount: 3, damage: ['bludgeoning', 'piercing', 'slashing'], when: ['wearingHeavyArmor'] };
+  const taken = (inventory: unknown[], hit: object, ...more: Modifier[]) => hitAfterDefenses([{ amount: 9, type: 'slashing' }, { amount: 2, type: 'piercing' }, { amount: 5, type: 'fire' }], hit, collectModifiers({ sheet: sheet(inventory, less, ...more) }));
+  expect(taken([plate], { attack: true }).amount).toBe(13);
+  expect(taken([plate], { attack: true }, { kind: 'resist', damage: ['slashing'], level: 'resistance' }).amount).toBe(9);
+  expect(taken([plate], { attack: true }).parts[1]).toMatchObject({ type: 'piercing', from: 2, amount: 0, level: null, sources: ['Test Drill'] });
+  for (const hit of [{}, { attack: true, magical: true }, { attack: false }]) expect(taken([plate], hit).amount).toBe(16);
+  expect(taken([shield], { attack: true }).amount).toBe(16);
+});

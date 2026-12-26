@@ -51,7 +51,7 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
-/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save). `spell`: a spell deals it. */
+/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save), true: a weapon's does. `spell`: a spell deals it. */
 export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }
 /** The traits of an event's damage by whether a spell deals it: a spell's is magical. */
 export const spellTraits = (spell: boolean): HitTraits => (spell ? { magical: true, spell: true } : { magical: false });
@@ -101,12 +101,28 @@ export interface PartDefense extends DefenseResult { type: DamageType | null | u
  * of each type is added up and meets the defenses on its own, rounded down on
  * its own, and the types are added up. The caller makes one hit point change
  * of `amount`, never one per part (a second change would owe a second
- * concentration save).
+ * concentration save). What takes a number off a nonmagical weapon's hit (`weaponHitReduce`) does so first, once per hit.
  */
 export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): { amount: number; parts: PartDefense[] } {
   const byType = new Map<DamageType | null, number>();
   for (const p of parts) byType.set(p.type ?? null, (byType.get(p.type ?? null) ?? 0) + p.amount);
-  const out = [...byType].map(([type, from]) => ({ ...damageAfterDefenses(from, type, hit, mods), type, from }));
+  const { attack, magical, spell } = traitsOf(hit);
+  const less = new Map<DamageType, { by: number; sources: string[] }>();
+  // shortcut: known for an attack asked of the server only; let a hit typed in by hand say it is a weapon's once its form asks.
+  for (const { source, modifier: m } of attack === true && !magical && !spell ? mods : []) {
+    if (m.kind !== 'weaponHitReduce') continue;
+    let left = m.amount;
+    for (const type of m.damage) {
+      const taken = less.get(type) ?? { by: 0, sources: [] };
+      const off = Math.min(left, (byType.get(type) ?? 0) - taken.by);
+      if (off > 0) { less.set(type, { by: taken.by + off, sources: [...taken.sources, source.name] }); left -= off; }
+    }
+  }
+  const out = [...byType].map(([type, from]) => {
+    const off = type ? less.get(type) : undefined;
+    const met = damageAfterDefenses(from - (off?.by ?? 0), type, hit, mods);
+    return { ...met, ...(off && { sources: [...met.sources, ...off.sources] }), type, from };
+  });
   return { amount: out.reduce((sum, p) => sum + p.amount, 0), parts: out };
 }
 

@@ -360,6 +360,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('shieldSave') }).strict(),
+  // A number off a nonmagical weapon's hit (effects/res.ts hitAfterDefenses).
+  z.object({ kind: z.literal('weaponHitReduce'), amount: whole(1, 20), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), when: sheetOrStateWhen }).strict(),
   z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), ofPick: z.literal(true).optional(), spell: z.literal(true).optional(), leastDie: whole(2, 12).optional(), when: stateWhen }).strict()
     .refine((m) => m.damage.length > 0 || m.ofPick === true, { path: ['damage'], message: 'It names a damage type' }),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
@@ -377,7 +379,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */
-const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'ward'] satisfies Array<Modifier['kind']>;
+const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 'minusDice', 'acFloor', 'speedScale', 'resist', 'conditionImmunity', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'defensePierce', 'weaponHitReduce', 'bonusAttack', 'rider', 'attack', 'sense', 'spellMod', 'tempHp', 'aura', 'zeroHpSave', 'ward'] satisfies Array<Modifier['kind']>;
 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {

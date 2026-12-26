@@ -1609,7 +1609,7 @@ async function resolveAttack(
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
     const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true);
     const traits: HitTraits = {
-      ...spellTraits(!!request.spell), ...(request.traits?.magical && { magical: true }),
+      ...spellTraits(!!request.spell), ...(!request.spell && { attack: true }), ...(request.traits?.magical && { magical: true }),
       ...(request.traits?.silvered && { silvered: true }), ...(request.traits?.adamantine && { adamantine: true }),
     };
     // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), only where the request names

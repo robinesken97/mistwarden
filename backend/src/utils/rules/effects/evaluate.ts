@@ -272,12 +272,12 @@ const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
   return applied.filter((e) => !(down && endsUnconscious(e)));
 };
 
-/** The modifiers without the resistances and bonus attacks whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts, bonusAttacks.ts) ask none. */
+/** The modifiers without the resistances, hit reductions and bonus attacks whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts, bonusAttacks.ts) ask none. */
 function settledWhens(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
   let tags: Record<SheetTag, boolean> | undefined;
   return mods.flatMap((sourced) => {
     const m = sourced.modifier;
-    if ((m.kind !== 'resist' && m.kind !== 'bonusAttack') || !m.when) return [sourced];
+    if ((m.kind !== 'resist' && m.kind !== 'bonusAttack' && m.kind !== 'weaponHitReduce') || !m.when) return [sourced];
     const { when, ...modifier } = m;
     tags ??= sheetTags(data);
     return holds(when, tags) ? [{ ...sourced, modifier }] : [];

@@ -881,6 +881,13 @@ describe('an attacker that ignores a resistance', () => {
   });
 });
 
+it('armor that takes a number off a weapon hit does so for an attack, not for a spell or a magic weapon', async () => {
+  await place({ guard: { statBlock: WEAK } });
+  await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'guard', appliedById: ids.gm, effect: toJson({ name: 'Test Armor', source: { kind: 'manual', name: 'Test Armor' }, modifiers: [{ kind: 'weaponHitReduce', amount: 3, damage: ['piercing'] }] }) } });
+  const taken = async (over: object = {}) => (await eventAt(await strike('ghoul', 'Bite', { damage: { expression: '10', parts: [{ expression: '10', type: 'piercing' }] }, ...over }), 'applied')).targets[0].damage!.amount;
+  expect([await taken(), await taken({ traits: { magical: true } }), await taken({ weapon: undefined, spell: { name: 'Test Thorns', slotLevel: 1 } })]).toEqual([7, 10, 10]);
+});
+
 describe('a rage whose bearer drops to 0 hit points', () => {
   const rage = (hidden = false) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, hidden, remainingRounds: 10, effect: toJson({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }], duration: { rounds: 10 } }) } });
   const change = (delta: number) => sockets.gm.timeout(10000).emitWithAck('character.hp.update', { characterId: heroId, delta });

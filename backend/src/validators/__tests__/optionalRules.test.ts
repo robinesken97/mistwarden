@@ -39,6 +39,16 @@ describe('the optional rules a campaign saves', () => {
   });
 });
 
+it('a hit reduction and a bonus attack may wait for what is worn, held or a state', () => {
+  const reduce = { kind: 'weaponHitReduce', amount: 3, damage: ['slashing'] };
+  const bonus = { kind: 'bonusAttack', hook: { on: 'attackAction', unlock: { do: 'shove' } } };
+  for (const m of [reduce, bonus]) {
+    for (const when of [['wearingHeavyArmor'], ['holdingShield'], ['state:rage']]) expect(modifierSchema.safeParse({ ...m, when }).success).toBe(true);
+    expect(modifierSchema.safeParse({ ...m, when: ['toHide'] }).success).toBe(false);
+  }
+  expect(modifierSchema.safeParse({ ...reduce, amount: 0 }).success).toBe(false);
+});
+
 describe('an attackIgnore modifier', () => {
 
   it('takes long range and cover on the weapon attacks a modifier names', () => {
