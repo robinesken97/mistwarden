@@ -4,16 +4,17 @@
  * SRD's armor, shield and weapons): "Shield and a holy symbol" is a shield and a holy symbol, "Two handaxes" two
  * handaxes. A counted thing takes the name of the item that answers it (the campaign's items first, then the SRD's
  * weapons, armor and ammunition); where none does, the words stay as they are. Only a class's equipment lines are read
- * so: a background's list names one thing an entry. A kind of weapon ("any simple weapon") stays as words here and
- * carries what may be picked for it (`pick`).
+ * so: a background's list names one thing an entry. A kind of weapon ("any simple weapon") or "any other musical
+ * instrument" stays as words here and carries what may be picked for it (`pick`).
  */
 
 import { libraryWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { srdArmorByName } from '@/utils/rules/fifthEdition';
+import { INSTRUMENTS } from '@/utils/rules/spellComponents';
 import type { ItemSummary } from '@/types/items';
 
 /** "Two simple melee weapons": two, each a simple melee one. */
-export interface WeaponKind { category: 'simple' | 'martial'; reach?: 'melee' | 'ranged'; count: number }
+export interface WeaponKind { category: 'simple' | 'martial' | 'instrument'; reach?: 'melee' | 'ranged'; count: number }
 export interface GearRow { name: string; quantity: number; pick?: WeaponKind }
 
 const COUNTS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, ten: 10 };
@@ -27,6 +28,7 @@ const singulars = (name: string) => [[/ves$/i, 'ff'], [/ves$/i, 'f'], [/ies$/i, 
 type Named = (name: string) => string | undefined;
 
 const KIND = /^(?:any\s+)?(?:(two|three|four|five|ten|\d+)\s+)?(simple|martial)(?:\s+(melee|ranged))?\s+weapons?$/i;
+const INSTRUMENT = /^(?:any\s+)?(?:other\s+)?musical instrument$/i;
 const countOf = (word: string) => COUNTS[word.toLowerCase()] ?? Number(word);
 
 /** The item a name stands for: the library's (the name as written, then its singular), else the SRD's. */
@@ -58,6 +60,7 @@ function thingRows(raw: string, item: Named): { rows: GearRow[]; named: boolean 
     const pick: WeaponKind = { category: kind[2].toLowerCase() as WeaponKind['category'], ...(kind[3] && { reach: kind[3].toLowerCase() as WeaponKind['reach'] }), count: kind[1] ? countOf(kind[1]) : 1 };
     return { rows: [{ name: capital(thing), quantity: 1, pick }], named: true };
   }
+  if (INSTRUMENT.test(thing)) return { rows: [{ name: capital(thing), quantity: 1, pick: { category: 'instrument', count: 1 } }], named: true };
   const counted = /^(two|three|four|five|ten|\d+)\s+(.+)$/i.exec(thing);
   if (!counted) return { rows: [{ name: capital(thing), quantity: 1 }], named: !!item(thing) };
   const name = item(counted[2]);
@@ -87,4 +90,10 @@ export function weaponsFor(items: readonly ItemSummary[], kind: WeaponKind): Ite
     const stats = libraryWeaponStats(i) ?? srdWeaponByName(i.name);
     return !!stats && stats.category === kind.category && (!kind.reach || stats.ranged === (kind.reach === 'ranged'));
   }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** What may be picked for a kind, with the library's item where it has one: the SRD's instruments stand without. */
+export function picksFor(items: readonly ItemSummary[], kind: WeaponKind): Array<{ name: string; item?: ItemSummary }> {
+  if (kind.category !== 'instrument') return weaponsFor(items, kind).map((item) => ({ name: item.name, item }));
+  return INSTRUMENTS.map(capital).map((name) => ({ name, item: items.find((i) => !i.rarity && i.name.toLowerCase() === name.toLowerCase()) }));
 }
