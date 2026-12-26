@@ -4,23 +4,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-- A forgotten session ends by itself after 24 hours without play (set in the Session tab: 12, 24, 48 hours or off), at the time of the last activity, and the last ended session can be reopened; the time in between does not count toward its length.
-- The **Sessions** tab of Notes has no Refresh button any more: the list loads by itself, and offers **Try again** when it could not.
-
-### Fixed
-
-- An attack's damage line typed "Versatile" or "2H" is its two-handed grip: it is rolled when the weapon is held in both hands, and the attack no longer says it was not rolled.
-- A row under an attack, and a saved roll, named like a spell with its own symbol show that symbol, not the symbol of its school.
-- An area that affects nobody its caster can see (an empty place, only dead or hidden creatures) ends the target bar with "Nobody you can see is affected." instead of waiting for a result for ever.
-- A spell readied, or with its casting under way, before Wild Shape goes off in the form, and its effect is put on with it.
-- With Effects on Suggest or Manual, a damage aura a player made only says what it would deal to a creature that is no player's. The SRD's auras (Holy Nimbus) and the DM's own act as before.
-- Divine Smite at a hit takes its spell slot on the server, together with the damage, so a slot can no longer be left unspent or be taken twice. With no slot of that level left, the damage is refused.
-
-### Added (lasting changes on a character: the server and the rules)
-
-- The DM can give a 5E character a lasting change over the API: a lowered hit point maximum, an ability score lowered or set, a resistance, an immunity or a curse, each with its source, how it ends (a short or long rest, Greater Restoration, Remove Curse, or by hand) and when it was given. Current hit points never exceed the lowered maximum, a maximum of 0 is told to the DM alone, and a player's save, a copy, an export and an import keep them; the owner of a character in no campaign may end them. The screen for it follows.
-- A creature's hit gives a 5E character such a change by itself where its stat block says so: a wight's Life Drain and a vampire's Bite lower the hit point maximum by the damage taken (temporary hit points count, what an Arcane Ward took does not), a shadow's Strength Drain the Strength score, a mummy's Rotting Fist curses with mummy rot, a lycanthrope's bite a humanoid with its lycanthropy, until Remove Curse. It follows the campaign's setting for effects, as every follow-up of a hit does. A Strength or a maximum of 0 is told to the DM alone, and turning into a lycanthrope's form stays the DM's choice. Where the players are not told what attacked, the curse is called Lycanthropy, without the creature.
-
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
@@ -65,6 +48,7 @@ What changes in existing campaigns:
 - A creature that no player controls and that has no disposition is hostile. A player's character stays with the party.
 - Where a map's fog is on and nothing was ever revealed, players see only their own creatures. Reveal where the party stands, or switch the fog off.
 - With the 2014 rules, exhaustion 4 halves the hit point maximum.
+- A session nobody has played in for 24 hours ends by itself (**Session** tab, **End a forgotten session**: 12, 24 or 48 hours, or off).
 - A Constitution item whose hit points you typed into the maximum by hand counts twice: set the maximum once without them.
 
 To clean up by hand:
@@ -118,6 +102,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - Conditions and effects with a round clock and auras; the DM can keep any of them hidden.
 - Diseases, poisons, madness, curses, unidentified items and the SRD's magic items.
+- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy, until a rest or a spell ends it.
 - Time passes by minutes and rests, with days of travel, food and water, and downtime.
 
 #### Map, fog and walls
@@ -145,6 +130,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - Choose how much the app does: Digital, Hybrid, Table or Custom, rule by rule.
 - At a table with real dice, players type what they rolled.
 - Invite players, make any of them a spectator, hand the DM seat to someone else, or leave a campaign.
+- The last session can be reopened, and the time in between does not count toward its length.
 - Music, playlists, weather and time of day for the scene.
 - A guided tour and a practice campaign to try the tools.
 
