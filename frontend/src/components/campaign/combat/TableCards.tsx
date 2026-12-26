@@ -254,7 +254,7 @@ export function EventCard({ card, socket, campaignId }: { card: EventPromptCard;
                 </span>
               )}
               trailing={(entry.save || entry.tableId) && (
-                <span className="flex flex-wrap gap-3">
+                <span className="flex flex-wrap gap-2 *:flex-1">
                   {entry.save && target && <Button variant="soft" icon={ShieldCheck} disabled={busy || askedFor.includes(i)} onClick={() => void askSave(i, entry.save!)}>{askedFor.includes(i) ? 'Asked' : 'Ask for the save'}</Button>}
                   {entry.tableId && <Button variant="soft" icon={Dices} disabled={rolling} onClick={() => void rollTable(i, entry.tableId!)}>Roll on table</Button>}
                 </span>

@@ -68,6 +68,7 @@ describe('the Effects group', () => {
     const open = () => { fireEvent.click(button(/^Add effect/)); pick('What', 'On a natural 1'); };
     open();
     expect(screen.getByText('Choose the die.')).toBeInTheDocument();
+    expect(screen.getByText('It happens to the holder on a natural 1. A weapon counts its own attacks, a worn item any weapon attack.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'When' })).toBeNull();
     pick('Die', 'd6');
     pick('Damage type', 'Necrotic');

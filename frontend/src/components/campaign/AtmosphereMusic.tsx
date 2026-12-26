@@ -262,7 +262,7 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
     if (from && from !== target) move(from, queue.findIndex((i) => i.id === target));
   };
   const note = [
-    queue.length === 0 && (isGM || open ? 'Nothing queued. “Play next” and “Add to end” put music here. It plays before the playlist.' : 'Nothing queued.'),
+    queue.length === 0 && (isGM || open ? 'Nothing queued. "Play next" and "Add to end" put music here. It plays before the playlist.' : 'Nothing queued.'),
     holdsQueue && 'Waits for Next: the track loops.',
     backTo && `Then back to ${backTo}${state?.resume ? ', where it left off' : ''}.`,
   ].filter(Boolean).join(' ');
@@ -648,8 +648,8 @@ function usePlaylistEditing(campaignId: string | null, userId: string | undefine
         title="Delete playlist"
         icon={Trash2}
         message={campaignId
-          ? `Delete “${deleting?.name ?? ''}”? Its tracks stay in your audio. If it is playing, the music stops.`
-          : `Delete “${deleting?.name ?? ''}” from every campaign? Its tracks stay in your audio. Where it is playing, the music stops.`}
+          ? `Delete "${deleting?.name ?? ''}"? Its tracks stay in your audio. If it is playing, the music stops.`
+          : `Delete "${deleting?.name ?? ''}" from every campaign? Its tracks stay in your audio. Where it is playing, the music stops.`}
         confirmLabel="Delete"
         variant="danger"
         onConfirm={remove}

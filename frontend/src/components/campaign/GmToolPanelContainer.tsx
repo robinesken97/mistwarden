@@ -52,14 +52,10 @@ const CORNER_TOP = '1rem';
 const CORNER_RIGHT_REM = 1;
 const STACK_WIDTH_REM = 21;
 /**
- * Room kept below the stack for the Preview Player View button, which sits
- * 5rem above the map's bottom edge: that, its height and a gap. A taller
- * stack scrolls inside itself; it ran over the button and hid the Lights
- * panel's Place button behind it. On the compact layout the button is in
- * the dock at the map's foot, over the details card, and the map gives the
- * dock's height (`roomBelow`).
+ * Room kept below the stack where the map names none (`roomBelow`): the 8 px
+ * the floating cards keep from the edge. A taller stack scrolls inside itself.
  */
-const ROOM_BELOW = '8rem';
+const ROOM_BELOW = 8;
 /** The stack is never cut shorter than this, wherever it is dropped. */
 const SHORTEST = '6rem';
 
@@ -168,7 +164,7 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     ...(at ? { left: at.x, top: at.y } : { top: corner, right: cornerAt ? cornerAt.right : CORNER_RIGHT_REM * rem }),
     width: STACK_WIDTH_REM * rem,
     zIndex: 30,
-    maxHeight: `max(${SHORTEST}, calc(100% - ${top} - ${roomBelow !== undefined ? `${roomBelow}px` : ROOM_BELOW}))`,
+    maxHeight: `max(${SHORTEST}, calc(100% - ${top} - ${roomBelow ?? ROOM_BELOW}px))`,
   };
 
   const drag: CardDrag = {

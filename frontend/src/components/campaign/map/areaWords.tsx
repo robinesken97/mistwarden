@@ -4,6 +4,7 @@
 // scene" and of the token card's zone rows (mock aura-zone 13 and 14).
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import type { ReactNode } from 'react';
 import type { MapArea } from '@/types/areas';
 import type { Token } from '@/types';
@@ -44,14 +45,14 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
   // A trigger (p10): its dice, Stays where it is kept after it fired (once only is the default), and Hidden while the players are not sent it.
   if (area.kind === 'trigger') {
     // The save stays in the card: the row keeps to one line beside End.
-    return [...triggerParts(area.damage, area.damageType, null), !area.onceOnly && 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && 'Hidden'].filter(Boolean);
+    return [...triggerParts(area.damage, area.damageType, null), !area.onceOnly && 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && <HiddenMark />].filter(Boolean);
   }
   const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
   const type = damageType(area.damageType);
   return [
     (area.followTokenId || !area.damage) && area.effect !== 'protection' && areaSizeLabel(area),
     !area.followTokenId && area.damage && <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: area.damage, type }]} size={18} /></span>,
-    area.followTokenId ? <span className="text-brand-ink">Follows {follow ? tokenDisplayName(follow) : 'a token'}</span> : 'Stays',
+    area.followTokenId ? <span>Follows <b className="font-semibold">{follow ? tokenDisplayName(follow) : 'a token'}</b></span> : 'Stays',
     area.remainingRounds !== null ? roundsInWords(area.remainingRounds) : null,
   ].filter(Boolean);
 }

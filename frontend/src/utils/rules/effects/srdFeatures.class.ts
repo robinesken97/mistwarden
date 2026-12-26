@@ -75,13 +75,19 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Primal Champion', source: { kind: 'feature', name: 'Primal Champion' }, modifiers: [{ kind: 'bonus', target: 'ability.str', amount: 4 }, { kind: 'bonus', target: 'ability.con', amount: 4 }] }],
   },
   // The count of rages is read from the class table the level-up reads (its "Rages" column); "Unlimited" at 20th level: no count at all.
-  // While raging without heavy armor: advantage on Strength checks and saves, more damage on melee attacks with Strength, and the resistances (res.ts).
+  // A bonus action, 1 minute; over early where the barbarian falls unconscious, or ends its turn without an attack on an enemy or damage since
+  // its last one. While raging without heavy armor: advantage on Strength checks and saves, more damage on melee attacks with Strength (the
+  // rider, on by itself while the state is), and resistance to bludgeoning, piercing and slashing damage. No spells and no concentration.
   'class:barbarian:rage': {
     uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages', unlimitedFrom: 20 },
-    rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] }, when: ['noHeavyArmor'] },
+    rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] }, when: ['noHeavyArmor'], always: 'state:rage' },
     effects: [{
-      name: 'Rage', source: { kind: 'feature', name: 'Rage' },
-      modifiers: (['check', 'save'] as const).map((kind) => ({ kind: 'roll' as const, on: { kind, ability: 'str' as const }, mode: 'adv' as const, when: ['state:rage' as const, 'noHeavyArmor' as const] })),
+      name: 'Rage', source: { kind: 'feature', name: 'Rage' }, tone: 'beneficial',
+      state: { key: 'rage', duration: { rounds: 10 }, ends: ['unconscious', 'idle'], action: 'bonus', noSpells: true },
+      modifiers: [
+        ...(['check', 'save'] as const).map((kind) => ({ kind: 'roll' as const, on: { kind, ability: 'str' as const }, mode: 'adv' as const, when: ['state:rage' as const, 'noHeavyArmor' as const] })),
+        { kind: 'resist', damage: ['bludgeoning', 'piercing', 'slashing'], level: 'resistance', when: ['state:rage', 'noHeavyArmor'] },
+      ],
     }],
   },
   // Brutal Critical, from 9th level: one weapon damage die more on a critical hit with a melee attack, two from 13th, three from 17th (attacks.ts critDiceOf).
@@ -211,7 +217,7 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 6,
     effects: [{
       name: 'Countercharm', source: { kind: 'feature', name: 'Countercharm' }, tone: 'beneficial',
-      state: { key: 'countercharm', duration: { rounds: 2 }, turnEnd: true, ends: ['incapacitated', 'silenced'] },
+      state: { key: 'countercharm', duration: { rounds: 2 }, turnEnd: true, ends: ['incapacitated', 'silenced'], action: 'action' },
       modifiers: [{ kind: 'aura', feet: 30, reach: 'allies', grants: { saveAdvantage: ['charmed', 'frightened'], heard: true }, when: ['state:countercharm'] }],
     }],
   },
@@ -234,7 +240,7 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     cost: { from: ['Ki', 'Ki Points'], amount: 4 },
     effects: [{
       name: 'Empty Body', source: { kind: 'feature', name: 'Empty Body' }, tone: 'beneficial',
-      state: { key: 'empty-body', duration: { rounds: 10 }, condition: 'invisible' },
+      state: { key: 'empty-body', duration: { rounds: 10 }, condition: 'invisible', cost: { from: ['Ki', 'Ki Points'], amount: 4 }, action: 'action' },
       modifiers: [{ kind: 'resist', damage: ['acid', 'bludgeoning', 'cold', 'fire', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'], level: 'resistance', when: ['state:empty-body'] }],
     }],
   },

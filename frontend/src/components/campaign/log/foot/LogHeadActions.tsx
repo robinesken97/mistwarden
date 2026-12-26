@@ -3,7 +3,7 @@
 // Props only: slice C puts it beside the head's collapse button and passes useLogStream's values.
 
 import { useState } from 'react';
-import { Ellipsis, Eye, EyeOff } from 'lucide-react';
+import { Ellipsis, Eye, EyeOff, Trash2 } from 'lucide-react';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import IconButton from '@/components/ui/IconButton';
@@ -77,7 +77,7 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
         title="Clear roll history?"
         message="Clear all roll history for everyone? This cannot be undone."
         confirmLabel="Clear history"
-        variant="quiet"
+        icon={Trash2}
         isLoading={busy}
         onConfirm={() => void clearHistory()}
         onCancel={close}
@@ -89,7 +89,7 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
         title="Clear join and leave messages?"
         message="Removes the old “has joined” and “has left” notices from this campaign’s log for everyone. The rest of the conversation is untouched, and no new ones are created."
         confirmLabel="Clear"
-        variant="quiet"
+        icon={Trash2}
         isLoading={busy}
         onConfirm={() => void clearJoins()}
         onCancel={close}

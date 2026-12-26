@@ -175,7 +175,8 @@ const NO_TOTAL = <div aria-hidden="true" className={cn(LAST, 'invisible')}><Tota
 const EMPTY = <div aria-hidden="true" />;
 
 /** A creature by the name the viewer is sent; the GM's own name of one kept from the table in its place, marked as the dice log marks it (DiceResult). */
-const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
+/** In the log a name is lilac; on the DM's cards, which share the target rows, it is ink. */
+const Name = ({ creature, log }: { creature: RowCreature; log?: boolean }) => <><Who log={log}>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
 
 /** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw"; healing and effects without a spell to name: "Healing", "Effect". */
 function Deed({ head, mode }: { head: CombatEventHead; /** The attack's advantage or disadvantage where its d20 stands in the head (attackInHead). */ mode?: 'advantage' | 'disadvantage' | null }) {
@@ -276,7 +277,7 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
     <>
       <div className="row-title flex items-start gap-2 text-base">
         <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-          {head.actor && <Name creature={head.actor} />}
+          {head.actor && <Name creature={head.actor} log />}
           {time && <span className={cn('whitespace-nowrap text-sm font-normal text-ink-muted', head.actor && 'ml-2', TIME_LINE)}>{stamp(head.createdAt)}</span>}
         </span>
         {head.secret && <span title="Hidden from the other players" className="flex h-[1cap] shrink-0 items-center"><StatusPill tone="brand">Secret</StatusPill></span>}
@@ -383,10 +384,10 @@ function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'att
   return { mode: rollMode(roll?.breakdown) ?? d20?.mode ?? null, dice };
 }
 
-interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; /** In a card: the amount bold before Apply (it is the proposal). */ proposal?: boolean; /** In a card, whose own head says who saves with what: no line to a head's ring, and no second line that repeats the card's one ability. */ loose?: boolean; /** In a card: the damage types it took. */ types?: readonly DamageShare[]; /** In a card: the last slot, a 44 px control; an empty one keeps its column. */ action?: ReactNode; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
+interface TargetProps { /** The attack's d20 stands in the head (EventEntryProps.attackInHead): this row keeps the damage. */ inHead: boolean; /** In a card: the amount bold before Apply (it is the proposal). */ proposal?: boolean; /** In a card, whose own head says who saves with what: no line to a head's ring, and no second line that repeats the card's one ability. */ loose?: boolean; /** In a card: the damage types it took. */ types?: readonly DamageShare[]; /** The log's row, not a card's: the name in lilac. */ log?: boolean; /** In a card: the last slot, a 44 px control; an empty one keeps its column. */ action?: ReactNode; row: CombatTargetRow; head: CombatEventHead; rolls: readonly DiceRolledEvent[]; columns: CombatColumns; form: LogForm; amountMiddle: boolean }
 
 /** One target, indented under the head, on its line (Z1): its save, or the attack's d20 against it. */
-function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, proposal, loose = false, types = [], action }: TargetProps) {
+function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, proposal, loose = false, types = [], action, log }: TargetProps) {
   const attack = head.against?.kind === 'ac';
   // An attack's d20 is the event's; a save's is its target's. With the attack in the head the row has none.
   const d20 = inHead ? null : attack ? head.roll : row.roll;
@@ -397,7 +398,7 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
   const amount = row.damage?.amount != null ? row.damage : null;
   const name = (
     <>
-      <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>
+      <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} log={log} /></span></div>
       {(row.heal?.withheld || row.heal?.failed) && <div className="row-line text-sm text-ink-muted">Not healed{row.heal.withheld && `: ${row.heal.withheld}`}.</div>}
     </>
   );
@@ -505,7 +506,7 @@ function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, 
     <div data-row="" data-combat-event={event.id} className={cn(form === 'narrow' && '@container')} style={widths as CSSProperties}>
       <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />
       {/* With the attack in the head, a row with neither damage nor condition (a miss) would be a bare name: it is left out. */}
-      {rows.filter((row) => !inHead || row.damage?.amount != null || row.consequences.some((c) => c.kind === 'condition')).map((row) => <TargetRow key={row.key} row={row} head={head} rolls={rolls} columns={columns} form={form} amountMiddle={amountMiddle} inHead={inHead} />)}
+      {rows.filter((row) => !inHead || row.damage?.amount != null || row.consequences.some((c) => c.kind === 'condition')).map((row) => <TargetRow key={row.key} row={row} head={head} rolls={rolls} columns={columns} form={form} amountMiddle={amountMiddle} inHead={inHead} log />)}
     </div>
   );
 }

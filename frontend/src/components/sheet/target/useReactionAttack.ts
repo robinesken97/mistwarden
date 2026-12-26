@@ -73,7 +73,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     const item = row.derived?.derivedFrom.inventoryIndex;
     // Improved Divine Smite is on without a press. shortcut: no other pick (Sneak Attack, a slot's smite) from the card, only the sheet's row asks them.
     const known = row.derived ?? typedWeaponAttack(name);
-    const menu = known ? addableRiders(known, data) : [];
+    const menu = known ? addableRiders(known, data, applied) : [];
     const added = alwaysPicks([] as { name: string; id: string }[], menu).flatMap((pick) => {
       const damage = riderAdds(menu.find((o) => o.name === pick.name)!, data, undefined, target?.creatureType);
       return 'expression' in damage ? [{ label: pick.name, expression: damage.expression.slice(1), type: damage.type ?? null }] : [];

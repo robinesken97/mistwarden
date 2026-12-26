@@ -1,0 +1,453 @@
+// Added for Mistwarden on 2026-12-26.
+/**
+ * "Use" on a feature that puts its holder into a state (services/featureStates.ts), over the socket: Rage from its use to its end, the
+ * other states the same way, Undo, and what a player is not told.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
+import request from 'supertest';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { toJson } from '../../utils/prisma-json';
+import { switchableStates } from '../../utils/rules/effects/evaluate';
+import { clearOffers } from '../../services/reactions';
+import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+import { clearState, getState, setState } from '../initiativeState';
+
+jest.setTimeout(40000);
+
+type Extra = Record<string, unknown>;
+type Answer = { ok: boolean; error?: string; ask?: string; eventId?: string; id?: string; applied?: string[]; warning?: string };
+const app = createTestApp();
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string, playerId: string, campaignId: string, mapId: string, heroId: string, friendId: string;
+let gm: ClientSocket, player: ClientSocket;
+let http: ReturnType<typeof request.agent>;
+const events: CombatEvent[] = [];
+const seenByPlayer: string[] = [];
+
+const blank = getBlankCharacterTemplate('FIFTH_EDITION' as never) as Extra;
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+const sheet = (name: string, level: number, extra: Extra = {}) => ({
+  ...blank, characterName: 'Vela', class: name, level, classes: [{ name, level }], proficiencyBonus: 4, hp: { current: 40, maximum: 40, temporary: 0 }, conditions: [], activeEffects: [],
+  stats: { strength: stat(14), dexterity: stat(16), constitution: stat(12), intelligence: stat(10), wisdom: stat(14), charisma: stat(18) }, ...extra,
+});
+const store = (data: Extra, id = heroId) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return call(socket, event, payload);
+};
+async function eventually<T>(read: () => Promise<T> | T, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 100; i += 1) {
+    const value = await read();
+    if (ok(value)) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`never held: ${JSON.stringify(await read())}`);
+}
+const rowsOn = (target: Prisma.ActiveEffectWhereInput) => prisma.activeEffect.findMany({ where: { campaignId, ...target } });
+const place = (...tokens: Extra[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+const fightOf = (...order: string[]) => setState(campaignId, { active: true, round: 1, currentTokenId: order[0], turnId: randomUUID(), combatants: order.map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: tokenId === 'hero' ? heroId : null })) } as never);
+const economy = () => getState(campaignId).combatants.find((c) => c.tokenId === 'hero')?.economy;
+const hero = (x = 1) => tok('hero', x, { characterId: heroId, controlledBy: playerId, type: 'player' });
+const foe = (id: string, x: number, extra: Extra = {}) => tok(id, x, { disposition: 'hostile', hp: { current: 90, max: 90, temp: 0 }, statBlock: { ac: 10, creatureType: 'Medium humanoid' }, ...extra });
+const tok = (id: string, x: number, extra: Extra = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
+});
+
+beforeAll(async () => {
+  const [g, p] = [await createTestUser({ email: `fstates-gm-${runId}@test.mistwarden.local` }), await createTestUser({ email: `fstates-p-${runId}@test.mistwarden.local` })];
+  [gmId, playerId] = [g.id, p.id];
+  http = request.agent(app);
+  expect((await http.post('/api/auth/login').send({ email: p.email, password: TEST_PASSWORD })).status).toBe(200);
+  campaignId = (await prisma.campaign.create({ data: { name: `Feature states ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION', status: 'ACTIVE' } })).id;
+  const make = async (name: string) => (await prisma.character.create({ data: { userId: playerId, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Fighter', 3)) } })).id;
+  [heroId, friendId] = [await make('Vela'), await make('Tam')];
+  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId, friendId] }] });
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  gm.on('combat.event', (e: CombatEvent) => { events.push(e); });
+  player.onAny((event: string, payload: unknown) => { seenByPlayer.push(JSON.stringify([event, payload])); });
+});
+
+beforeEach(async () => {
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+  await store(sheet('Fighter', 3), friendId);
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+    tok('hero', 1, { characterId: heroId, controlledBy: playerId, type: 'player' }),
+    tok('friend', 5, { characterId: friendId, controlledBy: playerId, type: 'player' }),
+    tok('orc', 2, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { ac: 15 } }),
+  ]) } });
+  events.length = 0;
+  seenByPlayer.length = 0;
+});
+
+afterAll(async () => {
+  gm?.disconnect();
+  player?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+  await prisma.campaign.delete({ where: { id: campaignId } });
+  await cleanupUsers([gmId, playerId]);
+});
+
+const rager = (extra: Extra = {}, level = 5, used = 0) => sheet('Barbarian', level, {
+  hp: { current: 40, maximum: 40, temporary: 0 }, featuresAndTraits: [{ name: 'Rage', description: '', uses: { max: 3, used, recharge: 'long' } }], ...extra,
+});
+const heroSheet = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as Extra & { featuresAndTraits: Array<{ uses?: { used: number }; pool?: { used: number } }>; conditions?: string[]; concentration?: { spell: string } | null; exhaustionLevel?: number };
+const used = async (at = 0) => { const f = (await heroSheet()).featuresAndTraits[at]; return f.pool?.used ?? f.uses?.used; };
+const use = (data: unknown, key: string, socket = player) =>
+  call(socket, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(data).find((s) => s.key === key)!.effect, sourceCharacterId: heroId });
+const undo = (id: string, socket = player) => call(socket, 'effect.end', { id, undo: true });
+const heroRows = () => rowsOn({ targetCharacterId: heroId });
+const automation = (value: Extra) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', ...value } as never } });
+const begin = async (data: Extra = rager()) => { await store(data); await place(hero(), foe('orc', 2), foe('pal', 3, { disposition: 'friendly' })); fightOf('hero', 'orc', 'pal'); };
+const attack = (targetTokenId: string, more: Extra = {}) => call(player, 'combat.request', {
+  kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [], ability: 'str' }, roll: { expression: '1d20+5' }, ...more,
+});
+
+describe('Rage', () => {
+  it('Use takes one use and the bonus action, and starts one rage of a minute, whoever presses again', async () => {
+    await begin();
+    const first = await use(rager(), 'rage');
+    expect(first).toMatchObject({ ok: true, applied: [expect.any(String)] });
+    // The player's second device, and the DM: on already.
+    expect(await use(rager(), 'rage')).toMatchObject({ ok: true, applied: first.applied });
+    expect(await use(rager(), 'rage', gm)).toMatchObject({ ok: true, applied: first.applied });
+    expect(await heroRows()).toEqual([expect.objectContaining({ id: first.applied![0], remainingRounds: 10, clockTokenId: 'hero', effect: expect.objectContaining({ name: 'Rage' }) })]);
+    expect(await used()).toBe(1);
+    expect(economy()).toMatchObject({ bonus: true, action: false });
+  });
+
+  it('two presses at once spend one use', async () => {
+    await begin();
+    const answers = await Promise.all([use(rager(), 'rage'), use(rager(), 'rage', gm)]);
+    expect(answers.map((a) => a.ok)).toEqual([true, true]);
+    expect(await heroRows()).toHaveLength(1);
+    expect(await used()).toBe(1);
+  });
+
+  it('is on for the resistance, wherever the damage comes from, and not in heavy armor', async () => {
+    const hit = async () => {
+      const before = (await heroSheet()).hp as { current: number };
+      await call(gm, 'character.hp.update', { characterId: heroId, delta: -10, damageType: 'slashing' });
+      return before.current - ((await heroSheet()).hp as { current: number }).current;
+    };
+    await automation({ damageDefenses: 'auto' });
+    await begin();
+    expect(await hit()).toBe(10);
+    await use(rager(), 'rage');
+    expect(await hit()).toBe(5);
+    const plate = rager({ inventory: [{ name: 'Plate', equipped: true, quantity: 1, armor: { kind: 'heavy', base: 18 } }] });
+    await store(plate);
+    expect(await hit()).toBe(10);
+  });
+
+  it('Undo ends it and gives back the use and the bonus action, once', async () => {
+    await begin();
+    const { applied: [id] = [] } = await use(rager(), 'rage');
+    expect((await Promise.all([undo(id), undo(id, gm)])).filter((a) => a.ok)).toHaveLength(1);
+    expect(await heroRows()).toEqual([]);
+    expect(await used()).toBe(0);
+    expect(economy()).toMatchObject({ bonus: false });
+    // Ended by hand, it is spent.
+    const again = await use(rager(), 'rage');
+    expect(await call(player, 'effect.end', { id: again.applied![0] })).toMatchObject({ ok: true });
+    expect([await used(), economy()?.bonus, (await heroRows()).length]).toEqual([1, true, 0]);
+  });
+
+  it('cannot be taken back once its clock has run', async () => {
+    await begin();
+    const { applied: [id] = [] } = await use(rager(), 'rage');
+    await prisma.activeEffect.update({ where: { id }, data: { remainingRounds: 9 } });
+    expect(await undo(id)).toMatchObject({ ok: false, error: expect.stringMatching(/too late/) });
+    expect(await used()).toBe(1);
+  });
+
+  it('refuses a player without a use or with the bonus action spent, and spends nothing then; the DM goes on', async () => {
+    await automation({ standardActions: 'auto' });
+    await begin(rager({}, 5, 3));
+    expect(await use(rager(), 'rage')).toMatchObject({ ok: false, error: expect.stringMatching(/Rage/) });
+    expect(!!economy()?.bonus).toBe(false);
+    expect(await use(rager(), 'rage', gm)).toMatchObject({ ok: true, warning: expect.stringMatching(/Rage/) });
+    expect(await used()).toBe(3);
+
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await begin();
+    await call(gm, 'economy.set', { tokenId: 'hero', patch: { bonus: true } });
+    expect(await use(rager(), 'rage')).toMatchObject({ ok: false, error: expect.stringMatching(/bonus action/) });
+    expect([await used(), (await heroRows()).length]).toEqual([0, 0]);
+    // Suggest says it and goes on; by hand counts nothing.
+    await automation({ standardActions: 'suggest' });
+    expect(await use(rager(), 'rage')).toMatchObject({ ok: true, warning: expect.stringMatching(/bonus action/) });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await begin();
+    await automation({ standardActions: 'manual' });
+    expect(await use(rager(), 'rage')).toMatchObject({ ok: true });
+    expect(!!economy()?.bonus).toBe(false);
+  });
+
+  it('kept by hand on the sheet it is on: Use spends nothing', async () => {
+    const raging = rager({ activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }] });
+    await begin(raging);
+    expect(await use(raging, 'rage')).toMatchObject({ ok: true, applied: [], warning: 'Rage is on already' });
+    expect([await used(), (await heroRows()).length]).toEqual([0, 0]);
+  });
+
+  it('ends a concentration on Auto, and leaves it in suggest', async () => {
+    const concentrating = rager({ concentration: { spell: 'Bless', startedAt: '2026-01-01T00:00:00.000Z' } });
+    await automation({ concentration: 'auto' });
+    await begin(concentrating);
+    await use(concentrating, 'rage');
+    expect((await heroSheet()).concentration ?? null).toBeNull();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await automation({ concentration: 'suggest' });
+    await begin(concentrating);
+    await use(concentrating, 'rage');
+    expect((await heroSheet()).concentration).toMatchObject({ spell: 'Bless' });
+  });
+
+  it('is over as its holder falls unconscious', async () => {
+    await begin();
+    await use(rager(), 'rage');
+    await call(gm, 'character.hp.update', { characterId: heroId, delta: -40 });
+    await eventually(heroRows, (rows) => rows.every((r) => (r.effect as { name: string }).name !== 'Rage'));
+  });
+
+  describe('at the end of its turn', () => {
+    const raging = async () => (await heroRows()).some((r) => (r.effect as { name: string }).name === 'Rage');
+    const settled = () => new Promise((r) => setTimeout(r, 300));
+    /** The DM's Next. */
+    const pass = async () => { gm.emit('initiative.next'); await settled(); };
+    /** The player's own End turn, with where they roll. */
+    const end = async (dice?: 'screen' | 'hand') => { expect(await call(player, 'initiative.endTurn', { tokenId: 'hero', turnId: getState(campaignId).turnId, ...(dice && { dice }) })).toMatchObject({ ok: true }); await settled(); };
+    /** The others' turns, up to the hero's next. */
+    const round = async () => { await pass(); await pass(); };
+    const dash = (dice?: 'screen' | 'hand') => call(player, 'economy.use', { tokenId: 'hero', action: 'dash', ...(dice && { dice }) });
+    const hints = () => seenByPlayer.filter((e) => e.includes('Rage: ends now unless you attacked')).map((e) => (JSON.parse(e) as [string, { ends?: string }])[1]);
+    const start = async (data: Extra = rager()) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await begin(data);
+      const { applied: [id] = [] } = await use(data, 'rage');
+      seenByPlayer.length = 0;
+      return id;
+    };
+
+    it('ends by itself where the turn is known to be idle: passed by its player on screen, or by the DM after the action went elsewhere', async () => {
+      await start();
+      await end('screen');
+      await eventually(raging, (on) => !on);
+      await start();
+      await dash('screen');
+      await pass();
+      await eventually(raging, (on) => !on);
+      expect(hints()).toEqual([]);
+    });
+
+    it.each<[string, Extra, () => Promise<unknown>]>([
+      ['real dice, said as the turn ends', {}, () => end('hand')],
+      ['real dice, said by another device before', {}, async () => { await dash('hand'); await end('screen'); }],
+      ['a client that does not say where it rolls', {}, () => end()],
+      ['dice at the table', { dice: 'table' }, () => end('screen')],
+      ['damage by hand', { attackDamage: 'manual' }, () => end('screen')],
+      ['standard actions by hand', { standardActions: 'manual' }, () => end('screen')],
+      ['an action marked by hand', {}, async () => { await call(player, 'economy.set', { tokenId: 'hero', patch: { action: true } }); await end('screen'); }],
+      ['the DM\'s Next with nothing spent but the rage', {}, () => pass()],
+      ['Next round', {}, async () => { await dash('screen'); gm.emit('initiative.nextRound'); await settled(); }],
+      ['a surprised creature\'s turn', {}, async () => { await dash('screen'); setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'hero' ? { ...c, surprised: true } : c)) }); await pass(); }],
+      ['durations that only suggest', { effectClock: 'suggest' }, () => end('screen')],
+      ['durations by hand', { effectClock: 'manual' }, () => end('screen')],
+    ])('else it is only said, with the effect one press ends: %s', async (_when, rules, finish) => {
+      await automation(rules);
+      const id = await start();
+      await finish();
+      await eventually(hints, (h) => h.length === 1);
+      expect(hints()[0].ends).toBe(id);
+      expect(await raging()).toBe(true);
+      expect(await call(player, 'effect.end', { id: hints()[0].ends })).toMatchObject({ ok: true });
+      expect(await raging()).toBe(false);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['an attack, whomever it is made at', () => attack('pal')],
+      ['damage typed for it', () => call(gm, 'character.hp.update', { characterId: heroId, delta: -3 })],
+      ['hit points set lower', () => call(player, 'character.hp.update', { characterId: heroId, current: 30 })],
+      ['temporary hit points a save lowers', async () => http.put(`/api/characters/${heroId}`).send({ data: { ...(await heroSheet()), hp: { current: 40, maximum: 40, temporary: 2 } } })],
+      ['damage entered by hand with it as the attacker, on a creature', () => call(gm, 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 5 }], attackerCharacterId: heroId })],
+      ['and on a character', () => call(gm, 'character.hp.update', { characterId: friendId, delta: -5, attackerCharacterId: heroId })],
+    ])('goes on, with no word, after %s; once', async (_what, act) => {
+      await start(rager({ hp: { current: 40, maximum: 40, temporary: 6 } }));
+      await act();
+      await end('screen');
+      expect([await raging(), hints()]).toEqual([true, []]);
+      await round();
+      await end('screen');
+      await eventually(raging, (on) => !on);
+    });
+
+    it('an attack on a villain with a sheet keeps it up', async () => {
+      await start();
+      await place(hero(), tok('villain', 2, { type: 'player', characterId: friendId }), foe('orc', 5), foe('pal', 6));
+      expect(await attack('villain')).toMatchObject({ ok: true });
+      await end('screen');
+      expect(await raging()).toBe(true);
+    });
+
+    it('Persistent Rage goes on, with no word', async () => {
+      await start(rager({}, 15));
+      await end('screen');
+      expect([await raging(), hints()]).toEqual([true, []]);
+    });
+  });
+
+  it('a frenzy ends with it, with its exhaustion; taken back there was none', async () => {
+    const frenzied = () => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: { name: 'Frenzy', source: { kind: 'feature', name: 'Frenzy' }, modifiers: [], duration: { until: 'manual' } } } });
+    await begin();
+    const first = await use(rager(), 'rage');
+    await frenzied();
+    expect(await undo(first.applied![0])).toMatchObject({ ok: true });
+    expect([await heroRows(), (await heroSheet()).exhaustionLevel ?? 0]).toEqual([[], 0]);
+    const second = await use(rager(), 'rage');
+    await frenzied();
+    await call(player, 'effect.end', { id: second.applied![0] });
+    await eventually(async () => (await heroSheet()).exhaustionLevel, (level) => level === 1);
+    expect(await heroRows()).toEqual([]);
+  });
+});
+
+describe('the other features, the same way', () => {
+  const uses = (name: string, max = 1) => ({ name, description: '', uses: { max, used: 0, recharge: 'long' } });
+  const points = (name: string, max: number) => ({ name, description: '', pool: { max, used: 0, recharge: 'short' } });
+  const monk = sheet('Monk', 18, { featuresAndTraits: [points('Ki', 18)] });
+  const paladin = sheet('Paladin', 20, { classes: [{ name: 'Paladin', level: 20, subclass: 'Oath of Devotion' }], featuresAndTraits: [uses('Channel Divinity'), uses('Holy Nimbus')] });
+  const sorcerer = sheet('Sorcerer', 18, { classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }], featuresAndTraits: [points('Sorcery Points', 18), { name: 'Dragon Ancestor (Red)', description: '' }, { name: 'Elemental Affinity', description: '' }, { name: 'Draconic Presence', description: '' }] });
+  const openHand = sheet('Monk', 11, { featuresAndTraits: [points('Ki', 11), uses('Tranquility')] });
+  const bard = sheet('Bard', 6);
+
+  it.each([
+    ['Empty Body', monk, 'empty-body', 0, 4, 'action'],
+    ['Sacred Weapon', paladin, 'sacred-weapon', 0, 1, 'action'],
+    ['Holy Nimbus', paladin, 'holy-nimbus', 1, 1, 'action'],
+    ['Draconic Presence', sorcerer, 'draconic-awe', 0, 5, 'action'],
+    ['Elemental Affinity', sorcerer, 'elemental-affinity', 0, 1, null],
+    ['Tranquility', openHand, 'tranquility', 1, 1, null],
+    ['Countercharm', bard, 'countercharm', null, 0, 'action'],
+  ] as Array<[string, Extra, string, number | null, number, 'action' | 'bonus' | null]>)('%s: takes its use, its points and its action once, and Undo gives them back', async (_name, data, key, at, amount, slot) => {
+    await begin(data);
+    const on = await use(data, key);
+    expect(on).toMatchObject({ ok: true, applied: [expect.any(String)] });
+    expect(await use(data, key)).toMatchObject({ ok: true });
+    expect((await heroRows()).filter((r) => (r.effect as { inState?: { key: string } }).inState?.key === key)).toHaveLength(1);
+    if (at !== null) expect(await used(at)).toBe(amount);
+    expect([!!economy()?.action, !!economy()?.bonus]).toEqual([slot === 'action', slot === 'bonus']);
+    expect(await undo(on.applied![0])).toMatchObject({ ok: true });
+    if (at !== null) expect(await used(at)).toBe(0);
+    expect([!!economy()?.action, !!economy()?.bonus]).toEqual([false, false]);
+    expect((await heroSheet()).concentration ?? null).toBeNull();
+  });
+
+  it('Empty Body: invisible while it is on, and no more once it is taken back', async () => {
+    await begin(monk);
+    const { applied: [id] = [] } = await use(monk, 'empty-body');
+    await eventually(async () => (await heroSheet()).conditions, (c) => c?.some((x) => /invisible/i.test(x)) === true);
+    await undo(id);
+    await eventually(async () => (await heroSheet()).conditions, (c) => !c?.some((x) => /invisible/i.test(x)));
+  });
+
+  it('Bardic Inspiration takes the bonus action with its use, and neither where the die is refused', async () => {
+    const singer = sheet('Bard', 5, { featuresAndTraits: [{ ...uses('Bardic Inspiration', 4), grant: { die: { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }] } } }] });
+    await begin(singer);
+    const give = () => call(player, 'character.die.grant', { fromCharacterId: heroId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: friendId });
+    expect(await give()).toMatchObject({ ok: true });
+    expect([await used(), economy()?.bonus]).toEqual([1, true]);
+    await call(gm, 'economy.set', { tokenId: 'hero', patch: { bonus: false } });
+    expect(await give()).toMatchObject({ ok: false });
+    expect([await used(), economy()?.bonus]).toEqual([1, false]);
+  });
+});
+
+describe('what a start changes on the sheet', () => {
+  const warded = (extra: Extra = {}) => rager({
+    concentration: { spell: 'Bless', startedAt: '2026-01-01T00:00:00.000Z' }, hp: { current: 40, maximum: 40, temporary: 3 },
+    featuresAndTraits: [{ name: 'Rage', description: '', uses: { max: 3, used: 0, recharge: 'long' } }, { name: 'Battle Vigor', description: '', effects: [{ name: 'Battle Vigor', source: { kind: 'feature', name: 'Battle Vigor' }, modifiers: [{ kind: 'tempHp', amount: 10, on: 'rageStart' }] }] }], ...extra,
+  });
+  const temporary = async () => ((await heroSheet()).hp as { temporary: number }).temporary;
+
+  it('one the DM starts hidden leaves the concentration and the temporary hit points alone', async () => {
+    await automation({ concentration: 'auto' });
+    await begin(warded());
+    const { effect } = switchableStates(rager()).find((s) => s.key === 'rage')!;
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect, sourceCharacterId: heroId, hidden: true })).toMatchObject({ ok: true });
+    expect([(await heroSheet()).concentration, await temporary()]).toEqual([expect.objectContaining({ spell: 'Bless' }), 3]);
+  });
+
+  it.each<[string, number | null, number]>([
+    ['untouched: those held before are back', null, 3],
+    ['partly lost: what damage took comes off those before', 8, 1],
+    ['mostly lost: none are left', 4, 0],
+    ['replaced by more: they stay', 15, 15],
+  ])('Undo takes back the temporary hit points its start gave, %s', async (_what, now, left) => {
+    await begin(warded());
+    const { applied: [id] = [] } = await use(rager(), 'rage');
+    expect(await temporary()).toBe(10);
+    if (now !== null) { const sheetNow = await heroSheet(); await store({ ...sheetNow, hp: { ...(sheetNow.hp as object), temporary: now } }); }
+    expect(await undo(id)).toMatchObject({ ok: true });
+    expect([await temporary(), await used()]).toEqual([left, 0]);
+  });
+});
+
+describe('what a player is sent of a state', () => {
+  it('neither what it took nor that one the DM hides is on', async () => {
+    await begin();
+    const { applied: [id] = [] } = await use(rager(), 'rage', gm);
+    await eventually(() => seenByPlayer.join('\n'), (t) => t.includes(`"id":"${id}"`));
+    expect(seenByPlayer.join('\n')).not.toContain('switched');
+    expect(seenByPlayer.join('\n')).toContain('"canUndo":true');
+    expect(await call(gm, 'effect.hide', { id, hidden: true })).toMatchObject({ ok: true });
+    seenByPlayer.length = 0;
+    // As if none were there: the player's own starts, and the hidden one is answered as one that is not there.
+    expect(await undo(id)).toEqual({ ok: false, error: 'Effect not found' });
+    await call(gm, 'economy.set', { tokenId: 'hero', patch: { bonus: false } });
+    const own = await use(rager(), 'rage');
+    expect(own).toMatchObject({ ok: true, applied: [expect.any(String)] });
+    expect(own.applied).not.toContain(id);
+    expect(own.warning).toBeUndefined();
+    expect(seenByPlayer.join('\n')).not.toMatch(new RegExp(`"effects":[^\\n]*${id}`));
+  });
+
+  it('nothing of one the DM starts hidden: no use, no action, no event', async () => {
+    await begin();
+    seenByPlayer.length = 0;
+    const { effect } = switchableStates(rager()).find((s) => s.key === 'rage')!;
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect, sourceCharacterId: heroId, hidden: true })).toMatchObject({ ok: true });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await heroRows()).toHaveLength(1);
+    expect([await used(), !!economy()?.bonus]).toEqual([0, false]);
+    expect(seenByPlayer.join('\n')).not.toMatch(/rage"/i);
+    expect(seenByPlayer.filter((e) => /^\["character\.updated/.test(e))).toEqual([]);
+  });
+});
