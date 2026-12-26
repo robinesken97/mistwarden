@@ -122,3 +122,26 @@ it('saves a creature opened and left alone with its growth as it was stored', as
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().growth).toEqual(growth);
 });
+
+it('counts a number set by an import, says so in its field and lets it be removed, and teaches "+" and "at least"', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  const growth = { ac: { add: { proficiency: true } }, hpMax: { class: 'ranger', steps: [{ level: 1, value: 4 }] } };
+  await edit({ ...goblin, statBlock: { ...goblin.statBlock, growth } } as unknown as CreatureTemplate);
+  const fold = screen.getByRole('button', { name: /Grows with its owner/ });
+  expect(fold.textContent).toContain('2 numbers');
+  await userEvent.click(fold);
+
+  expect(screen.getByLabelText('Armor class')).toHaveValue('+ PB');
+  expect(screen.getByLabelText('Hit points')).toHaveValue('Set by an import.');
+  expect(screen.getByLabelText('Hit points')).toHaveAttribute('readonly');
+  expect(screen.getByLabelText('Attack bonus')).toHaveAttribute('placeholder', '+ PB');
+  expect(screen.getByLabelText('Hit points')).toHaveAttribute('placeholder', 'at least 4 x ranger level');
+  expect(screen.getByText(/A number such as 11 \+ PB replaces the printed one\. \+ PB is added to it, at least 20 takes the higher one\./)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove Armor class' })).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Hit points' }));
+  expect(screen.getByLabelText('Hit points')).toHaveValue('');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
+  expect(saved().growth).toEqual({ ac: growth.ac });
+});

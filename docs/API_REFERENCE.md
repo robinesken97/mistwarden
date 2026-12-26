@@ -1392,7 +1392,7 @@ every write — see [Stat block validation](#stat-block-validation).
 |---|---|---|
 | `ac` | number | Optional. 0–99. None where an imported creature's Armor Class is a sentence, which stands among its traits |
 | `armorDescription` | string | Optional, at most 500 characters. What the Armor Class is from, as printed: `"natural armor"` |
-| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula, and `owner`, a character id, which a campaign import leaves out. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
+| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula (replaces the printed number), `{"add": formula}` (added to it) or `{"atLeast": formula}` (the higher of both), and `owner`, a character id, which a campaign import leaves out. A class the rules and the library do not have is refused (`400`, "There is no class called X."). `printed` is the server's record of the numbers before they grew: send it back unchanged. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
 | `speed` | string | Required |
 | `abilities` | object | Required. `str`/`dex`/`con`/`int`/`wis`/`cha`, each 0–30, or 0–999 when `gameSystem` is `HORROR_D100`. Ability **scores** (5E's model; a Horror d100 creature keeps its characteristics here) |
 | `hpMax`, `hitDice` | number, string | Optional |

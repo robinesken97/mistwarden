@@ -147,7 +147,7 @@ export function EffectWindow({ itemName, was, wasNatural1, start, onSave, onRemo
       {draft.what === 'natural1' && (<>
         <Block>
           <ChoiceSegments label="Does" value={draft.does} onChange={(does) => set({ does })} className={SCENE_SEG} options={[['damage', 'Damage'], ['condition', 'Condition'], ['text', 'Text']]} />
-          <Hint>It happens to the holder when an attack rolls a 1.</Hint>
+          <Hint>It happens to the holder on a natural 1. A weapon counts its own attacks, a worn item any weapon attack.</Hint>
         </Block>
         {draft.does === 'damage' && (
           <DiceFields value={`${draft.dice}${draft.die}`} onChange={(v) => { const [, dice, die = ''] = /^(\d*)(d\d+)?$/.exec(v)!; set({ dice, die }); }}

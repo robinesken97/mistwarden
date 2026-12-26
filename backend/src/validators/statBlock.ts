@@ -20,9 +20,13 @@
 import { z } from 'zod';
 import { MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from './statBlockLimits';
-import { GROWTH_KEYS, type GrowthKey } from '../utils/companionGrowth';
+import { GROWTH_KEYS, GROWTH_PRINTED_MAX, type GrowthKey } from '../utils/companionGrowth';
 import { formulaSchema } from './effects';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
+
+/** A companion's number: a formula, or one that is added to the printed number or takes the higher one. */
+const growthFormulaSchema = z.union([z.object({ add: formulaSchema }).strict(), z.object({ atLeast: formulaSchema }).strict(), formulaSchema]);
+const printedPairs = z.array(z.tuple([z.number().int(), z.number().int()])).max(GROWTH_PRINTED_MAX);
 
 /**
  * Storage bounds for any save or skill bonus. A Horror d100 creature's
@@ -236,8 +240,10 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
     notes: z.string().max(STAT_BLOCK_LIMITS.maxNotesLength).optional(),
     // Mistwarden, 2026-12-25: numbers that grow with the owner of a companion (utils/companionGrowth.ts): formulas on the owner's sheet.
     growth: z.object({
-      ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, formulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof formulaSchema>>),
+      ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, growthFormulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof growthFormulaSchema>>),
       owner: z.string().min(1).max(100).optional(),
+      // What stood there before it grew, for a number that adds or takes the higher one; the server writes it.
+      printed: z.object(Object.fromEntries(GROWTH_KEYS.map((key) => [key, printedPairs.optional()])) as Record<GrowthKey, z.ZodOptional<typeof printedPairs>>).strict().optional(),
     }).strict().optional(),
     // Mistwarden, 2026-12-23: what the creature is, in Markdown; the DM's alone, like all of the stat block.
     description: z.string().max(STAT_BLOCK_LIMITS.maxCreatureDescriptionLength).optional(),
