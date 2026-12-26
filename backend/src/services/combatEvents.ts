@@ -2507,7 +2507,7 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const copyOf = (t: Token): Token => (masked(t) ? tokenForRecipient(t, userId ?? undefined) : t);
   const token = copyOf(target);
   const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.sent.has(t.id) || t.id === actor.id)).map((t) => (t.id === token.id ? token : copyOf(t)));
-  const effects = (await Promise.all([actor, token].map(async (t) => (masked(t === token ? target : t) ? [] : (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, ...(h.hidden && { hidden: true as const }) })))))).flat();
+  const effects = (await Promise.all([actor, token].map(async (t) => (masked(t === token ? target : t) ? [] : (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, sourceTokenId: h.sourceTokenId ?? undefined, sourceCharacterId: h.sourceCharacterId ?? undefined, ...(h.hidden && { hidden: true as const }) })))))).flat();
   const sides = await sidesOf(campaignId, table.tokens);
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: userId ? sidesKnownTo(userId, table.tokens, sides) : sides };
   const attacker = { ...actor, statBlock: undefined };

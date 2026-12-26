@@ -198,6 +198,10 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
       },
     }],
   },
+  // Grappler: advantage on attacks against a creature it grapples. Its pin is the table's to settle: no block restrains both.
+  'feat:grappler:grappler': {
+    effects: [{ name: 'Grappler', source: { kind: 'feature', name: 'Grappler' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] }] }],
+  },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
   // Bonus Cantrip: one druid cantrip more.

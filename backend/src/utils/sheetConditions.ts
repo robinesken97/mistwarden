@@ -200,7 +200,7 @@ export function sheetWithConditions(gameSystem: string | null, data: unknown, kn
 // ── Condition immunity (Mistwarden, 2026-12-13) ──
 
 /** An effect on the creature, and whether the GM hid it (its name is never told to a player). */
-export interface HeldEffect { effect: Effect; hidden?: boolean }
+export interface HeldEffect { effect: Effect; hidden?: boolean; sourceTokenId?: string | null; sourceCharacterId?: string | null }
 
 /** Where a creature's condition immunities are read: its 5E sheet, its stat block, the table's effects on it. */
 export interface ImmunityInput {
@@ -306,9 +306,9 @@ export async function heldEffectsOn(tx: Prisma.TransactionClient | typeof prisma
   const rows = await tx.activeEffect.findMany({
     where: { campaignId, pending: false, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
     // In the order they were put on: without it the database may answer in any, and the dice of an attack roll follow it.
-    select: { effect: true, hidden: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { effect: true, hidden: true, sourceTokenId: true, sourceCharacterId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
-  return rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden })));
+  return rows.flatMap(({ effect: stored, ...row }) => (readEffects([stored]) ?? []).map((effect) => ({ effect, ...row })));
 }
 
 /** What a coupled token needs of its character. */

@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2026-12-26.
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
 import { deriveAttacks } from '../effects/attacks';
+import { targetContext, type ContextEffect, type ContextToken } from '../targetContext';
 import { bonusHooks } from '../effects/bonusAttacks';
-import { collectModifiers, sheetTags } from '../effects/evaluate';
+import { collectModifiers, sheetRollReasons, sheetTags } from '../effects/evaluate';
 import type { Modifier } from '../effects/model';
 import { attackSpellRange } from '../effects/spellMods';
 import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus } from '../fifthEdition';
@@ -112,4 +113,18 @@ it('an attack spell reaches twice as far, a touch or a sight spell no farther', 
   const mods = collectModifiers({ sheet: sheet([], { kind: 'spellMod', mod: { do: 'doubleRange' } }) });
   expect(['120 feet', '1 mile', 'Touch', 'Sight', null].map((r) => attackSpellRange(r, mods))).toEqual(['240 feet', '2 miles', 'Touch', 'Sight', null]);
   expect(attackSpellRange('120 feet', [])).toBe('120 feet');
+});
+
+it('Grappler: advantage on attacks against the creature it grapples, no other and no other grappler', () => {
+  const token = (id: string, x: number, characterId?: string) => ({ id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', characterId }) as unknown as ContextToken;
+  const [pc, orc, ogre] = [token('pc', 0, 'c1'), token('orc', 1), token('ogre', 2)];
+  const held = (source: Partial<ContextEffect>, more: Partial<ContextEffect> = {}): ContextEffect =>
+    ({ effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }, targetTokenId: 'orc', ...source, ...more });
+  const grappled = (target: ContextToken, effect: ContextEffect) => targetContext(pc, target, { feetPerSquare: 5, tokens: [pc, orc, ogre] }, [effect]).tags.includes('vsGrappled');
+  expect([grappled(orc, held({ sourceCharacterId: 'c1' })), grappled(orc, held({ sourceTokenId: 'pc' }))]).toEqual([true, true]);
+  expect([grappled(ogre, held({ sourceTokenId: 'pc' })), grappled(orc, held({ sourceTokenId: 'ogre' })), grappled(orc, held({})), grappled(orc, held({ sourceTokenId: 'pc' }, { hidden: true }))]).toEqual([false, false, false, false]);
+
+  const data = { featuresAndTraits: [{ name: 'Grappler', description: '', origin: { kind: 'feat', owner: 'Grappler' } }] };
+  const reasons = (vsGrappled: boolean) => sheetRollReasons(data, { kind: 'attack' }, collectModifiers({ sheet: data }), { vsGrappled });
+  expect([reasons(true), reasons(false)]).toEqual([[{ label: 'Grappler', effect: 'adv' }], []]);
 });

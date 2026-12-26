@@ -97,6 +97,8 @@ export interface ContextEffect {
   effect: Effect;
   targetTokenId?: string;
   targetCharacterId?: string;
+  sourceTokenId?: string;
+  sourceCharacterId?: string;
   pending?: boolean;
   hidden?: true;
 }
@@ -142,6 +144,11 @@ function visibleConditions(token: ContextToken): string[] {
   const hidden = new Set(lower(token.hiddenConditions));
   return lower(token.conditions).filter((c) => !hidden.has(c));
 }
+
+/** Whether `target` is grappled by `attacker`: an effect that gives the condition and comes from the attacker (a won contest, a hit that grapples). */
+const grapples = (attacker: ContextToken, target: ContextToken, effects: readonly ContextEffect[]): boolean => effects.some((v) =>
+  (v.sourceTokenId === attacker.id || (!!attacker.characterId && v.sourceCharacterId === attacker.characterId))
+  && effectsOn(target, [v]).some((e) => (e.modifiers ?? []).some((m) => m.kind === 'condition' && m.condition === 'grappled')));
 
 /** The table's effects on a token that count; pending and DM-only ones left out. */
 export const effectsOn = (token: ContextToken, effects: readonly ContextEffect[]): Effect[] => effects
@@ -282,6 +289,7 @@ export function targetContext(
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   if (effectsOn(attacker, effects).some((e) => !!e.markTargetId && namesFoe(e) && (e.markTargetId === target.characterId || e.markTargetId === target.id))) tags.push('vsMarked');
+  if (grapples(attacker, target, effects)) tags.push('vsGrappled');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });

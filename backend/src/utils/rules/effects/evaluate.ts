@@ -573,6 +573,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   onlyTarget: 'against what targets you alone',
   toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
+  vsGrappled: 'against a creature you grapple',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

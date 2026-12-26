@@ -103,6 +103,8 @@ export const CONTEXT_TAGS = [
   'toConcentrate',
   // The creature an effect on the attacker names (`markTargetId`) as the one its attacks have advantage against (FeatureState `foeWithin`; targetContext.ts).
   'vsMarked',
+  // A creature the attacker grapples: held by an effect of the attacker's that gives the condition (targetContext.ts).
+  'vsGrappled',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
