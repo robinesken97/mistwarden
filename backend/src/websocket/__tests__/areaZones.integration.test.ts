@@ -267,6 +267,20 @@ describe('dice on entering', () => {
     expect(await eventually(goblinHp, (hp) => hp !== 60)).toBe(60 - event.amount!);
   });
 
+  it('ask and damage no dead creature', async () => {
+    await setMode('auto');
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === goblin ? { ...t, hp: { current: 0, max: 60, temp: 0 } } : t))) } });
+    await place(gm, zone());
+    const heard: unknown[] = [];
+    const hear = (event: unknown) => heard.push(event);
+    gm.on('area.damage', hear);
+    await move(goblin, 10, 10);
+    await sleep(QUIET_MS);
+    gm.off('area.damage', hear);
+    expect(heard).toEqual([]);
+  });
+
   it('a zone a player placed is only proposed in auto, the hit points left alone', async () => {
     await setMode('auto');
     await place(gm, zone());

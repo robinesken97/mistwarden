@@ -5,6 +5,7 @@ import type { EffectView } from '@/types/effects';
 import { effectUntil } from '@/utils/sheetMechanics';
 import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
 import { roundsInWords } from '@/utils/spells';
+import { tokenDisplayName, type NamedToken } from '@/utils/tokenDisplayName';
 
 /** "8 rounds", "1 round"; from an hour on in hours ("8 hours", as an area's time is said), from a day on in days ("7 days"): nobody counts 4800 rounds. */
 export function timeSpan(rounds: number): string {
@@ -26,4 +27,14 @@ export function effectLeft(view: Pick<EffectView, 'remainingRounds' | 'effect'>)
 export function effectMeta(view: EffectView): string {
   const source = view.effect.source.name;
   return [view.pending ? 'Waiting for the DM' : effectLeft(view), source !== view.effect.name ? source : ''].filter(Boolean).join(' · ');
+}
+
+/** Who put an effect on the character of this sheet, where this member is told and it is someone else. */
+export const sourceNameOf = (view: Pick<EffectView, 'sourceCharacterId' | 'sourceTokenId'>, characterId: string, nameOf: (id: string) => string | undefined): string | undefined =>
+  [view.sourceCharacterId, view.sourceTokenId].flatMap((id) => (id && id !== characterId ? [nameOf(id)] : [])).find(Boolean);
+
+/** The name of the creature a token or character id stands for, as the map shows it to this viewer. */
+export function creatureNameOf(tokens: Readonly<Record<string, NamedToken & { characterId?: string | null }>>, id: string): string | undefined {
+  const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
+  return token && tokenDisplayName(token);
 }

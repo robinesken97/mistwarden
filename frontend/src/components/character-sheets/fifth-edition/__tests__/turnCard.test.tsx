@@ -158,6 +158,17 @@ describe('the contest and reaction cards', () => {
     expect(socket.rollContest).toHaveBeenCalledWith({ contestId: 'c1', side: 'target', skill: 'acrobatics', expression: '1d20+2' });
   });
 
+  it('names a creature hidden from the table for the DM alone', () => {
+    useGameStore.setState({ tokens: { ...useGameStore.getState().tokens, fanatic: token('fanatic', 'Ogre', { nameHidden: true }) } });
+    const veiled: Contest = { ...contest, target: { ...contest.target, name: 'Unknown creature' } };
+    wrap(<ContestCard contest={veiled} isGm userId="gm" onDone={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Roll Athletics for Ogre' })).toBeTruthy();
+    expect(screen.queryByText(/Unknown creature/)).toBeNull();
+    cleanup();
+    wrap(<ContestCard contest={veiled} isGm={false} userId="u1" onDone={vi.fn()} />);
+    expect(screen.queryByText(/Ogre/)).toBeNull();
+  });
+
   it('offers Release to who grapples and Escape to who is held', async () => {
     const won: Contest = { ...contest, result: { winner: 'attacker', effect: 'applied', text: '' } };
     const hold = (canEnd: boolean) => useGameStore.setState({ effects: [{ id: 'hold', targetTokenId: 'fanatic', pending: false, canEnd, effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] } }] } as never);

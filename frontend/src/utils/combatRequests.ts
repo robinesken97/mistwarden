@@ -34,6 +34,7 @@ import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaValue } from '@/utils/rules/effects/formula';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { termLabel, type RollTerm } from '@/utils/rules/effects/rollTerms';
 import { signedTerms } from '@/utils/rules/effects/damageParts';
@@ -340,9 +341,9 @@ const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY
  * Refused: several saves or attacks in one text, damage anywhere else, "or" damage types or alternatives, a second damage
  * part that is not plainly "plus", per-turn damage, any other word for half.
  * A save is the GM's (`ctx.gm`); an attack may be a player's with a creature they control. An attack names the action
- * (`weapon.name`) as a weapon attack names its row.
+ * (`weapon.name`) as a weapon attack names its row; the attack of a spell that runs on the creature names the `spell`.
  */
-export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
+export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string; spell?: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
   const text = action.description ?? '';
   const atk = extractAttackBonus(text);
   const saves = [...text.matchAll(SAVE_DC)];
@@ -382,7 +383,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
         ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
         ...cover, ...situationFields(situation),
         // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
-        ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+        ...(action.spell ? { spell: { name: action.spell } } : name && name.length <= NAME_MAX && { weapon: { name } }),
         ...secretOf(ctx),
       },
     };
@@ -499,18 +500,24 @@ export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'i
  * several; the later ones go out in the first one's group, which castWithTargets sets). Never guessed: a spell the
  * request cannot say gives a reason and the sheet's own cast stays.
  */
+/** The damage of the attack a running spell gives a stat block's creature (Spiritual Weapon): its dice as cast, with the casting modifier. Null for an effect that gives none. */
+export function creatureSpellWeapon(effect: Pick<Effect, 'modifiers'>, abilityModifier: number): { expression: string; type: DamageType } | null {
+  const given = effect.modifiers.find((m) => m.kind === 'attack')?.attack;
+  if (!given?.die) return null;
+  const bonus = abilityModifier ? `${abilityModifier > 0 ? '+' : ''}${abilityModifier}` : '';
+  return { expression: `${formulaValue(given.die.count, undefined)}d${formulaValue(given.die.sides, undefined)}${bonus}`, type: given.damageType };
+}
+
 /**
  * The damage of the weapon a cast puts on the caster (Spiritual Weapon): its library row has no dice, so the attack made with
- * the cast rolls the weapon's, as the weapon's row does on later turns. A creature has no such row: it gets this one attack.
+ * the cast rolls the weapon's, as the weapon's row does on later turns, a creature's by creatureSpellWeapon.
  */
 function casterWeaponDamage({ spell, sheet, mods, mappings, abilityModifier }: SpellCastInput, level: number): CombatAttackRequest['damage'] {
   const effect = CASTER_ONLY_SPELLS.has(spellKey(spell.name)) ? spellEffectFor(spell.name, mappings, level) : undefined;
   if (!effect) return undefined;
   if (!sheet) {
-    const given = effect.modifiers.find((m) => m.kind === 'attack')?.attack;
-    if (abilityModifier === undefined || !given?.die) return undefined;
-    const expression = `${formulaValue(given.die.count, undefined)}d${formulaValue(given.die.sides, undefined)}${abilityModifier ? `${abilityModifier > 0 ? '+' : ''}${abilityModifier}` : ''}`;
-    return { expression, parts: [{ expression, type: given.damageType }] };
+    const weapon = abilityModifier === undefined ? null : creatureSpellWeapon(effect, abilityModifier);
+    return weapon ? { expression: weapon.expression, parts: [weapon] } : undefined;
   }
   // The new effect's modifiers first: the same weapon already in force (another slot) gives no second row. A stored row does not stand in its place here.
   const weapon = deriveAttacks({ ...sheet, attacks: [] }, [...collectModifiers({ applied: [effect] }), ...mods])

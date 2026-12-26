@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-22.
 /**
- * FormPicker.tsx: the beasts a druid may become now (Wild Shape), in the shared picker. The server sends the list and the
+ * FormPicker.tsx: the creatures a druid may become now (Wild Shape), or a cast of Polymorph can make of its target, in the shared picker. The server sends the list and the
  * limit it was chosen by; a press takes the shape and closes the picker.
  */
 
@@ -25,8 +25,9 @@ const BARRED_WORD = { fly: 'flying', swim: 'swimming', climb: 'climbing', burrow
 
 type Listed = Extract<FormOptionsAck, { ok: true }>;
 
-/** What the level allows, in one line: "Beasts up to CR 1/4, no flying or swimming speed." */
-export function limitLine({ types, maxCr, noSpeeds }: Listed['limit']): string {
+/** What the level allows, in one line: "Beasts up to CR 1/4, no flying or swimming speed."; null where the server left the limit out. */
+export function limitLine({ types, maxCr, noSpeeds }: Listed['limit']): string | null {
+  if (maxCr === undefined) return null;
   const kinds = types.length ? types.map((t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}s`).join(' or ') : 'Creatures';
   const cr = maxCr === null ? '' : ` up to CR ${crText(maxCr)}`;
   const barred = noSpeeds.length ? `, no ${noSpeeds.map((s) => BARRED_WORD[s]).join(' or ')} speed` : '';
@@ -59,10 +60,12 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
     const parts = speedParts(speed, SYMBOL, 18);
     return parts.length || !speed ? parts : [<span key="speed"><Footprints className={SYMBOL} strokeWidth={2} aria-hidden="true" />{speed}</span>];
   };
+  const group = answer?.ok && !answer.limit.types.length ? 'Creatures' : 'Beasts';
+  const limit = answer?.ok ? limitLine(answer.limit) : null;
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
     id: o.id,
     name: o.name,
-    group: 'Beasts',
+    group,
     // The creature's own picture, as its page shows it; else its type's symbol.
     symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: tokenRing(tokenKind('npc', null)), ...CREATURE_DISC },
     parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedsOf(o.speed)],
@@ -72,7 +75,7 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
       title={title}
       subtitle={subtitle}
       icon={icon}
-      what="beasts"
+      what={group.toLowerCase()}
       size="lg"
       search={search}
       onSearch={setSearch}
@@ -85,7 +88,7 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
       onClose={onClose}
       action="Use"
       noSearch={listed.length < SEARCH_FROM}
-      summary={answer?.ok ? <Hint className="lining-nums">{limitLine(answer.limit)}</Hint> : null}
+      summary={limit && <Hint className="lining-nums">{limit}</Hint>}
     />
   );
 }

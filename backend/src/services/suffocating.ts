@@ -102,8 +102,8 @@ export async function dropToZero(io: Server, campaignId: string, row: Pick<Row, 
     const amount = left + Math.max(0, now.hp.temp);
     if (row.targetCharacterId) {
       if (!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, undefined, by, false, async (_tx, change) => { kept = change.keptBy !== null; }))) return 'byHand';
-      if (now.form) return 'formEnded';
     } else if ('error' in (await damageToken(io, campaignId, { mapId: at!.mapId, tokenId: at!.token.id, parts: [{ amount, type: null }], traits: {}, ...(by && { attackerCharacterId: by }) }, undefined, async (_tx, _amount, keptBy) => { kept = keptBy !== null; }))) return 'byHand';
+    if (now.form) return 'formEnded';
     // Relentless Endurance, Undead Fortitude: 1 hit point instead of 0, and not taken again at once.
     if (kept) return 'endured';
   }

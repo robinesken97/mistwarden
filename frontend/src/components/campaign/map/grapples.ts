@@ -18,7 +18,7 @@ const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large',
 export interface Grapple { effectId: string; token: Token }
 
 /** A stat block's reach in feet, the longest "reach N ft." in it, else 5: what a grapple holds by (backend reactions.ts reachFt). */
-function reachFt(token: Pick<Token, 'statBlock'>): number {
+export function reachFt(token: Pick<Token, 'statBlock'>): number {
   const text = token.statBlock ? JSON.stringify({ ...token.statBlock, description: undefined }) : '';
   return Math.max(5, ...[...text.matchAll(/reach (\d+) ?(?:ft|feet)/gi)].map((m) => Number(m[1])));
 }

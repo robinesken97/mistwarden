@@ -107,6 +107,13 @@ describe('the table\'s effects', () => {
     expect(within(row(show(), 'Shield of Faith')).queryByRole('button', { name: 'End Shield of Faith' })).toBeNull();
   });
 
+  it('counts an attack the creature was handed as help, whatever the spell does to others', () => {
+    const attack = { kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'force' } };
+    useGameStore.setState({ effects: [view('Spiritual Weapon', { effect: { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [attack] } as never })] });
+    show();
+    expect(screen.getByRole('tabpanel').textContent).toMatch(/Helping you.*Spiritual Weapon.*Against you/);
+  });
+
   it('says a proposal waits for the GM, who accepts it or declines it', async () => {
     useGameStore.setState({ effects: [view('Haste', { pending: true, canAccept: true })] });
     const panel = show();

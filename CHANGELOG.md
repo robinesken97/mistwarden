@@ -72,10 +72,14 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature under the manual fog no longer gives itself away through an aura that asks a saving throw (Draconic Presence), or through the DM's public roll for it while frightened. The DM's check for it counts the effects only the DM knows of.
 
 ### Fixed (what the table counts)
-- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. Only the sheet's player and the DM are told about ammunition. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
+- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. An attack by another player who controls the character spends its ammunition too. Only the sheet's player and the DM are told about ammunition and get the offer. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
 - With **Durations and round clock** on manual nothing ends by itself any more: rounds still count down and are shown at 0, and the DM is told of each effect or spell area whose time is over, to end it by hand. Turns, passed time and rests leave effects, control and areas as they are. (An Arcane Lock that Knock suppressed still locks again after its 10 minutes.)
 - An administrator can bring the SRD creatures up to date once they are imported (**Library**, **Creatures**, the "+" button: **Update SRD creatures**), as the spells can be. Pictures, favourites and your own creatures stay.
 - The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
+
+### Added (forms by a spell)
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on. The one turned reads who cast it and when the form ends, and where several wait, each creature has its own row and is asked for in turn.
+- In a form the sheet shows the creature's own proficiency bonus where the form keeps none of the character's, and a long form name wraps in the switch over the sheet.
 
 ### Fixed (spells at the table)
 - A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
@@ -85,6 +89,16 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
+- A creature's Spiritual Weapon stays with it for its minute. Its stat block offers the attack under **Bonus actions**: the spell attack bonus, 1d8 plus the spellcasting modifier by the slot's level.
+- Web or Entangle cast again by the same caster over a creature it holds keeps that creature restrained.
+- Placing a spell area for a creature that concentrates on another spell asks the DM in the same words as a cast, with **Cast anyway**.
+- An attack counts who sees whom, by walls, light, darkness and fog: disadvantage against a target the attacker cannot see, advantage from an unseen attacker, and neither where both hold. Under **Conditions on rolls** on Auto.
+- With real dice, **Undo last** on the bonus action of a Flurry of Blows gives its ki point back.
+- A light a token carries keeps its radius in feet when the map's feet per square change, or the token moves to a map of another scale.
+- A refused opportunity attack gives back whatever else of the turn it had counted.
+- A player who controls another player's character, handed over by the DM or by an effect, can attack and cast at a target with it. Flurry of Blows, a frenzy, Metamagic and the other uses of a feature stay with the character's owner and the DM; what the attack or spell itself needs, such as a thrown flask, ammunition or spell materials, is used up from the character.
+- A price below zero shows one minus sign before its first coin.
+- The damage or healing rolled for a cast stands in the cast's line for everyone who saw the cast. Who did not see it still reads the roll on its own.
 - The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
 - Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
 - A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage. In a fight only an attack of the current turn counts.
@@ -122,6 +136,13 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (finds of the smoke test)
 - A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
+- Whom to **Grapple** or **Shove** is chosen on the map, with who is in reach marked, and picking the other kind of Shove switches the choice.
+- A creature's XP is awarded once: **Award XP** shows whose XP was awarded and refuses a second award. The creatures of a copied map can be awarded again.
+- A dead creature in an area or in a placed spell (Moonbeam, Web) is asked for no save and takes nothing. A character at 0 hit points still is asked.
+- A save that a creature's action asks for names both ("Adult Black Dragon's Acid Breath asks for a saving throw") to who is told the creature's name. Under the manual fog or with a hidden name a player reads "Unknown creature".
+- The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it.
+- A creature hidden from the table goes by its own name on the DM's grapple and secret-roll cards.
+- "Natural 1" stays on one line in the target bar, an attack your own spell makes for you (Spiritual Weapon) is listed under **Helping you**, and **Add targets** keeps **Add** beside a name without a symbol.
 - **Add to Initiative** is not offered for a token that is in the order.
 - **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
 
@@ -272,7 +293,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
 - With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
 - A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
-- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd. Attacks on later turns are still rolled by hand.
+- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd.
 - A countered spell no longer leaves its effect on the caster: Spiritual Weapon stays only once nobody has countered it, and an older one of the same spell is left alone.
 
 ### Added (rare rules at the table)

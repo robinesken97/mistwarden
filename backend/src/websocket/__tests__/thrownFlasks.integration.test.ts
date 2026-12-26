@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import * as diceService from '../../services/dice';
 import { giveOpportunityBack, opportunityOf } from '../../services/reactions';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
@@ -165,6 +166,13 @@ describe('a flask thrown', () => {
     expect(await lob("Alchemist's Fire (flask)")).toEqual({ ok: false, error: "No Alchemist's Fire (flask) left" });
     expect(economy()?.action ?? false).toBe(false);
     expect(await lob("Alchemist's Fire (flask)", {}, gm)).toMatchObject({ ok: true, warning: "No Alchemist's Fire (flask) left" });
+  });
+
+  it('is used up for a player who only controls the character', async () => {
+    await place({ brann: { controlledBy: otherId } });
+    shows(MISSES);
+    expect((await lob('Acid (vial)', {}, other)).ok).toBe(true);
+    expect(await inventory()).toMatchObject({ 'Acid (vial)': 1 });
   });
 
   it('past 20 feet is refused to a player, told to the DM', async () => {
@@ -488,10 +496,46 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     expect(await shoot({}, gm)).toHaveProperty('ammo');
   });
 
-  it('gives the arrow back where an attack is refused at its roll', async () => {
-    // Another player's sheet cannot be rolled for: the attack is refused after the arrow left the quiver.
+  /** The offers each member's socket is pushed while `act` runs. */
+  const offersIn = async (act: () => Promise<unknown>) => {
+    const offers: Array<[string, unknown]> = [];
+    const heard = ([['gm', gm], ['player', player], ['other', other]] as const).map(([who, socket]) => {
+      const on = (offer: unknown) => { offers.push([who, offer]); };
+      socket.on('ammo.offer', on);
+      return () => socket.off('ammo.offer', on);
+    });
+    await act();
+    for (let i = 0; i < 20 && offers.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    // What a member was sent before this answer has arrived by it.
+    for (const socket of [gm, player, other]) await call(socket, 'item.ammo.recover', { characterId: 'none' });
+    heard.forEach((off) => off());
+    return offers.sort(([a], [b]) => a.localeCompare(b));
+  };
+  const OFFER = () => ({ characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 });
+
+  it('offers the arrow of an attack by another who controls the token to its player and the DM, who alone may take it', async () => {
+    const spend = (socket = other) => call(socket, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' });
+    const refused = { ok: false, error: 'You do not have permission to use this character\'s items' };
+    await automation('auto', { ammoCharges: 'suggest' });
     await place({ brann: { controlledBy: otherId } });
-    expect(await shoot({}, other)).toEqual({ ok: false, error: 'The attack could not be rolled' });
+    expect(await spend()).toEqual(refused);
+    expect(await offersIn(async () => {
+      const answer = await shoot({}, other);
+      expect(answer).toMatchObject({ ok: true });
+      expect(answer).not.toHaveProperty('ammo');
+    })).toEqual([['gm', OFFER()], ['player', OFFER()]]);
+    expect(await spend()).toEqual(refused);
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    expect(await spend(player)).toMatchObject({ ok: true, spent: true, left: 1 });
+    // Its own player's attack is answered with the offer, and nobody is sent another.
+    await place();
+    expect(await offersIn(async () => { expect(await shoot()).toHaveProperty('ammo'); })).toEqual([]);
+  });
+
+  it('gives the arrow back where an attack is refused at its roll', async () => {
+    // The dice service refuses the roll, after the arrow left the quiver.
+    const roll = jest.spyOn(diceService, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'No dice' });
+    try { expect(await shoot()).toEqual({ ok: false, error: 'The attack could not be rolled' }); } finally { roll.mockRestore(); }
     expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
   });
 
@@ -519,5 +563,22 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     await roll({ shot: undefined });
     await roll({}, other);
     expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    // Whoever controls the character fires its arrows, and is told no count.
+    await place({ brann: { controlledBy: otherId } });
+    const theirs = { characterId: undefined, tokenId: 'brann' };
+    await roll(theirs, other);
+    expect(await roll(theirs, other)).toEqual({ ok: true, id: expect.any(String) });
+    expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
+    await setSheet({ inventory: QUIVER });
+    await automation('auto', { ammoCharges: 'suggest' });
+    expect(await offersIn(async () => { expect(await roll(theirs, other)).toEqual({ ok: true, id: expect.any(String) }); })).toEqual([['gm', OFFER()], ['player', OFFER()]]);
+    // A token they are not sent gives no control: a hidden one, or one left on the table's layer as their own creature is on the spirits'.
+    await automation('auto');
+    const unsent: Array<Record<string, Extra>> = [{ brann: { controlledBy: otherId, visible: false } }, { brann: { controlledBy: otherId }, mira: { layer: 'spirit' } }];
+    for (const tokens of unsent) {
+      await place(tokens);
+      expect(await roll({ characterId: undefined }, other)).toMatchObject({ ok: true });
+      expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    }
   });
 });

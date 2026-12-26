@@ -350,7 +350,8 @@ describe('a character in a form', () => {
     const polymorphed = inForm();
     const data = polymorphed.data as { hp: { form: { mind: string } } };
     const changed = render(<Sheet character={{ ...polymorphed, data: { ...data, hp: { ...data.hp, form: { ...data.hp.form, mind: 'form' } } } as never }} form={bear} />);
-    expect(changed.container.textContent).toContain('none are Aldric\'s own.');
+    // Polymorph leaves none of the character's own scores: no line says so.
+    expect(changed.container.textContent).not.toContain('abilities are');
   });
 
   it('lists the form\'s own senses and traits, on its page only', () => {

@@ -490,7 +490,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                     // The sheet's room between an opened row and a group head, which finds siblings only.
                     '[&:first-child>[data-open]]:mt-4 [&:last-child>[data-open]]:mb-3',
                     ((r.disabled && !chosen) || r.struck) && '[&_.row-title]:text-ink-muted', r.struck && '[&_.row-title]:line-through',
-                    !symbols && '[&_.row-ring]:hidden [&_.row.row-lead]:grid-cols-[minmax(0,1fr)_auto]!')}>
+                    !symbols && '[&_.row-ring]:hidden! [&_.row.row-lead]:grid-cols-[minmax(0,1fr)_auto]!')}>
                     <SheetRow
                       symbol={!r.symbol ? null : isValidElement(r.symbol) ? r.symbol : <SymbolDisc {...r.symbol} className="size-10" />}
                       bare={!glyph}

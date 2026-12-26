@@ -33,6 +33,18 @@ import { inSendTurn, wholeMapSent, type SendTurn } from '../utils/mapTokens';
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
 
+/** `Token.turned`. */
+export interface TurnedToken {
+  effectId: string;
+  /** The creature it is now. */
+  name: string;
+  source: { kind: 'spell' | 'feature'; name: string };
+  spellLevel?: number;
+  permanentAfterFull?: boolean;
+  permanent?: true;
+  was: Pick<Token, 'statBlock' | 'hp' | 'size' | 'imageUrl' | 'creatureTemplateId' | 'creatureState'>;
+}
+
 /**
  * A token as stored in the `Map.tokens` JSON column.
  *
@@ -78,6 +90,8 @@ export interface Token {
   mountedOn?: string | null;
   /** The symbol drawn without a picture (utils/tokenIcons.ts); null works it out. GM-only on write. */
   icon?: string | null;
+  /** XP was awarded for this creature, so it is not awarded again (routes/campaignXp.ts). Sent to no player. */
+  xpPaid?: boolean;
   /** The name is sent to nobody but the controller; see utils/tokenMask.ts. GM-only on write. */
   nameHidden?: boolean;
   /** False: the token gives its controller no sight (playerSightOnLitMap); absent is true. GM-only on write. */
@@ -103,6 +117,11 @@ export interface Token {
    * and written only by the server and the GM's `token.creature.update`, never by a token update.
    */
   creatureState?: CreatureCombatState | null;
+  /**
+   * Mistwarden, 2026-12-26: a stat block creature a spell turned into another (services/transform.ts turnToken): the effect that times it and
+   * what the creature was, back at its end. The GM's alone: not in PLAYER_TOKEN_FIELDS. Written only by the server.
+   */
+  turned?: TurnedToken | null;
   /** Mistwarden, 2026-12-25: the spell that summoned it (services/summons.ts); its controller is sent part of it, nobody else any (utils/tokenMask.ts). GM-only on write. */
   summon?: TokenSummon | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */

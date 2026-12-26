@@ -270,6 +270,13 @@
         "name": "Polymorph",
         "casterCharacterId": "char-1"
       }
+    },
+    {
+      "cast": {
+        "eventId": "event-1",
+        "tokenId": "token-1"
+      },
+      "creatureId": "creature-ape"
     }
   ],
   "character.form.revert": [
@@ -280,6 +287,12 @@
   "character.form.options": [
     {
       "characterId": "char-1"
+    },
+    {
+      "cast": {
+        "eventId": "event-1",
+        "tokenId": "token-1"
+      }
     }
   ],
   "character.form.view": [

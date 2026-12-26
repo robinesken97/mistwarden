@@ -46,6 +46,14 @@ describe('choosing', () => {
     expect(state().choice).toBeNull();
   });
 
+  it('what is the actor\'s own is sent at once, on itself', async () => {
+    const c = choice({ need: { kind: 'one', own: true }, self: true });
+    chooseTargets(c);
+    await settled();
+    expect(c.send).toHaveBeenCalledWith(['pc'], undefined, expect.anything());
+    expect(state()).toMatchObject({ choice: null, result: { targets: ['pc'] } });
+  });
+
   it('only a token drawn for this viewer can be marked', () => {
     chooseTargets(choice({ need: { kind: 'several', max: 3 } }));
     tableSeen({ mapId: 'm', there, drawn: new Set(['pc', 'orc']) });

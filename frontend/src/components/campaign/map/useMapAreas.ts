@@ -44,7 +44,8 @@ export interface MapAreasOptions {
   role: string | null | undefined;
   userId: string | undefined;
   markDirty: (...layers: MapLayer[]) => void;
-  onRefused: (message: string) => void;
+  /** `anyway`: the refusal is a question, and this places the area all the same. */
+  onRefused: (message: string, anyway?: () => void) => void;
 }
 
 export interface MapAreas {
@@ -109,16 +110,17 @@ export function useMapAreas({ socket, mapId, joinedEpoch, role, userId, markDirt
     };
   }, [socket, change]);
 
-  const answered = useCallback((forMap: string) => (answer: DoneAck | AreaAddAck) => {
+  const answered = useCallback((forMap: string, anyway?: () => void) => (answer: DoneAck | AreaAddAck) => {
     if (answer.ok) return;
     if (latest.current.mapId === forMap) socket?.requestAreas({ mapId: forMap });
-    latest.current.onRefused(answer.error);
+    latest.current.onRefused(answer.error, 'anyway' in answer && answer.anyway ? anyway : undefined);
   }, [socket]);
 
   const place = useCallback((area: NewArea) => {
     const forMap = latest.current.mapId;
     if (!socket || !forMap) return;
-    void socket.addArea({ mapId: forMap, area, opId: randomId() }).then(answered(forMap));
+    const send = (anyway?: true) => void socket.addArea({ mapId: forMap, area, ...(anyway && { anyway }), opId: randomId() }).then(answered(forMap, () => send(true)));
+    send();
   }, [socket, answered]);
 
   const erase = useCallback((area: MapArea) => {

@@ -89,12 +89,12 @@ describe('the sheet model', () => {
     expect(dead.saves.every((s) => s.dim && !s.fail)).toBe(true);
   });
 
-  it('head: in a form the name stays and the form is the type line, with its ring and Climb', () => {
+  it('head: in a form the name stays and the type line is the form’s, its name left to the switch', () => {
     const printed = { creatureType: 'Large beast', challengeRating: '1' } as NpcStatBlock;
     const form = { ...bear, printed, speeds: { ...bear.speeds, climb: 30 } };
     const own = { character: inForm(), form };
     const head = headModel(sheetCore(own, []), input());
-    expect(head).toMatchObject({ name: 'Aldric', type: ['Brown Bear', 'Large beast', 'CR 1'], hp: { current: 34, max: 34 } });
+    expect(head).toMatchObject({ name: 'Aldric', type: ['Large beast', 'CR 1'], hp: { current: 34, max: 34 } });
     expect(head.facts.map((f) => f.word)).toEqual(['AC', 'Walk', 'Climb', 'Init.', 'Prof.']);
     expect(head.rings.map((r) => r.label)).toContain('Wild Shape: Brown Bear');
     const page = headModel(sheetCore(own, [], true), input({ characterName: 'Row name' }));

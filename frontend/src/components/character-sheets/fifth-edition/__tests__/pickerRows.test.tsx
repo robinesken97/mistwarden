@@ -127,3 +127,11 @@ describe('the chosen row of a single pick', () => {
     expect(check).not.toHaveClass('justify-end');
   });
 });
+
+describe('a list without a single symbol', () => {
+  // `.row > .row-ring { display: grid }` is unlayered: an ordinary utility loses to it, and the empty ring takes the name's column.
+  it('hides the empty ring column over the stylesheet', () => {
+    render(<PickerDialog title="Add targets" icon={Sparkles} what="creatures" search="" onSearch={() => {}} filters={null} query={DONE} total={1} rows={[{ id: 'a', name: 'Alpha' }]} onPick={() => ''} onClose={() => {}} />);
+    expect(screen.getByText('Alpha').closest('li')!.className).toContain('[&_.row-ring]:hidden!');
+  });
+});

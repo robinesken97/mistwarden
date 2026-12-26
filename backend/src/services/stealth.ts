@@ -440,6 +440,47 @@ export async function whoSees(campaignId: string, mapId: string, tokens: readonl
   return new Set(creatures.filter((c) => ['clear', 'dim'].includes(sightForDm(map, c, new Set([target.id]), !!c.token.controlledBy)(target.id))).map((c) => c.token.id));
 }
 
+/** The middle of a creature's space and a point near each of its corners: one that looks round a corner with a part of it is no unseen one. */
+const spaceOf = (token: Token, map: LitMap): Array<{ x: number; y: number }> => {
+  const middle = tokenCentre(token, map);
+  const [dx, dy] = [token.size?.width ?? 1, token.size?.height ?? 1].map((side) => side * map.gridSize * 0.4);
+  return [middle, ...[[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]].map(([x, y]) => ({ x: middle.x + x, y: middle.y + y }))];
+};
+
+/** Who does not see whom in an attack. */
+export interface AttackSight { targetUnseen: boolean; attackerUnseen: boolean }
+
+/**
+ * Whether the attacker and its target see each other (SRD 5.1, Unseen Attackers and Targets): walls, light, magical darkness and
+ * fog, each by its own senses, with the map's lighting off the walls and areas alone. What a condition says (Blinded, Invisible) is the asker's to count.
+ *
+ * Whoever reads the roll reads its mode, so nothing the DM hides counts but in an attack the GMs alone read (`secret`): not an area
+ * for the DM alone, nor the light of a hidden creature or an effect a player is not sent, nor, as in sightReasons, whether a DM's creature sees out of
+ * the magical darkness it stands in. Null where one of the two is itself hidden or shown as a mere shape in an open attack.
+ */
+export async function attackSight(actor: EconomyActor, mapId: string, attackerId: string, targetId: string, secret: boolean): Promise<AttackSight | null> {
+  const map = await litMap(actor.campaignId, mapId, { evenUnlit: true });
+  if (!map) return null;
+  // One under the painted fog stands hidden there already (litMap).
+  const all = readTokens(map.tokens);
+  const [attacker, target] = [attackerId, targetId].map((id) => all.find((t) => t.id === id));
+  if (!attacker || !target || attacker.id === target.id) return null;
+  // A secret attack's roll goes to the attacker's player too.
+  const gmsAlone = secret && actor.role === 'GM' && !attacker.controlledBy;
+  if (!gmsAlone && [attacker, target].some((t) => t.visible === false || t.obscured === true)) return null;
+  const sent: Token[] = actor.role === 'GM' ? all.filter((t) => gmsAlone || t.visible !== false)
+    : filterTokensByRole(await fogCoverOf(actor.campaignId, map), map.tokens, actor.role ?? 'PLAYER', await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId, undefined, map.sides);
+  const creatures = await creaturesOf(actor.campaignId, [attacker, target], gmsAlone);
+  const sees = ([creature, other]: [Creature, Token]): boolean => {
+    const viewer = creature.token;
+    const bearers = new Set(sent.filter((t) => t.layer === viewer.layer).map((t) => t.id));
+    const read: LitMap = { ...map, bearers, ...(!gmsAlone && !viewer.controlledBy && { ownDarkness: false as const }) };
+    const place = sightOf(read, withBlockSenses(viewer, map.feetPerSquare), creature, sent.filter((t) => t.layer === viewer.layer));
+    return spaceOf(other, map).some((at) => ['clear', 'dim'].includes(place(at)));
+  };
+  return { targetUnseen: !sees([creatures[0], target]), attackerUnseen: !sees([creatures[1], attacker]) };
+}
+
 /**
  * The same for a player's token, from what that player is sent alone. Null for a target they are not sent or whose square none of
  * their tokens makes out (their own in the dark): nothing about it, not even that it is there. The same is worked out before either

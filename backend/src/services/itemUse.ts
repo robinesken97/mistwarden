@@ -7,7 +7,9 @@
  *   property fires a piece, from the row named or the one the rules pick;
  *   none left is a warning, not a refusal. The roll is not made here: an
  *   attack roll's own path (combat.request, dice.roll with `shot`) fires by
- *   `fireShot`, and this event takes the piece suggest mode offered there.
+ *   `fireShot`, for whoever controls the character. The piece suggest mode offers
+ *   there goes to the character's player and the GM (the attack's answer, or
+ *   `ammo.offer` where another attacked), and this event takes it.
  * - `item.ammo.recover`: the minute's search after the battle, half of what
  *   each row fired since its last recovery back.
  * - `item.charges.cast`: a spell cast from a wand or staff, its charges
@@ -29,8 +31,9 @@
  * A scroll, a Manual or a Tome is used up whatever the rule says: reading it is what uses it.
  *
  * Every change is made under the character's row lock, read afresh, and goes
- * out as `character.updated`. Who may (checked by websocket/handlers/itemUse.ts):
- * the GM, or the character's owner; never a spectator.
+ * out as `character.updated`. Who may send these events (checked by websocket/handlers/itemUse.ts):
+ * the GM, or the character's owner; never a spectator, nor who only controls the
+ * character: what their attack fires or throws is taken by the attack itself.
  *
  * shortcut: the scroll's check is rolled before the scroll is taken under the lock, so two reads of the last one at once roll twice; the second is refused after its roll is logged.
  */
@@ -43,11 +46,12 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
-import { rollForMember } from './dice';
+import { rolledToken, rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
+import { canControlToken } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
 import { formOf } from './transform';
@@ -142,6 +146,22 @@ export async function takeThrown(actor: ItemActor, characterId: string, name: st
     if (index === null) return actor.role === 'GM' ? { ok: true, inventory: null, warning: `No ${name} left` } : refuse(`No ${name} left`);
     return spending ? { ok: true, ...afterUse(sheet, useUpOne(inventory, index), index), piece: { characterId, row: inventory[index] } } : { ok: true, inventory: null };
   });
+}
+
+/** Whether this member may act with a token of the character on the current map, one they are sent: what its attack needs is then used up as for its owner. */
+export async function controlsCharacter(actor: ItemActor, characterId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMap: { select: { id: true, tokens: true } } } });
+  const map = campaign?.currentMap;
+  for (const t of map ? readTokens(map.tokens) : []) {
+    if (t.characterId === characterId && canControlToken(actor.role, t.controlledBy, actor.userId) && (await rolledToken(actor, t.id, map!.id))) return true;
+  }
+  return false;
+}
+
+/** The piece suggested for an attack by who only controls the character: offered to its player and the GMs, as `ammo.offer`. */
+export async function offerShot(io: Server, campaignId: string, offer: AmmoOffer): Promise<void> {
+  const character = await prisma.character.findUnique({ where: { id: offer.characterId }, select: { userId: true } });
+  await emitToTokenPeople(io, campaignId, [character?.userId], 'ammo.offer', offer);
 }
 
 /**

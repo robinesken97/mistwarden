@@ -49,6 +49,8 @@ export interface ToastProps {
   duration?: number;
   onClose: () => void;
   show: boolean;
+  /** One button beside the words. */
+  action?: { label: string; onClick: () => void };
 }
 
 export default function Toast({
@@ -57,6 +59,7 @@ export default function Toast({
   duration = 5000,
   onClose,
   show,
+  action,
 }: ToastProps) {
   // The latest close function, so the timer runs from when the toast shows
   // and not from the last time its page drew: a page that hands over a new
@@ -92,7 +95,7 @@ export default function Toast({
           // wide, and 16 px inside both edges of a narrow screen.
           className={host ? 'pointer-events-auto max-w-[min(28rem,calc(100vw-2rem))]' : 'fixed top-4 left-1/2 z-9998 w-max max-w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2'}
         >
-          <ToastFace type={type} message={message} onClose={onClose} closeLabel="Close notification" />
+          <ToastFace type={type} message={message} action={action} onClose={onClose} closeLabel="Close notification" />
         </motion.div>
       )}
     </AnimatePresence>
@@ -110,6 +113,8 @@ export interface ToastState {
   show: boolean;
   message: string;
   type: ToastType;
+  /** A question's answer: the notice stays until it is answered or closed. */
+  action?: ToastProps['action'];
 }
 
 export function useToast() {
@@ -119,8 +124,8 @@ export function useToast() {
     type: 'info',
   });
 
-  const showToast = useCallback((message: string, type: ToastType = 'info') => {
-    setToast({ show: true, message, type });
+  const showToast = useCallback((message: string, type: ToastType = 'info', action?: ToastState['action']) => {
+    setToast({ show: true, message, type, action });
   }, []);
 
   const hideToast = useCallback(() => {

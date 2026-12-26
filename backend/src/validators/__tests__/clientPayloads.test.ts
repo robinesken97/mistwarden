@@ -15,7 +15,7 @@ import { BreathOutSchema } from '../suffocating';
 import { UndeadWeaknessSchema } from '../turnUndead';
 import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
 import { ConditionSourceSchema, EffectEndSchema } from '../effects';
-import { FormCharacterSchema, FormStartSchema } from '../transform';
+import { FormCharacterSchema, FormOptionsSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { DoorNoticeSchema } from '../traps';
 import { AreaMoveSchema } from '../movement';
@@ -34,7 +34,7 @@ const SCHEMAS: Record<string, ZodType> = {
   'reaction.resolve': ReactionResolveSchema,
   'character.form.start': FormStartSchema,
   'character.form.revert': FormCharacterSchema,
-  'character.form.options': FormCharacterSchema,
+  'character.form.options': FormOptionsSchema,
   'character.form.view': FormCharacterSchema,
   'token.creature.get': TokenCreatureGetSchema,
   'token.creature.update': TokenCreatureUpdateSchema,

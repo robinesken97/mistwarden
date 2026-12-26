@@ -128,7 +128,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import { getState as getCombatState, type CombatState } from '../websocket/initiativeState';
 import { AREA_LIMITS, type DamageOnSave } from '../validators/areaLimits';
-import { areaSpellName, conditionBond, conditionHeld, giveAreaCondition, readConditionSource, spellAreaCondition, trapEscape, type ConditionBond } from './areaConditions';
+import { areaSpellName, conditionBond, conditionHeld, conditionSourceId, giveAreaCondition, readConditionSource, spellAreaCondition, trapEscape, type ConditionBond } from './areaConditions';
 import { movedInto, proposeCrossing } from './areaTriggers';
 import { campaignEffectsMode, clearEffectConditions, seenBy, endRows, resendEffects, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
@@ -151,6 +151,7 @@ import { damageToken } from '../websocket/handlers/damage';
 import { straightPath } from '../utils/movementCost';
 import { playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { endConcentrationOfAreas, permanentAtClockEnd, registerAreaConcentrationHooks } from './areaConcentration';
+import { isDead } from './hitFollowUps';
 
 /** The default name of an area's effect on a creature, where the area has no label. */
 const EFFECT_NAMES: Record<string, string> = { slowed: 'Slowed', damage: 'Damage zone', protection: 'Aura of Protection', courage: 'Aura of Courage' };
@@ -684,6 +685,8 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `judged` hears what the save rolled came to. `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
  */
 export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
+  // A dead creature is asked for no save and takes nothing (a character at 0 hit points still does).
+  if (await isDead(campaignId, token)) return;
   if (objectOf(token) && (area.condition || area.conditionAlways)) return zoneDamage(io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
   token = await asHiddenOn(campaignId, area.mapId, token);
   // An object is unaffected by what asks another save than Strength or Dexterity.
@@ -1052,9 +1055,48 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   }
 }
 
+/**
+ * These areas of a map are about to end: a condition one of them holds a creature by goes on by another area of the same
+ * caster's spell that holds the creature too (Web cast again over the old one). That one asked no save of it, as it was
+ * held already (conditionHeld). Only between two areas the same members are sent.
+ * shortcut: the area cast again goes on holding the creature without its new save; ask that save at the cast if it is ever wanted.
+ */
+async function passOnConditions(campaignId: string, mapId: string, ending: readonly MapArea[]): Promise<void> {
+  const bound = ending.filter((a) => a.condition && a.concentrationOf);
+  if (bound.length === 0) return;
+  await withMapsLocked([mapId], async (tx) => {
+    const others = await tx.mapArea.findMany({ where: { mapId, kind: 'area', condition: { not: null }, concentrationOf: { not: null }, id: { notIn: ending.map((a) => a.id) } }, orderBy: { createdAt: 'desc' } });
+    const map = others.length ? await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME }) : null;
+    if (!map) return;
+    const frame = await coveredFrame(tx, map);
+    const tokens = readTokens(map.tokens);
+    const spellOf = async (area: MapArea) => (await areaSpellName(tx, area))?.trim().toLowerCase();
+    const rows = await tx.activeEffect.findMany({ where: areaRowsWhere(campaignId) });
+    for (const area of bound) {
+      const spell = await spellOf(area);
+      for (const next of others) {
+        if (next.concentrationOf !== area.concentrationOf || next.condition !== area.condition || next.audience !== area.audience || next.hiddenFromPlayers !== area.hiddenFromPlayers || !spell || (await spellOf(next)) !== spell) continue;
+        const { outline } = areaPath(next, frame);
+        for (const row of rows) {
+          const effect = readEffects([row.effect])?.[0];
+          const from = readConditionSource(effect?.source.id);
+          if (!effect || !from || from.bond === 'free' || from.areaId !== area.id) continue;
+          const inside = tokens.some((t) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId) && areaHitsToken(outline, frame, t, areaHitFor(next, frame)));
+          const has = rows.some((r) => r.targetCharacterId === row.targetCharacterId && r.targetTokenId === row.targetTokenId && readConditionSource(sourceArea(r))?.areaId === next.id);
+          if (!inside || has) continue;
+          const held = toJson({ ...effect, source: { ...effect.source, id: conditionSourceId(from.bond, next.id) } });
+          await tx.activeEffect.update({ where: { id: row.id }, data: { effect: held } });
+          row.effect = held as Prisma.JsonValue;
+        }
+      }
+    }
+  });
+}
+
 /** End these areas (their clock ran out, their concentration ended): each map's readers are told, and its zones worked out again. */
-export async function endAreas(io: Server, campaignId: string, rows: ReadonlyArray<Pick<MapArea, 'id' | 'mapId' | 'audience' | 'authorId' | 'blocksSight' | 'effect' | 'hiddenFromPlayers'>>): Promise<void> {
+export async function endAreas(io: Server, campaignId: string, rows: readonly MapArea[]): Promise<void> {
   for (const mapId of new Set(rows.map((r) => r.mapId))) {
+    await bestEffort('areas.recast', () => passOnConditions(campaignId, mapId, rows.filter((r) => r.mapId === mapId)));
     await dropAreas(campaignId, mapId, rows.filter((r) => r.mapId === mapId));
     await syncZones(io, campaignId, mapId);
   }

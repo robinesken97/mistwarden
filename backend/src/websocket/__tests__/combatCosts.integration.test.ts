@@ -466,6 +466,27 @@ describe('bonus attacks', () => {
     expect((await flurry()).ki).toBe(true);
   });
 
+  it.each([['flurry', 'Monk'], ['frenzy', 'Barbarian']])('refuses %s to a player who only controls the character, with nothing taken', async (bonus, name) => {
+    const rage = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } };
+    const ready = async (controlledBy: string) => {
+      await setSheet(classes(name, 5, { subclass: 'Berserker' }));
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      if (bonus === 'frenzy') await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, effect: rage } });
+      await place({ brann: { controlledBy } });
+      fight();
+      expect((await swing(fist, gm)).ok).toBe(true);
+    };
+    await ready(otherId);
+    const before = economy();
+    // An attack without a use is theirs to make.
+    expect(await swing({ ...fist, bonus }, other)).toEqual({ ok: false, error: 'You may spend feature uses of your own character only' });
+    expect(economy()).toEqual(before);
+    expect((await swing(fist, other)).ok).toBe(true);
+    expect((await swing({ ...fist, bonus }, gm)).ok).toBe(true);
+    await ready(playerId);
+    expect((await swing({ ...fist, bonus })).ok).toBe(true);
+  });
+
   it('refuses a player\'s Flurry off the monk\'s turn, and keeps its count from everyone else', async () => {
     await monk();
     orders.player.length = 0;
@@ -588,6 +609,30 @@ describe('a cast', () => {
     expect((await on()).error).toBe('Spiritual Weapon does not run on this creature');
     await prisma.activeEffect.update({ where: { id: row.id }, data: { sourceTokenId: 'brann' } });
     expect((await on()).ok).toBe(true);
+  });
+
+  it('that runs on a stat block\'s creature is gone on with as a bonus action, and the DM is told where it does not run', async () => {
+    fight('troll');
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    const strike = () => claw({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {} });
+    expect((await strike()).warning).toBe('Spiritual Weapon does not run on this creature');
+    fight('troll');
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: 'troll' }], sourceTokenId: 'troll', effect: weapon })).toMatchObject({ ok: true });
+    const struck = await strike();
+    expect([struck.ok, struck.warning]).toEqual([true, undefined]);
+    expect(economy('troll')).toMatchObject({ action: false, bonus: true });
+    expect((await claw()).ok).toBe(true);
+    expect(await prisma.activeEffect.findMany({ where: { campaignId } })).toEqual([expect.objectContaining({ targetTokenId: 'troll', remainingRounds: 10, clockTokenId: 'troll', concentrationOf: null })]);
+  });
+
+  it('gone on with as a reaction the server refuses takes nothing of the turn', async () => {
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, sourceTokenId: 'brann', effect: weapon } });
+    const before = economy();
+    // `opportunityAttacks` is not by hand here: the card spends the reaction.
+    expect(await swing({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {}, reaction: true })).toMatchObject({ ok: false, error: 'The opportunity attack card spends the reaction: answer it there' });
+    expect(economy()?.bonus ?? false).toBe(false);
+    expect(economy()?.counted ?? []).toEqual(before?.counted ?? []);
   });
 
   it('gone on with works in a form with a mind of its own (Wild Shape), but casts nothing new and not after Polymorph', async () => {

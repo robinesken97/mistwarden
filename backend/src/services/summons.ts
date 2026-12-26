@@ -102,7 +102,7 @@ export async function planSummon(tx: Prisma.TransactionClient, gm: { campaignId:
   let castAt: string | null = null;
   if (sent.concentration) {
     const refusal = await concentrationRefusal(tx, { ...gm, role: 'GM' }, { concentrationOf: sent.casterCharacterId, spellId: null, label: sent.spell });
-    if (refusal) return refuse(refusal);
+    if (refusal) return refuse(typeof refusal === 'string' ? refusal : refusal.ask);
     const startedAt = (sheetAsRead(caster.gameSystem, caster.data) as { concentration?: { startedAt?: unknown } } | null)?.concentration?.startedAt;
     castAt = typeof startedAt === 'string' ? startedAt : null;
     if (copy && castAt !== (sent.castAt ?? null)) return { plan: null };
