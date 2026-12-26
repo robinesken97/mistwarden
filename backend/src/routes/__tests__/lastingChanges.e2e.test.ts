@@ -270,6 +270,30 @@ describe('what ends them', () => {
     expect((await heard('player', events, () => end({ id: drained }))).map(([e]) => e)).toEqual(['character.updated', 'character.hp.updated']);
   });
 
+  it('so does giving a curse, or one borne already, and time that lowers nothing', async () => {
+    const events = ['character.updated', 'character.hp.updated', 'initiative.state'];
+    const sent = async (during: () => Promise<unknown>) => (await heard('player', events, during)).map(([e]) => e);
+    expect(await sent(() => give({ kind: 'curse', name: 'Mummy rot', daily: '1d4' }, 'longRest', 'Mummy'))).toEqual(['character.updated']);
+    expect(await sent(() => give({ kind: 'curse', name: 'Mummy rot', daily: '1d4' }, 'longRest', 'Mummy'))).toEqual(['character.updated']);
+    expect(await sent(() => call('gm', 'time.pass', { minutes: 60 }))).toEqual(['character.updated']);
+    expect(await sent(() => call('gm', 'time.pass', { minutes: 1380 }))).toEqual(['character.updated', 'character.hp.updated']);
+    await prisma.character.update({ where: { id: aria }, data: { data: toJson(blank()) } });
+    await give({ kind: 'curse', name: 'Hex' }, 'longRest', 'Hag');
+    expect(await sent(() => call('gm', 'time.pass', { rest: 'long' }))).toEqual(['character.updated']);
+    await drain(3, 'longRest');
+    expect(await sent(() => call('gm', 'time.pass', { rest: 'long' }))).toEqual(['character.updated', 'character.hp.updated']);
+  });
+
+  it('a rest from the sheet takes what it ended off the DM\'s open card, and tells no player; a plain save says nothing', async () => {
+    const ids = await four();
+    const events = ['character.lasting.closed'];
+    const rested = { ...(await stored()), activeEffects: [] };
+    expect(await heard('gm', events, () => put(player, rested))).toEqual([]);
+    const closed = waitForEvent(sockets.gm, 'character.lasting.closed');
+    expect(await heard('player', events, () => put(player, rested, { rest: 'long' }))).toEqual([]);
+    expect(await closed).toEqual({ characterId: aria, ids: expect.arrayContaining([ids.shortRest, ids.longRest]) });
+  });
+
   it('a long rest on the player\'s own sheet ends exactly those, whatever the save sent, and a plain save none', async () => {
     const ids = await four();
     const others = [ids.greaterRestoration, ids.removeCurse, ids.manual];
