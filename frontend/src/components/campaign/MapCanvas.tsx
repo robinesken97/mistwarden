@@ -572,9 +572,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railHint = useRailHint(coarsePointer);
   const asPlayerSlot = useTableChrome((st) => st.asPlayerSlot);
   const mapmakerSlot = useTableChrome((st) => st.mapmakerSlot);
-  // The compact layout's dock at the map's foot, and its height.
+  // The compact layout's dock at the map's foot, its height, and the height of what stays in it: the rail's columns count without the square under the pointer.
   const dockContentRef = useRef<HTMLDivElement>(null);
   const dockHeight = useMeasuredHeight(dockContentRef, compact);
+  const dockStaysRef = useRef<HTMLDivElement>(null);
+  const dockStays = useMeasuredHeight(dockStaysRef, compact) ?? 0;
   const [hoverToken, setHoverToken] = useState<Token | null>(null);
   /**
    * What made the last press on the map. A mouse carrying a token keeps the
@@ -4154,8 +4156,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Update hover coordinates
     // Only when the pointer reaches another square: a new object on every
     // pixel of movement re-rendered the whole canvas.
+    // A finger that pans points at no square.
     const { gridCoords } = at;
-    if (mapControls.isWithinBounds(gridCoords)) {
+    const fingerPans = at.via === 'drag' && !draggedToken && groundPressRef.current !== null;
+    if (!fingerPans && mapControls.isWithinBounds(gridCoords)) {
       setHoverCoords((prev) => (prev && prev.x === gridCoords.x && prev.y === gridCoords.y ? prev : gridCoords));
     } else {
       setHoverCoords(null);
@@ -5809,8 +5813,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // An upright phone's notices lie across its foot, the rail's too.
   const underNotices = tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0;
   // A tablet's sheet stands clear of the rail, which then reaches down to the tabs, while nothing but the dock's padding is at the map's foot.
-  const railCover = toolbarFoot !== null && (dockHeight ?? 0) <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
-  const railBottom = railCover + underNotices + (compact ? dockHeight ?? 0 : 0);
+  const railCover = toolbarFoot !== null && dockStays <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
+  const railBottom = railCover + underNotices + (compact ? dockStays : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
   const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
@@ -6779,36 +6783,40 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div data-map-dock="" className="absolute z-30 flex flex-col justify-end pointer-events-none [container-type:size]" style={mapCover}>
           {/* What the dock holds, measured: the GM's stack stops above it. */}
           <div ref={dockContentRef} className="flex min-h-0 flex-col">
-            <div className={`${DOCK_ROW} flex flex-col gap-2 pb-2`}>
-              {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
-              {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
-              {/* The square under the pointer, over the token card's corner. */}
-              {cornerPanelShown && (
-                <div className="self-start min-w-0 glass-panel px-3 py-1.5 flex items-baseline gap-3">
+            {/* The square under the pointer, over the token card's corner. */}
+            {cornerPanelShown && (
+              <div className={`${DOCK_ROW} flex shrink-0 ${noTokenNote || rulerNeedsToken ? 'pb-2' : ''}`}>
+                <div className="min-w-0 glass-panel px-3 py-1.5 flex items-baseline gap-3">
                   {cornerPanelText}
                 </div>
+              </div>
+            )}
+            <div ref={dockStaysRef} className="flex min-h-0 flex-col">
+              <div className={`${DOCK_ROW} flex flex-col gap-2 pb-2`}>
+                {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
+                {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
+              </div>
+              {railCard && railCardOf(railCard, true)}
+              {!railCard && !paint.on && summonBar('border-t border-hairline')}
+              {paint.on && currentMap && (
+                <PaintControls
+                  strip
+                  settings={paint.settings}
+                  onSettingsChange={(patch) => paint.setSettings((prev) => ({ ...prev, ...patch }))}
+                  canUndo={paint.canUndo}
+                  canRedo={paint.canRedo}
+                  onUndo={paint.undo}
+                  onRedo={paint.redo}
+                  unsaved={paint.unsaved}
+                  onSave={pressSave}
+                  saving={paint.saving}
+                  onDownload={() => { void paint.download(); }}
+                  signedOut={paintGuards.signedOut}
+                  onClose={paint.close}
+                  selection={paint.selection}
+                />
               )}
             </div>
-            {railCard && railCardOf(railCard, true)}
-            {!railCard && !paint.on && summonBar('border-t border-hairline')}
-            {paint.on && currentMap && (
-              <PaintControls
-                strip
-                settings={paint.settings}
-                onSettingsChange={(patch) => paint.setSettings((prev) => ({ ...prev, ...patch }))}
-                canUndo={paint.canUndo}
-                canRedo={paint.canRedo}
-                onUndo={paint.undo}
-                onRedo={paint.redo}
-                unsaved={paint.unsaved}
-                onSave={pressSave}
-                saving={paint.saving}
-                onDownload={() => { void paint.download(); }}
-                signedOut={paintGuards.signedOut}
-                onClose={paint.close}
-                selection={paint.selection}
-              />
-            )}
           </div>
         </div>
       )}
