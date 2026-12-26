@@ -705,7 +705,8 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           </div>
         )}
 
-        <Button variant="soft" className="w-full" aria-haspopup="dialog" onClick={() => setShowAdd(true)}>
+        {/* No margin of the stack's own under it: the group head brings its 28 px. */}
+        <Button variant="soft" className="!mb-0 w-full" aria-haspopup="dialog" onClick={() => setShowAdd(true)}>
           <Plus className="size-5" aria-hidden="true" /> New token
         </Button>
 

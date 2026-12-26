@@ -110,34 +110,35 @@ export default function TokenTransferConfirmation({
       <Block>
         <ModalLead>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}. Select which to transfer to {targetMap.name}.</ModalLead>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="-mt-3 grid grid-cols-2 gap-3">
           <Button type="button" variant="soft" onClick={selectAll}>Select all</Button>
           <Button type="button" variant="soft" onClick={selectNone}>Select none</Button>
         </div>
 
         {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). */}
-        <CheckList label="Tokens to bring" groups={groups.length > 1}>
-          {groups.length > 1 ? groups.map((group) => {
-            const ids = group.items.map((t) => t.id);
-            const chosen = groupChosen(ids);
-            return (
-              <RowGroup key={group.key} as="div">
-                {/* The head stands for its group: a real checkbox over the whole line, its mark beside the count in the middle (rules §2, what belongs to the head stands with the word). */}
-                <BlockHeader as="h3" tone="sub" count={group.items.length}
-                  className="relative isolate cursor-pointer before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand"
-                  end={<>
-                    {chosen ? <span aria-hidden="true" className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span aria-hidden="true" className="block size-5 rounded-md border border-ink/40" />}
-                    <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)}
-                      className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
-                  </>}>
-                  {group.label}
-                </BlockHeader>
-                <CheckList>{group.items.map(tokenRow)}</CheckList>
-              </RowGroup>
-            );
-          }) : tokens.length > 0 && groups[0].items.map(tokenRow)}
-        </CheckList>
-
+        <div className="-mt-3">
+          <CheckList label="Tokens to bring" groups={groups.length > 1}>
+            {groups.length > 1 ? groups.map((group) => {
+              const ids = group.items.map((t) => t.id);
+              const chosen = groupChosen(ids);
+              return (
+                <RowGroup key={group.key} as="div">
+                  {/* The head stands for its group: a real checkbox over the whole line, its mark beside the count in the middle (rules §2, what belongs to the head stands with the word). */}
+                  <BlockHeader as="h3" tone="sub" count={group.items.length}
+                    className="relative isolate cursor-pointer before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand"
+                    end={<>
+                      {chosen ? <span aria-hidden="true" className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span aria-hidden="true" className="block size-5 rounded-md border border-ink/40" />}
+                      <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)}
+                        className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
+                    </>}>
+                    {group.label}
+                  </BlockHeader>
+                  <CheckList>{group.items.map(tokenRow)}</CheckList>
+                </RowGroup>
+              );
+            }) : tokens.length > 0 && groups[0].items.map(tokenRow)}
+          </CheckList>
+        </div>
       </Block>
       </div>
     </Modal>

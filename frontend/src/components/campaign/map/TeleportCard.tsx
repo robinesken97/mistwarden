@@ -92,7 +92,8 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           parts={parts}
           onClick={() => setPicking(true)}
           // The ghost field shows its 40 px ring 10 px below its top: the header's ink to the ring is the block's 12 (mock `.lab+.fsel.gsx`).
-          className="-mt-2.5"
+          // With no facts under it the hint follows at once, so the ring's 10 px below come off too.
+          className={dest ? '-mt-2.5' : '-my-2.5'}
         />
         {dest && (
           <div className="parts-line text-sm"><span className="library-row-parts">
