@@ -4,7 +4,8 @@
  * run beside the effect rows' own turn hooks (services/effectClock.ts):
  *
  * - at a turn's start, hit points back (Survivor), and the temporary hit points a feature gives then (effects/featureTempHp.ts: the best, never added to what is held);
- * - at a turn's end, the hint that a rage ends unless it was kept up (Persistent Rage ends the hint);
+ * - at a turn's end, a rage that was not kept up ends, with `effectClock` on `auto` and where the server knows that the turn was
+ *   idle (services/idleTurn.ts); where it cannot know, the hint, with the effect one press ends (neither with Persistent Rage);
  * - where a combat starts, a line for a feature that gives an extra turn (Thief's Reflexes);
  * - where a character rolls initiative, points back to an empty pool or count of uses (Superior Inspiration, Perfect Self).
  *
@@ -26,6 +27,12 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 // A cycle (effectClock.ts imports this file), used at call time only.
 import { effectsOn } from './effectClock';
+import { idleTurnEnd, knownIdle, type PassedBy } from './idleTurn';
+import { inForce } from './effects';
+import { campaignSettings } from './turnEconomy';
+import { readEffects } from '../utils/rules/effects/model';
+import { RAGE_STATE } from '../utils/rules/effects/states';
+import { endStates } from './unconsciousStates';
 import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { rollDice } from '../utils/dice-parser';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -47,8 +54,8 @@ async function fiveE(campaignId: string, characterId: string | null | undefined)
 }
 
 /** Says "`feature`: `text`" to the GM and, unless `gmOnly`, the character's owner, as a turn hook of an effect does. */
-export async function say(io: Server, campaignId: string, character: Pick<Character, 'id' | 'userId'>, feature: string, text: string, gmOnly = false): Promise<void> {
-  const payload = { effect: feature, text: `${feature}: ${text}`, characterId: character.id };
+export async function say(io: Server, campaignId: string, character: Pick<Character, 'id' | 'userId'>, feature: string, text: string, gmOnly = false, /** `ends`: the effect one press ends. */ more?: { ends: string }): Promise<void> {
+  const payload = { effect: feature, text: `${feature}: ${text}`, characterId: character.id, ...more };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'GM' || (!gmOnly && role !== 'SPECTATOR' && userId === character.userId)) s.emit('effect.hook', payload);
@@ -58,12 +65,31 @@ export async function say(io: Server, campaignId: string, character: Pick<Charac
 const characterOf = (campaignId: string, tokenId: string | null): string | null | undefined =>
   tokenId ? getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.characterId : null;
 
-/** A turn has passed: the turn that ended says its rage hint, the one that begins takes its hit points. */
-export async function onFeatureTurn(io: Server, campaignId: string, change: { prev: string | null; next: string | null }): Promise<void> {
+/** The turn of a raging character has ended: the head of this file. A rage the DM keeps hidden is the DM's to hear of. */
+async function rageTurnEnd(io: Server, campaignId: string, character: Character & { sheet: unknown }, tokenId: string, by: PassedBy | undefined, turn: ReturnType<typeof idleTurnEnd>): Promise<void> {
+  const on = { targetCharacterId: character.id, targetTokenId: null };
+  const hint = rageEndHint(character.sheet, await effectsOn(campaignId, on, true));
+  if (!hint) return;
+  const settings = await campaignSettings(campaignId);
+  // `auto` where the campaign never set it.
+  const { effectClock } = settings.automation as { effectClock?: unknown };
+  const auto = effectClock !== 'manual' && effectClock !== 'suggest';
+  if (auto && !turn.idle) return;
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: character.id }, orderBy: { hidden: 'asc' }, select: { id: true, hidden: true, effect: true } });
+  const spent = getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+  if (auto && knownIdle(settings, { onScreen: turn.onScreen, by, spent, own: rows.map((r) => r.id) })) return endStates(io, campaignId, { characterId: character.id }, 'idle');
+  const gmOnly = rageEndHint(character.sheet, await effectsOn(campaignId, on, false)) === null;
+  // One kept by hand on the sheet has no row: it is ended there. Where the player hears it, only a row the player is sent is named.
+  const row = rows.find((r) => (gmOnly || !r.hidden) && readEffects([r.effect])?.[0]?.inState?.key === RAGE_STATE);
+  await say(io, campaignId, character, 'Rage', hint, gmOnly, row && { ends: row.id });
+}
+
+/** A turn has passed: the rage of the turn that ended is over or says its hint, the one that begins takes its hit points. */
+export async function onFeatureTurn(io: Server, campaignId: string, change: { prev: string | null; next: string | null; by?: PassedBy }): Promise<void> {
   await bestEffort('features.turn', async () => {
     const ended = await fiveE(campaignId, characterOf(campaignId, change.prev));
-    const hint = ended && rageEndHint(ended.sheet);
-    if (ended && hint) await say(io, campaignId, ended, 'Rage', hint);
+    const turn = change.prev !== null ? idleTurnEnd(campaignId, change.prev) : null;
+    if (ended && turn) await rageTurnEnd(io, campaignId, ended, change.prev!, change.by, turn);
 
     const begun = await fiveE(campaignId, characterOf(campaignId, change.next));
     if (!begun) return;

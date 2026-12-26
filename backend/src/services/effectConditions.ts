@@ -49,6 +49,9 @@ import { endConcentrationOfEffects } from './areaConcentration';
 import { knownTypeOf } from './areaTriggers';
 import { sheetReadByAll } from './sheetHp';
 import { settleIncapacitated } from './bindingConditions';
+// As above (frenzy.ts imports this file).
+import { settleFrenzy } from './frenzy';
+import { RAGE_STATE } from '../utils/rules/effects/states';
 // A cycle (summons.ts imports this file), used at call time only.
 import { isSummonClock, summonsOfEndedRows } from './summons';
 
@@ -270,6 +273,10 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   await summonsOfEndedRows(rows);
   // An aura that ended with its effect (its concentration, its duration), or with the state it waited for, takes its zone rows with it (services/areaZones.ts).
   if (rows.some(touchesAura)) await bestEffort('areas.auras', () => aurasAfterEffects(getSocketInstance(), rows[0].campaignId, rows));
+  // A rage that is over takes its frenzy along (services/frenzy.ts).
+  for (const { campaignId, targetCharacterId, effect } of rows) {
+    if (targetCharacterId && readEffects([effect])?.[0]?.inState?.key === RAGE_STATE) await settleFrenzy(getSocketInstance(), campaignId, targetCharacterId);
+  }
   // End hooks (Haste's lethargy): their rows go in first, so a condition they give is not cleared below.
   if (opts.endHooks !== false && rows.some((r) => endHookEffect(r) !== null)) {
     await bestEffort('effects.endHooks', async () => {

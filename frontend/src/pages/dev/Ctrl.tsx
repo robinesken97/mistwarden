@@ -113,13 +113,13 @@ export default function Ctrl() {
           <h2 className="text-sm text-ink-muted">Ilse, GM card</h2>
           <Table gm>
             <div className="relative h-[12rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[0]} square={{ x: 3, y: 4 }} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
+              <TokenDetailsCard token={TOKENS[0]} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
             </div>
           </Table>
           <h2 className="text-sm text-ink-muted">Bandit Captain, GM card</h2>
           <Table gm>
             <div className="relative h-[36rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={{ current: 65, max: 65, temp: 0 }} mayMove gmView
+              <TokenDetailsCard token={TOKENS[1]} hp={{ current: 65, max: 65, temp: 0 }} mayMove gmView
                 onClose={noop} onEndEffect={noop} onAcceptEffect={noop} />
             </div>
           </Table>
@@ -128,7 +128,7 @@ export default function Ctrl() {
           <h2 className="text-sm text-ink-muted">Bandit Captain, Odo&apos;s card</h2>
           <Table gm={false}>
             <div className="relative h-[36rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={null} mayMove onClose={noop} onEndEffect={noop} />
+              <TokenDetailsCard token={TOKENS[1]} hp={null} mayMove onClose={noop} onEndEffect={noop} />
             </div>
           </Table>
           <h2 className="text-sm text-ink-muted">Initiative, GM</h2>

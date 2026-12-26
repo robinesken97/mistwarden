@@ -9,6 +9,7 @@ import type { DiceRolledEvent } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 import { PlayLog } from '@/components/character/play/PlayLog';
+import { EventTargets } from '../EventLog';
 import { SAMPLE_VIEWERS, sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 
@@ -44,6 +45,13 @@ describe('the play page\'s log with the table\'s events', () => {
 
   const logRow = (event: string, key: string) => document.querySelector<HTMLElement>(`[data-log-row="event:${event}:${key}"]`)!;
   const fireRows = () => [...document.querySelectorAll<HTMLElement>('[data-log-row^="event:ev-fire:"]')].map((row) => row.dataset.logRow!.slice('event:ev-fire:'.length));
+
+  it('writes a target\'s name in ink on the DM\'s cards, which are not the log', () => {
+    const { container } = render(<EventTargets event={sampleEvents('gm')['ev-hit']} />);
+    const row = container.querySelector('[data-log-entry="target"]')!;
+    expect(row.querySelector('.text-brand-ink')).toBeNull();
+    expect(row.querySelector('.row-title .text-ink')).not.toBeNull();
+  });
 
   it('gives the GM every save and what each target took, a hidden creature under its own name and marked', () => {
     sheetLog('gm');

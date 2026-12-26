@@ -149,7 +149,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
           <AttackBlock key={key} rowKey={`attack:${key}`} openRow={openRow} attack={attack} derived={worked} variant={variant}
             glyph={attackGlyph(attack.name, index, inventory, linked, attack.properties)}
             crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={!variant && same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
-            riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={data}
+            riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} applied={applied} reckless={reckless} sheet={data}
             hints={core.mods.leftOut({ kind: 'attack' })} live={live} turnKey={turnKey} othersTurn={othersTurn}
             targetType={target?.masked ? undefined : target?.creatureType}
             added={picks[pickKey] ?? []}

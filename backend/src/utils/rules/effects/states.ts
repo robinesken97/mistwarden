@@ -14,9 +14,8 @@
  * - `whileInState` leaves out what waits for a state that is off. evaluate.ts
  *   collectModifiers runs it, so every reader of the modifiers follows.
  *
- * Rage is the state `rage` by the name its active effect has on the sheet, so
- * a stored sheet needs no change; what Rage itself does stays where it was
- * (res.ts, turn.ts isRaging, featureTempHp.ts), and counts for nothing while
+ * Rage is the state `rage`, and is on too by the name its active effect has on
+ * a sheet (a stored sheet, one started by hand). It counts for nothing while
  * its holder is unconscious.
  */
 

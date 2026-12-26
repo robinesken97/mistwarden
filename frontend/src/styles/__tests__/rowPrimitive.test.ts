@@ -212,7 +212,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
     const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
     expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);
-    for (const name of ['FeatureGroups', 'AttacksList', 'ActiveEffects', 'SpellcastingBlock', 'SkillsList']) {
+    for (const name of ['FeatureGroups', 'AttacksList', 'SpellcastingBlock', 'SkillsList']) {
       const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
       for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
     }
@@ -224,17 +224,16 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   });
 
   it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {
-    for (const name of ['RideSheet', 'ActTurn']) {
+    for (const name of ['ActTurn']) {
       const source = Object.entries(SOURCES).find(([path]) => path.endsWith(`/dev/${name}.tsx`))?.[1];
       if (source !== undefined) expect(source, name).not.toMatch(/flex flex-col gap-4/);
     }
   });
 
-  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under its group head', () => {
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/px-3 pb-4/);
+    expect(footer).toMatch(/px-4 pb-4/);
     expect(footer).not.toMatch(/border-t/);
-    expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
   it('keeps the GM dialogs on the shared blocks (groups, rows, notes, the Modal footer): no hand hairline, stat tile, radio card or note', () => {

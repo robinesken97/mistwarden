@@ -88,6 +88,7 @@ import { mapTokens } from './turnEconomy';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
+import type { PassedBy } from './idleTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
 import { creatureTypeOf, knownTypeOf, dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
@@ -113,6 +114,8 @@ export interface TurnChange {
   prev: string | null;
   next: string | null;
   roundWrapped: boolean;
+  /** Who passed the turn, where one was passed by itself (services/idleTurn.ts). */
+  by?: PassedBy;
 }
 
 /** What a hook reads of the row it is on. A stat block's own trait has no row: services/creatureCombat.ts gives one of these. */

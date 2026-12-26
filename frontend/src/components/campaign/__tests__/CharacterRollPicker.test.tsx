@@ -438,3 +438,10 @@ describe('with the character\'s switch for real dice', () => {
     expect(onRoll).not.toHaveBeenCalled();
   });
 });
+
+describe('the roll mode select', () => {
+  it('has a name for a screen reader', () => {
+    render(<CharacterRollPicker character={maren} onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    expect(screen.getByRole('combobox', { name: 'Roll mode' })).toBeInTheDocument();
+  });
+});

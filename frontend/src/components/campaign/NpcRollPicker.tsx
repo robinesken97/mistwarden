@@ -15,7 +15,7 @@ import { Dices, X } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
-import CustomRollFooter, { PICKER_SCROLL } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -61,14 +61,14 @@ interface SectionProps {
 }
 
 /** A roll's row; in the compact layout's sheet, 44 px tall or more. */
-const ROLL_ROW = 'w-full flex items-center gap-2 px-3 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
+const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
 const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
 
 const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false }) => {
   if (rolls.length === 0) return null;
   return (
     <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
-      <BlockHeader as="h4" tone="sub" className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
+      <BlockHeader as="h4" tone="sub" className={cn('px-4', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
       {rolls.map((opt, i) => (
         <button
           key={i}
@@ -123,7 +123,7 @@ export default function NpcRollPicker({
   useEffect(() => {
     if (compact || !pickerRef.current) return;
     const rect = pickerRef.current.getBoundingClientRect();
-    setPos(flipOntoScreen({ x: anchorX, y: anchorY }, rect, { width: window.innerWidth, height: window.innerHeight }));
+    setPos(flipOntoScreen({ x: anchorX, y: anchorY }, rect, { width: window.innerWidth, height: window.innerHeight }, 8));
   }, [anchorX, anchorY, hasAnyRolls, compact]);
 
   // A menu on the screen while it is open, so the tap on the map that
@@ -177,7 +177,7 @@ export default function NpcRollPicker({
       {hasAdvantage && hasAnyRolls && (
         <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
-          <Select value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn('w-auto', mode !== 'normal' && 'text-warning-ink')}>
+          <Select aria-label="Roll mode" value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn(MODE_SELECT, mode !== 'normal' && 'text-warning-ink')}>
             {ROLL_MODES.map((m) => <option key={m} value={m}>{modeLabels[m]}</option>)}
           </Select>
         </div>
@@ -186,7 +186,7 @@ export default function NpcRollPicker({
       {/* Content */}
       <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain')}>
         {!hasAnyRolls && (
-          <div className="px-3 py-4 text-sm text-warm-gray text-center">
+          <div className="px-4 py-4 text-sm text-warm-gray text-center">
             No stat block on this token.
             <br />
             <span className="text-xs">Add one via Edit Token, or use a custom roll below.</span>
@@ -229,9 +229,9 @@ export default function NpcRollPicker({
           left:       pos ? pos.x : anchorX,
           top:        pos ? pos.y : anchorY,
           visibility: pos ? 'visible' : 'hidden',
-          minWidth:   260,
-          maxWidth:   320,
-          maxHeight:  'min(620px, calc(100dvh - 2rem))',
+          // One width, so that the place worked out from its first size holds.
+          width:      'min(360px, calc(100vw - 1rem))',
+          maxHeight:  'calc(100dvh - 1rem)',
         }}
       >
         <div className="shrink-0 px-4 pt-4">

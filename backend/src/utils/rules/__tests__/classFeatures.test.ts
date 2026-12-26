@@ -103,8 +103,8 @@ describe('the rider block', () => {
     expect(srdRider('Rage', { bonus: 2 })).toMatchObject({ bonus: 2, when: ['noHeavyArmor'] });
   });
 
-  it('only Improved Divine Smite is on from the start', () => {
-    expect(Object.entries(SRD_FEATURES).filter(([, m]) => m.rider?.always).map(([key]) => key)).toEqual(['class:paladin:improved divine smite']);
+  it('only Improved Divine Smite is on from the start, and Rage while its state is', () => {
+    expect(Object.entries(SRD_FEATURES).flatMap(([key, m]) => (m.rider?.always ? [[key, m.rider.always]] : []))).toEqual([['class:barbarian:rage', 'state:rage'], ['class:paladin:improved divine smite', true]]);
   });
 
   it('reader and validator keep `min`, `always` and `when`, and refuse what is out of range', () => {
