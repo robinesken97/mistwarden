@@ -69,7 +69,7 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
         Click the map first, so the keys go to it. Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
       </ModalLead>
       <table className="w-full border-separate border-spacing-0 text-sm">
-        <colgroup><col className="w-36" /><col /></colgroup>
+        <colgroup><col className="w-24 sm:w-36" /><col /></colgroup>
         <thead className="sr-only">
           <tr>
             <th scope="col">Keys</th>

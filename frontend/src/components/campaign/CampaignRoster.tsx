@@ -35,12 +35,12 @@ import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
 import { HpBar, HpFigure } from '@/components/ui/HpField';
-import { OnOff } from '@/components/ui/SettingsBlocks';
+import { CAP, OnOff } from '@/components/ui/SettingsBlocks';
 import HitPointRow, { OPEN_ROW } from './HitPointRow';
 import { InvitePlayerButton } from './CampaignInfo';
 import HandOverDialog from './HandOverDialog';
 import LeaveCampaign from './LeaveCampaign';
-import { RowMore } from './panelList';
+import { NONE, RowMore } from './panelList';
 import CharacterContextMenu from './CharacterContextMenu';
 import CharacterRollPicker from './CharacterRollPicker';
 import TemporaryHpDialog from './TemporaryHpDialog';
@@ -438,7 +438,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
           <Button type="button" variant="soft" onClick={() => { void fetchRoster(); }}>Try again</Button>
         </div>
       ) : roster.length === 0 ? (
-        <Hint>No members yet.</Hint>
+        <p className={cn(NONE, CAP)}>No members yet.</p>
       ) : (
         groups.map((group) => (
           <RowGroup
@@ -502,6 +502,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
           items={seatItems(memberMenu.userId)}
           onClose={() => setMemberMenu(null)}
           title={roster.find((m) => m.userId === memberMenu.userId)?.userName}
+          leading={seatDisc(roster.find((m) => m.userId === memberMenu.userId)?.role)}
         />
       )}
 
@@ -627,6 +628,7 @@ const SEAT: Record<CampaignRole, { icon: LucideIcon; ring: string }> = {
   [CampaignRole.PLAYER]: { icon: Gamepad2, ring: tokenRing('player') },
   [CampaignRole.SPECTATOR]: { icon: Eye, ring: 'rgb(var(--rgb-ink) / 0.4)' },
 };
+const seatDisc = (role: CampaignRole | undefined) => role && <SymbolDisc ring={SEAT[role].ring} {...CREATURE_DISC} icon={SEAT[role].icon} className="size-10" />;
 
 /** What a click, a press or a right-click on a control inside a row does to the row: nothing. */
 const OWN_EVENTS = {
@@ -648,7 +650,6 @@ const MEMBER_ROW = '[.group-head+&>.row]:pt-3! [&:last-child>.row]:pb-3!';
 
 /** A member's rows: one per character, and for a member with no character one row of their own (the DM's always, with the crown). */
 function MemberRows({ member, env, isOnline }: { member: RosterMember; env: RowsEnv; isOnline: boolean }) {
-  const seat = SEAT[member.role];
   const inSession = isOnline ? 'In session' : 'Not in session';
   const own = member.role === 'GM' || member.characters.length === 0;
   const hasMenu = own && env.hasMemberMenu(member.userId);
@@ -680,7 +681,7 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
                 }}
               />
             )}
-            lead={<SymbolDisc ring={seat.ring} {...CREATURE_DISC} icon={seat.icon} className="size-10" />}
+            lead={seatDisc(member.role)}
             title={member.userName}
             // A player with no character says so, muted; the DM and a spectator say whether they are here.
             line={(
