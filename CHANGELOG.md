@@ -98,6 +98,13 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (finds of the smoke test)
 - A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
+- Whom to **Grapple** or **Shove** is chosen on the map, with who is in reach marked, and picking the other kind of Shove switches the choice.
+- A creature's XP is paid once: **Award XP** shows who is paid and refuses a second award. A copied map starts unpaid.
+- A dead creature in an area or in a placed spell (Moonbeam, Web) is asked for no save and takes nothing. A character at 0 hit points still is asked.
+- A save that a creature's action asks for names both ("Adult Black Dragon's Acid Breath asks for a saving throw") to who is told the creature's name. Under the manual fog or with a hidden name a player reads "Unknown creature".
+- The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it.
+- A creature hidden from the table goes by its own name on the DM's grapple and secret-roll cards.
+- "Natural 1" stays on one line in the target bar, an attack your own spell makes for you (Spiritual Weapon) is listed under **Helping you**, and **Add targets** keeps **Add** beside a name without a symbol.
 - **Add to Initiative** is not offered for a token that is in the order.
 - **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
 

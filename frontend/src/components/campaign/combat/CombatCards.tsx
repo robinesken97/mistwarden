@@ -115,7 +115,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
   const roll = () => (realDice ? void byHand() : onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility }));
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
-    : prompt.action ? <><What>{actionWords(prompt.action)}</What> asks for a <What>saving throw</What></>
+    : prompt.action ? <><Who>{prompt.by}</Who>&apos;s <What>{actionWords(prompt.action)}</What> asks for a <What>saving throw</What></>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
       : prompt.spell ? <>{cast} strikes you</> : <>You are asked for a <What>saving throw</What></>;
   return (
@@ -172,7 +172,7 @@ function EventLead({ event }: { event: CombatEventSent }) {
   const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
   const save = against?.kind === 'dc';
   const words = event.spell ? <>{who}{who && ' casts '}{WAND}<What>{event.spell.name}</What></>
-    : save && event.action ? <><What>{actionWords(event.action.name)}</What> asks for a <What>saving throw</What></>
+    : save && event.action ? <>{who}{who && <>&apos;s </>}<What>{actionWords(event.action.name)}</What> asks for a <What>saving throw</What></>
       : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
       : event.kind === 'heal' ? <>{who ? <>{who} heals </> : 'Healing for '}<What>{listed(event.targets.map((t) => gmName(t.creature)))}</What></>
       : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>{weapon && <>{' with '}<What>{weapon.name}</What></>}</>;

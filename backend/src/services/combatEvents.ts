@@ -182,6 +182,7 @@ import { giveBack } from './turnCosts';
 import { attackMade } from './idleTurn';
 import { fireShot, giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear, shownTo } from './bindingSources';
+import { underFog } from './movement';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
@@ -393,7 +394,7 @@ export function makesDeathSaves(_token: Token): boolean {
 // ── Reading the table ──
 
 const MAP_SELECT = {
-  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, wallSegments: true,
+  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, wallSegments: true, fogEnabled: true, fogData: true,
   campaign: { select: { gameSystem: true, currentMapId: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, automation: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 type TableMap = Prisma.MapGetPayload<{ select: typeof MAP_SELECT }>;
@@ -573,6 +574,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
     const table = mapId ? tables.get(mapId) ?? null : null;
     const raw = new Map((table?.tokens ?? []).map((t) => [t.id, t]));
     const flags = table?.map.campaign;
+    const fogged = table ? underFog(table.map, table.tokens) : undefined;
     const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
     const typeOf = (tokenId: string) => {
       const token = raw.get(tokenId);
@@ -592,6 +594,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
       return {
         isGm: false,
         seen: mine,
+        fogged,
         controlsActor: m.role === 'PLAYER' && !!m.userId && actorToken?.controlledBy === m.userId,
         readsHp: (tokenId) => {
           const sheet = sheetOfTarget(tokenId);
@@ -1778,8 +1781,12 @@ async function promptSave(io: Server, campaignId: string, event: CombatEvent, ta
 async function promptOf(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<(role: string | undefined) => CombatSavePrompt> {
   const against = event.against?.kind === 'dc' ? event.against : null;
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
-  const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
-  const known = !event.actor || seen?.tokenIds.has(event.actor.tokenId) === true;
+  // An action's name says what the creature is, so for one the manual fog covers too (shownTo) its player is not told who asks.
+  const players = [{ userId: token.controlledBy ?? '', role: 'PLAYER' }];
+  const seen = !token.controlledBy ? undefined : event.action
+    ? (await shownTo(campaignId, target.creature.mapId, players)).get(token.controlledBy)
+    : (await seenBy(campaignId, players)).get(token.controlledBy)?.tokenIds;
+  const known = !event.actor || seen?.has(event.actor.tokenId) === true;
   const by = event.actor ? (known ? event.actor.name : UNKNOWN_CREATURE) : null;
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
   const d20: NonNullable<CombatSavePrompt['d20']> = {};
@@ -1793,7 +1800,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   }
   return (role) => ({
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
-    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || known) && event.action && { action: event.action.name }),
+    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && by !== UNKNOWN_CREATURE)) && event.action && { action: event.action.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
     ...(Object.keys(d20).length > 0 && { d20 }),

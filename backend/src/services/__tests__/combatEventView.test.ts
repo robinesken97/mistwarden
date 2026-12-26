@@ -449,6 +449,11 @@ describe('projectCombatEvent: what the actor acts with, how a target went down a
     const acted = cast({ kind: 'save', spell: undefined, options: undefined, action: { name: 'Acid Breath' } });
     expect(projectCombatEvent(acted, player())!.action).toEqual({ name: 'Acid Breath' });
     expect(JSON.stringify(projectCombatEvent(acted, unsent()))).not.toContain('Acid Breath');
+    // A creature that is sent, under a name the table does not know.
+    const kept = { ...acted, actor: { ...acted.actor!, name: 'Unknown creature', realName: 'Young Red Dragon' } };
+    expect(projectCombatEvent(kept, player())!.action).toBeUndefined();
+    expect(projectCombatEvent(kept, player({ controlsActor: true }))!.action).toEqual({ name: 'Acid Breath' });
+    expect(projectCombatEvent(acted, player({ fogged: new Set([acted.actor!.tokenId]) }))!.action).toBeUndefined();
   });
 
   it('leaves the spell, its options and the damage\'s traits out where the actor is masked, a named player character included', () => {

@@ -49,7 +49,7 @@
  *   creature type only where they may know it (`knowsType`). What the roll needs (`hit`) and what was added to it with
  *   the player's word on the target (`additions`) go to the GMs only: what the server knows of it is never told.
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
- *   (`action`), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
+ *   (`action`; its name also to a viewer told the actor's name, not under the manual fog), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
@@ -86,6 +86,8 @@ export interface CombatViewer {
   isGm: boolean;
   /** What the map sends them (seenBy); null for a GM, or a member sent nothing. */
   seen: Seen | null;
+  /** The tokens under the map's manual fog (movement.ts underFog): sent, but not to be named by what they can do. */
+  fogged?: ReadonlySet<string>;
   /** They control the actor's token: their own roll. */
   controlsActor: boolean;
   /** The L2 rule: whether they may read this target's hit points. */
@@ -281,6 +283,8 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   const reacted = reactionsFor(viewer, reactions);
+  // An action's name says what the creature is: not to who reads the creature as unknown, or has it under the fog.
+  const actionNamed = !!actor && actor.name !== UNKNOWN_CREATURE && (viewer.controlsActor || !viewer.fogged?.has(event.actor!.tokenId));
   return {
     ...(Object.fromEntries(Object.entries(event).filter(([key]) => PLAIN_EVENT_FIELDS.has(key))) as Pick<CombatEvent, 'id' | 'stage' | 'round' | 'secret' | 'createdAt'>),
     // Healing stays `heal`: each target they are sent shows it anyway.
@@ -295,7 +299,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     actor,
     ...(!actorMasked && {
       ...(weapon && { weapon }),
-      ...(action && { action: { name: action.name } }),
+      ...(action && actionNamed && { action: { name: action.name } }),
       ...(feature && { feature: { name: feature.name } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
