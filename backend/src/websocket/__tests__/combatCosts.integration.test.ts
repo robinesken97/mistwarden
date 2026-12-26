@@ -499,7 +499,7 @@ describe('a cast', () => {
     fight();
     await automation('suggest');
     await castSpell('Step');
-    expect((await castSpell('Blast')).warning).toMatch(/only a cantrip/);
+    expect((await castSpell('Blast')).warning).toMatch(/^Cast anyway\. After a bonus action spell, only a cantrip/);
   });
 
   it('of several rays costs once and counts them, one more for each slot level above', async () => {

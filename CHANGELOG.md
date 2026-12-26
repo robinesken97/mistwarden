@@ -66,6 +66,18 @@ Going back means restoring the backup, not only checking out the older code: an 
 - On a map with 10-foot squares, a Flaming Sphere burns a creature that ends its turn in the sphere's square. Before, it burned nobody there.
 - "Use" on Wild Shape is off, and says why, for a character who can't take a form: at 0 hit points, dead or incapacitated. Before, the server refused after a beast was picked.
 
+### Fixed (found at the table)
+- The builder asks which weapon where a class's equipment names a kind (**any simple weapon**, **a martial weapon**), and a new character starts with its armor worn and its shield and first weapon held.
+- Tapping a creature to pick it as a target no longer brings up a card or a toolbar, one left open from before included.
+- A companion whose hit point maximum falls with its owner keeps what it lost through damage and healing, and no longer comes back nearly whole when the maximum rises again.
+- A death save typed in by hand stands in the log like a rolled one, marked **typed**.
+- A dead character reads **Dead** in Party and the token list and wears a skull in the initiative order, where a dying one stays **Down**, and the death save card that said so goes when the character is back.
+- A spell cast against the bonus action spell rule says **Cast anyway**, so the warning no longer reads as a refusal.
+- A proficiency list such as "Longsword, shortsword, shortbow, and longbow" no longer shows an "and longbow" entry.
+- **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
+- A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
+- Builder, Spells step on a wide screen: the rows of the two columns stand on one line again.
+
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
@@ -81,6 +93,10 @@ Going back means restoring the backup, not only checking out the older code: an 
 - Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
 - The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
 - Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
+
+### Fixed (character builder)
+- Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
+- A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.

@@ -21,7 +21,7 @@ import { z } from 'zod';
 import { printedStatBlock } from '../utils/companionPrinted';
 import { MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from './statBlockLimits';
-import { GROWTH_KEYS, GROWTH_PRINTED_MAX, type GrowthKey } from '../utils/companionGrowth';
+import { GROWTH_KEYS, GROWTH_PRINTED_MAX, growthOf, type GrowthKey } from '../utils/companionGrowth';
 import { formulaSchema } from './effects';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 
@@ -275,8 +275,9 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
       }
       // A grown block holds its printed numbers and texts twice (utils/companionPrinted.ts): it is measured as printed, so that a
       // copy of its token is not refused, and as stored against three times the limit, so that nothing of any size hides in it.
+      // A block that does not grow is held to the limit as stored.
       const max = options.maxStoredLength;
-      if (max !== undefined && (JSON.stringify(printedStatBlock(block)).length > max || JSON.stringify(block).length > 3 * max)) {
+      if (max !== undefined && (JSON.stringify(printedStatBlock(block)).length > max || JSON.stringify(block).length > (growthOf(block) ? 3 : 1) * max)) {
         ctx.addIssue({
           code: 'custom',
           message: `Stat block is too large (${Math.round(max / 1024)} KB maximum)`,

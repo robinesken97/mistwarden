@@ -58,7 +58,7 @@ const cleared = vi.fn();
 function Sheet({ realDice }: { realDice?: boolean }) {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
-  const rolls = useSheetRolls(roll.attack, 'FIFTH_EDITION');
+  const rolls = useSheetRolls(roll.attack, 'FIFTH_EDITION', 'normal', undefined, { characterId: 'c1' });
   const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
   const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; }, featurePools: { shift: shifted }, resetRider: cleared } as unknown as SheetLive;
@@ -328,6 +328,24 @@ describe('the bar at the sheet\'s foot', () => {
     expect(roll.attack).toHaveBeenCalledTimes(1);
     expect(spent).toHaveLength(1);
     expect(screen.getByText('Not your turn.')).toBeInTheDocument();
+  });
+
+  it('a to-hit from the die\'s menu at a chosen target spends the Flurry\'s ki like the row does, without one nothing', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    const fromMenu = async () => {
+      fireEvent.contextMenu(button(/^Roll Flurry of Blows: to hit/));
+      await userEvent.click(button(/^Roll 1d20 /));
+    };
+    await fromMenu();
+    expect(shifted).not.toHaveBeenCalled();
+    await act(async () => useGameStore.getState().selectToken('orc'));
+    await fromMenu();
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Flurry of Blows', turn: 'r1' })]);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    await act(async () => useGameStore.getState().selectToken(null));
   });
 
   it.each([['real dice', true], ['damage by hand', false]])('Flurry is off when the bonus action went to something else (%s)', async (_, realDice) => {

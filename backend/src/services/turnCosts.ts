@@ -153,11 +153,16 @@ function bonusNeeds(counted: readonly CountedAct[], by: BonusAttack, light: bool
   return null;
 }
 
+const BONUS_SPELL_BEFORE = 'After a bonus action spell, only a cantrip with a casting time of 1 action can be cast this turn';
+const BONUS_SPELL_AFTER = 'With a bonus action spell, the turn\'s only other spell is a cantrip with a casting time of 1 action';
+/** A turn rule told where the cast went through all the same: said as a warning, never read as a refusal. */
+export const castAnyway = (problem: string): string => (problem === BONUS_SPELL_BEFORE || problem === BONUS_SPELL_AFTER ? `Cast anyway. ${problem}` : problem);
+
 /** SRD 5.1, Bonus Action: with a spell cast as one, no other spell the same turn but a cantrip with a casting time of 1 action. */
 function spellRule(counted: readonly CountedAct[], spell: NonNullable<CountedAct['spell']>): string | null {
   const before = counted.flatMap((p) => p.spell ?? []);
-  if (spell === 'bonus' && before.some((s) => s !== 'cantrip')) return 'With a bonus action spell, the turn\'s only other spell is a cantrip with a casting time of 1 action';
-  if (spell === 'other' && before.includes('bonus')) return 'After a bonus action spell, only a cantrip with a casting time of 1 action can be cast this turn';
+  if (spell === 'bonus' && before.some((s) => s !== 'cantrip')) return BONUS_SPELL_AFTER;
+  if (spell === 'other' && before.includes('bonus')) return BONUS_SPELL_BEFORE;
   return null;
 }
 

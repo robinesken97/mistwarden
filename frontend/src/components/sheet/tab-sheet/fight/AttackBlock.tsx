@@ -352,18 +352,20 @@ export default function AttackBlock(p: AttackBlockProps) {
   // Real dice, damage by hand: nothing goes to the server, so this press is the strike. False where it is refused.
   // Until its saves are through a second tap is dropped: it would count as the second strike.
   const striking = usePending();
-  const strikeHere = p.variant?.accepted && !p.aim && !locked ? () => {
+  const strike = p.variant?.accepted && !locked ? () => {
     const { refuse, accepted } = p.variant!;
     if (striking.pending()) return false;
     if (refuse) useTargets.setState({ refusal: { text: refuse, anyway: false } });
     else void striking.run('', () => accepted!());
     return !refuse;
   } : undefined;
+  const strikeHere = p.aim ? undefined : strike;
   const rollToHit = () => { if (strikeHere?.() !== false) void onRollAttack?.(expression, purpose); };
   // The to-hit die's menu rolls past `rollToHit`: the row hears it, and refuses it the same way.
   const entry = useRef<HTMLDivElement>(null);
   const fromMenu = useRef<(e: Event) => void>(() => {});
-  fromMenu.current = (e) => { if ((e.target as HTMLElement).dataset.rollPurpose === purpose && strikeHere?.() === false) e.preventDefault(); };
+  // A target picked in the menu makes it the strike too: nothing of that roll is sent, so it is marked here.
+  fromMenu.current = (e) => { if ((e.target as HTMLElement).dataset.rollPurpose === purpose && (strikeHere ?? ((e as CustomEvent<{ targeted: boolean }>).detail.targeted ? strike : undefined))?.() === false) e.preventDefault(); };
   useEffect(() => {
     const el = entry.current!;
     const heard = (e: Event) => fromMenu.current(e);
