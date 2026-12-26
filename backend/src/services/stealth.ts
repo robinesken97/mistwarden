@@ -52,7 +52,7 @@ import { getState } from '../websocket/initiativeState';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
-import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
+import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { auraHolderConscious, tokenHolderConscious, withAreaWalls } from './areaZones';
 import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
@@ -309,7 +309,7 @@ export const NOT_YOURS = 'You can only do that for your own token on the map sho
 async function ownToken(actor: EconomyActor, tokenId: string): Promise<Outcome<{ token: Token; mapId: string }>> {
   const map = await shownMap(actor.campaignId);
   const token = map?.tokens.find((t) => t.id === tokenId);
-  if (actor.role === 'GM') return token ? { ok: true, token, mapId: map!.mapId } : refuse('That token is not on the map the table is on');
+  if (actor.role === 'GM') return token ? { ok: true, token: await asHiddenOn(actor.campaignId, map!.mapId, token), mapId: map!.mapId } : refuse('That token is not on the map the table is on');
   if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId) || !(await rolledToken(actor, tokenId, map!.mapId))) return refuse(NOT_YOURS);
   return { ok: true, token, mapId: map!.mapId };
 }

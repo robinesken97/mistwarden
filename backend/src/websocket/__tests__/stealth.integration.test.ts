@@ -157,6 +157,17 @@ describe('what only the DM knows of', () => {
     expect(await rolled(player, 'wolf')).toBe('2d20kl1+4');
   });
 
+  it('counts in the DM\'s check of a creature under the painted fog, which is secret as for one hidden by hand', async () => {
+    await hide({ targetTokenId: 'goblin' });
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 10, cellPx: 50, revealed: new Array(200).fill(false) }) } });
+    try {
+      const { rollId } = await call(gm, 'check.roll', { tokenId: 'goblin', skill: 'stealth' });
+      expect(await prisma.diceRoll.findUniqueOrThrow({ where: { id: rollId } })).toMatchObject({ expression: '2d20kh1+1d4+16', secret: true });
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
   it('is left out of a player\'s own roll, which would tell them', async () => {
     await hide({ targetCharacterId: charId });
     expect(await rolled(player, 'brann')).toBe('1d20+5');
