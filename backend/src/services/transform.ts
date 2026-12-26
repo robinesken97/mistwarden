@@ -968,5 +968,5 @@ export async function sheetHitAfterDefenses(
   const form = await formCreatureOf(sheet, db);
   const printed = form ? statBlockDefenses(form.statBlock) : null;
   const target = form && printed ? [...printed.modifiers, ...formSheetModifiers(sheet, form.mind, applied)] : collectModifiers({ sheet, applied });
-  return { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, target)), unread: printed?.unread ?? [] };
+  return { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, target, traits)), unread: printed?.unread ?? [] };
 }

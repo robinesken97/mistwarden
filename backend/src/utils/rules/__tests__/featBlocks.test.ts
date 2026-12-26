@@ -4,6 +4,8 @@ import { bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, sheetTags } from '../effects/evaluate';
 import type { Modifier } from '../effects/model';
 import { fifthEditionShieldBonus } from '../fifthEdition';
+import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
+import { rollDice } from '../../dice-parser';
 
 const shield = { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
 const plate = { name: 'Plate', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 18 } };
@@ -37,4 +39,25 @@ it('a bonus shove that waits for a shield is there with one alone', () => {
   const hooks = (inventory: unknown[]) => bonusHooks(collectModifiers({ sheet: sheet(inventory, shove) })).length;
   expect(hooks([shield])).toBe(1);
   expect(hooks([plate])).toBe(0);
+});
+
+describe('a way past a resistance, by the type picked', () => {
+  const past = { name: 'Test Focus', source: { kind: 'feature' as const, name: 'Test Focus' }, modifiers: [{ kind: 'defensePierce' as const, damage: [], pierce: 'ignoreResistance' as const, ofPick: true as const, spell: true as const, leastDie: 2 }] };
+  const caster = (...names: string[]) => collectModifiers({ sheet: { featuresAndTraits: names.map((name) => ({ name, description: '', effects: [past] })) } });
+  const resists = collectModifiers({ applied: [{ name: 'Ward', source: { kind: 'manual', name: 'Ward' }, modifiers: [{ kind: 'resist', damage: ['fire', 'cold', 'acid'], level: 'resistance' }] }] });
+  const taken = (by: ReturnType<typeof caster>, type: 'fire' | 'cold' | 'acid', spell = true) => hitAfterDefenses([{ amount: 10, type }], { magical: true, spell }, defensesAgainst(by, resists, { spell })).amount;
+
+  it('counts each time it was taken, for spells alone', () => {
+    const both = caster('Test Focus (Fire)', 'Test Focus (Cold)');
+    expect([taken(both, 'fire'), taken(both, 'cold'), taken(both, 'acid'), taken(both, 'fire', false)]).toEqual([10, 10, 5, 5]);
+    expect(taken(caster('Test Focus'), 'fire')).toBe(5);
+    expect(leastDamageDie(both, 'cold')).toEqual({ value: 2, reason: 'Test Focus' });
+    expect(leastDamageDie(both, 'acid')).toBeNull();
+  });
+
+  it('raises a die to its least, after a reroll, and lists it', () => {
+    const roll = rollDice('2d6+1d4+1', () => 0, undefined, ({ term }) => (term === 0 ? { value: 2, reason: 'Test Focus' } : null));
+    expect(roll.total).toBe(6);
+    expect(roll.rolls[0].rerolls).toEqual([0, 1].map((index) => ({ index, from: 1, to: 2, reason: 'Test Focus' })));
+  });
 });

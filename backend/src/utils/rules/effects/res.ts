@@ -115,10 +115,12 @@ export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTr
  * target's. A `defensePierce` of the damage type takes the target's resistance to it away (`ignoreResistance`), or lets an
  * immunity count as a resistance (`immunityAsResistance`). Each type of a defense is judged on its own; a vulnerability, and
  * everything that is no defense, stays. An immunity that counts as a resistance is not then ignored as one: with both, the
- * damage is halved. Pass the result to hitAfterDefenses or damageAfterDefenses in the target's place.
+ * damage is halved. Pass the result to hitAfterDefenses or damageAfterDefenses in the target's place. `hit`: what the damage
+ * comes from, as some ignore it for their spells alone.
  */
-export function defensesAgainst(attacker: readonly SourcedModifier[], target: readonly SourcedModifier[]): SourcedModifier[] {
-  const pierced = (pierce: (typeof DEFENSE_PIERCES)[number]) => new Set(attacker.flatMap(({ modifier: m }) => (m.kind === 'defensePierce' && m.pierce === pierce ? m.damage : [])));
+export function defensesAgainst(attacker: readonly SourcedModifier[], target: readonly SourcedModifier[], hit?: boolean | HitTraits): SourcedModifier[] {
+  const spell = !!traitsOf(hit).spell;
+  const pierced = (pierce: (typeof DEFENSE_PIERCES)[number]) => new Set(attacker.flatMap(({ modifier: m }) => (m.kind === 'defensePierce' && m.pierce === pierce && (spell || !m.spell) ? m.damage : [])));
   const ignored = pierced('ignoreResistance');
   const lowered = pierced('immunityAsResistance');
   if (ignored.size === 0 && lowered.size === 0) return [...target];
@@ -129,6 +131,13 @@ export function defensesAgainst(attacker: readonly SourcedModifier[], target: re
     if (m.level === 'resistance') return as(m.damage.filter((t) => !ignored.has(t)), 'resistance');
     return [...as(m.damage.filter((t) => !lowered.has(t)), 'immunity'), ...as(m.damage.filter((t) => lowered.has(t)), 'resistance')];
   });
+}
+
+/** The least a die of this damage type counts as in the damage of a spell of the creature with these modifiers, and the feature that says so. */
+export function leastDamageDie(caster: readonly SourcedModifier[], type: DamageType | null | undefined): { value: number; reason: string } | null {
+  if (!type) return null;
+  return caster.reduce<{ value: number; reason: string } | null>((best, { modifier: m, source }) =>
+    (m.kind === 'defensePierce' && m.leastDie && m.damage.includes(type) && m.leastDie > (best?.value ?? 1) ? { value: m.leastDie, reason: source.name } : best), null);
 }
 
 const MARK: Record<DefenseLevel | 'both', string> = { resistance: 'Resisted', immunity: 'Immune', vulnerability: 'Vulnerable', both: 'Resisted and vulnerable' };

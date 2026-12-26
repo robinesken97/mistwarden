@@ -284,9 +284,10 @@ export type Modifier =
   | ({ kind: 'chance' } & FeatureChance)
   /**
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
-   * is ignored, or an `immunity` counts as a resistance.
+   * is ignored, or an `immunity` counts as a resistance. `ofPick`: besides, the types the feature's entries on the sheet name in
+   * brackets. `spell`: only for the damage of its spells. `leastDie`: the least a damage die of its spells of these types counts as (leastDamageDie).
    */
-  | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; when?: StateTag[] }
+  | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; ofPick?: true; spell?: true; leastDie?: number; when?: StateTag[] }
   /** A creature this holder damages has disadvantage on the save that keeps its concentration (utils/concentrationSaves.ts). */
   | { kind: 'concentrationHinder' }
   /** The Armor Class of the shield its holder carries adds to a Dexterity save against what targets it alone, unless it is incapacitated (services/effectClock.ts saveRoller). */

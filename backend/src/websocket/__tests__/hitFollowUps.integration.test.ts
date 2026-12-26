@@ -867,6 +867,18 @@ describe('an attacker that ignores a resistance', () => {
     expect([await taken({}), await taken({ targetTokenId: 'hero' }), await spell()]).toEqual([10, 10, 10]);
     expect((await tokenNow('guard')).hp!.current).toBe(before - 20);
   });
+
+  it('for its spells alone, whose dice then count as at least so much', async () => {
+    const pierce = { name: 'Test Pierce', source: { kind: 'manual', name: 'Test Pierce' }, modifiers: [{ kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance', spell: true, leastDie: 4 }] };
+    await place({ guard: { statBlock: { ...WEAK, damageResistances: 'fire' } } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'ghoul', appliedById: ids.gm, effect: toJson(pierce) } });
+    expect((await eventAt(await strike('ghoul', 'Bite', { damage: { expression: '10', parts: [{ expression: '10', type: 'fire' }] } }), 'applied')).targets[0].damage!.amount).toBe(5);
+    const { eventId } = await ask('combat.request', {
+      kind: 'save', mapId, actorTokenId: 'ghoul', targetTokenIds: ['guard'], ability: 'dex', dc: 15, spell: { name: 'Burning Hands', slotLevel: 1 },
+      damage: { expression: '10d4+1', parts: [{ expression: '10d4+1', type: 'fire' }] },
+    });
+    expect((await eventAt(eventId!, 'applied')).targets[0].damage!.amount).toBe(41);
+  });
 });
 
 describe('a rage whose bearer drops to 0 hit points', () => {

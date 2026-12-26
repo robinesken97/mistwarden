@@ -869,7 +869,7 @@ function turnOf(campaignId: string, tokens: readonly Token[], mapId: string): { 
 }
 
 /** Roll an event's own dice (its attack, its damage) as the asker, stored with it and sent to its audience; `reroll` before the cast's own (Empowered Spell). */
-async function rollFor(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: CastDice | null, reroll?: CombatRoll['reroll']) {
+async function rollFor(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: CastDice | null, reroll?: CombatRoll['reroll'], spellOf?: CombatRoll['spellOf']) {
   // Named as a roll from the sheet or token is (dice.roll): services/dice.ts sends a sheet's name only to who reads it whole, the token's to the rest.
   const sheetName = asked.actor?.characterId
     ? (await prisma.character.findFirst({ where: { id: asked.actor.characterId, campaignId: asked.member.campaignId }, select: { name: true } }))?.name
@@ -880,7 +880,7 @@ async function rollFor(io: Server, asked: EventRoller, eventId: string, audience
     ...data,
     ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id, characterName: sheetName ?? tokenDisplayName(asked.actor) }),
     ...(asked.actor?.characterId && asked.member.role !== 'GM' && { characterId: asked.actor.characterId }),
-  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(rerolls && { reroll: rerolls }), ...(asked.alsoNames && { alsoNames: asked.alsoNames }) });
+  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(rerolls && { reroll: rerolls }), ...(spellOf && { spellOf }), ...(asked.alsoNames && { alsoNames: asked.alsoNames }) });
   return rolled.ok ? rolled.roll : null;
 }
 
@@ -897,7 +897,7 @@ async function rollDamage(io: Server, asked: EventRoller, eventId: string, audie
     ...(damage.terms && { terms: damage.terms.map((t) => (t.dice ? { ...t, dice: twice(t.dice) } : t)) }),
     // No `weapon` for the dice service: it would reroll every die of the roll, a rider's too (gripReroll keeps to the weapon's).
     ...(secret && { secret: true }),
-  }, cast, reroll);
+  }, cast, reroll, traits.spell && asked.actor ? await attackerModifiers(asked.member.campaignId, asked.actor) : undefined);
   if (!roll) return null;
   const parts = damageByType({ result: roll.result, kind: 'damage', breakdown: roll.breakdown }) ?? [{ amount: roll.result, type: null }];
   // Damage is never below 0 ("1d4-5"), as a stored event reads it back.

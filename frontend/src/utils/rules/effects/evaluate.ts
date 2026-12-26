@@ -325,7 +325,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
   const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
-  return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), entries), data);
+  return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), data), data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
@@ -357,7 +357,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
  * modifiers, where one may ignore a resistance (res.ts defensesAgainst).
  */
 export function defendedDamage(sheet: unknown, applied: readonly Effect[] | undefined, amount: number, type: DamageType | null | undefined, hit?: boolean | HitTraits, attacker: readonly SourcedModifier[] = []): DefenseResult {
-  return damageAfterDefenses(amount, type, hit, type ? defensesAgainst(attacker, collectModifiers({ sheet, applied })) : []);
+  return damageAfterDefenses(amount, type, hit, type ? defensesAgainst(attacker, collectModifiers({ sheet, applied }), hit) : []);
 }
 
 /**
@@ -373,7 +373,7 @@ export function defendedNpcHit(
   { attacker = [], conditions }: { attacker?: readonly SourcedModifier[]; conditions?: readonly string[] } = {},
 ): { amount: number; parts: PartDefense[]; unread: string[] } {
   const own = statBlockDefenses(statBlock);
-  return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })])), unread: own.unread };
+  return { ...hitAfterDefenses(parts, hit, defensesAgainst(attacker, [...own.modifiers, ...petrifiedDefenses(conditions), ...collectModifiers({ applied })], hit)), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
@@ -426,12 +426,13 @@ function settledAncestry(mods: readonly SourcedModifier[], data: unknown): Sourc
   });
 }
 
-/** The modifiers with a resistance to what its feature was picked for (`ofPick`): the types its entry on the sheet names in brackets; left out while it names none. */
-function settledPicks(mods: readonly SourcedModifier[], entries: ReadonlyMap<string, Record<string, unknown>>): SourcedModifier[] {
+/** The modifiers with a resistance to, or a way past one of, what its feature was picked for (`ofPick`): the types its entries on the sheet name in brackets, each time it was taken; left out while they name none. */
+function settledPicks(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
   return mods.flatMap((sourced) => {
-    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.ofPick) return [sourced];
+    if ((sourced.modifier.kind !== 'resist' && sourced.modifier.kind !== 'defensePierce') || !sourced.modifier.ofPick) return [sourced];
     const { ofPick: _settled, ...modifier } = sourced.modifier;
-    const picked = /\(([^()]*)\)\s*$/.exec(named(entries.get(baseFeatureName(sourced.source.name))?.name, ''))?.[1].split(',') ?? [];
+    const picked = [...list(rec(data).featuresAndTraits), ...list(rec(data).features)].map((f) => (typeof f === 'string' ? f : named(rec(f).name, '')))
+      .filter((name) => baseFeatureName(name) === baseFeatureName(sourced.source.name)).flatMap((name) => /\(([^()]*)\)\s*$/.exec(name)?.[1].split(',') ?? []);
     const damage = [...new Set([...modifier.damage, ...picked.flatMap((p) => readDamageType(p) ?? [])])];
     return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
   });
