@@ -13,6 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
 import {
@@ -490,18 +491,20 @@ function CombatantRow({
           <StateMarks states={states} />
         </span>
       )}
-      line={(shown || hidden || controller) && (
+      line={(shown || hidden || controller || entry.form) && (
         <span className="library-row-parts">
           {shown && (
-            <span title={entry.hp!.form ? 'Hit points of the Wild Shape form.' : undefined}>
+            <span title={entry.hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
               {entry.hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
               <span aria-hidden="true" className={cn('mr-1.5 inline-block size-2.5 rounded-full', TIER_DOT[hpTier(shown.max > 0 ? shown.current / shown.max : 0)])} />
               {shown.current}{entry.hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{entry.hp!.temp}</span>} / {shown.max}
             </span>
           )}
+          {/* A form taken (Wild Shape, Polymorph, a Shapechanger's); the server sends it only where this viewer may know it. */}
+          {entry.form && <span>as {entry.form}</span>}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
           {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
-          {hidden && <span>Hidden</span>}
+          {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
         </span>
       )}
@@ -512,6 +515,7 @@ function CombatantRow({
               ref={inputRef}
               type="number"
               value={inputVal}
+              onFocus={(e) => e.target.select()}
               onChange={(e) => setInputVal(e.target.value)}
               onBlur={commitEdit}
               onKeyDown={(e) => {

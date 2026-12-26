@@ -1,6 +1,7 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
 import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
 import type { TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
@@ -1200,6 +1201,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: a picked option put into an item of the inventory, or (no `item`) taken out of the one it is in. */
+  async imbueItem(id: string, change: { feature: string; option: string; item?: { index: number; name: string } }): Promise<{ character: Character; choice: ChoiceView }> {
+    const response = await this.client.post<{ character: Character; choice: ChoiceView }>(`/api/characters/${id}/choices`, { action: 'imbue', ...change });
+    return response.data;
+  }
+
   /** Mistwarden: a 5E character's features brought up to the instance's and the SRD's mappings; a `dryRun` only says what would change. The owner's and the GM's. Answers the character where it changed. */
   async syncFeatures(id: string, dryRun: boolean): Promise<FeatureSync> {
     const response = await this.client.post<FeatureSync>(`/api/characters/${id}/feature-sync`, { dryRun });
@@ -1851,6 +1858,18 @@ class ApiClient {
     return response.data;
   }
 
+  /** The days between adventures worked out: nothing is written. The DM only, in a 5E campaign. */
+  async previewDowntime(campaignId: string, request: DowntimeRequest): Promise<DowntimePreview> {
+    const response = await this.client.post<DowntimePreview>(`/api/campaigns/${campaignId}/downtime/preview`, request);
+    return response.data;
+  }
+
+  /** The days taken from the purses. The same `downtimeId` again takes nothing twice. */
+  async applyDowntime(campaignId: string, request: DowntimeApplyRequest): Promise<DowntimeApplied> {
+    const response = await this.client.post<DowntimeApplied>(`/api/campaigns/${campaignId}/downtime/apply`, request);
+    return response.data;
+  }
+
   /** A day of travel worked out: nothing is rolled or written. The DM only, in a 5E campaign, as the two after it. */
   async previewTravel(campaignId: string, request: TravelRequest): Promise<TravelPreview> {
     const response = await this.client.post<TravelPreview>(`/api/campaigns/${campaignId}/travel/preview`, request);
@@ -1984,9 +2003,10 @@ class ApiClient {
   }
 
   /** How hard these creatures are for the campaign's characters, by the administrator's encounter budget. The DM only. */
-  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating> {
+  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating | null> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/encounter/rate`, { tokens: tokenIds.map((tokenId) => ({ tokenId })) });
-    return response.data;
+    // 204 while no encounter table is stored.
+    return response.data || null;
   }
 
   /** The campaign's random tables, oldest first. The DM only. */

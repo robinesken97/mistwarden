@@ -25,6 +25,7 @@ import { endConcentration, endRows, resendEffects, sendEffectsState } from './ef
 // Cycles (both reach this file), used at call time only.
 import { endAreas } from './areaZones';
 import { mapOfToken, sendCreatureState } from './creatureCombat';
+import { dropHeldSpell } from './heldSpells';
 
 /** A cast that takes the place of what a creature concentrated on: the new spell, and what the old one held. */
 export interface NewConcentration { next: CreatureConcentration; held: { effects: string[]; areas: string[] } }
@@ -70,6 +71,7 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
   }
   let areas: MapArea[] = [];
   let written: Token | null = null;
+  let heldNoMore = false;
   await withMapsLocked(found ? [found.mapId] : [], async (tx) => {
     const map = found && (await tx.map.findUnique({ where: { id: found.mapId }, select: { tokens: true } }));
     const tokens = readTokens(map?.tokens ?? null);
@@ -77,6 +79,7 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
     const token = index === -1 ? null : tokens[index];
     const { concentration, ...state } = readCreatureState(token?.creatureState);
     if (!judge({ concentration: concentration ?? null, token })) return;
+    heldNoMore = !!concentration?.holding && !instead?.next.holding;
     if (found && token && (concentration || instead)) {
       const creatureState = storedCreatureState({ ...state, ...(instead && { concentration: instead.next }) });
       const { creatureState: _was, ...plain } = token;
@@ -94,5 +97,7 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
   await clearEffectConditions(rows, { concentration: false });
   if (areas.length > 0) await endAreas(io, campaignId, areas);
   if (found && written) await sendCreatureState(io, campaignId, found.mapId, written);
+  // A spell it only held is lost with it, unless it was let go or cast.
+  if (heldNoMore) await dropHeldSpell(campaignId, tokenId, { concentration: instead?.next ?? null });
   return { character: null, ended } as Answer;
 }

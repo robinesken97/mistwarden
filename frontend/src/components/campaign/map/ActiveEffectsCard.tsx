@@ -11,6 +11,7 @@
 // token, which opens its details card.
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useMemo } from 'react';
 import type { Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -72,7 +73,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
                   // A grey pill as tall as the symbols: the rest, counted.
                   <span className="grid h-4.5 place-items-center rounded-full bg-ink/10 px-2 text-xs font-semibold text-ink-muted tabular-nums"><span className={CAP}>+{states.length - ICONS_SHOWN}</span></span>
                 )}
-                {token.visible === false && <span className={cn('ml-1.5 text-xs font-semibold text-brand-ink', CAP)}>Hidden</span>}
+                {token.visible === false && <span className="ml-1.5 flex"><HiddenMark /></span>}
               </span>
             )}
             slots={[{

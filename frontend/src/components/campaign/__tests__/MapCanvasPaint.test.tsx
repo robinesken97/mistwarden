@@ -1768,6 +1768,8 @@ describe('a picture changed elsewhere', () => {
     const drawn = take(terrain()).filter((c) => c.method === 'drawImage').map((c) => c.args[0]);
     expect(drawn).toContain(fresh);
     expect(drawn).not.toContain(canvas);
+    // Red words on a soft button: without `!` the button's ink wins over the red.
+    expect(within(question()!).getByRole('button', { name: 'Discard my painting' })).toHaveClass('text-danger-ink!');
     fireEvent.click(within(question()!).getByRole('button', { name: 'Discard my painting' }));
     await waitFor(() => expect(question()).toBeNull());
     expect(usePaintStore.getState()).toMatchObject({ mapId: null, unsaved: false });

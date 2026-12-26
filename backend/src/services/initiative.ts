@@ -75,7 +75,8 @@ import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
-import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { settleAfterFight } from './heldSpells';
+import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
@@ -458,6 +459,7 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
     await onTurnChange(io, actor.campaignId, turnChange(before, next));
     await promptDeathSave(io, actor.campaignId);
   }
+  if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   return { ok: true, removed: next !== null };
 }
 
@@ -970,6 +972,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
+  await dropFlurryMarks(actor.campaignId, state.combatants);
   await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
@@ -1153,11 +1156,14 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
 
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+  const { combatants } = getCombatState(actor.campaignId);
   clearCombatState(actor.campaignId);
   clearStealth(actor.campaignId);
+  await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
   await broadcastInitiativeState(io, actor.campaignId);
+  await settleAfterFight(actor.campaignId, combatants);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

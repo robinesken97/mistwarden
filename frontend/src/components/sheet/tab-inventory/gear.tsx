@@ -62,7 +62,7 @@ export function useTableItems(socket: typeof socketClient | undefined, character
     try { await work(); } finally { out.current = false; setBusy(false); }
   };
   /** Sends one use and says what came of it; true where the server took it. */
-  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
+  const use = async (index: number, name: string, how: { targetTokenId?: string; weapon?: string; spend?: boolean; slot?: 'bonus' }, onWhom: string, refused = (text: string) => void showToast(text, 'error')): Promise<boolean> => {
     let done = false;
     await once(async () => {
       // Sent again after no answer came, the same use has the same id: the server gives its first answer and takes no second piece.

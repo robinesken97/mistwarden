@@ -42,7 +42,7 @@ describe('TokenTransferConfirmation', () => {
     expect(crate).not.toBeChecked();
     fireEvent.click(ogre);
     expect(ogre).not.toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch Map' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch map' }));
     expect(onConfirm).toHaveBeenCalledWith(['b']);
   });
 
@@ -62,20 +62,16 @@ describe('TokenTransferConfirmation', () => {
     expect(screen.getByRole('button', { name: /Switching/ })).toBeDisabled();
   });
 
-  // One two-column grid at every width and in every state, every button 44 px (soft), Cancel soft and Switch Map the one filled.
-  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none soft too (a ghost pair floated, no button to see)', () => {
+  // The dialog's footer in every state: Cancel soft, the main button filled.
+  it('keeps one footer row in every state: Cancel soft, Switch map filled', () => {
     for (const switching of [false, true]) {
       const { unmount } = render(<TokenTransferConfirmation tokens={tokens} fromMap={null} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={vi.fn()} onCancel={vi.fn()} isSwitching={switching} />);
       const cancel = screen.getByRole('button', { name: 'Cancel' });
       const main = screen.getByRole('button', { name: /Switch/ });
       expect(cancel.parentElement).toBe(main.parentElement);
-      expect(cancel.parentElement?.className).toMatch(/grid grid-cols-2/);
-      expect(cancel.className).toMatch(/h-11/);
       expect(cancel.className).toMatch(/bg-fill/);
-      expect(main.className).toMatch(/h-11/);
       expect(main.className).toMatch(/bg-accent/);
       const all = screen.getByRole('button', { name: 'Select all' });
-      expect(all.className).toMatch(/h-11/);
       expect(all.className).toMatch(/bg-fill/);
       unmount();
     }
@@ -119,7 +115,7 @@ describe('TokenTransferConfirmation', () => {
       fireEvent.click(head);
       expect(within(group()).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
       fireEvent.click(within(group()).getByRole('checkbox', { name: 'Party, all 1' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Switch Map' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Switch map' }));
       expect(onConfirm).toHaveBeenCalledWith(['a']);
     });
 

@@ -3,11 +3,12 @@
  * The GM's Pass time window (`time.pass`, sketch tisch-panels 5): minutes outside a fight, at ten rounds each, or a
  * rest (as long as the campaign's rest variant says) that also ends the effects that last until it. A press on a row
  * passes the time and closes the window. What it did is said in a live region for a screen reader; the effects' own
- * lists show the rounds that are left. In a 5E campaign a last row opens the travel day (TravelDay.tsx).
+ * lists show the rounds that are left. In a 5E campaign the last rows open the travel day (TravelDay.tsx) and the days between
+ * adventures (Downtime.tsx). A long rest within 24 hours of a character's last one is asked about first.
  */
 
 import { useEffect, useState } from 'react';
-import { Clock, Footprints, Moon, Timer } from 'lucide-react';
+import { CalendarDays, Clock, Footprints, Moon, Timer } from 'lucide-react';
 import { usePending } from '@/hooks/usePending';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -18,6 +19,7 @@ import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { durationWords, restMinutes, tableRulesOf } from '@/utils/rules/tableRules';
 import { CampaignRole } from '@/types';
+import Downtime, { newDowntime } from './Downtime';
 import TravelDay, { keepTravelDay, keptTravelDay, newTravelDay } from './TravelDay';
 
 interface Step { title: string; line: string; icon: typeof Clock; said: string; request: TimePassRequest }
@@ -44,6 +46,9 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   const userId = user?.id;
   useEffect(() => { if (travelling && campaignId && userId) keepTravelDay({ campaignId, userId }, day); }, [travelling, campaignId, userId, day]);
   const closeTravel = () => { setTravelling(false); setDay((was) => (was.unsure ? was : newTravelDay())); };
+  const [between, setBetween] = useState(false);
+  const [days, setDays] = useState(newDowntime);
+  const closeBetween = () => { setBetween(false); setDays((was) => (was.unsure ? was : newDowntime())); };
   // The rest variant (Rules tab) sets how long a rest takes: the server passes that much time.
   const variant = tableRulesOf(rules).restVariant;
   const takes = (kind: 'short' | 'long') => `Takes ${durationWords(restMinutes(variant, kind))}`;
@@ -52,13 +57,19 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
     { title: 'Long rest', line: takes('long'), icon: Moon, said: 'A long rest passed', request: { rest: 'long' } },
   ];
   const [said, setSaid] = useState('');
+  /** What the server asks before the time passes, and the step that says yes. */
+  const [asks, setAsks] = useState<{ why: string; step: Step } | null>(null);
+  const close = () => { setAsks(null); onClose(); };
   // One pass at a time: a double click lets the time pass once.
   const passing = usePending();
   const pass = (step: Step) => void passing.run('', async () => {
     const answer = await socket.emitTimePass(step.request);
-    if (!answer.ok) return;
+    if (!answer.ok) {
+      setAsks('anyway' in answer && answer.anyway ? { why: `${answer.error}.`, step: { ...step, request: { rest: 'long', anyway: true } } } : null);
+      return;
+    }
     setSaid(step.said);
-    onClose();
+    close();
   });
   const row = (step: Pick<Step, 'title' | 'line' | 'icon'>, onClick: () => void) => ({
     id: step.title,
@@ -76,15 +87,22 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   return (
     <>
       <p aria-live="polite" className="sr-only" data-pass-time-said>{said}</p>
-      <Modal open={open} onClose={onClose} title="Pass time" icon={Clock} size="sm" footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
+      <Modal open={open} onClose={close} title="Pass time" icon={Clock} size="sm" footer={(
+        <>
+          <Button variant="soft" onClick={close}>Cancel</Button>
+          {asks && <Button variant="soft-accent" loading={passing.pending()} onClick={() => pass(asks.step)}>Rest anyway</Button>}
+        </>
+      )}>
         <div data-pass-time="">
-          <ModalLead>A minute is ten rounds. A rest also ends what lasts until it.</ModalLead>
+          <ModalLead>{asks ? <span role="alert">{asks.why}</span> : 'A minute is ten rounds. A rest also ends what lasts until it.'}</ModalLead>
           <PictureGroup name="Time" rows={rows(MINUTES)} />
           <PictureGroup name="Rest" rows={rows(rests)} />
-          {travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); onClose(); })]} />}
+          {travels && <PictureGroup name="Travel" rows={[row({ title: 'Travel day', line: 'Pace, rations, forced march', icon: Footprints }, () => { openTravel(); close(); })]} />}
+          {travels && <PictureGroup name="Between adventures" rows={[row({ title: 'Days of downtime', line: 'Lifestyle, crafting, training, services', icon: CalendarDays }, () => { setBetween(true); close(); })]} />}
         </div>
       </Modal>
       {travelling && <TravelDay day={day} onDay={setDay} onClose={closeTravel} />}
+      {between && campaignId && <Downtime campaignId={campaignId} state={days} onState={setDays} onClose={closeBetween} />}
     </>
   );
 }

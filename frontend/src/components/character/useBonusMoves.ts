@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * Dash, Disengage, Hide, Dodge and Use an Object in a fight, from the turn card and the token card: as a bonus action where the sheet has the
- * feature (utils/bonusMoves.ts), and a Dash or Disengage taken back. Ki is spent on the sheet before the turn is
- * marked and returned where the server refuses or gives the Dash back; outside its own turn a player spends none. One
+ * feature (utils/bonusMoves.ts), and a Dash, Disengage or Dodge taken back. Ki is spent on the sheet before the turn is
+ * marked and returned where the server refuses or gives the move back; outside its own turn a player spends none. One
  * press at a time for each move, a double tap counts once.
  */
 import { useEffect, useRef } from 'react';
@@ -12,7 +12,7 @@ import { turnSheetKey, useSheetOf } from '@/hooks/useSheetOf';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { shiftPool } from '@/components/character/useFeaturePools';
-import { bonusMoves, kiPool, type BonusAction } from '@/utils/bonusMoves';
+import { bonusActions, bonusMoves, kiPool, type BonusAction } from '@/utils/bonusMoves';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import type socketClient from '@/services/socket';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
@@ -107,7 +107,7 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   };
 
   /** The last one taken back, with `slot` the one that marked the bonus action; `without` where nothing is on record (set by hand, or a fight from before the record). */
-  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch'], slot?: 'bonus') => once(action, async () => {
+  const undo = (action: 'dash' | 'disengage' | 'dodge', without: EconomySetRequest['patch'], slot?: 'bonus') => once(action, async () => {
     const mine = (economy.taken ?? []).filter((t) => t.action === action);
     const gone = slot ? mine.filter((t) => t.spent && t.bonus) : mine;
     const ki = !!gone[gone.length - 1]?.ki;
@@ -138,6 +138,8 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
 
   return {
     moves,
+    /** Everything a feature lets be done as a bonus action, the checks of Fast Hands included. */
+    gives: new Set(bonusActions(sheet).flatMap((a) => a.does)),
     take,
     undo,
     tapField,

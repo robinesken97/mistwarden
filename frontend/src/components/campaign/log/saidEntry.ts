@@ -42,9 +42,11 @@ export function saidEntry(key: string, message: Message, { viewerId, dmIds, name
   const peerId = userId === viewerId ? message.recipientId : userId;
   const whisper = found && peerId && dmIds.has(peerId) ? { ...found, peer: DM } : found;
   const dm = whisper ? userId !== null && dmIds.has(userId) : message.type === MessageType.GM;
+  // A sheet's line stands under that sheet's name; one stored before the server said it, under its player's.
+  const sheetName = message.metadata?.sheetName;
   return {
     kind: 'message', key, at, text, dm, whisper, message,
-    name: dm ? DM : (userId && names.get(userId)) || message.user?.displayName || 'A deleted account',
+    name: dm ? DM : (typeof sheetName === 'string' && sheetName) || (userId && names.get(userId)) || message.user?.displayName || 'A deleted account',
     own: userId !== null && userId === viewerId,
     state: !isPending(message) ? { kind: 'sent' } : id in notSent ? { kind: 'notSent', reason: notSent[id] } : { kind: 'sending' },
   };

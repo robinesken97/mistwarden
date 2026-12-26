@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
   listeners: new Map<string, (data: unknown) => void>(),
 }));
 
+/** The map the table is on, as the campaign context says it. */
+let tableOn = 'village';
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: Record<string, unknown>) => {
     const { children, ...rest } = props as { children?: unknown } & Record<string, unknown>;
@@ -33,7 +35,7 @@ vi.mock('framer-motion', () => {
 });
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', name: 'Demo', currentMapId: 'village' },
+    campaign: { id: 'campaign-1', name: 'Demo', currentMapId: tableOn },
     currentMap: { id: 'village', name: 'Village', tokens: [] },
     viewedMap: { id: 'village', name: 'Village', tokens: [] },
     isPreparing: false,
@@ -88,6 +90,7 @@ beforeEach(() => {
     { ...row('ambush', 'Ambush'), isTemplate: true },
   ];
   sent.length = 0;
+  tableOn = 'village';
   h.listeners.clear();
   browserAdapter = client.defaults.adapter;
   client.defaults.adapter = network;
@@ -129,12 +132,23 @@ it('pins from the ⋯ menu and unpins from the tile\'s pin, stored on the server
   expect(screen.queryByRole('button', { name: /^No folder, / })).toBeNull();
 });
 
-it('Show makes a pinned scene active, asking about the table\'s tokens under the pins', async () => {
+it('Show makes a pinned scene active, asking about the table\'s tokens in one dialog', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Crypt');
   await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
-  expect(await within(pinned()!).findByText(/Select which to transfer to/)).toHaveTextContent('Crypt');
-  expect(within(await card('Crypt')).queryByText(/Select which to transfer to/)).toBeNull();
+  expect(await screen.findByRole('dialog', { name: 'Switch map' })).toHaveTextContent('Select which to transfer to Crypt');
+  // Asked once, though the scene has a tile and a row.
+  expect(screen.getAllByRole('dialog', { name: 'Switch map' })).toHaveLength(1);
+});
+
+it('keeps one token question when the pinned scene becomes active while it is open', async () => {
+  const { rerender } = render(<MapManager isOpen onClose={() => {}} />);
+  await card('Crypt');
+  await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
+  await screen.findByRole('dialog', { name: 'Switch map' });
+  tableOn = rows[0].id;
+  rerender(<MapManager isOpen onClose={() => {}} />);
+  expect(screen.getAllByRole('dialog', { name: 'Switch map' })).toHaveLength(1);
 });
 
 it('keeps the live scene under Live, not among the pins', async () => {

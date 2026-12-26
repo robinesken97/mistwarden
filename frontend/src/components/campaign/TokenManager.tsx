@@ -53,8 +53,6 @@ import { LIBRARY_ICONS } from './libraryIcons';
 // Constants
 // ============================================
 
-/** New token: as the Item Library's New item. */
-const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors';
 /** Tokens have no source of their own: each is the campaign's, so no pill. */
 const TOKEN_SOURCE = { label: 'Campaign', own: true };
 
@@ -620,13 +618,14 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           </div>
         )}
 
-        <button type="button" className={PANEL_ACTION} aria-haspopup="dialog" onClick={() => setShowAdd(true)}>
-          <Plus className="w-3 h-3" aria-hidden="true" /> New token
-        </button>
+        {/* No margin of the stack's own under it: the group head brings its 28 px. */}
+        <Button variant="soft" className="!mb-0 w-full" aria-haspopup="dialog" onClick={() => setShowAdd(true)}>
+          <Plus className="size-5" aria-hidden="true" /> New token
+        </Button>
 
         {/* ── Section 2: Tokens on This Map ── */}
         <section>
-          <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on Map</BlockHeader>
+          <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on map</BlockHeader>
 
           {!viewedMap ? (
             <p className="text-sm text-stone-gray">No map loaded.</p>

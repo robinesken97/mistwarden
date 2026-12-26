@@ -141,7 +141,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       strip={strip}
       // The sketch's phone sheet holds the whole card; a strip leaves the map room to paint on.
       // shortcut: a phone on its side leaves about 100 px of body (no head there, Done closes); a side card when Robin asks.
-      className={strip ? 'max-h-[70cqh]! short:max-h-[75cqh]!' : undefined}
+      className={strip ? 'max-h-[75cqh]!' : undefined}
       headProps={strip ? { className: 'short:hidden' } : drag?.head}
       foot={(
         <ButtonRow more={<CardMore actions={[

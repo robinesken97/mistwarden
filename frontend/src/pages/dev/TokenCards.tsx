@@ -91,7 +91,7 @@ function TokenCards() {
       <main className="min-h-page bg-canvas p-4 text-ink">
         <h1 className="mb-4 text-xl font-semibold">Token cards (dev): detail card, player</h1>
         <div className="relative h-[48rem] max-w-[36rem] rounded-xl bg-[#14161b]">
-          <TokenDetailsCard token={playerOgre} square={{ x: 3, y: 4 }} hp={null} mayMove={false} onClose={noop} onEndEffect={noop} />
+          <TokenDetailsCard token={playerOgre} hp={null} mayMove={false} onClose={noop} onEndEffect={noop} />
         </div>
       </main>
     );
@@ -110,7 +110,7 @@ function TokenCards() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Detail card, GM</h2>
           <div className="relative h-[56rem] rounded-xl bg-[#14161b]">
-            <TokenDetailsCard token={TOKENS[2]} square={{ x: 3, y: 4 }} hp={{ current: 28, max: 59, temp: 0 }} mayMove gmView
+            <TokenDetailsCard token={TOKENS[2]} hp={{ current: 28, max: 59, temp: 0 }} mayMove gmView
               onClose={noop} onEndEffect={noop} onAcceptEffect={noop} onHideEffect={noop} />
           </div>
         </section>

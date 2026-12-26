@@ -101,9 +101,8 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
   const rows = covers.map((t) => (
     <Row
       key={t.id}
-      title={<span className="text-brand-ink">{tokenDisplayName(t)}</span>}
+      title={tokenDisplayName(t)}
       lead={<CombatantPicture entry={tokenPictureEntry(t)} token={t} down={false} slot decorative />}
-      // The name in the accent ink, as the combat list's (rules §2).
     />
   ));
   // Armed: the map waits for a pick, so the card keeps to what the pick needs.

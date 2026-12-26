@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-14 (p05b): a combatant's hit points open damage by hand under its row, for the GM only.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
@@ -143,6 +143,20 @@ describe('a combatant in a form', () => {
     expect(screen.getByText('26 / 34')).toBeInTheDocument();
     expect(screen.getByText('Own 31')).toBeInTheDocument();
     expect(screen.queryByText('31 / 31')).not.toBeInTheDocument();
+  });
+
+  it('names the form the server sends, in the row and in the hit point note, and never guesses one', () => {
+    seat.role = 'PLAYER';
+    const hp = { current: 31, max: 31, temp: 0, form: { current: 26, max: 34 } };
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp, form: 'Wolf' }] });
+    render(<InitiativeTracker />);
+    expect(screen.getByText('as Wolf')).toBeInTheDocument();
+    expect(screen.getByTitle('Hit points as Wolf.')).toBeInTheDocument();
+    cleanup();
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp }] });
+    render(<InitiativeTracker />);
+    expect(screen.getByTitle('Hit points of the form.')).toBeInTheDocument();
+    expect(screen.queryByText(/^as /)).not.toBeInTheDocument();
   });
 });
 

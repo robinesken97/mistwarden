@@ -214,6 +214,13 @@ export const giveRayBack = (e: TurnEconomy, group: string): TurnEconomy =>
 
 /** The turn without the attack or cast `id`, and with what it took; null where it is not on record (taken back already, or an earlier turn's). */
 export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
+  // A Flurry strike is listed apart, counted or not (by hand, the DM's secret one).
+  if (e.flurry?.includes(id)) {
+    const { flurry, ...others } = e;
+    const kept = flurry.filter((strike) => strike !== id);
+    const without = { ...others, ...(kept.length > 0 && { flurry: kept }) };
+    return giveBack(without, id) ?? without;
+  }
   const act = e.counted?.find((p) => p.id === id);
   if (e.events?.some((event) => event.id === id)) {
     const { events, ...others } = e;
@@ -262,7 +269,10 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
     (patch.action === false && (took === 'attack' || took === 'action')) || (patch.bonus === false && took === 'bonus') || (patch.reaction === false && took === 'reaction');
   const next = { ...e };
   if (patch.action === false) delete next.attacks;
-  if (patch.bonus === false) delete next.bonusAttacks;
+  if (patch.bonus === false) {
+    delete next.bonusAttacks;
+    delete next.flurry;
+  }
   if (next.counted) next.counted = next.counted.map(({ took, unlocked, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }) }));
   return next;
 }

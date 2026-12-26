@@ -51,7 +51,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { CalendarDays, ChevronLeft, Ellipsis, Eye, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
@@ -582,21 +582,21 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
     const down = noteMove(note, 1);
     const to = note.kind === 'session' ? 'note' : 'session';
     return [
-      { kind: 'command', id: 'move', label: 'Move to folder', run: () => setMovingId(note.id) },
-      { kind: 'command', id: 'up', label: 'Move up', disabled: !up, run: () => up?.() },
-      { kind: 'command', id: 'down', label: 'Move down', disabled: !down, run: () => down?.() },
-      { kind: 'command', id: 'kind', label: to === 'note' ? 'Change to note' : 'Change to session note', run: () => { void changeKind(note.id, to); } },
+      { kind: 'command', id: 'move', icon: FolderInput, label: 'Move to folder', run: () => setMovingId(note.id) },
+      { kind: 'command', id: 'up', icon: ArrowUp, label: 'Move up', disabled: !up, run: () => up?.() },
+      { kind: 'command', id: 'down', icon: ArrowDown, label: 'Move down', disabled: !down, run: () => down?.() },
+      { kind: 'command', id: 'kind', icon: ArrowLeftRight, label: to === 'note' ? 'Change to note' : 'Change to session note', run: () => { void changeKind(note.id, to); } },
       { kind: 'separator', id: 'end' },
-      { kind: 'command', id: 'delete', label: 'Delete', tone: 'danger', run: () => setDeleting({ id: note.id, title: note.title }) },
+      { kind: 'command', id: 'delete', icon: Trash2, label: 'Delete', tone: 'danger', run: () => setDeleting({ id: note.id, title: note.title }) },
     ];
   };
   const folderItems = (path: string): MenuItem[] => {
     const can = (dir: -1 | 1) => folderOrderAfterMove(shownFolders, path, dir) !== null;
     return [
-      { kind: 'command', id: 'new', label: 'New note here', run: () => { void handleCreate(filter === 'session' ? 'session' : 'note', path); } },
+      { kind: 'command', id: 'new', icon: Plus, label: 'New note here', run: () => { void handleCreate(filter === 'session' ? 'session' : 'note', path); } },
       { kind: 'separator', id: 'order' },
-      { kind: 'command', id: 'up', label: 'Move up', disabled: !can(-1), run: () => { void moveFolder(path, -1); } },
-      { kind: 'command', id: 'down', label: 'Move down', disabled: !can(1), run: () => { void moveFolder(path, 1); } },
+      { kind: 'command', id: 'up', icon: ArrowUp, label: 'Move up', disabled: !can(-1), run: () => { void moveFolder(path, -1); } },
+      { kind: 'command', id: 'down', icon: ArrowDown, label: 'Move down', disabled: !can(1), run: () => { void moveFolder(path, 1); } },
     ];
   };
 
@@ -680,14 +680,14 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
         : 'Notes only you can read. Write in Markdown and read it laid out, with headings, lists and links.';
 
   const addItems: MenuItem[] = [
-    { kind: 'command', id: 'note', label: 'New note', run: () => { void handleCreate('note', newNoteFolder); } },
-    { kind: 'command', id: 'session', label: 'New session note', run: () => { void handleCreate('session', newNoteFolder); } },
+    { kind: 'command', id: 'note', icon: NotebookPen, label: 'New note', run: () => { void handleCreate('note', newNoteFolder); } },
+    { kind: 'command', id: 'session', icon: CalendarDays, label: 'New session note', run: () => { void handleCreate('session', newNoteFolder); } },
   ];
 
   const menuNote = menu && notes.find((n) => n.id === menu.key);
   const menuFolder = menu?.key.startsWith('f:') ? menu.key.slice(2) : null;
   const menuName = menuFolder ?? menuNote?.title ?? '';
-  const menuItems = !menu ? [] : menuFolder !== null ? folderItems(menuFolder) : menuNote ? [{ kind: 'command', id: 'open', label: 'Open', run: () => { void openNote(menuNote.id); } } as MenuItem, ...noteItems(menuNote)] : [];
+  const menuItems = !menu ? [] : menuFolder !== null ? folderItems(menuFolder) : menuNote ? [{ kind: 'command', id: 'open', icon: Eye, label: 'Open', run: () => { void openNote(menuNote.id); } } as MenuItem, ...noteItems(menuNote)] : [];
 
   const listView = (
     <>

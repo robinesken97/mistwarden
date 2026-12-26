@@ -5,7 +5,6 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { OVER_FOOTER, SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { Row, RowGroup, type RowProps } from '@/components/ui/Row';
-import { CAP } from '@/components/ui/SettingsBlocks';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import SheetRow from '@/components/sheet/SheetRow';
 import { cn } from '@/utils/cn';
@@ -50,7 +49,7 @@ function MoreRow({ more }: { more?: number }) {
 export function ListGroup({ name, symbol, count, note, more, rows }: GroupProps & { rows: readonly ListRow[] }) {
   if (!rows.length) return null;
   return (
-    <RowGroup title={symbol ? <>{symbol}<span className={CAP}>{name}</span></> : name} count={count} note={note}>
+    <RowGroup title={name} icon={symbol} count={count} note={note}>
       <ul aria-label={name}>
         {rows.map(({ id, ...row }) => <li key={id} data-row-item=""><SheetRow {...row} /></li>)}
         <MoreRow more={more} />

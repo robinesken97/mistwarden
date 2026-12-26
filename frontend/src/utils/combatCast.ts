@@ -5,10 +5,10 @@
  * The server never spends a slot, sorcery points or Overchannel for a `casting` request: the sheet's cast path does
  * (useSheetActions cast). So the request goes first and the sheet spends only on an ok answer: a cast the server
  * refuses (the caster in a form, surprised, a target not there, a refused option) costs nothing. The server rolls the
- * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice), and as
- * `onServer`, so the sheet puts no effect in force beside the event's. A `heal` request rolls the healing too: the
- * sheet's is marked `onServer` and not rolled, but what the caster regains by it (Blessed Healer) stays the sheet's.
- * A `cast` request is only told (Blur): the sheet's cast goes on whole, its damage and its effect on the caster.
+ * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice). The effect
+ * on the caster (utils/castEffect.ts) stays the sheet's: the server puts effects on targets alone. A `heal` request rolls
+ * the healing too: the sheet's is marked `onServer` and not rolled, but what the caster regains by it (Blessed Healer)
+ * stays the sheet's. A `cast` request is only told (Blur): the sheet's cast goes on whole, its damage too.
  * A spell of several attacks (rays) sends the later ones with the first one's group: spent once for the group.
  *
  * Not atomic: a sheet that refuses the spend after the server took the request (its last slot spent meanwhile in
@@ -50,7 +50,8 @@ export async function castWithTargets(
   if (!answer.ok) return answer;
   // The server has taken the material with the request.
   const { material: _material, ...told } = spell;
-  const taken = await cast(first.kind === 'cast' ? told : { ...told, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
+  const named = { ...told, castEventId: answer.eventId };
+  const taken = await cast(first.kind === 'cast' ? named : { ...named, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }) });
   const eventIds = [answer.eventId];
   let refused: string | undefined;
   for (const request of rest) {

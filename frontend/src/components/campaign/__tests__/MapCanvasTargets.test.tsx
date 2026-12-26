@@ -103,6 +103,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMoveStart: record('token.move.start'),
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
+    emitMapPing: record('map.ping'),
   } as Record<string, unknown>, {
     get(target, prop: string) {
       if (prop in target) return target[prop];
@@ -233,6 +234,21 @@ describe('a press while targets are chosen', () => {
     expect(h.sent.filter(([event]) => event.startsWith('token.move'))).toEqual([]);
   });
 
+  it('opens no card under the pointer it leaves behind, until that has left the creature', async () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf, bandit);
+    choose();
+    mouse.move(surface(), at(3));
+    click(3);
+    await vi.waitFor(() => expect(state().result).not.toBeNull());
+    mouse.move(surface(), at(3));
+    expect(screen.queryByText('Wolf')).toBeNull();
+    mouse.move(surface(), at(8));
+    expect(screen.queryByText('Bandit')).not.toBeNull();
+    mouse.move(surface(), at(3));
+    expect(screen.queryByText('Wolf')).not.toBeNull();
+  });
+
   it('a creature out of reach can be taken too', async () => {
     render(<MapCanvas />, { wrapper });
     show(actor, wolf, bandit);
@@ -349,20 +365,39 @@ describe('what else is up while targets are chosen', () => {
     expect(h.sent.filter(([event]) => event === 'wall:update')).toEqual([]);
   });
 
-  it('a right click takes nothing and opens no menu', () => {
+  const menu = () => document.querySelector('div.fixed.z-50.rounded-xl');
+  /** A click opens a tick after the button is up. */
+  const tick = () => act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
+  const rightClick = async (x: number, point = at(x)) => {
+    mouse.down(surface(), point, 2);
+    fireEvent.contextMenu(surface(), point);
+    mouse.up(surface(), point, 2);
+    await tick();
+  };
+
+  it('a right click takes nothing and opens the menu as ever', async () => {
     seat('GM');
     render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     choose();
-    mouse.down(surface(), at(3), 2);
-    fireEvent.contextMenu(surface(), at(3));
-    mouse.up(surface(), at(3), 2);
+    await rightClick(3);
     expect(send).not.toHaveBeenCalled();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(menu()).not.toBeNull();
     expect(state().choice).not.toBeNull();
   });
 
-  it('a long press opens no menu; the finger let go takes the creature', async () => {
+  it('a player with no menu for a creature gets its card by right click', async () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    await rightClick(3);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Close details' })).not.toBeNull();
+    expect(screen.queryByText('Wolf')).not.toBeNull();
+    expect(state().choice).not.toBeNull();
+  });
+
+  it('a long press opens it too, and the finger let go takes nothing', () => {
     seat('GM');
     render(<MapCanvas />, { wrapper });
     show(actor, wolf);
@@ -372,9 +407,60 @@ describe('what else is up while targets are chosen', () => {
     finger.down(surface(), at(3));
     act(() => { vi.advanceTimersByTime(700); });
     vi.useRealTimers();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(menu()).not.toBeNull();
     finger.up(surface(), at(3));
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+    expect(send).not.toHaveBeenCalled();
+    expect(state().choice).not.toBeNull();
+  });
+
+  it.each([['empty map', 5], ['a creature', 3]])('a right drag that starts on %s pans and opens nothing', async (_where, x) => {
+    seat('GM');
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    const to = { ...at(x), clientX: at(x).clientX + 100 };
+    mouse.down(surface(), at(x), 2);
+    fireEvent.contextMenu(surface(), at(x));
+    mouse.move(surface(), to, 2);
+    mouse.up(surface(), to, 2);
+    await tick();
+    expect(menu()).toBeNull();
+    // Two squares further right the wolf is now.
+    click(5);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect((send.mock.calls[0] as unknown[])[0]).toEqual(['wolf']);
+  });
+
+  it('a right click on a door opens no door menu while targets are chosen', async () => {
+    seat('GM', { wallSegments: [{ id: 'd1', x1: 400, y1: 500, x2: 500, y2: 500, type: 'door-closed' }] } as unknown as Partial<CampaignMap>);
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    const door = { clientX: 450, clientY: 500 };
+    await rightClick(0, door);
+    expect(menu()).not.toBeNull();
+    cleanup();
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    await rightClick(0, door);
+    expect(menu()).toBeNull();
+  });
+
+  // Android sends its own contextmenu for a finger held still.
+  it('a long press on empty map pings nothing, by the browser\'s own menu event neither', () => {
+    seat('GM');
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    vi.useFakeTimers();
+    const finger = contact('touch', 3);
+    finger.down(surface(), at(5));
+    fireEvent.contextMenu(surface(), at(5));
+    act(() => { vi.advanceTimersByTime(700); });
+    vi.useRealTimers();
+    finger.up(surface(), at(5));
+    expect(h.sent.filter(([event]) => event === 'map.ping')).toEqual([]);
+    expect(menu()).toBeNull();
   });
 
   it('two fingers that pinch take nothing, wherever they stand', () => {

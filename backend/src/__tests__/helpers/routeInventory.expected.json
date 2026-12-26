@@ -1240,6 +1240,26 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/downtime/preview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/downtime/apply",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId/documents",
       "handlers": [
@@ -3249,6 +3269,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/travel",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/downtime",
       "route": false
     },
     {

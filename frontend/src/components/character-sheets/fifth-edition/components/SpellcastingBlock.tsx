@@ -29,7 +29,7 @@ import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { durationInBrief, higherLevelLine, lineCoversHigherLevels, readTargetScaling } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SheetHead } from './SheetHead';
-import { arcaneRecovery, type SlotPool, levelName } from '@/utils/sheetMechanics';
+import { arcaneRecovery, concentratesOn, type SlotPool, levelName } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { damageAddsUp, readHigherLevel, spellDamage } from '@/utils/spellDice';
 import {
@@ -311,7 +311,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
       <SpellChips upcast={upcast} spell={spell} linked={linked} castLevel={innate?.level} attackBonus={castSheet ? fifthEditionSpellAttackBonus(castSheet) : attackBonus} saveDC={castSheet ? fifthEditionSpellSaveDC(castSheet) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
       {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
       {live && spell.concentration && (
-        held?.spell === spell.name
+        concentratesOn(held, { id: linked?.id ?? spell.librarySpellId, name: spell.name })
           ? <p className="text-ink-secondary">Concentrating on this spell.</p>
           : <button type="button" className={SHEET_CHIP} aria-label={`Concentrate on ${spell.name}`} onClick={() => live.concentrate({ spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) })}><span className={CAP}>Concentrate</span></button>
       )}

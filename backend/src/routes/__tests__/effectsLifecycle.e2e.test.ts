@@ -335,6 +335,16 @@ describe('tokens and maps', () => {
     expect(await count({ id: keep.id })).toBe(1);
   });
 
+  it('a deleted grappler lets go of whom it held, and of nothing else it is the source of', async () => {
+    const grapple = toJson({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] });
+    const map = (await prisma.map.create({ data: { campaignId, name: 'Pit', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson([tok('hob'), { ...tok('pc'), characterId: caster }]) } })).id;
+    const held = [await row({ targetCharacterId: ally, sourceTokenId: 'hob', effect: grapple }), await row({ targetTokenId: 'ogre', sourceCharacterId: caster, effect: grapple })];
+    const keep = [await row({ targetCharacterId: ally, sourceTokenId: 'hob' }), await row({ targetTokenId: 'ogre', sourceCharacterId: caster })];
+    for (const id of ['hob', 'pc']) expect((await gm.delete(`/api/campaigns/${campaignId}/maps/${map}/tokens/${id}`)).status).toBe(200);
+    expect(await count({ id: { in: held.map((r) => r.id) } })).toBe(0);
+    expect(await count({ id: { in: keep.map((r) => r.id) } })).toBe(2);
+  });
+
   it('a deleted map takes the effects on its tokens', async () => {
     await row({ targetTokenId: 'troll' });
     const keep = await row({ targetTokenId: 'ogre' });

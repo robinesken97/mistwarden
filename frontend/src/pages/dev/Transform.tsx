@@ -223,7 +223,7 @@ export default function Transform() {
             <section className="flex flex-col gap-2">
               <p className="text-sm text-ink-muted">Token card</p>
               <div data-form-token className="relative h-[34rem] rounded-xl bg-[#14161b]">
-                <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={TAMSIN_HP} imageSrc={shape?.picture} formSpeeds={SPEEDS} mayMove gmView onClose={noop} onEndEffect={noop} />
+                <TokenDetailsCard token={TOKENS[1]} hp={TAMSIN_HP} imageSrc={shape?.picture} formSpeeds={SPEEDS} mayMove gmView onClose={noop} onEndEffect={noop} />
               </div>
             </section>
           </div>}
