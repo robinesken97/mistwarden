@@ -71,6 +71,16 @@ describe('an attack', () => {
     expect(details?.kind === 'attack' && details.toHit?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
   });
 
+  it('says what a roll is made of in place of the sentence that names the same', () => {
+    const bless = { label: 'Bless', amount: 0, kind: 'spell' as const, dice: '1d4' };
+    const terms = [{ label: 'Strength', amount: 3, kind: 'ability' as const, key: 'strength' }, { label: 'Proficiency', amount: 2, kind: 'proficiency' as const }, bless];
+    const more = { roll: { rollId: 'hit', total: 25, face: 17, mode: 'advantage' as const, dice: [{ name: 'Bless', dice: '1d4', total: 3 }, { name: 'Bane', dice: '-1d4', total: -2 }] } };
+    const hit = (r: DiceRolledEvent) => { const { details } = one(attack({ outcome: 'hit' }, more), [r, bladeRoll]); return details?.kind === 'attack' ? details.toHit : null; };
+    expect(hit({ ...attackRoll, terms })).toMatchObject({ parts: terms, added: [{ text: 'Bane -2' }] });
+    expect(hit(attackRoll)?.parts).toBeUndefined();
+    expect(hit(attackRoll)?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
+  });
+
   it('opens to a ledger whose dice are the equation, a dropped die marked', () => {
     const row = one(attack({ ac: 15, outcome: 'hit', damage: { amount: 14, applied: true, defenses: [] } }), rolls);
     expect(row.details).toMatchObject({
@@ -691,5 +701,21 @@ describe('a sheet line among rolls and events', () => {
     const all = sheetBlocks([l], DM, undefined, [said(l)]);
     expect(all.filter((b) => b.kind === 'system')).toEqual([]);
     expect(groupsOf(all)).toHaveLength(1);
+  });
+});
+
+describe('what a roll is made of', () => {
+  const wisdom = { label: 'Wisdom', amount: 3, kind: 'ability' as const, key: 'wisdom' };
+  const parts = (purpose: string, label: string, terms: DiceRolledEvent['terms']) => {
+    const { details } = plain(roll('t', '1d20+3', [[14, 20]], { kind: 'check', purpose, label, terms }));
+    return details?.kind === 'roll' ? details.roll?.parts : 'no roll';
+  };
+
+  it('leaves out what the row says already, what has no name and what adds nothing', () => {
+    expect(parts('Perception Check', 'Perception', [wisdom])).toEqual([wisdom]);
+    expect(parts('Perception Check', 'Perception', [wisdom, { label: 'Proficiency', amount: 0, kind: 'proficiency' }])).toEqual([wisdom]);
+    expect(parts('Wisdom Check', 'Wisdom', [wisdom])).toBeUndefined();
+    expect(parts('Perception Check', 'Perception', [{ label: 'Other', amount: 3 }])).toBeUndefined();
+    expect(parts('Perception Check', 'Perception', undefined)).toBeUndefined();
   });
 });

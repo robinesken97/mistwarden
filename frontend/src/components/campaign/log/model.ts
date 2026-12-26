@@ -8,6 +8,7 @@
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
 import type { Message, Token } from '@/types';
 import type { RollTerm } from '@/utils/rollKinds';
+import type { RollTerm as BonusTerm } from '@/utils/rules/effects/rollTerms';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { SpellKind } from '@/utils/spellKinds';
 
@@ -241,6 +242,8 @@ export interface LogRollLine {
   reason: string | null;
   /** What the rules added, by name ("Disciple of Life +4"). */
   added: RollTerm[];
+  /** What its flat bonus is made of, for the roller and the DMs; absent where it is not known or says nothing new. */
+  parts?: BonusTerm[];
 }
 
 export type LogDetails =

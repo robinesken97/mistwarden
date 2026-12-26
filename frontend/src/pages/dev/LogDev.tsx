@@ -6,6 +6,7 @@
 //   (none)  the bar; &open the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries;
 //   &half the open list as 50dvh on a phone (the branch's own is as tall as the screen allows, minus 9rem);
 //   &kinds one of each kind the sheet writes: a tapped roll, a rest's hit die, casts with and without a die, damage taken, hit points healed;
+//   &parts rolls that say what their bonus is made of: a skill, a save with Bless, an attack with its damage, a long list; &others as everyone else is sent them, with &events the hit's;
 //   &row=r2 (keys, by comma) rows open at first;
 //   &five five rolls; &types the rolls of every shape of the right column, and a cast;
 //   &events combat events between ordinary rolls, as the GM is sent them (&events=caster, target or onlooker: as that player is)
@@ -17,6 +18,7 @@ import type { DiceRolledEvent } from '@/types';
 import { PlayLog } from '@/components/character/play/PlayLog';
 import type { PlayLogEntry } from '@/components/character/play/usePlayRolls';
 import { lineText } from '@/utils/logLine';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import { FIVE_ROLLS, LOG_TYPES } from './playLogRolls';
 import { SAMPLE_VIEWERS, sampleEvents, sampleRolls } from './eventSample';
 import { ago, Harness, has, ME, QUERY, useDrive } from './logNotesHarness';
@@ -65,12 +67,24 @@ const PLAY_KINDS: PlayLogEntry[] = [
   line(5, 3, lineText('drinks', 'Potion of Healing', 'healed 7', '2d4+2 = 7')),
   line(6, 2, lineText('regains', '5 HP', 'Blessed Healer')),
 ];
+/** ?parts: rolls with their terms, as their roller is sent them. */
+const term = (label: string, amount: number, kind: RollTerm['kind'], key?: string): RollTerm => ({ label, amount, kind, ...(key && { key }) });
+const [STR, WIS, PROFICIENT, BLESS] = [term('Strength', 4, 'ability', 'strength'), term('Wisdom', 1, 'ability', 'wisdom'), term('Proficiency', 2, 'proficiency'), { ...term('Bless', 0, 'spell'), dice: '1d4' }];
+const PLAY_PARTS: PlayLogEntry[] = [
+  roll(4, 14, 'Tamsin', 'Constitution Save', '1d20+1d4+9', [die(20, [9]), die(4, [2]), { type: 'modifier', value: 9 }], 20, { kind: 'save', label: 'Constitution', terms: [term('Constitution', 2, 'ability', 'constitution'), PROFICIENT, term('Aura of Protection', 3, 'feature', 'class:paladin'), term('Cloak of Protection', 1, 'item'), term('Ring of Protection', 1, 'item'), BLESS] }),
+  roll(1, 12, 'Tamsin', 'Perception Check', '1d20+3', [die(20, [14]), { type: 'modifier', value: 3 }], 17, { kind: 'check', label: 'Perception', terms: [WIS, PROFICIENT] }),
+  roll(2, 9, 'Tamsin', 'Wisdom Save', '1d20+1d4+3', [die(20, [11]), die(4, [3]), { type: 'modifier', value: 3 }], 17, { kind: 'save', label: 'Wisdom', terms: [WIS, PROFICIENT, BLESS] }),
+  roll(3, 5, 'Tamsin', 'Longsword Attack', '1d20+7', [die(20, [12]), { type: 'modifier', value: 7 }], 19, { kind: 'attack', label: 'Longsword', terms: [STR, PROFICIENT, term('Magic weapon', 1, 'item', 'weapon')] }),
+  roll(5, 5, 'Tamsin', 'Longsword Damage (slashing)', '1d8+5', [die(8, [6]), { type: 'modifier', value: 5 }], 11, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Magic weapon', 1, 'item', 'weapon')] }),
+];
+/** ?parts&events: the hit's two rolls. */
+const HIT_TERMS: Record<string, RollTerm[]> = { 'r-hit': [term('Strength', 3, 'ability', 'strength'), PROFICIENT], 'r-hit-damage': [term('Strength', 3, 'ability', 'strength')] };
 /** ?events: combat events, as this viewer was sent them. */
 const EVENTS_FOR = has('events') ? SAMPLE_VIEWERS.find((v) => v === QUERY.get('events')) ?? 'gm' : null;
 const PLAY_LONG: PlayLogEntry[] = Array.from({ length: 50 }, (_, i) => ({ ...PLAY[i % PLAY.length], key: `p${i}` }) as PlayLogEntry);
 
 function Play() {
-  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('kinds') ? PLAY_KINDS : has('types') ? PLAY_TYPES : PLAY), []);
+  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: { ...r, ...(has('parts') && { terms: HIT_TERMS[r.id as string] }) } })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('parts') ? (has('others') ? PLAY_PARTS.map((e) => (e.kind === 'roll' ? { ...e, roll: { ...e.roll, terms: undefined } } : e)) : PLAY_PARTS) : has('kinds') ? PLAY_KINDS : has('types') ? PLAY_TYPES : PLAY), []);
   useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
   // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
   return (
@@ -78,16 +92,19 @@ function Play() {
       <div className="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-1 px-3 pb-2 pt-3 sm:px-0 sm:pt-0">
         <span className="text-sm text-ink-secondary">Back</span>
       </div>
-      <PlayLog
-        entries={entries}
-        events={EVENTS_FOR ? sampleEvents(EVENTS_FOR) : undefined}
-        viewerIsGm={EVENTS_FOR === 'gm'}
-        userId={has('five') || has('types') ? ME.id : OWNER.id}
-        where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}
-        problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
-        onClear={has('clear') ? () => {} : undefined}
-        defaultOpen={QUERY.get('row')?.split(',')}
-      />
+      {/* The list hangs under the page's top row, as on CharacterPlayPage. */}
+      <div className="relative z-20 mx-auto w-full max-w-[24rem]">
+        <PlayLog
+          entries={entries}
+          events={EVENTS_FOR ? sampleEvents(EVENTS_FOR) : undefined}
+          viewerIsGm={EVENTS_FOR === 'gm'}
+          userId={has('five') || has('types') ? ME.id : OWNER.id}
+          where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}
+          problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
+          onClear={has('clear') ? () => {} : undefined}
+          defaultOpen={QUERY.get('row')?.split(',')}
+        />
+      </div>
       <div data-play-sheet className="mx-auto h-96 w-full max-w-[1100px] border-hairline bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <p className="text-sm text-ink-muted">The character sheet stands here (placeholder for this page, not a component).</p>
       </div>

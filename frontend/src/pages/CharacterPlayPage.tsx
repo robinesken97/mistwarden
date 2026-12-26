@@ -38,6 +38,7 @@ import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
 import { usePlayRolls } from '@/components/character/play/usePlayRolls';
+import { useSheetRollTerms } from '@/components/sheet/useSheetRollTerms';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -125,7 +126,8 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const joined = ws?.status === 'connected';
 
   const events = useCombatEvents((s) => s.events);
-  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused });
+  const termsOf = useSheetRollTerms(character);
+  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused, termsOf });
 
   // What a second tab or a GM away from the table changed meanwhile: read again when the page is shown again (the host listens to the socket). A version not newer than the one held is ignored.
   const refresh = useCallback(() => {
@@ -222,6 +224,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
                 onEdit={host.canEdit ? () => navigate(`/characters/${character.id}/edit`) : undefined}
                 onRoll={host.rollHandler}
                 onRollForResult={host.onRollForResult}
+                rollTerms={host.rollTerms}
                 {...sheetProps}
                 onRollModeChange={host.offersRollMode ? host.actions.setRollMode : undefined}
                 // A sheet without a campaign tracks XP when it holds some; its owner may add to it.

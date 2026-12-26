@@ -14,6 +14,7 @@ import type { SheetLive } from '@/components/character-sheets/fifth-edition/shee
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
+import type { RollTermsOf } from './useSheetRollTerms';
 
 export interface SheetProps {
   /** "One column" (useSheetView) where this browser chose neither way. */
@@ -92,6 +93,8 @@ export interface SheetProps {
   advancement?: Advancement;
   /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
   rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
+  /** What a roll of it is made of, for the log; its host's (useSheetRollTerms.ts). */
+  rollTerms?: RollTermsOf;
   /** The table's: the token the sheet was opened from, and whom it is shown to. */
   tokenId?: string;
   viewerId?: string;

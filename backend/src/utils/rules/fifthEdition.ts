@@ -984,18 +984,21 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
  * sheet cannot work out for itself. Nothing here is specific to tools — the
  * same arithmetic covers a homebrew skill or a subsystem a table invented.
  */
-export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
-  const abilityMod = sheetAbilityModifier(data, skill.ability);
-  const proficiency = sheetProficiencyBonus(data);
+export const fifthEditionCustomSkillBonus = (data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number => fifthEditionCustomSkillBreakdown(data, skill, mods).total;
+
+/** The same with the terms it is made of. */
+export function fifthEditionCustomSkillBreakdown(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const level = skill.expertise ? 'expertise' : skill.proficient ? 'proficient' : 'none';
-  const extra =
-    typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus)
-      ? skill.otherBonus
-      : 0;
+  const extra = typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus) ? skill.otherBonus : 0;
   // What features add to a check of the ability: a half proficiency where it has none (Jack of All Trades), bonuses to checks.
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(skill.ability)];
-  const fromEffects = [...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data), ...statTerms([`check.${key}`, 'check.all'], mods, data)];
-  return derivedBonus(abilityMod, proficiency, level) + extra + sum(fromEffects);
+  return breakdown([
+    abilityTermOf(skill.ability, sheetAbilityModifier(data, skill.ability)),
+    ...proficiencyTerms(data, level),
+    { label: 'Other', amount: extra },
+    ...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data),
+    ...statTerms([`check.${key}`, 'check.all'], mods, data),
+  ]);
 }
 
 /**

@@ -14,7 +14,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
 import RolledDie from '@/components/ui/RolledDie';
 import StateIcon from '@/components/ui/StateIcon';
-import RuleText from '@/components/ui/RuleText';
+import RuleText, { Figure } from '@/components/ui/RuleText';
 import { cn } from '@/utils/cn';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
@@ -136,6 +136,9 @@ function Sentences({ notes, lines, className }: { notes: readonly LogNote[]; lin
   );
 }
 
+/** What the bonus is made of, as the opened spells say it; whole parts wrap. */
+const Parts = ({ of, children }: { of: NonNullable<LogRollLine['parts']>; children?: ReactNode }) => <span data-log-parts="" className="min-w-0 text-sm leading-5"><Figure of={of} />{children}</span>;
+
 const LINE = 'relative grid grid-cols-[3.5rem_3.5rem_minmax(0,1fr)_5.1875rem] items-center py-3 before:absolute before:top-0 before:right-2 before:left-14 before:h-px before:bg-hairline @max-[23.125rem]/log:grid-cols-[3rem_3.5rem_minmax(0,1fr)_5.0625rem] @max-[23.125rem]/log:before:left-12';
 
 function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine }) {
@@ -163,6 +166,7 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
             )}
           </span>
         ))}
+        {roll.parts && <Parts of={roll.parts} />}
       </span>
       <span className="flex justify-center"><Hidden>, total </Hidden><b className={cn('text-base font-semibold text-ink-secondary lining-nums', CAP)}>{roll.total}</b></span>
     </div>
@@ -180,6 +184,14 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
   const bonus = roll?.terms.reduce((sum, t) => sum + (t.bonus ?? 0), 0) ?? 0;
   const type = roll?.terms.length && roll.terms.every((t) => t.type === roll.terms[0].type) ? roll.terms[0].type : null;
   const abilities = notes.flatMap((n) => (n.kind === 'onSuccess' ? n.abilities : []));
+  const total = roll && (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span className={CAP}>=</span>
+      <b className={cn('font-bold', CAP)}>{roll.total}</b>
+      {of === 'heal' && <Cut size={18} flat className="text-success-ink"><Heart aria-hidden="true" size={18} strokeWidth={1.6} fill="currentColor" /></Cut>}
+      {of !== 'heal' && type && <><Cut size={18} flat><DamageTypeIcon type={type} size={18} /></Cut><Hidden>{damageTypeName(type)}</Hidden></>}
+    </span>
+  );
   return (
     <div className={DETAIL}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -189,12 +201,8 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
             {faces.length > 0
               ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
               : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className={CAP} />}
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <span className={CAP}>=</span>
-              <b className={cn('font-bold', CAP)}>{roll.total}</b>
-              {of === 'heal' && <Cut size={18} flat className="text-success-ink"><Heart aria-hidden="true" size={18} strokeWidth={1.6} fill="currentColor" /></Cut>}
-              {of !== 'heal' && type && <><Cut size={18} flat><DamageTypeIcon type={type} size={18} /></Cut><Hidden>{damageTypeName(type)}</Hidden></>}
-            </span>
+            {/* The total follows the bracket's last part, on its line. */}
+            {roll.parts ? <Parts of={roll.parts}> {total}</Parts> : total}
           </div>
         )}
         {faces.length === 0 && dice.length > 0 && (

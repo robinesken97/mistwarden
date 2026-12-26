@@ -19,6 +19,7 @@ import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, Ru
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
@@ -1847,6 +1848,8 @@ export interface DiceRollEvent {
    */
   characterId?: string;
   weapon?: boolean;
+  /** What the flat bonus is made of (rules/effects/rollTerms.ts); the server drops terms that do not add up to it. */
+  terms?: RollTerm[];
   /** A die granted to this character (its sheet's `grantedDice[index]`, as it reads) added to the roll and spent. */
   grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string; /** Roll the die alone, as a roll of its own, in place of adding it to this roll. */ alone?: true };
   /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
@@ -1895,6 +1898,8 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /** What its flat bonus is made of: sent to the roller and the GMs only. */
+  terms?: RollTerm[];
   /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
   combatEventId?: string;
   /** A damage roll's: the attack roll it is the damage of. */

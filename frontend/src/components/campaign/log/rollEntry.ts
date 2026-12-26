@@ -4,6 +4,7 @@
  * carries of them is shown, the rest is left out. Pure, over the rolls the viewer was sent.
  */
 
+import { NO_SYMBOL } from '@/components/ui/TermParts';
 import type { DiceMacro, DiceRollDetail, DiceRolledEvent } from '@/types';
 import { dieForExpression } from '@/utils/rollFormula';
 import { autoFailed, damageTermTypes, displayExpression, KIND_WORD, keptD20, rollKindLabel, rollMode, rollParts, splitReason, type RollKind } from '@/utils/rollKinds';
@@ -11,6 +12,7 @@ import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { damageByType, soundDamageParts } from '@/utils/rules/effects/damageParts';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
+import type { RollTerm as BonusTerm } from '@/utils/rules/effects/rollTerms';
 import { ABILITY_KEYS, ABILITY_LABELS, findSkill, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { SRD_SPELL_KINDS, spellKey } from '@/utils/spellKinds';
 import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogSymbol, LogTerm } from './model';
@@ -83,17 +85,37 @@ function termsOf(roll: DiceRolledEvent, state: D20State): LogTerm[] {
 /** "typed", "typed, natural 20": the total of real dice (backend services/typedRolls.ts typedWords); null for a roll of the app's. */
 const typedNote = (purpose: string | null | undefined): string | null => / \((typed(?:, natural (?:1|20))?)\)$/.exec(purpose ?? '')?.[1] ?? null;
 
+/**
+ * What the opened row says of a roll's bonus: nothing of a term that adds nothing, nor of a lone one the row says already
+ * ("WIS +3" of a Wisdom check) or that names no source ("Other").
+ */
+function partsOf(roll: DiceRolledEvent, what: string): BonusTerm[] | undefined {
+  const parts = (roll.terms ?? []).filter((t) => t.dice || t.amount !== 0);
+  const [only] = parts;
+  if (!only || (parts.length === 1 && (NO_SYMBOL.includes(only.label) || (only.kind === 'ability' && !!only.key && new RegExp(`^${only.key}[a-z]*(?: \\(|$)`, 'i').test(what))))) return undefined;
+  return parts;
+}
+
+/** Whether `text` ("Disciple of Life +4") says a term the bracket shows. */
+export const namedIn = (parts: readonly BonusTerm[] | undefined, text: string): boolean => {
+  const name = /^(.+) [+-]\d+$/.exec(text)?.[1];
+  return !!name && !!parts?.some((t) => t.label === name || (t.kind === 'ability' && !!t.key && new RegExp(`^${name}`, 'i').test(t.key)));
+};
+
 /** A roll as its own equation. `state`: the d20's, where something else than its face decided (a critical range, a condition). */
 export function rollLine(roll: DiceRolledEvent, state?: D20State): LogRollLine {
   const { kind, label } = rollKindLabel(roll);
   const { what, reason } = splitReason(label, roll.purpose);
+  const parts = partsOf(roll, what);
   return {
     terms: termsOf(roll, state === undefined ? d20State(kind, roll) : state),
     total: roll.result,
     expression: displayExpression(roll.expression, roll.breakdown),
     mode: rollMode(roll.breakdown),
     reason: reason ?? typedNote(roll.purpose),
-    added: rollParts(kind, what).terms,
+    // What the bracket behind the bonus names is not said again under it.
+    added: rollParts(kind, what).terms.filter((t) => !namedIn(parts, t.text)),
+    ...(parts && { parts }),
   };
 }
 

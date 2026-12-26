@@ -24,6 +24,7 @@ import twoHandedUrl from '@/assets/library-icons/weapon-two-handed.svg?url';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
@@ -169,8 +170,9 @@ export function TermAmount({ term }: { term: BreakdownTerm }) {
   return <span data-term-amount="" className="font-semibold text-ink lining-nums tabular-nums">{term.base || term.label === 'Base' ? term.amount : formatModifier(term.amount)}</span>;
 }
 
-/** One term as an inline part: its symbol and name, a thin space, its amount. */
-export function TermPart({ term }: { term: BreakdownTerm }) {
+/** One term as an inline part: its symbol and name, a thin space, its amount, or the dice it adds to a roll ("Bless +1d4"). */
+export function TermPart({ term }: { term: RollTerm }) {
+  if (term.dice) return <span className="whitespace-nowrap"><TermName term={term} />{' '}<DiceTerm groups={[{ expression: term.dice.startsWith('-') ? term.dice.replace('-', '\u2212') : `+${term.dice}` }]} tap={false} /></span>;
   return <span className="whitespace-nowrap"><TermName term={term} />{term.kind === 'die' || term.label === NOT_PROFICIENT ? null : ' '}<TermAmount term={term} /></span>;
 }
 

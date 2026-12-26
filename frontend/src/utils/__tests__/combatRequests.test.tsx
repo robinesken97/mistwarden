@@ -124,7 +124,9 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     const heavy = offersOf(attack, fighter).filter((o) => o.name === 'Heavy Swing');
     const built = weaponAttackRequest(ctx, 'tok-orc', attack, { options: heavy });
     expect(built.ok && built.request.roll.expression).toBe(roll[0]);
-    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true });
+    // What the option adds, for the log: the sheet's own terms join it where it is sent (sheetRollTerms.ts requestWithTerms).
+    expect(built.ok && built.request.roll.terms).toMatchObject([{ label: 'Heavy Swing', amount: -5 }]);
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true, terms: [expect.objectContaining({ label: 'Heavy Swing', amount: 10 })] });
     expect(roll[0]).toBe('1d20+1');
     expect(damage[0]).toBe('2d6+3+10');
   });
@@ -556,7 +558,7 @@ describe('spellRequests', () => {
       ok: true, notCarried: [],
       requests: [{
         kind: 'save', mapId: 'map-1', actorTokenId: 'tok-pc', targetTokenIds: ['a', 'b', 'c'], ability: 'dex',
-        damage: { expression: sent.expression, parts: sent.damageParts }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
+        damage: { expression: sent.expression, parts: sent.damageParts, terms: [expect.objectContaining({ label: 'Empowered Evocation', amount: 5 })] }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
       }],
     });
     expect(sent.expression).toBe('9d6+5');
