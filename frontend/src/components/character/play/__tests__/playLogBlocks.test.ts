@@ -182,6 +182,13 @@ describe('playLogBlocks', () => {
     expect(results).toEqual([['damage', ['fire']], ['damage', ['necrotic']], ['heal', []], ['total', []]]);
   });
 
+  it('shows both types of a sum and none of a spell whose types are alternatives', () => {
+    const spells = [{ id: 's1', name: 'Flame Strike', damage: '4d6 fire; 4d6 radiant' }, { id: 's2', name: 'Spirit Guardians', damage: '3d8 radiant; 3d8 necrotic' }] as SpellSummary[];
+    const entries = [castText('Flame Strike', { level: 5 }, '8d6 = 27'), castText('Spirit Guardians', { level: 3 }, '3d8 = 14')].map((t, i) => line(i + 1, t));
+    const results = rows(playLogBlocks(playLogItems(entries, {}, true), viewer, 'u1', undefined, undefined, spells)).map((r) => r.result?.kind === 'figure' && [r.result.of, r.result.types.map((t) => t.type)]);
+    expect(results).toEqual([['damage', ['fire', 'radiant']], ['total', []]]);
+  });
+
   it('loses nothing of a full log', () => {
     const entries = Array.from({ length: PLAY_LOG_LIMIT }, (_, i) => (i % 3 === 0 ? line(i, castText('Shield', { level: 1 })) : i % 3 === 1 ? line(i, castText('Fireball', { level: 3 }, '8d6 = 27')) : roll(i, '1d20', 5)));
     const all = blocks(entries);

@@ -239,7 +239,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     const { result, details } = rollEntry(key, roll).rows[0];
     return {
       ...cast,
-      ...(i > 0 && { key: `${cast.key}:${i + 1}`, second: [{ kind: 'text', text: 'Healing' }] }),
+      ...(i > 0 && { key: `${cast.key}:${i + 1}`, second: [{ kind: 'text', text: rollKindLabel(roll).kind === 'heal' ? 'Healing' : 'Damage' }] }),
       middle: rolledMiddle(roll, i === 0 ? slot : null),
       result,
       details,

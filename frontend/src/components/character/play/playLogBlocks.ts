@@ -17,7 +17,7 @@ import { choiceSymbol } from '@/utils/optionIcons';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { OVERCHANNEL } from '@/utils/rules/effects/castingOptions';
 import { SRD_FEATURES } from '@/utils/rules/effects/srdFeatures';
-import { damageParts } from '@/utils/spellDice';
+import { damageAddsUp, damageParts } from '@/utils/spellDice';
 import type { PlayLogItem } from './playLogItems';
 import type { PlayLogEntry } from './usePlayRolls';
 
@@ -47,10 +47,11 @@ function typed(row: LogRow, sheet: Sheet | undefined, spells: readonly SpellSumm
   const name = row.name.text.toLowerCase();
   const held = sheet?.spellcasting?.spells?.find((s) => s.name.toLowerCase() === name);
   const spell = (held && linkedSpell(spells, held)) ?? spells.find((s) => s.name.toLowerCase() === name);
-  // shortcut: the first type only; a spell that adds two up (Flame Strike) shows one.
-  const word = damageParts(spell?.damage)[0]?.type.toLowerCase();
-  const type = DAMAGE_TYPES.find((t) => t === word);
-  return type ? { ...row, result: { ...result, of: 'damage', types: [{ type, amount: null }] } } : row;
+  const words = damageParts(spell?.damage).map((p) => p.type.toLowerCase());
+  const types = DAMAGE_TYPES.filter((t) => words.includes(t));
+  // Several types that are not one sum are alternatives (Spirit Guardians), and the line says not which was cast.
+  if (!spell || types.length === 0 || (types.length > 1 && !damageAddsUp(spell.name, spell.damageAddsUp))) return row;
+  return { ...row, result: { ...result, of: 'damage', types: types.map((type) => ({ type, amount: null })) } };
 }
 
 const sentence = ({ key, text, timestamp }: LineEntry): LogSystemLine => ({ kind: 'system', key, at: timestamp, text: /[.!?]$/.test(text) ? text : `${text}.`, inkNumbers: true });

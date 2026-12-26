@@ -47,6 +47,8 @@ const TAKES = /^takes (\d+) (\w+) damage$/;
 /** How far apart the sheet's line and the server's telling of the same cast may stand. */
 // shortcut: by time, name and numbers; a cast id sent with the line and its rolls would tell them apart for certain.
 const NEAR_MS = 60_000;
+/** How far the server's time of a cast may stand after the line that types its dice. */
+const CLOCK_MS = 2_000;
 
 interface LineRoll { heals: boolean; expression: string; total: number | null; after: string }
 interface Line { verb: string; what: string; inside: string; said: string[]; level: string | null; rolls: LineRoll[] }
@@ -182,8 +184,9 @@ export function sheetBlocks(items: readonly Item[], viewer: LogViewer, kept?: Ma
       }
     }
     if (line.rolls.length > 0 && line.said.includes('typed')) {
-      // The dice are thrown and typed after the cast is told: the latest such cast, as long ago as the turn's head holds.
-      const cast = events.filter((e) => !claimed.has(e) && e.event.kind === 'cast' && e.rolls.length === 0 && isCast(e, item, line, HEAD_GAP_MS)).pop();
+      // The dice are thrown and typed after the cast is told: the newest such cast before the line, as long ago as the turn's head holds.
+      const cast = events.filter((e) => !claimed.has(e) && e.event.kind === 'cast' && e.rolls.length === 0 && isCast(e, item, line, HEAD_GAP_MS)
+        && Date.parse(e.event.createdAt) <= Date.parse(item.at) + CLOCK_MS).pop();
       if (cast) {
         claimed.add(cast);
         gone.add(item.key);

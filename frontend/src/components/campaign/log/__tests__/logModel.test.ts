@@ -363,6 +363,23 @@ describe('healing, effects, casts', () => {
     expect(entries[0].rows).toMatchObject([{ second: [{ text: 'Cast' }, { text: 'typed' }], middle: { show: { expression: '8d6' }, caption: { text: '3rd level' } }, result: { value: 27 } }]);
   });
 
+  it('gives a typed total to the cast before it, never to one made after', () => {
+    const cast = (key: string, at: string) => ({ key, kind: 'event' as const, event: event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 }, createdAt: at }), rolls: [] });
+    const typedAt = (key: string, total: number, at: string): SheetLine => ({ kind: 'line', key, who: 'Brann', text: `Brann ${lineText('rolls', 'Fireball', 'typed', `8d6 = ${total}`)}`, at, userId: 'u' });
+    const all = [cast('first', '2026-12-22T20:00:00.000Z'), typedAt('a', 27, '2026-12-22T20:00:20.000Z'), cast('second', '2026-12-22T20:02:00.000Z'), typedAt('b', 14, '2026-12-22T20:02:20.000Z')];
+    const totals = (until: number) => sheetBlocks(all.slice(0, until), DM).flatMap((b) => (b.kind === 'group' ? b.entries : []))
+      .map((e) => [e.key, ...e.rows.map((r) => (r.result?.kind === 'figure' ? r.result.value : null))]);
+    expect(totals(2)).toEqual([['first', 27]]);
+    expect(totals(3)).toEqual([['first', 27], ['second', null]]);
+    expect(totals(4)).toEqual([['first', 27], ['second', 14]]);
+  });
+
+  it('words a cast\'s second roll by its kind', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 } });
+    const damage = (id: string) => roll(id, '2d6', [[4, 6], [5, 6]], { kind: 'damage', purpose: 'Fireball damage', combatEventId: 'e' });
+    expect(eventEntry('k', cast, [damage('a'), damage('b')], PLAYER).rows.map((r) => r.second)).toMatchObject([[{ text: 'Cast' }], [{ text: 'Damage' }]]);
+  });
+
   it('puts an effect beside its target', () => {
     const row = one(event({ kind: 'effect', against: null, spell: { id: null, name: 'Bless' }, targets: [target('odo', { consequences: [{ kind: 'effect', name: 'Bless', status: 'applied' }] })] }), [], PLAYER);
     expect(row).toMatchObject({ states: [{ kind: 'effect', text: 'Bless', status: 'set' }], middle: null, result: null });
