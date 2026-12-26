@@ -123,7 +123,9 @@ export function riderWarnings(mapping: Pick<FeatureMapping, 'rider' | 'effects'>
   return untyped.map((where) => `${where}: no damage type given, so its damage has the weapon's type`);
 }
 
-const keyPart = z.string().trim().min(1).max(100).refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
+const keyName = z.string().trim().min(1).max(100);
+/** A name may hold a colon ("Channel Divinity: Turn Undead"): the key's last part, read to its end (srdFeatures.ts mappingKeyParts). An owner may not. */
+const keyPart = keyName.refine((s) => !s.includes(':'), { message: 'No colon in a key part' });
 
 /** The only block a spell's mapping holds: the effect the spell puts on its targets (srdSpells.ts spellEffectFor), or several its caster picks one of (spellVariantsFor). */
 const SPELL_MAPPING_KEYS = ['effects'];
@@ -137,7 +139,7 @@ export const SPELL_EFFECTS_MAX = 6;
 export const FeatureMappingWriteSchema = z.object({
   kind: z.enum(FEATURE_KINDS),
   owner: keyPart.transform((s) => s.toLowerCase()).optional(),
-  name: keyPart.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
+  name: keyName.transform(mappingName).refine((s) => s.length > 0, { message: 'A name is required' }),
   source: z.string().trim().min(1).max(100).optional(),
   mapping: featureMappingSchema.nullable(),
 }).strict().superRefine((w, ctx) => {

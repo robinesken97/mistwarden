@@ -161,7 +161,8 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
   const placed = attackSituation(attacker, target, map, reach ?? undefined, table.optionalRules ?? OPTIONAL_RULE_DEFAULTS,
     passed && around ? { ...around, areas: hidingAttacker(around, attacker, map) } : around);
   const cover = passed ? null : placed.cover;
-  const told = Object.fromEntries(ctx.tags.map((tag) => [tag, true]));
+  // Whom an effect names is known here, so another target gets no "if against the creature you named".
+  const told = { vsMarked: false, ...Object.fromEntries(ctx.tags.map((tag) => [tag, true])) };
   const sheet = own && rollModeFor({
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
     extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods, told),

@@ -330,8 +330,12 @@ describe('a bonus action opened by something done this turn', () => {
     expect(opens({ on: 'dash' })).toBe(false);
   });
 
+  type Damage = Parameters<typeof unlockedDamage>[0];
   it('rolls the dice its feature names in place of the weapon\'s, and adds the straight walk to the weapon\'s part', () => {
     expect(unlockedDamage({ expression: '1d10+4' }, { dice: { count: 1, sides: 4 } })).toEqual({ expression: '1d4+4' });
+    expect(unlockedDamage({ expression: '1d10+4+1d6', parts: [{ expression: '1d10+4', type: 'slashing' }, { expression: '1d6', type: 'fire' }] }, { dice: { count: 1, sides: 4 }, type: 'bludgeoning' }))
+      .toEqual({ expression: '1d4+4+1d6', parts: [{ expression: '1d4+4', type: 'bludgeoning' }, { expression: '1d6', type: 'fire' }] });
+    expect(unlockedDamage<Damage>({ expression: '1d10+4' }, { type: 'bludgeoning' })).toEqual({ expression: '1d10+4', parts: [{ expression: '1d10+4', type: 'bludgeoning' }] });
     expect(unlockedDamage({ expression: '1+4' }, { dice: { count: 1, sides: 4 } })).toEqual({ expression: '1d4+4' });
     expect(unlockedDamage({ expression: '1d8+3+1d6', parts: [{ expression: '1d8+3', type: 'slashing' }, { expression: '1d6', type: 'fire' }] }, { damage: 5 }))
       .toEqual({ expression: '1d8+3+5+1d6', parts: [{ expression: '1d8+3+5', type: 'slashing' }, { expression: '1d6', type: 'fire' }] });

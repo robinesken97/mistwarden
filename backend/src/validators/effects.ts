@@ -104,6 +104,8 @@ export const formulaSchema = formulaAt(0);
 
 const diceFormula = z.object({ count: formulaSchema, sides: z.number().refine((n) => (DICE_SIDES as readonly number[]).includes(n), { message: `sides must be one of ${DICE_SIDES.join(', ')}` }) });
 
+const damageType = z.enum(DAMAGE_TYPES);
+
 /** A hook that opens a bonus action attack, shove or grapple (effects/bonusAttacks.ts BonusAttackHook). */
 const weaponMatches = z.array(z.object({
   kind: z.enum(['unarmed', 'improvised']).optional(),
@@ -119,6 +121,7 @@ const bonusAttackHook = z.object({
     z.object({
       do: z.literal('attack'), with: weaponMatches.optional(),
       dice: z.object({ count: whole(1, 4), sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12)]) }).strict().optional(),
+      type: damageType.optional(),
       straight: z.object({ damage: whole(1, 20) }).strict().optional(),
     }).strict(),
     z.object({ do: z.literal('shove'), straight: z.object({ push: z.literal(10) }).strict().optional() }).strict(),
@@ -142,7 +145,6 @@ const stateWhen = z.array(z.string().refine(isStateWhen, { message: 'This modifi
 /** The `when` of a resistance: states, or what the sheet itself says (rules/effects/evaluate.ts settles both). */
 const sheetOrStateWhen = z.array(z.string().refine((tag) => (SHEET_TAGS as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'This modifier can only wait for the sheet or a state (state:<key>)' })).min(1).max(3).optional();
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
-const damageType = z.enum(DAMAGE_TYPES);
 
 /** Something that ends once two creatures are that far apart, or out of each other's sight (model.ts Apart). */
 const apart = z.object({ feet: whole(5, 1000).optional(), outOfSight: z.literal(true).optional() }).strict().refine((a) => a.feet !== undefined || a.outOfSight, { message: 'Name a distance, or out of sight' });
@@ -155,7 +157,7 @@ const saveAttack = z.object({
     .refine((a) => a.range === undefined || a.shape === 'sphere', { message: 'Only a sphere is placed at a range' }).optional(),
   ability: abilityKey.optional(), by: z.enum(SAVE_ATTACK_BY).optional(),
   dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(60).optional(),
-  damage: z.object({ dice: diceFormula.strict(), type: damageType.optional() }).strict().optional(), half: z.literal(true).optional(),
+  damage: z.object({ dice: diceFormula.strict(), amount: formulaSchema.optional(), type: damageType.optional() }).strict().optional(), half: z.literal(true).optional(),
   condition: z.object({
     gives: z.enum(EFFECT_CONDITIONS), rounds: whole(1, 14399), untilTurnEnd: z.literal(true).optional(), repeat: z.literal(true).optional(),
     endsApart: apart.optional(), extend: z.literal(true).optional(),
@@ -204,7 +206,7 @@ const unlessShared = { unlessShared: z.literal(true).optional() };
 /** What must hold for a reaction to be offered (model.ts ReactionNeeds). */
 const reactionNeeds = {
   feet: whole(5, 1000).optional(), sees: z.literal(true).optional(), attack: z.enum(REACTION_ATTACKS).optional(), weapon: z.literal(true).optional(), shield: z.literal(true).optional(),
-  wields: z.enum(WEAPON_PROPERTIES).optional(),
+  wields: z.enum(WEAPON_PROPERTIES).optional(), costs: shortText.min(1).max(60).optional(),
 };
 
 const modifierUnion = z.discriminatedUnion('kind', [
@@ -306,7 +308,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('opportunity'),
     rule: z.discriminatedUnion('do', [
       z.object({ do: z.literal('ignoreDisengage') }).strict(),
-      z.object({ do: z.literal('onEnter'), wields: z.enum(WEAPON_PROPERTIES) }).strict(),
+      z.object({ do: z.literal('onEnter'), wields: z.union([z.enum(WEAPON_PROPERTIES), z.array(shortText.min(1).max(60)).min(1).max(10)]) }).strict(),
       z.object({ do: z.literal('spell') }).strict(),
       z.object({ do: z.literal('notFromAttacked') }).strict(),
       z.object({ do: z.literal('hindered') }).strict(),
@@ -326,7 +328,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()
         .refine((r) => r.amount !== undefined || r.dice !== undefined, { error: 'A reduction needs dice or an amount' }),
       z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
-      z.object({ on: z.literal('allyAttacked'), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared }).strict(),
+      z.object({ on: z.enum(['allyAttacked', 'attacked']), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared, toAttacker: z.literal(true).optional() }).strict()
+        .refine((r) => (!r.unlessShared && !r.toAttacker) || r.on === 'allyAttacked', { error: 'unlessShared and toAttacker are for an attack on another creature' }),
       z.object({ on: z.literal('damaged'), do: z.literal('save'), ability: abilityKey, dice: diceFormula, type: damageType, perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds }).strict(),
     ]),
   }).strict(),
@@ -443,6 +446,7 @@ const featureState = z.object({
   concentration: z.literal(true).optional(),
   noSpells: z.literal(true).optional(),
   note: shortText.min(1).max(200).optional(),
+  foeWithin: whole(5, 1000).optional(),
 }).strict();
 
 const effectFields = {
@@ -521,7 +525,7 @@ const creature = z.union([z.object({ characterId: id }).strict(), z.object({ tok
 /** `effect.apply`: one effect put on up to EFFECT_TARGETS_MAX characters or tokens. */
 export const EffectApplySchema = z.object({
   targets: z.array(creature).min(1).max(EFFECT_TARGETS_MAX),
-  /** The creature its `onlyMarked` rider holds against (Hunter's Mark), picked at the cast: stored as the effect's `markTargetId`. */
+  /** The creature its `onlyMarked` rider holds against (Hunter's Mark), or the one a state names, picked at the cast: stored as the effect's `markTargetId`. */
   markTarget: creature.optional(),
   effect: effectSchema,
   /** Who it came from: a character (a player's own) or, for the GM, a token. */

@@ -594,6 +594,20 @@ describe('the states of features', () => {
     expect(button('Sacred Weapon')).toBeDisabled();
   });
 
+  it('one that names a creature asks for it: refused with none selected, sent with the one that is', async () => {
+    const oath = { name: 'Test Oath', source: { kind: 'feature', name: 'Test Oath' }, modifiers: [], state: { key: 'test-oath', duration: { rounds: 10 }, foeWithin: 10 } };
+    const sworn = of('Paladin', 5, [{ name: 'Test Oath', ...uses(1), effects: [oath] }]);
+    localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true }));
+    show(sworn);
+    await userEvent.click(button('Use Test Oath'));
+    expect(showToast).toHaveBeenLastCalledWith('Select the creature on the map first.', 'error');
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+    act(() => { onMap({ id: 'orc', name: 'Orc', layer: 'token', conditions: [] }); useGameStore.setState({ selectedTokenId: 'orc' } as never); });
+    await userEvent.click(button('Use Test Oath'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ markTarget: { tokenId: 'orc' }, effect: expect.objectContaining({ inState: { key: 'test-oath' } }) }));
+    localStorage.clear();
+  });
+
   it('a price the sheet counts nowhere is not none left: Use works, and the server says what it took', async () => {
     const oath = { classes: [{ name: 'Paladin', level: 5, subclass: 'Oath of Devotion' }] };
     show(of('Paladin', 5, [{ name: 'Channel Divinity: Sacred Weapon', ...uses(1) }], oath));

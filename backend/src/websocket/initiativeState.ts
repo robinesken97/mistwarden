@@ -18,6 +18,7 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import logger from '../utils/logger';
 import type { MoveMode } from '../utils/movementCost';
 import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
+import type { DamageType } from '../utils/rules/effects/model';
 import { openBonuses } from '../services/turnCosts';
 import { playsToken } from '../utils/standIns';
 
@@ -140,8 +141,8 @@ export interface TurnEvent {
 /** `at`: where it ended. `acts`: how many attacks and casts were counted before it, so one made since ends it. */
 export interface StraightWalk { step: { x: number; y: number }; feet: number; at: { x: number; y: number }; acts: number }
 
-/** A bonus action attack, shove or grapple that is open: the feature it comes from, the weapon it is made with and its damage dice where the feature names them, what the straight walk adds now (`damage`, `push` in feet). `hidden`, to the DM alone: the player is not told. */
-export interface OpenBonus { feature: string; do: BonusUnlock['do']; with?: WeaponMatch[]; dice?: { count: number; sides: number }; damage?: number; push?: 10; hidden?: true }
+/** A bonus action attack, shove or grapple that is open: the feature it comes from, the weapon it is made with, its damage dice and their type where the feature names them, what the straight walk adds now (`damage`, `push` in feet). `hidden`, to the DM alone: the player is not told. */
+export interface OpenBonus { feature: string; do: BonusUnlock['do']; with?: WeaponMatch[]; dice?: { count: number; sides: number }; type?: DamageType; damage?: number; push?: 10; hidden?: true }
 
 /** One attack or cast counted on the turn. */
 export interface CountedAct {

@@ -85,6 +85,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   const holder = key ? await holderOf(member.campaignId, data.targets) : null;
   const state = holder && switchableStates(sheetAsRead(holder.gameSystem, holder.data)).find((s) => s.key === key);
   if (!holder || !state) return applyEffect(io, member, data, within);
+  if (state.foeWithin && !data.markTarget) return { ok: false, error: `Choose the creature for ${state.name} first` };
   const { campaignId } = member;
   const gm = member.role === 'GM';
   // Only somebody who may spend from the sheet: the state is its holder's own, whoever put the same name on it.
@@ -137,7 +138,11 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
           changed.tempHp = true;
         }
       }
-      if (Object.keys(switched).length > 0) await tx.activeEffect.update({ where: { id }, data: { effect: toJson({ ...state.effect, switched }) } });
+      if (Object.keys(switched).length > 0) {
+        // As it was put on: the creature it names is on it already.
+        const { effect: stored } = await tx.activeEffect.findUniqueOrThrow({ where: { id }, select: { effect: true } });
+        await tx.activeEffect.update({ where: { id }, data: { effect: toJson({ ...(stored as object), switched }) } });
+      }
       if (next !== sheet) changed.sheet = await tx.character.update({ where: { id: holder.id }, data: { data: toJson(next) } });
 
       // Last, as nothing after it can refuse: the turn is counted in memory, in one step with its check.

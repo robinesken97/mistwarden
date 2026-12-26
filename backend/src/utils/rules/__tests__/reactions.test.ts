@@ -195,3 +195,22 @@ describe('what a feature written as data asks for', () => {
     for (const bad of [{ do: 'onEnter' }, { do: 'onEnter', wields: 'sharp' }, { do: 'spell', extra: 1 }, { do: 'always' }]) expect(rule(bad)).toBe(false);
   });
 });
+
+describe('one that spends another feature\'s use', () => {
+  const flare = { source: { kind: 'feature' as const, name: 'Test Glare' }, effectName: 'Test Glare', modifier: { kind: 'reaction' as const, reaction: { on: 'attacked' as const, do: 'disadvantage' as const, feet: 30, sees: true as const, costs: 'Test Light' } } };
+  const sheet = (used: number) => ({ classes: [{ name: 'Cleric', level: 6 }], featuresAndTraits: [{ name: 'Test Light', uses: { max: 3, used, recharge: 'long' } }] });
+  it('is offered while one is left, and names who pays', () => {
+    expect(reactionOptions(sheet(2), 'attacked', [], [flare])).toEqual([expect.objectContaining({ key: 'feature:test glare', payer: 'Test Light' })]);
+    expect(reactionOptions(sheet(3), 'attacked', [], [flare])).toEqual([]);
+    expect(modifierSchema.safeParse(flare.modifier).success).toBe(true);
+  });
+  it.each([[{ on: 'attacked', do: 'disadvantage', toAttacker: true }, false], [{ on: 'allyAttacked', do: 'disadvantage', feet: 30, toAttacker: true }, true], [{ on: 'hit', do: 'disadvantage' }, false]])('the schema reads %j: %s', (reaction, ok) => {
+    expect(modifierSchema.safeParse({ kind: 'reaction', reaction }).success).toBe(ok);
+  });
+  it('a weapon may be asked for by its kinds', () => {
+    const held = (name: string) => ({ inventory: [{ id: 'w', name, quantity: 1, equipped: true }] });
+    expect([held('Pike'), held('Longsword')].map((s) => wieldedWith(s, ['Glaive', 'Pike']).length)).toEqual([1, 0]);
+    expect(modifierSchema.safeParse({ kind: 'opportunity', rule: { do: 'onEnter', wields: ['Glaive', 'Pike'] } }).success).toBe(true);
+    expect(modifierSchema.safeParse({ kind: 'opportunity', rule: { do: 'onEnter', wields: [] } }).success).toBe(false);
+  });
+});

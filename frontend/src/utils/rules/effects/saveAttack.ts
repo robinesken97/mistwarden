@@ -57,9 +57,10 @@ export function saveAttackFacts(sheet: unknown, attack: FeatureSaveAttack): Save
   if (!area || !ability) return { problem: 'Choose the draconic ancestry on the sheet first' };
   const dc = attack.dc === 'spellDC' ? fifthEditionSpellSaveDC(withSpellAbility(sheet, attack.class ? { class: attack.class } : {})) : formulaValue(attack.dc, sheet);
   const count = attack.damage ? Math.min(100, Math.max(0, formulaValue(attack.damage.dice.count, sheet))) : 0;
+  const flat = attack.damage?.amount === undefined ? 0 : Math.max(0, formulaValue(attack.damage.amount, sheet));
   return {
     attack, area, ability, dc: Math.min(DC_MAX, Math.max(1, dc)),
-    dice: count > 0 ? `${count}d${attack.damage!.dice.sides}` : null,
+    dice: count > 0 ? `${count}d${attack.damage!.dice.sides}${flat > 0 ? `+${flat}` : ''}` : null,
     type: attack.damage?.type ?? (by && by !== 'open' ? by.type : null),
   };
 }

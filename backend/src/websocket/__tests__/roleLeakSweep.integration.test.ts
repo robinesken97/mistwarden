@@ -7587,7 +7587,7 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
 
   it('while they wait: each card reaches its reactor\'s player alone, and no other member hears that anything waits', () => {
     expect(cardOf('alice', made6.cast)!.text).toBe('Orc casts a spell.');
-    expect(cardOf('bob', made6.guarded)!.text).toBe('Orc attacks Warden next to you.');
+    expect(cardOf('bob', made6.guarded)!.text).toBe('Orc attacks Warden near you.');
     for (const who of MEMBERS) {
       expect([made6.cast, made6.guarded].flatMap((id) => combatEvents(waited[who], id))).toEqual([]);
       expect(JSON.stringify(waited[who])).not.toMatch(new RegExp(`${SPELL}|level 5|"slotLevel":5`));
