@@ -2249,14 +2249,15 @@ async function addTokenLocked(
   if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
   let sheet: Character | null = null;
   let conditions = newToken.conditions;
+  let marks: string[] = [];
   if (coupled) {
     const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true, isGm: true });
     if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
-    ({ conditions, written: sheet } = through);
+    ({ conditions, hidden: marks, written: sheet } = through);
   }
   await writeSummonClock(tx, campaignId, null, marked.plan);
   // A companion's numbers are its owner's (services/companions.ts).
-  const token = await grownToken(tx, campaignId, { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
+  const token = await grownToken(tx, campaignId, { ...newToken, conditions, ...(marks.length > 0 && { hiddenConditions: marks }), position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
   // A character in a form stands with the form's senses (services/transform.ts).
   const [sensed] = await withFormSight(tx, campaignId, [token], fresh.feetPerSquare);
   return { done: { token: sensed, sheet, summoned: marked.plan } };
@@ -2744,12 +2745,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // owner or the GM changes; a player controlling the token may still
       // change its others.
       let sheet: Character | null = null;
+      let marks = current.hiddenConditions;
       // A player is never sent the conditions the GM keeps DM only, so their list lacks them: those stay.
       let conditions = changes.conditions && !isGM ? withHiddenConditions(changes.conditions, current) : changes.conditions;
       if (coupled && conditions && current.characterId === coupled.id) {
         const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId, isGm: isGM });
         if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
-        ({ conditions, written: sheet } = through);
+        ({ conditions, hidden: marks, written: sheet } = through);
       } else if (conditions && current.statBlock) {
         // A creature with a stat block refuses a condition its Condition Immunities, or an effect on it, name (Mistwarden, 2026-12-13).
         const had = new Set((current.conditions ?? []).map((c) => c.toLowerCase()));
@@ -2786,8 +2788,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         }
       }
       const hpBefore = hpWas && typeof hpWas.current === 'number' ? hpWas.current + (hpWas.temp || 0) : null;
-      // DM only applies to conditions the token still carries, and never to one bound to a character.
-      const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
+      // DM only applies to conditions the token still carries. On one bound to a character they are the sheet's, whatever was sent.
+      const hiddenConditions = current.characterId
+        ? keptHiddenConditions(marks, tokens[index].conditions, null)
+        : keptHiddenConditions(shapes.value.hiddenConditions ?? marks, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
       else delete tokens[index].hiddenConditions;
       // Before what its hit points do: another stat block may not know the form (services/creatureCombat.ts).

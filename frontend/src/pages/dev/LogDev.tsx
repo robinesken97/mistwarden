@@ -5,14 +5,16 @@
 //
 //   (none)  the bar; &open the list open; &empty none; &problem the bar's alert line; &clear the Clear button; &long 50 entries;
 //   &half the open list as 50dvh on a phone (the branch's own is as tall as the screen allows, minus 9rem);
+//   &kinds one of each kind the sheet writes: a tapped roll, a rest's hit die, casts with and without a die, damage taken, hit points healed;
+//   &row=r2 (keys, by comma) rows open at first;
 //   &five five rolls; &types the rolls of every shape of the right column, and a cast;
-//   &events combat events between ordinary rolls, as the GM is sent them (&events=caster, target or onlooker: as that player is); &attack=head the variant with an attack's d20 in the head
+//   &events combat events between ordinary rolls, as the GM is sent them (&events=caster, target or onlooker: as that player is)
 // Names: invented.
 // ============================================
 
 import { useMemo, type CSSProperties } from 'react';
 import type { DiceRolledEvent } from '@/types';
-import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import { PlayLog } from '@/components/character/play/PlayLog';
 import type { PlayLogEntry } from '@/components/character/play/usePlayRolls';
 import { lineText } from '@/utils/logLine';
 import { FIVE_ROLLS, LOG_TYPES } from './playLogRolls';
@@ -22,7 +24,7 @@ import { ago, Harness, has, ME, QUERY, useDrive } from './logNotesHarness';
 // ---- the play page's roll log ----
 
 /** `kept` as dice-parser.ts sets it: every die, or, with kh1 / kl1, the one that counts (the others are struck through). */
-const die = (sides: number, results: number[], notation = `${results.length}d${sides}`, kept: number[] = results) => ({ type: 'dice' as const, notation, sides, count: results.length, results, kept });
+const die = (sides: number, results: number[], notation = `${results.length}d${sides}`, kept: number[] = results) => ({ type: 'dice' as const, notation, sides, count: results.length, results, kept, total: kept.reduce((sum, n) => sum + n, 0) });
 /** The sheet's own player (Ilse): the log's viewer, so a roll by the DM or by Tomas is "someone else" (ME is the DM unless ?player). */
 const OWNER = { id: 'p1', displayName: 'Ilse' };
 const roll = (n: number, minutes: number, who: string, purpose: string, expression: string, rolls: object[], result: number, over: Partial<DiceRolledEvent> = {}): PlayLogEntry => ({
@@ -51,12 +53,24 @@ const PLAY_TYPES: PlayLogEntry[] = [
   { key: 'l1', kind: 'line', who: 'Tamsin', text: `Tamsin ${lineText('casts', 'Fireball', '3rd level', '8d6 = 27')}`, timestamp: ago(30) },
   ...LOG_TYPES.slice(3).map((r) => ({ key: r.id as string, kind: 'roll' as const, roll: r })),
 ];
+/** ?kinds: the sheet's own lines in the texts the app writes, between two rolls. */
+const line = (n: number, minutes: number, text: string): PlayLogEntry => ({ key: `k${n}`, kind: 'line', who: 'Tamsin', text: `Tamsin ${text}`, timestamp: ago(minutes) });
+const PLAY_KINDS: PlayLogEntry[] = [
+  roll(1, 12, 'Tamsin', 'Perception Check', '1d20+3', [die(20, [14]), { type: 'modifier', value: 3 }], 17, { kind: 'check', label: 'Perception' }),
+  roll(2, 11, 'Tamsin', 'Spend a Hit Die (Paladin)', '1d10+2', [die(10, [6]), { type: 'modifier', value: 2 }], 8, { kind: 'hitdie', label: 'Paladin' }),
+  line(1, 9, lineText('casts', 'Fireball', '3rd level', '8d6 = 27')),
+  line(2, 8, lineText('casts', 'Shield', '1st level')),
+  line(3, 6, lineText('casts', 'Cure Wounds', '1st level', 'heals 1d8+3 = 9')),
+  line(4, 5, lineText('uses', 'Overchannel', 'takes 9 necrotic damage', '2d12 = 9')),
+  line(5, 3, lineText('drinks', 'Potion of Healing', 'healed 7', '2d4+2 = 7')),
+  line(6, 2, lineText('regains', '5 HP', 'Blessed Healer')),
+];
 /** ?events: combat events, as this viewer was sent them. */
 const EVENTS_FOR = has('events') ? SAMPLE_VIEWERS.find((v) => v === QUERY.get('events')) ?? 'gm' : null;
 const PLAY_LONG: PlayLogEntry[] = Array.from({ length: 50 }, (_, i) => ({ ...PLAY[i % PLAY.length], key: `p${i}` }) as PlayLogEntry);
 
 function Play() {
-  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('types') ? PLAY_TYPES : PLAY), []);
+  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('kinds') ? PLAY_KINDS : has('types') ? PLAY_TYPES : PLAY), []);
   useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
   // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
   return (
@@ -64,16 +78,15 @@ function Play() {
       <div className="mx-auto flex w-full max-w-[1100px] flex-col items-start gap-1 px-3 pb-2 pt-3 sm:px-0 sm:pt-0">
         <span className="text-sm text-ink-secondary">Back</span>
       </div>
-      <PlayRollLog
+      <PlayLog
         entries={entries}
         events={EVENTS_FOR ? sampleEvents(EVENTS_FOR) : undefined}
         viewerIsGm={EVENTS_FOR === 'gm'}
-        attackInHead={QUERY.get('attack') === 'head'}
         userId={has('five') || has('types') ? ME.id : OWNER.id}
-        gmUserIds={new Set(['dm'])}
         where={has('clear') ? 'No campaign. Rolls stay on this page and in this browser.' : 'Rolls go to the table of The Lantern Road.'}
         problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
         onClear={has('clear') ? () => {} : undefined}
+        defaultOpen={QUERY.get('row')?.split(',')}
       />
       <div data-play-sheet className="mx-auto h-96 w-full max-w-[1100px] border-hairline bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <p className="text-sm text-ink-muted">The character sheet stands here (placeholder for this page, not a component).</p>

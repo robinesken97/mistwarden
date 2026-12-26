@@ -29,7 +29,10 @@ const socket = vi.hoisted(() => ({
   off: () => undefined,
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: 1 }) }));
-vi.mock('@/components/assets/AssetUploadModal', () => ({ default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>Upload form</div> : null) }));
+vi.mock('@/components/assets/AssetUploadModal', () => ({
+  default: ({ isOpen, onSuccess, askAudience }: { isOpen: boolean; onSuccess: (asset: { id: string }, sees: string) => void; askAudience?: boolean }) =>
+    (isOpen ? <div>Upload form{askAudience && ['everyone', 'players'].map((sees) => <button key={sees} onClick={() => onSuccess({ id: 'd9' }, sees)}>Uploaded for {sees}</button>)}</div> : null),
+}));
 vi.mock('@/components/documents/DocumentReader', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/documents/DocumentReader')>()),
   default: ({ name }: { name: string }) => <div>Reading {name}</div>,
@@ -97,6 +100,21 @@ const add = async (item: string) => {
 };
 
 describe('who sees it', () => {
+  it('asks for the players once a document uploaded for some of them is in the list, and else for nothing', async () => {
+    await shown();
+    await add('Upload document');
+    lists(undefined, [doc('d1', 'Letter'), doc('d9', 'New letter', { hidden: true })]);
+    press('Uploaded for everyone');
+    await screen.findByRole('button', { name: 'Open New letter' });
+    expect(screen.queryByRole('switch')).toBeNull();
+    press('Uploaded for players');
+    const who = await screen.findByRole('dialog');
+    expect(who).toHaveTextContent('New letter');
+    fireEvent.click(within(who).getByRole('switch', { name: /Ada/ }));
+    fireEvent.click(within(who).getByRole('button', { name: /^(Done|Save|Show)/ }));
+    await waitFor(() => expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd9', { hidden: true, shownTo: ['p1'] }));
+  });
+
   it('shows a picture to everyone or hides it with one choice, and a document and a lore note the same', async () => {
     lists([picture('g1', 'Crypt'), picture('g2', 'Gate', { shownToAll: true })], [doc('d1', 'Letter')], [lore('l1', 'Tale', { shared: true })]);
     await shown();

@@ -73,7 +73,7 @@ import type { ChangedOnly } from '../websocket/changedOnly';
 import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
+import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, hideEffectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 // A cycle (summons.ts imports this file), used at call time only.
 import { isSummonClock } from './summons';
 // As above.
@@ -1059,7 +1059,8 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
   // The hit points a player is told leave out what a hidden effect gives (services/sheetHp.ts hitPointsSent).
-  const row = await prisma.activeEffect.findUnique({ where: { id }, select: { targetCharacterId: true } });
+  const row = await prisma.activeEffect.findUnique({ where: { id }, select: ENDED_ROW_SELECT });
+  if (row && !row.pending) await hideEffectConditions(row);
   if (row?.targetCharacterId) await emitHitPoints(io, member.campaignId, row.targetCharacterId);
   return { ok: true };
 }

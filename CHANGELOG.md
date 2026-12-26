@@ -4,15 +4,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-### Fixed (spells at the table)
-- The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
-- A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
-- In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
-- Spiritual Weapon is no longer offered for an Opportunity Attack.
-
-### Added (forms by a spell)
-- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on.
-
 ### Upgrading from 1.2.0
 
 Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
@@ -27,7 +18,7 @@ docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
 ```
 
 2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
-3. In the same menu: **Update SRD character options**. A Life cleric's domain spells and the subraces' darkvision come with it.
+3. In the same menu: **Import SRD character options** (**Update SRD character options** where they are there already). A Life cleric's domain spells and the subraces' darkvision come with it.
 
 Steps 2 and 3 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay. SRD creatures have no update: only a first import brings the sentence that heads their legendary actions.
 
@@ -61,6 +52,15 @@ To clean up by hand:
 
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
+### Added (forms by a spell)
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on.
+
+### Fixed (spells at the table)
+- The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
+- A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
+- In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
+- Spiritual Weapon is no longer offered for an Opportunity Attack.
+
 ### Fixed (before the update)
 
 - A feature's spell stored without a level (mapped on an older version) is shown at the level the library has for that spell, not as a cantrip. A spell nothing knows stands under "Other spells".
@@ -80,6 +80,21 @@ Going back means restoring the backup, not only checking out the older code: an 
 - **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
 - A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
 - Builder, Spells step on a wide screen: the rows of the two columns stand on one line again.
+
+### Fixed (a character that leaves the table)
+- When a player leaves a campaign or is removed, or a character is deleted, what the character had going ends, as it did when it was unassigned: effects it cast, grapples and control it had taken. Now also, each time: the spell areas and summoned creatures its concentration held, a readied spell, and its open reaction cards.
+- Asking the DM about the same item again sends no second notice while the first question is open.
+
+### Fixed (items at the table)
+- A wand whose spell grows with its charges (Magic Missiles, Fireballs, Lightning Bolts) and the Staff of Healing's Cure Wounds have **Cast** like every other item's spell, with the charges and the level to choose: the cast is told to the table before the charges are spent. At a table their bare roll is gone.
+
+### Fixed (finds of the smoke test)
+- A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
+- **Add to Initiative** is not offered for a token that is in the order.
+- **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
+
+### Fixed (hidden effects)
+- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
@@ -130,6 +145,9 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
 
 ### Changed (sheet, spells, items, print)
+- A character's own page (no campaign) shows its rolls and casts in the same log as the table.
+- In the log a spell cast without a die is a row with its slot level, potions, items, class features and Hit Dice carry their own symbols, and a long dice formula wraps between its terms.
+- In the log a cast is one row: its damage and healing join it, and a total typed from your own dice shows as the cast with a "typed" mark. A sheet's cast no longer stands under another creature's turn, and a hidden creature's turn keeps "DM only".
 - The roll menu, the contest card, saved rolls and the opened item show their facts with symbols: no pills, the price with its coin, a real minus on the creature block.
 - On a phone the print preview shows the whole page instead of cutting it off.
 - A picker without a search field stands closer under its head and over its buttons.
@@ -195,6 +213,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A row opened at the end of the log is scrolled into view with its details.
 - The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
+- A druid built with the character builder counts as proficient with shields: no more "Cast anyway?" or disadvantage for holding a wooden shield.
 
 ### Fixed (held spells)
 - A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once, with the feature it comes from, a ritual and the options chosen.

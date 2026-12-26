@@ -212,13 +212,16 @@ describe('apply', () => {
   });
 
   it('leaves exhaustion 6 to the DM\'s confirm, in auto too', async () => {
-    await setSheet({ exhaustionLevel: 5 });
+    await setSheet({ exhaustionLevel: 5, hp: { maximum: 30, current: 10, temporary: 0 } });
     const dayId = randomUUID();
     const res = await withDice([1, 1], () => send('apply', day({ hours: 9, dayId })));
     expect(res.body.characters).toMatchObject([{ status: 'waiting', after: { exhaustionLevel: 6 } }]);
     expect((await stored()).exhaustionLevel).toBe(5);
     await send('confirm', { dayId, characters: [{ characterId: aldra, ...res.body.characters[0].after }] });
     expect((await stored()).exhaustionLevel).toBe(6);
+    await barrier();
+    // The hit points did not move, the word that it is dead goes with them.
+    expect(heard.alice.filter(([e]) => e === 'character.hp.updated').at(-1)?.[1]).toMatchObject({ hp: { dead: true } });
     expect((await send('preview', day())).body.characters).toMatchObject([{ status: 'dead' }]);
   });
 

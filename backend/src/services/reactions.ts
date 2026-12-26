@@ -290,6 +290,12 @@ export async function skipEventCardsOf(campaignId: string, tokenId: string, spen
   await Promise.all(closing);
 }
 
+/** These tokens' creatures are played by nobody any more: every open card of theirs goes on as Skip, an event's by its own work. */
+export async function skipCardsOf(io: Server, campaignId: string, tokenIds: ReadonlySet<string>): Promise<void> {
+  await Promise.all([...offers.values()].filter((held) => held.campaignId === campaignId && tokenIds.has(held.offer.reactorTokenId))
+    .map((held) => finish(io, held, 'skip', 'dm').catch((err) => logger.warn('reaction close failed', { err }))));
+}
+
 /** Close an open card and tell everyone it was offered to (`reaction.resolved`); false where it was closed already. */
 export async function endOffer(io: Server, id: string, choice: 'use' | 'skip', by: ReactionResolved['by']): Promise<boolean> {
   const held = offers.get(id);

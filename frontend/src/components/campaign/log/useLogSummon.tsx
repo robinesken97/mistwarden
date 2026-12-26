@@ -16,7 +16,7 @@ import { playedGameSystem } from '@/constants/game-systems';
 import { spellKey } from '@/utils/rules/effects/summons';
 import { requestSummon, saidSummon, summonAt, summonSpell, type SummonCast } from '@/utils/summoning';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import type { LogBlock, LogMessage } from './model';
+import type { LogBlock } from './model';
 import { CAP } from './parts';
 import { LOG_BUTTON } from './Said';
 
@@ -34,17 +34,21 @@ function casterOf(name: string, senderId: string | null, campaign: Table, tokens
 /** The casts whose creatures the DM may still place, by the key of their line. */
 export function openSummons(blocks: readonly LogBlock[], campaign: Table, tokens: readonly Token[], placed: readonly string[]): Map<string, SummonCast> {
   const newest = new Map<string, SummonCast>();
+  // What a sheet said: a message as written, or the cast row made of it (sheetLines.ts).
+  const said = (logKey: string, text: string, userId: string | null) => {
+    const cast = saidSummon(text);
+    const caster = cast && casterOf(cast.caster, userId, campaign, tokens);
+    if (cast && caster) newest.set(caster, { casterCharacterId: caster, spell: cast.spell, slotLevel: cast.slotLevel, logKey });
+  };
+  // One pass in block order: the newest cast of each caster wins, whether an event or a line told it.
   for (const block of blocks) {
     if (block.kind === 'group') {
-      for (const { key, cast, status } of block.entries) {
+      for (const { key, cast, line, status } of block.entries) {
+        if (line) said(key, line.text, line.userId);
         const summon = cast && status?.kind !== 'cancelled' ? summonAt(cast.spell, cast.slotLevel) : null;
         if (cast && summon) newest.set(cast.characterId, { casterCharacterId: cast.characterId, ...summon, logKey: key });
       }
-    }
-    if (block.kind !== 'message' || block.whisper || block.state.kind !== 'sent') continue;
-    const said = saidSummon(block.text);
-    const caster = said && casterOf(said.caster, (block as LogMessage).message.userId, campaign, tokens);
-    if (said && caster) newest.set(caster, { casterCharacterId: caster, spell: said.spell, slotLevel: said.slotLevel, logKey: block.key });
+    } else if (block.kind === 'message' && !block.whisper && block.state.kind === 'sent') said(block.key, block.text, block.message.userId);
   }
   return new Map([...newest.values()]
     .filter((cast) => !placed.includes(cast.logKey!)

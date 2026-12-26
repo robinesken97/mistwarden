@@ -281,7 +281,14 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
             isOpen={uploadDoc}
             onClose={() => setUploadDoc(false)}
             // Uploaded at campaign scope, so it is the campaign's own and listed with no share step.
-            onSuccess={() => { void h.reload(); }}
+            onSuccess={(asset, sees) => {
+              void h.reload().then(() => {
+                if (sees !== 'players') return;
+                h.loadClassLines();
+                setDialog({ type: 'who', key: `d:${asset.id}` });
+              });
+            }}
+            askAudience
             defaultType={AssetType.DOCUMENT}
             defaultScope={AssetScope.CAMPAIGN}
             defaultCampaignId={campaign?.id}

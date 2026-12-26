@@ -203,8 +203,11 @@ export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 
   ];
 }
 
+/** An attack row as it is shown. `damageParts`: a transformation's attack only, every part of its damage, the first being `damageRoll` (rules/transform.ts formAttacks); never stored. */
+export type ShownAttack = Omit<FifthEditionAttack, 'mode'> & { damageParts?: Array<{ expression: string; type: string | null }> };
+
 /** What an attack row sends to a target: the first damage it can roll, and the weapon's properties and ability. */
-export function weaponInput(attack: Omit<FifthEditionAttack, 'mode'>, derived: DerivedAttack | undefined, riders: readonly AttackRider[]): WeaponAttackInput {
+export function weaponInput(attack: ShownAttack, derived: DerivedAttack | undefined, riders: readonly AttackRider[]): WeaponAttackInput {
   const line = firstRollable(damageLines(attack));
   return {
     name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: [...riders],

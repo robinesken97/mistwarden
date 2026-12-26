@@ -23,6 +23,7 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
+import { takeControl } from '../../services/effectControl';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(15000);
@@ -119,6 +120,23 @@ afterAll(async () => {
 });
 
 describe('taking and giving back control', () => {
+  it('leaves the token to the DM where the one named stopped playing before it came into force', async () => {
+    await setController(ilseId);
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'captain', appliedById: gmId, effect: toJson(dominate()), control: { controlledBy: odoId, endsOnDamage: false } } });
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: odoId, campaignId } }, data: { role: 'SPECTATOR' } });
+    try {
+      await takeControl(campaignId, [id]);
+      expect(await controller()).toBeNull();
+      expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).control).toEqual({ controlledBy: null, returnsTo: ilseId, endsOnDamage: false, held: true });
+    } finally {
+      await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: odoId, campaignId } }, data: { role: 'PLAYER' } });
+    }
+    // It goes back as any other does.
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    await sleep(200);
+    expect(await controller()).toBe(ilseId);
+  });
+
   it('hands the token to the controller, and back to whoever had it when the effect ends', async () => {
     await setController(ilseId);
     const state = waitForEvent<{ effects: View[] }>(odo, 'effects.state');

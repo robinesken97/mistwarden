@@ -309,21 +309,46 @@ export async function tellIdentified(campaignId: string, userId: string, charact
   return sent.ok ? null : sent.error;
 }
 
-/** `item.secrets.changed`: a DM's open list of this character's entries is out of date. */
-export const tellSecretsChanged = (campaignId: string, characterId: string): Promise<void> =>
-  bestEffort('item.secrets.changed', () => toGms(getSocketInstance(), campaignId, (s) => s.emit('item.secrets.changed', { characterId })));
+/** The questions the DMs were sent (`item.identify.asked`), by when, oldest first. In memory: after a restart an item can be asked about again. */
+const openQuestions = new Map<string, { at: number; about: string }>();
+/** How long an item is not asked about again. Short: the DM's page shows a question for some seconds and keeps none. */
+const QUESTION_TTL_MS = 30 * 1000;
+const aboutSheet = (campaignId: string, characterId: string): string => JSON.stringify([campaignId, characterId]);
+/** Forget every open question (tests). */
+export const clearItemQuestions = (): void => openQuestions.clear();
+
+/** `item.secrets.changed`: a DM's open list of this character's entries is out of date. What was asked about its items is answered by the change. */
+export const tellSecretsChanged = (campaignId: string, characterId: string): Promise<void> => {
+  for (const [key, { about }] of openQuestions) if (about === aboutSheet(campaignId, characterId)) openQuestions.delete(key);
+  return bestEffort('item.secrets.changed', () => toGms(getSocketInstance(), campaignId, (s) => s.emit('item.secrets.changed', { characterId })));
+};
 
 /**
  * `item.identify.ask`: the DMs are sent a card (`item.identify.asked`), with the entries that carry the row's name; none
- * says it is an ordinary item. The player is answered the same either way, before anything is looked up.
+ * says it is an ordinary item. The player is answered the same either way, before anything is looked up, and also where the
+ * question about that item is open already: then no second card goes out.
  */
 export function askToIdentify(io: Server, campaignId: string, userId: string, character: Pick<Character, 'id' | 'name' | 'data'>, asked: IdentifyAsk): { ok: true; asked: true } | { ok: false; error: string } {
   const { inventory } = sheetInventory(character.data);
   if (rec(inventory[asked.inventoryIndex]).name !== asked.name) return { ok: false, error: 'The inventory changed: open the sheet again' };
+  const about = aboutSheet(campaignId, character.id);
+  const key = JSON.stringify([about, asked.name]);
+  const now = Date.now();
+  for (const [old, { at }] of openQuestions) {
+    if (now - at < QUESTION_TTL_MS) break;
+    openQuestions.delete(old);
+  }
+  if (openQuestions.has(key)) return { ok: true, asked: true };
+  const question = { at: now, about };
+  openQuestions.set(key, question);
+  // No DM was sent it: it is not open, and may be asked again.
+  const unasked = () => { if (openQuestions.get(key) === question) openQuestions.delete(key); };
   void (async () => {
     const secrets = await prisma.itemSecret.findMany({ where: { campaignId, characterId: character.id, kind: 'unidentified', visibleName: asked.name }, select: { id: true }, orderBy: { createdAt: 'asc' } });
     const card = { characterId: character.id, characterName: character.name, userId, inventoryIndex: asked.inventoryIndex, name: asked.name, secretIds: secrets.map((s) => s.id) };
-    await toGms(io, campaignId, (s) => s.emit('item.identify.asked', card));
-  })().catch((error) => logger.warn('item.identify.asked not sent', { err: error }));
+    let sent = false;
+    await toGms(io, campaignId, (s) => { s.emit('item.identify.asked', card); sent = true; });
+    if (!sent) unasked();
+  })().catch((error) => { unasked(); logger.warn('item.identify.asked not sent', { err: error }); });
   return { ok: true, asked: true };
 }

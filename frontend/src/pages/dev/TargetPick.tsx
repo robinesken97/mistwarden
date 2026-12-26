@@ -5,17 +5,16 @@
 // ?step=1..6, ?spell=fireball (default) | hold (Hold Person: a count and a range,
 // a humanoid check, a condition on a fail, no damage), ?card= (steps 3 and 5: a state of the card, targetPick/StateCard.tsx), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
-// pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
+// pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, a giant spell's log),
 // ?spell=delayed (Delayed Blast Fireball: the longest SRD name with a save and damage, Fireball's targets; the Lich casts it),
 // ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default),
-// ?grid=shared (a giant cast's sums on the text's lines, opened beside their groups), ?amount=middle (step 6 wide: the amount on the row's middle).
 //   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
 //   3  The save request as one target's owner sees it (a prompt over the map, the DC only on their own save).
 //   4  The GM while the saves come in: who has rolled, who is waiting, the map's marks.
 //   5  Resolved: what each target takes (half, a defense), the condition on a fail, Apply.
 //   Steps 3 to 5 show the table's own cards (components/campaign/combat/CombatCards.tsx) where the table notices stand, over the map.
-//   6  The log: the Dice tab (version 3) and the sheet's wide protocol, from one stored event.
+//   6  The log: beside the map and on a sheet's own width, from one stored event.
 // Every step reads one CombatEvent (PR #392's types) of the cast, by its stage.
 // Names: SRD 5.1 or invented.
 // ============================================
@@ -172,7 +171,7 @@ export default function TargetPick() {
     </div>
   );
 
-  // Step 6, view sheet (default): the sheet page's protocol in its wide form, the sheet's own width (max 1100 px), no rail.
+  // Step 6, view sheet (default): the log at the sheet's own width (max 1100 px), no rail.
   if (STEP === 6 && VIEW === 'sheet') {
     return (
       <main className="flex h-dvh min-h-0 flex-col bg-canvas text-ink">
@@ -180,8 +179,8 @@ export default function TargetPick() {
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface p-4"><LogList event={event} spell={spell} form="auto" viewer={VIEWER} flags={FLAGS} /></div>
-          <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><LogList event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div>
+          <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The log at a sheet\'s width, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
         </div>
       </main>
     );
@@ -189,13 +188,13 @@ export default function TargetPick() {
 
   const rail = (() => {
     if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} plain={PLAIN} scroll={query.has('scroll')} spent={SPENT} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     return (
       <div className="relative flex min-h-0 flex-1 flex-col">
         <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
         <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-          <LogList event={event} spell={spell} form="narrow" viewer={STEP === 3 ? 'tamsin' : 'gm'} flags={FLAGS} />
+          <LogList event={event} spell={spell} viewer={STEP === 3 ? 'tamsin' : 'gm'} flags={FLAGS} />
         </div>
       </div>
     );

@@ -22,7 +22,7 @@ const TEXT_ALLOWED: Record<string, string> = {
   'utils/libraryRowMeta.ts': 'split into parts by the row that draws it',
   'components/campaign/log/rollEntry.ts': 'splits the sent label',
   'components/character/useSheetActions.tsx': 'the label of a roll as it is sent and stored',
-  'components/character/play/PlayRollLog.tsx': 'splits the sent label',
+  'components/campaign/log/sheetLines.ts': 'splits the sent line',
   'components/campaign/map/namePlates.ts': 'cuts a name that does not fit its plate on the map',
   'utils/reapplyEdits.ts': 'cuts a long value in a message',
   'components/campaign/map/paint/savePaint.ts': 'a log line for the developer',

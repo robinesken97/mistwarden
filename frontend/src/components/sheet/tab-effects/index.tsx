@@ -39,7 +39,8 @@ import type { EffectView } from '@/types/effects';
 import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
-import { conditionKey } from '@/utils/conditions';
+import { HiddenMark } from '@/components/ui/HiddenMark';
+import { conditionKey, keptConditions } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
 import { effectLeft, timeSpan } from '@/utils/effectView';
@@ -280,6 +281,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const handHelping = hand.filter((h) => h.ring !== 'harms');
   const handAgainst = hand.filter((h) => h.ring === 'harms');
 
+  const kept = keptConditions(data);
   const conditions = conditionRows(mods.conditions, data.conditions ?? []);
   const level = shownExhaustion(data.exhaustionLevel, mods.conditions);
   const hasWord = (names: readonly string[]) => names.some((name) => conditionKey(name) === 'exhausted');
@@ -390,7 +392,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
                 const prone = conditionKey(condition.name) === 'prone' ? standUp : null;
                 const up = mayStand ? prone : null;
                 return <SheetRow key={condition.name} tone={condition.ring} title={condition.name} symbol={<StateIcon name={conditionState(condition.name).icon} />}
-                  parts={[...condition.facts, up && (up.refused ?? up.refusal ?? (up.cost && `${up.cost} to stand up`)), !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
+                  parts={[kept.has(conditionKey(condition.name)) && <HiddenMark key="hidden" />, ...condition.facts, up && (up.refused ?? up.refusal ?? (up.cost && `${up.cost} to stand up`)), !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
                   trailing={up ? <SheetRowButton className={slot} loading={up.pending} disabled={!!up.refusal} onClick={up.stand}>Stand up</SheetRowButton>
                     : live && condition.removable && !prone?.counted ? trailing('Remove', condition.name, () => live.toggleCondition(condition.name)) : idle}
                   {...opening(`cond:${condition.name}`, condition.text ? { first: sourced && <ConditionSource token={token!} condition={sourced} />, actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown terms>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />;

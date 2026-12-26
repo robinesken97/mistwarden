@@ -37,6 +37,7 @@ import logger from '../utils/logger';
 import type { WallSegment } from '../types/walls';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { afterTokenMoved } from './tokenMoved';
+import { memberSent } from './forcedMove';
 import { withinReach, type ReachMap } from './reactions';
 import { resendInitiativeState } from './initiative';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -125,8 +126,10 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   const tokens = readTokens(map.tokens);
   const token = tokens.find((t) => t.id === data.tokenId);
-  if (!token) return refuse('Token not found');
-  if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only teleport your own token');
+  // One a player is not sent is answered as one that is not there, after the same work.
+  if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) {
+    return refuse(!gm && (await memberSent(actor.campaignId, actor, data.tokenId)) ? 'You can only teleport your own token' : 'Token not found');
+  }
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');
 
   const size = token.size ?? { width: 1, height: 1 };
@@ -143,6 +146,7 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
   }
   const takeAlong = data.takeAlong ?? [];
   if (takeAlong.length > reach.takeAlong) return refuse(reach.takeAlong === 0 ? `${data.spell} takes no one along` : `${data.spell} takes along at most ${reach.takeAlong}`);
+  for (const otherId of takeAlong) if (!(await memberSent(actor.campaignId, actor, otherId))) return refuse('Token not found');
   const fight = getState(actor.campaignId);
   if (data.vanish && !(fight.active && fight.combatants.some((c) => c.tokenId === token.id))) return refuse('Vanishing lasts until the next turn: only in a fight, for a creature in it');
 

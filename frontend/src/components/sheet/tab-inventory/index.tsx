@@ -71,6 +71,7 @@ import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunemen
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { levelLabel } from '@/utils/combatEventRows';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
@@ -125,6 +126,27 @@ function imbuedPart(row: InventoryItem): ReactNode[] {
   const held = readImbued(row);
   if (!held) return [];
   return [<span key="imbued" className="whitespace-nowrap"><SymbolGlyph src={choiceDisc(/^class:([^:]+):/.exec(held.feature)?.[1], held.feature, held.option).src} className="mr-1.5 inline-block size-4.5 align-middle" />{held.name}</span>];
+}
+
+/** A spell an item casts. One that grows with its charges has them to choose, as many as are left and its highest level takes. */
+function ItemSpellRow({ item, spell, left, loading, disabled, onCast }: { item: string; spell: ItemSpell; left: number; loading: boolean; disabled: boolean; onCast: (charges: number) => void }) {
+  const [chosen, setChosen] = useState(spell.charges);
+  const most = spell.perCharge ? Math.max(spell.charges, Math.min(left, spell.charges + (spell.maxLevel ?? 9) - spell.level)) : spell.charges;
+  const spent = Math.min(chosen, most);
+  const words = (n: number) => `${n} charge${n === 1 ? '' : 's'}`;
+  return (
+    <li className="flex min-h-11 items-center justify-between gap-3">
+      <span>
+        {spell.name}
+        {most > spell.charges
+          ? <Select aria-label={`Charges for ${spell.name}`} value={spent} onChange={(e) => setChosen(Number(e.target.value))} className="-ml-3 mt-1 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
+              {Array.from({ length: most - spell.charges + 1 }, (_, i) => <option key={i} value={spell.charges + i}>{`${words(spell.charges + i)}, ${levelLabel(spell.level + i)}`}</option>)}
+            </Select>
+          : <span className="text-ink-muted">, {left < spell.charges ? 'needs ' : ''}{words(spell.charges)}</span>}
+      </span>
+      <SheetRowButton loading={loading} disabled={left < spell.charges || disabled} aria-label={`Cast ${spell.name} from ${item}`} onClick={() => onCast(spent)}>Cast</SheetRowButton>
+    </li>
+  );
 }
 
 /** An item's charges as the sketch's dots, the ones left first: pressed, a dot spends it and those after it, or gives it back. */
@@ -551,9 +573,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const scroll = live && quantity >= 1 && scrollSpellOf(row);
     const spent = row.ammoSpent ?? 0;
     const ammo = items && (ammoKindOf(row) || spent > 0);
-    const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge;
     const itemSpells = live ? itemSpellsOf(row) : undefined;
-    const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
+    const spells = table ? itemSpells?.spells ?? [] : [];
+    // At a table a wand's spell is cast, told to the server, never its bare dice.
+    const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge && !spells.some((spell) => spell.perCharge);
     const max = chargesOf(row);
     const left = max ? max.max - max.used : 0;
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
@@ -583,7 +606,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         onAnswer={(spend) => { answered(name, spend); setAskingUse(null); live!.useItem(index, name, 1, spend); }} />,
       castAsk && (
         <SpendAsk key="ask-cast" count={castAsk.charges} without="Just cast" onBack={() => { answered(name); setAskingCast(null); }}
-          onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend); }} />
+          onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend, castAsk.perCharge && castAsk.charges); }} />
       ),
       gearAsk && (
         <GearPanel key="ask-gear" row={row} inventory={inventory} character={props.character} busy={kit.gear.busy} own={kit.own} suggest={chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask'}
@@ -596,14 +619,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       spells.length > 0 && !castAsk && (
         <ul key="spells" aria-label={`Spells of ${name}`}>
           {spells.map((spell) => (
-            <li key={spell.name} className="flex min-h-11 items-center justify-between gap-3">
-              <span>
-                {spell.name}
-                <span className="text-ink-muted">, {left < spell.charges ? 'needs ' : ''}{spell.charges} charge{spell.charges === 1 ? '' : 's'}</span>
-              </span>
-              <SheetRowButton loading={items!.busy === `cast ${index} ${spell.name}`} disabled={left < spell.charges || !!items!.busy} aria-label={`Cast ${spell.name} from ${name}`}
-                onClick={() => (chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask' && spell.charges ? setAskingCast({ index, was: JSON.stringify(row), spell }) : table!.cast(index, name, spell.name))}>Cast</SheetRowButton>
-            </li>
+            <ItemSpellRow key={spell.name} item={name} spell={spell} left={left} loading={items!.busy === `cast ${index} ${spell.name}`} disabled={!!items!.busy}
+              onCast={(spent) => (chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask' && spent ? setAskingCast({ index, was: JSON.stringify(row), spell: { ...spell, charges: spent } }) : table!.cast(index, name, spell.name, undefined, spell.perCharge && spent))} />
           ))}
         </ul>
       ),

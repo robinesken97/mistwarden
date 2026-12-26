@@ -282,9 +282,9 @@ export function combatEventRows(event: CombatEventSent, opts: RowOptions = {}): 
 // ── Column sizing (rule 3) ──
 
 export interface CombatColumns {
-  /** The totals a list shows, as text: pass them as `extra` to DiceResult's rollColumns so the dice log keeps one total column. */
+  /** The totals a list shows, as text. */
   totals: string[];
-  /** The total column's width in digits, two at least (rollColumns' rule). */
+  /** The total column's width in digits, two at least. */
   digits: number;
   /** The damage column: none sent, an amount alone, or an amount with what changed it (marks) under it. */
   damage: 'none' | 'amount' | 'changed';

@@ -11,6 +11,7 @@ import { Router, Response } from 'express';
 import type { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
+import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { applyDowntime, previewDowntime } from '../services/downtime';
 import { DowntimeApplySchema, DowntimePreviewSchema } from '../validators/downtime';
@@ -35,7 +36,7 @@ const answer = <T>(schema: z.ZodType<T>, work: (campaignId: string, userId: stri
     }
   };
 
-router.post('/preview', campaignGM, answer(DowntimePreviewSchema, (campaignId, _userId, body) => previewDowntime(campaignId, body)));
-router.post('/apply', campaignGM, answer(DowntimeApplySchema, applyDowntime));
+router.post('/preview', campaignGM, gmActionLimiter, answer(DowntimePreviewSchema, (campaignId, _userId, body) => previewDowntime(campaignId, body)));
+router.post('/apply', campaignGM, gmActionLimiter, answer(DowntimeApplySchema, applyDowntime));
 
 export default router;

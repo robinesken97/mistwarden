@@ -26,6 +26,13 @@ describe('creatureMenuView', () => {
     expect(creatureMenuView(dragon, table({ selected: [ogre, spawn] })).groupIds).toBeUndefined();
   });
 
+  it('knows who is in the order, in every game system', () => {
+    for (const fifthEdition of [true, false]) {
+      expect(creatureMenuView(ogre, table({ fifthEdition })).inOrder).toBe(true);
+      expect(creatureMenuView({ ...ogre, id: 'other' }, table({ fifthEdition })).inOrder).toBe(false);
+    }
+  });
+
   it('knows a lair only of a creature of the order with lair actions, and whether it is marked', () => {
     expect(creatureMenuView(dragon, table()).inLair).toBe(false);
     expect(creatureMenuView(dragon, table({}, true, { dragon: {} })).inLair).toBe(true);
@@ -52,7 +59,7 @@ describe('creatureMenuView', () => {
   });
 
   it('offers an object nothing, and a table of another system the group roll alone', () => {
-    expect(creatureMenuView({ ...dragon, type: TokenType.OBJECT }, table({ selected: [dragon, ogre] }))).toEqual({});
-    expect(creatureMenuView(dragon, table({ fifthEdition: false, selected: [dragon, ogre] }))).toEqual({ groupIds: ['dragon', 'ogre'] });
+    expect(creatureMenuView({ ...dragon, type: TokenType.OBJECT }, table({ selected: [dragon, ogre] }))).toEqual({ inOrder: true });
+    expect(creatureMenuView(dragon, table({ fifthEdition: false, selected: [dragon, ogre] }))).toEqual({ groupIds: ['dragon', 'ogre'], inOrder: true });
   });
 });

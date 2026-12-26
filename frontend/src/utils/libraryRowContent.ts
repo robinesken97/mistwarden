@@ -387,7 +387,7 @@ function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof 
   return base ? [base, m[1] as SpellTier] : null;
 }
 // An iPad types a curly apostrophe: "Hunter’s Mark" is the same spell.
-/** The glyph a spell's name earns, with its tier. The dice log's cast lines read this alone (PlayRollLog.tsx), so it knows glyph files only; `spellMarkOf` has the other symbols. */
+/** The glyph a spell's name earns, with its tier. It knows glyph files only; `spellMarkOf` has the other symbols. */
 export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {
   const family = spellFamily(spellKey(name), SRD_SPELL_GLYPHS, SPELL_TIERS);
   const src = family && ICON_URLS[`glyph-${SRD_SPELL_GLYPHS[family[0]]}`];

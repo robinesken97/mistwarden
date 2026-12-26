@@ -13,8 +13,13 @@ import { takeOffDocumentLists } from '../utils/documentViewers';
 import { bestEffort, getSocketInstance, clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
 import { rememberDeparture } from '../websocket/memberDepartures';
 import { zonesAfterMembers } from './areaZones';
+import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
+import { releaseControlOf } from './effectControl';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
+
+/** What ended at the table with the characters of a member taken out, for tellTableMemberLeft. */
+export interface LeftBehind { forms: LeftForm[]; effects: LeftEffects[] }
 
 /** Why a member was not taken out: not a member, the GM, or the campaign's owner. */
 export type TakeOutRefusal = 'not-member' | 'gm' | 'owner';
@@ -40,13 +45,14 @@ export type TakeOutRefusal = 'not-member' | 'gm' | 'owner';
  * give this member the seat just before they were taken out, leaving the
  * campaign with no GM.
  *
- * A form a character of theirs is in ends with it (services/transform.ts), added to `forms` for tellTableMemberLeft.
+ * A form a character of theirs is in ends with it (services/transform.ts), and so does what it set in motion
+ * (services/characterLeaving.ts); both are put in `behind` for tellTableMemberLeft.
  */
 export async function takeMemberOut(
   campaignId: string,
   userId: string,
   reason: MemberLeftReason,
-  forms: LeftForm[] = []
+  behind: LeftBehind = { forms: [], effects: [] }
 ): Promise<TakeOutRefusal | null> {
   const checkFirst = reason === 'left' ? 'owner' : 'gm';
   return inSerializableTransaction(async (tx): Promise<TakeOutRefusal | null> => {
@@ -72,7 +78,8 @@ export async function takeMemberOut(
     // with it: a character that still named the campaign stayed readable by
     // every member and editable by the GM, and each save the owner made was
     // still sent to the table they had left.
-    forms.splice(0, forms.length, ...(await endFormsLeaving(tx, { userId, campaignId })));
+    behind.forms = await endFormsLeaving(tx, { userId, campaignId });
+    behind.effects = await endEffectsLeaving(tx, { userId, campaignId });
     await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
     await takeOffDocumentLists(tx, userId, [campaignId]);
     // Before the delete commits. Read only while the membership is absent,
@@ -87,10 +94,10 @@ export async function takeMemberOut(
  * Tell everyone a member taken out of the campaign is gone: their open
  * connections to it leave it, each told why (`reason`: the GM removed them,
  * or they left), the table is sent who is online now, and its pages refresh
- * their member lists (`roster.updated`, `member.left`). `forms`: those that
+ * their member lists (`roster.updated`, `member.left`). `behind`: what
  * ended with it (takeMemberOut). Never throws: the membership is already gone.
  */
-export async function tellTableMemberLeft(userId: string, campaignId: string, reason: MemberLeftReason, forms: readonly LeftForm[] = []): Promise<void> {
+export async function tellTableMemberLeft(userId: string, campaignId: string, reason: MemberLeftReason, behind: LeftBehind = { forms: [], effects: [] }): Promise<void> {
   // A socket caches the campaign from when it authenticated, so without this
   // the person carries on playing until they close the tab. Best-effort: a
   // socket layer that is not up must not fail the request.
@@ -102,7 +109,9 @@ export async function tellTableMemberLeft(userId: string, campaignId: string, re
   // Worked out after the clear, so the set no longer counts them.
   await broadcastPresence(campaignId);
   announceRosterChange(userId, [campaignId], 'member.left');
-  await formsLeft(forms);
+  await effectsLeft(behind.effects);
+  await releaseControlOf(campaignId, userId);
+  await formsLeft(behind.forms);
   // Their tokens stay, and no player controls them now.
   await bestEffort('zones after a member left', () => zonesAfterMembers(getSocketInstance(), campaignId));
 }

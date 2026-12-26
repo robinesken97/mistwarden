@@ -175,17 +175,18 @@ export async function backfillCreatureProficiency(
     const plan = planStatBlockBackfill(statBlock);
     if (!plan) continue;
 
-    result.changed += 1;
-    result.customEntries += plan.customCount;
-    result.changes.push({ creatureId: creature.id, name: creature.name, ...plan.change });
-
     if (!dryRun) {
-      // Only the row as read: one edited meanwhile is left to the next run.
-      await prisma.creatureTemplate.updateMany({
+      // Only the row as read: one edited meanwhile is left to the next run, and not counted.
+      const { count } = await prisma.creatureTemplate.updateMany({
         where: { id: creature.id, updatedAt: creature.updatedAt },
         data: { statBlock: plan.statBlock as object },
       });
+      if (count === 0) continue;
     }
+
+    result.changed += 1;
+    result.customEntries += plan.customCount;
+    result.changes.push({ creatureId: creature.id, name: creature.name, ...plan.change });
   }
 
   logger.info(

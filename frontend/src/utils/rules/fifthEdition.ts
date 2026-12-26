@@ -1441,8 +1441,8 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
 
 /** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
 export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
-/** A proficiency box's text as its words: "Light armor, medium armor and shields". */
-export const proficiencyWords = (text: string): string[] => text.split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
+/** A proficiency box's text as its words: "Light armor, medium armor and shields". A note in brackets (the SRD druid's shields) is not part of one. */
+export const proficiencyWords = (text: string): string[] => text.replace(/\([^)]*\)/g, '').split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
 /** An item's name as the tables list it: "+1 Longsword", "Longswords" → "longsword". */
 export const proficiencyItemName = (name: string): string => proficiencyWord(name.replace(/^\s*(an?|the)\s+/i, '').replace(/^\+\d+\s*/, ''));
 

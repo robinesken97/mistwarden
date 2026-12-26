@@ -29,7 +29,7 @@ import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-e
 import { MENU_ROLL, notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { CastRow, type RiderPicks, type RowCasting } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { dieForExpression } from '@/utils/rollFormula';
@@ -55,7 +55,7 @@ import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
   PLUS, attackLine, bonusOf, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderSameAsBelow, riderFact, riderSpends, riderState, twoHanded,
-  HELD, type DamageLine, weaponInput, weaponRoll,
+  HELD, type DamageLine, weaponInput, weaponRoll, type ShownAttack,
 } from './model';
 
 export type Pick_ = RiderPicks[0][string][number];
@@ -70,7 +70,7 @@ export interface RiderContext {
 export interface AttackBlockProps {
   /** Real dice (useSheetView). */
   realDice?: boolean | undefined;
-  attack: Omit<FifthEditionAttack, 'mode'>;
+  attack: ShownAttack;
   derived?: DerivedAttack;
   /** A second row of the same attack with another cost (Flurry of Blows): its own name and fact, the request still the attack's. */
   variant?: { title: string; fact: string; bonus: 'flurry'; refuse?: string; accepted?: (ki?: boolean) => unknown };

@@ -221,6 +221,19 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   return sent;
 }
 
+/**
+ * What becomes of each field of the event on its way to a player: `plain` goes as it is, `shaped` as projectCombatEvent
+ * makes it, `kept` never. A new field of CombatEvent does not compile until it is listed here, and goes to no player before.
+ */
+export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | 'shaped' | 'kept'>> = {
+  id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
+  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
+  heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped',
+  missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', action: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
+  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
+};
+const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
+
 /** What a masked actor's `cast` goes as: what is rolled against. */
 const KIND_OF_ROLL = { ac: 'attack', dc: 'save', none: 'effect' } as const;
 
@@ -260,7 +273,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, redirect, redirected: _redirected, dmWindow, awaitsDamage, awaitsForm, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, awaitsForm, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
   const formsLeft = viewer.controlsActor ? (awaitsForm ?? []).filter((id) => sees(viewer, id)) : [];
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
@@ -271,7 +284,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     : event.against;
   const reacted = reactionsFor(viewer, reactions);
   return {
-    ...rest,
+    ...(Object.fromEntries(Object.entries(event).filter(([key]) => PLAIN_EVENT_FIELDS.has(key))) as Pick<CombatEvent, 'id' | 'stage' | 'round' | 'secret' | 'createdAt'>),
     // Healing stays `heal`: each target they are sent shows it anyway.
     kind: actorMasked && kind === 'cast' ? KIND_OF_ROLL[event.against?.kind ?? 'none'] : kind,
     groupId: actorMasked ? null : groupId,
