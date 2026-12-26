@@ -469,7 +469,7 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     expect(await call(player, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' })).toMatchObject({ ok: true, spent: true, ammoName: '+1 Arrows', left: 3 });
   });
 
-  it('takes and tells another who controls the token no more than the attack needs', async () => {
+  it('tells another who controls the token nothing of the ammunition', async () => {
     const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
     fight();
     const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Nils', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Nils', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
@@ -490,35 +490,46 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     await automation('auto', { ammoCharges: 'suggest' });
     await setSheet({ inventory: QUIVER });
     fight();
-    // Only suggested, the piece is offered to who attacked.
-    expect(await skipped()).toHaveProperty('ammo');
+    expect(await skipped()).not.toHaveProperty('ammo');
     await place({ brann: { controlledBy: otherId } });
     fight();
     expect(await shoot({}, gm)).toHaveProperty('ammo');
   });
 
-  it('offers the arrow to another who controls the token, who may take it by the attack alone', async () => {
-    const spend = (extra: Extra = {}) => call(other, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow', ...extra });
+  /** The offers each member's socket is pushed while `act` runs. */
+  const offersIn = async (act: () => Promise<unknown>) => {
+    const offers: Array<[string, unknown]> = [];
+    const heard = ([['gm', gm], ['player', player], ['other', other]] as const).map(([who, socket]) => {
+      const on = (offer: unknown) => { offers.push([who, offer]); };
+      socket.on('ammo.offer', on);
+      return () => socket.off('ammo.offer', on);
+    });
+    await act();
+    for (let i = 0; i < 20 && offers.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    // What a member was sent before this answer has arrived by it.
+    for (const socket of [gm, player, other]) await call(socket, 'item.ammo.recover', { characterId: 'none' });
+    heard.forEach((off) => off());
+    return offers.sort(([a], [b]) => a.localeCompare(b));
+  };
+  const OFFER = () => ({ characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 });
+
+  it('offers the arrow of an attack by another who controls the token to its player and the DM, who alone may take it', async () => {
+    const spend = (socket = other) => call(socket, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' });
     const refused = { ok: false, error: 'You do not have permission to use this character\'s items' };
     await automation('auto', { ammoCharges: 'suggest' });
-    expect(await spend()).toEqual(refused);
     await place({ brann: { controlledBy: otherId } });
-    expect(await shoot({}, other)).toMatchObject({ ok: true, ammo: { characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 } });
-    expect(await spend({ attack: undefined, weaponIndex: 0 })).toEqual(refused);
-    expect(await spend({ ammoIndex: 1 })).toEqual(refused);
-    expect(await spend({ spend: false })).toEqual(refused);
-    expect(await call(other, 'item.ammo.recover', { characterId: charId })).toEqual(refused);
+    expect(await spend()).toEqual(refused);
+    expect(await offersIn(async () => {
+      const answer = await shoot({}, other);
+      expect(answer).toMatchObject({ ok: true });
+      expect(answer).not.toHaveProperty('ammo');
+    })).toEqual([['gm', OFFER()], ['player', OFFER()]]);
+    expect(await spend()).toEqual(refused);
     expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
-    expect(await spend()).toMatchObject({ ok: true, spent: true, left: 1 });
-    expect(await arrows()).toMatchObject({ quantity: 1 });
-    // By hand nothing is offered, and nothing is told to who asks.
-    await automation('auto', { ammoCharges: 'manual' });
-    expect(await spend()).toEqual(refused);
-    // Not theirs to act with: a token the players are not sent.
-    await automation('auto', { ammoCharges: 'suggest' });
-    await place({ brann: { controlledBy: otherId, visible: false } });
-    expect(await spend()).toEqual(refused);
-    expect(await arrows()).toMatchObject({ quantity: 1 });
+    expect(await spend(player)).toMatchObject({ ok: true, spent: true, left: 1 });
+    // Its own player's attack is answered with the offer, and nobody is sent another.
+    await place();
+    expect(await offersIn(async () => { expect(await shoot()).toHaveProperty('ammo'); })).toEqual([]);
   });
 
   it('gives the arrow back where an attack is refused at its roll', async () => {
@@ -560,6 +571,14 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
     await setSheet({ inventory: QUIVER });
     await automation('auto', { ammoCharges: 'suggest' });
-    expect(await roll(theirs, other)).toMatchObject({ ok: true, ammo: { ammoName: 'Arrows', left: 2 } });
+    expect(await offersIn(async () => { expect(await roll(theirs, other)).toEqual({ ok: true, id: expect.any(String) }); })).toEqual([['gm', OFFER()], ['player', OFFER()]]);
+    // A token they are not sent gives no control: a hidden one, or one left on the table's layer as their own creature is on the spirits'.
+    await automation('auto');
+    const unsent: Array<Record<string, Extra>> = [{ brann: { controlledBy: otherId, visible: false } }, { brann: { controlledBy: otherId }, mira: { layer: 'spirit' } }];
+    for (const tokens of unsent) {
+      await place(tokens);
+      expect(await roll({ characterId: undefined }, other)).toMatchObject({ ok: true });
+      expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    }
   });
 });

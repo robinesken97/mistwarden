@@ -6393,6 +6393,52 @@ describe('flasks thrown by Alice, at a creature with a type, at one without, and
   });
 });
 
+/** Alice's character in Bob's hands, ammunition only suggested (services/itemUse.ts offerShot): what its quiver holds is Alice's and the DM's. */
+describe('an arrow offered for the shot of a character another player controls', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: ReturnType<typeof getState>;
+  let sheet: unknown;
+  let automation: unknown;
+  const answers: unknown[] = [];
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    clearState(campaignId);
+    sheet = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    automation = (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ ...(automation as object | null), ammoCharges: 'suggest' }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(sheet as object), inventory: [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 7 }] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, controlledBy: ids.bob } : t))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    answers.push(await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+1' }, weapon: { name: 'Shortbow' }, weaponAttack: { range: 80, properties: ['ammunition'] } }));
+    answers.push(await ask('bob', 'dice.roll', { expression: '1d1+1', kind: 'attack', purpose: 'Shortbow Attack', tokenId: 'pc', mapId, shot: { characterId: wizardId, attack: 'Shortbow' } }));
+    for (let i = 0; i < 40 && heard.gm.filter(([e]) => e === 'ammo.offer').length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it.each(['gm', 'alice'] as Who[])('%s is offered it, for the attack and for the plain roll', (who) => {
+    const offer = { characterId: wizardId, attack: 'Shortbow', ammoName: 'Arrows', left: 7 };
+    expect(live[who].filter(([e]) => e === 'ammo.offer').map(([, p]) => p)).toEqual([offer, offer]);
+  });
+
+  it.each(['bob', 'carl', 'spec'] as Who[])('%s reads nothing of it', (who) => {
+    expect(JSON.stringify(live[who])).not.toMatch(/arrows|ammo/i);
+  });
+
+  it('nor do the answers to who attacked', () => {
+    for (const answer of answers) expect(answer).toMatchObject({ ok: true });
+    expect(JSON.stringify(answers)).not.toMatch(/arrows|ammo/i);
+  });
+});
+
 /**
  * A hidden creature sneaks up on the players (services/stealth.ts): the GM rolls its Stealth, compares it and asks who is
  * surprised. No member is sent anything of it, live, in an answer, in the history or in the players' AI summary; Alice's own
