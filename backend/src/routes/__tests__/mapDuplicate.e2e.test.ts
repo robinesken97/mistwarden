@@ -266,7 +266,8 @@ describe('who is told', () => {
     const source = await makeSource();
     const client = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     const heard: string[] = [];
-    client.onAny((event: string) => heard.push(event));
+    // Who is online follows every join, on a busy machine only now.
+    client.onAny((event: string) => { if (event !== 'presence.state') heard.push(event); });
     expect((await duplicate(gm, source.id)).status).toBe(201);
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(heard).toEqual([]);
