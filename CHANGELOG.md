@@ -90,6 +90,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
 - The short rest window no longer says that nothing on the sheet changes once a spell slot is chosen to come back.
+- A druid built with the character builder counts as proficient with shields: no more "Cast anyway?" or disadvantage for holding a wooden shield.
 
 ### Fixed (held spells)
 - A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once, with the feature it comes from, a ritual and the options chosen.
