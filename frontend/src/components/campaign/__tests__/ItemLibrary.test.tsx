@@ -78,7 +78,7 @@ describe('Library › Items', () => {
     const lantern = await rowOf('Ferry Lantern');
     // Open, the line drops what the facts repeat.
     expect(lantern.querySelector('.library-row-parts')).toHaveTextContent(/^Gear$/);
-    expect(lantern).toHaveTextContent('Weight2 lbCost5 gp');
+    expect(lantern).toHaveTextContent('Weight2 lbCost5GP');
     expect(lantern).toHaveTextContent('Source: This campaign');
     await open('Moon Charm');
     expect(charm).toHaveTextContent('RarityUncommonAttunementRequired');
@@ -112,7 +112,7 @@ describe('Library › Items', () => {
     expect(within(row).getByText('AC 16')).toBeInTheDocument();
     await open('Chain Mail');
     expect(within(row).queryByText('AC 16')).toBeNull();
-    expect(row).toHaveTextContent('Armor Class16RequirementSTR 13StealthDisadvantageWeight55 lbCost75 gp');
+    expect(row).toHaveTextContent('Armor Class16RequirementSTR 13StealthDisadvantageWeight55 lbCost75GP');
   });
 
   it('opens the menu of a closed row by right click', async () => {

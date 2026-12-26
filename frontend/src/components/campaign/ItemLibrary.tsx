@@ -20,7 +20,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, ShieldHalf, Trash2, Weight, type LucideIcon } from 'lucide-react';
+import { Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, Trash2, Weight, type LucideIcon } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -45,10 +45,11 @@ import { EditorField, EditorHead } from './EditorWindow';
 import { CURSE_NEEDS_TEXT, CurseFields, NEW_CURSE } from './CurseFields';
 import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
-import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { MenuItem } from '@/components/ui/menu';
 import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
+import { nameSymbol } from '@/components/ui/nameSymbol';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -415,6 +416,8 @@ function healing(i: ItemSummary, text: string | null, node: ReactNode): ReactNod
 /** A weapon's properties as parts with their symbols, never a comma list. */
 const PropertyParts = ({ properties }: { properties: string[] }) => <PartsLine spoken parts={properties.map((p) => <WeaponFact key={p} word={capital(p)} />)} />;
 
+const FACT_SYMBOL = cn('mr-1.5 inline-block', ICON_ON_CAPS_14);
+
 /** An opened row's facts, the calm list: only what this item has. */
 export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] {
   const armor = (i.kind === 'armor' || i.kind === 'shield') && i.armorClass;
@@ -428,11 +431,11 @@ export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] 
     // A weapon's damage and properties, an armor's or shield's AC: an item whose type changed keeps the other kind's text unseen.
     [<SymbolGlyph src={itemSymbol('weapon', i).src} className="size-3.5" />, 'Damage', i.kind === 'weapon' && i.damage && (dice.length ? <span className="[&_[role=img]>svg]:size-3.5!"><DiceTerm groups={dice} size={18} /></span> : i.damage)],
     [icon(Info), 'Properties', i.kind === 'weapon' && i.properties.length > 0 && <PropertyParts properties={i.properties} />],
-    [icon(ShieldHalf), 'Armor Class', armor],
-    [icon(Info), 'Requirement', i.strengthReq && `STR ${i.strengthReq}`],
-    [icon(Info), 'Stealth', i.stealthDisadvantage && 'Disadvantage'],
+    [icon(Shield), 'Armor Class', armor],
+    [icon(Info), 'Requirement', i.strengthReq && <>{nameSymbol('STR', { what: 'ability', size: 14, className: FACT_SYMBOL })}STR {i.strengthReq}</>],
+    [icon(Info), 'Stealth', i.stealthDisadvantage && <>{nameSymbol('Disadvantage', { size: 14, className: FACT_SYMBOL })}Disadvantage</>],
     [icon(Weight), 'Weight', showWeight && i.weightLb !== null && pounds(i.weightLb)],
-    [icon(Coins), 'Cost', i.costCp !== null && coinsInWords(i.costCp)],
+    [icon(Coins), 'Cost', i.costCp !== null && <Price costCp={i.costCp} exact around={24} />],
   ];
   return rows.flatMap(([mark, label, value]) => (value ? [{ icon: mark, label, value }] : []));
 }
