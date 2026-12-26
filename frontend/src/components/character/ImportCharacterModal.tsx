@@ -6,20 +6,19 @@
  * with validation, preview, and name conflict handling.
  */
 
+import DropZone from '@/components/ui/DropZone';
 import { useState, useCallback } from 'react';
 import { Upload, AlertCircle, Dices } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
-import { Block, Button, Hint, Modal } from '@/components/ui';
+import { Block, Button, Modal } from '@/components/ui';
 import { ModalLead } from '@/components/ui/Modal';
 import { BlockStack } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
-import { cn } from '@/utils/cn';
-import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import type { CharacterData } from '@/types';
 
 interface ImportCharacterModalProps {
@@ -208,25 +207,7 @@ export default function ImportCharacterModal({
         )}
         {/* File Upload Area */}
         {!previewData && (
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`
-              border-2 border-dashed rounded-lg p-12 text-center transition-all
-              ${isDragging ? 'border-moss-green bg-moss-green/10' : 'border-moss-green/30 hover:border-moss-green/50'}
-            `}
-          >
-            <Upload className="w-16 h-16 text-brand-ink mx-auto mb-4" />
-            <h3 className={cn(CARD_TITLE_CLASS, 'mb-2')}>
-              {isDragging ? 'Drop file here' : 'Upload Character JSON'}
-            </h3>
-            <p className="sr-only">
-              {isTemplate ? 'The file will be published as a template.' : ''}
-            </p>
-            <p className="text-sm text-ink mb-4">
-              Drag and drop a JSON file, or click to browse.
-            </p>
+          <div>
             <input
               type="file"
               accept=".json,application/json"
@@ -234,13 +215,15 @@ export default function ImportCharacterModal({
               className="hidden"
               id="character-file-input"
             />
-            <label
-              htmlFor="character-file-input"
-              className="btn-primary inline-block cursor-pointer"
-            >
-              Choose File
-            </label>
-            <Hint className="mt-4">Maximum file size: 5MB</Hint>
+            <DropZone
+              aria-label="Choose a character JSON file"
+              dragging={isDragging}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => document.getElementById('character-file-input')?.click()}
+              note="A JSON file up to 5 MB."
+            />
           </div>
         )}
 
@@ -339,14 +322,6 @@ export default function ImportCharacterModal({
               />
             </RowGroup>
 
-            {/* Data Preview */}
-            <RowGroup title={isTemplate ? 'Sheet data' : 'Character data'}>
-              <div className="bg-surface-dark rounded-sm p-3 max-h-48 overflow-y-auto">
-                <pre className="text-xs text-ink-muted whitespace-pre-wrap">
-                  {JSON.stringify(previewData.data, null, 2)}
-                </pre>
-              </div>
-            </RowGroup>
           </div>
         )}
 
