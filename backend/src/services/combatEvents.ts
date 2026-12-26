@@ -170,7 +170,7 @@ import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
-import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -218,6 +218,7 @@ import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
+import { playedBy, playsSheet, playsToken } from '../utils/standIns';
 
 /** Who asks: a member's socket. */
 export interface CombatMember { campaignId: string; userId: string; role: string | undefined }
@@ -371,7 +372,7 @@ export async function castInFormRefusal(campaignId: string, spell: NonNullable<C
 export async function effectInFormRefusal(member: EffectMember, data: EffectApply): Promise<string | null> {
   const { sourceCharacterId: id, effect: { source } } = data;
   if (member.role === 'GM' || source.kind !== 'spell' || !id) return null;
-  const caster = await prisma.character.findFirst({ where: { id, campaignId: member.campaignId, userId: member.userId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } });
+  const caster = await prisma.character.findFirst({ where: { id, campaignId: member.campaignId, ...playedBy(member.userId), gameSystem: 'FIFTH_EDITION' }, select: { data: true } });
   const sheet = caster && sheetAsRead('FIFTH_EDITION', caster.data) as { concentration?: { holding?: unknown } | null };
   const form = formOf(sheet);
   if (!form) return null;
@@ -627,7 +628,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
       return {
         isGm: false,
         seen: mine,
-        controlsActor: m.role === 'PLAYER' && !!m.userId && actorToken?.controlledBy === m.userId,
+        controlsActor: m.role === 'PLAYER' && playsToken(m.userId, actorToken),
         readsHp: (tokenId) => {
           const sheet = sheetOfTarget(tokenId);
           return sheet ? sheetRule.hp(reader, sheet) : sentTokenHp(mine ?? undefined, tokenId);
@@ -846,7 +847,7 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   if (actorId === null && !gm) return refuse('Only the DM rolls a save with no creature behind it');
   const actor = actorId === null ? null : find(actorId) ?? null;
   if (actorId !== null && !actor) return refuse(NOT_FOUND);
-  if (actor && !canControlToken(member.role, actor.controlledBy, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
+  if (actor && !canControlToken(member.role, actor, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
   const found = ids.map(find);
@@ -1043,7 +1044,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (typeof thrown === 'string') return refuse(thrown);
   if (thrown) request = thrown.request;
   // Whoever does not read the sheet (another who controls the token) learns neither rage nor ammunition from the answer.
-  const readsSheet = member.role === 'GM' || actorSheet?.userId === member.userId;
+  const readsSheet = member.role === 'GM' || playsSheet(member.userId, actorSheet);
   // A raging caster is told, never refused. Before the empty area's answer, which must read as any other.
   const raging = request.spell && actorSheet && readsSheet ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
@@ -1893,7 +1894,7 @@ async function byFiendOrUndead(campaignId: string, event: CombatEvent, token: To
   const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)));
   if (type !== null && type !== 'fiend' && type !== 'undead') return false;
   const player = await playerController(campaignId, token.controlledBy ?? null);
-  const known = !event.secret && (!player || (await seenBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId)?.tokenIds.has(caster.id) === true);
+  const known = !event.secret && (!player || await sentToItsPlayers(campaignId, token, caster.id));
   if (type !== null && (known || event.secret)) return true;
   await tellGms(campaignId, by!.source.name, `${by!.source.name}: ${tokenDisplayName(token)} has advantage on this save${type === null ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   return false;
@@ -1928,15 +1929,14 @@ async function promptSave(io: Server, campaignId: string, event: CombatEvent, ta
   const token = tokens.find((t) => t.id === target.creature.tokenId);
   if (!token || event.against?.kind !== 'dc') return;
   const prompt = await promptOf(campaignId, event, target, token);
-  await emitToTokenPeople(io, campaignId, [token.controlledBy], 'combat.save.prompt', prompt);
+  await emitToTokenPeople(io, campaignId, [token], 'combat.save.prompt', prompt);
 }
 
 /** The prompt as the creature's player and as a GM is sent it. */
 async function promptOf(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<(role: string | undefined) => CombatSavePrompt> {
   const against = event.against?.kind === 'dc' ? event.against : null;
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
-  const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
-  const known = !event.actor || seen?.tokenIds.has(event.actor.tokenId) === true;
+  const known = !event.actor || (!!token.controlledBy && await sentToItsPlayers(campaignId, token, event.actor.tokenId));
   const byFor = (role: string | undefined) => event.actor && (role === 'GM' ? event.actor.realName ?? event.actor.name : known ? event.actor.name : UNKNOWN_CREATURE);
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
   const d20: NonNullable<CombatSavePrompt['d20']> = {};
@@ -2438,7 +2438,7 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
   const words = (dm: boolean): OfferWords => ({ triggerTokenId: actor.id, triggerName: dm ? tokenDisplayName(actor) : tokenPublicName(actor), text: `${dm ? tokenDisplayName(actor) : tokenPublicName(actor)} missed ${dm ? tokenDisplayName(token) : 'you'}: ${option.name}?` });
-  const offered = await offerReaction(io, campaignId, token.controlledBy ?? null, {
+  const offered = await offerReaction(io, campaignId, token, {
     kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: table.map.id, reactorName: tokenPublicName(token), ...words(false), mode,
     options: others.map((t) => ({ key: redirectKey(option, t), name: `${option.name}: ${tokenPublicName(t)}` })),
   }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), at, words(true));
@@ -2548,14 +2548,13 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
   let offered = 0;
   for (const { target, token, options } of cards) {
     // The attacker by a name the creature's player may know (as a save's prompt names it).
-    const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
-    const known = !token.controlledBy || (!!event.actor && seen?.tokenIds.has(event.actor.tokenId) === true);
+    const known = !token.controlledBy || (!!event.actor && await sentToItsPlayers(campaignId, token, event.actor.tokenId));
     // What hit: as the creature's player may know it, and for the GMs by its own name. No name: it is not told.
     const wordsOf = (name: string | undefined): OfferWords => ({
       triggerTokenId: name ? event.actor!.tokenId : null, triggerName: name ?? UNKNOWN_CREATURE,
       text: `${name ?? UNKNOWN_CREATURE}'s ${(name && event.spell?.name) || 'attack'} hits you.`,
     });
-    const offer = await offerReaction(io, campaignId, dmOnly(options) ? null : token.controlledBy ?? null, {
+    const offer = await offerReaction(io, campaignId, dmOnly(options) ? null : token, {
       kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: target.creature.mapId, reactorName: target.creature.name,
       ...wordsOf(known ? event.actor?.name : undefined), mode, options: choicesOf(options),
     }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), at, wordsOf(event.actor?.realName ?? event.actor?.name));
@@ -2605,7 +2604,7 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
     const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, actor, attacked || actor) : [];
     if (options.length === 0) continue;
     // A creature its player is not sent is not told of by a card, however near it stands.
-    if (attacked && token.controlledBy && !(await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy)?.tokenIds.has(attacked.id)) continue;
+    if (attacked && !(await sentToItsPlayers(campaignId, token, attacked.id))) continue;
     found.push({ token, options });
   }
   return found;
@@ -2645,7 +2644,7 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
         triggerTokenId: actor.tokenId, triggerName: name,
         text: on === 'attacked' ? `${name} attacks you.` : on === 'allyAttacked' ? `${name} attacks ${attacked} next to you.` : `${name} casts ${dm || shown ? spellTold : 'a spell'}${dm ? ` near ${reactor.realName ?? reactor.name}` : ''}.`,
       });
-      const offer = await offerReaction(io, campaignId, token.controlledBy ?? null, {
+      const offer = await offerReaction(io, campaignId, token, {
         kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: actor.mapId, reactorName: reactor.name,
         ...wordsOf(actor.name, target?.creature.name, false), mode, options: choicesOf(options),
       }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: ask.turnId, turnsBegun: turnsBegun?.[token.id] ?? 0, ...(options.some((o) => o.hook.do === 'attack') && { attack: true as const }) },
@@ -2677,7 +2676,7 @@ export async function putOnWithCast<T>(member: EffectMember, data: EffectApply, 
     const own = characterId ? characterId === data.sourceCharacterId : member.role === 'GM' && !!event?.actor && event.actor.tokenId === data.sourceTokenId;
     if (!event || !own) return put();
     // Only its caster's player, or the GM, speaks for a cast.
-    if (characterId && member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return put();
+    if (characterId && member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, ...playedBy(member.userId) }, select: { id: true } }))) return put();
     if (isCountered(event)) return null;
     const { announced } = event;
     if (announced?.at !== 'castSpell') return put();
@@ -2869,7 +2868,7 @@ async function offerToDamaged(io: Server, campaignId: string, event: CombatEvent
       const options = open.length > 0 ? await neededHold(campaignId, event, 'damaged', token, open, actor) : [];
       if (options.length === 0) continue;
       const wordsOf = (name: string): OfferWords => ({ triggerTokenId: actor.id, triggerName: name, text: `${name} damages you.` });
-      await offerReaction(io, campaignId, token.controlledBy ?? null, {
+      await offerReaction(io, campaignId, token, {
         kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: target.creature.mapId, reactorName: target.creature.name,
         ...wordsOf(event.actor!.name), mode, options: choicesOf(options),
       }, reactionTimeoutMs(automation), closeDamaged(campaignId), { turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0 }, wordsOf(event.actor!.realName ?? event.actor!.name));
@@ -2937,13 +2936,12 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
   for (const { token, options } of cards) {
     const reactor = creatureOf(token, event.targets[0].creature.mapId);
     // Who asked for the save, as the creature's player may know it (as a hit's card names the attacker).
-    const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
-    const known = !!event.actor && (!token.controlledBy || seen?.tokenIds.has(event.actor.tokenId) === true);
+    const known = !!event.actor && await sentToItsPlayers(campaignId, token, event.actor.tokenId);
     const wordsOf = (who: string, name: string | undefined): OfferWords => ({
       triggerTokenId: name ? event.actor!.tokenId : null, triggerName: name ?? (event.actor ? UNKNOWN_CREATURE : null),
       text: `${who} made the save${event.actor ? ` against ${name ?? UNKNOWN_CREATURE}'s ${(name && (event.spell?.name ?? event.feature?.name)) || 'effect'}` : ''}: half the damage.`,
     });
-    const offer = await offerReaction(io, campaignId, token.controlledBy ?? null, {
+    const offer = await offerReaction(io, campaignId, token, {
       kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: reactor.mapId, reactorName: reactor.name,
       ...wordsOf('You', known ? event.actor?.name : undefined), mode, options: choicesOf(options),
     }, reactionTimeoutMs(automation), closerOf(campaignId, event.id), { turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0 }, wordsOf(reactor.realName ?? reactor.name, event.actor?.realName ?? event.actor?.name));
@@ -3232,7 +3230,7 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     const tokens = event ? await eventTokens(member.campaignId, event) : [];
     const token = tokens.find((t) => t.id === answer.tokenId);
     // A secret event's saves are the GM's (askSaves): a player's answer to one stored waiting from before is refused as any other not theirs.
-    if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId) || (event.secret && member.role !== 'GM')) return refuse('That save is not yours to answer');
+    if (!event || !target || !token || !canControlToken(member.role, token, member.userId) || (event.secret && member.role !== 'GM')) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
     const inApp = answer.choice === 'face' ? await typedRefusal(member.campaignId) : null;
     if (inApp) return refuse(inApp);
@@ -3348,7 +3346,7 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
   return oneAtATime(answer.eventId, async () => {
     const event = await readEvent(campaignId, answer.eventId);
     const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
-    if (!event || !canControlToken(member.role, actor?.controlledBy, member.userId)) return refuse('That damage is not yours to roll');
+    if (!event || !canControlToken(member.role, actor, member.userId)) return refuse('That damage is not yours to roll');
     if (!event.awaitsDamage || !event.hit) return refuse('That attack is not waiting for its damage');
     const at: CardMoment = { turnId: event.hit.turnId, turnsBegun: event.hit.turnsBegun };
     // A player's word on the damage waits for the GM's `combat.apply`, whoever asked for the attack.
@@ -3500,7 +3498,7 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
     for (const target of event.targets.filter((t) => t.pending)) {
       const token = tokens.find((t) => t.id === target.creature.tokenId);
       // A secret event's saves are the GM's (askSaves): one stored waiting from before that is not a player's to answer.
-      if (token && (role === 'GM' || (role === 'PLAYER' && !!userId && token.controlledBy === userId && !event.secret))) prompts.push((await promptOf(campaignId, event, target, token))(role));
+      if (token && (role === 'GM' || (role === 'PLAYER' && playsToken(userId, token) && !event.secret))) prompts.push((await promptOf(campaignId, event, target, token))(role));
     }
   }
   return prompts;

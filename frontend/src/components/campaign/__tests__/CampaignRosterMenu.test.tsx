@@ -5,11 +5,12 @@
  * shows as a change here.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
+import { useStandIns } from '@/utils/standIns';
 import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 
 const h = vi.hoisted(() => ({
@@ -256,5 +257,22 @@ describe('Temporary HP on a roster character', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Take 4' }));
     }
     expect(h.emitCharacterTemporaryHp).toHaveBeenCalledExactlyOnceWith({ characterId: 'p1-char', temporary: 4 });
+  });
+});
+
+describe('the stand-in in the menu', () => {
+  afterEach(() => useStandIns.setState({ held: {} }));
+
+  it('is named, then ended, by the DM', async () => {
+    const standIn = { choose: vi.fn(), takeBack: vi.fn() };
+    render(<CampaignRoster standIn={standIn} />);
+    await rightClick("Ash's hero");
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stand-in' }));
+    expect(standIn.choose).toHaveBeenCalledWith('p1-char');
+
+    act(() => useStandIns.setState({ held: { 'p1-char': { ownerId: 'p1', userId: 'p2', until: 'manual' } } }));
+    await rightClick("Ash's hero");
+    fireEvent.click(screen.getByRole('menuitem', { name: 'End stand-in' }));
+    expect(standIn.takeBack).toHaveBeenCalledWith('p1-char');
   });
 });

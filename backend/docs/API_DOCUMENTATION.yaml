@@ -3523,6 +3523,98 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
+  /api/campaigns/{campaignId}/characters/{characterId}/stand-in:
+    put:
+      tags:
+        - Campaigns
+      summary: Name a stand-in for a character
+      description: >-
+        Name the player who plays a character while its owner is away (GM
+        only), for the open session or until taken back. Naming another
+        replaces the one before. `roster.updated` (`character.standIn`) goes to
+        the campaign, and each of `characters` in `GET /api/campaigns/{id}`
+        carries its `standIn` or null.
+      operationId: nameCharacterStandIn
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: characterId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - until
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                until:
+                  type: string
+                  enum: [session, manual]
+      responses:
+        '200':
+          description: Named
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  standIn:
+                    type: object
+                    properties:
+                      userId:
+                        type: string
+                        format: uuid
+                      until:
+                        type: string
+                        enum: [session, manual]
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Campaigns
+      summary: End a character's stand-in
+      description: >-
+        Take the character back from its stand-in (GM only). Answers 200 also
+        when nobody stood in.
+      operationId: endCharacterStandIn
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: characterId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ended
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  standIn:
+                    nullable: true
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/gm:
     put:
       tags:

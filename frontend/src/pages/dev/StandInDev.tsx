@@ -49,7 +49,7 @@ function Party() {
   return (
     <>
       <CampaignRoster standIn={{ choose: () => setChoosing(true), takeBack: noop }} />
-      {choosing && <StandInDialog characterName="Cael" ownerName="Mara" ownerId="p3" members={MEMBERS} onConfirm={() => setChoosing(false)} onCancel={() => setChoosing(false)} />}
+      {choosing && <StandInDialog characterName="Cael" ownerName="Mara" ownerId="p3" members={MEMBERS} sessionOpen onConfirm={() => setChoosing(false)} onCancel={() => setChoosing(false)} />}
     </>
   );
 }

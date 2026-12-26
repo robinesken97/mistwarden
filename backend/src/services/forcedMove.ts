@@ -253,7 +253,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');
   const source = data.fromTokenId ? tokens.find((t) => t.id === data.fromTokenId) : undefined;
   if (data.fromTokenId && (!source || (!gm && source.visible === false))) return refuse('The creature it is pushed from is not on this map');
-  if (!gm && !(source && canControlToken(actor.role, source.controlledBy, actor.userId))) return refuse('Push or pull from a creature you control');
+  if (!gm && !(source && canControlToken(actor.role, source, actor.userId))) return refuse('Push or pull from a creature you control');
   // The table rule playersPushFreely (utils/rules/tableRules.ts): off, a player pushes only where a spell grants it (SRD: forced movement comes from an effect).
   if (!gm && !data.eventId && !tableRulesOf(map.campaign.rules).playersPushFreely) return refuse('Players push or pull a creature only when a spell lets them. The DM can turn on free pushing in the Rules tab.');
   if (source?.id === token.id) return refuse('A creature cannot push itself');

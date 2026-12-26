@@ -33,6 +33,7 @@ import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
+import { playsToken } from '../utils/standIns';
 
 /** An area as the server sends it. */
 export interface AreaSent {
@@ -428,7 +429,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
       if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
-      if (actor.role !== 'GM' && token.controlledBy !== actor.userId) return { refused: AREA_FOLLOW_NOT_YOURS };
+      if (actor.role !== 'GM' && !playsToken(actor.userId, token)) return { refused: AREA_FOLLOW_NOT_YOURS };
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
     } else {
       // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.

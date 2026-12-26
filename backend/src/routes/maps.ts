@@ -94,6 +94,7 @@ import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
+import { playsSheet } from '../utils/standIns';
 
 /**
  * The largest UVTT file accepted. The picture travels as base64 text, about
@@ -2498,7 +2499,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // The same rule the socket move handlers apply: the GM, or a player (never
     // a spectator) whom the token names as its controller.
     const isGM = membership.role === 'GM';
-    if (!canControlToken(membership.role, existingToken.controlledBy, userId)) {
+    if (!canControlToken(membership.role, existingToken, userId)) {
       return res.status(403).json({
         error: 'Forbidden',
         message: 'You can only update tokens you control',
@@ -2756,7 +2757,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // A player is never sent the conditions the GM keeps DM only, so their list lacks them: those stay.
       let conditions = changes.conditions && !isGM ? withHiddenConditions(changes.conditions, current) : changes.conditions;
       if (coupled && conditions && current.characterId === coupled.id) {
-        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId, isGm: isGM });
+        const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || playsSheet(userId, coupled), isGm: isGM });
         if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
         ({ conditions, hidden: marks, written: sheet } = through);
       } else if (conditions && current.statBlock) {
@@ -2817,7 +2818,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const mountId = shapes.value.mountedOn;
       if (mountId) {
         const mountToken = next.find((t) => t.id === mountId);
-        if (!isGM && (!mountToken || !canControlToken(membership.role, mountToken.controlledBy, userId))) {
+        if (!isGM && (!mountToken || !canControlToken(membership.role, mountToken, userId))) {
           return { status: 403, error: 'Forbidden', message: 'You can only mount a token on one you control' };
         }
         const refusal = mountRefusal(next, next[index], mountToken);

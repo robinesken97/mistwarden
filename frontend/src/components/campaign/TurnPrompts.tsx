@@ -84,6 +84,7 @@ import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { slotPart, withSymbol } from '@/components/ui/nameSymbol';
+import { playsToken, useStandIns } from '@/utils/standIns';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const GREY_RING = spellSymbol(null).ring;
@@ -350,7 +351,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const target = named(contest.target, targetToken);
   const shown = { attacker, target };
   const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
-  const mayRoll = (token: Token | undefined) => isGm || (!!token && token.controlledBy === userId);
+  const mayRoll = (token: Token | undefined) => isGm || playsToken(userId, token);
   // Each side's own switch for real dice: its total is typed, the app adds what the sheet says.
   const views = { attacker: useSheetView(attackerToken?.characterId ?? ''), target: useSheetView(targetToken?.characterId ?? '') };
   const applied = {
@@ -513,14 +514,15 @@ export function TableTurnPrompts({ userId, isGm, automation }: { userId: string;
       socket.off('contest.state', contested);
     };
   }, [socket]);
-  // On the first join and after every rejoin: what was open while away is dropped (useCombatEventsSync empties the
+  const standInChanges = useStandIns((s) => s.changes);
+  // On the first join, after every rejoin and where the viewer begins or ends to stand in for a player: what was open while away is dropped (useCombatEventsSync empties the
   // store's cards, events and prompts), the server sends what is open now. Asked here, once, where the contest
   // listener is: this mounts after the page's loading, maybe after the join.
   useEffect(() => {
     if (!joinedEpoch) return;
     setContests([]);
     socket.emitReactionsRequestState();
-  }, [socket, joinedEpoch]);
+  }, [socket, joinedEpoch, standInChanges]);
   return (
     <>
       {refusedMove && <TableNotice data-move-refused><MoveRefusedCard move={refusedMove} onClose={() => setRefusedMove(null)} /></TableNotice>}

@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
-import { addedLevelUps, addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
 import { TABLE_RULE_DEFAULTS, classMinimums, tableRulesOf } from '../rules/tableRules';
 
 const sheet = (more: Record<string, unknown> = {}) => ({
@@ -29,6 +29,25 @@ describe('hit points on a saved level-up', () => {
     const old = sheet({ levelUps: [hp('roll')] });
     expect(levelUpRefusal(rules({ levelUpHp: 'average' }), true, old, afterLevelUp(old, hp('average')))).toBeNull();
     expect(levelUpRefusal(rules({ levelUpHp: 'average' }), true, stored, afterLevelUp(stored, { className: 'Fighter' }))).toBeNull();
+  });
+});
+
+describe('a save that changes levels (a stand-in may not send one)', () => {
+  const stored = sheet({ levelUps: [{ className: 'Fighter', level: 3 }] });
+
+  it('is a level gained, taken back or swapped for another class', () => {
+    for (const next of [
+      afterLevelUp(stored, hp('average')),
+      sheet({ levelUps: [] }),
+      sheet({ levelUps: stored.levelUps, level: 4, classes: [{ name: 'Fighter', level: 4 }] }),
+      sheet({ levelUps: stored.levelUps, classes: [{ name: 'Wizard', level: 3 }] }),
+      sheet({ levelUps: stored.levelUps, classes: [{ name: 'Fighter', level: 2 }, { name: 'Wizard', level: 1 }] }),
+    ]) expect(changesLevels(stored, next)).toBe(true);
+  });
+
+  it('is not one of play: hit points, uses, a level-up recorded with the same facts', () => {
+    const next = { ...structuredClone(stored), hp: { current: 3 }, classes: [{ name: 'Fighter', level: 3, hitDice: 1 }] };
+    expect(changesLevels(stored, next)).toBe(false);
   });
 });
 

@@ -19,6 +19,7 @@ import { healByFeature, type HealMember } from '../../services/featureHeal';
 import { FeatureChanceSchema, FeatureHealSchema } from '../../validators/featureHeal';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
+import { playsSheet } from '../../utils/standIns';
 
 export function registerFeatureHealHandlers(io: Server, socket: AuthenticatedSocket): void {
   /** One use of a feature of a character: who may, then `run`, its answer sent back. `only`: the refusal for a character of another game. */
@@ -33,7 +34,7 @@ export function registerFeatureHealHandlers(io: Server, socket: AuthenticatedSoc
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That request is not valid');
       const character = await prisma.character.findUnique({ where: { id: parsed.data.characterId } });
       // One answer for a character that is not there, one of another table and one of another player.
-      if (!character || !(await characterInCampaign(character, socket.campaignId)) || (character.userId !== socket.userId && socket.role !== 'GM')) return refuse('You can use the features of your own character only');
+      if (!character || !(await characterInCampaign(character, socket.campaignId)) || (!playsSheet(socket.userId, character) && socket.role !== 'GM')) return refuse('You can use the features of your own character only');
       if (character.gameSystem !== 'FIFTH_EDITION') return refuse(only);
       const outcome = await run({ campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, character, parsed.data);
       if (!outcome.ok) return ack ? ack(outcome) : refuse(outcome.error);

@@ -103,6 +103,7 @@ import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
+import { playsSheet, sheetPlayers } from '../utils/standIns';
 
 export interface DiceRoller {
   campaignId: string;
@@ -177,7 +178,7 @@ async function castOf(roller: DiceRoller, id: string, roll: { sheetId: string; k
   const event = row ? CombatEventSchema.safeParse(row.data).data : undefined;
   if (event?.kind !== 'cast' || event.actor?.characterId !== roll.sheetId || (event.secret && !roll.secret)) return undefined;
   const actor = (await rolledToken(roller, event.actor.tokenId, event.actor.mapId))?.token;
-  if (!actor || !canControlToken(roller.role, actor.controlledBy, roller.userId)) return undefined;
+  if (!actor || !canControlToken(roller.role, actor, roller.userId)) return undefined;
   if (await prisma.diceRoll.count({ where: { combatEventId: id, kind: roll.kind } })) return undefined;
   const told = (row!.told ?? {}) as Record<string, unknown>;
   return { id, untold: ({ userId, role }) => role !== 'GM' && !told[userId && Object.hasOwn(told, userId) ? userId : PLAIN_PLAYER.userId] };
@@ -314,7 +315,7 @@ async function keptSheet(campaignId: string, rows: readonly SheetRow[]): Promise
 async function creatureNamed({ campaignId, userId, role }: DiceRoller, name: string): Promise<{ sheet: SheetRow | null; kept: boolean }> {
   const bearers = await prisma.character.findMany({ where: { campaignId, name: { equals: name, mode: 'insensitive' } }, select: SHEET_ROW, orderBy: { id: 'asc' } });
   for (const row of bearers) if (await sheetReadByAll(campaignId, row)) return { sheet: null, kept: false };
-  const rows = bearers.filter((row) => role === 'GM' || row.userId === userId);
+  const rows = bearers.filter((row) => role === 'GM' || playsSheet(userId, row));
   if (role !== 'GM' && !rows.length) return { sheet: null, kept: false };
   for (const row of rows) if (await hasToken(campaignId, row.id)) return { sheet: row, kept: false };
   const bearing = await prisma.$queryRaw<{ id: string }[]>`
@@ -487,7 +488,7 @@ export async function rollForMember(
     : null;
   // Stored even where every member is on it, for who joins later; sent to the room then.
   // The sheet's owner reads its name wherever its token is.
-  const namedTo = namedRead ? [...new Set([...namedRead.list, ...(sheet && !combat ? [sheet.userId] : [])])] : null;
+  const namedTo = namedRead ? [...new Set([...namedRead.list, ...(sheet && !combat ? sheetPlayers(sheet) : [])])] : null;
   const namedAll = namedRead?.all ?? true;
 
   // A given die rolled alone for an attack counts on that attack's card: asked before the die's own roll is stored, which is an 'attack' too.
@@ -515,7 +516,7 @@ export async function rollForMember(
   }
   // Reroll rules spend nothing: a sheet not at this table (its owner left) rolls plainly, another player's is refused, unless the
   // roll is made for its token and that is this roller's to act with (handed over for an absent player, or by an effect).
-  const actsFor = !!token && canControlToken(roller.role, token.controlledBy, roller.userId) ? token.characterId : null;
+  const actsFor = !!token && canControlToken(roller.role, token, roller.userId) ? token.characterId : null;
   const ruleRefusal = async (id: string) => {
     const refused = await spendRefusal(roller, id, 'reroll rules');
     return refused && refused.status !== 404 && id === actsFor ? null : refused;

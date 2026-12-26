@@ -6654,6 +6654,97 @@ describe('spells readied and cast over turns by a hidden creature, a visible one
 });
 
 /**
+ * Carl standing in for Alice's wizard (services/standIn.ts): what the wizard's player alone is sent reaches him while he
+ * does, and neither before nor after. Nothing of the hidden creature ever does, and to Bob and the spectator it is all one.
+ */
+describe('a member who stands in for the wizard\'s player, before, meanwhile and after', () => {
+  const SPELL = `Lent Ward ${runId}`;
+  const TRIGGER = `The gate opens ${runId}`;
+  const STAGES = ['before', 'meanwhile', 'after'] as const;
+  type Stage = (typeof STAGES)[number];
+  type Order = { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> };
+  const live = {} as Record<Stage, Record<Who, Array<[string, unknown]>>>;
+  const opened = {} as Record<Stage, string>;
+  let gm: ReturnType<typeof request.agent>;
+  let before: { fight: ReturnType<typeof getState>; wizard: Prisma.JsonValue; tokens: Prisma.InputJsonValue };
+  const standIn = () => `/api/campaigns/${campaignId}/characters/${wizardId}/stand-in`;
+
+  /** The wizard readies a spell and is offered a card for the hidden creature, and every page is loaded anew. */
+  async function stage(at: Stage): Promise<void> {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(before.wizard as object), concentration: null, spellcasting: { ability: 'intelligence', slots: { 1: { total: 4, expended: 0 } }, spells: [{ name: SPELL, level: 1, castingTime: '1 action', prepared: true }] } }) } });
+    const place = (tokenId: string) => ({ ...before.fight.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'pc' ? wizardId : null, economy: undefined });
+    setState(campaignId, { ...before.fight, active: true, round: 6, currentTokenId: 'pc', combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
+    expect(await ask('alice', 'economy.use', { tokenId: 'pc', action: 'ready', trigger: TRIGGER, spell: { name: SPELL, slotLevel: 1 }, endsConcentration: true })).toMatchObject({ ok: true });
+    const card = await offerReaction(getSocketInstance(), campaignId, { characterId: wizardId, controlledBy: ids.alice }, {
+      kind: 'opportunityAttack', reactorTokenId: 'pc', mapId, reactorName: 'Aldra', triggerTokenId: null, triggerName: null, text: 'A creature leaves your reach.', mode: 'auto',
+    }, null, undefined, undefined, { triggerTokenId: HIDDEN_TOKEN, triggerName: HIDDEN_NAME, text: `${HIDDEN_NAME} leaves its reach.` });
+    opened[at] = card!.id;
+    for (const who of WHO) await loadPage(who);
+    await barrier();
+    live[at] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    clearOffers();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+  }
+
+  beforeAll(async () => {
+    before = {
+      fight: getState(campaignId), wizard: (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data,
+      tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Prisma.InputJsonValue,
+    };
+    gm = request.agent(app);
+    expect((await gm.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await stage('before');
+    expect((await gm.put(standIn()).send({ userId: ids.carl, until: 'manual' })).status).toBe(200);
+    await stage('meanwhile');
+    expect((await gm.delete(standIn())).status).toBe(200);
+    await backgroundWork.finished();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await stage('after');
+  });
+  afterAll(async () => {
+    clearOffers();
+    await prisma.characterStandIn.deleteMany({ where: { campaignId } });
+    setState(campaignId, before.fight);
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.wizard) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before.tokens } });
+  });
+
+  /** What of the wizard's own a member was sent: the held spell and its trigger, the card, the open death save proposals. */
+  const own = (at: Stage, who: Who) => {
+    const list = live[at][who];
+    const order = list.filter(([e]) => e === 'initiative.state').at(-1)?.[1] as Order | undefined;
+    return {
+      readied: 'readied' in (order?.combatants.find((c) => c.tokenId === 'pc')?.economy ?? {}),
+      trigger: JSON.stringify(list).includes(TRIGGER),
+      card: list.some(([e, p]) => e === 'reaction.offer' && (p as { id: string }).id === opened[at]),
+      deathSaves: list.some(([e, p]) => e === 'deathSave.proposals' && (p as { characterId: string }).characterId === wizardId),
+    };
+  };
+  const all = { readied: true, trigger: true, card: true, deathSaves: true };
+  const none = { readied: false, trigger: false, card: false, deathSaves: false };
+
+  it.each(STAGES)('%s: the player reads it all', (at) => expect(own(at, 'alice')).toEqual(all));
+  it.each(STAGES)('%s: the stand-in reads it only while standing in', (at) => expect(own(at, 'carl')).toEqual(at === 'meanwhile' ? all : none));
+  it.each(STAGES)('%s: the others read none of it, and no member anything of the hidden creature', (at) => {
+    for (const who of ['bob', 'spec'] as const) expect(own(at, who)).toEqual(none);
+    for (const who of MEMBERS) expect(found(JSON.stringify(live[at][who]), HIDDEN_FORMS)).toEqual([]);
+  });
+  it('the DM reads the hidden creature on the card, so its absence is meaningful', () => {
+    expect(JSON.stringify(live.meanwhile.gm)).toContain(HIDDEN_NAME);
+  });
+  it('the stand-in\'s sheet and character list are those of any member again', async () => {
+    const carl = request.agent(app);
+    expect((await carl.post('/api/auth/login').send({ email: email('carl'), password: TEST_PASSWORD })).status).toBe(200);
+    expect((await carl.put(`/api/characters/${wizardId}`).send({ data: before.wizard })).status).toBe(403);
+  });
+});
+
+/**
  * A member who goes in the middle of a fight (services/characterLeaving.ts, campaignMembers.ts): made a spectator, leaving, or
  * removed. Dana's Doran holds the orc in a spell, and by one the DM hides the hidden creature; its card for that creature's
  * attack is open, in the DM's words with its name. What the others and Dana are sent is the same with the hidden hold as without.
@@ -6688,7 +6779,7 @@ describe.each(['is made a spectator', 'leaves', 'is removed'] as const)('a membe
     const joined = new Promise<void>((resolve) => { client.once('authenticated', () => resolve()); });
     client.emit('authenticate', { campaignId });
     await joined;
-    const card = await offerReaction(getSocketInstance(), campaignId, user.id, {
+    const card = await offerReaction(getSocketInstance(), campaignId, { controlledBy: user.id }, {
       kind: 'opportunityAttack', reactorTokenId: 'dana', mapId, reactorName: 'Doran', triggerTokenId: null, triggerName: null, text: 'A creature leaves your reach.', mode: 'auto',
     }, null, undefined, undefined, { triggerTokenId: HIDDEN_TOKEN, triggerName: HIDDEN_NAME, text: `${HIDDEN_NAME} leaves its reach.` });
     await until(() => all.some(([e]) => e === 'reaction.offer'), 'Dana\'s card');

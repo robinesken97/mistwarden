@@ -44,6 +44,7 @@ import { memberToldLevel, resendEffects, resolveTargets, type EffectMember, type
 import { sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
+import { playsSheet } from '../utils/standIns';
 
 /** Thrown inside a transaction to roll it back. */
 class Refused extends Error {}
@@ -85,7 +86,7 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   if (data.casterCharacterId) {
     const c = await prisma.character.findFirst({ where: { id: data.casterCharacterId, campaignId: member.campaignId }, select: { name: true, data: true, gameSystem: true, userId: true } });
     if (!c) return refuse('Character not found');
-    if (!gm && (c.userId !== member.userId || !(await ownerStillIn(c.userId, member.campaignId)))) return refuse('You can only cast it from your own character');
+    if (!gm && (!playsSheet(member.userId, { id: data.casterCharacterId, userId: c.userId }) || !(await ownerStillIn(c.userId, member.campaignId)))) return refuse('You can only cast it from your own character');
     if (c.gameSystem !== 'FIFTH_EDITION') return refuse('Dispel Magic is for 5E characters');
     // An NPC caster's check names it and its bonus: the GM's alone (services/sheetHp.ts).
     caster = { name: c.name, sheet: sheetAsRead(c.gameSystem, c.data), secret: !(await sheetReadByAll(member.campaignId, { id: data.casterCharacterId, userId: c.userId })) };

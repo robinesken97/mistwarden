@@ -1,4 +1,5 @@
 import type { Token } from '@/types';
+import { playsToken } from './standIns';
 
 /**
  * Whether this member controls this token.
@@ -15,13 +16,13 @@ import type { Token } from '@/types';
  * player's rule. A token dragged from the roster, or created for a character
  * with no controller named, is controlled by the character's owner while
  * they are a player; the GM can hand control to any player in Edit Token.
- * `characterId` is accepted so callers can pass a whole token, and
- * deliberately not consulted.
+ * `characterId` is read for one thing: whether the user stands in for the
+ * player the token names (utils/standIns.ts).
  */
 export function controlsToken(
-  token: Pick<Token, 'controlledBy' | 'characterId'>,
+  token: Pick<Token, 'controlledBy' | 'characterId'> & Partial<Pick<Token, 'summon'>>,
   userId: string | null | undefined,
   role: string | null | undefined
 ): boolean {
-  return role === 'PLAYER' && !!userId && token.controlledBy === userId;
+  return role === 'PLAYER' && playsToken(userId, token);
 }

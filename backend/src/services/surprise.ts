@@ -40,7 +40,7 @@ export async function promptSurprise(io: Server, campaignId: string): Promise<vo
     if (!entry?.surprised) return;
     if (!surpriseSkipsTurn((await campaignSettings(campaignId)).rules)) return;
     const token = (await mapTokens(campaignId, entry.mapId))?.tokens.find((t) => t.id === entry.tokenId);
-    await emitToTokenPeople(io, campaignId, [token?.controlledBy ?? null], 'effect.hook', {
+    await emitToTokenPeople(io, campaignId, [token], 'effect.hook', {
       effect: 'Surprised', text: SURPRISED_TEXT, tokenId: entry.tokenId, ...(entry.characterId && { characterId: entry.characterId }),
     });
   });

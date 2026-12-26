@@ -28,6 +28,7 @@ import {
 import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
 import { effectsLeft, endEffectsLeaving } from '../services/characterLeaving';
+import { syncStandIns } from '../services/standIn';
 import { afterLifecycle, clearEffectConditions, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { effectsOn } from '../services/effectClock';
@@ -71,7 +72,7 @@ import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetC
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addedLevelUps, addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, changesLevels, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -79,6 +80,7 @@ import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templa
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { classesOf } from '../utils/sheetClasses';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
+import { playsSheet } from '../utils/standIns';
 
 const router = Router();
 
@@ -594,8 +596,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       : null;
     const isGm = membership?.role === 'GM';
 
-    // Check authorization: owner can always view
-    if (character.userId === userId) {
+    // Check authorization: who plays it can always view
+    if (playsSheet(userId, character)) {
       return res.status(200).json({ character: await characterSentTo(character, isGm) });
     }
 
@@ -762,7 +764,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
     const isAuthorized =
-      character.userId === userId ||
+      playsSheet(userId, character) ||
       (membership?.role === 'GM' && character.campaignId !== null && (await ownerStillIn(character.userId, character.campaignId)));
     // The GM of the character's campaign alone reads and writes
     // the GM's Notes.
@@ -774,6 +776,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: 'You do not have permission to edit this character',
       });
     }
+    // A stand-in plays the character (utils/standIns.ts); its name, its picture and its levels stay its owner's.
+    const standsIn = !isGm && character.userId !== userId;
+    const ownersAlone = () => res.status(403).json({ error: 'Forbidden', code: 'STAND_IN', message: 'A stand-in plays the character. Its name, picture and levels are for its own player.' });
+    if (standsIn && ((name !== undefined && name.trim() !== character.name) || (tokenImageUrl !== undefined && (tokenImageUrl ? normalizeAssetUrl(tokenImageUrl, 'tokens') : null) !== character.tokenImageUrl) || choiceChanges)) return ownersAlone();
     // The NPC mark (Character.npc) is the GM's of the character's campaign alone, never its owner's as a player.
     if (npc !== undefined && !isGm) {
       return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
@@ -829,6 +835,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
       sheetData = flexible.data;
     }
+
+    if (standsIn && sheetSystem === 'FIFTH_EDITION' && data !== undefined && changesLevels(character.data, sheetData)) return ownersAlone();
 
     // Build update data
     const updateData: {
@@ -1005,7 +1013,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     let curses: CursesOnSave | null = null;
     const holdCurses = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue): Promise<string | null> => {
       if (!settlesHitPoints) return null;
-      curses = await cursesOnSave(tx, { campaignId: character.campaignId, characterId: id, dm: isGm, owner: character.userId === userId }, storedData, sheetData);
+      curses = await cursesOnSave(tx, { campaignId: character.campaignId, characterId: id, dm: isGm, owner: playsSheet(userId, character) }, storedData, sheetData);
       if (curses.broken === null && (sheetData as { inventory?: unknown }).inventory !== undefined) sheetData = { ...(sheetData as object), inventory: curses.inventory };
       return curses.broken;
     };
@@ -1456,6 +1464,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
       // Whom its tokens name it to changed too (services/sheetHp.ts sheetIdsSentTo).
       await resendSheetNames(sheetCampaignId);
+      await syncStandIns(sheetCampaignId);
       await bestEffort('zones after a changed NPC mark', () => zonesAfterCharacter(getSocketInstance(), sheetCampaignId, updatedCharacter.id));
     }
 
@@ -1489,7 +1498,7 @@ router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedReque
     const membership = character?.campaignId
       ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } } })
       : null;
-    const mine = character?.userId === userId;
+    const mine = playsSheet(userId, character && { id: req.params.id, userId: character.userId });
     const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
     // Anyone else is answered as if it were not there.
     if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') {
@@ -1536,7 +1545,7 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
     const membership = character?.campaignId
       ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } } })
       : null;
-    const mine = character?.userId === userId;
+    const mine = playsSheet(userId, character && { id: req.params.id, userId: character.userId });
     const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
     // Anyone else is answered as if it were not there.
     if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') {
@@ -1579,7 +1588,7 @@ router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedR
     const membership = character?.campaignId
       ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } } })
       : null;
-    const mine = character?.userId === userId;
+    const mine = playsSheet(userId, character && { id: req.params.id, userId: character.userId });
     const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
     // Anyone else is answered as if it were not there.
     if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') {

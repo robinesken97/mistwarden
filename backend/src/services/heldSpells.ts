@@ -89,8 +89,8 @@ const entryOf = (campaignId: string, tokenId: string) => {
 const turnsBegun = (campaignId: string, tokenId: string): number => getState(campaignId).turnsBegun?.[tokenId] ?? 0;
 
 /** A line to the DM and the creature's player alone, as a turn hook's notice reaches them. */
-const tellHolder = (io: Server, campaignId: string, token: Pick<Token, 'id' | 'controlledBy'>, effect: string, text: string): Promise<void> =>
-  emitToTokenPeople(io, campaignId, [token.controlledBy], 'effect.hook', { effect, text, tokenId: token.id });
+const tellHolder = (io: Server, campaignId: string, token: Pick<Token, 'id' | 'controlledBy' | 'characterId' | 'summon'>, effect: string, text: string): Promise<void> =>
+  emitToTokenPeople(io, campaignId, [token], 'effect.hook', { effect, text, tokenId: token.id });
 
 // ── Beginning ──
 

@@ -56,6 +56,7 @@ import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
 import { NO_TRAP_RULES, trapRuleFields, trapRulesProblem, type TrapRules } from './trapRules';
 import TriggerFields from './TriggerFields';
 import { nameOption } from '@/components/ui/nameSymbol';
+import { playsToken } from '@/utils/standIns';
 
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
 /** The four shapes the card offers; a cylinder (a spell's) is drawn as a circle and shows as Circle. */
@@ -315,7 +316,7 @@ export default function SpellAreaCard({
   const sizeLabel = config.shape === 'sphere' || config.shape === 'cylinder' ? 'Radius' : config.shape === 'cube' ? 'Side' : 'Length';
   const aims = config.shape === 'cone' || config.shape === 'line';
   // A player may have an area follow only a token they control (the server's rule); an object is never followed.
-  const followable = tokens.filter((t) => t.type !== 'object' && (isGM || t.controlledBy === userId));
+  const followable = tokens.filter((t) => t.type !== 'object' && (isGM || playsToken(userId, t)));
   const followed = followable.find((t) => t.id === choices.followTokenId);
   // Whose concentration may hold it: a character's token, a player's own only, or for the DM a creature with a stat block (the server's rule, services/areaConcentration.ts).
   const holderId = (t: Token) => t.characterId ?? t.id;
