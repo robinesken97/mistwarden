@@ -155,8 +155,15 @@ describe('Attacks', () => {
     await userEvent.click(toggle);
     await userEvent.click(button('Roll Greatsword: to hit +1'));
     expect(roll.attack).toHaveBeenLastCalledWith('1d20+1', 'Greatsword Attack');
+    expect(screen.getByText('−5 to hit')).toBeInTheDocument();
     await userEvent.click(button('Roll Greatsword: damage 2d6+3+10'));
-    expect(roll.damage.mock.lastCall![0]).toBe('2d6+3+10');
+    expect(roll.damage.mock.lastCall).toEqual(['2d6+3+10', 'Greatsword Damage (slashing, Heavy Swing +10)', [{ expression: '2d6+3', type: 'slashing' }, { expression: '10', type: 'slashing' }], true]);
+    // After a critical hit the dice are doubled, the 10 is not.
+    cleanup();
+    draw({ start: fighter, crit: 'Greatsword' });
+    await userEvent.click(screen.getByRole('switch', { name: 'Heavy Swing on Greatsword' }));
+    await userEvent.click(button(/^Roll Greatsword: Crit.* 4d6\+3\+10$/));
+    expect(roll.damage.mock.lastCall![0]).toBe('4d6+3+10');
   });
 
   it('rolls the attack of a carried flask that deals no damage at once, with no damage to roll', async () => {
@@ -578,12 +585,37 @@ describe('a running spell on a stored row only', () => {
 });
 
 describe('Reckless Attack', () => {
-  const barbarian = sheetOf({ level: 2, classes: [{ name: 'Barbarian', level: 2 }], featuresAndTraits: [{ name: 'Reckless Attack', description: '', ...srdFeatureBlocks('Reckless Attack') }], inventory: [{ name: 'Greatsword', equipped: true }] });
+  const barbarian = sheetOf({ level: 2, classes: [{ name: 'Barbarian', level: 2 }], featuresAndTraits: [{ name: 'Reckless Attack', description: '', ...srdFeatureBlocks('Reckless Attack') }], inventory: [{ name: 'Greatsword', equipped: true }, { name: 'Longbow', equipped: true }] });
+  const reckless = { ...running('Divine Favor'), id: 'fx-reckless', effect: recklessEffect('Reckless Attack') };
+
+  it('is offered on the Strength melee attack only', () => {
+    draw({ start: barbarian });
+    expect(screen.queryByRole('switch', { name: 'Reckless Attack on Longbow' })).toBeNull();
+    screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' });
+  });
+
+  it('held back as a GM-only effect, its switch is off and not to press, and says why after its facts', async () => {
+    effects({ ...reckless, hidden: true });
+    draw({ start: barbarian });
+    const toggle = screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(toggle.closest('[data-attack-switch]')!.textContent).toMatch(/Advantage.*Attacks on you too.*Hidden, not counted in open rolls\./);
+    await userEvent.click(toggle);
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+  });
+
+  it('says on its row why the table refused it', async () => {
+    socket.emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'A creature carries at most 20 effects' } as never);
+    draw({ start: barbarian });
+    await userEvent.click(screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' }));
+    expect((await screen.findAllByText('A creature carries at most 20 effects')).length).toBeGreaterThan(0);
+  });
 
   it('puts Reckless on the character when switched on, and ends it when switched off', async () => {
     draw({ start: barbarian });
     await userEvent.click(screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' }));
-    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ targets: [{ characterId: 'c1' }], effect: recklessEffect('Reckless Attack') }));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith({ targets: [{ characterId: 'c1' }], effect: recklessEffect('Reckless Attack'), sourceCharacterId: 'c1' });
     cleanup();
     effects({ ...running('Divine Favor'), id: 'fx-reckless', effect: recklessEffect('Reckless Attack') });
     draw({ start: barbarian });
