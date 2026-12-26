@@ -81,11 +81,9 @@ const PLAY_PARTS: PlayLogEntry[] = [
   roll(3, 5, 'Tamsin', 'Longsword Attack', '1d20+7', [die(20, [12]), { type: 'modifier', value: 7 }], 19, { kind: 'attack', label: 'Longsword', terms: [STR, PROFICIENT, term('Magic weapon', 1, 'item', 'weapon')] }),
   roll(5, 5, 'Tamsin', 'Longsword Damage (slashing)', '1d8+5', [die(8, [6]), { type: 'modifier', value: 5 }], 11, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Magic weapon', 1, 'item', 'weapon')] }),
 ];
-/** ?cast: the fight of the README's pictures, its party at level 9 (Bless running, Aura of Protection +3). */
-const [PROF9, AURA] = [term('Proficiency', 4, 'proficiency'), term('Aura of Protection', 3, 'feature', 'class:paladin')];
+/** ?cast: an attack from the fight of the README's pictures, its party at level 9 (Bless running). */
+const PROF9 = term('Proficiency', 4, 'proficiency');
 const PLAY_CAST: PlayLogEntry[] = [
-  roll(4, 3, 'Tamsin', 'Cone of Cold damage (cold)', '8d8', [die(8, [6, 3, 8, 4, 7, 2, 5, 4])], 39, { kind: 'damage', label: 'Cone of Cold (cold)' }),
-  roll(5, 2, 'Maren', 'Dexterity Saving Throw', '1d20+1d4+4', [die(20, [12]), die(4, [2]), { type: 'modifier', value: 4 }], 18, { kind: 'save', label: 'Dexterity', terms: [term('Dexterity', 1, 'ability', 'dexterity'), AURA, BLESS] }),
   roll(6, 1, 'Aldric', 'Longsword Attack', '1d20+1d4+8', [die(20, [14]), die(4, [3]), { type: 'modifier', value: 8 }], 25, { kind: 'attack', label: 'Longsword', terms: [STR, PROF9, BLESS] }),
   roll(7, 1, 'Aldric', 'Longsword Damage (slashing)', '1d8+6', [die(8, [6]), { type: 'modifier', value: 6 }], 12, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Dueling', 2, 'feature', 'class:paladin')] }),
 ];

@@ -6,7 +6,7 @@
 // Needs Playwright's WebKit (cd frontend && npx playwright install webkit), cwebp and img2webp (for the film).
 // PLAYWRIGHT_FROM: another package.json to load Playwright from. OUT: another folder than docs/images.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -140,14 +140,30 @@ async function beside(shots, { height, columns = shots.length, width = 1600 }) {
   return page.locator('body').screenshot();
 }
 
-// name -> [width of the written picture, how to take it]; no width: the film, which writes its own file
+/**
+ * The lantern beside the README's title. GitHub draws a line under the title: a patch in the page's colour breaks it 12 px
+ * before and after the lantern, whose middle lies on it. 94 x 96 px, 28 of them at the right for the line to go on.
+ */
+const lantern = (page) => async (webp) => {
+  const logo = readFileSync(join(root, 'assets/default-logo.png')).toString('base64');
+  const tab = await (await browser.newContext({ viewport: { width: 94, height: 96 }, deviceScaleFactor: 3 })).newPage();
+  await tab.setContent(`<style>body{margin:0;overflow:hidden} i,img{position:absolute} i{top:41px;width:66px;height:18px;background:${page}} img{height:109.36px;left:-21.75px;top:-4.68px}</style><i></i><img src="data:image/png;base64,${logo}">`);
+  await tab.evaluate(() => document.images[0].decode());
+  const png = join(tmp, 'lantern.png');
+  writeFileSync(png, await tab.screenshot({ omitBackground: true }));
+  execFileSync('cwebp', ['-quiet', '-lossless', png, '-o', webp]);
+};
+
+// name -> [width of the written picture, how to take it]; no width: it writes its own file
 const PICTURES = {
+  'lantern-dark': [null, lantern('#0d1117')], // GitHub's two page colours
+  'lantern-light': [null, lantern('#ffffff')],
   table: [1920, async () => (await scene('fight', { tab: 'initiative', width: 1280, height: 880, zoom: 7, at: [0, -30] })).screenshot()],
   // The player's night, the whole map and nothing else: a window wide enough that no card lies on it.
   map: [1600, async () => (await scene('night', { tab: 'party', width: 1400, height: 1000, zoom: 0, at: [120, 90], player: true, fold: true }))
     .screenshot({ clip: { x: 120, y: 90, width: 1160, height: 773 } })],
   aim: [null, film],
-  log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 730 } })],
+  log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 465 } })],
   // Taller than the picture, so that no card fades out inside it; 876 ends every column between two rows.
   sheet: [1600, async () => (await open('/dev/play/readme', 1280, 1400)).screenshot({ clip: { x: 16, y: 64, width: 1248, height: 876 } })],
   builder: [1600, () => whole('/dev/builder?step=3', 1180, 820)],

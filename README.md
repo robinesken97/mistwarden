@@ -1,60 +1,60 @@
-<p align="center"><img src="assets/default-logo.png" alt="Mistwarden lantern" width="96"></p>
-<h1 align="center">Mistwarden</h1>
-<p align="center">A self-hosted virtual tabletop for 5E: at the table, online or both.</p>
-<p align="center"><a href="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml"><img src="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-blue" alt="Licence: AGPL-3.0"></a> <a href="https://github.com/robinesken97/mistwarden/releases"><img src="https://img.shields.io/github/v/release/robinesken97/mistwarden?label=version" alt="Latest version"></a></p>
-<p align="center"><img src="docs/images/table.webp" alt="The table in a fight: the initiative list with state symbols on the left, the yard of an inn with a Fireball area, the tool bar on the right"></p>
+<h1><picture><source media="(prefers-color-scheme: light)" srcset="docs/images/lantern-light.webp"><img src="docs/images/lantern-dark.webp" alt="" align="right" height="96"></picture>Mistwarden</h1>
 
-<p align="center">It runs on your own server, and the server decides what each player is sent.</p>
+<p>A self-hosted virtual tabletop for 5E: at the table, online or both.</p>
+<p><a href="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml"><img src="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-blue" alt="Licence: AGPL-3.0"></a> <a href="https://github.com/robinesken97/mistwarden/releases"><img src="https://img.shields.io/github/v/release/robinesken97/mistwarden?label=version" alt="Latest version"></a></p>
+<p><img src="docs/images/table.webp" alt="The table in a fight: the initiative list with state symbols on the left, the yard of an inn with a Fireball area, the tool bar on the right"></p>
+
+It runs on your own server, and the server decides what each player is sent.
 
 ## What it does
 
 ### Map, light and sound
 
-Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.
+<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, light falls through the open door and the rest stays dark" align="right" width="400">
 
-<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, light falls through the open door and the rest stays dark">
+Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.<br clear="right">
 
 ### Spells on the map
 
-Pick an attack or a spell, then its target or its place on the map, and the roll follows. While you aim an area, the squares it will hit light up; an instant spell bursts once and stands as its outline until the damage is applied, a lasting one stays on the map.
+<img src="docs/images/aim.webp" alt="A Cone of Cold is aimed from its caster past a Web and a Darkness, bursts and stays as its outline until the damage is dealt" align="right" width="400">
 
-<img src="docs/images/aim.webp" alt="A Cone of Cold is aimed from its caster past a Web and a Darkness, bursts and stays as its outline until the damage is dealt">
+Pick an attack or a spell, then its target or its place on the map, and the roll follows. While you aim an area, the squares it will hit light up; an instant spell bursts once and stands as its outline until the damage is applied, a lasting one stays on the map.<br clear="right">
 
 ### Initiative and log
 
-The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Open a roll to see what its bonus is made of; hit points, saves and conditions can follow from it.
+<img src="docs/images/log.webp" alt="The log with an attack and its damage, both opened to show where their numbers come from" align="right" width="400">
 
-<p align="center"><img src="docs/images/log.webp" alt="The log with a Cone of Cold, a saving throw and an attack with its damage, both opened to show where their numbers come from" width="460"></p>
+The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Open a roll to see what its bonus is made of; hit points, saves and conditions can follow from it.<br clear="right">
 
 ### Character sheet
 
-One 5E sheet with inventory, spells and effects, beside the map or on its own page. Spells and items come from the library, and anything can be typed in by hand.
+<img src="docs/images/sheet.webp" alt="A paladin's sheet: hit points, abilities and saves beside the attacks, the effects and the inventory" align="right" width="400">
 
-<img src="docs/images/sheet.webp" alt="A paladin's sheet: hit points, abilities and saves beside the attacks, the effects and the inventory">
+One 5E sheet with inventory, spells and effects, beside the map or on its own page. Spells and items come from the library, and anything can be typed in by hand.<br clear="right">
 
 ### Builder and level-up
 
-The builder makes a 5E character step by step, with abilities by standard array, point buy, rolling or by hand. Level-up walks through what each new level brings.
+<img src="docs/images/builder.webp" alt="The character builder at the step for ability scores" align="right" width="400">
 
-<img src="docs/images/builder.webp" alt="The character builder at the step for ability scores">
+The builder makes a 5E character step by step, with abilities by standard array, point buy, rolling or by hand. Level-up walks through what each new level brings.<br clear="right">
 
 ### Paper and real dice
 
-Print a 5E character as a sheet and a spellbook, with an inventory to fill in by hand. Roll 3D dice on screen, or roll real dice at the table and type the result.
+<img src="docs/images/print.webp" alt="The first page of a printed character sheet" align="right" width="400">
 
-<p align="center"><img src="docs/images/print.webp" alt="The first page of a printed character sheet" width="600"></p>
+Print a 5E character as a sheet and a spellbook, with an inventory to fill in by hand. Roll 3D dice on screen, or roll real dice at the table and type the result.<br clear="right">
 
 ### Your own books
 
-SRD creatures, spells and items come from Open5e, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.
+<img src="docs/images/books.webp" alt="The book import window beside the item library" align="right" width="400">
 
-<img src="docs/images/books.webp" alt="The book import window beside the item library">
+SRD creatures, spells and items come from Open5e, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.<br clear="right">
 
 ### iPad, Mac and phone
 
-The same table in the browser on every screen, with touch gestures and a home-screen app. Players need an invitation and a browser, nothing to install.
+<img src="docs/images/devices.webp" alt="The table on an iPad held upright and a character sheet on a phone" align="right" width="400">
 
-<img src="docs/images/devices.webp" alt="The table on an iPad held upright and a character sheet on a phone">
+The same table in the browser on every screen, with touch gestures and a home-screen app. Players need an invitation and a browser, nothing to install.<br clear="right">
 
 ## Automatic, but you decide
 
