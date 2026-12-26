@@ -8535,7 +8535,7 @@ describe('a feature picked from after a hit, one of a hidden creature, its perce
     const at: Record<string, object> = { bob: { x: 5, y: 4 }, [HIDDEN_TOKEN]: { x: 4, y: 4 } };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...(at[t.id] && { position: at[t.id] }) }))), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
-    for (const [id, data] of [[hiddenSheetId, monk(HIDDEN_SHEET_NAME)], [wizardId, monk('Aldra')], [bobPcId, { ...sheet('Brannoc'), classes: [{ name: 'Ranger', level: 8 }], level: 8 }]] as const) {
+    for (const [id, data] of [[hiddenSheetId, monk(HIDDEN_SHEET_NAME)], [wizardId, monk('Aldra')], [bobPcId, { ...sheet('Brannoc'), classes: [{ name: 'Ranger', level: 8 }], level: 8, activeEffects: [{ name: 'Test Rise', source: { kind: 'feature', name: 'Test Rise' }, modifiers: [{ kind: 'knack', does: 'quickStand' }] }] }]] as const) {
       kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
       await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
     }
@@ -8590,8 +8590,10 @@ describe('a feature picked from after a hit, one of a hidden creature, its perce
     expect(text).not.toMatch(/Open Hand|Divine Intervention|"offered"|followUp|"bonusAttack"/);
     expect(combatEvents(acted[who], events7.unseen)).toEqual([]);
     expect(of(who, 'reaction.offer').length > 0).toBe(who === 'alice');
-    const strides = acted[who].flatMap(([e, p]) => (e === 'initiative.state' ? (p as Order).combatants.filter((c) => 'strides' in c.economy).map((c) => c.tokenId) : []));
-    expect([...new Set(strides)]).toEqual(who === 'bob' ? ['bob'] : []);
+    for (const key of ['strides', 'rises']) {
+      const told = acted[who].flatMap(([e, p]) => (e === 'initiative.state' ? (p as Order).combatants.filter((c) => key in c.economy).map((c) => c.tokenId) : []));
+      expect([...new Set(told)]).toEqual(who === 'bob' ? ['bob'] : []);
+    }
   });
 });
 

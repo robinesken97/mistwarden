@@ -51,8 +51,8 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
-/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save), true: a weapon's does. `spell`: a spell deals it. */
-export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }
+/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save), true: a weapon's does. `spell`: a spell deals it, `trap`: a trap. */
+export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean; trap?: boolean }
 /** The traits of an event's damage by whether a spell deals it: a spell's is magical. */
 export const spellTraits = (spell: boolean): HitTraits => (spell ? { magical: true, spell: true } : { magical: false });
 const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hit === 'boolean' ? { magical: hit } : hit ?? {});
@@ -73,6 +73,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
     // Not got through by what the hit is made with: it was never against this.
     if (m.attacks && traits.attack === false && !traits.magical) continue;
     if (m.fromSpells && !traits.spell) continue;
+    if (m.fromTraps && !traits.trap) continue;
     if (!holds(m, type, traits)) { missed.push({ m, name: source.name }); continue; }
     held.push(m);
     if (!by[m.level].includes(source.name)) by[m.level].push(source.name);

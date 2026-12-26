@@ -357,7 +357,7 @@ export function releaseMove(move: ReservedMove | null): void {
   changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
-type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>;
+type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides' | 'rises'>>;
 
 /** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
 export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<{ gm: Budgets; told: Budgets } | undefined> {
@@ -369,11 +369,11 @@ export async function budgetsOf(campaignId: string, state: CombatState, tokens: 
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
-  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides' | 'runs'>): Budgets => new Map([...movers].map(([id, mover]) => {
-    const { speeds: s, strides, runs } = of(mover);
+  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides' | 'runs' | 'rises'>): Budgets => new Map([...movers].map(([id, mover]) => {
+    const { speeds: s, strides, runs, rises } = of(mover);
     const economy = economyOf(entries.get(id)!);
     const speed = turnSpeed(s, economy.moving);
-    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(runs && economy.dashed ? { strides: 'all' as const } : strides && { strides: true as const }) }];
+    return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(runs && economy.dashed ? { strides: 'all' as const } : strides && { strides: true as const }), ...(rises && { rises: true as const }) }];
   }));
   return { gm: budgets((m) => m), told: budgets((m) => m.told) };
 }

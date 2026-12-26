@@ -40,7 +40,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
-import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
@@ -544,6 +544,9 @@ export function baseCandidates(target: StatTarget, mods: readonly SourcedModifie
   });
 }
 
+/** Whether these modifiers give this small rule of its own (model.ts KNACKS). */
+export const hasKnack = (mods: readonly SourcedModifier[], does: Knack): boolean => mods.some(({ modifier: m }) => m.kind === 'knack' && m.does === does);
+
 /** How a roll-context tag reads after the outcome in a roll's note, as the SRD words it: "Advantage against magic: Gnome Cunning". */
 export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsMagic: 'against magic',
@@ -574,6 +577,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
   vsGrappled: 'against a creature you grapple',
+  vsTrap: 'against traps',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

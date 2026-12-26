@@ -118,6 +118,8 @@ function distanceTo(area: MapArea, token: Token, map: TrapMap): number {
 /** A trap or a secret door, as a character finds it. */
 interface ToFind {
   id: string;
+  /** A secret door, not a trap. */
+  door?: boolean;
   /** The passive Perception that notices it; null where the DM set none. */
   dc: number | null;
   /** The point whose light and square are asked. */
@@ -157,7 +159,7 @@ function doorToFind(door: WallSegment, map: TrapMap): ToFind {
   const along = (f: number) => ({ x: door.x1 + dx * f, y: door.y1 + dy * f });
   const nearest = (p: { x: number; y: number }) => along(Math.min(1, Math.max(0, ((p.x - door.x1) * dx + (p.y - door.y1) * dy) / (dx * dx + dy * dy || 1))));
   return {
-    id: door.id, dc: door.findDc ?? null, at: along(0.5),
+    id: door.id, door: true, dc: door.findDc ?? null, at: along(0.5),
     distanceFt(token) {
       const eye = tokenCentre(token, map);
       const square = { id: door.id, position: cellAt(shortOf(eye, nearest(eye)), frameOf(map, map.campaign.gameSystem, map.campaign.rules)), size: { width: 1, height: 1 }, conditions: [] };
@@ -173,7 +175,7 @@ function doorToFind(door: WallSegment, map: TrapMap): ToFind {
 
 /** These characters against these traps and doors, by id. Everything is read once, however many there are. */
 async function against(campaignId: string, things: readonly ToFind[], characters: readonly Token[], map: TrapMap): Promise<Map<string, TrapCharacter[]>> {
-  const passiveOf = await passivesAgainstPlaces(campaignId, map.id, characters, things.map(({ id, at }) => ({ id, ...at })));
+  const passiveOf = await passivesAgainstPlaces(campaignId, map.id, characters, things.map(({ id, at, door }) => ({ id, ...at, ...(door && { door }) })));
   const walled = await withAreaWalls(map);
   return new Map(things.map((thing) => [thing.id, characters.map((t) => {
     const { score, light, unaware, reasons } = passiveOf(t.id, thing.id);

@@ -105,6 +105,8 @@ export const CONTEXT_TAGS = [
   'vsMarked',
   // A creature the attacker grapples: held by an effect of the attacker's that gives the condition (targetContext.ts).
   'vsGrappled',
+  // A save against a trap (services/areaZones.ts zoneDamage).
+  'vsTrap',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -178,7 +180,7 @@ export type Modifier =
   | { kind: 'minRoll'; on: RollSelector; value?: number; ofScore?: AbilityKey; when?: When }
   /** `ofPick`: the types picked for the feature it comes from, as its entry names them ("Fiendish Resilience (Fire)"). `notMagicWeapons`: not against a magical or silvered weapon, but against a spell. */
   /** `ofAncestry`: the type of the sheet's draconic ancestry too, `damage` may then be empty (Elemental Affinity). `nonmagical`: only against nonmagical damage; `except`: nor against a silvered or adamantine weapon ("... from nonmagical attacks that aren't silvered"); `attacks`: only against attacks ("from nonmagical attacks"), so not a fall; `fromSpells`: only against a spell's damage. `when` is settled as the modifiers are collected: its reader (res.ts) never asks it. */
-  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; ofAncestry?: true; ofPick?: true; notMagicWeapons?: true; when?: Array<SheetTag | StateTag> }
+  | { kind: 'resist'; damage: DamageType[]; level: 'resistance' | 'immunity' | 'vulnerability'; nonmagical?: true; except?: 'silvered' | 'adamantine'; attacks?: true; fromSpells?: true; fromTraps?: true; ofAncestry?: true; ofPick?: true; notMagicWeapons?: true; when?: Array<SheetTag | StateTag> }
   /** `by`: only where it comes from a creature of one of these types (Protection from Evil and Good, Nature's Ward). */
   | { kind: 'conditionImmunity'; conditions: string[]; by?: string[]; when?: StateTag[] }
   /**
@@ -301,7 +303,20 @@ export type Modifier =
   /** In medium armor, up to how much of the Dexterity modifier counts for its Armor Class, and that it gives no disadvantage on Stealth checks (fifthEdition.ts, evaluate.ts armorRollModifiers). */
   | { kind: 'mediumArmor'; dexCap?: number; quiet?: true }
   /** Once a turn, the weapon's damage dice of a melee weapon hit are rolled twice and the higher total counts (services/combatEvents.ts diceTwice). */
-  | { kind: 'weaponDiceTwice'; when?: StateTag[] };
+  | { kind: 'weaponDiceTwice'; when?: StateTag[] }
+  /** A small rule of its holder's own (KNACKS). */
+  | { kind: 'knack'; does: (typeof KNACKS)[number] };
+/**
+ * What a `knack` does:
+ * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
+ * - `noUnseenAdvantage`: an attacker it does not see has no advantage for that (services/combatEvents.ts bySight);
+ * - `quickStand`: standing up from prone costs 5 feet (movementCost.ts standUpCostFt);
+ * - `dimSight`: dim light gives no disadvantage on its Perception checks by sight (services/stealth.ts);
+ * - `missKeepsHidden`: a ranged weapon attack that misses does not end its hiding (services/stealth.ts endHiding);
+ * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts).
+ */
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense'] as const;
+export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
  * Sacred Weapon. A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
@@ -372,7 +387,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack'];
 
 /**
  * A spell modifier, by what it does:

@@ -499,10 +499,10 @@ export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'tar
 export type SaveTags = Partial<Record<ContextTag, true>>;
 /** The SRD's spells whose plants ask for a save (Land's Stride). */
 const PLANT_SPELLS: ReadonlySet<string> = new Set(['entangle', 'wall of thorns']);
-export function saveTags(from: { spell?: boolean; /** The spell's name, or that of its area. */ named?: string | null; magic?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
+export function saveTags(from: { spell?: boolean; /** The spell's name, or that of its area. */ named?: string | null; magic?: boolean; trap?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
   const given = (from.effect?.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []));
   return {
-    ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }),
+    ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }), ...(from.trap && { vsTrap: true }),
     ...(PLANT_SPELLS.has((from.named ?? '').trim().toLowerCase()) && { vsPlants: true }),
     ...((from.damage?.includes('poison') || given.includes('poisoned')) && { vsPoison: true }),
     ...Object.fromEntries(Object.entries(AURA_SAVE_CONDITIONS).flatMap(([condition, tag]) => (given.includes(condition) ? [[tag, true]] : []))),

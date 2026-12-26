@@ -34,6 +34,8 @@ export interface TurnEconomy {
   walkFt?: number | null;
   /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride); `all`: no difficult terrain does, this turn. */
   strides?: true | 'all';
+  /** Sent as `budgetFt` is: standing up costs it 5 feet. */
+  rises?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */

@@ -68,8 +68,13 @@ describe('the modifiers a feat brings', () => {
     { kind: 'concentrationHinder' }, { kind: 'shieldSave' }, { kind: 'weaponDiceTwice' }, { kind: 'offhandAnyMelee' },
     { kind: 'mediumArmor', dexCap: 3, quiet: true }, { kind: 'terrain', ignores: 'dashing' }, { kind: 'spellMod', mod: { do: 'doubleRange' } },
     { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] },
+    { kind: 'knack', does: 'quickStand' }, { kind: 'resist', damage: ['fire', 'piercing'], level: 'resistance', fromTraps: true }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsTrap'] },
   ])('takes $kind', (modifier) => {
     expect(modifierSchema.safeParse(modifier).success).toBe(true);
+  });
+
+  it('refuses a knack it does not know', () => {
+    expect(modifierSchema.safeParse({ kind: 'knack', does: 'juggles' }).success).toBe(false);
   });
 
   it('refuses a medium armor rule that says nothing', () => {

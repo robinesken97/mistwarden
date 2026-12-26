@@ -128,6 +128,27 @@ describe('an attack and who sees whom', () => {
     expect(await attack(alice, 'hero', 'goblin')).toMatchObject({ d20: '1d20', why: [] });
   });
 
+  it('has none out of the dark on one whose feature denies it, and a missed shot leaves a hidden sharp shooter hidden', async () => {
+    const knack = (does: string) => [{ name: 'Test Knack', source: { kind: 'feature', name: 'Test Knack' }, modifiers: [{ kind: 'knack', does }] }];
+    const row = await prisma.character.findUniqueOrThrow({ where: { id: heroId } });
+    const withKnack = (does?: string) => prisma.character.update({ where: { id: heroId }, data: { data: toJson({ ...(row.data as object), stats: { dexterity: { score: 10 } }, skills: { stealth: { proficient: false } }, ...(does && { activeEffects: knack(does) }) }) } });
+    try {
+      await scene({ lights: [WEST] });
+      expect(await attack(gm, 'goblin', 'hero')).toMatchObject({ d20: '2d20kh1' });
+      await withKnack('noUnseenAdvantage');
+      expect(await attack(gm, 'goblin', 'hero')).toMatchObject({ d20: '1d20', why: [] });
+      await scene({ change: { goblin: { statBlock: { ac: 30 } } } });
+      for (const [does, stays] of [[undefined, false], ['missKeepsHidden', true]] as const) {
+        await withKnack(does);
+        expect(await ask('stealth.roll', { tokenId: 'hero' }, alice)).toMatchObject({ ok: true });
+        await attack(alice, 'hero', 'goblin', { expression: '1d1+1' });
+        await new Promise((r) => setTimeout(r, 300));
+        const { hidden } = await ask('stealth.compare', {}) as unknown as { hidden: Array<{ tokenId: string }> };
+        expect(hidden.map((h) => h.tokenId)).toEqual(stays ? ['hero'] : []);
+      }
+    } finally { await prisma.character.update({ where: { id: heroId }, data: { data: toJson(row.data as object) } }); }
+  });
+
   it('cancels where neither sees the other: behind a wall, on a map without lighting too', async () => {
     await scene({ walls: WALL });
     expect(await attack(alice, 'hero', 'goblin')).toMatchObject({ d20: '1d20', why: [DIS, ADV] });

@@ -248,7 +248,7 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
 }
 
 /** The traits as they always went out: that a spell or an attack deals the damage only the server reads (rules/effects/res.ts). */
-const withoutSource = ({ spell: _spell, attack: _attack, ...traits }: HitTraits): HitTraits => traits;
+const withoutSource = ({ spell: _spell, attack: _attack, trap: _trap, ...traits }: HitTraits): HitTraits => traits;
 
 /** A player's cast that is only told (`cast`): nothing of it is rolled later, so a line that came late would say that somebody can counter it. */
 export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';

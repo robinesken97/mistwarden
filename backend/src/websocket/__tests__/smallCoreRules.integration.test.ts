@@ -147,6 +147,19 @@ describe('standing up from prone', () => {
     expect(await effects()).toEqual([]);
   });
 
+  it('5 feet for one whose feature has it up at once, for its player and the DM', async () => {
+    const quick = { name: 'Test Rise', source: { kind: 'feature', name: 'Test Rise' }, modifiers: [{ kind: 'knack', does: 'quickStand' }] };
+    const row = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    for (const who of [player, gm]) {
+      await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...(row.data as object), activeEffects: [quick] }) } });
+      expect((await call(gm, 'effect.apply', { targets: [{ characterId: charId }], effect: PRONE })).ok).toBe(true);
+      await sleep(250);
+      await start();
+      expect(await call(who, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toMatchObject({ ok: true, economy: { movementFt: 5 } });
+      await sleep(250);
+    }
+  });
+
   it('not without enough movement left, nor at speed 0', async () => {
     await setTokenConditions('cultist', ['Prone']);
     await start();

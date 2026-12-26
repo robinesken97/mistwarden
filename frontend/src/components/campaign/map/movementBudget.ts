@@ -39,6 +39,8 @@ export interface TurnMovement {
   bonusUsed: boolean;
   /** Nonmagical difficult terrain costs it nothing more (TurnEconomy.strides). */
   strides: boolean | 'all';
+  /** Standing up costs it 5 feet (TurnEconomy.rises). */
+  rises: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -57,7 +59,8 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
   const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides ?? false : false));
-  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides };
+  const rises = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.rises === true : false));
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides, rises };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */

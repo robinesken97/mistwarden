@@ -120,7 +120,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
@@ -1324,7 +1324,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (!readsSheet && piece?.offer) void bestEffort('ammo.offer', () => offerShot(io, campaignId, piece.offer!));
     await spoken(!waits && request.kind === 'attack');
     if (!waits && request.kind === 'attack' && actor) {
-      const helps = await afterAttack(io, asked, event, targets[0].token, unseen, claim?.frenzy === true);
+      const helps = await afterAttack(io, asked, request, event, targets[0].token, unseen, claim?.frenzy === true);
       if (helps) return { ...done, ...told, warning: [...warnings, helps].join('. ') };
     }
     return { ...done, ...told };
@@ -1421,10 +1421,13 @@ async function insteadProblem(campaignId: string, moverId: string, request: Comb
 }
 
 /** What an attack ends and starts once it is made: its actor's hiding, Help for it, a frenzy. A DM's secret one ends no Help: the answer says so. */
-async function afterAttack(io: Server, { member, actor }: Pick<Asked, 'member' | 'actor'>, event: CombatEvent, target: Token, unseen: boolean, frenzy: boolean): Promise<string | null> {
+async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'member' | 'actor' | 'table'>, request: CombatAttackRequest, event: CombatEvent, target: Token, unseen: boolean, frenzy: boolean): Promise<string | null> {
   if (!actor) return null;
   const { campaignId } = member;
-  await bestEffort('stealth.attack', () => endHiding(campaignId, actor, 'attack'));
+  await bestEffort('stealth.attack', async () => {
+    const missed = !event.spell && event.targets[0]?.outcome === 'miss' && (event.attackKind ?? await attackKindOf(campaignId, table, request, actor, target, null)) === 'ranged';
+    if (!missed || !hasKnack(await attackerModifiers(campaignId, actor), 'missKeepsHidden')) await endHiding(campaignId, actor, 'attack');
+  });
   if (event.attackKind === 'melee') await bestEffort('combat.struck', () => noteStruck(campaignId, actor, target));
   if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, target));
   if (frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
@@ -1661,10 +1664,10 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
 const TARGET_UNSEEN = 'The attacker does not see the target: disadvantage';
 const ATTACKER_UNSEEN = 'The target does not see the attacker: advantage';
 
-/** Whether attacks on this creature have no advantage (Elusive), by what the asker may know of. */
-async function allowsNoAdvantage({ member: { campaignId }, seen }: Asked, token: Token): Promise<boolean> {
+/** Whether attacks on this creature have no advantage (Elusive), by what the asker may know of; `unseen`: or none for an attacker it does not see. */
+async function allowsNoAdvantage({ member: { campaignId }, seen }: Asked, token: Token, unseen = false): Promise<boolean> {
   const against = collectModifiers({ sheet: (await sheetOf(campaignId, token))?.data, applied: (await heldOn(campaignId, token)).filter((h) => !seen || !h.hidden).map((h) => h.effect) });
-  return rollReasons({ kind: 'attackAgainst' }, against, {}).some((r) => r.effect === 'noAdv' && !r.conditional);
+  return (unseen && hasKnack(against, 'noUnseenAdvantage')) || rollReasons({ kind: 'attackAgainst' }, against, {}).some((r) => r.effect === 'noAdv' && !r.conditional);
 }
 
 /**
@@ -1679,7 +1682,7 @@ async function bySight(asked: Asked, event: CombatEvent, request: CombatAttackRe
   if (!actor || event.opportunity || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto' || (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION') return plain;
   const sight = await attackSight(member, table.map.id, actor.id, token.id, event.secret);
   if (!sight) return plain;
-  const adv = sight.attackerUnseen && !(await allowsNoAdvantage(asked, token));
+  const adv = sight.attackerUnseen && !(await allowsNoAdvantage(asked, token, true));
   const roll = withModes(request.roll, { adv, dis: sight.targetUnseen });
   return { request: { ...request, roll }, unseen: [...(sight.targetUnseen ? [TARGET_UNSEEN] : []), ...(adv ? [ATTACKER_UNSEEN] : [])] };
 }
@@ -2864,7 +2867,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
     const done = await carryOut(io, asked, event, request, await sheetOf(campaignId, actor), attackDamageMode(table.map.campaign.automation), ask, at, { atOnce, told });
     const target = table.tokens.find((t) => t.id === event.targets[0]?.creature.tokenId);
     if (done.ok) {
-      if (request.kind === 'attack' && target) await afterAttack(io, asked, event, target, member.role === 'GM' && request.secret === true, ask.frenzy === true);
+      if (request.kind === 'attack' && target) await afterAttack(io, asked, request, event, target, member.role === 'GM' && request.secret === true, ask.frenzy === true);
       return;
     }
     logger.warn('a waiting attack or cast could not be rolled', { campaignId, eventId: event.id, error: done.error });

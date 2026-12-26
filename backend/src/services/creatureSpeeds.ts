@@ -30,7 +30,7 @@ import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEdition
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { formOf } from './transform';
 import { hiddenSheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
-import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
+import { hasKnack, collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
 export type SpeedKind = MoveMode;
 export type CreatureSpeeds = Record<SpeedKind, number | null>;
@@ -106,8 +106,8 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
   return new Map([...await readMovers(db, campaignId, tokens, rules)].map(([id, m]) => [id, m.speeds]));
 }
 
-/** `speeds`, what keeps the creature in the air, and whether nonmagical difficult terrain costs it nothing more (`strides`: Land's Stride, in a Wild Shape too), or any on a turn it dashes (`runs`). */
-interface MoverFacts { speeds: CreatureSpeeds; flight: Flight; strides: boolean; runs: boolean; conditions: readonly string[] }
+/** `speeds`, what keeps the creature in the air, and whether nonmagical difficult terrain costs it nothing more (`strides`: Land's Stride, in a Wild Shape too), or any on a turn it dashes (`runs`); `rises`: standing up costs it 5 feet. */
+interface MoverFacts { speeds: CreatureSpeeds; flight: Flight; strides: boolean; runs: boolean; rises: boolean; conditions: readonly string[] }
 /** `told`: the same without what only the DM knows, the hidden effects on it and the conditions marked as theirs: one everybody sees counts, though a hidden effect gives it too. What a player is sent or told of it. */
 export type Mover = MoverFacts & { told: MoverFacts };
 
@@ -145,12 +145,14 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
       const own = form ? null : character;
       const sheet = own?.gameSystem === 'FIFTH_EDITION' ? sheetAsRead(own.gameSystem, own.data) : undefined;
       const speedsWith = (holding: string[]) => speedsOf({ ...body, conditions: holding }, own, effects, rules, form ? tracks : tracks && typeof formId !== 'string');
-      const terrain = collectModifiers({ ...(character?.gameSystem === 'FIFTH_EDITION' && { sheet: sheetAsRead(character.gameSystem, character.data) }), applied: effects, mind: formOf(character?.data)?.mind }).flatMap(({ modifier }) => (modifier.kind === 'terrain' ? [modifier.ignores] : []));
+      const mods = collectModifiers({ ...(character?.gameSystem === 'FIFTH_EDITION' && { sheet: sheetAsRead(character.gameSystem, character.data) }), applied: effects, mind: formOf(character?.data)?.mind });
+      const terrain = mods.flatMap(({ modifier }) => (modifier.kind === 'terrain' ? [modifier.ignores] : []));
       return {
         conditions,
         speeds: speedsWith(conditions),
         strides: terrain.includes('nonmagical'),
         runs: terrain.includes('dashing'),
+        rises: hasKnack(mods, 'quickStand'),
         flight: {
           flyFt: speedsWith([]).fly,
           hovers: typeof line === 'string' && /\bhover/i.test(line),
