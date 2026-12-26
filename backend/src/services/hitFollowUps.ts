@@ -451,7 +451,7 @@ export async function onNaturalOne(io: Server, campaignId: string, event: Combat
     const plans = triggerFollowUps(collectTriggers({ sheet, mind: formOf(sheet)?.mind }, 'natural1'), sheet, event.weapon?.name, event.melee, event.opportunity, event.bonusAttack);
     const mode = event.secret ? 'manual' : await campaignEffectsMode(campaignId);
     for (const plan of plans) {
-      const tell = (text: string) => say(io, campaignId, character, plan.name, `natural 1: ${text}`, event.secret);
+      const tell = (text: string) => say(io, campaignId, character, plan.name, `Natural 1: ${text}`, event.secret);
       // Nothing here asks the holder: a cost, a reaction or one of several things is for the table, and so is a push, as nobody stands there to be pushed away from.
       const forTable = !!plan.cost || !!plan.option || !!plan.push;
       const all = { ...plan, damage: [...plan.plain, ...plan.damage], plain: [] };

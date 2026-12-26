@@ -148,7 +148,7 @@ function bonusNeeds(counted: readonly CountedAct[], by: BonusAttack, light: bool
     if (!light) return 'Two-weapon fighting needs a light melee weapon in the other hand';
     return attacks.some((p) => p.light) ? null : 'Two-weapon fighting comes after an attack with a light melee weapon this turn';
   }
-  if (by === 'martialArts') return attacks.some((p) => p.monk) ? null : 'The bonus unarmed strike comes after an attack with an unarmed strike or a monk weapon this turn';
+  if (by === 'martialArts') return attacks.some((p) => p.monk) ? null : 'The bonus unarmed strike comes after an attack with an unarmed strike or a Monk weapon this turn';
   if (by === 'flurry') return attacks.length > 0 ? null : 'Flurry of Blows comes after the Attack action';
   return null;
 }

@@ -434,7 +434,7 @@ describe('who may ask', () => {
     await setSheet(1);
     expect(await turn()).toMatchObject({ ok: false, error: expect.stringMatching(/2nd level/) });
     await setSheet(5, { hp: { maximum: 30, current: 0, temporary: 0 } });
-    expect(await turn()).toMatchObject({ ok: false, error: 'The cleric cannot act now' });
+    expect(await turn()).toMatchObject({ ok: false, error: 'The Cleric cannot act now' });
     const features = { featuresAndTraits: [{ name: 'Channel Divinity (1/rest)', uses: { max: 1, used: 1, recharge: 'short' } }] };
     await setSheet(5, features);
     expect(await turn()).toMatchObject({ ok: false, error: 'No use of Channel Divinity left' });

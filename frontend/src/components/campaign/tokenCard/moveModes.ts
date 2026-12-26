@@ -8,7 +8,7 @@
  */
 
 import { createElement, useState } from 'react';
-import { Footprints } from 'lucide-react';
+import { ArrowRightFromLine, ArrowUpFromLine, Footprints } from 'lucide-react';
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { ACTION_ICON_GLYPHS, type ActionIconName } from '@/components/campaign/map/actionIconData';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -70,11 +70,11 @@ export function useMoveMenu(token: Mover, moving: MoveMode | null | undefined, h
 /** How far and how high the creature jumps (SRD 5.1, Jumping), each with a run and standing; nothing where its Strength is unknown. */
 function jumpRows(strength: number | undefined): FlatMenuItem[] {
   if (!strength) return [];
-  const row = (id: string, name: string, jump: typeof longJump | typeof highJump): FlatMenuItem => {
+  const row = (id: string, label: string, icon: typeof Footprints, jump: typeof longJump | typeof highJump): FlatMenuItem => {
     const most = (runUpFt: number) => jump({ strengthScore: strength, runUpFt, movementLeftFt: 0 }).maxFt;
-    return { kind: 'text', id, label: `${name} ${most(JUMP_RUN_UP_FT)} ft`, note: `${most(0)} ft standing` };
+    return { kind: 'text', id, icon, label, value: `${most(JUMP_RUN_UP_FT)} ft`, note: `${most(0)} ft standing` };
   };
-  return [{ kind: 'heading', id: 'jumps', label: 'Jump' }, row('long-jump', 'Long', longJump), row('high-jump', 'High', highJump)];
+  return [{ kind: 'heading', group: true, id: 'jumps', label: 'Jump' }, row('long-jump', 'Long jump', ArrowRightFromLine, longJump), row('high-jump', 'High jump', ArrowUpFromLine, highJump)];
 }
 
 /** The Strength a character jumps with, by its sheet; none in a form, whose own Strength the sheet does not say. */

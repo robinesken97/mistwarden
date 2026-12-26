@@ -69,7 +69,7 @@ export function outcomeText(change: Pick<DeathSaveChange, 'reason' | 'dead' | 's
 
 /** A rolled d20's proposal in two lines; `byHand` as the server's result said it (unknown after a reload, then left out). */
 function rolledWords(d20: number, change: Pick<DeathSaveChange, 'reason' | 'dead' | 'stable'>, byHand: boolean): { title: string; line: string } {
-  const what = change.reason === 'success' || change.reason === 'failure' ? `a ${change.reason}` : change.reason === 'nat20' ? 'a natural 20' : 'two failures';
+  const what = change.reason === 'success' || change.reason === 'failure' ? `a ${change.reason}` : change.reason === 'nat20' ? 'a Natural 20' : 'two failures';
   const after = change.reason === 'nat20' ? ' Back up with 1 hit point.' : change.dead ? ' That is death.' : change.stable ? ' That makes you stable.' : '';
   return { title: `${d20} is ${what}`, line: `Death save${byHand ? ', rolled by hand' : ''}.${after}` };
 }

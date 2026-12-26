@@ -330,7 +330,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         })()}
         <EditorSwitch label="Requires attunement" hint="A character can attune to three items at once." checked={draft.requiresAttunement} onChange={(v) => set('requiresAttunement', v)} />
         {draft.requiresAttunement && (
-          <EditorField label="Attunement note" htmlFor={`${id}-note`} hint="Who may attune, as “by a cleric”." hintId={`${id}-note-hint`}>
+          <EditorField label="Attunement note" htmlFor={`${id}-note`} hint="Who may attune, as “by a Cleric”." hintId={`${id}-note-hint`}>
             <input id={`${id}-note`} value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} placeholder="Anyone may attune"
               aria-describedby={`${id}-note-hint`} className={cn(FIELD_BOX, 'w-full')} />
           </EditorField>

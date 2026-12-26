@@ -113,7 +113,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:bard:expertise': EXPERTISE,
   'class:bard:font of inspiration': 'Your uses of Bardic Inspiration return on a short rest too.',
   'class:bard:countercharm': 'As an action, you and allies in 30 ft have advantage on charm and fear saves.',
-  'class:bard:magical secrets': 'Learn two spells of any class, which count as bard spells for you.',
+  'class:bard:magical secrets': 'Learn two spells of any class, which count as Bard spells for you.',
   'class:bard:superior inspiration': 'If you roll initiative with no Bardic Inspiration left, regain one use.',
 
   // ── Cleric ──
@@ -130,7 +130,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:cleric:divine intervention improvement': 'Your Divine Intervention succeeds without a roll.',
 
   // ── Druid ──
-  'class:druid:druidic': 'You know the secret language of druids and can leave hidden messages in it.',
+  'class:druid:druidic': 'You know the secret language of Druids and can leave hidden messages in it.',
   'class:druid:spellcasting': casts('druid', 'Wisdom'),
   'class:druid:wild shape': ({ level }) => {
     const { maxCr = [], noSpeed = [], hoursDivisor = 1 } = engine('class:druid:wild shape').transform ?? {};
@@ -143,8 +143,8 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:druid:wild shape improvement': 'Your Wild Shape can take the form of stronger beasts.',
   'class:druid:druid circle': chosen('Choose the circle you belong to'),
   'class:druid:timeless body': 'Your body ages only 1 year for every 10 that pass.',
-  'class:druid:beast spells': 'Cast druid spells in Wild Shape, except those that need materials.',
-  'class:druid:archdruid': 'Use Wild Shape without limit, and cast druid spells with fewer components.',
+  'class:druid:beast spells': 'Cast Druid spells in Wild Shape, except those that need materials.',
+  'class:druid:archdruid': 'Use Wild Shape without limit, and cast Druid spells with fewer components.',
 
   // ── Fighter ──
   'class:fighter:second wind': ({ n }) => `As a bonus action, regain 1d10 + ${n(modifier('class:fighter:second wind', 'heal')?.amount)} hit points, once per short or long rest.`,
@@ -247,7 +247,7 @@ const LINES: Readonly<Record<string, Line>> = {
 
   // ── Warlock ──
   'class:warlock:otherworldly patron': chosen('Choose the being you serve'),
-  'class:warlock:pact magic': 'Cast warlock spells with Charisma, with slots that return on any rest.',
+  'class:warlock:pact magic': 'Cast Warlock spells with Charisma, with slots that return on any rest.',
   'class:warlock:eldritch invocations': ({ n }) => `You know ${word(n(engine('class:warlock:eldritch invocations').choice?.count))} invocations, each a lasting magical ability.`,
   'class:warlock:pact boon': 'Choose a gift of your patron, a familiar, a weapon or a book of cantrips.',
   'class:warlock:mystic arcanum': 'Cast your arcanum spell without a slot, once per long rest.',
@@ -316,7 +316,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'subclass:life domain:divine strike': ({ n }) => `Once on your turn, a weapon hit deals ${n(engine('subclass:life domain:divine strike').rider?.dice?.count)}d8 more radiant damage.`,
   'subclass:life domain:supreme healing': 'Your healing spells restore the highest number on every die.',
 
-  'subclass:circle of the land:bonus cantrip': 'You know one more druid cantrip.',
+  'subclass:circle of the land:bonus cantrip': 'You know one more Druid cantrip.',
   'subclass:circle of the land:natural recovery': recovers('subclass:circle of the land:natural recovery'),
   'subclass:circle of the land:circle spells': 'Your land\'s spells are always prepared, on top of those you choose.',
   "subclass:circle of the land:land's stride": LANDS_STRIDE,
@@ -373,7 +373,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'subclass:draconic bloodline:dragon wings': 'As a bonus action, grow wings and fly at your speed.',
   'subclass:draconic bloodline:draconic presence': 'As an action, spend 5 sorcery points to charm or frighten foes within 60 ft.',
 
-  'subclass:fiend:expanded spell list': 'You can learn more warlock spells, such as Fireball and Wall of Fire.',
+  'subclass:fiend:expanded spell list': 'You can learn more Warlock spells, such as Fireball and Wall of Fire.',
   "subclass:fiend:dark one's blessing": ({ n }) => {
     const hook = modifier("subclass:*:dark one's blessing", 'kill')?.hook;
     return `When you drop a foe to 0 hit points, gain CHA + ${n(hook?.amount)} temporary hit points.`;
@@ -385,7 +385,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'subclass:school of evocation:evocation savant': 'Copying evocation spells takes you half the gold and time.',
   'subclass:school of evocation:sculpt spells': 'Protect 1 + the spell\'s level creatures from your evocation spell.',
   'subclass:school of evocation:potent cantrip': 'Creatures that save against your cantrips still take half the damage.',
-  'subclass:school of evocation:empowered evocation': 'Add INT to one damage roll of your wizard evocation spells.',
+  'subclass:school of evocation:empowered evocation': 'Add INT to one damage roll of your Wizard evocation spells.',
   'subclass:school of evocation:overchannel': 'Deal the most damage with a spell of 5th level or lower, once without harm.',
 
   // ── Species ──
@@ -405,7 +405,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'species:elf:keen senses': 'You are proficient in Perception.',
   'species:elf:trance': 'Rest for 4 hours of meditation instead of 8 hours of sleep.',
   'species:high elf:elf weapon training': 'You are proficient with longsword, shortsword, shortbow and longbow.',
-  'species:high elf:cantrip': 'You know one wizard cantrip, cast with Intelligence.',
+  'species:high elf:cantrip': 'You know one Wizard cantrip, cast with Intelligence.',
   'species:high elf:extra language': 'You know one more language of your choice.',
   'species:gnome:gnome cunning': 'You have advantage on INT, WIS and CHA saves against magic.',
   "species:rock gnome:artificer's lore": 'Add double your proficiency bonus to History checks about magic items.',

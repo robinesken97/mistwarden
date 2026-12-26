@@ -317,7 +317,7 @@ export const fifthEditionFighterTemplate: CharacterTemplate = {
     featuresAndTraits: [
       {
         name: 'Second Wind',
-        description: 'Spend a bonus action to heal 1d10 + your fighter level hit points. Once used, it recharges on a short or long rest.',
+        description: 'Spend a bonus action to heal 1d10 + your Fighter level hit points. Once used, it recharges on a short or long rest.',
       },
       {
         name: 'Fighting Style: Defense',
