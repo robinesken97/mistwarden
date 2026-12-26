@@ -450,6 +450,13 @@ describe('what it costs', () => {
     }
   });
 
+  it('counts a token stored without a place as covered, and goes on for the others', async () => {
+    const { position: _position, ...nowhere } = tokens()[2];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens().filter((t) => t.id !== 'orc'), nowhere]) } });
+    await fogOver([15, 15]);
+    expect((await drawnBy(campaignId, members())).get(ids.alice)!.tokenIds).toEqual(new Set(['pc', 'bob', 'warden', 'hound']));
+  });
+
   it('leaves seenBy as what the page holds', async () => {
     await fogOver([5, 1]);
     expect((await seenBy(campaignId, members())).get(ids.spec)!.tokenIds.has('orc')).toBe(true);

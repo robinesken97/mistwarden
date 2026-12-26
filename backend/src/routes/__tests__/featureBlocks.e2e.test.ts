@@ -411,7 +411,7 @@ describe('reroll rules in a roll', () => {
   it('apply to a roll for the character\'s token, for those who may spend for it, and tell no rule of one the table may not name', async () => {
     type Rolled = { purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: Array<{ reason: string }> }> } };
     const token = { id: 'brann', name: 'Brann', x: 0, y: 0, size: 1, imageUrl: '', visible: true, disposition: 'friendly', characterId: fighterId };
-    const map = await prisma.map.create({ data: { campaignId, name: 'Field', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, annotations: [], tokens: toJson([token]) } });
+    const map = await prisma.map.create({ data: { campaignId, name: 'Field', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, fogEnabled: false, annotations: [], tokens: toJson([token]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
     const socket = await connect(gm);
     const rolled = async (from: ClientSocket, more: Record<string, unknown> = {}) => {

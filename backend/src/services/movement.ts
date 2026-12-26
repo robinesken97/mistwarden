@@ -141,6 +141,8 @@ export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknow
     if (!(error instanceof FogTooLargeError)) throw error;
   }
   return new Set(tokens.filter((t) => {
+    // Stored without a place: nothing says it stands in the open.
+    if (!t.position) return true;
     if (isHexGrid(map)) {
       const [at, o] = [tokenCentre(t, map), squareOrigin(map)];
       const cell = (px: number, count: number) => Math.min(Math.max(Math.floor(px / map.gridSize), 0), count - 1);
