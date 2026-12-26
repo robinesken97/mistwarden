@@ -894,16 +894,17 @@ const clearReplaced = (ended: readonly EndedRow[]): Promise<void> => (ended.leng
  * The caster's own effect of a countered cast goes, as if it had never been put on: the rows it took the place of come back,
  * fewer the rounds gone by, and the caster keeps the lower of the temporary hit points it has now and had before. Nothing
  * comes back for a row that ended meanwhile (its concentration lost, taken off, cast again). `concentrates`: the caster still
- * concentrates on the spell, which this cast began anew, so what the older concentration held stays gone.
+ * concentrates on the spell, which this cast began anew, so what the older concentration held stays gone. `characterId` null:
+ * a stat block creature's, whose rows alone go and come back.
  */
-export async function takeBackCastEffect(io: Server, campaignId: string, characterId: string, cast: NonNullable<CombatAnnounced['castEffect']>, concentrates: boolean): Promise<void> {
+export async function takeBackCastEffect(io: Server, campaignId: string, characterId: string | null, cast: NonNullable<CombatAnnounced['castEffect']>, concentrates: boolean): Promise<void> {
   const ended: EndedRow[] = [];
   const back: string[] = [];
   const sheet = await prisma.$transaction(async (tx) => {
     await holdOwnerCreates(tx, 'activeEffect', campaignId);
-    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-    const data = (await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data as { hp?: { temporary?: unknown; temporaryFrom?: unknown } } | undefined;
-    const own = cast.rows.includes(tempHpGrantOf(data?.hp)?.effectId ?? '');
+    if (characterId) await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const data = (characterId ? await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }) : null)?.data as { hp?: { temporary?: unknown; temporaryFrom?: unknown } } | undefined;
+    const own = characterId !== null && cast.rows.includes(tempHpGrantOf(data?.hp)?.effectId ?? '');
     const { temporaryFrom: _mark, ...hp } = data?.hp ?? {};
     const written = own && (await tx.character.update({
       where: { id: characterId },
@@ -922,7 +923,7 @@ export async function takeBackCastEffect(io: Server, campaignId: string, charact
     await endRows(tx, { campaignId, id: { in: cast.rows } }, ended);
     return written || null;
   });
-  if (sheet) {
+  if (sheet && characterId) {
     await sendKept(campaignId, [sheet]);
     await emitHitPoints(io, campaignId, characterId);
   }

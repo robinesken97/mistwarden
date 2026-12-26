@@ -138,7 +138,7 @@ import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withModes, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { dieChoices } from '../utils/rules/effects/dice';
@@ -190,7 +190,7 @@ import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './feature
 import { isArchdruid } from '../utils/rules/transform';
 import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/castMaterials';
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
-import { endHiding } from './stealth';
+import { attackSight, endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
@@ -1062,6 +1062,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (reacting) {
     const taken = await takeReaction(campaignId, reacting, !unseen);
     if (!taken.ok) {
+      // What was counted goes back too: a readied spell is held on, the slot of one gone on with is free.
+      counted.undo?.();
       if (piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
       return taken;
     }
@@ -1408,16 +1410,17 @@ async function rollHealing(io: Server, asked: Asked, event: CombatEvent, express
 }
 
 async function resolveAttack(
-  io: Server, asked: Asked, event: CombatEvent, request: CombatAttackRequest, actorSheet: { data: unknown } | null,
+  io: Server, asked: Asked, event: CombatEvent, sent: CombatAttackRequest, actorSheet: { data: unknown } | null,
   mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: CastDice | null, at: CardMoment, atOnce: boolean,
 ): Promise<boolean> {
   const campaignId = asked.member.campaignId;
   // Named by its spell, else its weapon, as the sheet's own roll path names the roll. A reader not sent the actor by name
   // reads the name as "Unknown creature" too (asked.alsoNames), as the event's copy leaves it out.
-  const named = labelOf(request.spell?.name ?? request.weapon?.name);
+  const named = labelOf(sent.spell?.name ?? sent.weapon?.name);
   const name = named ?? 'Attack';
   const token = asked.table.tokens.find((t) => t.id === event.targets[0].creature.tokenId)!;
   const target = event.targets[0];
+  const { request, unseen } = await bySight(asked, event, sent, token);
   const byTrait = await traitAttack(asked, token, request, actorSheet);
   const ruled = await attackInFear(asked.member, asked.actor, event.secret, request.roll, byTrait?.expression);
   // A d20 that came out plain though something gave it advantage or disadvantage has both already.
@@ -1434,7 +1437,7 @@ async function resolveAttack(
     expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : [])];
+  const counted = [...unseen, ...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : [])];
   if (counted.length > 0) target.byTraits = [...(target.byTraits ?? []), ...counted];
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
@@ -1511,6 +1514,33 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
   })).slice(0, EFFECT_DICE_MAX);
 }
 
+/** What sight gave an attack's d20, as the GMs read it beside the attacker's traits. */
+const TARGET_UNSEEN = 'The attacker does not see the target: disadvantage';
+const ATTACKER_UNSEEN = 'The target does not see the attacker: advantage';
+
+/** Whether attacks on this creature have no advantage (Elusive), by what the asker may know of. */
+async function allowsNoAdvantage({ member: { campaignId }, seen }: Asked, token: Token): Promise<boolean> {
+  const against = collectModifiers({ sheet: (await sheetOf(campaignId, token))?.data, applied: (await heldOn(campaignId, token)).filter((h) => !seen || !h.hidden).map((h) => h.effect) });
+  return rollReasons({ kind: 'attackAgainst' }, against, {}).some((r) => r.effect === 'noAdv' && !r.conditional);
+}
+
+/**
+ * The attack with what sight gives its d20 (SRD 5.1, Unseen Attackers and Targets; services/stealth.ts attackSight): disadvantage
+ * against a target the attacker does not see, advantage where the target does not see the attacker, both cancelling, each once with
+ * what the asker's page counted. Where `conditionsOnRolls` is auto and the asker did not settle the d20; `unseen`: why, for the GMs alone.
+ * Not for an opportunity attack: its mover was in sight where it left the reach, and may stand behind a wall by now.
+ */
+async function bySight(asked: Asked, event: CombatEvent, request: CombatAttackRequest, token: Token): Promise<{ request: CombatAttackRequest; unseen: string[] }> {
+  const { actor, member, table } = asked;
+  const plain = { request, unseen: [] };
+  if (!actor || event.opportunity || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto' || (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION') return plain;
+  const sight = await attackSight(member, table.map.id, actor.id, token.id, event.secret);
+  if (!sight) return plain;
+  const adv = sight.attackerUnseen && !(await allowsNoAdvantage(asked, token));
+  const roll = withModes(request.roll, { adv, dis: sight.targetUnseen });
+  return { request: { ...request, roll }, unseen: [...(sight.targetUnseen ? [TARGET_UNSEEN] : []), ...(adv ? [ATTACKER_UNSEEN] : [])] };
+}
+
 /**
  * An attack's d20 with the advantage of the actor's stat block traits (Pack Tactics; its form's in a form, as evadesSave
  * reads them), or null where they change nothing: with `conditionsOnRolls` not auto, a d20 the asker `settled` or that has
@@ -1537,8 +1567,7 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   }));
   const reasons = traitReasons(block, { kind: 'attack' }, { allyNearTarget: allyNearTarget(actor, token, { ...map, tokens, sides: await sidesOf(campaignId, tokens) }) });
   if (reasons.length === 0) return null;
-  const against = collectModifiers({ sheet: (await sheetOf(campaignId, token))?.data, applied: (await heldOn(campaignId, token)).filter((h) => !seen || !h.hidden).map((h) => h.effect) });
-  if (rollReasons({ kind: 'attackAgainst' }, against, {}).some((r) => r.effect === 'noAdv' && !r.conditional)) return null;
+  if (await allowsNoAdvantage(asked, token)) return null;
   // Advantage and disadvantage cancel (SRD 5.1).
   return { expression: `${d20.toLowerCase() === '1d20' ? '2d20kh1' : '1d20'}${rest}`, traits: reasons.map((r) => r.label) };
 }
@@ -2499,16 +2528,18 @@ export async function putOnWithCast<T>(member: EffectMember, data: EffectApply, 
   return oneAtATime(castEventId, async () => {
     const event = await readEvent(member.campaignId, castEventId);
     const characterId = event?.actor?.characterId;
-    if (!event || !characterId || characterId !== data.sourceCharacterId) return put();
+    // A creature's cast is named by its token, which only the GM may name.
+    const own = characterId ? characterId === data.sourceCharacterId : member.role === 'GM' && !!event?.actor && event.actor.tokenId === data.sourceTokenId;
+    if (!event || !own) return put();
     // Only its caster's player, or the GM, speaks for a cast.
-    if (member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return put();
+    if (characterId && member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return put();
     if (isCountered(event)) return null;
     const { announced } = event;
     if (announced?.at !== 'castSpell') return put();
     return put(async (tx, _applied, created, replaced) => {
       if (created.length === 0) return;
       const had = announced.castEffect;
-      const hp = ((await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data as { hp?: { temporary?: unknown } } | null)?.hp;
+      const hp = !characterId ? undefined : ((await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data as { hp?: { temporary?: unknown } } | null)?.hp;
       const grant = tempHpGrantOf(hp);
       // The mark of a replaced row's grant names the new row already (keepTempHp).
       const older = grant && created.includes(grant.effectId) ? replaced.find((r) => r.targetCharacterId === characterId)?.id : undefined;
@@ -2601,10 +2632,10 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
   await sendCombatEvent(io, campaignId, event);
   if (!event.actor || !event.spell) return;
   const { actor: { characterId, tokenId }, spell } = event;
-  if (characterId && castEffect) {
+  if (castEffect) {
     await bestEffort('combat.castEffect', async () => {
-      const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } });
-      await takeBackCastEffect(io, campaignId, characterId, castEffect, concentratesOn(sheet?.data, spell));
+      const sheet = characterId ? await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } }) : null;
+      await takeBackCastEffect(io, campaignId, characterId ?? null, castEffect, concentratesOn(sheet?.data, spell));
     });
   }
   await bestEffort('combat.countered', async () => {

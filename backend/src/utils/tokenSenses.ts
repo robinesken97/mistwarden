@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-26.
-/** A token's senses as they are written: kept in feet where the map's scale differs, and edited where they hold now. */
+/** A token's senses, and the light it carries, as they are written: kept in feet where the map's scale differs, and edited where they hold now. */
 
+import type { CarriedLight } from '../types/walls';
 import type { FormSight } from './visibilityRule';
 
 interface Sensing {
@@ -9,13 +10,16 @@ interface Sensing {
   blindsightRadius?: number | null;
   truesightRadius?: number | null;
   formSight?: FormSight | null;
+  light?: CarriedLight | null;
 }
 
 /** The most a radius may be, in squares (validators/tokens.ts TokenSightRadiusSchema). */
 const MOST = 200;
+/** The most a light's radius may be, in squares (validators/walls.ts CarriedLightSchema). */
+const MOST_LIT = 100;
 const RADII = ['sightRadius', 'effectSightRadius', 'blindsightRadius', 'truesightRadius'] as const;
 
-/** `token`, its radii (squares) reaching as many feet on a map of `to` feet a square as they did on one of `from`. */
+/** `token`, its radii and those of its light (squares) reaching as many feet on a map of `to` feet a square as they did on one of `from`. */
 export function rescaleSenses<T extends object>(token: T, from: number | null, to: number | null): T {
   const factor = (from || 5) / (to || 5);
   if (factor === 1) return token;
@@ -27,6 +31,8 @@ export function rescaleSenses<T extends object>(token: T, from: number | null, t
   }
   const form = out.formSight;
   if (form) (out as Sensing).formSight = { ...form, darkvision: squares(form.darkvision), blindsight: squares(form.blindsight), truesight: squares(form.truesight) };
+  const { light } = out;
+  if (light) (out as Sensing).light = { ...light, brightRadius: Math.min(MOST_LIT, light.brightRadius * factor), dimRadius: Math.min(MOST_LIT, light.dimRadius * factor) };
   return out;
 }
 

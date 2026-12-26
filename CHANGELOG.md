@@ -57,6 +57,14 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
+- A creature's Spiritual Weapon stays with it for its minute. Its stat block offers the attack under **Bonus actions**: the spell attack bonus, 1d8 plus the spellcasting modifier by the slot's level.
+- Web or Entangle cast again by the same caster over a creature it holds keeps that creature restrained.
+- Placing a spell area for a creature that concentrates on another spell asks the DM in the same words as a cast, with **Cast anyway**.
+- An attack counts who sees whom, by walls, light, darkness and fog: disadvantage against a target the attacker cannot see, advantage from an unseen attacker, and neither where both hold. Under **Conditions on rolls** on Auto.
+- With real dice, **Undo last** on the bonus action of a Flurry of Blows gives its ki point back.
+- A light a token carries keeps its radius in feet when the map's feet per square change, or the token moves to a map of another scale.
+- A refused opportunity attack gives back whatever else of the turn it had counted.
+- A price below zero shows one minus sign before its first coin.
 
 ### Fixed (before the update)
 
@@ -209,7 +217,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
 - With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
 - A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
-- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd. Attacks on later turns are still rolled by hand.
+- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd.
 - A countered spell no longer leaves its effect on the caster: Spiritual Weapon stays only once nobody has countered it, and an older one of the same spell is left alone.
 
 ### Added (rare rules at the table)

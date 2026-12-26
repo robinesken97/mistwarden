@@ -11,7 +11,7 @@ import type { CreatureCasting, CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
 
-const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(async () => ({ ok: true })), emitEffectApply: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
   campaign: { id: 'c', gameSystem: 'FIFTH_EDITION', automation: {} as Record<string, string> },
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
@@ -140,6 +140,30 @@ describe('a creature\'s spells in its block', () => {
     await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
     await act(async () => pressTarget('orc'));
     await waitFor(() => expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ kind: 'attack', damage: { expression, parts: [{ expression, type: 'force' }] } }), expect.anything()));
+  });
+
+  it.each([['auto', 1], ['suggest', 1], ['manual', 0]] as const)('keeps Spiritual Weapon on the creature once the cast is taken, at its slot (effects %s)', async (effects, times) => {
+    campaign.campaign.automation = { effects };
+    show(list('spiritual weapon', 4));
+    await press('Cast Spiritual Weapon');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(stepSlot).toHaveBeenCalled());
+    expect(socket.emitEffectApply).toHaveBeenCalledTimes(times);
+    if (times) expect(socket.emitEffectApply).toHaveBeenCalledWith({
+      targets: [{ tokenId: 'mage' }], sourceTokenId: 'mage', castEventId: 'e1',
+      effect: expect.objectContaining({ name: 'Spiritual Weapon', duration: { rounds: 10 }, modifiers: [{ kind: 'attack', attack: expect.objectContaining({ die: { count: 2, sides: 8 } }) }] }),
+    });
+  });
+
+  it('keeps no effect of another spell on the creature', async () => {
+    show(first);
+    await press('Cast Guiding Bolt');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(stepSlot).toHaveBeenCalled());
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
   });
 
   const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });

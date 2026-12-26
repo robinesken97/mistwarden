@@ -6338,6 +6338,53 @@ describe('an attack with advantage by a creature some members are not sent', () 
 });
 
 /**
+ * What sight gives an attack (services/stealth.ts attackSight): its reason is the GM's, and an open attack by a hidden creature is
+ * rolled without it. A hidden creature's running Spiritual Weapon (`effect.apply` on its own token) reaches no member at all.
+ */
+describe('an attack at a creature behind a wall, and a hidden creature\'s that would strike unseen', () => {
+  const events = { alice: '', hidden: '' };
+  const WEAPON = 'Spiritual Weapon';
+  let before: { lightingEnabled: boolean; globalIllumination: boolean; wallSegments: unknown; tokens: unknown };
+
+  beforeAll(async () => {
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { lightingEnabled: true, globalIllumination: true, wallSegments: true, tokens: true } });
+    const at: Record<string, [number, number]> = { pc: [1, 1], orc: [8, 1], [HIDDEN_TOKEN]: [1, 8] };
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))),
+      lightingEnabled: false, wallSegments: toJson([{ id: 'wall', x1: 300, y1: -5000, x2: 300, y2: 5000, type: 'wall' }]),
+    } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const [alice, hidden] = [
+      await ask('alice', 'combat.request', { ...attack('pc', 'orc', 110), roll: { expression: '1d20+5' } }),
+      await ask('gm', 'combat.request', { ...attack(HIDDEN_TOKEN, 'orc', 110, { secret: false }), roll: { expression: '1d20+5' } }),
+    ];
+    expect([alice, hidden]).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
+    Object.assign(events, { alice: alice.eventId, hidden: hidden.eventId });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: HIDDEN_TOKEN }], sourceTokenId: HIDDEN_TOKEN, hidden: true, effect: spellEffectFor(WEAPON, [], 2) })).toMatchObject({ ok: true });
+    await until(() => !!last('gm', events.alice)?.roll && !!last('gm', events.hidden)?.roll, 'both rolls');
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetTokenId: HIDDEN_TOKEN } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: before.lightingEnabled, globalIllumination: before.globalIllumination, wallSegments: toJson(before.wallSegments), tokens: toJson(before.tokens) } });
+  });
+
+  it('the GM reads why, and that nothing was counted for the hidden one', () => {
+    expect((last('gm', events.alice) as CombatEventSent).targets[0].byTraits).toEqual([expect.stringMatching(/does not see the target/), expect.stringMatching(/does not see the attacker/)]);
+    expect((last('gm', events.hidden) as CombatEventSent).targets[0].byTraits).toBeUndefined();
+    expect(JSON.stringify(heard.gm)).toContain(WEAPON);
+  });
+
+  it.each(MEMBERS)('%s is told no reason, no hidden creature and nothing of its spell', (who) => {
+    const text = JSON.stringify(heard[who]);
+    expect(text).not.toMatch(/byTraits|does not see/);
+    expect(text).not.toContain(WEAPON);
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * The count of turns a combat event's actor had begun when it was made (`actorTurnsBegun`, for pushGrants.ts
  * casterTurnBegan): stored with the event and the GM's, never a member's, so no player is told when a creature's turn began.
  */

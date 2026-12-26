@@ -579,6 +579,23 @@ describe('Counterspell', () => {
     expect(await rowsNow()).toEqual(concentration ? [] : [expect.objectContaining({ id: older.id, remainingRounds: 3, clockTokenId: 'bob', createdAt: older.createdAt })]);
   });
 
+  it.each(['use', 'skip'])('a creature\'s own effect (Spiritual Weapon) is on at once, and gone again on a counter (%s)', async (choice) => {
+    await setSheet(aliceId, counterMage());
+    const older = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceTokenId: 'orc', appliedById: ids.gm, remainingRounds: 4, clockTokenId: 'orc', effect: toJson(spellEffectFor('Spiritual Weapon', [], 2)!), createdAt: new Date(Date.now() - 60_000) } });
+    const { eventId } = await orcAttack('dog', { spell: { name: 'Spiritual Weapon', slotLevel: 2 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    const put = () => ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], sourceTokenId: 'orc', effect: spellEffectFor('Spiritual Weapon', [], 2), castEventId: eventId }) as Promise<{ ok: boolean; applied?: string[] }>;
+    const { applied } = await put();
+    expect((await rowsNow()).map((r) => r.id)).toEqual(applied);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
+    await quiet();
+    expect((await rowsNow()).map((r) => r.id)).toEqual(choice === 'use' ? [older.id] : applied);
+    // Countered before the effect came: nothing is put on.
+    if (choice === 'use') expect(await put()).toMatchObject({ ok: true, applied: [] });
+    expect((await rowsNow()).map((r) => r.id)).toEqual(choice === 'use' ? [older.id] : applied);
+  });
+
   it('brings nothing back where the effect ended before the counter', async () => {
     await olderRow('Longstrider', 1);
     const cast = await bobCasts('Longstrider', 1);

@@ -1037,7 +1037,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // as everyone's: by its feet per square, its grid and its game system's cone.
   const mapAreas = useMapAreas({
     socket, mapId: currentMap?.id, joinedEpoch, role: userRole, userId: user?.id, markDirty,
-    onRefused: (message) => showToast(message, 'error'),
+    // A question stays until it is answered or closed.
+    onRefused: (message, anyway) => (anyway ? showToast(message, 'info', { label: 'Cast anyway', onClick: anyway }) : showToast(message, 'error')),
   });
   // The token card reads them (tokenCard/EffectsSection.tsx): what a zone does to the token.
   useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
@@ -7022,6 +7023,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         show={toast.show}
         message={toast.message}
         type={toast.type}
+        action={toast.action}
+        duration={toast.action ? 0 : undefined}
         onClose={hideToast}
       />
     </div>

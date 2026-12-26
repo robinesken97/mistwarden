@@ -3277,8 +3277,8 @@ router.post('/:id/areas', campaignGM, gmActionLimiter, async (req: Authenticated
       const message = parsed.error.issues[0]?.message ?? 'Invalid area';
       return res.status(areaRefusalStatus(message)).json({ error: 'Validation Error', message });
     }
-    const outcome = await addArea(areaActor(req), parsed.data.mapId, parsed.data.area);
-    if (!outcome.ok) return res.status(areaRefusalStatus(outcome.error)).json({ error: 'Refused', message: outcome.error });
+    const outcome = await addArea(areaActor(req), parsed.data.mapId, parsed.data.area, parsed.data.anyway);
+    if (!outcome.ok) return res.status(areaRefusalStatus(outcome.error)).json({ error: 'Refused', message: outcome.error, ...(outcome.anyway && { anyway: true }) });
     return res.status(201).json({ id: outcome.id });
   } catch (error) {
     logger.error('Error placing area', { err: error });

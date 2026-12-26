@@ -228,7 +228,8 @@ export function areaOutsideMap(area: { anchorX: number; anchorY: number }, map: 
 const MapIdSchema = z.uuid({ error: 'Map not found' });
 
 /** `area:add`: an area for a map. */
-export const AreaAddEventSchema = z.object({ mapId: MapIdSchema, area: NewAreaSchema }, { error: 'Map not found' });
+/** `anyway`: the answer to a refusal that carries `anyway` (services/creatureConcentration.ts areaRefusal). */
+export const AreaAddEventSchema = z.object({ mapId: MapIdSchema, area: NewAreaSchema, anyway: z.literal(true).optional() }, { error: 'Map not found' });
 
 /** `area:remove`: one area, by its id. */
 export const AreaRemoveEventSchema = z.object(

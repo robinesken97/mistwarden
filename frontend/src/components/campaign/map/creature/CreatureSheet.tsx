@@ -40,6 +40,7 @@ import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { useCreatureParts } from '../creatureParts';
 import { CreatureFoot } from './CreatureBar';
+import { runningAttacks } from './runningSpell';
 import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
 import SpellGroups from './SpellGroups';
@@ -192,7 +193,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
-          <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} aim={aim}
+          <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} aim={aim} running={runningAttacks(effects, creature?.casting ?? [], statBlock)}
             spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
             standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
