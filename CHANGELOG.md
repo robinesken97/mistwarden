@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (sheet, spells, items, print)
+- The roll menu, the contest card, saved rolls and the opened item show their facts with symbols: no pills, the price with its coin, a real minus on the creature block.
+- On a phone the print preview shows the whole page instead of cutting it off.
+- A picker without a search field stands closer under its head and over its buttons.
+
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
