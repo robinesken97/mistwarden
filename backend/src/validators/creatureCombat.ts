@@ -34,7 +34,7 @@ export const TokenCreatureUpdateSchema = z.object({
   concentration: z.union([
     z.object({ start: z.object({ spell: key, librarySpellId: id.optional() }).strict() }).strict(),
     z.object({ end: z.literal(true) }).strict(),
-    z.object({ save: z.enum(['roll', 'dismiss']) }).strict(),
+    z.object({ save: z.enum(['roll', 'dismiss']), offer: z.literal(true).optional() }).strict(),
   ]).optional(),
 }).strict().refine((u) => u.concentration === undefined || Object.keys(u).length === 3, { message: 'Send a change to the concentration alone' }).refine(
   (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.slot !== undefined || u.spell !== undefined || u.clearDamage !== undefined || u.form !== undefined || u.concentration !== undefined,

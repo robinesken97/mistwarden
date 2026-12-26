@@ -763,7 +763,7 @@ type ConcentrationSheet = { concentration?: { spell?: string; startedAt?: string
  * null when there is none (a second tab, or the sheet and the table, asked
  * first).
  */
-async function takeConcentrationSave(characterId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: ConcentrationSheet['concentration']; keep?: boolean } = {}): Promise<{ save: PendingConcentrationSave; spell: string; sheet: ConcentrationSheet } | null> {
+async function takeConcentrationSave(characterId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: ConcentrationSheet['concentration']; keep?: boolean | 'offer' } = {}): Promise<{ save: PendingConcentrationSave; spell: string; sheet: ConcentrationSheet } | null> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
@@ -1677,8 +1677,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   /**
    * CONCENTRATION.DISMISS: the oldest concentration save owed taken off
    * unrolled (rolled at the table by hand, or not wanted). The owner or the GM.
+   * `offer`: it answers a failed save offered, and takes no other.
    */
-  socket.on('concentration.dismiss', async (data: { characterId?: unknown }) => {
+  socket.on('concentration.dismiss', async (data: { characterId?: unknown; offer?: unknown }) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -1692,7 +1693,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s concentration');
       if (!character || character.gameSystem !== 'FIFTH_EDITION') return;
-      if (!(await takeConcentrationSave(characterId, { keep: true }))) return;
+      if (!(await takeConcentrationSave(characterId, { keep: data.offer === true ? 'offer' : true }))) return;
       const updated = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
     } catch (error) {

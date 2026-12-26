@@ -47,7 +47,7 @@ describe('a creature that owes a save', () => {
     expect(screen.queryByRole('button', { name: 'Roll CON save' })).toBeNull();
     press('Keep concentration');
     press('End concentration');
-    expect(sent()).toEqual([{ save: 'dismiss' }, { end: true }]);
+    expect(sent()).toEqual([{ save: 'dismiss', offer: true }, { end: true }]);
     put();
     expect(card()).toBeNull();
   });

@@ -128,7 +128,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
     roll: owed && !offered ? roll : undefined,
     dismiss: () => {
       if (!open) { closeEverywhere(`concentration:${characterId}`); return; }
-      if (table) socket!.emitConcentrationDismiss({ characterId });
+      if (table) socket!.emitConcentrationDismiss({ characterId, ...(offered && { offer: true as const }) });
       else if (mayRoll) local?.dismiss();
     },
   };

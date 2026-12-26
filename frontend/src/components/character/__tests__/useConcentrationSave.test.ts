@@ -31,7 +31,7 @@ describe('useConcentrationSave', () => {
     expect(result.current.check).toEqual({ spell: 'Web', dc: 10, damage: 10, result: { total: 3, passed: false } });
     expect(result.current.roll).toBeUndefined(); // the offer is answered before the next save
     result.current.dismiss();
-    expect(socket.emitConcentrationDismiss).toHaveBeenCalledWith({ characterId: 'c1' });
+    expect(socket.emitConcentrationDismiss).toHaveBeenCalledWith({ characterId: 'c1', offer: true });
   });
 
   it('keeps no failed result of its own where the spell stays: the sheet offers it', () => {

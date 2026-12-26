@@ -58,7 +58,7 @@ export default function CreatureConcentrationNotices() {
         if (!check) return null;
         const name = tokenDisplayName(token);
         const close = () => setResults(({ [token.id]: _closed, ...rest }) => rest);
-        const send = (concentration: { end: true } | { save: 'roll' | 'dismiss' }) => void socket.updateCreature({ mapId, tokenId: token.id, concentration });
+        const send = (concentration: { end: true } | { save: 'roll' | 'dismiss'; offer?: true }) => void socket.updateCreature({ mapId, tokenId: token.id, concentration });
         const { result } = check;
         return (
           <TableNotice key={token.id} data-concentration-notice>
@@ -69,7 +69,7 @@ export default function CreatureConcentrationNotices() {
                   concentrationMode: mode,
                   rollConSave: offered ? undefined : () => send({ save: 'roll' }),
                   endConcentration: () => { close(); send({ end: true }); },
-                  dismissConcentrationCheck: () => (result && !offered ? close() : send({ save: 'dismiss' })),
+                  dismissConcentrationCheck: () => (result && !offered ? close() : send({ save: 'dismiss', ...(offered && { offer: true as const }) })),
                 }} />
             </FoldingNotice>
           </TableNotice>

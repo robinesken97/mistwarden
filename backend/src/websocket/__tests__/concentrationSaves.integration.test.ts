@@ -39,7 +39,7 @@ let characterId: string;
 const cookies: Record<string, string> = {};
 const open: ClientSocket[] = [];
 
-type Owed = { dc: number; damage: number };
+type Owed = { dc: number; damage: number; total?: number };
 type Sheet = { hp: { current: number }; concentration: { spell: string; pendingSaves?: Owed[] } | null; activeEffects?: Array<{ name: string }> };
 const blank = getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Record<string, unknown>;
 // Constitution 10 and no proficiency: the save is the d20 alone.
@@ -237,5 +237,17 @@ describe('concentration.dismiss', () => {
     owner.emit('concentration.dismiss', { characterId });
     expect((await changed).character.data.concentration?.pendingSaves).toEqual([{ dc: 11, damage: 22 }]);
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
+  });
+
+  it('answering an offer takes only the offer: a second answer at once loses no owed save', async () => {
+    await setSheet(sheet(30, [{ dc: 10, damage: 4, total: 3 }, { dc: 11, damage: 22 }]));
+    const [owner, gm] = [await connect('owner'), await connect('gm')];
+    const both = [waitForEvent(owner, 'character.updated'), waitForEvent(gm, 'character.updated')];
+    owner.emit('concentration.dismiss', { characterId, offer: true });
+    await Promise.all(both);
+    const nothing = expectNoEvent(gm, 'character.updated', 600);
+    gm.emit('concentration.dismiss', { characterId, offer: true });
+    await nothing;
+    expect((await stored()).concentration?.pendingSaves).toEqual([{ dc: 11, damage: 22 }]);
   });
 });

@@ -129,7 +129,7 @@ export async function areaConcentration(campaignId: string, tokenId: string, spe
  * The oldest save a creature owes taken off its token (`keep`: the failed one offered first), or `back` put in front
  * again, with `of` only while the concentration begun then is held, under the map's lock; null where there is none.
  */
-async function takeSave(campaignId: string, mapId: string, tokenId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: string; keep?: boolean } = {}): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
+async function takeSave(campaignId: string, mapId: string, tokenId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: string; keep?: boolean | 'offer' } = {}): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
   return withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens ?? null);
@@ -144,10 +144,10 @@ async function takeSave(campaignId: string, mapId: string, tokenId: string, { ba
   });
 }
 
-/** Take the oldest save owed off unrolled: rolled at the table by hand, or not wanted. */
-export async function dismissSave(io: Server, campaignId: string, mapId: string, tokenId: string): Promise<{ error: string } | null> {
-  const taken = await takeSave(campaignId, mapId, tokenId, { keep: true });
-  if (!taken) return { error: 'It owes no concentration save' };
+/** Take the oldest save owed off unrolled: rolled at the table by hand, or not wanted. `offer`: the failed one offered, and no other. */
+export async function dismissSave(io: Server, campaignId: string, mapId: string, tokenId: string, offer?: boolean): Promise<{ error: string } | null> {
+  const taken = await takeSave(campaignId, mapId, tokenId, { keep: offer ? 'offer' : true });
+  if (!taken) return offer ? null : { error: 'It owes no concentration save' }; // an offer already answered
   await sendCreatureState(io, campaignId, mapId, taken.token);
   return null;
 }

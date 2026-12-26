@@ -516,6 +516,11 @@ describe('damage', () => {
     // The offer is kept on the token until it is answered; no roll takes it again.
     expect(await held()).toMatchObject({ spell: 'Bless', pendingSaves: [{ dc: 10, damage: 8, total: results()[0].total }] });
     expect(await change({ save: 'roll' })).toMatchObject({ ok: false, error: 'It owes no concentration save' });
+    // Answered twice at once (two windows): the second answer finds no offer and leaves the next save owed.
+    await hurt(8);
+    await change({ save: 'dismiss', offer: true });
+    expect(await change({ save: 'dismiss', offer: true })).toMatchObject({ ok: true });
+    expect((await held())!.pendingSaves).toEqual([{ dc: 10, damage: 8 }]);
     await change({ save: 'dismiss' });
     expect((await held())!.pendingSaves).toBeUndefined();
   });
