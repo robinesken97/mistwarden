@@ -55,6 +55,12 @@ describe('the sheet model', () => {
     const combatant = { economy: { action: true, bonus: false, reaction: false, movementFt: 10, budgetFt: 30 } };
     expect(headModel(core(), input({ combatant, movementCounted: true })).turn).toEqual({ action: { left: 0 }, bonus: { left: 1 }, reaction: { left: 1 }, movement: { left: 20 } });
     expect(headModel(core(), input({ combatant })).turn).not.toHaveProperty('movement');
+    // An unknown speed has no budget: the feet moved are still said.
+    const unknown = { economy: { ...combatant.economy, budgetFt: null } };
+    expect(headModel(core(), input({ combatant: unknown, movementCounted: true })).turn).toMatchObject({ movement: { left: null, label: 'Moved 10 ft' } });
+    // A reader the server tells no budget (another's sheet) reads nothing of the feet.
+    const untold = { ...unknown, economy: { ...unknown.economy!, budgetFt: undefined } };
+    expect(headModel(core(), input({ combatant: untold, movementCounted: true })).turn).not.toHaveProperty('movement');
   });
 
   it('head: the token\'s copy of a condition is not a second one, Exhausted is the level', () => {

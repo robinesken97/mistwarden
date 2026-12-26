@@ -59,3 +59,7 @@ export function turnFields({ action, bonus, reaction, movement }: Turn): TurnFie
 }
 
 export const turnSlotName = (slot: TurnSlotId) => NAME[slot];
+
+/** The movement field: the feet left of the turn's budget; without one (an unknown speed) the feet moved. */
+export const turnMovement = (budget: number | null | undefined, moved: number): NonNullable<Turn['movement']> =>
+  typeof budget === 'number' ? { left: Math.max(0, budget - moved) } : { left: null, label: `Moved ${moved} ft` };

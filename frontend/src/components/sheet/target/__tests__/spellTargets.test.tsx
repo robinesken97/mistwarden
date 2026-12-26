@@ -767,6 +767,11 @@ describe('a lasting area just cast is offered to be placed', () => {
     await press('Web');
     await waitFor(() => button('Place area'));
     act(() => useTargets.setState({ result: { source: { key: 'cast:Web', name: 'Web', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: [], warning: 'Silence may stop it.' } }));
+    // The same where the cast has an event that is still to come.
+    const told = useTargets.getState().result!;
+    act(() => useTargets.setState({ result: { ...told, eventIds: ['e-web'], warning: undefined } }));
+    expect(screen.queryByText('Its area is not on the map yet.')).toBeNull();
+    act(() => useTargets.setState({ result: told }));
     expect(screen.getByText('Silence may stop it.')).toBeTruthy();
     expect(screen.queryByText('Waiting for the result.')).toBeNull();
     expect(screen.queryByText('Its area is not on the map yet.')).toBeNull();

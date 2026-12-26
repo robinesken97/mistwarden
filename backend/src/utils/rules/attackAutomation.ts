@@ -4,7 +4,7 @@
  * the sheet: what happens once a weapon attack's roll is seen. Pure.
  *
  * - `auto`: a hit rolls the attack's damage at once, the riders that are on
- *   with it (AttacksList damageLine); where the sheet cannot tell a hit, the
+ *   with it (fight/AttackBlock); where the sheet cannot tell a hit, the
  *   damage is offered as `suggest` does.
  * - `suggest`: the damage is offered under the attack, a line with the tile.
  * - `manual`: the damage line only shows, as it always does.

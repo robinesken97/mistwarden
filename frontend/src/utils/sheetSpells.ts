@@ -1,11 +1,12 @@
 // Added for Mistwarden on 2026-12-23.
-/** Adds and removes spells on the stored sheet. Pure: each runs again when a save is retried (saveSheet). */
+/** The stored sheet's spells: what a feature gives, adding and removing. Adding and removing are pure and run again when a save is retried (saveSheet). */
 
 import { listFullMessage } from '@/components/character-sheets/ListLimitNote';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import type { FifthEditionCharacterData as Sheet, FifthEditionSpell } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import { withLibrarySpell } from '@/utils/libraryRows';
+import { innateSpells, type InnateSpell } from '@/utils/rules/effects';
 
 const spellsOf = (sheet: Sheet) => sheet.spellcasting?.spells ?? [];
 const MOVED = 'The spell list changed meanwhile. Open the sheet again.';
@@ -39,4 +40,19 @@ export function removeSpell(sheet: Sheet, index: number, name: string, librarySp
     ...sheet,
     spellcasting: { ...sheet.spellcasting, ...(index < 0 ? { cantrips: keep(typed) } : { spells: keep(spellsOf(sheet)) }) },
   };
+}
+
+/**
+ * The spells a feature gives without a slot that the Spells tab shows: those with a spell named (a pick made), but not a cantrip
+ * cast at will that the sheet already lists. Without a stored level the sheet's own row says whether it is one.
+ */
+export function innateEntries(sheet: Sheet | undefined): InnateSpell[] {
+  if (!sheet) return [];
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  // Every list is optional on the stored sheet; reading a missing one threw.
+  const { spells, cantrips } = sheet.spellcasting ?? {};
+  const own = Array.isArray(spells) ? spells : [];
+  const typed = Array.isArray(cantrips) ? cantrips : [];
+  return innateSpells(sheet).filter((i) => i.spell && !(!i.uses && !i.level
+    && (typed.some((name) => same(name, i.spell!)) || own.some((s) => same(s.name, i.spell!) && (i.level ?? s.level) === 0))));
 }

@@ -6,8 +6,7 @@
 // (mock 1), DM tools on Terrain (3 to 6) and on Fog; the players' map with
 // Spike Growth hatched (7), the token card naming it, the Spell area card
 // filled from Spike Growth (9 to 11, 16, 17) and on a line for Walls; the
-// inventory with Wand of Web opened on Place area (12, 13) and the card
-// filled from it (14, 15). The real draw functions and cards, fed by hand;
+// card filled from Wand of Web (14, 15). The real draw functions and cards, fed by hand;
 // the sockets are not asked. Sample names are SRD 5.1 or invented.
 // ============================================
 
@@ -18,7 +17,6 @@ import { Zap, Layers, BrickWall, CloudFog, Lightbulb, Mountain } from 'lucide-re
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { MapArea } from '@/types/areas';
-import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
@@ -34,9 +32,6 @@ import { drawMapTip } from '@/components/campaign/map/mapTip';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { AoEConfig } from '@/components/campaign/map/layers/drawOverlays';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
-import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { itemAreaAoE } from '@/utils/itemAreas';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SpellAreaCampaign, spellAoE } from '@/utils/spells';
@@ -82,12 +77,6 @@ const SPELLS = [
 const SPIKE_AOE = spellAoE(SPELLS[0])!;
 const WAND_AOE = itemAreaAoE('Wand of Web', SPELLS, itemSymbol(''))!.aoe;
 
-const INVENTORY: FifthEditionInventoryItem[] = [
-  { name: 'Wand of Web', quantity: 1, rarity: 'uncommon', charges: { max: 7, used: 1, recharge: 'dawn', rechargeRoll: '1d6+1' } },
-  { name: 'Caltrops (bag of 20)', quantity: 1, notes: '5 ft square' },
-  { name: 'Ball bearings (bag of 1000)', quantity: 1, notes: '10 ft square' },
-];
-const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
@@ -248,12 +237,6 @@ function Terrain() {
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Spell area, from Spike Growth</h2>
                 <AreaCard aoe={SPIKE_AOE} />
-              </section>
-              <section className="flex flex-col gap-2">
-                <h2 className="text-sm text-ink-muted">Inventory</h2>
-                <div data-sheet-root className="rounded-2xl bg-surface p-4" style={sheetAccentVariables(undefined)}>
-                  <InventoryList inventory={INVENTORY} campaignId={null} showWeight={false} strengthScore={10} live={LIVE} />
-                </div>
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Spell area, from the Wand of Web</h2>

@@ -7,7 +7,7 @@
 import type { NpcStatBlock } from '@/types';
 import type { Identity } from '@/components/campaign/identityParts';
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
-import type { Turn } from '@/components/sheet-head/turnState';
+import { turnMovement, type Turn } from '@/components/sheet-head/turnState';
 import type { TurnEconomy } from '@/types/economy';
 import type { Ability } from '@/utils/levelUp';
 import { inspirationCount } from '@/utils/inspiration';
@@ -149,17 +149,16 @@ function formLine({ form, formView }: SheetCore): string[] {
 /** A figure to read, with a true minus sign as the sketches set it; a roll's expression keeps the hyphen. */
 const shown = (n: number) => formatModifier(n).replace('-', '\u2212');
 
-/** The turn as the server keeps it: spent or not (no counts yet); movement only where it is counted. */
+/** The turn as the server keeps it: spent or not (no counts yet); movement only where it is counted and the reader is told the budget (null: an unknown speed). */
 function turnModel({ combatant, movementCounted }: HeadInput): Turn | undefined {
   if (!combatant) return undefined;
   const economy = combatant.economy;
   const left = (spent: boolean | undefined) => ({ left: spent ? 0 : 1 });
-  const budget = economy?.budgetFt;
   return {
     action: left(economy?.action),
     bonus: left(economy?.bonus),
     reaction: left(economy?.reaction),
-    ...(movementCounted && typeof budget === 'number' && { movement: { left: Math.max(0, budget - (economy?.movementFt ?? 0)) } }),
+    ...(movementCounted && economy?.budgetFt !== undefined && { movement: turnMovement(economy?.budgetFt, economy?.movementFt ?? 0) }),
   };
 }
 

@@ -10,6 +10,7 @@ import { LibraryChangedNotice } from '@/components/character-sheets/fifth-editio
 import {
   DamageTypeName, castingTimeOf, rollHeadline, spellCost, typedPart, useSpellCast, type CastBlock,
 } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
+import { damageAddsUp } from '@/utils/spellDice';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { sheetRoll, type SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import Markdown from '@/components/common/Markdown';
@@ -158,9 +159,10 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   if (dice) {
     // Darts and rays are each their own dice.
     const each = !cast.heal && (linked?.projectiles ?? 1) > 1 ? `${linked!.projectiles} \u00d7 ` : '';
-    parts.push(cast.heal
-      ? <><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></>
-      : <>{each}<DiceTerm groups={dice} size={18} tap={false} /></>);
+    // Alternatives (Spirit Guardians' radiant or necrotic) stand apart: a plus only where they add up.
+    const apart = !cast.heal && dice.length > 1 && !damageAddsUp(spell.name, linked?.damageAddsUp);
+    if (cast.heal) parts.push(<><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></>);
+    else for (const groups of apart ? dice.map((one) => [one]) : [dice]) parts.push(<>{each}<DiceTerm groups={groups} size={18} tap={false} /></>);
   }
   if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />DC {dc}<AbilityIcon ability={save} size={18} className={cn(PART, 'ml-1.5')} />{abilityCode(save)}</>);
   if (spell.concentration) parts.push(<><StateIcon name="concentrating" size={18} className={cn(PART, 'text-spirit-ink')} />Concentration</>);

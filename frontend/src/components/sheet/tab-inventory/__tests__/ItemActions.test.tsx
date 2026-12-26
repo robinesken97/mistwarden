@@ -1,5 +1,5 @@
 /**
- * An item's own actions in its opened inventory row (components/character/useItemActions.tsx): a Spell Scroll read by the
+ * An item's own actions in its opened row of the Inventory tab (components/character/useItemActions.tsx): a Spell Scroll read by the
  * server, a spell cast from a staff, ammunition spent by hand and searched for. The player is told the server's answer.
  */
 import { useState } from 'react';
@@ -9,8 +9,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { socketClient } from '@/services/socket';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { useItemActions, type TellItemCast } from '@/components/character/useItemActions';
-import { InventoryList } from '../components/InventoryList';
-import type { SheetLive } from '../sheetLive';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { character } from '../../__tests__/fixtures';
+import SheetUnderTest from '../../Sheet';
 
 const api = vi.hoisted(() => ({ listCampaignItems: vi.fn(), getCampaignItem: vi.fn(), listCampaignSpells: vi.fn(), getCampaignSpell: vi.fn() }));
 vi.mock('@/services/api', () => ({ api, default: api }));
@@ -27,13 +28,14 @@ const SPELLS = [
   { id: 'bh', name: 'Burning Hands', level: 1, damage: '3d6 fire', saveAbility: 'dexterity', higherLevel: '1d6' },
 ];
 const rolled = vi.fn();
+const useItem = vi.fn();
 
 const socket = { readScroll: vi.fn(), castFromItem: vi.fn(), recoverAmmo: vi.fn() };
 const said = vi.fn(async () => {});
 
 interface Setup { table?: boolean; campaign?: boolean; isGm?: boolean; inFight?: boolean; readOnly?: boolean; charges?: 'auto' | 'suggest'; rows?: FifthEditionInventoryItem[]; slow?: boolean; filed?: { characterName: string }; typedRoll?: () => Promise<{ total: number } | null>; tell?: TellItemCast }
 
-function Sheet({ table = true, campaign = true, isGm = false, inFight = false, readOnly, charges = 'auto', rows = ROWS, slow, filed, typedRoll, tell }: Setup) {
+function Harness({ table = true, campaign = true, isGm = false, inFight = false, readOnly, charges = 'auto', rows = ROWS, slow, filed, typedRoll, tell }: Setup) {
   const [data, setData] = useState({ inventory: rows } as unknown as FifthEditionCharacterData);
   const campaignId = campaign ? 'c1' : null;
   const actions = useItemActions({
@@ -42,12 +44,16 @@ function Sheet({ table = true, campaign = true, isGm = false, inFight = false, r
     sheet: { ...data, level: 5, spellcasting: { ability: 'intelligence' } } as unknown as FifthEditionCharacterData, filed, typedRoll, onRoll: rolled, tell,
     move: (change) => { setData((sheet) => change(sheet)); return slow ? new Promise<boolean>(() => {}) : Promise.resolve(true); }, say: said, reload: () => {},
   });
-  const live = readOnly ? undefined : { items: actions.items, ammoCharges: charges, useItem: vi.fn(), drinkItem: vi.fn(), setCharges: vi.fn() } as unknown as SheetLive;
-  return <><InventoryList inventory={data.inventory} characterId="s1" campaignId={campaignId} live={live} />{actions.dialog}</>;
+  const live = readOnly ? undefined : { items: actions.items, ammoCharges: charges, useItem, drinkItem: vi.fn(), setCharges: vi.fn() } as unknown as SheetLive;
+  return <><SheetUnderTest character={character(data, { id: 's1', campaignId })} live={live} />{actions.dialog}</>;
 }
 
-const show = (setup: Setup = {}) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Sheet {...setup} /></QueryClientProvider>);
-const open = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Details of ${name}` }));
+const show = (setup: Setup = {}) => {
+  const view = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Harness {...setup} /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+  return view;
+};
+const open = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 const button = (name: string) => screen.getByRole('button', { name });
 const none = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
 const dialog = () => screen.findByRole('dialog');
@@ -175,8 +181,8 @@ describe('an item with charges named like a scroll', () => {
   it('keeps the Use that spends a charge and has no button that removes it', () => {
     show({ rows: [{ name: 'Scroll of Sending', quantity: 1, charges: { max: 3, used: 0, recharge: 'dawn' } }] });
     open('Scroll of Sending');
-    expect(button('Use Scroll of Sending, 3 charges left')).toBeEnabled();
-    none('Use Scroll of Sending');
+    fireEvent.click(button('Use Scroll of Sending'));
+    expect(useItem).toHaveBeenCalledWith(0, 'Scroll of Sending', 1, true);
     none(/^Read /);
   });
 });
@@ -189,7 +195,7 @@ describe('a spell from an item', () => {
     show();
     open('Staff of Fire');
     expect(button('Cast Fireball from Staff of Fire')).toBeDisabled();
-    expect(screen.getByText('Needs 3 charges')).toBeInTheDocument();
+    expect(screen.getByText(/needs 3 charges/)).toBeInTheDocument();
     fireEvent.click(button('Cast Burning Hands from Staff of Fire'));
     fireEvent.click(button('Cast Burning Hands from Staff of Fire'));
     const box = await dialog();
@@ -216,7 +222,7 @@ describe('a spell from an item', () => {
     const table = show();
     open('Staff of Fire');
     none(/^Use Staff of Fire/);
-    expect(screen.getByRole('button', { name: /^Change charges of Staff of Fire/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Staff of Fire: charge 1 of 10' })).toBeEnabled();
     table.unmount();
     show({ campaign: false, table: false });
     open('Staff of Fire');
@@ -334,10 +340,10 @@ describe('ammunition', () => {
     expect(screen.getByText('6 spent, 3 to recover. Search for it after the fight.')).toBeInTheDocument();
     fighting.unmount();
     show({ inFight: true, isGm: true });
-    open('Arrows');
     open('Sling bullets');
     expect(button('Recover Sling bullets')).toBeDisabled();
     expect(screen.getByText('Nothing spent to recover yet.')).toBeInTheDocument();
+    open('Arrows');
     fireEvent.click(button('Recover Arrows'));
     fireEvent.click(button('Recover Arrows'));
     expect(await dialog()).toHaveTextContent('Arrows: 3 back.');
@@ -365,7 +371,7 @@ describe('a reader of another sheet', () => {
   it('has none of these buttons', () => {
     show({ readOnly: true });
     for (const name of ['Spell Scroll (Fireball)', 'Staff of Fire', 'Arrows']) {
-      const details = screen.queryByRole('button', { name: `Details of ${name}` });
+      const details = screen.queryAllByRole('button', { name })[0];
       if (details) fireEvent.click(details);
     }
     none(/^(Read|Use|Cast|Spend|Recover) /);

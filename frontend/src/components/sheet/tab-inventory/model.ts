@@ -5,6 +5,7 @@ import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-sy
 import type { ItemSummary } from '@/types/items';
 import { equipKindOf } from '@/utils/equipChange';
 import type { EquipChange } from '@/utils/rules/equipCosts';
+import type { WeaponMark } from '@/utils/rules/effects/model';
 import { libraryWeaponStats, magicNameBonus, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { collectModifiers, statTerms } from '@/utils/rules/effects';
 import { equipPlaces, equipSlotUse, rowWeapon, srdArmorByName, type EquipPlaces } from '@/utils/rules/fifthEdition';
@@ -194,4 +195,11 @@ export function takeOffCost(inventory: readonly InventoryItem[], conflict: Equip
   if (!conflict?.takeOff.length) return undefined;
   const cost = /costs (a bonus action|an action)/.exec(foot?.(conflict.takeOff.map((t) => equipKindOf(inventory[t.index]))) ?? '')?.[1];
   return cost && `Taking off the ${conflict.takeOff.map((t) => t.name).join(' and ')} costs ${cost}.`;
+}
+
+export const MARK_NAMES: Record<WeaponMark, string> = { pactWeapon: 'Pact weapon', sacredWeapon: 'Sacred Weapon' };
+/** Whether a row can be the weapon a feature names: a weapon, and for the pact weapon a melee one (SRD 5.1, Pact of the Blade). */
+export function canCarryMark(item: InventoryItem, linked: Linked, mark: WeaponMark): boolean {
+  const stats = (linked ? libraryWeaponStats(linked) : undefined) ?? rowWeaponStats(item) ?? srdWeaponByName(item.name);
+  return !!stats && (mark !== 'pactWeapon' || !stats.ranged);
 }
