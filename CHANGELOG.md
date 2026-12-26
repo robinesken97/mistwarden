@@ -9,6 +9,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM can give a 5E character a lasting change (a lower hit point maximum or ability score, a resistance or immunity, a curse) from the **Effects** tab or the token's menu. Casting Greater Restoration or Remove Curse at such a character lets the DM choose what it ends.
 - **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
 - More of what a feature does at the table can be set up for 5E: a state against **one named creature** (chosen on the map as it starts, with advantage on attacks against it alone, over when that creature falls), a reaction that gives disadvantage to an attack on you or on somebody else before its result is known, an opportunity attack as a creature enters the reach of a named weapon, a bonus attack with its own damage type, and an area whose damage grows with the class level.
+- More of what a 5E feature does can be set up and then acts by itself: a hostile creature within 5 feet that gives no disadvantage on ranged and spell attacks, and crossbows shot with every attack.
 
 ### Changed
 

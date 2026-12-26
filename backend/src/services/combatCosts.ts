@@ -10,7 +10,8 @@
  * - How many attacks the Attack action gives: the sheet's `attackCount` modifiers (Extra Attack), a stat block's
  *   Multiattack, in a form the form's (Wild Shape keeps the class's Extra Attack, the higher of the two counts).
  * - A weapon with the loading property shoots once an action, Haste's and Action Surge's each their own; a bonus action and a
- *   reaction give one attack anyway. No modifier sets it aside so far (model.ts ATTACK_IGNORES has none for it).
+ *   reaction give one attack anyway. An `attackIgnore` `crossbowLoading` sets it aside for a crossbow.
+ *   shortcut: whether its holder is proficient with that crossbow is not looked at; check it once the server reads weapon proficiencies.
  * - A spell that is not prepared is told the same way, outside a fight too: only a levelled spell the sheet lists, for a
  *   class that prepares; not one cast as a ritual, from an item or a scroll, or that a feature gives.
  *   shortcut: a spell the sheet does not list at all is let through: nothing there says whether an item gives it.
@@ -28,7 +29,7 @@ import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove } from '../utils/rules/effects/bonusAttacks';
-import { attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
+import { attackIgnores, attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -351,7 +352,8 @@ export async function turnClaim(
   if (from === 'legendaryActions' || from === 'reactions') return claim;
   const facts = weaponFacts(request);
   const held = await effectsKnownOn(campaignId, actor);
-  const loading = !!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) ? { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } } : {};
+  const loadsFreely = () => /\bcrossbow\b/i.test(facts.name) && attackIgnores(request.weaponAttack ?? {}, modifiersOf(sheet, held)).some((i) => i.ignore === 'crossbowLoading');
+  const loading = !!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && !loadsFreely() ? { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } } : {};
   if (request.sweep) {
     if (manual) return claim;
     const mods = modifiersOf(sheet, held);

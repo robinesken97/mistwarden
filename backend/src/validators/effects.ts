@@ -348,7 +348,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   }).strict(),
   z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional() }).strict(),
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
-  z.object({ kind: z.literal('attackIgnore'), on: z.enum(ATTACK_ONS), ignore: z.enum(ATTACK_IGNORES) }).strict(),
+  z.object({ kind: z.literal('attackIgnore'), on: z.enum([...ATTACK_ONS, 'spell']), ignore: z.enum(ATTACK_IGNORES) }).strict(),
   // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
   z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook }).strict(),
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length) }).strict(),

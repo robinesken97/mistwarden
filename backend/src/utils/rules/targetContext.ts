@@ -545,7 +545,8 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
       const theirs = [...shownConditions(t, effects)];
       return !theirs.some((c) => c === 'blinded' || INCAPACITATING.has(c)) && (!sees || sees(t, attacker));
     });
-    if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
+    if (near && ignore.has('hostileNear')) ignored.push('No disadvantage from the hostile within 5 ft');
+    else if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
     // The roll names its reasons to the table: a condition the players do not know of is told to the DM and not counted.
     for (const scene of outOfRange ? [] : map.sceneConditions ?? []) {
       if (!scene.effects.includes('rangedDisadvantage')) continue;

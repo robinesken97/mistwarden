@@ -258,9 +258,11 @@ export type Modifier =
   /**
    * A rule a weapon attack `on` fits does not follow (attacks.ts attackIgnores), read where the roll knows its target
    * (rules/targetContext.ts): `longRange`, no disadvantage for attacking at long range; `cover`, the target's half and
-   * three-quarters cover count for nothing (total cover still stops the attack).
+   * three-quarters cover count for nothing (total cover still stops the attack); `hostileNear`, no disadvantage on a ranged attack
+   * for a hostile creature within 5 feet; `crossbowLoading`, the loading property of a crossbow the holder is proficient with
+   * (services/combatCosts.ts). `on: 'spell'` is for spell attacks (attacks.ts spellIgnores).
    */
-  | { kind: 'attackIgnore'; on: AttackOn; ignore: (typeof ATTACK_IGNORES)[number] }
+  | { kind: 'attackIgnore'; on: AttackOn | 'spell'; ignore: (typeof ATTACK_IGNORES)[number] }
   /** A bonus action attack, shove or grapple that something its holder did this turn opens, once a turn (bonusAttacks.ts; the server counts it, services/turnCosts.ts). */
   | { kind: 'bonusAttack'; hook: BonusAttackHook }
   /** What the holder may do as a bonus action (Dash, Disengage, Hide; Use an Object, a Sleight of Hand check, thieves' tools), at no other cost. */
@@ -290,7 +292,7 @@ export type SweepReach = { ofSelf: number } | { ofPoint: number };
 /** What a `defensePierce` does: the target's resistance is ignored, or its immunity counts as a resistance. */
 export const DEFENSE_PIERCES = ['ignoreResistance', 'immunityAsResistance'] as const;
 /** What an `attackIgnore` can set aside. */
-export const ATTACK_IGNORES = ['longRange', 'cover'] as const;
+export const ATTACK_IGNORES = ['longRange', 'cover', 'hostileNear', 'crossbowLoading'] as const;
 export type AttackIgnore = (typeof ATTACK_IGNORES)[number];
 /**
  * The weapon attacks an `attackOption` or `attackNote` fits: a melee one (reach 10 feet or less) with the heavy property, a ranged

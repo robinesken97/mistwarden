@@ -44,6 +44,7 @@ describe('an attackIgnore modifier', () => {
   it('takes long range and cover on the weapon attacks a modifier names', () => {
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged', ignore: 'longRange' })).success).toBe(true);
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged', ignore: 'cover' })).success).toBe(true);
+    expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'spell', ignore: 'hostileNear' })).success).toBe(true);
   });
 
   it('refuses anything else to ignore', () => {

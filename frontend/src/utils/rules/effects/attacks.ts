@@ -635,11 +635,15 @@ export const sneakWeaponOf = (attack: OptionAttack, worked: boolean): boolean | 
 export function attackIgnores(attack: OptionAttack, mods: readonly SourcedModifier[]): Array<{ ignore: AttackIgnore; from: string }> {
   const out: Array<{ ignore: AttackIgnore; from: string }> = [];
   for (const { source, modifier: m } of mods) {
-    if (m.kind !== 'attackIgnore' || !attackFits(attack, m.on) || out.some((o) => o.ignore === m.ignore)) continue;
+    if (m.kind !== 'attackIgnore' || m.on === 'spell' || !attackFits(attack, m.on) || out.some((o) => o.ignore === m.ignore)) continue;
     out.push({ ignore: m.ignore, from: source.name });
   }
   return out;
 }
+
+/** The rules the sheet's modifiers set aside on its spell attacks. */
+export const spellIgnores = (mods: readonly SourcedModifier[]): AttackIgnore[] =>
+  [...new Set(mods.flatMap(({ modifier: m }) => (m.kind === 'attackIgnore' && m.on === 'spell' ? [m.ignore] : [])))];
 
 /**
  * A weapon attack's reach and range as the roll reads them (rules/targetContext.ts attackSituation): `reach` in feet for a

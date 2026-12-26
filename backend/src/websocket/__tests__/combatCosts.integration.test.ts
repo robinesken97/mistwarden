@@ -176,6 +176,16 @@ describe('a weapon with the loading property', () => {
     expect(await bolt({}, gm)).toMatchObject({ ok: true, warning: expect.stringContaining(LOADED) });
   });
 
+  it('shoots with every attack where a feature sets the property aside for crossbows, and for them alone', async () => {
+    await setSheet({ featuresAndTraits: [{ name: 'Test Quick Loader', effects: [{ name: 'Test Quick Loader', source: { kind: 'feature', name: 'Test Quick Loader' }, modifiers: [{ kind: 'attackIgnore', on: 'ranged', ignore: 'crossbowLoading' }] }] }] });
+    expect(await bolt()).toMatchObject({ ok: true });
+    expect(await bolt()).toMatchObject({ ok: true });
+    fight();
+    const dart = { weapon: { name: 'Blowgun' }, weaponAttack: { range: 25, properties: ['Ammunition', 'Loading'] } };
+    expect(await bolt(dart)).toMatchObject({ ok: true });
+    expect(await bolt(dart)).toEqual({ ok: false, error: LOADED });
+  });
+
   it('is warned of in suggest, and not looked at by hand', async () => {
     // With bolts: a shot with none left is warned of too (Ammunition and charges).
     await setSheet({ inventory: [{ name: 'Crossbow bolts', quantity: 20 }] });
