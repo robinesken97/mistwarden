@@ -151,7 +151,7 @@ export function useAskRoll() {
             return (
               <Fragment key={i}>
                 {sign && <span className="font-medium text-ink-muted [text-box:trim-both_cap_alphabetic]">{sign === '-' ? '\u2212' : '+'}</span>}
-                <span className="flex items-center gap-1.5">
+                <span className="flex items-center gap-1">
                   {die && <DieIcon face={die} size={24} />}
                   <DiceTerm groups={[{ expression: written }]} size={20} tap={false} className="[text-box:trim-both_cap_alphabetic]" />
                 </span>
@@ -159,9 +159,10 @@ export function useAskRoll() {
             );
           })}
         </p>
-        {/* 12 of ink to the field it explains, the form's own gap is wider by the note's descent. */}
-        <p className="-mb-1 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}{question.floor !== undefined && !question.whole && ` A d20 under ${question.floor} counts as ${question.floor}.`}</p>
-        <div className="flex justify-center gap-2">
+        {/* Measured in ink: 16 under the die, 12 to the field it explains (the form's own gap of 12 is off by the line's air). */}
+        <p className="-my-0.5 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}{question.floor !== undefined && !question.whole && ` A d20 under ${question.floor} counts as ${question.floor}.`}</p>
+        {/* The field's ring stands 2 outside it: 16 of ink to the buttons. */}
+        <div className="mb-0.5 flex justify-center gap-2">
           {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}
           {typed.map((text, i) => (
             <Input key={i} data-autofocus={i === 0 || undefined} aria-label={question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}

@@ -523,7 +523,8 @@ function KindAsk({ anchor, option, extra, onAnswer, onClose }: { anchor: RefObje
 /** A class feature's glyph as the old add rows had it: a smite its winged sword, else its class's picture, else its own symbol. */
 function Glyph({ name }: { name: string }) {
   const Smite = smiteIcon(name);
-  if (Smite) return createElement(Smite, { className: 'size-5' });
+  // 18: the sword fills its box, the other ring symbols keep air in theirs (ink 17.6 beside a weapon's 17).
+  if (Smite) return createElement(Smite, { className: 'size-4.5' });
   const owner = featureSourceOf(name)?.replace(/^class:/, '');
   const picture = owner && classPicture({ name: owner });
   return picture ? <img src={picture} alt="" className="size-full! max-h-none! max-w-none! rounded-full" /> : <SymbolGlyph src={spellSymbol({ name }).src!} />;

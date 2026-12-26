@@ -64,7 +64,7 @@ export function LeadWithDc({ dc, ability, save = true, children }: { /** Null: n
   const pair = dc !== null ? <DcPart save={save} dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <AbilityWord ability={abilityOf(ability)} className={words} />;
   return (
     <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3" data-dc-right="">
-      <span className={CAP}>{children}<span className="sr-only">,</span></span>
+      <span className={CAP}>{children}.</span>
       {pair}
     </span>
   );

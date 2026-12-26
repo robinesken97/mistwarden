@@ -33,7 +33,7 @@ import { CampaignContext } from '@/contexts/CampaignContext';
 const ok = async () => ({ ok: true as const });
 /** A socket that answers yes and sends nothing, so the cards show what a connected table has. */
 const FAKE_SOCKET = {
-  socket: { setEconomy: ok, takeStandardAction: ok, startContest: ok, rollContest: ok, resolveReaction: ok, emitEffectEnd: () => {}, rollDice: ok, on: () => {}, off: () => {} },
+  socket: { setEconomy: ok, takeStandardAction: ok, startContest: ok, rollContest: ok, resolveReaction: ok, emitEffectEnd: () => {}, rollDice: ok, askThrow: async () => ({ ok: true, expression: '1d20+3' }), rollStealth: ok, on: () => {}, off: () => {} },
 } as unknown as React.ContextType<typeof WebSocketContext>;
 
 const token = (id: string, name: string, extra: Partial<Token>): Token => ({

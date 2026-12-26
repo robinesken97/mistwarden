@@ -38,6 +38,7 @@ if (theme) applyThemeColors(theme.colors);
 const FAKE_SOCKET = { socket: {
   on: () => {}, off: () => {}, isConnected: () => true, setEconomy: async () => ({ ok: true }),
   takeStandardAction: async () => ({ ok: true, spent: true, economy: { action: true, bonus: false, reaction: false, movementFt: 0 } }), rollStealth: async ({ tokenId }: { tokenId: string }) => ({ ok: true, tokenId, total: 17, rollId: 'r' }), clearStealth: async () => ({ ok: true }),
+  askThrow: async () => ({ ok: true, expression: '1d20+3' }), emitEffectDispel: async () => ({ ok: true, ended: true }),
   turnUndead: async () => ({ ok: true }),
   healByFeature: async ({ targets, anyway }: { targets?: unknown; anyway?: true }) => (targets || anyway ? { ok: true, total: 5, healed: [] } : { ok: false, ask: 'cures', error: 'Nothing to be seen makes the character charmed or frightened' }),
 }, status: 'connected' } as unknown as React.ContextType<typeof WebSocketContext>;

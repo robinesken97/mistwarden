@@ -27,7 +27,7 @@ const tried = (key: string, face: number, label: string) => rollEntry(key, {
   userId: 'me', userName: 'Player', characterName: 'Maren', expression: '1d20+2', result: face + 2, purpose: 'Escape (Strength)', label, kind: 'check', timestamp: '2026-12-01T20:14:00.000Z',
   breakdown: { expression: '1d20+2', total: face + 2, formula: '', rolls: [{ type: 'dice', notation: '1d20', sides: 20, count: 1, results: [face] }, { type: 'modifier', value: 2 }] },
 } as unknown as DiceRolledEvent);
-const SOCKET = { escapeEffect: async () => ({ ok: false, error: 'No server here.' }), on() {}, off() {} };
+const SOCKET = { escapeEffect: async () => ({ ok: false, error: 'No server here.' }), askThrow: async () => ({ ok: true, expression: '1d20+2', purpose: 'Escape (Strength)' }), on() {}, off() {} };
 
 export default function BreakFree({ state }: { state: string }) {
   useState(() => {
