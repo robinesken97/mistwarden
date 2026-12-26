@@ -223,7 +223,7 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
             {facts(asset.type.charAt(0) + asset.type.slice(1).toLowerCase(), asset.uploadedBy?.displayName ?? 'No one', asset.campaign?.name, formatFileSize(asset.fileSize, ADMIN_SIZES))}
             {asset.description && <span className="mt-3 block">{asset.description}</span>}
             {/* No room for a column of its own on a phone: the scope stands under the facts. */}
-            {phone && <span className="-mt-2.5 -mb-[1.0625rem] flex">{scopeSelect}</span>}
+            {phone && <span className={`-mt-2.5 flex ${isScopePickerOpen ? '' : '-mb-[1.0625rem]'}`}>{scopeSelect}</span>}
             {isScopePickerOpen && (
               <span className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
                 <Select
