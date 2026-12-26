@@ -213,11 +213,12 @@ describe('the log list', () => {
     };
     const at = el.scrollTop;
     await press(250, 420);
-    expect(el.scrollTo).toHaveBeenLastCalledWith({ top: at + 420 - VIEW + 24, behavior: 'smooth' });
+    // One step per frame while the row grows (ui/Unfold), so no smooth scroll of its own.
+    expect(el.scrollTo).toHaveBeenLastCalledWith({ top: at + 420 - VIEW + 24, behavior: 'auto' });
     // Closing it moves nothing, a row taller than the list shows its top.
     await press(100, 130);
     await press(100, 900);
-    expect(el.scrollTo).toHaveBeenLastCalledWith({ top: at + 100 - 24, behavior: 'smooth' });
+    expect(el.scrollTo).toHaveBeenLastCalledWith({ top: at + 100 - 24, behavior: 'auto' });
     vi.mocked(el.scrollTo).mockClear();
     await press(100, 130);
     scrollTo(20);

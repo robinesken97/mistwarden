@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** A group head that opens and closes: word, chevron, then what the group says while it is shut (sketch zeigen-npc-2). */
 
+import Unfold from '@/components/ui/Unfold';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
@@ -28,7 +29,7 @@ export default function FoldHead({ title, value, className, children }: { title:
   }, [shown, below, width]);
   return (
     <>
-      <BlockHeader as="h3" tone="sub" size={16} className={cn(className, !open && 'mb-0!')}>
+      <BlockHeader as="h3" tone="sub" size={16} className={cn('transition-[margin] duration-180 ease-out', className, !open && 'mb-0!')}>
         <button type="button" aria-expanded={open} onClick={() => { setTight(null); setOpen((v) => !v); }} className="hit-44 block max-w-full min-h-0! my-0! rounded-sm text-center select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
           <span ref={words} className={cn('block [text-box:trim-both_cap_alphabetic]', shown && !below && 'whitespace-nowrap')}>
             {title}
@@ -39,7 +40,7 @@ export default function FoldHead({ title, value, className, children }: { title:
         </button>
       </BlockHeader>
       {below && <p data-head-fact="" className="mt-3 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{value}</p>}
-      {open && children}
+      <Unfold open={open}>{children}</Unfold>
     </>
   );
 }

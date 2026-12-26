@@ -12,6 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+- Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
 
 ### Fixed
 

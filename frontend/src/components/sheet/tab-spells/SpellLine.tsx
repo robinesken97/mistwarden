@@ -2,7 +2,7 @@
 /** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a switch. */
 
 import { cloneElement, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
 import { useSpellAoE } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
@@ -30,7 +30,7 @@ import RuleText from '@/components/ui/RuleText';
 import type { RuleFigures } from '@/utils/ruleTerms';
 import { spellFigures } from '@/utils/spellFigures';
 import { useAskTwice } from '@/hooks/useAskTwice';
-import api from '@/services/api';
+import { spellTextQuery } from '@/utils/spellTextQuery';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { cn } from '@/utils/cn';
 import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowContent';
@@ -124,11 +124,8 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
   const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name, spell.librarySpellId)));
   const menu = rows.menu?.key === rowKey ? rows.menu : null;
-  const full = useQuery({
-    queryKey: ['campaign-spell', campaignId, linked?.id],
-    queryFn: () => api.getCampaignSpell(campaignId, linked!.id),
-    enabled: open && !!linked,
-  });
+  const client = useQueryClient();
+  const full = useQuery({ ...spellTextQuery(campaignId, linked?.id ?? ''), enabled: open && !!linked });
 
   const time = castingTimeOf(row);
   const range = linked?.range ?? spell.range;
@@ -299,6 +296,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
     <>
       <SheetRow symbol={<SpellSymbol row={row} />} tone={tone} aiming={aiming} mark={markOf(time)} title={spell.name}
         parts={parts} trailing={trailing} menuKey={!prepare && place ? rowKey : undefined} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
+        rowProps={linked ? { onPointerDown: () => void client.prefetchQuery(spellTextQuery(campaignId, linked.id)) } : undefined}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}
       {menu && place && (

@@ -35,6 +35,7 @@
 // scene while preparing another goes back to the table.
 // ============================================
 
+import Unfold from '@/components/ui/Unfold';
 import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import {
   Armchair,
@@ -646,7 +647,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     return (
       <RowGroup as="div" key="no-folder">
         <FolderHead title="No folder" count={none.length} unit={unit} open={open} onToggle={() => toggleFolder(foldKey('', unit))} />
-        {open && rows(none)}
+        <Unfold open={open}>{open && rows(none)}</Unfold>
       </RowGroup>
     );
   };
@@ -663,7 +664,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         return (
           <RowGroup as="div" key={`folder:${path}`}>
             <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
-            {open && rows(list.filter((m) => m.folder === path))}
+            <Unfold open={open}>{open && rows(list.filter((m) => m.folder === path))}</Unfold>
           </RowGroup>
         );
       }),

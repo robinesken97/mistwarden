@@ -7,6 +7,7 @@
  * character is one row of their own. The DM's Overview stands in the panel's head.
  */
 
+import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { CREATURE_DISC, HP_HUES, hpTier, hueColour, tokenRing } from '@/utils/tokenColours';
 import { createPortal, flushSync } from 'react-dom';
@@ -800,7 +801,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
   );
 
   return (
-    <div data-row-item="" className={open ? cn(OPEN_ROW, '[.group-head+&]:mt-4') : MEMBER_ROW}>
+    <div data-row-item="" className={cn(UNFOLD_SURFACE, open ? cn(OPEN_ROW, '[.group-head+&]:mt-4') : MEMBER_ROW)}>
       <Row
         onClick={() => env.onCharacterClick(character.id)}
         onPointerDown={longPress.onPointerDown}
@@ -825,6 +826,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         } : undefined}
         className={cn(
           'cursor-pointer select-none [-webkit-touch-callout:none] [&_input]:select-text',
+          UNFOLD_SURFACE,
           // 16 px round a row with a bar (sketch), 15 over an opened one's name.
           shownHp && 'py-4!',
           open && 'pt-[0.9375rem]! pb-0!',
@@ -845,8 +847,9 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         )}
         trailing={trailing}
       />
-      {open && shownHp && (
-        // Under the row's text, 16 px below the bar.
+      {shownHp && (
+        <Unfold open={open}>
+        {/* Under the row's text, 16 px below the bar. */}
         <div id={panelId} {...OWN_EVENTS} className="pt-4 pl-13">
           <HitPointRow
             needsAmount
@@ -873,6 +876,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
             )}
           </HitPointRow>
         </div>
+        </Unfold>
       )}
     </div>
   );

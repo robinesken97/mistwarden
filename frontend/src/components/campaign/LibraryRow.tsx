@@ -15,6 +15,7 @@
 // ============================================
 
 export { Avatar } from '@/components/common/Avatar';
+import Unfold from '@/components/ui/Unfold';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LIBRARY_SQUARE } from './LibraryScroll';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ, Shield, Sparkles, type LucideIcon } from 'lucide-react';
@@ -73,7 +74,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
           {cells.map((cell, i) => <span key={i} data-sep={lines[i] || undefined}>{cell}</span>)}
         </span>
       </button>
-      {children}
+      <Unfold open={expanded}>{children}</Unfold>
     </li>
   );
 }
@@ -121,7 +122,7 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
           {parts.map((part, i) => <span key={i}>{part}</span>)}
         </span>
       </button>
-      {children}
+      <Unfold open={expanded}>{children}</Unfold>
     </li>
   );
 }

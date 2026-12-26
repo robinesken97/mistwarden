@@ -5,6 +5,7 @@
 // same lighter surface.
 // ============================================
 
+import Unfold from '@/components/ui/Unfold';
 import { Fragment, memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BowArrow, EyeOff, Heart, ShieldCheck, ShieldHalf, Skull, Sword } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -348,7 +349,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
       data-open={open && opens ? '' : undefined}
       data-tint={tint ?? undefined}
       className={cn(
-        'relative',
+        'relative transition-[background-color,box-shadow] duration-180 ease-out',
         ruled && 'before:absolute before:top-0 before:right-2 before:left-14 before:h-px before:bg-hairline @max-[23.125rem]/log:before:left-12',
         tint === 'critical' ? cn('bg-warning-ink/14', opens && 'hover:bg-warning-ink/22')
           : tint === 'fumble' ? cn('bg-danger-ink/14', opens && 'hover:bg-danger-ink/22')
@@ -378,7 +379,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
           <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
-      {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}
+      {details && <Unfold open={open}><div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div></Unfold>}
     </div>
   );
 }
