@@ -74,6 +74,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it.
 - The card with a death save's outcome ("Rolled 7 by hand: 1 failure") goes by itself once the character is back up.
 - A creature whose last round without air was counted with the round clock by hand drops to 0 hit points once the clock is back on automatic, instead of only losing the mark.
+- The character builder waits for the spell library before it creates, so domain and oath spells are not written as bare names when Create is pressed early.
 
 ### Fixed (before the update)
 
