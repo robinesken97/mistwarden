@@ -212,6 +212,7 @@ export const SRD_TOKEN_EFFECTS: ReadonlyMap<string, string> = new Map<string, st
   ['Blessed', `${SRD}, Spells: Bless`],
   ['Concentrating', `${SRD}, Spellcasting: Concentration`],
   ['Dodging', `${SRD}, Combat: Dodge`],
+  ['Gagged', `${SRD}, Spellcasting: Components (Verbal)`],
   ['Hasted', `${SRD}, Spells: Haste`],
   ["Hunter's Mark", `${SRD}, Spells: Hunter's Mark`],
   ['Raging', `${SRD}, Classes: Barbarian (Rage)`],
