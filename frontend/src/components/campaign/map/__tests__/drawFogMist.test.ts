@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { drawFog, mistTileBoost } from '../layers/drawFog';
+import { clipOutFog, drawFog, mistTileBoost } from '../layers/drawFog';
 import type { Viewport } from '../layers/types';
 
 function recordingContext() {
@@ -42,5 +42,25 @@ describe('the mist tile on screen', () => {
 
   it.each([[0.8], [1], [3]])('keeps its map size at zoom %s', (zoom) => {
     expect(mistTileBoost(zoom)).toBe(1);
+  });
+});
+
+describe('clipOutFog', () => {
+  const viewport = { zoom: 1, gridSize: 50, mapWidth: 4, mapHeight: 3, panOffset: { x: 0, y: 0 } } as Viewport;
+
+  it('cuts every hidden cell, and no revealed or exempt one, out of what is drawn after it', () => {
+    const rect = vi.fn();
+    const clip = vi.fn();
+    clipOutFog({ beginPath: vi.fn(), rect, clip } as unknown as CanvasRenderingContext2D, new Set([0, 1]), new Set([2]), viewport);
+
+    // The rectangle round everything, then the 9 cells of the 12 that stay hidden.
+    expect(rect.mock.calls).toHaveLength(10);
+    expect(clip).toHaveBeenCalledWith('evenodd');
+  });
+
+  it('clips nothing where there is no fog', () => {
+    const clip = vi.fn();
+    clipOutFog({ clip } as unknown as CanvasRenderingContext2D, null, undefined, viewport);
+    expect(clip).not.toHaveBeenCalled();
   });
 });

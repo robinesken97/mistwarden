@@ -181,6 +181,22 @@ function fillCells(ctx: CanvasRenderingContext2D, cells: readonly number[], fog:
   ctx.fill();
 }
 
+/**
+ * Clip to what a player's fog leaves clear, so that what is drawn after the
+ * fog never lies on it. No fog, no clip.
+ */
+export function clipOutFog(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number> | null, exempt: ReadonlySet<number> | undefined, viewport: Viewport): void {
+  if (!revealed) return;
+  const cells: FogCells = { fogCols: viewport.mapWidth, fogRows: viewport.mapHeight, cellPx: viewport.gridSize, ...fogOrigin(viewportFrame(viewport)) };
+  ctx.beginPath();
+  ctx.rect(-1e6, -1e6, 2e6, 2e6);
+  for (let idx = 0; idx < cells.fogCols * cells.fogRows; idx++) {
+    if (!revealed.has(idx) && !exempt?.has(idx)) cellRect(ctx, idx, cells);
+  }
+  // Even-odd: a hidden cell lies in two rectangles, so it is cut out.
+  ctx.clip('evenodd');
+}
+
 export function drawFog(
   ctx: CanvasRenderingContext2D,
   state: FogDrawState,

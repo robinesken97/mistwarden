@@ -49,6 +49,18 @@ export interface CastAreas {
 export const shownInPreview = (areas: readonly MapArea[], casters: ReadonlyMap<string, string>, drawn: ReadonlyArray<{ id: string }>): MapArea[] =>
   areas.filter((a) => !casters.has(a.id) || drawn.some((t) => t.id === casters.get(a.id)));
 
+const apart = new WeakMap<readonly MapArea[], { casts: MapArea[]; placed: MapArea[] }>();
+
+/** The casts' areas apart from the placed ones: the same two lists for the same list, as the drawing keeps what it made by them. */
+export function castsApart(areas: readonly MapArea[]): { casts: MapArea[]; placed: MapArea[] } {
+  let split = apart.get(areas);
+  if (!split) {
+    const cast = (a: MapArea) => a.id.startsWith('cast:');
+    apart.set(areas, split = { casts: areas.filter(cast), placed: areas.filter((a) => !cast(a)) });
+  }
+  return split;
+}
+
 export function castAreas(
   { events, moments }: Pick<CombatEventsState, 'events' | 'moments'>,
   at: { mapId: string; gridSize: number; round: number | null; now?: number },

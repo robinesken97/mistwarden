@@ -115,6 +115,16 @@ describe('a label', () => {
     expect(drawingAt(at(160, 208), [narrow], 0)).toBeNull();
   });
 
+  it('is hit on its whole plate, past the letters', () => {
+    const label = drawing({ kind: 'text', points: [[100, 100]], width: 4, text: 'Gate' });
+    rememberLabelWidth(label, 40);
+
+    // 16 px letters: the plate reaches 12 px past each end and 6 px over the line.
+    expect(drawingAt(at(90, 96), [label], 0)).toBe(label);
+    expect(drawingAt(at(151, 108), [label], 0)).toBe(label);
+    expect(drawingAt(at(154, 108), [label], 0)).toBeNull();
+  });
+
   it('is hit along a letter-height for each character before it has been drawn', () => {
     const unmeasured = drawing({ kind: 'text', points: [[100, 100]], width: 4, text: '北口で待ち合わせ' });
 

@@ -168,10 +168,13 @@ describe('each kind of drawing', () => {
     expect(clip).toBeLessThan(calls.indexOf(text[0]));
   });
 
-  it("writes a label too dark for the plate in the plate's own ink", () => {
-    const calls = draw([drawing({ kind: 'text', points: [[0, 0]], width: 5, text: 'Pit', color: '#000000' })]);
+  it('writes a label too dark for the plate in its own colour, lightened', () => {
+    const calls = draw([drawing({ kind: 'text', points: [[0, 0]], width: 5, text: 'Pit', color: '#92400e' })]);
 
-    expect(named(calls, 'fillText')[0].fillStyle).not.toBe('#000000');
+    const [r, g, b] = String(named(calls, 'fillText')[0].fillStyle).match(/\d+/g)!.map(Number);
+    expect(r).toBeGreaterThan(146);
+    expect(r).toBeGreaterThan(g);
+    expect(g).toBeGreaterThan(b);
   });
 
   it('turns a drawing by its rotation about the middle of its points', () => {

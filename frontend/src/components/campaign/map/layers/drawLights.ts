@@ -771,7 +771,6 @@ export function drawLightIcons(
       // Dim radius (outer, dashed), bright radius (inner, solid)
       ring(light.dimRadius, light.enabled ? light.color + 'aa' : 'rgba(160, 160, 160, 0.6)', [6, 4]);
       ring(light.brightRadius, light.enabled ? light.color + 'e6' : 'rgba(160, 160, 160, 0.8)', []);
-      ctx.restore();
     }
 
     // Light icon circle

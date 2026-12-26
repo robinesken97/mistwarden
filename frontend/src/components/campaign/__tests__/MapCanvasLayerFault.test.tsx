@@ -131,11 +131,18 @@ vi.mock('../map/layers/drawFog', async (original) => {
   const real = await original<typeof import('../map/layers/drawFog')>();
   return { ...real, drawFog: vi.fn(real.drawFog) };
 });
+vi.mock('../map/AreaSpellList', () => ({ default: () => null }));
+vi.mock('../map/layers/drawAreas', async (original) => {
+  const real = await original<typeof import('../map/layers/drawAreas')>();
+  return { ...real, drawAreas: vi.fn(real.drawAreas) };
+});
 
 import MapCanvas from '../MapCanvas';
 import { drawTokens } from '../map/layers/drawTokens';
 import { drawWalls } from '../map/layers/drawWalls';
 import { drawFog } from '../map/layers/drawFog';
+import { drawAreas } from '../map/layers/drawAreas';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 
 /** A 20 by 20 map of 50 pixel squares: 1,000 by 1,000 map pixels. */
@@ -303,4 +310,26 @@ it('draws a player\'s fog over the whole map, in a fresh state, when a step befo
   expect(fog.filter((c) => c.method === 'rect')).toHaveLength(400);
   expect(fog.some((c) => c.method === 'clip')).toBe(false);
   expect(fog.some((c) => c.method === 'fill')).toBe(true);
+});
+
+it('draws a cast\'s area under a player\'s fog, and over it for the GM', async () => {
+  const cast = () => vi.mocked(drawAreas).mock.calls.findIndex(([, state]) => state.areas.some((a) => a.id === 'cast:e1'));
+  const order = async (userRole: string) => {
+    h.set({ userRole, currentMap: mapWith({ fogEnabled: true }) });
+    const view = render(<MapCanvas />);
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    await nextFrame();
+    vi.mocked(drawAreas).mockClear();
+    vi.mocked(drawFog).mockClear();
+    act(() => { useCombatEvents.getState().areaArrived({ eventId: 'e1', secret: false, area: { mapId: 'map-a', shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 20 } }); });
+    await nextFrame();
+    const drawn = vi.mocked(drawAreas).mock.invocationCallOrder[cast()];
+    const fogged = vi.mocked(drawFog).mock.invocationCallOrder.at(-1)!;
+    view.unmount();
+    act(() => { useCombatEvents.getState().reset(); });
+    return drawn < fogged;
+  };
+
+  expect(await order('PLAYER')).toBe(true);
+  expect(await order('GM')).toBe(false);
 });

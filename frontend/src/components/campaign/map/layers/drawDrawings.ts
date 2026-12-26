@@ -22,7 +22,9 @@
 // ============================================
 
 import type { Viewport } from './types';
-import { drawLabelPlate } from '../namePlates';
+import { drawLabelPlate, platePadX } from '../namePlates';
+import { hexToRgba } from '../paint/pixelColour';
+import { ensureReadable, type Rgb } from '@/utils/color';
 import type { Drawing } from '@/types/drawings';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import {
@@ -250,19 +252,22 @@ function drawShape(ctx: CanvasRenderingContext2D, shape: DrawingShape, fillColor
   }
 }
 
-/** A colour's brightness, 0 to 1. */
-function brightness(color: string): number {
-  const hex = /^#([0-9a-f]{6})$/i.exec(color);
-  if (!hex) return 0.5;
-  const n = parseInt(hex[1], 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+/** The label plate's fill (namePlates.ts), as a colour to measure against. */
+const PLATE_GROUND: Rgb = [35, 33, 38];
+
+/** A drawing's colour as the plate's ink: its own, lightened where it is too dark to read there. */
+function labelInk(color: string): string | undefined {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return undefined;
+  const [r, g, b] = hexToRgba(color);
+  const lit = ensureReadable([r, g, b], PLATE_GROUND);
+  return lit[0] === r && lit[1] === g && lit[2] === b ? color : `rgb(${lit.map(Math.round).join(', ')})`;
 }
 
 /**
  * Write a label from its point, its top-left corner, on the map's label
- * plate (namePlates.ts), so it reads over any map. A colour too dark for the
- * plate is written in the plate's own ink. It is clipped to its own lines,
- * so marks stacked on its letters paint no further.
+ * plate (namePlates.ts), so it reads over any map, in its colour (labelInk).
+ * It is clipped to its own lines, so marks stacked on its letters paint no
+ * further.
  */
 function drawLabel(ctx: CanvasRenderingContext2D, d: Drawing, gmOnly: boolean, unit: number): void {
   const [x, y] = d.points[0] ?? [0, 0];
@@ -271,13 +276,13 @@ function drawLabel(ctx: CanvasRenderingContext2D, d: Drawing, gmOnly: boolean, u
   ctx.globalAlpha = gmOnly ? GM_ONLY_ALPHA : 1;
   ctx.setLineDash([]);
   // As wide as it was measured, once, as it was first drawn.
-  const textWidth = labelBox(d).maxX - x;
+  const textWidth = labelBox(d).maxX - x - platePadX(size);
   ctx.save();
   ctx.beginPath();
   ctx.rect(x - size, y - size * 0.5, textWidth + size * 2, size * 2);
   ctx.clip();
   // The plate pads its text by three quarters of its size, so the letters start at the label's point.
-  drawLabelPlate(ctx, text, x - size * 0.75, y + size / 2, size, unit, { align: 'left', ink: brightness(d.color) > 0.35 ? d.color : undefined });
+  drawLabelPlate(ctx, text, x - platePadX(size), y + size / 2, size, unit, { align: 'left', ink: labelInk(d.color) });
   ctx.restore();
   if (gmOnly) {
     ctx.strokeStyle = d.color;
