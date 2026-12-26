@@ -35,7 +35,7 @@ const isBare = (block: PrintBlock): block is Bare => !!block && typeof block ===
 const isFill = (block: PrintBlock): block is Fill => !!block && typeof block === 'object' && 'fill' in block;
 const isShare = (block: PrintBlock): block is Share => !!block && typeof block === 'object' && 'line' in block;
 const isColumns = (block: PrintBlock): block is ColumnsBlock => !!block && typeof block === 'object' && 'lists' in block;
-const half = (left: readonly ReactNode[], right: readonly ReactNode[]) => <div className="pp-columns"><ul className="pp-feats">{left}</ul><ul className="pp-feats">{right}</ul></div>;
+export const half = (left: readonly ReactNode[], right: readonly ReactNode[]) => <div className="pp-columns"><ul className="pp-feats">{left}</ul><ul className="pp-feats">{right}</ul></div>;
 /** The space under a row of cards (styles/print.css .pp-card-row), in px, rounded up. */
 const ROW_GAP = 12;
 /** A row to write in is measured this many at once: one alone is rounded to a pixel, and thirty of those miss by a line. */

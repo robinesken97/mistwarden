@@ -1241,3 +1241,149 @@ p.pp-marks-grid {
 .pp-casters .pp-parts > span {
   padding-inline: 4px;
 }
+
+/*
+ * The sheet to fill in by hand (print/BlankSheet): six fixed pages, lines 7 mm and more apart.
+ */
+.pp-blank-sheet .pp-framed {
+  display: flex;
+  flex-direction: column;
+}
+.pp-blank-sheet .pp-framed > * {
+  flex: none;
+}
+.pp-blank-sheet .pp-stretch {
+  display: flex;
+  flex-direction: column;
+}
+/* Takes what is left; the rows lie over it, so that they never make it higher, and the last is cut off. */
+.pp-blank-sheet .pp-framed > .pp-lines,
+.pp-blank-sheet .pp-stretch > .pp-lines {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+.pp-lines > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.pp-entry {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5mm;
+  height: 8mm;
+  white-space: nowrap;
+}
+.pp-entry > i {
+  flex: 1;
+  border-bottom: 0.5pt solid #999;
+}
+.pp-identity,
+.pp-casting-line {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6mm;
+}
+.pp-casting-line {
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  column-gap: 4mm;
+}
+.pp-slot-lines {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  column-gap: 5mm;
+}
+/* What A4 has over Letter (21 mm) goes into the tiles, the skill rows and the attack rows. */
+.pp-blank-sheet .pp-fields {
+  height: calc(12mm + (var(--pp-height) - 258mm) / 2);
+}
+/* The load's line at the coins' height, its unit behind it. */
+.pp-blank-sheet .pp-coin > span:first-child {
+  height: 24px;
+}
+.pp-coin > .pp-weigh {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 1mm;
+  height: 6mm;
+  line-height: 1;
+}
+.pp-weigh > i {
+  flex: 1;
+}
+.pp-blank-sheet .pp-hp {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.pp-blank-sheet .pp-hp span + span {
+  align-self: stretch;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-left: 0.75pt solid var(--pp-rule);
+}
+.pp-score {
+  display: block;
+  height: 11mm;
+  margin: 1.5mm 1.5mm 0;
+  border: 0.75pt solid var(--pp-rule);
+  border-radius: 1.5mm;
+}
+.pp-score.pp-mod {
+  height: 7mm;
+  margin-inline: 4mm;
+}
+.pp-save {
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  height: 7mm;
+}
+.pp-save .pp-ico {
+  margin-right: 0;
+}
+.pp-save > i,
+.pp-blank-sheet .pp-checklist li > i {
+  flex: 1;
+  height: 4.5mm;
+  border-bottom: 0.5pt solid #999;
+}
+.pp-blank-sheet .pp-checklist li {
+  align-items: center;
+  height: calc(7mm + (var(--pp-height) - 258mm) / 36);
+}
+.pp-blank-sheet .pp-checklist li > i {
+  flex: 0 0 10mm;
+  margin-left: 1mm;
+}
+.pp-square .pp-circles i {
+  border-radius: 0;
+}
+.pp-blank-sheet .pp-crow {
+  min-height: 7mm;
+}
+.pp-attack-row {
+  height: calc(8mm + (var(--pp-height) - 258mm) / 10);
+}
+.pp-quad .pp-note-line {
+  height: 7mm;
+}
+.pp-spell-row {
+  display: grid;
+  grid-template-columns: 15mm 11mm minmax(0, 1.5fr) 22mm 17mm 21mm minmax(0, 1fr);
+  column-gap: 2mm;
+  padding-inline: 1mm;
+  font-size: 9pt;
+}
+.pp-spell-row.pp-inv-head {
+  font-size: 9pt;
+}
+.pp-spell-row > :first-child {
+  text-align: center;
+}
+.pp-spell-blank {
+  align-items: center;
+  height: 8mm;
+  border-bottom: 0.5pt solid #ddd;
+}

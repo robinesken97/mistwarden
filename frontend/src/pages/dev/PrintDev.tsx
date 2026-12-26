@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2026-12-25.
-/** /dev/print/:id (blank | small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
+/** /dev/print/:id (blank-sheet (the sheet to fill in) | blank | small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
 
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
+import { Navigate, useParams } from 'react-router';
 import { api } from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
@@ -286,5 +287,6 @@ queryClient.setQueryData(queryKeys.campaignSpells('dev-print'), SRD_LIST);
 queryClient.setQueryData(queryKeys.serverConfig, { sheetForm: { available: true } });
 
 export default function PrintDev() {
+  if (useParams().id === 'blank-sheet') return <Navigate to="/dev/print/blank?show=blank" replace />;
   return <CharacterPrintPage />;
 }

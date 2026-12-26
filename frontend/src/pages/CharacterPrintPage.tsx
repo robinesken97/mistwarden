@@ -23,6 +23,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { useQuery } from '@tanstack/react-query';
 import campaignService from '@/services/campaign.service';
+import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/BlankSheet';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, paperZoom, defaultPaper, type PaperSize } from '@/utils/printSpells';
@@ -41,8 +42,8 @@ import '@/styles/print.css';
 /** Two parts of one line, set apart by a short vertical hairline as tall as the capitals; a screen reader hears a comma. */
 const Sep = () => (<><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-[1cap] w-px bg-hairline" /></>);
 
-type Part = 'sheet' | 'spells' | 'both';
-const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both']] as const;
+type Part = 'sheet' | 'spells' | 'both' | 'blank';
+const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both'], ['blank', 'Blank']] as const;
 const SIZES = [['a4', 'A4'], ['letter', 'Letter']] as const;
 
 const pick = <T extends string>(value: string | null, options: readonly (readonly [T, string])[], fallback: T): T =>
@@ -102,13 +103,14 @@ function PrintView({ character }: { character: Character }) {
   const { texts: rulesTexts, loading: rulesLoading } = useOriginTexts(character.campaignId ?? null, collectSheetFeatures(data).map((f) => (f.origin || !lone ? f : { ...f, origin: { kind: 'class' as const, owner: lone } })), (name) => toldBySpellcasting(data, name));
   // The table's own grapple rule; a campaign that cannot be read prints the 2014 one.
   const { data: campaign, isLoading: campaignLoading } = useQuery({ queryKey: ['print-campaign', character.campaignId], queryFn: () => campaignService.getCampaign(character.campaignId!), enabled: !!character.campaignId, retry: false });
-  const ready = spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;
+  // The blank sheet prints nothing of the character: only the table's grapple rule.
+  const ready = part === 'blank' ? !campaignLoading : spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
   useEffect(() => {
     const before = document.title;
-    document.title = `${character.name} – ${part === 'sheet' ? 'Sheet' : part === 'spells' ? 'Spellbook' : 'Sheet and spellbook'}`;
+    document.title = part === 'blank' ? 'Blank sheet' : `${character.name} – ${part === 'sheet' ? 'Sheet' : part === 'spells' ? 'Spellbook' : 'Sheet and spellbook'}`;
     return () => { document.title = before; };
   }, [character.name, part]);
 
@@ -153,7 +155,7 @@ function PrintView({ character }: { character: Character }) {
             )}
           />
           <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:flex-wrap md:items-end">
-            <div className="md:w-80">
+            <div className="md:w-96">
               <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
             <div className="md:w-40">
@@ -165,12 +167,12 @@ function PrintView({ character }: { character: Character }) {
                 <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
               </div>
             </div>
-            <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
+            {part !== 'blank' && <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
               <FieldLabel as="div">Room to write</FieldLabel>
               <div className="flex h-10 items-center pointer-coarse:h-12">
                 <OnOff label="Room to write" checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} />
               </div>
-            </div>
+            </div>}
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
               {ready ? 'Print' : 'Loading'}
             </Button>
@@ -195,7 +197,8 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} />}
+            {part === 'blank' && <BlankSheet art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}
+            {(part === 'sheet' || part === 'both') && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} write={write} />}
             {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

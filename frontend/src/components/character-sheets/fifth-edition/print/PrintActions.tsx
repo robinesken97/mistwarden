@@ -33,6 +33,8 @@ export interface ActionFacts {
   twoWeapon: boolean;
   /** The campaign grapples with a saving throw (rules.grapple, 2024). */
   grappleSave: boolean;
+  /** The sheet to fill in by hand: no character's figure, in a row or in a line. */
+  blank?: boolean;
 }
 
 /** Feet a feature adds to a running jump: Remarkable Athlete (Champion) to the long one, Second-Story Work (Thief) to both. */
@@ -43,16 +45,16 @@ function jumpFeet(data: FifthEditionCharacterData) {
   return { long: athlete + thief, high: thief };
 }
 
-export function actionRows(data: FifthEditionCharacterData, { extraAttack, casts, speed, twoWeapon, grappleSave }: ActionFacts): ActionRow[] {
+export function actionRows(data: FifthEditionCharacterData, { extraAttack, casts, speed, twoWeapon, grappleSave, blank }: ActionFacts): ActionRow[] {
   const skill = (key: string) => <span className="pp-one"><Ico>{createElement(SKILL_ICONS[key]!)}</Ico><strong>{formatModifier(fifthEditionSkillBonus(data, key))}</strong></span>;
   const feet = (value: number) => <strong>{value} ft</strong>;
   const strength = data.stats?.strength ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : undefined;
   const jumper = strength === undefined ? undefined : { strengthScore: strength, runUpFt: 10, movementLeftFt: Infinity };
   const added = jumpFeet(data);
   const contest = 'In place of one attack, Athletics against its Athletics or Acrobatics, at most one size larger than you.';
-  const save = `In place of one attack, it makes a STR or DEX save (DC ${8 + sheetProficiencyBonus(data) + sheetAbilityModifier(data, 'strength')}), at most one size larger than you.`;
+  const save = `In place of one attack, it makes a STR or DEX save (DC ${blank ? '8 + Proficiency + STR' : 8 + sheetProficiencyBonus(data) + sheetAbilityModifier(data, 'strength')}), at most one size larger than you.`;
   const versus = grappleSave ? { line: save, field: undefined, won: 'On a failure' } : { line: contest, field: skill('athletics'), won: 'If you win' };
-  return [
+  const rows = [
     { name: 'Attack', symbol: Sword, line: extraAttack ? 'Make a melee or ranged attack, and those your features add.' : 'Make one melee or ranged attack.' },
     ...(casts ? [{ name: 'Cast a Spell', symbol: WandSparkles, line: 'Cast a spell with a casting time of 1 action.' }] : []),
     { name: 'Dash', symbol: 'dash', line: 'Move up to your speed once more this turn.', field: speed ? <strong>+{speed} ft</strong> : undefined },
@@ -69,8 +71,9 @@ export function actionRows(data: FifthEditionCharacterData, { extraAttack, casts
     { name: 'Opportunity Attack', symbol: Sword, mark: 'reaction', line: 'Make one melee attack when a foe you see leaves your reach.' },
     { name: 'Stand Up', symbol: 'standUp', line: 'Costs half your speed. Dropping prone is free.', field: speed ? feet(Math.floor(speed / 2)) : undefined },
     { name: 'Climb, Swim or Crawl', symbol: 'climb', line: 'Each foot costs 1 extra foot, unless you have a speed for it.' },
-    ...(jumper ? [{ name: 'Jump', symbol: ArrowUpFromLine, line: `Long or high, after a 10 ft run. Without it ${longJump({ ...jumper, runUpFt: 0 }).maxFt} ft and ${highJump({ ...jumper, runUpFt: 0 }).maxFt} ft.`, field: <Parts parts={[feet(longJump(jumper).maxFt + added.long), feet(highJump(jumper).maxFt + added.high)]} /> }] : []),
+    ...(blank ? [{ name: 'Jump', symbol: ArrowUpFromLine, line: 'Long: as many feet as your STR score. High: 3 feet plus your STR modifier. Both after a 10 ft run.' }] : jumper ? [{ name: 'Jump', symbol: ArrowUpFromLine, line: `Long or high, after a 10 ft run. Without it ${longJump({ ...jumper, runUpFt: 0 }).maxFt} ft and ${highJump({ ...jumper, runUpFt: 0 }).maxFt} ft.`, field: <Parts parts={[feet(longJump(jumper).maxFt + added.long), feet(highJump(jumper).maxFt + added.high)]} /> }] : []),
   ] as ActionRow[];
+  return blank ? rows.map((row) => ({ ...row, field: undefined })) : rows;
 }
 
 export function actionLists(...of: Parameters<typeof actionRows>): ColumnsBlock {

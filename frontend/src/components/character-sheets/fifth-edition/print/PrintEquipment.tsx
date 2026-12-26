@@ -261,13 +261,13 @@ const blankCards = (
 );
 
 /** The Treasure's ruled lines: the text, and at the right what it is worth. */
-const treasureRow = (text?: string) => (
+export const treasureRow = (text?: string) => (
   <div className="pp-treasure print-keep">
     <div>{text && <p className="pp-text">{text}</p>}</div>
     <div />
   </div>
 );
-const treasureHead = (title: ReactNode) => (
+export const treasureHead = (title: ReactNode) => (
   <>
     {title}
     <div className="pp-treasure pp-inv-head"><span /><span>Worth</span></div>
@@ -275,6 +275,35 @@ const treasureHead = (title: ReactNode) => (
 );
 /** The ruled lines under what is printed, at least. */
 const TREASURE_LINES = 6;
+
+/** The Equipment of the sheet to fill in by hand (BlankSheet): every group empty, Gear down to the page's foot. */
+export function BlankEquipment() {
+  const head = (title: string) => <h3 className="pp-sub print-heading">{title}</h3>;
+  const rows = (count: number, node: ReactNode) => Array.from({ length: count }, (_, i) => <Fragment key={i}>{node}</Fragment>);
+  return (
+    <>
+      <h2 className="pp-h print-heading">Equipment</h2>
+      <p className="pp-coins" data-write>
+        {(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => (
+          <span key={coin} className="pp-coin"><span><UnitCoin coin={coin} size={24} /></span><i className="pp-write-line" /></span>
+        ))}
+        <span className="pp-coin"><span aria-hidden="true"><span><Ico><Weight /></Ico></span></span><span className="pp-weigh"><i className="pp-write-line" />lb</span></span>
+        <span className="pp-one">{ATTUNED}Up to 3 attuned</span>
+      </p>
+      <div className="pp-inv pp-inv-head" data-weighs>
+        <span className="pp-inv-tick">Equipped</span><span className="pp-inv-item-head">Item</span><span>Details</span><span className="pp-inv-tick">Attuned</span><span className="pp-inv-weight">Weight</span>
+      </div>
+      {head('Weapons and Armor')}
+      {rows(5, blankRow(true, true))}
+      {head('Magic Items')}
+      {rows(2, blankCards)}
+      {head('Potions and Scrolls')}
+      {rows(2, blankRow(true, false))}
+      {head('Gear')}
+      <div className="pp-lines"><div>{rows(30, gearBlock([], true, []))}</div></div>
+    </>
+  );
+}
 
 export function equipmentSection(
   character: Character,

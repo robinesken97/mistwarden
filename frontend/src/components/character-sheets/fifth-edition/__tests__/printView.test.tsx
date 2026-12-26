@@ -295,6 +295,24 @@ describe('a feature the sheet holds as a pointer to the library', () => {
   });
 });
 
+describe('the blank sheet', () => {
+  it('opens by its option: six pages, nothing of the character on them', async () => {
+    renderPage('?show=sheet&paper=a4');
+    await screen.findByText('Ilsa');
+    fireEvent.click(screen.getByRole('radio', { name: 'Blank' }));
+    await waitFor(() => expect(document.querySelectorAll('section.print-page')).toHaveLength(6));
+    const pages = document.querySelector<HTMLElement>('.pp-pages')!;
+    expect(pages.textContent).not.toMatch(/Ilsa|Wizard|Cartography|Arcane Recovery|Magic Missile|None recorded/);
+    // The only figures are the rules' own: distances, the attunement limit, slot and coin labels.
+    const text = pages.textContent!.replace(/[1-9](st|nd|rd|th)|Up to 3 attuned|\d+ (feet|foot|ft)|speed is 0|1 extra|casting time of 1 action/g, '');
+    expect(text).not.toMatch(/\d/);
+    fireEvent.click(screen.getByRole('radio', { name: 'Letter' }));
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.print-root')!.style.getPropertyValue('--pp-height')).toBe('258mm'));
+    expect(document.querySelectorAll('section.print-page')).toHaveLength(6);
+    expect(screen.queryByRole('switch', { name: 'Room to write' })).toBeNull();
+  });
+});
+
 describe('the print view', () => {
   it('prints the sheet with what the player typed by hand, one part right under another', async () => {
     const { container } = renderPage('?show=sheet&room=off');
