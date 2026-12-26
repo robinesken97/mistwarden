@@ -18,10 +18,10 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings, type ContextToken } from '@/utils/rules/targetContext';
 import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
 import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
-import { tokenCentre } from '@/utils/tokenCentre';
+import { cellAt, tokenCentre } from '@/utils/tokenCentre';
 
 /** `far`: as far as it goes at all, with disadvantage past `near`. */
 export interface ReachFt { near: number; far?: number }
@@ -120,6 +120,22 @@ export function inReach(distanceFt: number, reach: AttackReach | null): Judged['
 export function reachOfAll(table: Pick<RollTable, 'attacker' | 'map'>, reach: AttackReach | null): Map<string, Judged['reach']> {
   return new Map(table.map.tokens.filter((t) => t.id !== table.attacker.id && t.type !== 'object')
     .map((t) => [t.id, inReach(tokenDistanceFt(table.attacker, t, table.map), reach)]));
+}
+
+/**
+ * Where a lasting spell's own thing is on the map (Spiritual Weapon's): the creatures and areas drawn for this viewer that are
+ * named for it. Empty where the map has none.
+ * shortcut: an area counts as the square its anchor lies in, and two casters' weapons are not told apart (any one in reach
+ * counts); tie a marker to its caster once the cast places one.
+ */
+export function spellStandsAt({ map }: Pick<RollTable, 'map'>, areas: NonNullable<JudgeInput['around']>['areas'], spell: string): ContextToken[] {
+  const named = (text?: string | null) => !!text?.toLowerCase().includes(spell.toLowerCase());
+  const frame = areaFrameOf(map, TABLE_RULE_DEFAULTS);
+  return [
+    ...map.tokens.filter((t) => named(t.name)),
+    ...(frame ? areas.filter((a) => named(a.label)) : [])
+      .map((a, i) => ({ id: `area-${i}`, position: cellAt({ x: a.anchorX, y: a.anchorY }, frame!), size: { width: 1, height: 1 }, conditions: [] })),
+  ];
 }
 
 /** For a mover past the reach (`passed`): of the darkness and fog only what lies on the attacker is left, which still hides it. */

@@ -21,7 +21,7 @@ import { effectsOn } from '@/utils/rules/targetContext';
 import type { RollMode } from '@/utils/rollModes';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
-import { judgeTarget, reachFtOf, reachOfAll } from './reach';
+import { judgeTarget, reachFtOf, reachOfAll, spellStandsAt } from './reach';
 import { whenHit } from './hits';
 import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pressed, type PressBuilt, type PressSend } from './request';
 
@@ -85,6 +85,7 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
     return {
       ctx: { mapId, actorTokenId: table.attacker.id, secret: !!secret, gm: role === 'GM' },
       situationOf,
+      standsAt: (spell: string) => spellStandsAt(drawnTable(table), surroundings?.areas ?? [], spell),
       /** Past the far end of `reach`, as the map says it. */
       outOf: (targetId: string, reach: AttackReach) => reachOfAll(drawnTable(table), reach).get(targetId) === 'out',
       decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
@@ -107,7 +108,15 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       from.ask = sent.ask;
       return sent;
     };
-    const press = weaponPress(place.ctx, read, (targetId, picked) => place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name));
+    // A lasting spell's own attack (Spiritual Weapon) is made from where the spell's thing is: reach is measured from there,
+    // and not at all where the map has none. Cover is that thing's too, so it is not judged from the caster.
+    const running = rowOf(null).options?.spell;
+    const stands = running ? place.standsAt(running) : null;
+    const press = weaponPress(place.ctx, read, (targetId, picked) => {
+      if (!running) return place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name);
+      const { cover: _cover, ignoresCover: _ignores, ...situation } = place.situationOf(targetId, null, picked) ?? {};
+      return situation;
+    });
     const decision = place.decide(press);
     if (decision.way === 'plain') {
       if (decision.hint) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
@@ -130,7 +139,8 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     const thrown = !place.ctx.gm && !!carriedFlask(data, source.name);
     chooseTargets({
       ...place.ctx, source: from, mode: 'normal',
-      need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
+      need: decision.pressed.need!, reachFt: stands && !stands.length ? null : reachFtOf(reach), self: decision.pressed.self, without: today,
+      ...(stands?.length && { reachFrom: stands }),
       send: (targets, area, how) => {
         const refused = rowOf(null).refuse ?? (thrown && place.outOf(targets[0], reach) ? 'Out of reach.' : undefined);
         return refused ? Promise.resolve({ ok: false, error: refused, unsent: true }) : send(targets, area, how);

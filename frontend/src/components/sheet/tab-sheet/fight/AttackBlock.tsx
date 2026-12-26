@@ -179,7 +179,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const [optionOn, setOptionOn] = useState<Record<string, boolean>>({});
   const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods);
   // A variant row costs a bonus action: an attack that takes the whole action is not offered there.
-  const offers = attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && o.sweep));
+  const offers = derived?.spellAttack ? [] : attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && o.sweep));
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
   const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
@@ -325,8 +325,10 @@ export default function AttackBlock(p: AttackBlockProps) {
         item: p.item, options: onOffers, on: Object.fromEntries(effective.map((r) => [r.name, isOn(r)])),
         added: extra.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })),
         stopAfterHit: !!atHit || !!asksKind,
+        ...(derived?.spellAttack && { spell: derived.derivedFrom.feature }),
       },
-      ...(bonus && { turn: { bonus } }),
+      // A lasting spell is gone on with: an action, which the server makes the bonus action where the spell says so (runningSpells.ts).
+      ...(derived?.spellAttack ? { turn: { goesOn: { slot: 'action' as const } } } : bonus && { turn: { bonus } }),
       ...(p.variant && { refuse: p.variant.refuse, accepted: p.variant.accepted }),
       // Read here, with the rest: a smite may have been switched on while the target was chosen.
       ...(asked && { ask: { option: asked, answered: () => setAdded((now) => now.filter((a) => a.name !== asked.name)), ...(askedPick && { picked: { id: askedPick.id, level: askedPick.level ?? asked.slotLevel!, spend: askedPick.spend } }) } }),
