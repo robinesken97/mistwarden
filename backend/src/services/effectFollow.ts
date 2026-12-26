@@ -25,7 +25,7 @@ import type { ExhaustionRule } from '../utils/rules/fifthEdition';
 import { hitPointsWithMaxBonus } from '../utils/rules/hitPoints';
 import { readJsonObject, toJson } from '../utils/prisma-json';
 import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
-import { tokensFollowEffectSight } from '../utils/sheetConditions';
+import { sheetWithoutHiddenConditions, tokensFollowEffectSight } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withCurrentHp } from './sheetHp';
@@ -53,9 +53,9 @@ export function cappedCurrentHitPoints(data: unknown, applied: ReadonlyArray<unk
   return capped.current < hp.current ? capped.current : null;
 }
 
-/** A sheet no effect of a campaign holds any more (a copy, a character leaving): its current hit points no higher than its own maximum, and no save whose numbers told of one. */
+/** A sheet no effect of a campaign holds any more (a copy, a character leaving): its current hit points no higher than its own maximum, no save whose numbers told of one, and no condition a hidden one gave. */
 export const sheetOffEffects = <T>(gameSystem: string | null, data: T): T =>
-  gameSystem === 'FIFTH_EDITION' ? withCurrentHp(sheetWithoutHiddenSaves(data), cappedCurrentHitPoints(data, [])) : data;
+  gameSystem === 'FIFTH_EDITION' ? withCurrentHp(sheetWithoutHiddenConditions(sheetWithoutHiddenSaves(data)), cappedCurrentHitPoints(data, [])) : data;
 
 /** Cap the campaign's 5E characters whose current hit points are above what their effects allow now; each under its row lock. */
 async function capHitPoints(io: Server, campaignId: string): Promise<void> {

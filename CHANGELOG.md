@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (hidden effects)
+- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again.
+
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.

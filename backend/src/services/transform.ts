@@ -60,7 +60,7 @@ import {
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, replacedFeatures, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
-import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { heldEffectsOn, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -331,13 +331,15 @@ const NOT_5E = 'Only a 5E character can take a creature\'s shape';
 const NO_FEATURE = 'The character has no feature that transforms';
 
 /** Why the character cannot use a feature now, or null: at 0 hit points, or by a condition that incapacitates (SRD 5.1: it can't take actions). */
-function cannotAct(sheet: unknown): string | null {
+function cannotAct(sheet: unknown, gm: boolean): string | null {
   const own = rec(rec(sheet).hp).current;
   if (typeof own === 'number' && own <= 0) return 'The character is at 0 hit points and can\'t take a form';
   if (diedOfExhaustion(rec(sheet).exhaustionLevel)) return 'The character is dead and can\'t take a form';
-  const held = conditionsOf(sheet);
-  const why = INCAPACITATING.find((c) => held.includes(c));
-  return why ? `The character is ${why} and can't take a form` : null;
+  const by = (held: readonly string[]) => INCAPACITATING.find((c) => held.includes(c));
+  const why = by(conditionsOf(gm ? sheet : sheetWithoutHiddenConditions(sheet)));
+  if (why) return `The character is ${why} and can't take a form`;
+  // A player is not told a condition only the DM sees.
+  return by(conditionsOf(sheet)) ? 'The character can\'t take a form now' : null;
 }
 
 const conditionsOf = (sheet: unknown): string[] => sheetConditions('FIFTH_EDITION', sheet).map((c) => c.toLowerCase());
@@ -399,7 +401,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     // Read again under the lock: a character that left meanwhile would take the form with it.
     if (!fresh || fresh.campaignId !== campaignId) return refuse('Character not found');
     if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
-    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data) : null;
+    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data, gm) : null;
     if (unable) return refuse(unable);
     let sheet: unknown = fresh.data;
     if (spends) {

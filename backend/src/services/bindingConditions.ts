@@ -147,6 +147,8 @@ async function fall(campaignId: string, character: { id: string; userId: string;
     made = !standing;
     return {
       next: [...have, ...missing],
+      // Everyone sees it fall, whatever a hidden effect gave it before.
+      shown: ['Unconscious', 'Prone'],
       after: async (t) => {
         if (!standing) await t.activeEffect.create({ data: { campaignId, targetCharacterId: character.id, effect: AT_ZERO as unknown as Prisma.InputJsonValue, setConditions } });
         else if (setConditions.length > 0) await t.activeEffect.update({ where: { id: standing.id }, data: { setConditions } });

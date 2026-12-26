@@ -65,7 +65,7 @@ import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { attunementFullReason, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
 import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
-import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
@@ -389,7 +389,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     if (npc !== undefined && !isGm) {
       return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
     }
-    if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
+    if (!isGm || finalGameSystem === 'FIFTH_EDITION') sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
     sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData) as typeof sheetData;
@@ -1009,7 +1009,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
-      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;
       return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
@@ -1332,7 +1333,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (
       data !== undefined &&
       updatedCharacter.campaignId &&
-      !sameConditions(sheetConditions(sheetSystem, sheetAsRead(sheetSystem, character.data)), sheetConditions(sheetSystem, updatedCharacter.data))
+      !(sameConditions(sheetConditions(sheetSystem, sheetAsRead(sheetSystem, character.data)), sheetConditions(sheetSystem, updatedCharacter.data))
+        && sameConditions(hiddenSheetConditions(character.data), hiddenSheetConditions(updatedCharacter.data)))
     ) {
       try {
         if ((await tokensFollowSheetConditions(updatedCharacter.id)).length > 0) {

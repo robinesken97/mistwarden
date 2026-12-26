@@ -33,6 +33,7 @@ import { formatModifier, rerollLogText, rerollReason, rerollsFor } from '../util
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
+import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { formOfToken } from '../utils/creatureState';
@@ -562,6 +563,8 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
   for (const token of tokens) {
     const tokenConditions = Array.isArray(token.conditions) ? token.conditions : [];
     const table = { automation: campaign?.automation, rules: campaign?.rules, tokenConditions };
+    const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
+    const shown = tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
     const character = characters.find((c) => c.id === token.characterId);
     let resolution: ResolvedInitiative['resolution'] = null;
     let hiddenCounts = false;
@@ -571,16 +574,16 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
       const sheet = sheetAsRead(character.gameSystem, character.data);
       const formDexterity = (await formViewOf(sheet))?.abilities.dex.score;
       const resolve = (data: unknown, conditions: readonly string[]) => resolveCharacterInitiative(character.gameSystem, data, { ...table, tokenConditions: conditions, trackEncumbrance: campaign?.trackEncumbrance }, formDexterity);
-      resolution = resolve(sheet, tokenConditions);
+      const told = resolve(sheetWithoutHiddenConditions(sheet), shown);
+      // As below: a player rolls by what they are told of it.
+      resolution = actor.role === 'GM' ? resolve(sheet, tokenConditions) : told;
       // The rule's name tells of the sheet: kept as services/dice.ts keeps it.
       if (character.gameSystem === 'FIFTH_EDITION') rerolls = rerollsFor(collectSheetFeatures(sheet), 'initiative');
       if (rerolls.length > 0 && (isUnnamed(token) || !(await sheetReadByAll(campaignId, character)))) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
-      hiddenCounts = token.obscured === true && resolution?.label !== resolve({ ...(sheet as object), conditions: [] }, [])?.label;
+      hiddenCounts = resolution?.label !== (token.obscured === true ? resolve({ ...(sheet as object), conditions: [] }, []) : told)?.label;
     }
     if (!resolution && token.statBlock) {
-      const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
       const resolve = (conditions: readonly string[]) => resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, { ...table, tokenConditions: conditions });
-      const shown = tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
       // A player rolling for a creature of theirs rolls by what they are told of it.
       resolution = resolve(actor.role === 'GM' ? tokenConditions : shown);
       // The others are sent no condition of an obscured token (utils/tokenMask.ts maskObscuredToken).

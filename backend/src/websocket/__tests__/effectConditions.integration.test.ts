@@ -151,6 +151,32 @@ describe('an effect with a condition', () => {
     expect(await tokenConditions('gob')).toEqual([]);
   });
 
+  it('is the DM\'s alone while hidden effects alone give it, on a sheet and on a token', async () => {
+    const marks = async (id: string) => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; hiddenConditions?: string[] }>).find((t) => t.id === id)!.hiddenConditions ?? [];
+    for (const [target, id] of [[{ characterId: charA }, 'tokA'], [{ tokenId: 'gob' }, 'gob']] as const) {
+      const [hidden] = await apply([target], gives('Drow Poison', 'poisoned'), { hidden: true });
+      expect(await marks(id)).toEqual(['Poisoned']);
+      const [open] = await apply([target], gives('Stench', 'poisoned'));
+      expect(await marks(id)).toEqual([]);
+      await end(open);
+      expect(await marks(id)).toEqual(['Poisoned']);
+      const [second] = await apply([target], gives('Stench', 'poisoned'));
+      // The open one takes the condition over from the one that ends.
+      await end(hidden);
+      expect([await tokenConditions(id), await marks(id)]).toEqual([['Poisoned'], []]);
+      await end(second);
+      expect([await tokenConditions(id), await marks(id)]).toEqual([[], []]);
+    }
+  });
+
+  it('is not taken from view by a hidden effect where it was there before', async () => {
+    await setSheet({ conditions: ['poisoned'] });
+    const [id] = await apply([{ characterId: charA }], gives('Drow Poison', 'poisoned'), { hidden: true });
+    expect(await sheetOf()).not.toHaveProperty('hiddenConditions');
+    await end(id);
+    expect((await sheetOf()).conditions).toEqual(['poisoned']);
+  });
+
   it('a proposal sets nothing until the DM accepts it', async () => {
     const answer = await call(player, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: gives('Hold Person', 'paralyzed'), sourceCharacterId: charA });
     expect(answer).toMatchObject({ ok: true, applied: [] });

@@ -1294,6 +1294,11 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
         UPDATE "Character"
         SET data = jsonb_set(data::jsonb, '{concentration,pendingSaves}', jsonb_path_query_array(data::jsonb, '$.concentration.pendingSaves[*] ? (!(@.hidden == true))')), "updatedAt" = NOW()
         WHERE "campaignId" = ${campaignId} AND jsonb_path_exists(data::jsonb, '$.concentration.pendingSaves[*] ? (@.hidden == true)')`,
+      // So were the conditions its hidden effects gave (utils/sheetConditions.ts sheetWithoutHiddenConditions elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character"
+        SET data = jsonb_set(data::jsonb - 'hiddenConditions', '{conditions}', (data::jsonb -> 'conditions') - ARRAY(SELECT jsonb_array_elements_text(data::jsonb -> 'hiddenConditions'))), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND jsonb_typeof(data::jsonb -> 'conditions') = 'array' AND jsonb_typeof(data::jsonb -> 'hiddenConditions') = 'array'`,
       prisma.campaign.delete({
         where: { id: campaignId },
       }),
