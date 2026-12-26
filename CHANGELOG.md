@@ -57,6 +57,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
+- The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
 
 ### Fixed (before the update)
 
