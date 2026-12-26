@@ -14,7 +14,8 @@
 
 import { poolRemaining, readFeaturePool, restoreToPool } from '../fifthEdition';
 import { readFeatureUses } from '../../featureEntries';
-import { collectModifiers } from './evaluate';
+import { collectModifiers, hpMaxBonus } from './evaluate';
+import { effectiveMaxHitPoints } from '../hitPoints';
 import { formulaValue } from './formula';
 import type { Effect, FeatureTurnHook } from './model';
 import { baseFeatureName } from './srdFeatures';
@@ -35,7 +36,8 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
   const hp = rec(rec(sheet).hp);
   // In a form (Wild Shape) its hit points are the ones in play, and the heal goes to them (utils/characterHp.ts).
   const form = readFormHp(hp.form);
-  const [current, maximum] = form ? [form.current, form.max] : [hp.current, hp.maximum];
+  // Half of the maximum as it is now (a drain lowers it).
+  const [current, maximum] = form ? [form.current, form.max] : [hp.current, typeof hp.maximum === 'number' ? effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet)) : hp.maximum];
   if (typeof current !== 'number' || typeof maximum !== 'number' || current <= 0 || current * 2 > maximum) return [];
   return turnHooks(sheet, 'heal').flatMap(({ name, hook }) => {
     const amount = Math.floor(formulaValue(hook.amount, sheet));

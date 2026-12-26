@@ -46,8 +46,8 @@ import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, RAGE_STATE, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
-/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
-export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
+/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts); `lasting`: a lasting change the DM gave (lasting.ts). */
+export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string; lasting?: true }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -85,6 +85,7 @@ export function counting(applied: readonly Effect[] | undefined): Effect[] {
  * older fields are read through: `acBase` is a base of its own without body
  * armor where it beats the usual one (Mage Armor: 13 + Dexterity), `acBonus`
  * adds to the Armor Class. No migration: stored effects keep both.
+ * A lasting change (lasting.ts) is named after what gave it ("Vampire bite").
  * An entry named as a spell that runs on the table with modifiers (`counted`, Bless) is that spell: only the table's counts.
  * One that switches a state of `features` on (Rage) gives what they say, and no defense by its name beside it.
  */
@@ -93,18 +94,20 @@ function activeEffectModifiers(data: unknown, counted: readonly Effect[], featur
   const running = new Set(counted.filter((e) => isRunningSpell(e) && e.modifiers.length > 0).map((e) => e.name.trim().toLowerCase()));
   return list(rec(data).activeEffects).flatMap((raw) => {
     const e = rec(raw);
-    const name = named(e.name, 'Effect');
-    if (running.has(name.toLowerCase())) return [];
+    const lasting = typeof rec(e.lasting).ends === 'string';
+    const name = named(lasting ? e.source : undefined, named(e.name, 'Effect'));
+    if (!lasting && running.has(name.toLowerCase())) return [];
     const source: EffectSource = { kind: 'manual', name };
     // A rage is over once its holder falls unconscious (SRD 5.1), also before anyone took it off the sheet.
-    if (isRageName(name) && unconscious(data)) return [];
+    // The source of a lasting change is the DM's own words, not an effect's name.
+    if (!lasting && isRageName(name) && unconscious(data)) return [];
     const mods: Modifier[] = [];
     if (typeof e.acBase === 'number' && Number.isFinite(e.acBase)) mods.push({ kind: 'set', target: 'ac', value: e.acBase, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] });
     if (typeof e.acBonus === 'number' && e.acBonus !== 0) mods.push({ kind: 'bonus', target: 'ac', amount: e.acBonus });
     for (const m of list(e.modifiers)) if (rec(m).kind) mods.push(m as Modifier);
     // Added by name (Rage, Stoneskin): the defenses the SRD gives it, where the effect lists no modifiers of its own.
-    if (list(e.modifiers).length === 0 && !switches(name)) mods.push(...namedDefenseModifiers(name));
-    return mods.map((modifier) => ({ source, effectName: name, modifier }));
+    if (!lasting && list(e.modifiers).length === 0 && !switches(name)) mods.push(...namedDefenseModifiers(name));
+    return mods.map((modifier) => ({ source, effectName: name, modifier, ...(lasting && { lasting: true as const }) }));
   });
 }
 
@@ -715,20 +718,22 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
 /**
  * A stat the sheet reads with what items make of the stored value (`score.<key>`, `proficiencyBonus`): first the values set (a
  * plain one instead of the stored value, an `ifHigher` one where it is more), then the bonuses. Constant amounts only: it runs
- * under every ability modifier, so it may not read one.
+ * under every ability modifier, so it may not read one. A score the DM set (a lasting change, lasting.ts) stands in for the stored
+ * one, the one given last where there are several. Nothing falls below 0.
  */
 export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.${AbilityKey}`, stored: number): number {
   const mods = sheetModifiers(data).filter(({ modifier: m }) => (m.kind === 'bonus' || m.kind === 'set') && m.target === target);
   if (mods.length === 0) return stored;
   const tags = sheetTags(data);
-  const on = mods.flatMap(({ modifier: m }) => ((m.kind === 'bonus' || m.kind === 'set') && holds(m.when, tags) ? [m] : []));
+  const on = mods.flatMap(({ modifier: m, lasting }) => (!(lasting && m.kind === 'set') && (m.kind === 'bonus' || m.kind === 'set') && holds(m.when, tags) ? [m] : []));
   const set = (ifHigher: boolean) => on.flatMap((m) => (m.kind === 'set' && typeof m.value === 'number' && !m.plusAbility && !!m.ifHigher === ifHigher ? [m.value] : []));
+  const given = mods.flatMap(({ modifier: m, lasting }) => (lasting && m.kind === 'set' && typeof m.value === 'number' ? [m.value] : [])).pop();
   const instead = set(false);
-  const base = Math.max(instead.length > 0 ? Math.max(...instead) : stored, ...set(true));
-  return on.reduce((value, m) => {
+  const base = Math.max(instead.length > 0 ? Math.max(...instead) : given ?? stored, ...set(true));
+  return Math.max(0, on.reduce((value, m) => {
     if (m.kind !== 'bonus' || typeof m.amount !== 'number' || (m.max !== undefined && value >= m.max)) return value;
     return Math.min(m.max ?? Infinity, value + m.amount);
-  }, base);
+  }, base));
 }
 
 /**

@@ -427,6 +427,14 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects ended at once. Wait a moment, then try again.',
   },
+  'character.lasting.give': {
+    windows: [{ limit: 50, windowMs: SECOND }],
+    refusal: 'Too many lasting changes at once. Wait a moment, then try again.',
+  },
+  'character.lasting.end': {
+    windows: [{ limit: 50, windowMs: SECOND }],
+    refusal: 'Too many lasting changes ended at once. Wait a moment, then try again.',
+  },
   // Dispel Magic: a check rolled and posted each.
   'effect.dispel': {
     windows: [{ limit: 10, windowMs: SECOND }],

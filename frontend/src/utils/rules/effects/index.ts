@@ -25,3 +25,4 @@ export * from './choices';
 export * from './imbue';
 export * from './innate';
 export * from './castingOptions';
+export * from './lasting';

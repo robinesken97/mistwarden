@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { checkTerms, deathSaveBonus, deathSpellHint, fadedModifiers, revival, revivalPenaltyModifiers, sheetModifiers } from '../rules/effects';
 import { deathSaveStatus, stabilize } from '../rules/hitPoints';
+import { lastingEntry } from '@/utils/rules/effects/lasting';
 import { addEffect, reviveSheet, stabilizeSheet } from '../sheetMechanics';
 import { takeRest } from '../featureUses';
 import { outcomeText } from '@/components/character/useDeathSaves';
@@ -52,6 +53,9 @@ describe('revival spells', () => {
     expect(reviveSheet(sheet(), 'True Resurrection', 'x').activeEffects).toBeUndefined();
     expect(reviveSheet(sheet(), 'Resurrection', 'x')).toMatchObject({ hp: { current: 30 }, activeEffects: [{ fades: true }] });
     expect(() => reviveSheet(sheet(), 'Fireball', 'x')).toThrow(/does not bring/);
+    // A drain the DM gave outlasts death: full hit points are those of the lowered maximum.
+    const drain = lastingEntry({ kind: 'hpMax', reduceBy: 12 }, { id: 'd', source: 'Wraith', ends: 'greaterRestoration', givenAt: '2026-12-21T10:00:00.000Z' });
+    expect(reviveSheet(sheet({ activeEffects: [drain] }), 'True Resurrection', 'x')).toMatchObject({ hp: { current: 18 }, activeEffects: [{ id: 'd' }] });
   });
   it('Raise Dead takes 4 off attack rolls, saves, checks and death saves, and a bigger penalty replaces none twice', () => {
     const out = reviveSheet(sheet({ deathSaves: { successes: 0, failures: 3 } }), 'Raise Dead', 'p');

@@ -14,9 +14,15 @@ import { formulaValue } from './rules/effects/formula';
 import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { BonusAttackBy } from './rules/effects/bonusAttacks';
+import type { FollowUpLasting } from './rules/effects/combatEvent';
 import type { SourcedTrigger } from './rules/effects/evaluate';
 import { DICE_SIDES } from './rules/effects/model';
 import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
+
+/** What a follow-up keeps on a character's sheet, its dice not rolled yet. `diesAtZero` of a maximum is only said: it always does (services/lastingChanges.ts). */
+export type PlannedLasting = Exclude<FollowUpLasting, { kind: 'score' } | { kind: 'hpMax' }>
+  | (Extract<FollowUpLasting, { kind: 'hpMax' }> & { diesAtZero?: true })
+  | (Omit<Extract<FollowUpLasting, { kind: 'score' }>, 'reduceBy'> & { dice: string });
 
 export interface PlannedFollowUp {
   /** The entry's or the feature's name: the DM's to read. */
@@ -48,6 +54,8 @@ export interface PlannedFollowUp {
   push?: number;
   /** `effect` is a mark its creature does not notice, on one creature at a time. */
   mark?: true;
+  /** What it leaves on a character until a rest or a spell ends it. */
+  lasting?: PlannedLasting;
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -80,13 +88,23 @@ function effectText(effect: Effect, clock: PlannedFollowUp['clock']): string {
   ].join('');
 }
 
+const ENDS_WORDS = { shortRest: ' until it finishes a short or long rest', longRest: ' until it finishes a long rest', greaterRestoration: ' until a greater restoration spell', removeCurse: '', manual: '' } as const;
+
+/** "its hit point maximum reduced by the necrotic damage it took until it finishes a long rest, at 0 it dies". */
+function lastingText(change: PlannedLasting): string {
+  if (change.kind === 'curse') return `cursed with ${change.name.toLowerCase()} until a remove curse spell${change.daily ? `, its hit point maximum lower by ${change.daily} every 24 hours, at 0 it dies` : ''}`;
+  const what = change.kind === 'hpMax' ? `hit point maximum reduced by the ${change.damage ? `${change.damage} ` : ''}damage it took` : `${ABILITY_LABELS[change.ability]} reduced by ${change.dice}`;
+  return `its ${what}${ENDS_WORDS[change.ends]}${change.diesAtZero ? ', at 0 it dies' : ''}`;
+}
+
 /** "Constitution saving throw, DC 11: 2d8 poison damage, half on a success". */
-function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push'>): string {
+function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'lasting'>): string {
   const gives = [
     ...(plan.plain.length ? [`${partsText(plan.plain)} with the hit`] : []),
     ...(plan.damage.length ? [`${partsText(plan.damage)}${plan.save?.half ? ', half on a success' : ''}`] : []),
     ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
     ...(plan.push ? [`pushed ${plan.push} feet away`] : []),
+    ...(plan.lasting ? [lastingText(plan.lasting)] : []),
   ].join('; ');
   const save = plan.save ? `${ABILITY_LABELS[plan.save.ability]} saving throw, DC ${plan.save.dc}` : '';
   return cut([save, gives].filter(Boolean).join(': '));
@@ -106,11 +124,11 @@ function entryNamed(statBlock: unknown, name: string) {
 /** Unread text that is about the attack itself, not about what follows: whom it may be made on, and the damage of another grip, size, range or a halved swarm. */
 const SAYS_NOTHING = /^(?:(?:Melee|Ranged|Melee or Ranged) (?:Weapon|Spell) Attack:|(?:in melee )?or \d+ (?:\([^)]*\) )?[a-z]+ damage\b)/i;
 
-const MAX_WORDS = { longRest: ' until it finishes a long rest', manual: ' until magic ends that' } as const;
-
-function hpMaxNote({ hpMaxReduction: r }: CreatureRider): string[] {
-  if (!r) return [];
-  return [`Its hit point maximum is reduced by the ${r.type ? `${r.type} ` : ''}damage it took${r.until ? MAX_WORDS[r.until] : ''}${r.diesAtZero ? '; at 0 it dies' : ''}: set it by hand`];
+/** The lasting change a rider gives, if any. The spell of the one end the text calls `manual` is greater restoration. */
+function lastingOf({ hpMaxReduction: max, scoreReduction: score, curse }: CreatureRider): PlannedLasting | null {
+  if (max) return { kind: 'hpMax', ...(max.type && { damage: max.type }), ends: max.until === 'manual' ? 'greaterRestoration' : max.until ?? 'manual', ...(max.diesAtZero && { diesAtZero: true }) };
+  if (score) return { kind: 'score', ability: score.ability, dice: score.dice, ends: score.until ?? 'manual', ...(score.diesAtZero && { diesAtZero: true }) };
+  return curse ? { kind: 'curse', ...curse, ends: 'removeCurse' } : null;
 }
 
 /**
@@ -131,15 +149,16 @@ export function actionFollowUps(statBlock: unknown, name: string | undefined, af
   const plans = fits.map((rider): PlannedFollowUp => {
     const damage = rider.damage.map((d): DamageRollPart => ({ expression: d.dice ?? String(d.average), type: d.type }));
     const effect = riderEffect(rider);
+    const lasting = lastingOf(rider);
     const plan = {
       name: rider.name, from: 'action' as const,
       ...(after === 'hit' && rider.save && { save: rider.save }),
       ...(rider.maxSize && { maxSize: rider.maxSize }), ...(rider.targetFilter && { targetFilter: rider.targetFilter }),
       ...(rider.hangsOn && { hangsOn: rider.hangsOn }),
-      effect, clock: riderClock(rider),
+      effect, clock: riderClock(rider), ...(lasting && !effect && { lasting }),
       // A failed save's damage is the request's own.
       damage: after === 'hit' && rider.save ? damage : [], plain: after === 'hit' && !rider.save ? damage : [],
-      notes: [...(rider.when === 'turnStart' ? ['For a creature that starts its turn there'] : []), ...hpMaxNote(rider), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
+      notes: [...(rider.when === 'turnStart' ? ['For a creature that starts its turn there'] : []), ...(lasting && effect ? [`${lastingText(lasting).replace(/^its/, 'Its')}: set it by hand`] : []), ...(rider.repeatSave?.once && rider.save ? [`The saving throw it repeats once: DC ${rider.save.dc}`] : [])].map(cut),
     };
     return { ...plan, does: wordsOf(plan) };
   });

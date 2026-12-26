@@ -46,7 +46,8 @@ describe('the follow-ups of a stat block entry', () => {
 
   it('find damage of the hit itself only where the roll lacks it', () => {
     const plans = actionFollowUps(MUMMY, 'Rotting Fist', 'hit');
-    expect(plans[0]).toMatchObject({ plain: [{ expression: '3d6', type: 'necrotic' }], notes: [expect.stringMatching(/cursed with mummy rot/)] });
+    expect(plans[0]).toMatchObject({ plain: [{ expression: '3d6', type: 'necrotic' }], notes: [] });
+    expect(plans[1]).toMatchObject({ lasting: { kind: 'curse', name: 'Mummy rot', ends: 'removeCurse' }, effect: null });
     const fist = { expression: '2d6+3', type: 'bludgeoning' as const };
     expect(missingPlainDamage(plans, [fist])).toEqual([{ expression: '3d6', type: 'necrotic' }]);
     expect(missingPlainDamage(plans, [fist, { expression: '3d6', type: 'necrotic' }])).toEqual([]);
@@ -54,12 +55,20 @@ describe('the follow-ups of a stat block entry', () => {
     expect(missingPlainDamage(plans, undefined)).toEqual([]);
   });
 
+  it('keep what lasts beyond the fight, with its end and in words', () => {
+    const only = (text: string) => actionFollowUps({ actions: [{ name: 'Hit', description: `Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage${text}` }] }, 'Hit', 'hit');
+    // SRD 5.1: Shadow, Wight.
+    expect(only(', and the target\'s Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0. Otherwise, the reduction lasts until the target finishes a short or long rest.')).toMatchObject([
+      { lasting: { kind: 'score', ability: 'str', dice: '1d4', ends: 'shortRest', diesAtZero: true }, does: 'its Strength reduced by 1d4 until it finishes a short or long rest, at 0 it dies', notes: [] },
+    ]);
+    expect(only('. The target must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced by an amount equal to the damage taken. This reduction lasts until the target finishes a long rest. The target dies if this effect reduces its hit point maximum to 0.')).toMatchObject([
+      { save: { ability: 'con', dc: 13 }, lasting: { kind: 'hpMax', ends: 'longRest', diesAtZero: true }, does: 'Constitution saving throw, DC 13: its hit point maximum reduced by the damage it took until it finishes a long rest, at 0 it dies', notes: [] },
+    ]);
+  });
+
   it('are notes alone where no rider is read, but none for text about the attack itself', () => {
     const only = (description: string) => actionFollowUps({ actions: [{ name: 'Hit', description }] }, 'Hit', 'hit');
-    // SRD 5.1: Shadow, Vampire, Purple Worm (shortened); then Swarm of Rats, Druid, Bugbear, Elk.
-    expect(only('Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0. Otherwise, the reduction lasts until the target finishes a short or long rest.')).toEqual([
-      { name: 'Hit', from: 'action', effect: null, clock: 'source', damage: [], plain: [], does: '', notes: ['the target\'s Strength score is reduced by 1d4.', 'The target dies if this reduces its Strength to 0.', 'Otherwise, the reduction lasts until the target finishes a short or long rest.'] },
-    ]);
+    // SRD 5.1: Vampire, Purple Worm (shortened); then Swarm of Rats, Druid, Bugbear, Elk.
     expect(only('Melee Weapon Attack: +9 to hit, reach 5 ft., one creature. Hit: 8 (1d8 + 4) bludgeoning damage. Instead of dealing damage, the vampire can grapple the target (escape DC 18).')[0].notes).toEqual(['Instead of dealing damage, the vampire can grapple the target (escape DC 18).']);
     expect(only('Melee Weapon Attack: +14 to hit, reach 10 ft., one target. Hit: 22 (3d8 + 9) piercing damage. If the target is a Large or smaller creature, it must succeed on a DC 19 Dexterity saving throw or be swallowed by the worm.')[0].notes).toHaveLength(1);
     for (const plain of [

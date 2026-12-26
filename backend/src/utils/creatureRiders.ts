@@ -3,7 +3,7 @@
  * What a 5E stat block entry does besides its attack roll and base damage, read
  * from its text as structured follow-ups ("riders"): a condition with its save
  * and duration, extra or ongoing damage, a grapple's escape DC, a hit point
- * maximum reduction, and the save an area (a breath, a gaze, a frightening
+ * maximum or ability score reduction, a curse, and the save an area (a breath, a gaze, a frightening
  * presence) asks of each creature in it. Traits are read as well as actions
  * (the Basilisk's Petrifying Gaze is a trait).
  *
@@ -61,6 +61,10 @@ export interface CreatureRider {
   /** Where breaking free is a check of one ability (a web), not a grapple escape. */
   escapeAbility?: AbilityKey;
   hpMaxReduction?: { by: 'damageTaken'; type?: DamageType; until?: 'longRest' | 'manual'; diesAtZero?: true };
+  /** "The target's Strength score is reduced by 1d4". */
+  scoreReduction?: { ability: AbilityKey; dice: string; until?: 'shortRest'; diesAtZero?: true };
+  /** A curse by its name, until a remove curse spell; `daily`: the dice its hit point maximum loses every 24 hours (mummy rot). */
+  curse?: { name: string; daily?: string };
   /** The moment the save is asked: as a creature's turn starts in the area (Stench, a gaze), or as the creature whose entry this is dies (Death Burst). */
   when?: 'turnStart' | 'death';
   /** With `when`: the creature may force the save, or not (a gaze). */
@@ -109,7 +113,7 @@ function durationOf(text: string): RiderDuration | undefined {
   return { until: 'manual' };
 }
 
-type Outcome = Partial<Pick<CreatureRider, 'conditions' | 'duration' | 'damage' | 'hpMaxReduction'>> & { half?: true };
+type Outcome = Partial<Pick<CreatureRider, 'conditions' | 'duration' | 'damage' | 'hpMaxReduction' | 'curse'>> & { half?: true };
 
 /** What follows "... saving throw" in a sentence, without its full stop: '' where the next sentence says it, null where it is not read. */
 function outcomeOf(rest: string): Outcome | null {
@@ -128,6 +132,9 @@ function outcomeOf(rest: string): Outcome | null {
   if (/^ or (?:its hit point maximum is reduced|have its hit point maximum reduced) by an amount equal to the damage taken$/i.test(text)) {
     return { hpMaxReduction: { by: 'damageTaken' } };
   }
+  const cursed = /^ or be cursed with ([a-z ]+)$/i.exec(text);
+  // "Were bear lycanthropy" is the SRD's werebear.
+  if (cursed) return { curse: { name: capital(cursed[1].replace(/^were /i, 'were')) } };
   return null;
 }
 
@@ -151,7 +158,7 @@ const capital = (word: string): string => word.charAt(0).toUpperCase() + word.sl
 interface Draft { rider: CreatureRider; from: string[] }
 
 const gives = (r: CreatureRider): boolean =>
-  !!(r.conditions.length || r.damage.length || r.ongoingDamage.length || r.hpMaxReduction || r.escapeDc !== undefined);
+  !!(r.conditions.length || r.damage.length || r.ongoingDamage.length || r.hpMaxReduction || r.scoreReduction || r.curse || r.escapeDc !== undefined);
 
 /** One stretch of text under one name: an entry, or one breath weapon of an entry that holds several. */
 function readPart(name: string, text: string): RidersRead {
@@ -394,6 +401,46 @@ function readPart(name: string, text: string): RidersRead {
       leftOver(m[2]);
       return true;
     }
+
+    // ── An ability score (Shadow), a curse (Mummy) ──
+    m = re(`^The target's ${ABILITY} score is reduced by (\\d+d\\d+)$`).exec(s);
+    if (m && attack) {
+      draft(sentence, { scoreReduction: { ability: ABILITIES[m[1].toLowerCase()], dice: m[2] } });
+      return true;
+    }
+    const drained = last((r) => !!r.scoreReduction);
+    if (drained) {
+      const { scoreReduction } = drained.rider;
+      m = re(`^The target dies if this reduces its ${ABILITY} to 0$`).exec(s);
+      if (m && ABILITIES[m[1].toLowerCase()] === scoreReduction!.ability) {
+        extend(drained, sentence, { scoreReduction: { ...scoreReduction!, diesAtZero: true } });
+        return true;
+      }
+      if (/^Otherwise, the reduction lasts until the target finishes a short or long rest$/i.test(s)) {
+        extend(drained, sentence, { scoreReduction: { ...scoreReduction!, until: 'shortRest' } });
+        return true;
+      }
+    }
+    const cursed = last((r) => !!r.curse);
+    if (cursed) {
+      m = /^The cursed target (can't regain hit points), and its hit point maximum decreases by \d+ \((\d+d\d+)\) for every 24 hours that elapse$/i.exec(s);
+      if (m) {
+        extend(cursed, sentence, { curse: { ...cursed.rider.curse!, daily: m[2] } });
+        leftOver(m[1]);
+        return true;
+      }
+      m = /^If the curse reduces the target's hit point maximum to 0, the target dies, and (its body turns to dust)$/i.exec(s);
+      if (m) {
+        cursed.from.push(sentence);
+        leftOver(m[1]);
+        return true;
+      }
+      if (/^The curse lasts until removed by the remove curse spell or other magic$/i.test(s)) {
+        cursed.from.push(sentence);
+        return true;
+      }
+    }
+
     const reduced = last((r) => !!r.hpMaxReduction);
     if (!reduced) return false;
     m = /^(?:This|The) reduction lasts until (?:(the (?:target|creature) finishes a long rest)|removed by the greater restoration spell or other magic)$/i.exec(s);
@@ -454,7 +501,7 @@ export const riderClock = (rider: Pick<CreatureRider, 'duration'>): 'target' | '
  * What a rider leaves on the creature (its conditions and ongoing damage, with their duration, repeat save and escape DC) as
  * an effect of the model (effects/model.ts), or null where it leaves nothing. An end with a creature's turn runs on that
  * creature's clock (riderClock). A save made once that leads to another condition is said when it is due, for the DM to act
- * on. The rider's other damage, size and target limits and the hit point maximum stay on the rider, for whoever applies it.
+ * on. The rider's other damage, size and target limits and what it lowers for longer or curses with stay on the rider, for whoever applies it.
  */
 export function riderEffect(rider: CreatureRider): Effect | null {
   const { conditions, duration, ongoingDamage, repeatSave, save, escapeDc, escapeAbility } = rider;

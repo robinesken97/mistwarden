@@ -48,6 +48,7 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { sheetKeepingTravelFields } from '../utils/travelFields';
+import { keepLasting } from '../utils/lastingChanges';
 import { tellSecondLongRest } from '../services/longRest';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -340,7 +341,11 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // from 1.7.0 does (legacy/sheetConversion.ts).
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
       sheetData = droppedForm(validationResult.data);
-      if (finalGameSystem === 'FIFTH_EDITION') sheetData = await withEffectsOnSave(null, sheetData);
+      if (finalGameSystem === 'FIFTH_EDITION') {
+        sheetData = await withEffectsOnSave(null, sheetData);
+        // Its own lasting changes and items: an imported file is held to the maximum they leave, as a save is.
+        sheetData = withinMaximum(sheetData, hpMaxBonus(sheetData));
+      }
     } else if (data !== undefined) {
       // A Flexible sheet, checked as sent: the identity step above would turn
       // a string or a list into an object before it could be refused.
@@ -720,7 +725,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -985,8 +990,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (weaponLetGo) sheetData = withoutSacredWeapon(sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
     const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
-    const holdHitPoints = async (tx: Prisma.TransactionClient) => {
+    const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
+      // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
+      if (!isGm && character.campaignId !== null) sheetData = keepLasting(storedData, sheetData, rest);
       const { gameSystem, campaignId } = character;
       const bonus = campaignId !== null
         ? (await hpMaxBonuses(tx, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
@@ -1085,7 +1092,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
           // Another version by now: the 409 below, whatever the save asks.
           if (fresh.updatedAt.getTime() !== new Date(loadedAt).getTime()) return { count: 0, held: null };
-          await holdHitPoints(tx);
+          await holdHitPoints(tx, fresh.data);
           const held = await holdCurses(tx, fresh.data);
           if (held !== null) return { count: 0, held };
           updateData.data = toJson(sheetToStore(character.data));
@@ -1121,7 +1128,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (requireApprovalOnWrite && !fresh.levelUpApproved) {
           return null;
         }
-        await holdHitPoints(tx);
+        await holdHitPoints(tx, fresh.data);
         const held = await holdCurses(tx, fresh.data);
         if (held !== null) return held;
         const written = await tx.character.update({

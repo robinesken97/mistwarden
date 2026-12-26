@@ -26,6 +26,7 @@ import { toJson } from '../../utils/prisma-json';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { lastingEntry } from '../../utils/rules/effects/lasting';
 import { setState as putState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { forgetSentOrders } from '../../services/initiative';
 import { getSocketInstance } from '../utils';
@@ -72,6 +73,10 @@ let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
+/** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
+let characterId = '';
+const lasting = lastingEntry({ kind: 'hpMax', reduceBy: 2 }, { id: randomUUID(), source: 'Wraith', ends: 'removeCurse', givenAt: '2026-12-21T10:00:00.000Z' });
+const playerSheet = () => toJson({ characterName: 'Aria', hp: { current: 10, maximum: 20, temporary: 0 }, activeEffects: [lasting] });
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 /** A door with a mundane lock, for Knock: players are sent it as a closed door. */
 const lockedDoorId = randomUUID();
@@ -116,6 +121,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'breath.out': () => ({ tokenId: tokenB }),
+  'character.lasting.end': () => ({ characterId, id: lasting.id }),
+  'character.lasting.give': () => ({ characterId, change: { kind: 'hpMax', reduceBy: 1 }, source: 'Vampire bite', ends: 'manual' }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'door.notice': () => ({ mapId, wallId: secretDoorId }),
@@ -179,6 +186,8 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.audio.set': 'atmosphere.audio.updated',
   'atmosphere.control': 'atmosphere.state',
   'atmosphere.effect.set': 'atmosphere.effect.updated',
+  'character.lasting.end': 'character.updated',
+  'character.lasting.give': 'character.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
   // Token D is the player's too: its player is sent the prompt, and told that it is over.
@@ -240,14 +249,15 @@ function gmOnlyInGuide(): string[] {
 
 /** Everything the refusals could have changed, as stored. */
 async function snapshot(): Promise<string> {
-  const [campaign, map, rolls, drawings, events] = await Promise.all([
+  const [campaign, map, rolls, drawings, events, character] = await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.diceRoll.count({ where: { campaignId } }),
     prisma.mapDrawing.count({ where: { mapId } }),
     prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
+    prisma.character.findUniqueOrThrow({ where: { id: characterId } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]) });
+  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -286,6 +296,7 @@ beforeAll(async () => {
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
+  characterId = (await prisma.character.create({ data: { userId: users[1].id, campaignId, name: 'Aria', gameSystem: 'FIFTH_EDITION', data: playerSheet() } })).id;
   clericId = (await prisma.character.create({
     data: { userId: users[0].id, campaignId, name: 'Cleric', gameSystem: 'FIFTH_EDITION', data: { class: 'Cleric', level: 2, hp: { maximum: 9, current: 9, temporary: 0 } } },
   })).id;
@@ -316,6 +327,7 @@ beforeEach(async () => {
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
+  await prisma.character.update({ where: { id: characterId }, data: { data: playerSheet() } });
   afflictionRowId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenC, hidden: true, effect: { name: 'Sewer Plague', source: { kind: 'condition', name: 'Sewer Plague', id: 'aff:sewer-plague;x=1' }, modifiers: [] } },
   })).id;

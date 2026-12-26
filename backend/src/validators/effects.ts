@@ -62,6 +62,7 @@ import {
   type Modifier,
   type StatTarget,
 } from '../utils/rules/effects/model';
+import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
@@ -91,7 +92,7 @@ const LEVEL_FORMULA_KEYS = ['class', 'times', 'divideUp', 'plus', 'fromLevel', '
 /** A formula whose sums nest at most FORMULA_DEPTH_MAX deep, as formulaValue reads them: built level by level, so a deeper one is refused before it is walked. */
 function formulaAt(depth: number): z.ZodType<Formula> {
   return z.union([
-    whole(-100, 999),
+    whole(-999, 999),
     z.object({ ability: abilityKey, min: whole(-10, 30).optional() }).strict(),
     z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
     z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
@@ -598,6 +599,38 @@ export const TimePassSchema = z.union([
   z.object({ rest: z.enum(['short', 'long']), anyway: z.literal(true).optional() }).strict(),
 ]);
 export type TimePass = z.infer<typeof TimePassSchema>;
+
+// ── A lasting change on a character (services/lastingChanges.ts) ──
+
+/** The most one lasting change takes off a hit point maximum. */
+export const LASTING_HP_MAX = 999;
+
+/** What a lasting change does (rules/effects/lasting.ts LastingChange). */
+const lastingChange = z.union([
+  z.object({ kind: z.literal('hpMax'), reduceBy: whole(1, LASTING_HP_MAX) }).strict(),
+  z.object({ kind: z.literal('score'), ability: abilityKey, reduceBy: whole(1, 30) }).strict(),
+  z.object({ kind: z.literal('score'), ability: abilityKey, setTo: whole(0, 30) }).strict(),
+  z.object({ kind: z.literal('damage'), level: z.enum(['resistance', 'immunity']), damage: damageType }).strict(),
+  z.object({ kind: z.literal('condition'), immuneTo: z.enum(EFFECT_CONDITIONS) }).strict(),
+  z.object({ kind: z.literal('curse'), name: shortText.trim().min(1), daily: z.string().regex(LASTING_DICE).optional() }).strict(),
+]);
+
+/** `character.lasting.give`: the DM gives a character a lasting change. `source` is free text ("Vampire bite"). */
+export const LastingGiveSchema = z.object({
+  characterId: id,
+  change: lastingChange,
+  source: shortText.trim().min(1),
+  ends: z.enum(LASTING_ENDS),
+}).strict();
+export type LastingGive = z.infer<typeof LastingGiveSchema>;
+
+/** `character.lasting.end`: one by its `id`, or what a spell ends (`by`); with both, that one, where the spell ends it. */
+export const LastingEndSchema = z.object({
+  characterId: id,
+  id: id.optional(),
+  by: z.enum(LASTING_SPELLS).optional(),
+}).strict().refine((d) => d.id !== undefined || d.by !== undefined, { message: 'id or by is required' });
+export type LastingEndRequest = z.infer<typeof LastingEndSchema>;
 
 // ── Typed damage by hand (websocket/handlers/damage.ts) ──
 

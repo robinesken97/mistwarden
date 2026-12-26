@@ -50,7 +50,7 @@ import { effectLeft, sourceNameOf, timeSpan } from '@/utils/effectView';
 import { ABILITY_NAME, mayEscape, useEscape, useOwnToken } from '@/components/character/useEscape';
 import DcPart from '@/components/ui/DcPart';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
-import { hpMaxBonus } from '@/utils/rules/effects';
+import { hpMaxBonus, isLasting } from '@/utils/rules/effects';
 import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { fifthEditionPreparedMax, exhaustionEffects, exhaustionLevel, MAX_EXHAUSTION_LEVEL } from '@/utils/rules/fifthEdition';
 import { effectRingKind, spellKey, SRD_SPELL_KINDS, type RingKind } from '@/utils/spellKinds';
@@ -274,11 +274,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const handRow = (symbolOf: (name: string) => SpellSymbolSpec, { effect, state, ring }: (typeof hand)[number]) => {
     const fact = spellFact(effect.name);
     const until = effectUntil(effect);
+    // A lasting change is the DM's to end, and its owner's in no campaign (backend routes/characters.ts).
+    const mayEnd = !isLasting(effect) || !!gm || props.character.campaignId === null;
     return (
       <SheetRow key={effect.id} tone={ring} title={effect.name}
         symbol={SRD_SPELL_KINDS.has(spellKey(effect.name)) ? <SpellGlyph spec={symbolOf(effect.name)} /> : <StateIcon name={state.icon} />}
         parts={[fact, !(fact && until === effectUntil({ until: 'manual' })) && until, effect.source].filter(Boolean)}
-        trailing={live ? trailing(ring === 'harms' ? 'Remove' : 'End', effect.name, () => live.endEffect(effect.id)) : idle} />
+        trailing={live && mayEnd ? trailing(ring === 'harms' ? 'Remove' : 'End', effect.name, () => live.endEffect(effect.id)) : idle} />
     );
   };
   const handHelping = hand.filter((h) => h.ring !== 'harms');

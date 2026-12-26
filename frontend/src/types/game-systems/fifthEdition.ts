@@ -14,6 +14,7 @@ import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEd
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Effect, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
+import type { LastingMark } from '@/utils/rules/effects/lasting';
 import type { Imbued } from '@/utils/rules/effects/imbue';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
@@ -614,6 +615,8 @@ export interface FifthEditionActiveEffect {
   modifiers?: Modifier[];
   /** A penalty that wears off: each long rest moves its negative bonuses 1 nearer 0 and drops it at 0 (Raise Dead; Mistwarden, 2026-12-13). */
   fades?: true;
+  /** A lasting change the DM gave (utils/rules/effects/lasting.ts): how it ends and when it was given. The server keeps it through a player's save (Mistwarden, 2026-12-21). */
+  lasting?: LastingMark;
   /** The condition a state switched on by name ticked on the sheet, taken off as it ends (utils/sheetMechanics.ts addEffect). */
   gaveCondition?: EffectCondition;
 }

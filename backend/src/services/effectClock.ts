@@ -99,6 +99,7 @@ import { creatureTypeOf, knownTypeOf, dropStaleCrossings } from './areaTriggers'
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+import { passLasting } from './lastingChanges';
 import { promptTurnEnd } from './eventPrompts';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
@@ -894,7 +895,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
 /**
  * Time passes outside a fight: `minutes` (ten rounds each), or a rest (the
  * campaign's rest variant sets how long: an hour or eight by the SRD, utils/rules/tableRules.ts) that also ends what lasts until it: a short rest the
- * effects `until: short`, a long rest those too of `long` and `dawn`, and
+ * effects `until: short`, a long rest those too of `long` and `dawn`, the
+ * characters' lasting changes that end with either (lastingChanges.ts), and
  * every one a concentration holds (a long rest ends concentration, as the
  * sheet's own rest does). Answers how many ended; the state is sent.
  */
@@ -907,7 +909,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   let breathless: ActiveEffect[] = [];
   let over: ActiveEffect[] = [];
   const byHand = !(await clockWritesSheets(campaignId));
-  const ended = await prisma.$transaction(async (tx) => {
+  let ended = await prisma.$transaction(async (tx) => {
     const clocked = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } });
     const suspended = await suspendedRows(tx, campaignId, clocked);
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
@@ -928,6 +930,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     if (byRest.length) count += await endRows(tx, { ...inForce(campaignId), OR: byRest }, withConditions);
     return count;
   });
+  ended += await passLasting(io, campaignId, { minutes, rest, byHand });
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });

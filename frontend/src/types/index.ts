@@ -1608,6 +1608,8 @@ export interface UpdateCharacterRequest {
    * server still takes a request without one, from an older client.
    */
   updatedAt: string;
+  /** This save is a rest: it may leave out the lasting changes that end with it (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
+  rest?: 'short' | 'long';
   /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
   choiceChanges?: import('@/services/api').ChoiceChange[];
 }

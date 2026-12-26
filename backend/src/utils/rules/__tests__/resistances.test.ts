@@ -110,6 +110,13 @@ describe('where a sheet gets its defenses', () => {
     expect(taken(sheet({ activeEffects: [{ id: 'a', name: 'Mind Blank' }] }), 'psychic')).toBe(0);
   });
 
+  it('the source of a lasting change is not an effect\'s name', () => {
+    const cursed = (source: string, modifiers: object[] = [], more: object = {}) => sheet({ ...more, activeEffects: [{ id: 'a', name: 'Curse', source, modifiers, lasting: { ends: 'manual', givenAt: '2026-12-21T10:00:00.000Z' } }] });
+    expect(taken(cursed('Stoneskin'), 'piercing')).toBe(10);
+    expect(taken(cursed('Rage'), 'slashing')).toBe(10);
+    expect(taken(cursed('Rage', [{ kind: 'resist', damage: ['fire'], level: 'resistance' }], { conditions: ['Unconscious'] }), 'fire')).toBe(5);
+  });
+
   it('an effect with modifiers of its own never asks the name table', () => {
     const own = sheet({ activeEffects: [{ id: 'a', name: 'Rage', modifiers: [resist(['fire'], 'resistance')] }] });
     expect(taken(own, 'slashing')).toBe(10);
