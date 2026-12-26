@@ -20,9 +20,13 @@ import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef, use
 import { Check, Search } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { MAX_REM, placeByAnchor } from '@/components/ui/anchorPanel';
+
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+
+/** A tight menu (the saved rolls) carries a name and a formula in one line: wider than the others. */
+const TIGHT_MAX_REM = 32;
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -162,7 +166,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   useLayoutEffect(() => {
     if (inline) return undefined;
     const place = () => {
-      if (anchor.current && panelRef.current) placeByAnchor(anchor.current, panelRef.current, { fit, end });
+      if (anchor.current && panelRef.current) placeByAnchor(anchor.current, panelRef.current, { fit, end, max: look?.tight ? TIGHT_MAX_REM : undefined });
     };
     place();
     // The page scrolling moves the trigger; the panel's own scrolling does not.
@@ -173,7 +177,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, items, inline, fit, end, endQuery]);
+  }, [anchor, items, inline, fit, end, endQuery, look?.tight]);
 
   // The row the keys are on stays in view.
   useLayoutEffect(() => {
@@ -278,7 +282,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink',
-          look?.captions ? 'w-58 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : tight ? cn(items.some((it) => it.icon) ? 'w-72' : 'w-60', 'p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]') : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
+          look?.captions ? 'w-58 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : tight ? cn(items.some((it) => it.icon) ? 'w-max min-w-72!' : 'w-60', 'p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]') : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
           // Clear of the 48 px fade a floating menu draws at an end with more past it.
           inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
           !inline && scrollFade(more, { axis: 'y' })

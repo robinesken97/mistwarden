@@ -28,6 +28,8 @@ export const InitiativeEndTurnSchema = z.object({
   turnId: id,
   /** As InitiativePassSchema's: the GM's only, a player's is refused while a card is open anyway. */
   skipCards: z.boolean().optional(),
+  /** Where the player rolls: on screen, or real dice by hand (services/idleTurn.ts). */
+  dice: z.enum(['screen', 'hand']).optional(),
 }).strict();
 export type InitiativeEndTurn = z.infer<typeof InitiativeEndTurnSchema>;
 

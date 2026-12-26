@@ -12,7 +12,7 @@ import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, Weight } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -779,7 +779,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       />
       <ConfirmDialog
         isOpen={removing !== null}
-        variant="quiet"
+        icon={Trash2}
         title="Remove item"
         message={`Remove "${itemDisplayName(removing?.name ?? '')}" from the inventory? This cannot be undone.`}
         confirmLabel="Remove"

@@ -49,6 +49,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { getState as getCombatState, removeCombatants, turnChange } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 // Cycles (each of these reaches effectConditions.ts, which imports this file), used at call time only.
 import { concentrationChange, concentrationRefusal, endConcentrationOfAreas, holdsArea } from './areaConcentration';
@@ -60,6 +61,7 @@ import { endEffectsOfTokens, resendEffects, sendEffectsState, type EffectsRecipi
 import { resendInitiative, sendInitiativeState, type Recipient } from './initiative';
 import { tellCountPassed } from './lairTurn';
 import { endConcentrationOf } from './concentration';
+import { dropMootOpportunities } from './reactions';
 import { resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 
 // ── The clock's row ──
@@ -303,6 +305,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   const passed = inOrder && now.currentTokenId !== prev;
 
   // Stored: from here on a failure to tell somebody changes nothing.
+  if (ids.size > 0) await dropMootOpportunities(campaignId);
   let told = true;
   await bestEffort('summon ended: who is told', async () => { told = await sentToSomePlayer(io, campaignId, mapId, [...done.gone, ...done.freed]); });
   await bestEffort('summon ended: map', async () => {
@@ -429,6 +432,6 @@ let unhook: (() => void) | null = null;
 export function registerSummonHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated((event) => {
-    if (event.gameSystem === 'FIFTH_EDITION') void summonsAfterCharacter(event.campaignId, event.characterId);
+    if (event.gameSystem === 'FIFTH_EDITION') inBackground('summons', async () => { await summonsAfterCharacter(event.campaignId, event.characterId); });
   });
 }

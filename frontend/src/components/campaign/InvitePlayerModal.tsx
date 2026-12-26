@@ -237,7 +237,7 @@ export default function InvitePlayerModal({
 
           {showNoMatches && wholeNameOnly && (
             <Hint>
-              No one called “{term}” can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
+              No one called &quot;{term}&quot; can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
             </Hint>
           )}
 

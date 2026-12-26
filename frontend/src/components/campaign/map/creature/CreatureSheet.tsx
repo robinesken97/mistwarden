@@ -66,6 +66,9 @@ interface Props {
 const ICON = 'size-3.5';
 export const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
+/** A figure as it is read, with the real minus the sheet writes; the roll keeps the hyphen. */
+const shown = (figure: string) => figure.replace('-', '\u2212');
+
 /** The head's first facts: AC, where the block has a number for it, and each speed. */
 export const acAndSpeedFacts = (statBlock: NpcStatBlock): HeadFact[] => [
   ...(statBlock.ac != null ? [{ id: 'ac', figure: statBlock.ac, word: 'AC', icon: <Shield className={ICON} aria-hidden="true" /> }] : []),
@@ -120,7 +123,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const facts = acAndSpeedFacts(statBlock);
   const rolled = combatant?.initiative;
   facts.push({
-    id: 'init', figure: rolled ?? formatModifier(bonus), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,
+    id: 'init', figure: rolled ?? shown(formatModifier(bonus)), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,
     buttonProps: { onClick: () => onRoll(`1d20${formatModifier(bonus)}`, 'Initiative') },
   });
 
@@ -128,14 +131,14 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const abilities = scores && ABILITY_KEYS.map((key) => {
     const modifier = formatModifier(abilityModifier(scores[key] ?? 10));
     return {
-      ability: ABILITY_OF[key], modifier, score: scores[key] ?? 10,
+      ability: ABILITY_OF[key], modifier: shown(modifier), score: scores[key] ?? 10,
       buttonProps: { 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) },
     };
   });
   const saves = scores && rolledRows(statBlock, 'saves').map((row) => {
     const figure = formatModifier(row.bonus);
     return {
-      ability: ABILITY_OF[row.ability!], bonus: figure, proficient: row.level !== 'none',
+      ability: ABILITY_OF[row.ability!], bonus: shown(figure), proficient: row.level !== 'none',
       buttonProps: {
         'aria-label': `${row.key.toUpperCase()} save ${figure}`, title: undefined,
         'data-roll-parts': workingsAttribute(proficiencyWorkings(statBlock, 'saves', row)),

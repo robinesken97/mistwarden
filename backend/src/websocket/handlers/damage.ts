@@ -37,6 +37,7 @@ import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 // The same cycle.
 import { creatureAtZero, formEndedAtZero } from '../../services/creatureCombat';
 import { creatureHurt } from '../../services/creatureConcentration';
+import { stirred } from '../../services/idleTurn';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 // A cycle (it deals damage through this file), used at call time only.
 import { onTraitDeath } from '../../services/monsterTraits';
@@ -206,6 +207,7 @@ export async function damageToken(
   if ('error' in written) return { error: written.error as string };
   if ('owes' in written) throw new Error('a hit was not written');
   const outcome: TokenDamageOutcome = { hp: written.hp, amount: written.amount, applied: acts, defense: written.defense };
+  if (written.amount > 0) stirred(campaignId, { tokenId });
   answer?.(outcome);
   await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret);
   // The map on screen and the initiative order carry the token's hit points as each member may see them.
@@ -302,7 +304,11 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
       const parts = parsed.data.parts.map((p) => ({ amount: p.amount, type: p.type ?? item?.type ?? null }));
       release = shareId ? claimShare(campaignId, shareId) : undefined;
       if (release === null) return refuse(SHARE_DEALT);
-      const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits, attackerCharacterId }, (done) => { stored = true; ack?.({ ok: true, ...done }); });
+      const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits, attackerCharacterId }, (done) => {
+        stored = true;
+        if (attackerCharacterId) stirred(campaignId, { characterId: attackerCharacterId });
+        ack?.({ ok: true, ...done });
+      });
       if ('error' in outcome) { release?.(); return refuse(outcome.error); }
     } catch (error) {
       if (!stored) release?.();

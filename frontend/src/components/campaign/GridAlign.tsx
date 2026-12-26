@@ -344,7 +344,7 @@ export default function GridAlign({
                 cellsTyped.current = true;
                 setCells(Math.max(1, Math.min(500, Math.round(Number(e.target.value)) || 1)));
               }}
-              className="input-field w-20 text-center"
+              className="input-field input-field-number w-20 text-center"
               aria-label="Cells between the two points"
               title="How many cells lie between the two points."
             />

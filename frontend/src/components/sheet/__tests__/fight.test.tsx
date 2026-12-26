@@ -298,6 +298,20 @@ describe('Attacks', () => {
   });
 });
 
+describe('Flurry of Blows', () => {
+  // A sweep takes the whole action, so the bonus action's unarmed strikes never offer it.
+  const whirlwind = { name: 'Whirlwind Attack', effects: [{ name: 'Whirlwind Attack', source: { kind: 'feature', name: 'Whirlwind Attack' }, modifiers: [{ kind: 'attackOption', on: 'melee', sweep: { ofSelf: 5 } }] }] };
+  const monk = sheetOf({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [whirlwind, { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' } }] });
+
+  it('offers no switch of an attack that takes the whole action', () => {
+    draw({ start: monk });
+    expect([...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'))).toContain('Flurry of Blows');
+    const row = (name: string) => within(document.querySelector<HTMLElement>(`[data-attack-entry="${name}"]`)!);
+    expect(row('Unarmed Strike').getByRole('switch', { name: /Whirlwind/ })).toBeInTheDocument();
+    expect(row('Flurry of Blows').queryByRole('switch', { name: /Whirlwind/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('attack symbols', () => {
   it('asks a carried item before the creature symbol in its name', () => {
     const inventory = [{ name: 'Horn Bow', equipped: true, kind: 'weapon' }] as never[];

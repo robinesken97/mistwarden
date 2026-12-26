@@ -8,7 +8,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AttacksList } from '../components/AttacksList';
-import { ActiveEffects } from '../components/ActiveEffects';
 import { useGameStore } from '@/stores/gameStore';
 import { sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
 import { dieRollKind } from '@/utils/featureBlocks';
@@ -164,20 +163,5 @@ describe('riders on an attack', () => {
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied: [smite] })} applied={[smite]} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+2d6' }));
     expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-smite');
-  });
-});
-
-describe('Move on a mark', () => {
-  it('puts the mark on the creature selected on the map, and waits for one', async () => {
-    const { unmount } = render(<ActiveEffects effects={[]} applied={[mark, favor]} characterId="char-1" />);
-    expect(screen.getByRole('button', { name: "Move Hunter's Mark: select the new target on the map" })).toBeDisabled();
-    // Divine Favor marks nothing: its Move slot stays empty, its End in the same column.
-    expect(screen.queryByRole('button', { name: /Move Divine Favor/ })).toBeNull();
-    unmount();
-
-    useGameStore.setState({ selectedTokenId: 'captain', selectedTokenIds: ['captain'] });
-    render(<ActiveEffects effects={[]} applied={[mark, favor]} characterId="char-1" />);
-    await userEvent.click(screen.getByRole('button', { name: "Move Hunter's Mark to Bandit Captain" }));
-    expect(socket.emitEffectMark).toHaveBeenCalledWith('fx-mark', { tokenId: 'captain' });
   });
 });

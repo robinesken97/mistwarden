@@ -118,8 +118,8 @@ describe('the roll mode', () => {
   function rollWithDisadvantage(option: RegExp) {
     const onRoll = vi.fn();
     render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Disadvantage' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'Disadvantage' }));
     fireEvent.click(screen.getByRole('button', { name: option }));
     return onRoll.mock.calls[0] as [string, string, string | undefined];
   }
@@ -198,5 +198,12 @@ describe('beside another menu', () => {
     act(() => { menuOpened(); });
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the roll mode select', () => {
+  it('has a name for a screen reader', () => {
+    render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    expect(screen.getByRole('combobox', { name: 'Roll mode' })).toBeInTheDocument();
   });
 });

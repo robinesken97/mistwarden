@@ -96,3 +96,17 @@ describe('the menu of a spell by right click', () => {
     expect(await entries('Ember Rain')).toEqual(['Edit', 'Delete']);
   });
 });
+
+describe("an opened spell's map template", () => {
+  it('is named only where the spell has an area', async () => {
+    api.listCampaignSpells.mockResolvedValue([spell({}), spell({ id: 's2', name: 'Ring of Frost', area: { shape: 'sphere', sizeFt: 20 } })]);
+    api.getSpellSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
+    api.getCampaignSpell.mockResolvedValue({ ...spell({}), description: 'Plain.' });
+    renderLibrary();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Ember Rain/ }));
+    expect(screen.queryByText('Map area')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Ring of Frost/ }));
+    expect(screen.getByText('Map area')).toBeInTheDocument();
+  });
+});

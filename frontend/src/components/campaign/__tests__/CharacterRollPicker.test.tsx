@@ -97,8 +97,8 @@ describe('the roll mode', () => {
   it('rolls a Fantasy d20 check twice with Fortune, keeping the higher, and the log says so', () => {
     const onRoll = vi.fn();
     render(<CharacterRollPicker character={maren} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fortune' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'Fortune' }));
     fireEvent.click(screen.getByRole('button', { name: /^STR / }));
     expect(onRoll).toHaveBeenCalledWith('2d20kh1+4', 'Strength Check (Fortune)', 'Maren');
   });
@@ -145,8 +145,8 @@ describe('the initiative entry', () => {
   // does not reach it.
   it('sends no roll of its own, whatever the roll mode', () => {
     const onRollInitiative = openFor(wren({ initiativeAdvantage: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'As the rules say' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Disadvantage' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'Disadvantage' }));
     fireEvent.click(screen.getByRole('button', { name: /Roll Initiative/ }));
     expect(onRollInitiative).toHaveBeenCalledWith();
   });
@@ -163,8 +163,8 @@ describe('a 5E character\'s conditions (conditionsOnRolls on auto, outside a cam
     render(<CharacterRollPicker character={poisoned} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
     fireEvent.click(screen.getByRole('button', { name: /^STR / }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kl1+2', 'Strength Check (Disadvantage: Poisoned)', 'Wren');
-    fireEvent.click(screen.getByRole('button', { name: 'As the rules say' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'Normal' }));
     fireEvent.click(screen.getByRole('button', { name: /^STR / }));
     expect(onRoll).toHaveBeenLastCalledWith('1d20+2', 'Strength Check', 'Wren');
   });
@@ -436,5 +436,12 @@ describe('with the character\'s switch for real dice', () => {
     expect(onRollInitiative).toHaveBeenCalledTimes(1);
     expect(onRollInitiative.mock.calls[0]![0]).toMatchObject({ natural: 20 });
     expect(onRoll).not.toHaveBeenCalled();
+  });
+});
+
+describe('the roll mode select', () => {
+  it('has a name for a screen reader', () => {
+    render(<CharacterRollPicker character={maren} onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    expect(screen.getByRole('combobox', { name: 'Roll mode' })).toBeInTheDocument();
   });
 });
