@@ -35,6 +35,7 @@ import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import RuleText from '@/components/ui/RuleText';
 import LibraryField from '@/components/ui/LibraryField';
 import { Row } from '@/components/ui/Row';
 import { CAP } from '@/components/ui/SettingsBlocks';
@@ -335,7 +336,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
               <StateIcon name={conditionState(condition).icon} size={18} className="shrink-0" />
               <span className={CAP}>{`${capital(condition)} by ${sourceName}`}</span>
             </p>
-            <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1).replace(/\.$/, '')}` : ''}.`}</Hint>
+            {conditionWords && <Hint><RuleText text={conditionWords.replace(/\.?$/, '.')} /></Hint>}
           </Block>
         )}
 

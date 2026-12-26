@@ -17,6 +17,7 @@ import { chargedUseRoll, chargeSpendChoice, chargesHint, rowThen, type RowSeen }
 import { formatFormula } from '@/utils/rollFormula';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import RuleText from '@/components/ui/RuleText';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -88,7 +89,7 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
         disabledValues={COUNTS.filter((c) => Number(c) > left)}
         describedBy={hintId}
       />
-      <Hint id={hintId}>{`Each charge past the first adds ${item.useRollPerCharge}. ${left === 0 ? 'No charge is left' : `${plural(left, 'charge')} left`}`}</Hint>
+      <Hint id={hintId}><RuleText text={`Each charge past the first adds ${item.useRollPerCharge}. ${left === 0 ? 'No charge is left' : `${plural(left, 'charge')} left`}.`} /></Hint>
     </Block>
     <RollEntry
       expression={expression}

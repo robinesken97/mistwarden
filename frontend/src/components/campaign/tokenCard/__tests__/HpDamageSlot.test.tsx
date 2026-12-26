@@ -150,7 +150,7 @@ describe('the hit points block of a character in a form', () => {
     render(<HpDamageSlot token={druid} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Heal for Fern' }));
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
-    expect(screen.getByText('HP after: 11 / 11')).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('HP after: 11 / 11');
     fireEvent.click(screen.getByRole('button', { name: 'Heal Fern by 20' }));
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-1', delta: 20 }));
     expect(screen.getByRole('listitem')).toHaveTextContent('Fern heals 4');
@@ -196,7 +196,8 @@ describe('a fall', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '35' } });
-    expect(screen.getByText('3d6 bludgeoning')).toBeInTheDocument();
+    expect(document.querySelector('[data-dice-term]')).toHaveTextContent('3d6');
+    expect(screen.getByRole('img', { name: 'Bludgeoning' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /falls 35 feet: roll 3d6/ }));
     const rollDice = (socketMock as unknown as { rollDice: ReturnType<typeof vi.fn> }).rollDice;
     await waitFor(() => expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '3d6', kind: 'damage', tokenId: 'tok-wight', mapId: 'map-1' })));
@@ -210,7 +211,7 @@ describe('a fall', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '5' } });
-    expect(screen.getByText('Under 10 ft: no damage')).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('Under 10 ft: no damage.');
   });
 });
 

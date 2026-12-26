@@ -16,6 +16,7 @@ import { SRD_LANGUAGES } from '@/utils/profGrants';
 import { knownStateIcon } from '@/utils/tokenStates';
 import { isRangedWeapon } from '@/utils/libraryRowContent';
 import type { Ability } from '@/utils/levelUp';
+import SlotGem from './SlotGem';
 import AbilityIcon from './AbilityIcon';
 import DamageTypeIcon from './DamageTypeIcon';
 import { ELEMENT_LUCIDE } from './ElementIcon';
@@ -84,6 +85,11 @@ export const nameOption = (what?: NameKind) => (value: string, closed?: boolean)
 export function withSymbol(name: string, words: ReactNode, what?: NameKind): ReactNode {
   const symbol = nameSymbol(name, { what });
   return symbol ? <span className="flex items-center justify-center gap-1">{symbol}<span className={CAP}>{words}</span></span> : words;
+}
+
+/** A part that counts spell slots: the slot's gem in the words' ink, 6 px of ink before them. */
+export function slotPart(words: ReactNode): ReactNode {
+  return <><span aria-hidden="true" className={cn('mr-[0.3125rem] inline-block [--sheet-accent:currentColor]', ICON_ON_CAPS_18)}><SlotGem left /></span>{words}</>;
 }
 
 /** A part of a row's second line: the element's 18 px symbol on the words' capitals, the words; the words alone where it has none. */

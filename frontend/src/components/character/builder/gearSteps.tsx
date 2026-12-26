@@ -3,6 +3,8 @@
 
 import { Fragment, useState, type ReactNode } from 'react';
 import { ImageIcon, Weight } from 'lucide-react';
+import { slotPart } from '@/components/ui/nameSymbol';
+import { facts } from '@/components/common/rowParts';
 import { CoinIcon } from '@/components/ui/Price';
 import { Input, Select } from '@/components/ui/Input';
 import { BlockRows } from '@/components/ui/Block';
@@ -203,9 +205,14 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
-  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
   // A caster's note stands on the list it explains: under its first head.
-  const why = `${known.join(', ')}. A check takes a pick back.`;
+  const why = (
+    <>
+      <span className="parts-line block">{facts(row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '',
+        highest ? slotPart(`slots up to ${levelInWords(highest)}`) : '')}</span>
+      <span className="mt-3 block">A check takes a pick back.</span>
+    </>
+  );
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
   const listed = empty || state.spells.length > 0;
   const groups = spellsByLevel(state.spells).map((group, i) => (

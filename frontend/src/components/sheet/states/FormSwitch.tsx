@@ -6,7 +6,13 @@
  * to the big figure under it. Only the view changes; Revert ends the form.
  */
 import { useLayoutEffect, useRef, type FC, type ReactNode } from 'react';
-import { PawPrint } from 'lucide-react';
+import { Clock, PawPrint } from 'lucide-react';
+import { InlineGlyph } from '@/components/campaign/OptionIcon';
+import { facts } from '@/components/common/rowParts';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import RuleText from '@/components/ui/RuleText';
+import StateIcon from '@/components/ui/StateIcon';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { useGameStore } from '@/stores/gameStore';
 import { INK } from '@/components/sheet-head/types';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -55,9 +61,9 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
       )}
       {spell ? (
         <div className="mt-3 mb-[0.15625rem] flex items-center gap-3">
-          <Hint className="min-w-0 flex-1">
-            {formStateLine({ source, caster, self, timeLeft: held.permanent ? undefined : props.form?.timeLeft, permanent: held.permanent, concentration: row?.concentration })}
-          </Hint>
+          <div className="min-w-0 flex-1">
+            <FormState source={source} caster={caster} self={self} timeLeft={held.permanent ? undefined : props.form?.timeLeft} permanent={held.permanent} concentration={row?.concentration} />
+          </div>
           {revertButton}
         </div>
       ) : (
@@ -86,12 +92,32 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
 
 export default FormSwitch;
 
-/** The one line of a spell's form: who cast it, the time left and what ends it. */
-export function formStateLine({ source, caster, self, timeLeft, permanent, concentration = true }: { source: string; caster?: string; self?: boolean; timeLeft?: string; permanent?: boolean; concentration?: boolean }): string {
+type FormStateProps = { source: string; caster?: string; self?: boolean; timeLeft?: string; permanent?: boolean; concentration?: boolean; /** The form's name, where no switch above says it. */ form?: string };
+
+/** What ends a spell's form, as a sentence. */
+export function formEnds({ source, self, permanent, concentration = true }: FormStateProps): string {
   const spell = transformSpell(source);
   const ends = [`when the ${spell?.types[0] ?? 'creature'} has 0 hit points`, ...(permanent ? ['when it is dispelled'] : spell ? [`after ${roundsInWords(spell.rounds)}`, ...(concentration ? [`with ${self ? 'your' : "the caster's"} concentration`] : [])] : [])];
+  return `Ends ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} or ${ends[ends.length - 1]}` : ends[0]}.`;
+}
+
+/** A spell's form: who cast it, the time left and the concentration as parts, what ends it as the sentence under them. */
+export function FormState(props: FormStateProps) {
+  const { source, caster, timeLeft, permanent, concentration = true, form } = props;
   const by = caster && caster !== UNKNOWN_CREATURE ? ` by ${caster}` : '';
-  return `${source}${by}${timeLeft ? `, ${timeLeft}` : ''}. Ends ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} or ${ends[ends.length - 1]}` : ends[0]}.`;
+  return (
+    <>
+      <p className="parts-line text-sm text-ink-muted">
+        {facts(
+          form && <InlineGlyph icon={PawPrint}>{form}</InlineGlyph>,
+          <><CastSymbol name={source} className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />{`${source}${by}`}</>,
+          timeLeft && <InlineGlyph icon={Clock}>{timeLeft}</InlineGlyph>,
+          !permanent && concentration && <><StateIcon name="concentrating" size={18} className={cn('mr-1 inline-block text-brand-ink', ICON_ON_CAPS_18)} />Concentration</>,
+        )}
+      </p>
+      <Hint className="mt-3"><RuleText text={formEnds(props)} /></Hint>
+    </>
+  );
 }
 
 type FormPage = { name: string; hp: string; /** The figure under the switch says this page's hit points. */ figureBelow: boolean };

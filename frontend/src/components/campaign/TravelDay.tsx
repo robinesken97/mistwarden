@@ -22,7 +22,8 @@ import DcPart from '@/components/ui/DcPart';
 import Modal from '@/components/ui/Modal';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
-import { elementSymbol } from '@/components/ui/nameSymbol';
+import { elementSymbol, symbolPart } from '@/components/ui/nameSymbol';
+import { facts } from '@/components/common/rowParts';
 import UnitNumber from '@/components/ui/UnitNumber';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
@@ -281,7 +282,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
         </div>
         {draft.check !== 'none' && (
           <div className="mt-1">
-            <SettingsRow label="Difficulty" hint="WIS (Survival)."><UnitNumber label="Check DC" value={draft.dc} onChange={(dc) => set({ dc })} before="DC" min={1} max={DC_MAX} /></SettingsRow>
+            <SettingsRow label="Difficulty" hint={facts(symbolPart('WIS', 'WIS', 'ability'), symbolPart('Survival', 'Survival', 'skill'))}><UnitNumber label="Check DC" value={draft.dc} onChange={(dc) => set({ dc })} before="DC" min={1} max={DC_MAX} /></SettingsRow>
             <SettingsRow label="Who rolls" stacked>
               <span className="flex flex-wrap gap-1.5">
                 {going.map((c) => <TogglePill key={c.id} on={rollers.includes(c)} onToggle={() => set({ rollers: toggled(rollers.map((r) => r.id), c.id) })}>{c.name}</TogglePill>)}

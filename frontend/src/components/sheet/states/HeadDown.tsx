@@ -25,6 +25,7 @@ import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { SheetCore } from '../model/core';
 import type { SheetRoll } from '../useSheetRoll';
 import type { SheetProps } from '../types';
+import RuleText from '@/components/ui/RuleText';
 
 const SPELLS = ['Revivify', 'Raise Dead', 'Resurrection', 'True Resurrection'];
 const WHY_OFF = 'Accept or dismiss the roll first.';
@@ -56,7 +57,7 @@ const HeadDown: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll; hpOpen
   const off = waiting ? whyId : undefined;
   return (
     <div data-head-down="" className="mt-3 flex flex-col gap-3">
-      {!dying && <p className={cn('text-sm text-ink-muted', INK)}>{down === 'Stable' ? 'Unconscious. 1 HP returns in 1d4 hours.' : `Only magic brings ${name} back.`}</p>}
+      {!dying && <p className={cn('text-sm text-ink-muted', INK)}>{down === 'Stable' ? <RuleText text="Unconscious. 1 HP returns in 1d4 hours." /> : `Only magic brings ${name} back.`}</p>}
       {due && live?.deathSave?.roll && (
         <Why off={off}>
           <Button variant="soft-accent" {...(off ? { 'aria-disabled': true, 'aria-describedby': off } : { title: 'Roll a death saving throw against DC 10.', onClick: live.deathSave.roll })} className={cn(off && OFF)}>

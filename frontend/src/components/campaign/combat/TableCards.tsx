@@ -20,6 +20,9 @@ import { LeadWithDc, listed, PLACE, STATUS_SLOT, TargetList } from '@/components
 import { CheckList, CheckRow, default as RadioRow, RadioList } from '@/components/character/RadioRow';
 import AbilityWord from '@/components/ui/AbilityWord';
 import { Hint } from '@/components/ui/Block';
+import { creatureParts } from '@/components/campaign/identityParts';
+import { symbolPart } from '@/components/ui/nameSymbol';
+import RuleText from '@/components/ui/RuleText';
 import Button from '@/components/ui/Button';
 import DcPart from '@/components/ui/DcPart';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -318,7 +321,7 @@ export function LairCard({ lair, held, onClose, socket }: { lair: LairNotice['la
       note={lair.usedLast ? `Used last round: ${lair.usedLast.replace(/\.$/, '')}.` : held ? 'Initiative count 20. The turn waits.' : 'Initiative count 20 has passed.'}
       row={(
         <TargetList>
-          {intro.length > 0 && <p className="py-2 text-sm text-ink-muted">{intro.join(' ')}</p>}
+          {intro.length > 0 && <p className="py-2 text-sm text-ink-muted"><RuleText text={intro.join(' ')} /></p>}
           {options.length > 0 ? (
             <RadioList label="Lair action">
               {options.map((o, i) => (
@@ -368,14 +371,15 @@ export function TurningCard({ card, socket }: { card: UndeadTurnCard; socket: Ta
     if (/no longer waiting/.test(error)) useTableCards.getState().turningClosed(turningKey(card));
   });
   const about = (t: UndeadTurnCard['targets'][number]) => [
-    ...(t.challengeRating ? [`CR ${t.challengeRating}`] : []), ...(t.destroyedOnFail ? ['Destroyed on a fail'] : []), ...(t.advantage ? [`Advantage: ${t.advantage}`] : []),
+    ...creatureParts(t.challengeRating ? [`CR ${t.challengeRating}`] : []), ...(t.destroyedOnFail ? ['Destroyed on a fail'] : []),
+    ...(t.advantage ? [symbolPart('Advantage', `Advantage: ${t.advantage}`)] : []),
   ];
   return (
     <PromptCard
       title={title}
       icon={Sun}
       lead={<LeadWithDc dc={card.dc} ability="wis"><Who>{card.clericName}</Who> uses <What>{title}</What></LeadWithDc>}
-      note={targets.length === 0 ? 'No creature it affects is within 30 feet.' : id === null ? 'Roll these saves by hand.' : `${many(chosen, 'creature')} to roll for. Leave out who neither sees nor hears it.`}
+      note={targets.length === 0 ? <RuleText text={'No creature it affects is within 30\u00a0feet.'} /> : id === null ? 'Roll these saves by hand.' : `${many(chosen, 'creature')} to roll for. Leave out who neither sees nor hears it.`}
       row={targets.length > 0 && (
         <TargetList>
           {id === null ? (
@@ -384,7 +388,7 @@ export function TurningCard({ card, socket }: { card: UndeadTurnCard; socket: Ta
             <CheckList label="Creatures">
               {targets.map((t) => (
                 <CheckRow key={t.tokenId} checked={!leftOut.has(t.tokenId)} onChange={() => toggle(t.tokenId)} disabled={busy} lead={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} title={t.name}
-                  line={about(t).length > 0 && <span className="library-row-parts">{about(t).map((p) => <span key={p}>{p}</span>)}</span>} />
+                  line={about(t).length > 0 && <span className="library-row-parts">{about(t).map((p, i) => <span key={i}>{p}</span>)}</span>} />
               ))}
             </CheckList>
           )}

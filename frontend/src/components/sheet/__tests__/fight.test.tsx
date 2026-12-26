@@ -433,7 +433,7 @@ describe('Actions', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', 'Spark Volley']);
     await userEvent.click(screen.getByRole('option', { name: 'Spark Volley' }));
-    expect(screen.getByText('Its slot is spent now and it is held by concentration until your next turn. Ends the concentration on Haze.')).toBeTruthy();
+    expect(document.body.textContent).toContain('Its slot is spent now and it is held by concentration until your next turn. Ends the concentration on Haze.');
     await userEvent.click(screen.getByRole('combobox', { name: 'Slot for the readied spell' }));
     await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
