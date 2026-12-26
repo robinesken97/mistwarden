@@ -111,6 +111,8 @@ describe('playLogBlocks', () => {
       { kind: 'die', faces: 10, own: true },
       { kind: 'item', src: carriedGlyph({ name: 'Wand of Sparks', kind: 'wand' }) },
     ]);
+    // A drink helps, so its ring is the inventory's green; a wand or a feature stays grey.
+    expect(all.map((r) => r.ring.kind === 'symbol' && r.ring.tone).slice(0, 2)).toEqual(['helps', 'plain']);
   });
 
   it('gives a line between two rolls of a fight their round, not "Outside a fight"', () => {

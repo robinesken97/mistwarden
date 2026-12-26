@@ -52,7 +52,10 @@ export function playLogBlocks(items: readonly PlayLogItem[], viewer: LogViewer, 
     if (row.ring.kind !== 'symbol' || row.ring.symbol.kind !== 'die') return row;
     if (hitDice.has(row.key)) return { ...row, ring: { ...row.ring, symbol: { ...row.ring.symbol, own: true } } };
     const src = ownSymbol(row, sheet);
-    return src ? { ...row, ring: { ...row.ring, symbol: { kind: 'item', src } } } : row;
+    if (!src) return row;
+    // A drink helps: the green ring its inventory row has.
+    const tone = row.second[0]?.kind === 'text' && row.second[0].text === 'Drunk' ? 'helps' : row.ring.tone;
+    return { ...row, ring: { ...row.ring, tone, symbol: { kind: 'item', src } } };
   };
   return sheetBlocks(merged, viewer, kept, said).map((block) => (block.kind === 'group'
     ? { ...block, entries: block.entries.map((entry) => ({ ...entry, rows: entry.rows.map(own) })) }
