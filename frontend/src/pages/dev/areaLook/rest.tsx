@@ -33,10 +33,16 @@ const TILES: Array<[string, Paint]> = [
   ['Zeichnungen', (ctx, vp) => drawDrawings(ctx, {
     drawings: [
       mark('freehand', '#ef4444', [[40, 200], [80, 150], [130, 170], [170, 110], [220, 130]]),
-      mark('arrow', '#2563eb', [[240, 230], [360, 100]]),
+      mark('arrow', '#38bdf8', [[240, 230], [360, 100]]),
       mark('rect', '#eab308', [[250, 60], [390, 200]]),
       mark('text', '#ffffff', [[60, 60]], { text: 'Ambush', width: 6 }),
     ], layer: 'MARKUP', showGmOnly: true, cache: createDrawingCache(),
+  }, vp)],
+  ['Eigene Fläche', (ctx, vp) => drawAreas(ctx, {
+    areas: [{
+      id: 'own', authorId: 'p1', audience: 'ALL', shape: 'sphere', anchorX: 210, anchorY: 140, angle: 0, sizeFt: 10, widthFt: null, exact: true, element: 'fire',
+      animated: false, label: 'Fireball', kind: 'area', followTokenId: null, createdAt: '2026-01-01T00:00:00.000Z',
+    } as unknown as MapArea], frame: FRAME, showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
   }, vp)],
   ['Lineal', (ctx, vp) => drawRuler(ctx, { origin: { x: 0, y: 0 }, target: { x: 3, y: 2 }, color: 'amber', feetPerSquare: 5, diagonalRule: 'flat' }, vp)],
   ['Ping', (ctx, vp) => drawPings(ctx, { pings: [{ id: 'p', x: 210, y: 140, name: 'Maren', color: '#a78bfa', startedAt: 0 }], now: 500, reducedMotion: false }, vp)],
@@ -48,7 +54,7 @@ const TILES: Array<[string, Paint]> = [
     } as unknown as MapArea], frame: FRAME, showGmOnly: true, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
   }, vp)],
   ['Lichtringe (Spielleitung)', (ctx, vp) => drawLightIcons(ctx, {
-    lights: [{ id: 'l', x: 210, y: 140, brightRadius: 1, dimRadius: 2, color: '#f5b83d', enabled: true } as unknown as LightSource],
+    lights: [{ id: 'l', x: 210, y: 140, brightRadius: 0.8, dimRadius: 1.6, color: '#f59e0b', enabled: true } as unknown as LightSource],
     selectedLightId: 'l', lightMode: 'light-select', isGM: true,
   }, vp)],
 ];

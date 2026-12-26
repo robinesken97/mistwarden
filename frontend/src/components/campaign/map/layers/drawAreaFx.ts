@@ -251,11 +251,11 @@ function edgeAt(e: Entry, x: number, y: number): number {
 }
 
 /** A point inside, no deeper than `maxE` if given, picked by `rand`. */
-function randIn(e: Entry, rand: () => number, maxE = 1): Pt {
+function randIn(e: Entry, rand: () => number, maxE = 1, minE = 0): Pt {
   const g = e.full;
   for (let n = 0; n < 12; n++) {
     const i = g.idx[Math.floor(rand() * g.idx.length)];
-    if (g.E[i] > maxE) continue;
+    if (g.E[i] > maxE || g.E[i] < minE) continue;
     return toMap(e, g, (i % g.w) + rand(), ((i / g.w) | 0) + rand());
   }
   return { ...e.origin };
@@ -542,13 +542,14 @@ function fire(ctx: Ctx, e: Entry, a: FxArgs): void {
 
 function cold(ctx: Ctx, e: Entry, a: FxArgs): void {
   const c = e.gs;
-  // Glints on the crust: four-point stars that twinkle in turn.
+  // Glints on the crust: a few small four-point stars that twinkle in turn, near the edge only.
   ctx.lineCap = 'round';
-  const glints = Math.min(24, Math.max(3, Math.round(18 * (e.squares / 36) * 2.2)));
+  const glints = Math.min(10, Math.max(2, Math.round(e.squares / 5)));
   for (let j = 0; j < glints; j++) {
     const tw = Math.max(0, Math.sin(a.t * 1.3 + j * 2.4)) ** 14;
     if (tw < 0.05) continue;
-    const p = randIn(e, rngFor(e.seed, 20, j), 0.35), r = c * 0.22 * tw;
+    // A whole star: never so close to the edge that the outline cuts an arm off (it then reads as an "L").
+    const p = randIn(e, rngFor(e.seed, 20, j), 0.5, 0.2), r = c * 0.11 * tw;
     ctx.strokeStyle = `rgba(255,255,255,${tw})`;
     ctx.lineWidth = Math.max(a.px, c * 0.025);
     ctx.beginPath();
@@ -559,7 +560,7 @@ function cold(ctx: Ctx, e: Entry, a: FxArgs): void {
   // Snow drifting with the wind.
   ctx.lineWidth = a.px;
   slots(e, a, 3, 6, 2.5, 4.5, (s, fade) => {
-    const p = randIn(e, s.rand), r = rnd(s.rand, 0.03, 0.06) * c;
+    const p = randIn(e, s.rand, 0.7), r = rnd(s.rand, 0.03, 0.06) * c;
     const x = p.x + c * rnd(s.rand, 0.15, 0.3) * s.age + Math.sin(a.t * 2 + p.y / c) * c * 0.06, y = p.y + c * rnd(s.rand, 0.05, 0.12) * s.age;
     const al = Math.sin(s.k * Math.PI) * fade;
     ctx.fillStyle = `rgba(255,255,255,${al * 0.95})`;
@@ -646,13 +647,15 @@ function necrotic(ctx: Ctx, e: Entry, a: FxArgs): void {
 function radiant(ctx: Ctx, e: Entry, a: FxArgs): void {
   const c = e.gs;
   ctx.lineCap = 'round';
-  slots(e, a, 8, 14, 0.9, 1.8, (s, fade) => {
-    const p = randIn(e, s.rand), d = dirAt(e, p), r = rnd(s.rand, 0.06, 0.11) * c, al = Math.sin(s.k * Math.PI) * fade;
+  let j = 0;
+  slots(e, a, 8, 9, 0.9, 1.8, (s, fade) => {
+    const p = randIn(e, s.rand, 0.55, 0.2), d = dirAt(e, p), r = rnd(s.rand, 0.06, 0.11) * c, al = Math.sin(s.k * Math.PI) * fade; // well in, so its cross stays whole
     const x = p.x + d.x * c * 0.15 * s.age, y = p.y + d.y * c * 0.15 * s.age;
     blob(ctx, '250,204,21', x, y, r * 3 * (0.6 + s.k * 0.6), al * 0.5);
     blob(ctx, '255,251,235', x, y, r * (0.6 + s.k * 0.6), al, true);
-    if (al > 0.8) {
-      const rr = r * 2.2;
+    // A cross on every third only, and short: more read as stray crosshairs.
+    if (j++ % 3 === 0 && al > 0.93) {
+      const rr = r * 1.4;
       ctx.strokeStyle = `rgba(255,251,235,${al})`;
       ctx.lineWidth = Math.max(a.px, c * 0.02);
       ctx.beginPath();

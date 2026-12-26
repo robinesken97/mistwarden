@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The areas of casts beside the placed ones (map/castAreas.ts): what bursts, what stands, what is drawn once. */
 import { describe, it, expect } from 'vitest';
-import { castAreas, elementByName, shownInPreview } from '../castAreas';
+import { castAreas, elementByName, liesUnderFog, shownInPreview } from '../castAreas';
 import type { MapArea } from '@/types/areas';
 import type { CombatAreaMoment, CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
@@ -82,5 +82,18 @@ describe('castAreas', () => {
     expect(elementByName('Spirit Guardians', [], 'cold')).toBe('radiant');
     expect(elementByName('Winter Breath', [], 'cold')).toBe('cold');
     expect(elementByName('Winter Breath', [])).toBe('none');
+  });
+});
+
+describe('liesUnderFog', () => {
+  const own = (id: string) => id === 'pc';
+  it('is true of a cast and of another\'s area, not of the viewer\'s own or one that follows their token', () => {
+    const [outline] = cast([event()]).areas;
+    expect(liesUnderFog(outline, 'me', own)).toBe(true);
+    expect(liesUnderFog(template({ authorId: 'gm', followTokenId: null }), 'me', own)).toBe(true);
+    expect(liesUnderFog(template({ authorId: 'me', followTokenId: null }), 'me', own)).toBe(false);
+    expect(liesUnderFog(template({ authorId: 'gm', followTokenId: 'pc' }), 'me', own)).toBe(false);
+    // A preview of one token or the party has no member behind it: nobody\'s area is "their own" by its author.
+    expect(liesUnderFog(template({ authorId: null, followTokenId: null }), null, own)).toBe(true);
   });
 });

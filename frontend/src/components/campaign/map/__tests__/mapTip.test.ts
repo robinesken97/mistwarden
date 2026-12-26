@@ -30,6 +30,16 @@ describe('drawMapTip', () => {
     expect(strokes).toEqual(['rgba(236, 235, 232, 0.2)']);
   });
 
+  it('takes a dot before the words, the tip wider by it', () => {
+    const { c, texts } = ctx();
+    const arc = vi.fn();
+    Object.assign(c, { arc });
+    const w = drawMapTip(c, 'Fog', 100, 50, 11, 1, { dot: '#a855f7' });
+    expect(w).toBe(18 + 16 + 11);
+    expect(arc).toHaveBeenCalledWith(100 - w / 2 + 8 + 3, 50, 3, 0, Math.PI * 2);
+    expect(texts[0]?.x).toBe(100 - w / 2 + 8 + 11);
+  });
+
   it('grows to 24 px with 10 px padding from 13 px on screen, at any zoom, and borders in its tone', () => {
     expect(mapTipBox(13, 1)).toEqual({ height: 24, padX: 10 });
     expect(mapTipBox(6.5, 0.5)).toEqual({ height: 12, padX: 5 });

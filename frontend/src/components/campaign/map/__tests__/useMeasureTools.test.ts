@@ -248,3 +248,16 @@ describe('the AoE template placed for everyone', () => {
     expect(result.current.aoeAnchor).not.toBeNull();
   });
 });
+
+describe('Place for everyone', () => {
+  it('starts as the caller says and stays where the viewer switched it', () => {
+    const { result, rerender } = renderHook(({ on }) => useMeasureTools({ isGM: false, markDirty: vi.fn(), persistByDefault: on }), { initialProps: { on: false } });
+    expect(result.current.aoePersist).toBe(false);
+    // The campaign arrives after the map: the default follows it until a choice is made.
+    rerender({ on: true });
+    expect(result.current.aoePersist).toBe(true);
+    act(() => { result.current.setAoEPersist(false); });
+    rerender({ on: true });
+    expect(result.current.aoePersist).toBe(false);
+  });
+});

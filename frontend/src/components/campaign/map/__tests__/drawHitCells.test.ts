@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-20.
 /** "Squares that are hit": the loops round the lit squares, their memo, and the layers that draw them (switch on) or leave them out (off). */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { areaPath, hitCells, type AreaFrame } from '../aoeGeometry';
+import { cellCentre } from '@/utils/tokenCentre';
 import { AREA_ELEMENT_STYLES, drawAreas } from '../layers/drawAreas';
 import { drawAoEOverlay } from '../layers/drawOverlays';
-import { areaHitLoops, boundaryLoops, darkLine, hitLoops, relLuminance, type Loop } from '../layers/drawHitCells';
+import { areaHitLoops, boundaryLoops, darkLine, drawHitLoops, hitLoops, relLuminance, type Loop } from '../layers/drawHitCells';
 import { createAreaFxCache } from '../layers/drawAreaFx';
 import { areaShow, setAreaShow } from '../areaDisplay';
 import { recordingContext, recordPaint } from '@/test/recordingCanvas';
@@ -99,6 +100,20 @@ describe('the lit squares of an area', () => {
     const first = hitLoops(outline, f, 'sphere', 'touch');
     expect(hitLoops({ ...outline }, { ...f }, 'sphere', 'touch')).toBe(first);
     expect(hitLoops(outline, f, 'sphere', 'centre')).not.toBe(first);
+  });
+
+  it('light a hex the map\'s edge cuts as far as the map goes, without counting it', () => {
+    const f = frame({ gridType: 'hexPointy' });
+    // A circle that touches the left edge: every other row ends there in half a hex.
+    const outline = { kind: 'circle' as const, centre: { x: 150, y: 300 }, radius: 150 };
+    const loops = hitLoops(outline, f, 'sphere', 'touch');
+    const lit = (x: number, y: number) => loops.reduce((n, l) => n + l.filter(([ax, ay], i) => {
+      const [bx, by] = l[(i + 1) % l.length];
+      return (ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax);
+    }).length, 0) % 2 === 1;
+    for (let y = 271; y <= 331; y += 6) expect(lit(3, y)).toBe(true);
+    expect(Math.min(...loops.flat().map(([x]) => x))).toBe(0);
+    expect(hitCells(outline, f, 'sphere', 'touch').every((c) => cellCentre(c, f).x > 0)).toBe(true);
   });
 
   it('are none on a map with no grid, and one loop per hex group on a hex map', () => {
@@ -224,5 +239,23 @@ describe('the lit line holds on both grounds, for every damage colour', () => {
       const [r, g, b] = (strokeOf(element).match(/[\d.]+/g) ?? []).map(Number);
       expect(contrast(relLuminance([r, g, b].map((v) => v + (255 - v) * 0.7)), dark)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('the element\'s colour beside the lit outline', () => {
+  const loops: Loop[] = [[[0, 0], [50, 0], [50, 50], [0, 50]]];
+  const edge = { kind: 'polygon' as const, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] };
+  const clips = (light: boolean) => {
+    const clip = vi.fn();
+    const ctx = new Proxy({ clip } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : vi.fn()), set: (t, k, v) => ((t[k as string] = v), true) });
+    drawHitLoops(ctx as unknown as CanvasRenderingContext2D, loops, 'rgba(250, 204, 21, 0.95)', 1, light, edge);
+    return { clip, ctx };
+  };
+
+  it('is stroked again inside the shape on a light map, in its own colour and not on a dark one', () => {
+    const { clip, ctx } = clips(true);
+    expect(clip).toHaveBeenCalledOnce();
+    expect(ctx.strokeStyle).toBe('rgb(250, 204, 21)');
+    expect(clips(false).clip).not.toHaveBeenCalled();
   });
 });

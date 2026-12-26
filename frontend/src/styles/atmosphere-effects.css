@@ -19,7 +19,6 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 3; /* above vibe hue overlay (z-auto) and spirit overlay */
   overflow: hidden;
 }
 

@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { createAreaFxCache } from '../layers/drawAreaFx';
 import { areaLook, areasAnimate, areasInView, drawAreas, onGround, plateSides } from '../layers/drawAreas';
 import { recordingContext } from '@/test/recordingCanvas';
-import { hidesSight, lookOf, LOOK_RGB } from '../layers/drawAreaLooks';
-import { areaPlateY, drawAoEOverlay, plateOnEdge } from '../layers/drawOverlays';
+import { hidesSight, inset, lookOf, LOOK_RGB } from '../layers/drawAreaLooks';
+import { areaPlateY, drawAoEOverlay, plateOnEdge, sectorPlate } from '../layers/drawOverlays';
 import type { MapArea } from '@/types/areas';
 import type { AreaFrame } from '../aoeGeometry';
 
@@ -172,5 +172,62 @@ describe('the burst of an instant spell', () => {
   it('plays though nothing else on the map moves, and not where motion is off', () => {
     expect(burst(true)).toBe(true);
     expect(burst(false)).toBe(false);
+  });
+});
+
+describe('a player\'s fog over one area and not the next', () => {
+  const areas = [area({ id: 'theirs', label: 'Moonbeam' }), area({ id: 'mine', label: 'Web' })];
+  const draw = () => {
+    const { ctx, calls } = recordingContext(document.createElement('canvas'));
+    const order: string[] = [];
+    drawAreas(ctx, {
+      areas, frame, showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
+      fog: { lies: (a) => a.id === 'theirs', punch: (g) => { order.push(g === ctx ? 'punch map' : 'punch buffer'); }, clip: (g) => { order.push(g === ctx ? 'clip map' : 'clip buffer'); g.clip(); } },
+      tokenLayer: document.createElement('canvas'),
+    }, viewport);
+    return { order, calls };
+  };
+
+  it('punches the fog out of the ground of its areas alone, once, and lays that on top', () => {
+    const buffer = recordingContext(document.createElement('canvas'));
+    const made = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(buffer.ctx as never);
+    const { order, calls } = draw();
+    made.mockRestore();
+    // Once for their ground; their name plate is clipped on the map.
+    expect(order).toEqual(['punch buffer', 'clip map']);
+    // The viewer's own ground is laid down first, then the punched one.
+    expect(calls.filter((c) => c.method === 'drawImage')).toHaveLength(2);
+  });
+
+  it('clips each of their draws where there is no buffer, and no clip outlives its draw', () => {
+    const { order, calls } = draw();
+    // The ground with its wisps, and the name plate.
+    expect(order).toEqual(['clip map', 'clip map']);
+    let depth = 0;
+    const depths: number[] = [];
+    for (const c of calls) {
+      if (c.method === 'save') depth++;
+      if (c.method === 'restore') depth--;
+      if (c.method === 'clip') depths.push(depth);
+    }
+    expect(depth).toBe(0);
+    expect(Math.min(...depths)).toBeGreaterThan(0);
+  });
+});
+
+describe('the calm middle of a shape with corners', () => {
+  it('moves every side the same distance inwards, whichever way the corners run', () => {
+    const line = [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 50 }, { x: 0, y: 50 }];
+    const moved = [{ x: 10, y: 10 }, { x: 290, y: 10 }, { x: 290, y: 40 }, { x: 10, y: 40 }];
+    expect(inset(line, 10)).toEqual(moved);
+    expect(inset([...line].reverse(), 10)).toEqual([...moved].reverse());
+  });
+});
+
+describe('a 90-degree cone\'s plate', () => {
+  it('stands on the higher of its two straight sides, halfway out from the caster', () => {
+    const at = sectorPlate({ kind: 'sector', centre: { x: 100, y: 100 }, radius: 200, from: 0, to: Math.PI / 2 });
+    expect(at.x).toBeCloseTo(200);
+    expect(at.y).toBeCloseTo(100);
   });
 });

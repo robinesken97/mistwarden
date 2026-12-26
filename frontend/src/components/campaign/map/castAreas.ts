@@ -49,6 +49,10 @@ export interface CastAreas {
 export const shownInPreview = (areas: readonly MapArea[], casters: ReadonlyMap<string, string>, drawn: ReadonlyArray<{ id: string }>): MapArea[] =>
   areas.filter((a) => [casters.get(a.id), a.followTokenId].every((id) => !id || drawn.some((t) => t.id === id)));
 
+/** Whether a player's hand-painted fog lies over an area: every cast, and a placed area they did not place that follows no token of theirs. */
+export const liesUnderFog = (area: Pick<MapArea, 'authorId' | 'followTokenId'>, viewerId: string | null | undefined, own: (tokenId: string) => boolean): boolean =>
+  (!viewerId || area.authorId !== viewerId) && !(area.followTokenId && own(area.followTokenId));
+
 export function castAreas(
   { events, moments }: Pick<CombatEventsState, 'events' | 'moments'>,
   at: { mapId: string; gridSize: number; round: number | null; now?: number },

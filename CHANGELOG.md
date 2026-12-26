@@ -84,6 +84,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A spell or feature with an area, cast from a sheet or a stat block, shows its shape to everyone who can see its caster: it bursts once, stands as its outline, and leaves the map once its damage is applied or the cast is undone. A caster under the map's manual fog counts as one the players cannot see, in the log and on the save's card too. A template placed by hand stays until it is deleted.
 - For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
+- The weather lies on the ground, under the tokens with their names and rings.
+- On a player's screen the painted fog now also covers spell areas placed by the DM or another player; their own stay visible, and a covered one does not open on a tap.
+- A drawing's text stands on the map's label plate, the ruler has a dark hem, and the DM's light rings are visible on dark maps.
+
+### Changed (the spell area tool)
+- **Place area** stands in the "..." menu of a spell or item row (also by right click or long press), no longer beside Cast.
+- For players, **Place for everyone** is on at first where they may place areas, and the card says that it shows an area and spends nothing.
 
 ### Added (a creature's spell slots and daily spells)
 - A creature's stat block lists its spells by level under Spellcasting, with the level's slot dots. A spent "x/day" spell says "Used" and offers "Undo". "Cast" chooses the target on the map like any attack and spends the slot or use by the campaign's "Spell slots on cast". With none left the DM may still cast it. Only the DM sees them.

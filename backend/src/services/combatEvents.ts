@@ -1151,8 +1151,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       delete event.onSuccess;
     }
     const waits = isCast && await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
-    if (!waits) await sendShape(io, campaignId, event);
     await concentrate();
+    if (!waits) await sendShape(io, campaignId, event);
     await spoken();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }

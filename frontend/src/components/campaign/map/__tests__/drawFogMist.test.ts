@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { drawFog, mistTileBoost } from '../layers/drawFog';
+import { clipOutFog, drawFog, mistTileBoost } from '../layers/drawFog';
 import type { Viewport } from '../layers/types';
 
 function recordingContext() {
@@ -42,5 +42,39 @@ describe('the mist tile on screen', () => {
 
   it.each([[0.8], [1], [3]])('keeps its map size at zoom %s', (zoom) => {
     expect(mistTileBoost(zoom)).toBe(1);
+  });
+});
+
+describe('clipOutFog', () => {
+  const viewport = { zoom: 1, gridSize: 50, mapWidth: 4, mapHeight: 3, panOffset: { x: 0, y: 0 } } as Viewport;
+
+  it('cuts every hidden cell, and no revealed or exempt one, out of what is drawn after it', () => {
+    const rect = vi.fn();
+    const clip = vi.fn();
+    clipOutFog({ beginPath: vi.fn(), rect, clip } as unknown as CanvasRenderingContext2D, new Set([0, 1]), new Set([2]), viewport);
+
+    // The rectangle round everything, then the 9 cells of the 12 that stay hidden.
+    expect(rect.mock.calls).toHaveLength(10);
+    expect(clip).toHaveBeenCalledWith('evenodd');
+  });
+
+  it('cuts the fog\'s rounded corner out of a clear cell as well', () => {
+    const moveTo = vi.fn();
+    clipOutFog({ beginPath: vi.fn(), rect: vi.fn(), moveTo, lineTo: vi.fn(), closePath: vi.fn(), clip: vi.fn() } as unknown as CanvasRenderingContext2D, new Set([0]), undefined, viewport);
+    // Cell 0 is clear with fog below and to its right: one triangle in that corner.
+    expect(moveTo.mock.calls).toEqual([[50, 50]]);
+  });
+
+  it('takes only the cells round a box it is given', () => {
+    const rect = vi.fn();
+    clipOutFog({ beginPath: vi.fn(), rect, clip: vi.fn() } as unknown as CanvasRenderingContext2D, new Set(), undefined, viewport, { minX: 10, minY: 10, maxX: 40, maxY: 40 });
+    // The rectangle round everything, then the box's own cell and its neighbours, not all twelve.
+    expect(rect.mock.calls).toHaveLength(5);
+  });
+
+  it('clips nothing where there is no fog', () => {
+    const clip = vi.fn();
+    clipOutFog({ clip } as unknown as CanvasRenderingContext2D, null, undefined, viewport);
+    expect(clip).not.toHaveBeenCalled();
   });
 });

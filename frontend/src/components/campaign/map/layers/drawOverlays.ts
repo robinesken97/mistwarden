@@ -320,6 +320,19 @@ export function drawRuler(
 
   ctx.save();
 
+  // A hem in the opposite shade, so the line reads on any map.
+  const hem = state.color === 'black' ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.55)';
+  ctx.strokeStyle = hem;
+  ctx.lineWidth = 4 / zoom;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.fillStyle = hem;
+  ctx.beginPath();
+  ctx.arc(x0, y0, 6 / zoom, 0, Math.PI * 2);
+  ctx.fill();
+
   // Dashed line
   ctx.setLineDash([8 / zoom, 4 / zoom]);
   ctx.strokeStyle = rulerLineColor;
@@ -351,7 +364,7 @@ export function drawRuler(
 
 import { drawEdge, drawRim, withAlpha } from './drawAreaLooks';
 import { drawMapTip } from '../mapTip';
-import { aimAngle, areaBounds, areaCellSetting, areaHitFor, areaHitsToken, placedAreaPath, pointInArea, type AreaCover, type AreaHitSetting, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
+import { aimAngle, areaBounds, areaCellSetting, areaHitFor, areaHitsToken, placedAreaPath, pointInArea, type AreaCover, type AreaHitSetting, type AreaOutline, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
 import type { GridFrame } from '@/utils/tokenCentre';
 
 export type AoEShape = 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
@@ -432,6 +445,12 @@ export interface Box { x: number; y: number; w: number; h: number }
 export const plateOnEdge = (shape: string, box: { minX: number; minY: number; maxX: number; maxY: number }): boolean =>
   shape === 'sphere' || shape === 'cylinder' || shape === 'cube' || (shape === 'line' && box.maxY - box.minY < (box.maxX - box.minX) / 2);
 
+/** Where a 90-degree cone's plate stands: on its edge, the middle of the higher of its two straight sides. */
+export function sectorPlate(o: Extract<AreaOutline, { kind: 'sector' }>): { x: number; y: number } {
+  const [a, b] = [o.from, o.to].map((at) => ({ x: o.centre.x + (Math.cos(at) * o.radius) / 2, y: o.centre.y + (Math.sin(at) * o.radius) / 2 }));
+  return a.y <= b.y ? a : b;
+}
+
 /**
  * Where a circle's size plate stands, its middle in map pixels (Robin 18.12., 02a: the middle stays free): on the top edge, or on the
  * bottom edge where the plate would cover a box (a token and its name plate) or leave the map; on the top edge when both are taken.
@@ -496,7 +515,7 @@ export function drawAoEOverlay(
   const template = (g: CanvasRenderingContext2D) => {
     drawRim(g, outline, rgb, viewport.gridSize, 0.7);
     drawEdge(g, outline, rgb, zoom);
-    if (state.hits) drawHitLoops(g, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), colour, zoom, state.lightMap);
+    if (state.hits) drawHitLoops(g, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), colour, zoom, state.lightMap, outline);
   };
   if (state.ground) state.ground(template);
   else template(ctx);
@@ -520,8 +539,7 @@ export function drawAoEOverlay(
   const label = areaSizeLabel(spec);
   const fontSize = Math.max(10, 12 / zoom);
   const round = plateOnEdge(spec.shape, areaBounds(outline));
-  let labelX = ox;
-  let labelY = oy - fontSize * 1.5;
+  let { x: labelX, y: labelY } = outline.kind === 'sector' ? sectorPlate(outline) : { x: ox, y: oy - fontSize * 1.5 };
   if (round) {
     ctx.font = plateFont(fontSize);
     const w = ctx.measureText(label).width + fontSize * 2.45;
@@ -544,7 +562,7 @@ export function drawAoEOverlay(
   ctx.restore();
   const plate = () => {
     ctx.save();
-    drawMapTip(ctx, label, labelX, labelY, fontSize, 1 / zoom, { edge: colour });
+    drawMapTip(ctx, label, labelX, labelY, fontSize, 1 / zoom, { edge: colour, dot: colour });
     ctx.restore();
   };
   if (state.plates) state.plates.push(plate);
