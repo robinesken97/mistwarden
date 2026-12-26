@@ -222,3 +222,17 @@ describe('hit points in the level-up', () => {
     }
   });
 });
+
+describe('a Life cleric made before the library named the domain spells', () => {
+  it('gets the feature and its spells with the next level, listed in that level-up', () => {
+    const cls = CLASSES.find((c) => c.name === 'Cleric')!;
+    const full = subclassOf(cls);
+    const before = { ...full, progression: { features: full.progression.features.filter((f) => f.name !== 'Domain Spells') } };
+    const state = stateFor(cls, SPECIES[0], undefined);
+    const old = buildCharacter(structuredClone(blank) as unknown as FifthEditionCharacterData, state, { ...contextFor(cls, SPECIES[0]), subclass: before });
+    expect(old.spellcasting?.spells ?? []).toEqual([]);
+    const sheet = levelUp(old, { cls, hp: 'average', library: CLASSES, subclasses: SUBCLASSES, mappings: [] }).sheet;
+    expect(features(sheet).map((f) => f.name)).toContain('Domain Spells');
+    expect(sheet.spellcasting?.spells?.filter((s) => s.alwaysPrepared).map((s) => s.name)).toEqual(['Bless', 'Cure Wounds']);
+  });
+});
