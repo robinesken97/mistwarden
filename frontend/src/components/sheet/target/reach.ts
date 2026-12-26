@@ -18,7 +18,7 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, withSituation, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings } from '@/utils/rules/targetContext';
 import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
 import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
 import { tokenCentre } from '@/utils/tokenCentre';

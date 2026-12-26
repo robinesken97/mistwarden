@@ -13,6 +13,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Exhaustion slows a speed typed by hand too, on the sheet and on the map.
 - The card for an opportunity attack closes when either creature drops to 0 hit points or leaves the map.
 
+### Added (buttons for rules the server already has)
+- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
+- **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
+- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**). Over the limit, the item that lost its option is named.
+- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
+- Initiative names the form a creature or character has taken, and the party list shows class and level.
+- **Gagged** is in the condition list.
+- An effect that lasts an hour or more says its hours, a day or more its days, not rounds.
+- The ruler outside a fight knows **Land's Stride**.
+
 ### Added (class features from 11th level on)
 - **Relentless Rage**: a raging barbarian who would drop to 0 hit points makes the Constitution save by itself and stands at 1 on a success. The DC goes up by 5 each time until a rest. Where death saves are not automatic, the app says so instead.
 - **Retaliation**: a berserker damaged by a creature within 5 feet is offered a melee attack for the reaction.
@@ -28,16 +38,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Hurl Through Hell** is offered on a hit in a fight, with its damage at the end of the warlock's next turn. **Fiendish Resilience** is resistance to the type chosen on the sheet.
 - **Cleansing Touch** has **Use** and ends one spell, a harmful one or the one you choose. A thief with **Use Magic Device** reads scrolls of any class.
 - **Archdruid**: druid spells need no spoken words and no material component without a price, in beast shape too.
-
-### Added (buttons for rules the server already has)
-- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
-- **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
-- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**). Over the limit, the item that lost its option is named.
-- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
-- Initiative names the form a creature or character has taken, and the party list shows class and level.
-- **Gagged** is in the condition list.
-- An effect that lasts an hour or more says its hours, a day or more its days, not rounds.
-- The ruler outside a fight knows **Land's Stride**.
 
 ### Fixed (small points from a test fight)
 - Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it. A grappler whose token is deleted lets go, and the held side can end a grapple whose grappler is on no map.
@@ -68,6 +68,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (Dodge)
 - Dodge no longer helps against an attacker the dodging creature cannot see, nor while it is incapacitated, grappled or restrained.
+
+### Added (fields for the new rules)
+- The creature editor of the Library has **Grows with its owner**: Armor Class, hit points, attack bonus, save DC, damage and the owner.
+- The item editor's effects offer **On a natural 1**: damage, a condition or a line of text.
+- The level-up says that the College of Lore's Additional Magical Secrets come on top of the spells known.
 
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.

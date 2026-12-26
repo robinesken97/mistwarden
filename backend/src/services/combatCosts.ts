@@ -426,15 +426,15 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   if (cost?.kind === 'bonusAttack' && cost.by === 'unlocked' && !ownTurn && inFight(state, tokenId)) {
     return claim.strict ? { ok: false, error: NOT_OPEN } : { ok: true, warnings: [...claim.problems, NOT_OPEN], undo: null };
   }
-  const flurry = !!claim.flurry && inFight(state, tokenId);
-  // Refused as the other ki moves are off the monk's turn (the DM may).
-  if (flurry && !claim.flurry!.gm && !ownTurn) return { ok: false, error: 'Not your turn' };
   if (claim.uses) {
     const { uses } = claim;
     let held: TurnEconomy[typeof uses];
     const cast = changeEconomy(campaignId, tokenId, (e) => { held = e[uses]; return held ? withoutHeld(e, uses) : null; });
     return { ok: true, warnings: claim.problems, undo: cast.ok && held ? () => changeEconomy(campaignId, tokenId, (e) => ({ ...e, [uses]: held })).ok : null };
   }
+  const flurry = !!claim.flurry && inFight(state, tokenId);
+  // Refused as the other ki moves are off the monk's turn (the DM may).
+  if (flurry && !claim.flurry!.gm && !ownTurn) return { ok: false, error: 'Not your turn' };
   const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
   const counts = flurry || inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
