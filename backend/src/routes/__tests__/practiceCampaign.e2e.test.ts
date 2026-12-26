@@ -334,7 +334,7 @@ describe('what the tour has a task for', () => {
       const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
       const { sheet } = await scoutOf(campaignId);
       expect(sheet.spellcasting!.spells!.find((s) => s.name === 'Fire Bolt')!.librarySpellId).toBe(srd.id);
-      expect((await prisma.spellTemplate.findMany({ where: { campaignId } })).map((s) => s.name).sort()).toEqual(['Burning Hands', 'Hearth Spark']);
+      expect((await prisma.spellTemplate.findMany({ where: { campaignId } })).map((s) => s.name)).not.toContain('Fire Bolt');
     } finally {
       await prisma.spellTemplate.delete({ where: { id: srd.id } });
     }

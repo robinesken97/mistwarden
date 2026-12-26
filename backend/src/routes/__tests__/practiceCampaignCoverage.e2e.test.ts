@@ -34,6 +34,7 @@ import { ATMOSPHERE_EFFECTS } from '../../services/atmosphereAudio';
 import {
   PRACTICE_CHARACTER_NAME, PRACTICE_COURTYARD_NAME, PRACTICE_LINKED_ITEM, PRACTICE_MOUNT_NAME, PRACTICE_NOTE_FOLDER, PRACTICE_REVEALED_NAME,
   PRACTICE_SCENE_FOLDER, PRACTICE_SESSION_NUMBER, PRACTICE_WILDS_FOLDER, PRACTICE_WILDS_NAME,
+  PRACTICE_SCOUT_SPELLS,
 } from '../../services/practiceCampaign';
 import type { Token } from '../../websocket/shared';
 import { ROLL_KINDS } from '../../validators/dice';
@@ -92,6 +93,9 @@ const tokensOf = (c: Content) => c.maps.flatMap((m) => m.tokens as unknown as To
 type SheetRow = { name: string; libraryItemId?: string; librarySpellId?: string; libraryAppliedId?: string; librarySyncedAt?: string };
 const heroSheetOf = (c: Content) =>
   c.characters.find((ch) => ch.name === PRACTICE_CHARACTER_NAME)!.data as { inventory?: SheetRow[]; spellcasting?: { spells?: SheetRow[] } };
+
+/** The campaign's spells of its own, leaving out the copies of Practice Scout's SRD spells. */
+const ownSpells = (c: Content) => c.spellTemplates.filter((s) => !PRACTICE_SCOUT_SPELLS.includes(s.name));
 
 type Agent = ReturnType<typeof request.agent>;
 type Roll = { kind: string | null; expression: string; secret: boolean; breakdown: { rolls: Array<{ results?: number[]; kept?: number[] }> } };
@@ -199,9 +203,9 @@ describe('the practice campaign', () => {
     const flaskRow = heroSheetOf(c).inventory!.find((r) => r.libraryItemId === flask.id)!;
     expect(flaskRow).toMatchObject({ name: PRACTICE_LINKED_ITEM, libraryAppliedId: flask.id });
     expect(Date.parse(flaskRow.librarySyncedAt!)).toBeLessThan(flask.updatedAt.getTime());
-    // The Spell Library: a campaign spell, linked from the sheet and in step with it. The others are Practice Scout's, made
-    // for a library without the SRD's.
-    expect(c.spellTemplates.map((s) => s.name).sort()).toEqual(['Burning Hands', 'Fire Bolt', 'Hearth Spark']);
+    // The Spell Library: a campaign spell, linked from the sheet and in step with it. Practice Scout's are copies here only
+    // where the library has none, which other suites sharing the database decide.
+    expect(ownSpells(c).map((s) => s.name)).toEqual(['Hearth Spark']);
     const spell = c.spellTemplates.find((s) => s.name === 'Hearth Spark')!;
     expect(heroSheetOf(c).spellcasting!.spells).toEqual([expect.objectContaining({
       name: spell.name, librarySpellId: spell.id, libraryAppliedId: spell.id, librarySyncedAt: spell.updatedAt.toISOString(),
@@ -247,7 +251,7 @@ describe('the practice campaign', () => {
       characters: c.characters.length,
       assets: c.assets.length,
       items: c.itemTemplates.length,
-      spells: c.spellTemplates.length,
+      spells: ownSpells(c).length,
     });
     expect(counts(after)).toEqual(counts(made));
     expect(after.sessions.map((s) => [s.sessionNumber, s.endedAt === null]).sort()).toEqual([[0, false], [1, true]]);
