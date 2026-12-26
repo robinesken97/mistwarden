@@ -40,7 +40,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ status: 'connected', error: null, reconnect: () => undefined }),
   useOptionalWebSocket: () => null,
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
+vi.mock('@/contexts/AuthContext', async () => ({ AuthContext: (await import('react')).createContext(undefined), useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn() } }));

@@ -26,6 +26,7 @@ import { endAreas } from './areaZones';
 import { clearEffectConditions, endEffectsOfCharacter, resendEffects, type EndedRow } from './effects';
 import { loseHeldSpells } from './heldSpells';
 import { skipCardsOf } from './reactions';
+import { syncStandIns } from './standIn';
 import { summonsAfterCharacter } from './summons';
 
 /** What ended with one character, for effectsLeft once the transaction has committed. */
@@ -46,6 +47,7 @@ export async function endEffectsLeaving(tx: Prisma.TransactionClient, where: Pri
 /** What follows once they are out, at the table left behind (the head of this file). Never throws: the change it follows stands. */
 export async function effectsLeft(left: readonly LeftEffects[]): Promise<void> {
   for (const { campaignId, characterId, ended } of left) {
+    await syncStandIns(campaignId);
     try {
       const io = getSocketInstance();
       // Whether anything ended or not: sent only then, it would tell the players of an effect the DM hides.

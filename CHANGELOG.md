@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - The DM can give a 5E character a lasting change (a lower hit point maximum or ability score, a resistance or immunity, a curse) from the **Effects** tab or the token's menu. Casting Greater Restoration or Remove Curse at such a character lets the DM choose what it ends.
+- **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
 
 ### Changed
 

@@ -157,6 +157,7 @@ model User {
   personalNotes       PersonalNote[]
   aiDrafts            AiDraft[]
   diceMacros          DiceMacro[]
+  standIns            CharacterStandIn[]
   mapExplorations     MapExploration[]
   drawings            MapDrawing[]
   mapAreas            MapArea[]
@@ -241,7 +242,7 @@ model Campaign {
 
   // Mistwarden, 2026-12-26: hours without play after which an open session ends
   // by itself (services/sessionEnd.ts). 0: never.
-  endSessionAfterHours Int @default(24)
+  endSessionAfterHours Int       @default(24)
   // When the initiative tracker was last written: a turn passed is play. Omitted
   // from every read like combatState.
   combatChangedAt      DateTime?
@@ -263,8 +264,8 @@ model Campaign {
   // Mistwarden, 2026-12-13: whether players may ask the server's AI for a draft
   // (a character backstory, a session summary), and how many drafts each player
   // gets per UTC day in this campaign. Off by default; the GM turns it on.
-  playersMayUseAi Boolean @default(false)
-  aiDraftsPerDay  Int     @default(10)
+  playersMayUseAi Boolean   @default(false)
+  aiDraftsPerDay  Int       @default(10)
   aiDrafts        AiDraft[]
 
   // Mistwarden, 2026-12-06: players may read the text of a library row
@@ -407,6 +408,7 @@ model Campaign {
   invitations         CampaignInvitation[]
   maps                Map[]                @relation("CampaignMaps")
   characters          Character[]
+  standIns            CharacterStandIn[]
   messages            Message[]
   diceRolls           DiceRoll[]
   combatEvents        CombatEvent[]
@@ -716,6 +718,7 @@ model Character {
   deathSaveProposals DeathSaveProposal[]
   activeEffects      ActiveEffect[]
   itemSecrets        ItemSecret[]
+  standIn            CharacterStandIn?
 
   // Metadata
   createdAt DateTime @default(now())
@@ -724,6 +727,23 @@ model Character {
   @@index([userId])
   @@index([campaignId])
   @@index([gameSystem])
+}
+
+/// Mistwarden, 2026-12-26: who plays a character while its owner is away, named by the DM. A row of its own, so no payload, copy or export of a character carries it. In force as services/standIn.ts reads it.
+model CharacterStandIn {
+  characterId String    @id
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  // The campaign and the owner it was named in and for: with either changed it is over.
+  campaignId  String
+  campaign    Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  ownerId     String
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The session it was named for, and in force only while that one is open; null: until the DM takes it back.
+  sessionId   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([campaignId])
 }
 
 // Mistwarden, 2026-12-12: a death save outcome proposed in the campaign's
@@ -1368,66 +1388,66 @@ model CreatureTemplate {
 /// and the frontend's resolveSpellByName). Placing one on a map copies its
 /// area into a MapArea, which keeps only the id as a reference.
 model SpellTemplate {
-  id              String      @id @default(uuid())
-  name            String
+  id                 String      @id @default(uuid())
+  name               String
   /// "srd" for the seeded spells, "custom:<tag>" for one imported from Markdown, "custom" for every other
-  source          String      @default("custom")
-  gameSystem      GameSystem?
+  source             String      @default("custom")
+  gameSystem         GameSystem?
   /// Null for an SRD or instance spell, set for a campaign's own
-  campaignId      String?
-  campaign        Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  campaignId         String?
+  campaign           Campaign?   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   /// Null for the SRD spells, and once the author's account is deleted
-  createdById     String?
-  createdBy       User?       @relation("SpellTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  createdById        String?
+  createdBy          User?       @relation("SpellTemplateAuthor", fields: [createdById], references: [id], onDelete: SetNull)
   /// 0 for a cantrip
-  level           Int         @default(0)
-  school          String?
-  castingTime     String?
-  range           String?
-  components      String?
-  duration        String?
-  concentration   Boolean     @default(false)
-  ritual          Boolean     @default(false)
-  description     String      @default("")
+  level              Int         @default(0)
+  school             String?
+  castingTime        String?
+  range              String?
+  components         String?
+  duration           String?
+  concentration      Boolean     @default(false)
+  ritual             Boolean     @default(false)
+  description        String      @default("")
   /// { shape, sizeFt, widthFt? } as a MapArea takes it, or null for none
-  area            Json?
+  area               Json?
   /// How a placed area looks (validators/areaLimits.ts AREA_ELEMENTS)
-  element         String      @default("none")
+  element            String      @default("none")
   /// Mechanics read from the description (services/spellMechanics.ts), or given:
   /// "8d6 fire", several joined by "; "
-  damage          String?
+  damage             String?
   /// "dexterity" and the like: the saving throw it asks for
-  saveAbility     String?
+  saveAbility        String?
   /// "melee" or "ranged" spell attack
-  attackType      String?
+  attackType         String?
   /// Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip's step ("cantrip:1d10")
-  higherLevel     String?
+  higherLevel        String?
   /// Hit points the spell gives back: dice, a flat bonus and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15", "70"); grown by higherLevel like damage
-  healing         String?
+  healing            String?
   /// Darts or rays the spell makes at its own level (Magic Missile 3); each is its own spell attack where attackType is set
   projectiles        Int?
   /// More of them per slot level above the spell's (1)
   projectilesPerSlot Int?
   /// Damage on a hit at the end of the target's next turn, as damage gives it ("2d4 acid"); not in damage; grown by higherLevel like damage
-  delayedDamage   String?
+  delayedDamage      String?
   /// What a missed spell attack still deals: "half" of the damage on a hit, or "none"
-  missEffect      String?
+  missEffect         String?
   /// Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel
-  hpPool          String?
+  hpPool             String?
   /// Damage (and healing) that casting does not roll: a rider, retaliation, a later turn. Null keeps the reading by SRD name
-  noCastDamage    Boolean?
+  noCastDamage       Boolean?
   /// The damage entries are one sum (true) or alternatives (false). Null keeps the reading by SRD name
-  damageAddsUp    Boolean?
+  damageAddsUp       Boolean?
   /// The damage entries higherLevel grows: "all", or damage types (the first entry of one); null grows the first
-  scaledDamage    String?
+  scaledDamage       String?
   /// What a successful saving throw leaves of the damage: "half" or "none"; null keeps half
-  saveEffect      String?
+  saveEffect         String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
-  castingTimeKind String?
+  castingTimeKind    String?
   /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known
-  classes         String[]    @default([])
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  classes            String[]    @default([])
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
 
   @@index([campaignId])
   @@index([source])

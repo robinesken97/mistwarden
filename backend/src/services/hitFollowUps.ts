@@ -63,7 +63,7 @@ import { tellGms } from './falls';
 import { giveLasting } from './lastingChanges';
 import { sheetReadByAll } from './sheetHp';
 import { gmRoller, rollForMember } from './dice';
-import { NAMED, applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
+import { NAMED, applyEffect, campaignEffectsMode, endRows, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
@@ -288,13 +288,12 @@ export async function offerFollowUps(io: Server, campaignId: string, event: Comb
   event.offered = [...(event.offered ?? []), { name: next.name, spent: false }];
   event.stage = 'awaitingReaction';
   await waits();
-  const seen = actor.controlledBy ? (await seenBy(campaignId, [{ userId: actor.controlledBy, role: 'PLAYER' }])).get(actor.controlledBy) : undefined;
-  const known = !actor.controlledBy || seen?.tokenIds.has(target.creature.tokenId) === true;
+  const known = await sentToItsPlayers(campaignId, actor, target.creature.tokenId);
   const words = (who: string, name: string | undefined): OfferWords => ({
     triggerTokenId: name ? target.creature.tokenId : null, triggerName: name ?? UNKNOWN_CREATURE, text: `${who} hit ${name ?? UNKNOWN_CREATURE}: ${next.name}${next.price ? ` for ${next.price}` : ''}?`,
   });
   const { automation } = await campaignSettings(campaignId);
-  return !!(await offerReaction(io, campaignId, actor.controlledBy ?? null, {
+  return !!(await offerReaction(io, campaignId, actor, {
     kind: 'event', eventId: event.id, reactorTokenId: actor.id, mapId: event.actor.mapId, reactorName: event.actor.name,
     ...words('You', known ? target.creature.name : undefined), mode,
     options: next.options ? next.options.map((option) => ({ key: option, name: option })) : [{ key: next.name, name: `${next.name} (${next.price})` }],

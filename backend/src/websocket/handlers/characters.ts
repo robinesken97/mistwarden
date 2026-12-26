@@ -81,6 +81,7 @@ import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, sheetHitAfterDefenses, type StoredForm } from '../../services/transform';
 import { SHARE_DEALT, claimShare } from '../../services/areaZones';
 import { immersedAgainst } from '../../services/immersion';
+import { playsSheet } from '../../utils/standIns';
 
 /** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
 const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
@@ -806,7 +807,7 @@ async function characterToChange(socket: AuthenticatedSocket, campaignId: string
     refuseRequest(socket, ack, 'Spectators cannot change a character');
     return null;
   }
-  if (character.userId !== socket.userId && socket.role !== 'GM') {
+  if (!playsSheet(socket.userId, character) && socket.role !== 'GM') {
     refuseRequest(socket, ack, notYours);
     return null;
   }
@@ -1720,7 +1721,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const result = { characterId, spell: taken.spell, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {
         const { role, userId } = s as unknown as AuthenticatedFields;
-        if (role === 'GM' || (role !== 'SPECTATOR' && userId === character.userId)) s.emit('concentration.result', { ...result, ...((role === 'GM' || !hidden) && numbers) });
+        if (role === 'GM' || (role !== 'SPECTATOR' && playsSheet(userId, character))) s.emit('concentration.result', { ...result, ...((role === 'GM' || !hidden) && numbers) });
       }
     } catch (error) {
       logger.error('concentration.roll failed', { err: error });

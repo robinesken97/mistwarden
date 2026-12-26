@@ -28,7 +28,8 @@ vi.mock('@/hooks/queries', async (importOriginal) => ({
 vi.mock('@/contexts/ToastContext', () => ({
   useToast: () => ({ showToast }),
 }));
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('@/contexts/AuthContext', async () => ({
+  AuthContext: (await import('react')).createContext(undefined),
   useAuth: () => ({ user: { id: 'user-1', platformRole: 'USER' } }),
 }));
 vi.mock('@/services/api', () => {

@@ -1649,9 +1649,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `character.form.revert` | Any member | CHARACTER.FORM.REVERT: back to the character's own shape; of a feature the character's owner or the GM, of a spell the GM or whoever runs its caster, never a spectator. |
 | `character.form.start` | Any member | CHARACTER.FORM.START: the character takes a creature's shape from the Creature Library, by a feature use or a spell; the character's owner or the GM, never a spectator. |
 | `character.form.view` | Any member | CHARACTER.FORM.VIEW: the form and its values over the sheet; whoever reads the sheet whole (services/sheetHp.ts sheetReadRule). |
-| `character.hitdice.spend` | GM, or the character's owner, never a spectator | spend one 5E hit die. |
-| `character.hp.temporary` | GM, or the character's owner, never a spectator | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
-| `character.hp.update` | GM, or the character's owner, never a spectator | — |
+| `character.hitdice.spend` | Any member | spend one 5E hit die. |
+| `character.hp.temporary` | Any member | CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit points in place of any it has. |
+| `character.hp.update` | Any member | — |
 | `character.lasting.end` | GM only | the GM ends lasting changes on a character. |
 | `character.lasting.give` | GM only | the GM gives a 5E character a lasting change: a drain, a curse, a boon (services/lastingChanges.ts). |
 | `chat.message` | Any member | User sends chat message. |
@@ -1664,16 +1664,16 @@ _Who may send it is read from the shared permission predicates each handler call
 | `combat.request` | GM and players | an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it. |
 | `combat.resolve` | GM only | the GM resolves an event at once, rolling every save still pending and a waiting hit's own damage (CombatEventIdSchema). |
 | `combat.save` | GM and players | a pending save answered by its creature's player or the GM: roll it, a d20 rolled at the table, or let it fail (CombatSaveAnswerSchema). |
-| `concentration.dismiss` | GM, or the character's owner, never a spectator | CONCENTRATION.DISMISS: the oldest concentration save owed taken off unrolled (rolled at the table by hand, or not wanted). |
-| `concentration.roll` | GM, or the character's owner, never a spectator | CONCENTRATION.ROLL: the oldest Constitution save the 5E character owes for damage taken while concentrating (utils/concentrationSaves.ts), rolled on the server and logged as any roll: 1d20 plus the sheet's Constitution save, in `mode` (the roller's pick), for the token `tokenId` on `mapId` where given (masked or secret as that token's own rolls are, services/dice.ts) and secret with `secret`. |
+| `concentration.dismiss` | Any member | CONCENTRATION.DISMISS: the oldest concentration save owed taken off unrolled (rolled at the table by hand, or not wanted). |
+| `concentration.roll` | Any member | CONCENTRATION.ROLL: the oldest Constitution save the 5E character owes for damage taken while concentrating (utils/concentrationSaves.ts), rolled on the server and logged as any roll: 1d20 plus the sheet's Constitution save, in `mode` (the roller's pick), for the token `tokenId` on `mapId` where given (masked or secret as that token's own rolls are, services/dice.ts) and secret with `secret`. |
 | `condition.source` | GM only | the GM says which creature a Charmed or Frightened condition ticked by hand comes from, or that none does. |
 | `contest.roll` | GM and players | one side of a contest rolls its check on the server (ContestRollSchema). |
 | `contest.start` | GM and players | start a Grapple or Shove contest against a creature on the same map, at most one size larger (ContestStartSchema); a player is refused a larger one, the GM's answer carries a `warning`; `slot: 'bonus'` where something done this turn opened it (`economy.open`). |
-| `deathSave.accept` | GM, or the character's owner, never a spectator | DEATHSAVE.ACCEPT: apply a death save outcome the server proposed in `suggest` mode (`proposalId`, an id from `deathSave.proposals`). |
-| `deathSave.dismiss` | GM, or the character's owner, never a spectator | DEATHSAVE.DISMISS: an open proposal (`proposalId`) declined: dropped unapplied, for the owner and the GM alike. |
-| `deathSave.proposals.request` | GM, or the character's owner, never a spectator | DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back as `deathSave.proposals` to this socket alone, for its owner or the GM. |
-| `deathSave.propose` | GM, or the character's owner, never a spectator | DEATHSAVE.PROPOSE: the sheet changed the hit points itself (a save, not character.hp.update) in `suggest` mode, and this keeps what that change proposes, as character.hp.update keeps its own: `reason` damage or critical at 0 hit points, healed from 0. |
-| `deathSave.roll` | GM, or the character's owner, never a spectator | DEATHSAVE.ROLL: a 5E character at 0 hit points makes a death saving throw. |
+| `deathSave.accept` | Any member | DEATHSAVE.ACCEPT: apply a death save outcome the server proposed in `suggest` mode (`proposalId`, an id from `deathSave.proposals`). |
+| `deathSave.dismiss` | Any member | DEATHSAVE.DISMISS: an open proposal (`proposalId`) declined: dropped unapplied, for the owner and the GM alike. |
+| `deathSave.proposals.request` | Any member | DEATHSAVE.PROPOSALS.REQUEST: the open proposals of a character, sent back as `deathSave.proposals` to this socket alone, for its owner or the GM. |
+| `deathSave.propose` | Any member | DEATHSAVE.PROPOSE: the sheet changed the hit points itself (a save, not character.hp.update) in `suggest` mode, and this keeps what that change proposes, as character.hp.update keeps its own: `reason` damage or critical at 0 hit points, healed from 0. |
+| `deathSave.roll` | Any member | DEATHSAVE.ROLL: a 5E character at 0 hit points makes a death saving throw. |
 | `dice.clearHistory` | GM only | GM clears dice roll history (GM-only). |
 | `dice.roll` | GM and players | User rolls dice Validates expression, calculates result, saves to database, and broadcasts. |
 | `door.knock` | GM only | Knock cast on a door (services/doorLocks.ts): a mundane lock is unlocked, an Arcane Lock suppressed for 10 minutes. |
@@ -1700,8 +1700,8 @@ _Who may send it is read from the shared permission predicates each handler call
 | `exploration:request` | Any member | what this user has explored on a map. |
 | `exploration:reset` | GM only | GM forgets every player's explored areas on a map. |
 | `exploration:reveal` | Any member | a player's vision covered these cells; remember them (a GM names a player with userId to record theirs). |
-| `feature.chance` | GM, or the character's owner, never a spectator | use a feature that works by chance (Divine Intervention: percentile dice at or below the cleric level) (FeatureChanceSchema); the server rolls, spends the use and its action, and after a success holds the feature back for its days; answered with `success`, `rolled` and `atMost`. |
-| `feature.heal` | GM, or the character's owner, never a spectator | use a feature that heals (Lay on Hands, Preserve Life, Second Wind, Wholeness of Body) on the character or creatures it is sent (FeatureHealSchema); its points or use and its action are spent and the healing given at once; answered with what was spent and, where the sender may know it, what each creature gained. |
+| `feature.chance` | Any member | use a feature that works by chance (Divine Intervention: percentile dice at or below the cleric level) (FeatureChanceSchema); the server rolls, spends the use and its action, and after a success holds the feature back for its days; answered with `success`, `rolled` and `atMost`. |
+| `feature.heal` | Any member | use a feature that heals (Lay on Hands, Preserve Life, Second Wind, Wholeness of Body) on the character or creatures it is sent (FeatureHealSchema); its points or use and its action are spent and the healing given at once; answered with what was spent and, where the sender may know it, what each creature gained. |
 | `fog:operation` | GM only | GM applies a fog operation (reveal/hide cells). |
 | `fog:request_state` | Any member | Any campaign member requests current fog state on (re)join. |
 | `initiative.add` | GM only | GM adds a token to the combatant list. |
@@ -1719,12 +1719,12 @@ _Who may send it is read from the shared permission predicates each handler call
 | `initiative.rollGroup` | GM only | GM rolls for several tokens at once, one roll for identical creatures; the groups are in the GM's answer alone. |
 | `initiative.set` | GM only | GM manually sets a token's initiative value. |
 | `initiative.start` | GM only | GM begins combat (round 1, first combatant active); `surprised` names who is surprised. |
-| `item.ammo.recover` | GM, or the character's owner, never a spectator | the minute's search after the battle: half the ammunition each row fired comes back (AmmoRecoverSchema); answered with what came back. |
-| `item.ammo.spend` | GM, or the character's owner, never a spectator | one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. |
-| `item.charges.cast` | GM, or the character's owner, never a spectator | cast a spell from a wand or staff, its charges spent (ChargesCastSchema); answered with the level, the save DC and attack bonus it uses, and what is left. |
-| `item.identify.ask` | GM, or the character's owner, never a spectator | the character's owner alone asks the DM what an item in its inventory is (IdentifyAskSchema); answered with `asked` alone, whatever the item is. |
-| `item.scroll.read` | GM, or the character's owner, never a spectator | read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots, or taken from `typed` where the table rolls real dice (ScrollReadSchema); with `look: true` only how it would be read, nothing rolled or used up; answered with the reading and whether the scroll is used up. |
-| `item.use` | GM, or the character's owner, never a spectator | use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent, or basic poison on a `weapon` or ammunition of the same inventory (the action and one vial), or read a Manual or Tome (its score 2 higher on the sheet, the book used up) (ItemUseSchema); sent again with its `requestId` it is answered as the first time, with `repeated: true`; answered with whether it did anything, what was spent and what is left. |
+| `item.ammo.recover` | Any member | the minute's search after the battle: half the ammunition each row fired comes back (AmmoRecoverSchema); answered with what came back. |
+| `item.ammo.spend` | Any member | one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. |
+| `item.charges.cast` | Any member | cast a spell from a wand or staff, its charges spent (ChargesCastSchema); answered with the level, the save DC and attack bonus it uses, and what is left. |
+| `item.identify.ask` | Any member | the character's owner alone asks the DM what an item in its inventory is (IdentifyAskSchema); answered with `asked` alone, whatever the item is. |
+| `item.scroll.read` | Any member | read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots, or taken from `typed` where the table rolls real dice (ScrollReadSchema); with `look: true` only how it would be read, nothing rolled or used up; answered with the reading and whether the scroll is used up. |
+| `item.use` | Any member | use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent, or basic poison on a `weapon` or ammunition of the same inventory (the action and one vial), or read a Manual or Tome (its score 2 higher on the sheet, the book used up) (ItemUseSchema); sent again with its `requestId` it is answered as the first time, with `repeated: true`; answered with whether it did anything, what was spent and what is left. |
 | `light:add` | GM only | GM places a single light source. |
 | `light:remove` | GM only | GM removes a light source by id. |
 | `light:update` | GM only | GM updates a light source (position, radius, color, enabled, etc.). |

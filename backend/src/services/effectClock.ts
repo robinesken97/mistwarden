@@ -39,6 +39,7 @@
  * Every row that ends here takes off the conditions it set (services/effectConditions.ts).
  */
 
+import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -166,7 +167,7 @@ async function auraKeptFrom(campaignId: string, row: HookRow, effect: Effect, us
 }
 
 /**
- * Tell the GM, and the target's owner unless the row is hidden. For a hidden
+ * Tell the GM, and who plays the target unless the row is hidden. For a hidden
  * row the owner is told `hiddenText` instead where one is given, with no
  * effect name or id, so a notice never names what the GM hid. `ownerText`:
  * the owner's words where they differ from the GM's. An owner who is not sent the holder of an aura is told nothing of it.
@@ -176,11 +177,14 @@ export async function tell(io: Server, campaignId: string, row: HookRow, effect:
   const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
   const payload = { effectId: row.id, effect: effect.name, text, ...where, ...more };
   const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
-  const owner = ownerId !== null && (await auraKeptFrom(campaignId, row, effect, ownerId)) ? null : ownerId;
+  const told = new Set<string | undefined>();
+  for (const player of ownerId === null ? [] : row.targetCharacterId ? sheetPlayers({ id: row.targetCharacterId, userId: ownerId }) : [ownerId]) {
+    if (!(await auraKeptFrom(campaignId, row, effect, player))) told.add(player);
+  }
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('effect.hook', payload);
-    else if (owner !== null && role !== 'SPECTATOR' && userId === owner && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
+    else if (told.has(userId) && role !== 'SPECTATOR' && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
   }
 }
 
@@ -477,7 +481,7 @@ interface SaveRoller {
    * A plain creature's (a stat block, no sheet): its roll tells its save bonus, so it is the GM's and its controller's
    * alone, as a combat event sends it (combatEventView.ts readsSave). `controlledBy` is the token's controller, if any.
    */
-  statBlock?: { controlledBy: string | null };
+  statBlock?: { controlledBy: string | null; standIn?: string };
 }
 
 const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
@@ -575,7 +579,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined);
     return {
       traits: byTrait.map((r) => r.label), bonus: value.value, terms: [...value.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
-      statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },
+      statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null, standIn: tokenPlayers(token)[1] },
     };
   }
   return null;
@@ -711,7 +715,10 @@ export async function rollRowSave(
   const secret = row.hidden || roller.secret === true || keptToController;
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
   if (!by) return null;
-  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  // Kept to the player it is made as, it reaches the one who stands in for them too.
+  const standIn = controller && (roller.statBlock ? roller.statBlock.standIn : standInOf(row.targetCharacterId)?.userId);
+  const kept = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  const audience = standIn ? { sentTo: [...new Set([...kept?.sentTo ?? [], standIn])], shapeOnly: (kept?.shapeOnly ?? []).filter((id) => id !== standIn) } : kept;
   // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's, a GM's secret event's) counts them.
   const read = by.role !== 'GM' || !!audience?.sentTo.length
     || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);

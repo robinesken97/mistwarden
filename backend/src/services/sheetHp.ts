@@ -52,6 +52,7 @@ import { characterSheets } from './sides';
 import type { SheetIdSent } from '../utils/spirit-layer';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import type { NamedTo } from './dice';
+import { playsSheet, playsToken } from '../utils/standIns';
 
 /** Who reads: a socket's or a request's user and campaign role. */
 export interface HpReader { userId?: string; role?: string }
@@ -85,7 +86,7 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
   const asking = new Map<string, string>();
   for (const r of readers) {
     if (!r.userId || r.role === 'GM') continue;
-    if (sheets.some((s) => npcSheets.has(s.id) && s.userId !== r.userId)) asking.set(r.userId, r.role ?? 'SPECTATOR');
+    if (sheets.some((s) => npcSheets.has(s.id) && !playsSheet(r.userId, s))) asking.set(r.userId, r.role ?? 'SPECTATOR');
   }
   const seen = asking.size === 0 ? new Map<string, Seen>() : sight ?? await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
   // Per reader, the NPC sheets a token sent to them with its hit points is bound to, and those a token they control is
@@ -112,7 +113,7 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
   }
   const whole: SheetHpRule = (reader, sheet) =>
     reader.role === 'GM'
-    || (!!reader.userId && reader.userId === sheet.userId)
+    || playsSheet(reader.userId, sheet)
     || pcSheets.has(sheet.id)
     || (!!reader.userId && viaControl.get(reader.userId)?.has(sheet.id) === true);
   return {
@@ -169,7 +170,7 @@ export async function sheetIdsSentTo(
   return (reader) => Object.assign((characterId: string) => {
     const sheet = byId.get(characterId);
     return !!sheet && rule.named(reader, sheet);
-  }, { owns: (characterId: string) => !!reader.userId && byId.get(characterId)?.userId === reader.userId });
+  }, { owns: (characterId: string) => playsSheet(reader.userId, byId.get(characterId)) });
 }
 
 /** sheetIdsSentTo for the tokens given, as each reader is sent them, with the hit points of the sheets behind a hidden name (utils/spirit-layer.ts tokenForRecipient `hpOf`). */
@@ -423,7 +424,7 @@ export async function characterSentTo<C extends { id: string; campaignId: string
  * in step goes by what it holds. Mistwarden, 2026-12-25.
  */
 async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: readonly HpReader[], gone: readonly Token[] = [], by = seenBy): Promise<(reader: HpReader) => boolean> {
-  const players = new Map(readers.flatMap((r) => (r.userId && r.role !== 'GM' && r.userId !== sheet.userId ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
+  const players = new Map(readers.flatMap((r) => (r.userId && r.role !== 'GM' && !playsSheet(r.userId, sheet) ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
   const seen = await by(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   return ({ userId, role }) => {
     const s = role === 'GM' ? undefined : seen.get(userId ?? '');
@@ -431,7 +432,7 @@ async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: re
     const bound = [...s.raw.values()].filter((t) => t.characterId === sheet.id);
     const sent = bound.filter((t) => s.tokenIds.has(t.id));
     const judged = sent.length > 0 ? sent : [...bound, ...gone.filter((t) => t.characterId === sheet.id)];
-    return judged.length > 0 && judged.every((t) => t.nameHidden === true && !(role === 'PLAYER' && t.controlledBy === userId));
+    return judged.length > 0 && judged.every((t) => t.nameHidden === true && !(role === 'PLAYER' && playsToken(userId, t)));
   };
 }
 

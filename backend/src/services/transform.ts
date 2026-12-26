@@ -94,6 +94,7 @@ import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle (creatureCombat.ts reaches this file), used at call time only.
 import { backFromCreature, intoCreature, isStatBlockCreature, mapOfToken, sendCreatureState } from './creatureCombat';
 import { campaignLibrary, type CampaignLibrary } from './librarySources';
+import { playsSheet } from '../utils/standIns';
 
 /** A form as the sheet keeps it in `hp.form`. */
 export interface StoredForm {
@@ -304,7 +305,7 @@ export type FormLimit = Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'>;
  * owner and the GM; anyone else is answered as for a character that is not there.
  */
 export async function formOptions(member: FormMember, characterId: string): Promise<FormOutcome<{ options: FormOption[]; limit: FormLimit }>> {
-  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true, gameSystem: true, data: true } });
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character || !ownsOrRuns(member, character)) return refuse('Character not found');
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
   const found = featureLimits(character.data, await mappingRows());
@@ -622,7 +623,7 @@ export const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g,
  * points are as they were before.
  */
 export async function revertForm(io: Server, member: FormMember, characterId: string): Promise<FormOutcome> {
-  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true, data: true } });
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, data: true } });
   if (!character) return refuse('Character not found');
   // Whoever does not own it is not told that a spell holds it.
   if (!(await mayRevert(member, character))) return refuse(ownsOrRuns(member, character) ? 'Only its caster or the DM ends that form' : 'You can only revert your own character');
@@ -632,11 +633,11 @@ export async function revertForm(io: Server, member: FormMember, characterId: st
 }
 
 /** The character's owner and the GM, never a spectator (as handlers/transform.ts refuses one). */
-const ownsOrRuns = (member: FormMember, character: { userId: string }): boolean =>
-  member.role !== 'SPECTATOR' && (member.role === 'GM' || character.userId === member.userId);
+const ownsOrRuns = (member: FormMember, character: { id: string; userId: string }): boolean =>
+  member.role !== 'SPECTATOR' && (member.role === 'GM' || playsSheet(member.userId, character));
 
 /** Who may end a character's form by choice: of a feature its owner and the GM; of a spell the GM and whoever runs its caster (services/effects.ts isSource), never the one it was cast on. */
-async function mayRevert(member: FormMember, character: { userId: string; data: unknown }): Promise<boolean> {
+async function mayRevert(member: FormMember, character: { id: string; userId: string; data: unknown }): Promise<boolean> {
   const form = formOf(character.data);
   if (member.role === 'GM' || form?.source.kind !== 'spell') return ownsOrRuns(member, character);
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId } }) : null;

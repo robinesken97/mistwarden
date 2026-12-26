@@ -5,15 +5,17 @@
  * shows as a change here.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
+import { useStandIns } from '@/utils/standIns';
 import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 
 const h = vi.hoisted(() => ({
   seat: { role: 'GM', userId: 'dm' },
+  others: [] as Array<{ userId: string; role: string }>,
   currentMap: { id: 'map-1', width: 20, height: 20 } as { id: string; width: number; height: number } | null,
   api: {
     getCampaignCharacters: vi.fn(),
@@ -28,7 +30,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'c1', memberships: [{ userId: h.seat.userId, role: h.seat.role }] },
+    campaign: { id: 'c1', memberships: [{ userId: h.seat.userId, role: h.seat.role }, ...h.others] },
     // The table on another map than the one on screen, which Add to map uses.
     currentMap: h.currentMap ? { ...h.currentMap, id: 'map-table' } : null,
     viewedMap: h.currentMap,
@@ -256,5 +258,37 @@ describe('Temporary HP on a roster character', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Take 4' }));
     }
     expect(h.emitCharacterTemporaryHp).toHaveBeenCalledExactlyOnceWith({ characterId: 'p1-char', temporary: 4 });
+  });
+});
+
+describe('the stand-in in the menu', () => {
+  beforeEach(() => { h.others = [{ userId: 'p1', role: 'PLAYER' }, { userId: 'p2', role: 'PLAYER' }]; });
+  afterEach(() => { h.others = []; useStandIns.setState({ held: {} }); });
+
+  it('is named, then ended, by the DM', async () => {
+    const standIn = { choose: vi.fn(), takeBack: vi.fn() };
+    render(<CampaignRoster standIn={standIn} />);
+    await rightClick("Ash's hero");
+    fireEvent.click(screen.getByRole('button', { name: 'Stand-in' }));
+    expect(standIn.choose).toHaveBeenCalledWith('p1-char');
+
+    act(() => useStandIns.setState({ held: { 'p1-char': { ownerId: 'p1', userId: 'p2', until: 'manual' } } }));
+    await rightClick("Ash's hero");
+    fireEvent.click(screen.getByRole('button', { name: 'End stand-in' }));
+    expect(standIn.takeBack).toHaveBeenCalledWith('p1-char');
+  });
+
+  it('is still ended, but not named, where the owner is a spectator', async () => {
+    h.others = [{ userId: 'p1', role: 'SPECTATOR' }, { userId: 'p2', role: 'PLAYER' }];
+    const standIn = { choose: vi.fn(), takeBack: vi.fn() };
+    render(<CampaignRoster standIn={standIn} />);
+    await rightClick("Ash's hero");
+    expect(screen.queryByRole('button', { name: /stand-in/i })).toBeNull();
+
+    act(() => useStandIns.setState({ held: { 'p1-char': { ownerId: 'p1', userId: 'p2', until: 'manual' } } }));
+    await rightClick("Ash's hero");
+    expect(screen.queryByRole('button', { name: 'Change stand-in' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'End stand-in' }));
+    expect(standIn.takeBack).toHaveBeenCalledWith('p1-char');
   });
 });

@@ -60,6 +60,7 @@ import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } fr
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
 import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal, type CampaignSettings } from './turnEconomy';
+import { playedBy, playsToken } from '../utils/standIns';
 
 export interface HealMember { campaignId: string; userId: string; role: string | undefined }
 /** What each creature named got, in the order named; `gained` only where the sender reads its hit points. */
@@ -321,7 +322,7 @@ async function spellsSeen(member: HealMember, feature: FeatureHeal, patient: Pat
   if (member.role === 'GM') return spells;
   const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId);
   const { characterId } = patient;
-  const reads = characterId ? seen?.characterIds.has(characterId) === true || !!(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))
+  const reads = characterId ? seen?.characterIds.has(characterId) === true || !!(await prisma.character.findFirst({ where: { id: characterId, ...playedBy(member.userId) }, select: { id: true } }))
     : !!patient.token && seen?.tokenIds.has(patient.token.id) === true;
   return reads ? spells.filter((s) => s.seen) : [];
 }
@@ -449,7 +450,7 @@ async function toldOf(member: HealMember, patients: readonly Patient[], given: R
   return patients.flatMap((p) => {
     const got = given.get(p);
     const sheet = sheets.find((s) => s.id === p.characterId);
-    const reads = member.role === 'GM' || (sheet ? rule!.hp(member, sheet) : p.token?.controlledBy === member.userId);
+    const reads = member.role === 'GM' || (sheet ? rule!.hp(member, sheet) : playsToken(member.userId, p.token));
     // Two tokens of one character are told apart by nothing: each has the whole of it.
     return p.named.map((n) => ({ ...n, ...(got && reads && { gained: member.role === 'GM' ? got.gained : got.told }) }));
   });

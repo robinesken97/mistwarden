@@ -38,6 +38,7 @@ import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange } from '../websocket/shared';
 import { zonesAfterWalls } from './areaZones';
 import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
+import { playsToken } from '../utils/standIns';
 
 /** Rounds Knock suppresses an Arcane Lock: 10 minutes. */
 export const KNOCK_ROUNDS = DOOR_LOCK_LIMITS.knockRounds;
@@ -156,7 +157,7 @@ export function storedWalls(value: unknown): WallSegment[] {
 export function creaturesOf(tokens: ReadonlyArray<{ id: string; characterId?: string | null; controlledBy?: string | null }>, userId: string): Set<string> {
   const ids = new Set<string>();
   for (const t of tokens) {
-    if (t.controlledBy !== userId) continue;
+    if (!playsToken(userId, t)) continue;
     ids.add(t.id);
     if (t.characterId) ids.add(t.characterId);
   }

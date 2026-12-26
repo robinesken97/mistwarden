@@ -33,6 +33,7 @@ import { readEffects } from '../../utils/rules/effects/model';
 import { endConcentrationOf } from '../../services/concentration';
 import { settleIncapacitated } from '../../services/bindingConditions';
 import * as wards from '../../services/wards';
+import { syncStandIns } from '../../services/standIn';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
@@ -991,6 +992,25 @@ describe('Stand Against the Tide (Hunter)', () => {
       expect(await names()).toEqual(['Stand Against the Tide: ogre']);
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
+  it('offers a stand-in no creature that only the player is sent', async () => {
+    await place(hero(), foe('orc', 2), foe('ogre', 3), foe('shade', 1, { position: { x: 2, y: 2 }, obscured: true, controlledBy: playerId }));
+    const names = async () => { offers.length = 0; return (await card(await swing()))!.options!.map((o) => o.name).sort(); };
+    expect(await names()).toEqual(['Stand Against the Tide: Unknown creature', 'Stand Against the Tide: ogre']);
+    clearState(campaignId);
+    fightOf('orc', 'hero', 'ogre');
+    const other = (await createTestUser({ email: `classhigh-s-${runId}@test.mistwarden.local` })).id;
+    try {
+      await prisma.campaignMembership.create({ data: { userId: other, campaignId, role: 'PLAYER', characterIds: [] } });
+      await prisma.characterStandIn.create({ data: { characterId: heroId, campaignId, ownerId: playerId, userId: other } });
+      await syncStandIns(campaignId);
+      expect(await names()).toEqual(['Stand Against the Tide: ogre']);
+    } finally {
+      await prisma.characterStandIn.deleteMany({ where: { campaignId } });
+      await syncStandIns(campaignId);
+      await cleanupUsers([other]);
     }
   });
 

@@ -25,7 +25,8 @@ vi.mock('@/hooks/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/queries')>()),
   useServerConfigQuery: () => ({ data: undefined }),
 }));
-vi.mock('@/contexts/AuthContext', () => ({
+vi.mock('@/contexts/AuthContext', async () => ({
+  AuthContext: (await import('react')).createContext(undefined),
   useAuth: () => auth,
 }));
 vi.mock('@/contexts/ToastContext', () => ({

@@ -9,6 +9,7 @@ import { prisma } from '../config/database';
 import { sideKnown, sideOf, type Side } from '../utils/rules/effects/aura';
 import { isInvisibleToken } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
+import { playsToken } from '../utils/standIns';
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -58,6 +59,6 @@ export async function sidesForSight(campaignId: () => Promise<string | undefined
 export const sidesKnownTo = (userId: string, tokens: readonly Token[], sides: ReadonlyMap<string, Side>): Map<string, Side> =>
   new Map(tokens.flatMap((t) => {
     const side = sides.get(t.id);
-    if (!side || (t.obscured === true && t.controlledBy !== userId && !t.revealedTo?.includes(userId))) return [];
+    if (!side || (t.obscured === true && !playsToken(userId, t) && !t.revealedTo?.includes(userId))) return [];
     return sideKnown(t) !== null || (side === 'party' && !!t.characterId) ? [[t.id, side] as const] : [];
   }));
