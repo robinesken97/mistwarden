@@ -72,7 +72,7 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
           {rows.map((r) => (
             <Row
               key={r.sense}
-              title={<><span aria-hidden="true" className={cn('mr-1.5 inline-block', ICON_ON_CAPS_16)}><StateIcon name={SENSE_ICON[r.sense]} size={16} /></span>{r.label}</>}
+              title={<><span aria-hidden="true" data-ink-gap="" className={cn('mr-1.5 inline-block', ICON_ON_CAPS_16)}><StateIcon name={SENSE_ICON[r.sense]} size={16} /></span>{r.label}</>}
               line={<>{r.note}{r.feet !== undefined && <span className="block">Sheet: {r.squares === undefined ? 'none' : inSquares(r.squares)}</span>}</>}
               trailing={<RadiusBox label={r.label} value={r.value} onCommit={(n) => save({ [r.field]: n })} />}
             />

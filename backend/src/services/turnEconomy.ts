@@ -68,6 +68,7 @@
  * Who may: the GM, or the player who controls the token (canControlToken).
  */
 
+import { playsToken } from '../utils/standIns';
 import { typedExpression, typedWords } from './typedRolls';
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
@@ -210,12 +211,12 @@ export async function tokenSheet(campaignId: string, token: Pick<Token, 'charact
   return c ? sheetAsRead(c.gameSystem, c.data) : null;
 }
 
-/** Send `event` to the GMs and to the players who control any of `controllers`; a function `payload` is asked for each reader's copy. Best-effort. */
-export async function emitToTokenPeople(io: Server, campaignId: string, controllers: ReadonlyArray<string | null | undefined>, event: string, payload: unknown): Promise<void> {
+/** Send `event` to the GMs and to those who play any of `tokens`, their stand-ins included; a function `payload` is asked for each reader's copy. Best-effort. */
+export async function emitToTokenPeople(io: Server, campaignId: string, tokens: ReadonlyArray<Parameters<typeof playsToken>[1]>, event: string, payload: unknown): Promise<void> {
   await bestEffort(event, async () => {
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' || (role === 'PLAYER' && !!userId && controllers.includes(userId))) s.emit(event, typeof payload === 'function' ? payload(role, userId) : payload);
+      if (role === 'GM' || (role === 'PLAYER' && tokens.some((t) => playsToken(userId, t)))) s.emit(event, typeof payload === 'function' ? payload(role, userId) : payload);
     }
   });
 }
@@ -247,7 +248,7 @@ async function controlledCombatant(actor: EconomyActor, tokenId: string): Promis
   if (!entry) return refuse('Only a creature in the fight has a turn to spend');
   const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
   if (!token) return refuse('Token not found');
-  if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only act for your own token');
+  if (!canControlToken(actor.role, token, actor.userId)) return refuse('You can only act for your own token');
   return { ok: true, token, mapId: entry.mapId };
 }
 
@@ -594,7 +595,7 @@ export interface Contest {
   };
 }
 
-interface HeldContest { contest: Contest; campaignId: string; controllers: Array<string | null>; startedBy: EconomyActor; attackerCharacterId: string | null; startedAt: number; /** A shove's push. */ pushFt: 5 | 10 }
+interface HeldContest { contest: Contest; campaignId: string; tokens: Array<Pick<Token, 'controlledBy' | 'characterId' | 'summon'>>; startedBy: EconomyActor; attackerCharacterId: string | null; startedAt: number; /** A shove's push. */ pushFt: 5 | 10 }
 
 /** Open contests by id. */
 const contests = new Map<string, HeldContest>();
@@ -641,14 +642,14 @@ async function contestRulings({ campaignId, contest }: HeldContest): Promise<Rul
 
 /** The contest as one member is sent it: the d20 of the sides they roll for (the DM: both), nobody else's. */
 const asSent = (held: HeldContest, ruled: Ruled, role: string | undefined, userId: string | undefined): Contest => {
-  const mine = (side: (typeof SIDES)[number]) => (ruled[side] && (role === 'GM' || held.controllers[SIDES.indexOf(side)] === userId)
+  const mine = (side: (typeof SIDES)[number]) => (ruled[side] && (role === 'GM' || playsToken(userId, held.tokens[SIDES.indexOf(side)]))
     ? { ...held.contest[side], d20: ruled[side] } : held.contest[side]);
   return { ...held.contest, attacker: mine('attacker'), target: mine('target') };
 };
 
 async function sendContest(io: Server, held: HeldContest): Promise<void> {
   const ruled = await contestRulings(held);
-  await emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', (role: string, userId?: string) => asSent(held, ruled, role, userId));
+  await emitToTokenPeople(io, held.campaignId, held.tokens, 'contest.state', (role: string, userId?: string) => asSent(held, ruled, role, userId));
 }
 
 export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
@@ -682,7 +683,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   const attacker = map?.tokens.find((t) => t.id === data.tokenId);
   const target = map?.tokens.find((t) => t.id === data.targetTokenId);
   if (!attacker) return refuse('Token not found');
-  if (!canControlToken(actor.role, attacker.controlledBy, actor.userId)) return refuse('You can only act for your own token');
+  if (!canControlToken(actor.role, attacker, actor.userId)) return refuse('You can only act for your own token');
   // Asked before it is said whether the target is there: neither the words nor the time tell a player of one they cannot name.
   const nameable = await mayName(actor, data.targetTokenId);
   if (!target || !nameable) return refuse('Token not found');
@@ -752,7 +753,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
 
   const held: HeldContest = {
     campaignId: actor.campaignId,
-    controllers: [attacker.controlledBy ?? null, target.controlledBy ?? null],
+    tokens: [attacker, target].map(({ controlledBy, characterId, summon }) => ({ controlledBy, characterId, summon })),
     startedBy: actor,
     attackerCharacterId: attacker.characterId ?? null,
     startedAt: Date.now(),
@@ -789,7 +790,7 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   if (data.side === 'attacker' && data.skill !== 'athletics') return refuse('The attacker rolls Athletics');
   const token = (await mapTokens(actor.campaignId, contest.mapId))?.tokens.find((t) => t.id === side.tokenId);
   if (!token) return refuse('Token not found');
-  if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only roll for your own token');
+  if (!canControlToken(actor.role, token, actor.userId)) return refuse('You can only roll for your own token');
 
   // A roll names its creature to whoever it goes to: where some player is not sent the creature it is secret, and goes to the
   // players who are, by sight (utils/logVisibility.ts), as a zone's dice do (services/areaZones.ts zoneDamage).
@@ -865,7 +866,7 @@ export function openContests(campaignId: string, role: string | undefined, userI
   return heldFor(campaignId, role, userId).map((h) => h.contest);
 }
 const heldFor = (campaignId: string, role: string | undefined, userId: string | undefined) => campaignContests(campaignId)
-  .filter((h) => role === 'GM' || (role === 'PLAYER' && !!userId && h.controllers.includes(userId)));
+  .filter((h) => role === 'GM' || (role === 'PLAYER' && h.tokens.some((t) => playsToken(userId, t))));
 
 /** openContests as this member is sent it again after a reload, with the d20 of their own sides. */
 export const openContestsAsSent = (campaignId: string, role: string | undefined, userId: string | undefined): Promise<Contest[]> =>

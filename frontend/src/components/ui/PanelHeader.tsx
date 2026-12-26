@@ -31,6 +31,12 @@ export const CARD_TITLE_CLASS = `${TITLE_FACE} text-xl`;
 /** A count beside a title: one look in a panel's header and a group's. */
 const COUNT_PILL = 'rounded-full bg-ink/10 px-u8 text-sm font-medium tabular-nums text-warm-gray';
 
+/** A head under a phone sheet's handle: the handle takes 12 px, so 4 more put the tile 16 px from the card's edge. Its buttons lie over the handle's 44 px. */
+export const UNDER_HANDLE = 'pt-1 [&_[data-head-actions]]:relative [&_[data-head-actions]]:z-20';
+/** That handle's keyboard ring goes round its bar: round the 44 px it would cross the title. */
+export const HANDLE_BAR_RING =
+  'focus:outline-hidden focus-visible:[&>span]:ring-2 focus-visible:[&>span]:ring-brand focus-visible:[&>span]:ring-offset-2 focus-visible:[&>span]:ring-offset-surface';
+
 export interface PanelHeaderProps {
   title: React.ReactNode;
   /** Shown before the actions; 0 is shown, undefined is not. */

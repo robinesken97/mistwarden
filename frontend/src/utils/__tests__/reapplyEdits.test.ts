@@ -139,7 +139,9 @@ describe('reapplyEdits', () => {
 
 describe('describePath', () => {
   it('names fields in words, and list entries by their own name where they have one', () => {
-    expect(describePath(['hp', 'current'], opened)).toBe('HP › Current');
+    expect(describePath(['hp', 'current'], opened)).toBe('Current HP');
+    expect(describePath(['hp', 'temporary'], opened)).toBe('Temporary HP');
+    expect(describePath(['currency', 'gp'], opened)).toBe('Currency › gp');
     expect(describePath(['inventory', 1, 'quantity'], opened)).toBe('Inventory › Torch › Quantity');
     expect(describePath(['hitDice', 0, 'remaining'], { hitDice: [{ remaining: 1 }] })).toBe('Hit dice › Entry 1 › Remaining');
     expect(describePath(['characteristics', 'STR', 'regular'], {})).toBe('Characteristics › STR › Regular');

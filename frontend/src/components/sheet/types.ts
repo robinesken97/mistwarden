@@ -95,6 +95,8 @@ export interface SheetProps {
   rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
   /** What a roll of it is made of, for the log; its host's (useSheetRollTerms.ts). */
   rollTerms?: RollTermsOf;
+  /** Who plays it while its owner is away, as the head says it (utils/standIns.ts standInNote). */
+  standInNote?: string;
   /** The table's: the token the sheet was opened from, and whom it is shown to. */
   tokenId?: string;
   viewerId?: string;

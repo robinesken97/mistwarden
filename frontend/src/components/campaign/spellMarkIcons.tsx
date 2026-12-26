@@ -157,5 +157,5 @@ export const spellMarkDiscIcon = (mark: Exclude<SpellMark, `glyph:${string}`>): 
 /** A spell's damage type (its coloured symbol, as everywhere else damage is shown) as the disc's `icon`. */
 export const damageDiscIcon = (type: DamageType): DiscIcon => iconOf(`damage:${type}`, () => function DamageDiscIcon() { return <DamageTypeIcon type={type} size={20} />; });
 
-/** A smite's winged sword (components/ui/SmiteIcon) as the disc's `icon`: it takes the disc's size, unlike the two above. */
-export const smiteDiscIcon = (sign: SmiteSign): DiscIcon => iconOf(`smite:${sign}`, () => function SmiteDiscIcon({ className }) { return <SmiteIcon sign={sign} className={className} />; });
+/** A smite's winged sword (components/ui/SmiteIcon) as the disc's `icon`: it takes the size its caller names, else 20 px like the two above (it is a span: a disc's rule for its svg does not reach it, and without a size the sword is drawn 512 px wide). */
+export const smiteDiscIcon = (sign: SmiteSign): DiscIcon => iconOf(`smite:${sign}`, () => function SmiteDiscIcon({ className }) { return <SmiteIcon sign={sign} className={className ?? 'size-5'} />; });

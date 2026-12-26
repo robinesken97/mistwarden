@@ -211,7 +211,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   if (!map) return answer(refuse('Map not found'));
   const cleric = map.tokens.find((t) => t.id === data.tokenId);
   // One answer for a token that is not there and one that is not theirs.
-  if (!cleric || !canControlToken(actor.role, cleric.controlledBy, actor.userId)) return answer(refuse('Token not found'));
+  if (!cleric || !canControlToken(actor.role, cleric, actor.userId)) return answer(refuse('Token not found'));
   const sheet = await tokenSheet(campaignId, cleric);
   const feature = TURNINGS[data.feature ?? TURN_UNDEAD];
   const level = sheetClassLevel(sheet, feature.class.toLowerCase());

@@ -244,30 +244,31 @@ function OptionsLibraryContent() {
     <>
       <SlideOverHeader icon={onTables ? Dices : ScrollText} title={onTables ? 'Tables' : 'Character Options'} />
 
-      <LibrarySearch
-        noun={onTables ? 'tables' : noun}
-        value={search}
-        onChange={setSearch}
-        imports={onTables ? tables.imports : undefined}
-        filters={(
-          <LibraryFilterRow>
-            <FilterSelect plain aria-label="Category" widest={['Backgrounds', 'Conditions']} short={category} value={onTables ? 'tables' : segment} onChange={(e) => setSegment(e.target.value as OptionSegment | 'tables')}>
-              {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </FilterSelect>
-            {segment === 'feats' && rows.length > 0 && (
-              <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-                <option value="">All types</option>
-                {FEAT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </FilterSelect>
-            )}
-            {/* Conditions are core rules with one source: no Source filter. */}
-            {segment !== 'conditions' && sources.length > 0 && <SourceFilter campaignId={campaignId} scopes={scopes} sources={sources.map((from) => from.source)} picks={picks} onPicks={setPicks} />}
-          </LibraryFilterRow>
-        )}
-      >{onTables && tables.input}</LibrarySearch>
       {onTables && tables.status}
 
-      <LibraryScroll className={LIST_SCROLL} of={picked}>
+      <LibraryScroll className={LIST_SCROLL} of={picked} head={(
+        <LibrarySearch
+          noun={onTables ? 'tables' : noun}
+          value={search}
+          onChange={setSearch}
+          imports={onTables ? tables.imports : undefined}
+          filters={(
+            <LibraryFilterRow>
+              <FilterSelect plain aria-label="Category" widest={['Backgrounds', 'Conditions']} short={category} value={onTables ? 'tables' : segment} onChange={(e) => setSegment(e.target.value as OptionSegment | 'tables')}>
+                {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </FilterSelect>
+              {segment === 'feats' && rows.length > 0 && (
+                <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                  <option value="">All types</option>
+                  {FEAT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </FilterSelect>
+              )}
+              {/* Conditions are core rules with one source: no Source filter. */}
+              {segment !== 'conditions' && sources.length > 0 && <SourceFilter campaignId={campaignId} scopes={scopes} sources={sources.map((from) => from.source)} picks={picks} onPicks={setPicks} />}
+            </LibraryFilterRow>
+          )}
+        >{onTables && tables.input}</LibrarySearch>
+      )}>
         {onTables ? tables.list : (<>
         {loading && <p className={NONE}>Loading {noun}.</p>}
         {query?.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}

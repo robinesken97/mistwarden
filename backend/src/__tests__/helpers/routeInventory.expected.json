@@ -603,6 +603,26 @@
     },
     {
       "method": "PUT",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/stand-in",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/stand-in",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
       "path": "/api/campaigns/:campaignId",
       "handlers": [
         "requireAuth",

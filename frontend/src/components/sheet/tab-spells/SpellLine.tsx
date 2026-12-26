@@ -56,7 +56,7 @@ import '@/styles/note-markdown.css';
 
 export const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
 /** The opened spell's two dice as the sheet's attacks draw theirs (tab-sheet/fight): 40 px, soft fill, ink, a step lighter than the opened surface. */
-const ROLL = 'grid-cols-[2.5rem_minmax(0,1fr)] [&>button]:size-10! [&>button]:rounded-lg! [&>button]:bg-hover! [&>button]:text-ink! [&>button]:ring-0! [&>button_svg]:size-6!';
+const ROLL = 'grid-cols-[2.5rem_minmax(0,1fr)] [&>button]:size-10! [&>button]:rounded-lg! [&>button]:bg-fill! [&>button]:hover:bg-hover! [&>button]:text-ink! [&>button]:ring-0! [&>button_svg]:size-6!';
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 

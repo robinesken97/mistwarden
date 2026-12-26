@@ -13,6 +13,7 @@ import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
+import { playsSheet } from './standIns';
 
 /** A d20 test as the sheets send it, a single plain d20 first: `1d20`, `1d20+5`, `1d20+5+1d4`; no keep-highest or lowest (advantage does not apply). */
 export const FORETOLD_D20 = /^1d20(?=$|[+-])/i;
@@ -26,7 +27,7 @@ export function foretoldRollsOf(data: unknown): number[] {
 /** The character as a reader other than its owner and the GM is sent it: a sheet without its foretold d20s. */
 export function sheetHidingForetold<C extends { userId?: string; data: Prisma.JsonValue }>(character: C, readerId: string): C {
   const data = character.data;
-  if (character.userId === readerId || !data || typeof data !== 'object' || Array.isArray(data) || !('foretoldRolls' in data)) return character;
+  if (playsSheet(readerId, character as unknown as { id: string; userId: string }) || !data || typeof data !== 'object' || Array.isArray(data) || !('foretoldRolls' in data)) return character;
   const { foretoldRolls: _hidden, ...rest } = data as Record<string, Prisma.JsonValue>;
   return { ...character, data: rest as Prisma.JsonValue };
 }
@@ -58,7 +59,7 @@ export async function foretoldRefusal(
   const found = await prisma.character.findUnique({ where: { id: characterId }, select: { userId: true, campaignId: true, gameSystem: true } });
   // Another table's character is answered as if it were not there.
   if (!found || found.campaignId !== roller.campaignId || !(await ownerStillIn(found.userId, roller.campaignId))) return notHere;
-  if (roller.role === 'SPECTATOR' || (found.userId !== roller.userId && roller.role !== 'GM')) {
+  if (roller.role === 'SPECTATOR' || (!playsSheet(roller.userId, { id: characterId, userId: found.userId }) && roller.role !== 'GM')) {
     return { ok: false, status: 400, error: 'You may spend foretold rolls of your own character only' };
   }
   if (found.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: 'Foretold rolls are for 5E characters only' };

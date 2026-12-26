@@ -12,6 +12,7 @@
 // ============================================
 
 import { CampaignRole, type Token } from '@/types';
+import { playsSheet } from '@/utils/standIns';
 
 export type TokenPress = 'block' | 'sheet' | 'card';
 
@@ -32,5 +33,5 @@ export function tokenPressOpens(token: Token, { role, userId, previewing, contro
   const sheet = token.characterId ? characters?.find((c) => c.id === token.characterId) : undefined;
   if (role === CampaignRole.GM) return sheet ? 'sheet' : token.statBlock ? 'block' : 'card';
   // Never "the campaign has this character": every member is sent the others' sheets.
-  return role === CampaignRole.PLAYER && sheet && (controls(token) || sheet.userId === userId) ? 'sheet' : 'card';
+  return role === CampaignRole.PLAYER && sheet && (controls(token) || playsSheet(userId, sheet)) ? 'sheet' : 'card';
 }

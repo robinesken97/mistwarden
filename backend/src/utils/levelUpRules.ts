@@ -15,6 +15,7 @@
  * those too when a table asks for it.
  */
 
+import { sheetClassLevels, totalLevel } from './rules/fifthEdition';
 import { baseFeatureName } from './rules/effects/srdFeatures';
 import { levelUpHpAllowed, mayMulticlassInto, minimumOf, type ClassMinimums, type MulticlassAbility, type TableRules } from './rules/tableRules';
 
@@ -34,6 +35,13 @@ export function addedLevelUps(stored: Sheet, next: Sheet): unknown[] {
   if (now.length > had.length || !had.length) return now.slice(had.length);
   const at = now.map(entryId).lastIndexOf(entryId(had[had.length - 1]));
   return at >= 0 ? now.slice(at + 1) : [];
+}
+
+/** Whether a save levels the character up or takes a level back: its classes, the class as written, its levels or its recorded level-ups change. */
+export function changesLevels(stored: unknown, next: unknown): boolean {
+  const written = (sheet: unknown) => { const text = rec(sheet).class; return typeof text === 'string' ? text.trim() : ''; };
+  const of = (sheet: unknown) => JSON.stringify([written(sheet), totalLevel(sheet), sheetClassLevels(sheet).map((c) => [c.name, c.level]), list(rec(sheet).levelUps).map(entryId)]);
+  return of(stored) !== of(next);
 }
 
 /** Whether the incoming sheet adds a level-up entry or a class name: the only saves the rules above judge, so the rest need no campaign read. */

@@ -11,6 +11,7 @@ import type { Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { openSheet, useOpenSheet, type SheetRef } from '@/stores/openSheetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useStandIns } from '@/utils/standIns';
 import SheetHost from '../SheetHost';
 
 const said = vi.hoisted(() => ({
@@ -83,6 +84,7 @@ beforeEach(() => {
   useGameStore.setState(initial, true);
   useOpenSheet.setState({ asked: null, raised: 0, shown: null });
   useTableChrome.setState({ sheetShown: true });
+  useStandIns.setState({ held: {} });
   Object.assign(table, {
     user: 'dm', map: { id: 'map-table', tokens: [] }, viewed: 'map-table', gameSystem: 'FIFTH_EDITION',
     characters: [pc('lich', 'Lich', 'dm'), pc('aldric', 'Aldric', 'ann'), pc('maren', 'Maren', 'ann'), pc('odo', 'Odo', 'ben')],
@@ -346,5 +348,21 @@ describe('a character of another system', () => {
     expect(useOpenSheet.getState()).toMatchObject({ raised: 0, shown: null });
     fireEvent.click(screen.getByText('Close'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('a sheet the viewer stands in for', () => {
+  it('stands after their own, closes when the stand-in ends, and is not the one a reload opens', async () => {
+    table.user = 'ben';
+    useStandIns.setState({ held: { aldric: { ownerId: 'ann', userId: 'ben', until: 'session' } } });
+    await mount();
+    expect(sheet('Odo')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByText('Switch to Aldric')); });
+    expect(sheet('Aldric')).toBeInTheDocument();
+    expect(Object.values(localStorage).join()).not.toContain('aldric');
+
+    await act(async () => useStandIns.setState({ held: {} }));
+    expect(sheet('Aldric')).toBeNull();
+    expect(sheet('Odo')).toBeInTheDocument();
   });
 });

@@ -10,6 +10,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { AuthContext } from '@/contexts/AuthContext';
+import { useStandIns } from '@/utils/standIns';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 import type { Character } from '@/types';
@@ -119,5 +122,27 @@ describe('a stale save in the editor over a sheet', () => {
 
     await waitFor(() => expect(updateCharacter).toHaveBeenCalledTimes(2));
     expect((updateCharacter.mock.calls[1][1] as SentBody).data.characterName).toBe('Aldra of the North');
+  });
+
+  it('of a stand-in takes the name, picture and level from the newest version, and only their own change with it', async () => {
+    useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
+    updateCharacter.mockRejectedValueOnce(stale);
+    const theirs = { characterName: 'Aldra of the North', portraitUrl: '/api/assets/tokens/00000000-0000-4000-8000-000000000001', class: 'Fighter', classes: [{ name: 'Fighter', level: 6 }], level: 6 };
+    getCharacter.mockResolvedValue({ character: latestWith(theirs) });
+    render(
+      <AuthContext.Provider value={{ user: { id: 'friend' } } as ComponentProps<typeof AuthContext.Provider>['value']}>
+        <CharacterSheetEditorModal character={fifthEditionCharacter()} onClose={vi.fn()} />
+      </AuthContext.Provider>
+    );
+    fireEvent.change(screen.getByLabelText('Alignment'), { target: { value: 'Neutral' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'This character has changed' });
+    updateCharacter.mockResolvedValueOnce({ character: latestWith(theirs) });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save my changes' }));
+
+    await waitFor(() => expect(updateCharacter).toHaveBeenCalledTimes(2));
+    expect((updateCharacter.mock.calls[1][1] as SentBody).data).toMatchObject({ ...theirs, alignment: 'Neutral' });
+    useStandIns.setState({ held: {} });
   });
 });

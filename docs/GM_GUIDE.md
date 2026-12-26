@@ -129,6 +129,20 @@ The roster in the **Party** tab shows everyone in your campaign, under **Dungeon
 
 This replaced the "X has joined the campaign" messages that used to appear in chat. Those fired on every page load and every momentary disconnect, so a player with a patchy connection could bury the conversation without saying a word. If your campaign still has a backlog of them, **⋯** (**More**) at the top of the **Log** tab, then **Clear join and leave messages**, clears them for everyone — it only removes those notices, and leaves the rest of the conversation alone. Nothing was deleted automatically when you upgraded.
 
+### When a player is away
+
+Another player can play their character. Right-click the character in the **Party** tab (on a touch screen, press and
+hold it) and choose **Stand-in**, then the player and how long: **For this session**, offered while one runs, or
+**Until I end it**. The stand-in then plays the character beside their own: its sheet, rolls, spells, rests and
+inventory, its token with what it sees, and what the table asks of it. The player who owns the character keeps every
+right, and prompts reach both; the first answer counts.
+
+A stand-in cannot delete, copy or move the character, nor change its name, picture or levels, and never gets its
+player's private notes. The Party tab and the head of the sheet say who stands in.
+
+It ends with the session, with **End stand-in** in the same menu, or when the stand-in stops being a player here or the
+character leaves the campaign. Reopening the last session brings back the stand-ins named for it.
+
 ### Handing the game to someone else
 
 Sometimes the person running the game needs to change: you are handing a

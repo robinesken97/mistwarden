@@ -7,6 +7,7 @@ import { extractAssetId, isExactAssetAddress, isSameOriginPath } from '../utils/
 import { escapeLikePattern } from '../utils/likePattern';
 import { sessionLetsPlayersAct } from '../utils/drawingRules';
 import { picturesInSharedDocuments } from './sharedDocumentPictures';
+import { playsToken } from '../utils/standIns';
 import { documentsSeenBy, maySeeDocument } from '../utils/documentViewers';
 
 /**
@@ -26,19 +27,19 @@ function isAdmin(platformRole: PlatformRole): boolean {
  * May this member act on this token: move it, and change the fields a player
  * is allowed to change.
  *
- * The GM always; a player only when the token names them in `controlledBy`;
- * a spectator never. That last clause is why `controlledBy` alone is not the
+ * The GM always; a player only when the token names them in `controlledBy` or
+ * they stand in for the one it names (utils/standIns.ts); a spectator never. That last clause is why `controlledBy` alone is not the
  * test: it is set once and not cleared when someone is demoted, so a spectator
  * can still hold a token from before. One predicate for the REST update route
  * and the three socket move handlers, so the channels cannot drift apart.
  */
 export function canControlToken(
   role: string | undefined,
-  controlledBy: string | null | undefined,
+  token: Parameters<typeof playsToken>[1],
   userId: string | undefined
 ): boolean {
   if (role === 'GM') return true;
-  return role === 'PLAYER' && !!userId && controlledBy === userId;
+  return role === 'PLAYER' && playsToken(userId, token);
 }
 
 /**

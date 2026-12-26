@@ -8,53 +8,53 @@ It runs on your own server, and the server decides what each player is sent.
 
 ## What it does
 
+<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, light falls through the open door and the rest stays dark" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-48.svg"><img src="docs/images/space-1.svg" alt=""></picture>
+
 ### Map, light and sound
 
-<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, light falls through the open door and the rest stays dark" align="right" width="400">
+Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.<br clear="right"><br>
 
-Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.<br clear="right">
+<img src="docs/images/aim.webp" alt="A Cone of Cold is aimed from its caster past a Web and a Darkness, bursts and stays as its outline until the damage is dealt" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-20.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Spells on the map
 
-<img src="docs/images/aim.webp" alt="A Cone of Cold is aimed from its caster past a Web and a Darkness, bursts and stays as its outline until the damage is dealt" align="right" width="400">
+Pick an attack or a spell, then its target or its place on the map, and the roll follows. While you aim an area, the squares it will hit light up; an instant spell bursts once and stands as its outline until the damage is applied, a lasting one stays on the map.<br clear="right"><br>
 
-Pick an attack or a spell, then its target or its place on the map, and the roll follows. While you aim an area, the squares it will hit light up; an instant spell bursts once and stands as its outline until the damage is applied, a lasting one stays on the map.<br clear="right">
+<img src="docs/images/log.webp" alt="The log with an attack and its damage, both opened to show where their numbers come from" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-145.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Initiative and log
 
-<img src="docs/images/log.webp" alt="The log with an attack and its damage, both opened to show where their numbers come from" align="right" width="400">
+The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Open a roll to see what its bonus is made of; hit points, saves and conditions can follow from it.<br clear="right"><br>
 
-The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Open a roll to see what its bonus is made of; hit points, saves and conditions can follow from it.<br clear="right">
+<img src="docs/images/sheet.webp" alt="A paladin's sheet: hit points, abilities and saves beside the attacks, the effects and the inventory" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-55.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Character sheet
 
-<img src="docs/images/sheet.webp" alt="A paladin's sheet: hit points, abilities and saves beside the attacks, the effects and the inventory" align="right" width="400">
+One 5E sheet with inventory, spells and effects, beside the map or on its own page. Spells and items come from the library, and anything can be typed in by hand.<br clear="right"><br>
 
-One 5E sheet with inventory, spells and effects, beside the map or on its own page. Spells and items come from the library, and anything can be typed in by hand.<br clear="right">
+<img src="docs/images/builder.webp" alt="The character builder at the step for ability scores" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-54.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Builder and level-up
 
-<img src="docs/images/builder.webp" alt="The character builder at the step for ability scores" align="right" width="400">
+The builder makes a 5E character step by step, with abilities by standard array, point buy, rolling or by hand. Level-up walks through what each new level brings.<br clear="right"><br>
 
-The builder makes a 5E character step by step, with abilities by standard array, point buy, rolling or by hand. Level-up walks through what each new level brings.<br clear="right">
+<img src="docs/images/print.webp" alt="The first page of a printed character sheet" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-196.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Paper and real dice
 
-<img src="docs/images/print.webp" alt="The first page of a printed character sheet" align="right" width="400">
+Print a 5E character as a sheet and a spellbook, with an inventory to fill in by hand. Roll 3D dice on screen, or roll real dice at the table and type the result.<br clear="right"><br>
 
-Print a 5E character as a sheet and a spellbook, with an inventory to fill in by hand. Roll 3D dice on screen, or roll real dice at the table and type the result.<br clear="right">
+<img src="docs/images/books.webp" alt="The book import window beside the item library" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-20.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Your own books
 
-<img src="docs/images/books.webp" alt="The book import window beside the item library" align="right" width="400">
+SRD creatures, spells and items come from Open5e, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.<br clear="right"><br>
 
-SRD creatures, spells and items come from Open5e, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.<br clear="right">
+<img src="docs/images/devices.webp" alt="The table on an iPad held upright and a character sheet on a phone" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-85.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### iPad, Mac and phone
 
-<img src="docs/images/devices.webp" alt="The table on an iPad held upright and a character sheet on a phone" align="right" width="400">
-
-The same table in the browser on every screen, with touch gestures and a home-screen app. Players need an invitation and a browser, nothing to install.<br clear="right">
+The same table in the browser on every screen, with touch gestures and a home-screen app. Players need an invitation and a browser, nothing to install.<br clear="right"><br>
 
 ## Automatic, but you decide
 

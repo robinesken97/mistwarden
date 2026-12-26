@@ -2,12 +2,17 @@
 // /dev/sheet: the new sheet (components/sheet) with sample characters. ?only=aldric,fighter,level1,down,long
 // &press=Use Healer's Kit on someone presses what has that name once the row is open, several one after another (&press=More for Club&press=Change curse).
 // &w=384&h=772&tab=spells&open=Fireball&theme=<id>. &compact draws the menus as the phone's sheets. Each 5d slice adds its samples in ./sheet (part.ts), not here.
+// &dm looks as the DM of a campaign. Without a sheet (&only=none): &window shows the Lasting change window, &offer=greaterRestoration|removeCurse the card after that spell.
 
 import type { ComponentProps } from 'react';
 import { recordRiderUses, type RiderSpend } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import LastingOffers, { type LastingSocket } from '@/components/campaign/LastingOffers';
+import LastingChangeDialog from '@/components/campaign/LastingChangeDialog';
+import type { LastingOffer } from '@/types/effects';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
@@ -31,11 +36,20 @@ const Q = new URLSearchParams(window.location.search);
 const WIDTH = Number(Q.get('w')) || 384;
 const HEIGHT = Number(Q.get('h')) || 772;
 const ONLY = Q.get('only')?.split(',');
+const DM = Q.has('dm');
+const OFFER = Q.get('offer') as LastingOffer['by'] | null;
 const theme = getThemeById(Q.get('theme') ?? '');
 if (theme) applyThemeColors(theme.colors);
 
 // A socket that takes every turn mark, so the turn line stands as a player's in a fight, and every use of a feature. A heal
 // without a target (Stillness of Mind) is asked back, so that the question can be seen.
+const OFFERS: LastingSocket = {
+  onLastingOffer: (show) => show({ characterId: 'aldric', eventId: 'cast', name: 'Aldric', by: OFFER!, changes: [
+    { id: 'a', ids: ['a'], name: 'Strength reduced by 4', source: 'Shadow', kind: 'scoreLower', ability: 'str', amount: 4 },
+    { id: 'b', ids: ['b'], name: 'Curse of the Mummy', source: 'Mummy lord', kind: 'curse' },
+  ] }),
+  onLastingClosed: () => {}, off: () => {}, emitLastingEnd: async () => ({ ok: true, ended: [] }),
+};
 const FAKE_SOCKET = { socket: {
   on: () => {}, off: () => {}, isConnected: () => true, setEconomy: async () => ({ ok: true }),
   takeStandardAction: async () => ({ ok: true, spent: true, economy: { action: true, bonus: false, reaction: false, movementFt: 0 } }), rollStealth: async ({ tokenId }: { tokenId: string }) => ({ ok: true, tokenId, total: 17, rollId: 'r' }), clearStealth: async () => ({ ok: true }),
@@ -129,11 +143,13 @@ export default function SheetDev() {
     <WebSocketContext.Provider value={FAKE_SOCKET}>
     <LayoutProvider compact={Q.has('compact')}>
     <div className="flex min-h-page flex-wrap items-start gap-6 bg-canvas sm:p-4" data-ready={ready}>
+      {OFFER && <><TableNoticeHost /><LastingOffers socket={OFFERS} /></>}
+      {Q.has('window') && <LastingChangeDialog characterId="aldric" name="Aldric" onClose={() => {}} />}
       {CASES.filter((c) => !ONLY || ONLY.includes(c.id)).map(({ id, title, character, content, props }) => (
         <section key={id} data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
           <p className="font-mono text-xs text-accent-ink">{title}</p>
           <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--color-float-edge)]" style={{ height: `${HEIGHT / 16}rem` }}>
-            <Case character={character} content={content} {...props} />
+            <Case character={DM ? { ...character, campaignId: 'k1' } : character} content={content} {...props} {...(DM && { onAdjustInspiration: () => {} })} />
           </div>
         </section>
       ))}

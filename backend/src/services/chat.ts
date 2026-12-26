@@ -41,6 +41,7 @@ import type { AuthenticatedSocket } from '../websocket/auth';
 import type { ChatMessageBroadcast } from '../websocket/handlers/chat';
 import { WHISPER_RECIPIENT_REFUSAL, WHISPER_SELF_REFUSAL } from '../validators/chat';
 import { whisperRecipient } from './permissions';
+import { playsSheet } from '../utils/standIns';
 
 export interface ChatSender {
   campaignId: string;
@@ -70,7 +71,7 @@ async function sheetLine(sender: ChatSender, text: string, asked: NonNullable<Ch
   const sheet = await prisma.character.findFirst({ where: { id: asked.characterId, campaignId }, select: { id: true, userId: true, name: true, npc: true } });
   if (!sheet || role === 'SPECTATOR') return null;
   const everyone = await sheetReadByAll(campaignId, sheet);
-  const mine = role === 'GM' || sheet.userId === userId || (!everyone && (await sheetReadRule(campaignId, [sheet], [sender])).whole(sender, sheet));
+  const mine = role === 'GM' || playsSheet(userId, sheet) || (!everyone && (await sheetReadRule(campaignId, [sheet], [sender])).whole(sender, sheet));
   if (!mine) return null;
   const found = await rolledToken(sender, asked.tokenId, asked.mapId);
   const token = found?.token.characterId === sheet.id ? found.token : undefined;

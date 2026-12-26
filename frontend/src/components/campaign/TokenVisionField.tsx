@@ -75,7 +75,7 @@ const SENSE_TEXT: Record<TokenSense, { label: string; example: number; note: str
 };
 
 /** Each sense's symbol, one wherever a token's senses stand. */
-export const SENSE_ICON: Record<TokenSense, StateIconName> = { darkvision: 'eye', blindsight: 'waves', truesight: 'sun' };
+export const SENSE_ICON: Record<TokenSense, StateIconName> = { darkvision: 'eye', blindsight: 'waves', truesight: 'truesight' };
 
 interface TokenVisionFieldProps {
   /** Which sense the field holds; darkvision when not given. */

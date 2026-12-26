@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 48 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 49 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -24,6 +24,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 48 models grouped by dom
 
 **Game content**
 - `Character` — flexible JSON-backed character sheets, optionally bound to a campaign + game system
+- `CharacterStandIn` — the player who plays a character while its owner is away, for one session or until the GM ends it (`services/standIn.ts`)
 - `Map` — base + spirit layer, tokens, walls, lights, fog, annotations; per-map switches for fog of war, Global Illumination and explored memory (`fogEnabled`, `globalIllumination`, `explorationEnabled`, all default on so existing maps keep their behaviour); `drawnBackground`, the colour a map drawn in Mistwarden is made in (null for one made from a picture); the grid: `gridSize` (a float since `20261127200000_hex_grid`: pixels between neighbouring cell centres), `gridType` (`square`, `hexPointy`, `hexFlat`) and `gridOffsetX`/`gridOffsetY` (map pixels, default 0), placed by `src/utils/tokenCentre.ts`; `pictureWidth`/`pictureHeight` (nullable floats from `20261212130000_grid_calibration`: the picture's own size in map pixels from the frame's corner, null for a picture stretched across the frame) and `gridLinesHidden` (the picture has a grid of its own: the overlay is hidden for everyone, snapping and fog keep using the grid)
 - `MapExploration` — one player's explored cells on one map; never read when deciding which tokens to send
 - `MapDrawing` — one drawing on one map (a stroke, a shape or a text label): its kind, colours, width and points in whole map pixels from the top-left, who drew it (`authorId`, null once their account is deleted) and who is sent it (`audience`, `ALL` or `GM`). It goes with its map. `layer` is `MARKUP` for everything drawn so far; `GROUND`, `pattern` and `stamp` are kept for GM-drawn map art and not accepted yet

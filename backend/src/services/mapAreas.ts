@@ -33,6 +33,7 @@ import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
 import logger from '../utils/logger';
+import { playsSheet, playsToken } from '../utils/standIns';
 
 /** An area as the server sends it. */
 export interface AreaSent {
@@ -221,25 +222,25 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
 
 /**
  * An area as this member is sent it: `concentrationOf` (whose character holds
- * it) goes to the GM, and to a player only for their own character's. Anyone
+ * it) goes to the GM, and to a player only for a character they play. Anyone
  * else could learn from it that a caster is there whose token they are not
  * sent (hidden, in the dark, on another plane). Tied to the caster's player,
  * not to sight: sight changes as tokens move, and an area is not sent again
  * when it does.
  *
  * `saveDc` is a target number like the DC of a combat event (combatEventView.ts): it goes to the GM, to a player on their
- * own area or on one their character concentrates on (their own spell's), and to everyone where the campaign's
+ * own area or on one a character they play concentrates on (their own spell's), and to everyone where the campaign's
  * `playersSeeTargetNumbers` is on (`seeNumbers`); else it is null.
  */
 export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): A {
   if (role === 'GM') return area;
   // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
   const known = 'triggerOn' in area ? withoutTrapRules({ ...area, ...GLYPH_UNSENT }, userId) : area;
-  const ownSpell = !!userId && (area.authorId === userId || (!!area.concentrationOf && casters.get(area.concentrationOf) === userId));
+  const owner = area.concentrationOf ? casters.get(area.concentrationOf) : null;
+  const holds = !!owner && playsSheet(userId, { id: area.concentrationOf!, userId: owner });
+  const ownSpell = holds || (!!userId && area.authorId === userId);
   const seen = seeNumbers || ownSpell || area.saveDc === null ? known : { ...known, saveDc: null };
-  if (!seen.concentrationOf) return seen;
-  const player = casters.get(seen.concentrationOf);
-  return player && player === userId ? seen : { ...seen, concentrationOf: null };
+  return holds || !seen.concentrationOf ? seen : { ...seen, concentrationOf: null };
 }
 
 /** Whether the campaign shows its players the target numbers (Armor Class and DC): the switch `playersSeeTargetNumbers`. */
@@ -428,7 +429,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
       if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
-      if (actor.role !== 'GM' && token.controlledBy !== actor.userId) return { refused: AREA_FOLLOW_NOT_YOURS };
+      if (actor.role !== 'GM' && !playsToken(actor.userId, token)) return { refused: AREA_FOLLOW_NOT_YOURS };
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
     } else {
       // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.

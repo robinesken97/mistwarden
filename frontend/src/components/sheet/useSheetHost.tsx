@@ -30,6 +30,7 @@ import { errorSummary } from '@/utils/errors';
 import { foretoldFromRoll } from '@/utils/foretold';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { systemSupportsAdvantage } from '@/utils/rollModes';
+import { playsSheet, standInNote, useStandIns } from '@/utils/standIns';
 
 interface SheetHostOptions {
   character: Character;
@@ -116,6 +117,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   });
 
   // Check if user can edit
+  useStandIns((s) => s.held);
   const canEdit = user
     ? (membership ? canEditCharacter(user, character, membership) : canEditCharacterIn(user, character, campaign))
     : false;
@@ -130,7 +132,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const isGmViewer = viewerRole === 'GM';
   // Looking through a player's eyes, the sheet offers the DM nothing of their own.
   const previewing = useTableChrome((s) => s.playerPreview);
-  const showOriginalValues = character.userId === user?.id || isGmViewer;
+  const showOriginalValues = playsSheet(user?.id, character) || isGmViewer;
   const isGMEditingOtherCharacter =
     membership?.role === 'GM' && character.userId !== user?.id;
 
@@ -184,7 +186,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok
       : undefined,
-    ownsCharacter: !!user && character.userId === user.id,
+    ownsCharacter: playsSheet(user?.id, character),
     viewerId: user?.id,
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
     rollTotal: canRoll && socket
@@ -287,7 +289,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const offersRollMode = !!rollHandler && systemSupportsAdvantage(character.gameSystem);
 
   return {
-    character, ownerName, canEdit, showOriginalValues, isGMEditingOtherCharacter, actions,
+    character, ownerName, canEdit, showOriginalValues, isGMEditingOtherCharacter,
+    actions: { ...actions, sheetProps: { ...actions.sheetProps, standInNote: standInNote(character, user?.id, campaign?.memberships) } },
     onEdit: canEdit ? handleEdit : undefined,
     rollHandler,
     rollTerms: termsOf,

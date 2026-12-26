@@ -622,6 +622,14 @@ erDiagram
         datetime createdAt
     }
 
+    CharacterStandIn {
+        string characterId PK
+        string campaignId FK
+        string userId FK
+        string ownerId
+        string sessionId
+    }
+
     MapExploration {
         string id PK
         string mapId FK
@@ -1010,6 +1018,9 @@ erDiagram
     Campaign ||--o{ Character : "has assigned"
     Campaign ||--o{ Map : "has"
     Map ||--o{ Campaign : "is shown by"
+    Character ||--o| CharacterStandIn : "played by"
+    Campaign ||--o{ CharacterStandIn : "names"
+    User ||--o{ CharacterStandIn : "stands in"
     Map ||--o{ MapExploration : "remembered in"
     User ||--o{ MapExploration : "explores"
     Map ||--o{ MapDrawing : "is drawn on in"

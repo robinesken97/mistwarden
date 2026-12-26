@@ -22,6 +22,7 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { campaignLibrary } from './librarySources';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
+import { playedBy } from '../utils/standIns';
 
 export interface ItemReader {
   userId: string;
@@ -58,7 +59,7 @@ export const sheetSpellLinks = (data: unknown): string[] => idsIn(rowsOf(data, '
 
 /** The ids the reader's own characters in the campaign link to. */
 async function heldItemIds(campaignId: string, userId: string): Promise<Set<string>> {
-  const characters = await prisma.character.findMany({ where: { userId, campaignId }, select: { data: true } });
+  const characters = await prisma.character.findMany({ where: { ...playedBy(userId), campaignId }, select: { data: true } });
   return new Set(characters.flatMap((c) => sheetItemLinks(c.data)));
 }
 

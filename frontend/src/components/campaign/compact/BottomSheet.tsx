@@ -48,6 +48,8 @@
 // ============================================
 
 import TitleTile from '@/components/ui/TitleTile';
+import { HANDLE_BAR_RING } from '@/components/ui/PanelHeader';
+import { useTableLayout } from '@/contexts/LayoutContext';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import {
   useEffect,
@@ -248,6 +250,7 @@ export interface BottomSheetProps {
 
 export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
+  const phone = useTableLayout() === 'phone';
   const modal = height === 'full';
   const rootRef = useSheet(open, modal, onClose);
   const titleId = useId();
@@ -339,8 +342,10 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
   const handleBar = <span aria-hidden="true" className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />;
   // The handle is 44 px tall from the sheet's top edge, its bar drawn where
   // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
-  // header (-mb-4), which stays where it was.
-  const handleClass = 'relative mx-auto -mb-4 flex h-11 w-16 shrink-0 touch-none items-start justify-center rounded-full pt-[15px]';
+  // header (-mb-4), which stays where it was. A phone's has its bar 6 px down
+  // and takes 12 px: the head under it starts that much higher, and its 44 lie
+  // over a body that stands right below (ownHead), so it is drawn above that.
+  const handleClass = cn('relative mx-auto flex h-11 w-16 shrink-0 touch-none items-start justify-center rounded-full', phone ? 'z-20 -mb-8 pt-1.5' : '-mb-4 pt-[15px]');
 
   return (
     <FloatingLayer>
@@ -386,7 +391,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height
                 }}
                 aria-label={height === 'half' ? `Make ${title} full height` : `Make ${title} half height`}
                 title="Drag down to close"
-                className={cn(handleClass, 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand')}
+                className={cn(handleClass, phone ? HANDLE_BAR_RING : 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand')}
               >
                 {handleBar}
               </button>

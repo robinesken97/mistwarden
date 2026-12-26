@@ -25,6 +25,8 @@ import { requireGM, requireCampaignMember, requireGMOrPlayer } from '../../middl
 const GM_ONLY = [
   'GET /api/campaigns/:campaignId/characters/overview',
   'PUT /api/campaigns/:campaignId/characters/:characterId/level-up-approval',
+  'PUT /api/campaigns/:campaignId/characters/:characterId/stand-in',
+  'DELETE /api/campaigns/:campaignId/characters/:characterId/stand-in',
   'PUT /api/campaigns/:campaignId',
   'PUT /api/campaigns/:campaignId/vibe',
   'GET /api/campaigns/:campaignId/invitable-users',

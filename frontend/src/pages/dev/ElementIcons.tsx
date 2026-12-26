@@ -31,7 +31,7 @@ export default function ElementIconsDev() {
   return (
     <div className="min-h-page bg-canvas px-4 py-6 text-ink">
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
-        <section data-sheet="symbols" aria-label="Symbols in context" className="rounded-xl bg-card p-4">
+        <section data-sheet="symbols" aria-label="Symbols in context" className="rounded-xl bg-surface p-4">
           <h1 className="m-0 mb-4 text-base leading-5 font-bold">Symbols</h1>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {ELEMENTS.map(({ name, word }) => (
@@ -47,7 +47,7 @@ export default function ElementIconsDev() {
             ))}
           </ul>
         </section>
-        <section data-sheet="parts" aria-label="Live parts" className="flex flex-col gap-4 rounded-xl bg-card p-4">
+        <section data-sheet="parts" aria-label="Live parts" className="flex flex-col gap-4 rounded-xl bg-surface p-4">
           <h2 className="m-0 text-base leading-5 font-bold">Live parts</h2>
           <ul className="m-0 flex list-none flex-wrap gap-6 p-0 text-base leading-5">
             {(Object.keys(CONSEQUENCE_MARKS) as MarkKind[]).map((kind) => (

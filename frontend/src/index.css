@@ -36,6 +36,8 @@
   /* One fill for inputs, soft buttons and segment tracks, and one step lighter for hover and the chosen one (style B). */
   --color-fill: rgb(var(--rgb-bg-surface-light));
   --color-fill-on: rgb(var(--rgb-fill-on));
+  /* A hovered button's fill; an opened row sets its own, a step over its surface. */
+  --color-hover: rgb(var(--rgb-fill-on));
   --color-ink: rgb(var(--rgb-ink));
   --color-ink-secondary: rgb(var(--rgb-ink-secondary));
   --color-ink-muted: rgb(var(--rgb-ink-muted));

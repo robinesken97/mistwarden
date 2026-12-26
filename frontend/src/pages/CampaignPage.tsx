@@ -71,6 +71,8 @@ import Button from '@/components/ui/Button';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
 import { useAccessRevoked } from '@/hooks/useAccessRevoked';
 import CampaignSettingsLayer from '@/components/campaign/CampaignSettingsLayer';
+import { useStandInMenu } from '@/components/campaign/useStandInMenu';
+import { playsSheet, useStandIns } from '@/utils/standIns';
 
 // ============================================
 // Campaign Page Content (inside provider)
@@ -90,7 +92,10 @@ function CampaignPageContent() {
    * route to it, the new GM had the route and no permission.
    */
   const isOwner = isCampaignOwner(campaign, user?.id);
-  const myCharacterIds = useMemo(() => new Set((campaign?.characters ?? []).filter((c) => c.userId === user?.id).map((c) => c.id)), [campaign?.characters, user?.id]);
+  const standInMenu = useStandInMenu();
+  const standIns = useStandIns((s) => s.held);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- playsSheet reads them
+  const myCharacterIds = useMemo(() => new Set((campaign?.characters ?? []).filter((c) => playsSheet(user?.id, c)).map((c) => c.id)), [campaign?.characters, user?.id, standIns]);
   const { socket, joinedEpoch, status } = useWebSocket();
 
   // Mirror combat/initiative state into the game store. Owned here rather than
@@ -282,7 +287,7 @@ function CampaignPageContent() {
     party: (
       // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
       <div className="flex flex-col gap-y-(--block-gap)">
-        <CampaignRoster onLeft={endTable} />
+        <CampaignRoster onLeft={endTable} standIn={standInMenu.standIn} />
         {/* Token Roster — GM only */}
         {userRole === 'GM' && (
           <TokenRoster onEditToken={editToken} />
@@ -366,6 +371,7 @@ function CampaignPageContent() {
       <AtmospherePlayer />
       <GalleryPopup />
       <DiceOverlay />
+      {standInMenu.dialog}
 
       {/* What the server refuses, shown as a message */}
       <TableRefusals />

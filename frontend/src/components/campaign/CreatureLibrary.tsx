@@ -506,35 +506,35 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {/* ── Header ── */}
       <SlideOverHeader icon={Skull} title="Creature Library" />
 
-      {/* ── Search & Filters ── */}
-      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
-      <LibrarySearch
-        noun="creatures"
-        value={searchQuery}
-        onChange={setSearchQuery}
-        add={{ label: 'New creature', run: () => { setEditingCreature(null); setShowCreateForm(true); } }}
-        imports={imports}
-        filters={bare ? undefined : (
-          <LibraryFilterRow>
-          <FilterSelect widest={['CR 1/8', 'CR 30']} short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
-            <option value="">All CRs</option>
-            {CR_OPTIONS.map((cr) => (
-              <option key={cr} value={cr}>CR {cr}</option>
-            ))}
-          </FilterSelect>
-          <FilterSelect widest={['Monstrosity', ...kinds.map(shortKind)]} short={shortKind(typeFilter) || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
-            <option value="">All types</option>
-            {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
-          </FilterSelect>
-          <SourceFilter campaignId={campaign?.id ?? null} sources={importedSources} picks={sources} onPicks={setSources} />
-          </LibraryFilterRow>
-        )}
-      />
-
       <LibraryStatus message={seedResult ? { ok: true, text: seedResult } : null} />
       {[error, seedError].map((message) => message && <LibraryStatus key={message} message={{ ok: false, text: message }} />)}
 
-      <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
+      {/* ── Search & Filters ── */}
+      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
+      <LibraryScroll ref={scrollRef} className={LIST_SCROLL} head={(
+        <LibrarySearch
+          noun="creatures"
+          value={searchQuery}
+          onChange={setSearchQuery}
+          add={{ label: 'New creature', run: () => { setEditingCreature(null); setShowCreateForm(true); } }}
+          imports={imports}
+          filters={bare ? undefined : (
+            <LibraryFilterRow>
+            <FilterSelect widest={['CR 1/8', 'CR 30']} short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
+              <option value="">All CRs</option>
+              {CR_OPTIONS.map((cr) => (
+                <option key={cr} value={cr}>CR {cr}</option>
+              ))}
+            </FilterSelect>
+            <FilterSelect widest={['Monstrosity', ...kinds.map(shortKind)]} short={shortKind(typeFilter) || 'Type'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Creature type">
+              <option value="">All types</option>
+              {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
+            </FilterSelect>
+            <SourceFilter campaignId={campaign?.id ?? null} sources={importedSources} picks={sources} onPicks={setSources} />
+            </LibraryFilterRow>
+          )}
+        />
+      )}>
       <div {...menuHandlers}>
         {favorites.length > 0 && (
           <RowGroup as="div">

@@ -18,6 +18,7 @@ import { ChangedOnly } from '../websocket/changedOnly';
 import { bestEffort } from '../websocket/utils';
 import { resendInitiativeState } from './initiative';
 import { changeEconomy, mapTokens } from './turnEconomy';
+import { tokenPlayers } from '../utils/standIns';
 
 /** The attack of this turn an event is, with what it can open. */
 const recordOf = (campaignId: string, event: CombatEvent): TurnEvent | undefined => {
@@ -38,9 +39,9 @@ export async function noteOutcome(io: Server, campaignId: string, event: CombatE
   if ((event.stage !== 'resolved' && event.stage !== 'applied') || !recordOf(campaignId, event)) return;
   await bestEffort('combat.turnEvents', async () => {
     const actor = event.actor!;
-    const controller = (await mapTokens(campaignId, actor.mapId))?.tokens.find((t) => t.id === actor.tokenId)?.controlledBy;
+    const players = tokenPlayers((await mapTokens(campaignId, actor.mapId))?.tokens.find((t) => t.id === actor.tokenId));
     const did = happened(event);
-    const told = controller ? happened(copies.get(controller)) : did;
+    const told = did.filter((on) => players.every((userId) => happened(copies.get(userId)).includes(on)));
     const hidden = did.filter((on) => !told.includes(on));
     const before = recordOf(campaignId, event);
     if (!before || (did.every((on) => before.on.includes(on)) && hidden.length === (before.hidden?.length ?? 0))) return;
