@@ -391,11 +391,15 @@ export interface BuildContext {
   mappings?: MappingRow[];
 }
 
+/** One line of a class's equipment as the things it names ("Shield and a holy symbol"), so armor and weapons are known by name. */
+const things = (line: string) => line.replace(/\s*\(if proficient\)/i, '').split(/,\s*(?:and\s+)?|\s+and\s+/)
+  .map((t) => t.replace(/^an? /i, '').replace(/^./, (c) => c.toUpperCase()));
+
 /** The chosen starting equipment as item names. */
 export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined): string[] {
   const lines = cls?.progression.startingEquipment ?? [];
   return [
-    ...lines.map((options, i) => options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)]),
+    ...lines.flatMap((options, i) => things(options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)])),
     // The pouch of coins is the background's gold, which goes to the purse.
     ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))),
   ];

@@ -177,6 +177,13 @@ describe('buildCharacter', () => {
     expect(fifthEditionArmorClass(fighter)).toMatchObject({ mode: 'computed', value: 18, incomplete: false });
   });
 
+  it('makes a line that names several things several rows, without the proficiency note', () => {
+    const cleric = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Chain mail (if proficient)'], ['Shield and a holy symbol'], ["Leather armor, an explorer's pack, and two daggers"]] } };
+    const sheet = buildCharacter(STARTER, { ...choices, equipmentChoices: [] }, { species: ELF, background: ACOLYTE, cls: cleric, library: [cleric] });
+    expect((sheet.inventory ?? []).map((r) => r.name)).toEqual(['Chain mail', 'Shield', 'Holy symbol', 'Leather armor', "Explorer's pack", 'Two daggers', 'A holy symbol', 'Vestments', 'Rope']);
+    expect(sheet).toMatchObject({ acMode: 'computed', armorClass: 18 });
+  });
+
   it('keeps a typed Armor Class where the gear holds armor the SRD table does not name', () => {
     const magic = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Armor (plate)']] } };
     const sheet = buildCharacter(STARTER, choices, { species: ELF, background: ACOLYTE, cls: magic, library: [magic] });
