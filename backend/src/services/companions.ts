@@ -6,7 +6,7 @@
  *
  * The owner is the character `growth.owner` names, else the one that summoned the creature, else the only character in the
  * campaign of the player who controls the token. One that is not in the campaign (any more) is passed over. With none of
- * these the stat block keeps the numbers it has.
+ * these the stat block keeps the numbers it has, and one the GM edits then has the printed ones.
  *
  * A player is sent the map or the order again only where their own copy changed (websocket/changedOnly.ts): a companion they
  * are not sent grows without a sign of it.
@@ -21,6 +21,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { sendMapNow } from './creatureCombat';
 import { resendInitiativeState } from './initiative';
@@ -42,15 +43,18 @@ async function ownerOf(db: Db, campaignId: string, token: Token): Promise<Owner 
   return null;
 }
 
-/** The token with its owner's numbers in its stat block, its hit points with a changed maximum; the same token where nothing changes. */
-export async function grownToken<T extends Token>(db: Db, campaignId: string, token: T): Promise<T> {
+/**
+ * The token with its owner's numbers in its stat block, its hit points with a changed maximum; the same token where nothing
+ * changes. `before`: the stat block the token had, where it is saved with another (an editor saves the printed numbers).
+ */
+export async function grownToken<T extends Token>(db: Db, campaignId: string, token: T, before: unknown = token.statBlock): Promise<T> {
   if (token.characterId || !growthOf(token.statBlock)) return token;
   const owner = await ownerOf(db, campaignId, token);
   const statBlock = owner ? grownStatBlock(token.statBlock, owner.sheet) : token.statBlock;
   if (statBlock === token.statBlock) return token;
   const max = (statBlock as { hpMax?: unknown }).hpMax;
   // A maximum the GM set by hand on the token stands until the stat block's own changes.
-  const newMax = typeof max === 'number' && max !== (token.statBlock as { hpMax?: unknown }).hpMax ? max : null;
+  const newMax = typeof max === 'number' && max !== (before as { hpMax?: unknown } | null)?.hpMax ? max : null;
   return { ...token, statBlock, ...(newMax !== null && token.hp && { hp: grownHitPoints(token.hp, newMax) }) };
 }
 
@@ -88,6 +92,6 @@ let unhook: (() => void) | null = null;
 export function registerCompanionHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated((event) => {
-    if (event.gameSystem === 'FIFTH_EDITION') void companionsAfterCharacter(event.campaignId, event.characterId);
+    if (event.gameSystem === 'FIFTH_EDITION') inBackground('companions', async () => { await companionsAfterCharacter(event.campaignId, event.characterId); });
   });
 }

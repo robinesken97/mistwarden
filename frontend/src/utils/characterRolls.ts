@@ -6,6 +6,7 @@ import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './h
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
 import { attackDamageRoll, attackRollDice, listedAttacks, sheetAttackModifiers } from './sheetAttacks';
+import { standingRiders } from './featureBlocks';
 import type { EffectView } from '@/types/effects';
 import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
@@ -288,8 +289,10 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
       // Damage roll — only if the field is a valid dice expression
       // Named with its damage type and the riders that are on, as the sheet names it (attackDamageRoll).
       const riders = 'riders' in atk ? (atk as DerivedAttack).riders : [];
+      // What the sheet's row has on by itself.
+      const added = 'riders' in atk ? standingRiders(atk as DerivedAttack, data, applied) : [];
       if (atk.damageRoll && isValidDiceExpression(atk.damageRoll)) {
-        const damage = attackDamageRoll({ name: atk.name, damageRoll: atk.damageRoll, damageType: atk.damageType ?? '', riders });
+        const damage = attackDamageRoll({ name: atk.name, damageRoll: atk.damageRoll, damageType: atk.damageType ?? '', riders }, { added });
         combat.push({
           label:             `${atk.name} (Damage ${damage.expression})`,
           attack:            atk.name,
@@ -307,7 +310,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         const roll = extra.damageRoll?.trim();
         if (!roll || !isValidDiceExpression(roll)) continue;
         const label = extra.label?.trim() || 'Alternate';
-        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || readDamageType(label) || atk.damageType || '', riders }, { label });
+        const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || readDamageType(label) || atk.damageType || '', riders }, { label, added });
         combat.push({
           label:             `${atk.name} — ${label} (${damage.expression})`,
           attack:            atk.name,

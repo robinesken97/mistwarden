@@ -13,7 +13,7 @@ import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import { nextLevelXp, xpText } from '@/utils/sheetMechanics';
-import { fifthEditionArmorClass, fifthEditionSpeed, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { exhaustionSpeed, fifthEditionArmorClass, fifthEditionSpeed, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
@@ -102,6 +102,7 @@ function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armo
     : fifthEditionSpeed(data, exhaustionRule, mods.table, load);
   const typed = mode === 'manual';
   const stored = data[stat];
+  const slowed = exhaustionSpeed(30, data.exhaustionLevel, exhaustionRule) < 30;
   const worked = computed && !incomplete ? Math.max(stat === 'speed' ? 0 : 1, computed.total) : undefined;
   return (
     <FieldWindow title={stat === 'armorClass' ? 'Armor Class' : 'Speed'} icon={stat === 'armorClass' ? <ItemKindIcon kind="shield" size={22} /> : Footprints} label={stat === 'armorClass' ? 'Armor Class' : 'Speed'}
@@ -112,6 +113,7 @@ function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armo
             : typed ? `Typed by hand. The sheet works out ${worked}.` : `${said(computed!.terms)}. Leave empty to use this.`,
         // The head takes the load off a typed speed again (sheet/model/head.ts).
         stat === 'speed' && load.feet > 0 ? `The load takes ${load.feet} ft off a typed speed.` : undefined,
+        stat === 'speed' && slowed ? `Exhaustion ${data.exhaustionLevel} counts on a typed speed.` : undefined,
       ].filter(Boolean).join(' ') || undefined}
       extra={typed && worked !== undefined && (
         // Not a submit button, or Enter in the field would press it before the typed value is taken.

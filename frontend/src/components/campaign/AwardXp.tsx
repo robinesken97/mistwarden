@@ -26,6 +26,7 @@ import { CampaignRole } from '@/types';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import CombatantPicture, { tokenPictureEntry } from './CombatantPicture';
+import { formatCount } from '@/utils/format';
 
 /** The most tokens one request takes (backend validators/xp.ts). */
 const TOKENS_MAX = 200;
@@ -48,7 +49,7 @@ export function awardId(tokenIds: readonly string[]): string {
 
 /** Read when it is opened, never from an earlier look: sheets and stat blocks change. */
 const FRESH = { staleTime: 0, gcTime: 0, retry: false } as const;
-const points = (n: number) => `${n.toLocaleString()} XP`;
+const points = (n: number) => `${formatCount(n)} XP`;
 const withTrophy = (text: string) => <span className="flex items-center gap-1.5">{elementSymbol('xp')}<span className="[text-box:trim-both_cap_alphabetic]">{text}</span></span>;
 const toggled = (set: ReadonlySet<string>, id: string, on: boolean) => { const next = new Set(set); if (on) next.add(id); else next.delete(id); return next; };
 

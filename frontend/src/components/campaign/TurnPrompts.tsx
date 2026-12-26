@@ -54,6 +54,10 @@ import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
 import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
+import TitleTile from '@/components/ui/TitleTile';
+import StateIcon from '@/components/ui/StateIcon';
+import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
+import { PartsLine } from '@/components/ui/TermParts';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -74,7 +78,7 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
-import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts';
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
@@ -311,6 +315,8 @@ export function MoveRefusedCard({ move, onClose }: { move: TokenMoveRefusedEvent
   );
 }
 
+const SYMBOL = cn('mr-1.5 inline-block', ICON_ON_CAPS_14);
+
 /** One side of a contest as a library row: the total in its ring (empty until rolled), the skill and bonus, a status pill. */
 function SideRow({ side, token, bonus, status }: { side: ContestSide; token: Token | undefined; bonus: number | null; status: 'Rolled' | 'Wins' | 'Waiting' }) {
   const ring = tokenRing(tokenKind(token?.type, token?.disposition));
@@ -420,22 +426,24 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   // Escaping takes the target's action, so it waits for its turn in a fight.
   const waits = !!turnOf && turnOf !== target.tokenId;
   const won = result?.winner === 'attacker';
-  const chips = !result ? [] : !won ? [<StatusPill key="free" size="md" tone="ok">{`${target.name} stays free`}</StatusPill>]
-    : result.effect === 'pending' ? [<StatusPill key="dm" size="md" tone="warn">Waits for the DM</StatusPill>]
+  const state = (name: StateIconName, label: string) => <span key={label}><StateIcon name={name} size={14} className={SYMBOL} />{label}</span>;
+  const facts = !result ? [] : !won ? [<span key="free" className="text-success-ink">{`${target.name} stays free`}</span>]
+    : result.effect === 'pending' ? [<span key="dm" className="text-warning-ink">Waits for the DM</span>]
     : contest.kind === 'grapple' ? [
-      <StatusPill key="c" size="md" tone="danger">Grappled</StatusPill>,
-      <StatusPill key="s" size="md" tone="muted">Speed 0</StatusPill>,
-      <StatusPill key="by" size="md" tone="brand">{`Grappled by ${attacker.name}`}</StatusPill>,
+      state('grappled', 'Grappled'),
+      <span key="speed"><Footprints aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />Speed 0</span>,
+      <span key="by">Grappled by <Who>{attacker.name}</Who></span>,
     ]
-    : contest.shove === 'push' ? [<StatusPill key="p" size="md" tone="muted">Pushed 5 ft</StatusPill>]
-    : [<StatusPill key="p" size="md" tone="danger">Prone</StatusPill>];
+    : contest.shove === 'push' ? [<span key="push"><Footprints aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />Pushed 5 ft</span>]
+    : [state('prone', 'Prone')];
 
   return (
     <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${contest.kind === 'grapple' ? 'grapples' : 'shoves'} ${target.name}.`}>
       {asked.dialog}{escape.dialog}
       <section aria-label={name} data-contest={contest.id}
         className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
-        <div className="flex h-11 items-center">
+        <div className="flex h-11 items-center gap-3">
+          <TitleTile icon={Hand} />
           <h2 className={cn('m-0 leading-6 lining-nums', CARD_TITLE_CLASS, CAP)}>{name}</h2>
         </div>
         <p className="-mt-2.5 text-sm leading-5 text-ink-muted">
@@ -447,7 +455,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
           <>
             <Block>
               <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
-              <div className="flex flex-wrap gap-2">{chips}</div>
+              <PartsLine spoken parts={facts} />
             </Block>
             <div className={cn('grid gap-3', (release || breakFree) && 'grid-cols-2')}>
               {release && (

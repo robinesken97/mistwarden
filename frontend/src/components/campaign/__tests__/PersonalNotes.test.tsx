@@ -340,7 +340,7 @@ describe('AI writing help', () => {
     expect(screen.getByText('No note open in Notes. Open one to insert into it.')).toBeInTheDocument();
 
     await openForEdit('n1');
-    expect(screen.getByText('Inserts at the cursor in “First”, open in Notes.')).toBeInTheDocument();
+    expect(screen.getByText('Inserts at the cursor in "First", open in Notes.')).toBeInTheDocument();
     const editor = screen.getByLabelText<HTMLTextAreaElement>('Note content');
     fireEvent.click(screen.getByRole('button', { name: 'Insert into note' }));
     expect(editor.value).toBe('body of n1\n\n## Old Tamas\nGrey-bearded.');
@@ -361,7 +361,7 @@ describe('AI writing help', () => {
     await generate('Notes', 'Rumours about the castle');
     fireEvent.click(screen.getByRole('button', { name: 'Save as note' }));
     await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Notes: Three rumours.', 'Three rumours.'));
-    expect(await screen.findByText('Saved as “Notes: Three rumours.” in Notes.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved as "Notes: Three rumours." in Notes.')).toBeInTheDocument();
     expect(listNotes).toHaveBeenCalledTimes(2);
   });
 

@@ -11,10 +11,10 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
-import { switchOn } from '../../services/featureStates';
-import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { putOnWithCast } from '../../services/combatEvents';
+import { switchOn, undoSwitch } from '../../services/featureStates';
+import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { dispelEffect } from '../../services/effectDispel';
 import { passSceneTime } from '../../services/sceneSaves';
@@ -54,7 +54,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       // The caster's effect of a countered cast is dropped without a word.
       if (!outcome) return ack?.({ ok: true, applied: [], pending: [] });
       if (!outcome.ok) return refuse(outcome.error);
-      ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending });
+      ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending, ...('warning' in outcome && outcome.warning && { warning: outcome.warning }) });
     } catch (error) {
       logger.error('effect.apply failed', { err: error });
       refuse('Failed to apply the effect');
@@ -63,7 +63,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.END — end an effect, or decline a player's proposal.
-   * Takes `{ id }`.
+   * Takes `{ id, undo? }`; `undo` takes a feature's state (Rage) back while its clock has not run: its use, its points and its action come back (services/featureStates.ts).
    */
   socket.on('effect.end', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -71,9 +71,9 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'effect.end', ack)) return;
-      const parsed = EffectIdSchema.safeParse(data);
+      const parsed = EffectEndSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) is required');
-      const outcome = await endEffect(io, member(), parsed.data.id);
+      const outcome = parsed.data.undo ? await undoSwitch(io, member(), parsed.data.id) : await endEffect(io, member(), parsed.data.id);
       if (!outcome.ok) return refuse(outcome.error);
       ack?.({ ok: true });
     } catch (error) {

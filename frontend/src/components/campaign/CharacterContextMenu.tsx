@@ -9,7 +9,7 @@
  * press anywhere else and its own Escape, are off there.
  */
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { MENU_ROW_CLASSES, commandLook, flipOntoScreen, type FlatMenuItem, type MenuAction } from '@/components/ui/menu';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -32,6 +32,8 @@ interface CharacterContextMenuProps {
   look?: 'panel';
   /** More classes for the popover (a wider menu). */
   className?: string;
+  /** Drawn before the title on the sheet: the disc of whoever the menu is on. */
+  leading?: ReactNode;
 }
 
 export default function CharacterContextMenu({
@@ -39,6 +41,7 @@ export default function CharacterContextMenu({
   y,
   items,
   onClose,
+  leading,
   autoFocus = false,
   title = 'Character',
   look,
@@ -120,7 +123,7 @@ export default function CharacterContextMenu({
     return null;
   }
 
-  if (compact) return <ActionSheet open title={title} items={items} onClose={onClose} />;
+  if (compact) return <ActionSheet open title={title} leading={leading} items={items} onClose={onClose} />;
 
   /** A command's colour: its look, less the hover its own classes already hold for the plain tone. */
   const toneClass = (item: MenuAction): string => {

@@ -22,7 +22,7 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { Info, MapPin } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useCampaign, TableKeptMovingError, type PreparingEnded } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { TABLE_CARD } from '@/constants/layout';
@@ -33,7 +33,6 @@ import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
-import Modal from '@/components/ui/Modal';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
 import { apiErrorMessage } from '@/utils/errors';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
@@ -139,28 +138,16 @@ export default function PreparingBanner() {
       Spirit Layer (opening it, its style, who is in the realm), Atmosphere, the time of day and the session controls.
     </p>
   );
-  const confirm = (
-    <Modal
-      icon={MapPin}
-      open={tableSwitch.pending !== null}
-      onClose={tableSwitch.cancel}
+  const confirm = tableSwitch.pending && (
+    <TokenTransferConfirmation
       title="Bring everyone here"
-      // md, not sm: beside the title's tile "Bring everyone here" would wrap in 24 rem (ui-design-rules §7, nothing wraps needlessly).
-      size="md"
-      closeDisabled={tableSwitch.switching}
-    >
-      {tableSwitch.pending && (
-        <TokenTransferConfirmation
-          tokens={tableSwitch.tableTokens}
-          fromMap={currentMap}
-          targetMap={tableSwitch.pending}
-          onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
-          onCancel={tableSwitch.cancel}
-          isSwitching={tableSwitch.switching}
-          plain
-        />
-      )}
-    </Modal>
+      tokens={tableSwitch.tableTokens}
+      fromMap={currentMap}
+      targetMap={tableSwitch.pending}
+      onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
+      onCancel={tableSwitch.cancel}
+      isSwitching={tableSwitch.switching}
+    />
   );
 
   // A floating card under the top cards, over the map only: the words, What reaches the table?, then the two

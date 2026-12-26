@@ -438,7 +438,9 @@ const featureState = z.object({
   turnEnd: z.literal(true).optional(),
   condition: z.enum(EFFECT_CONDITIONS).optional(),
   cost: fromReader(readFeatureCost, 'cost').optional(),
+  action: z.enum(['action', 'bonus']).optional(),
   concentration: z.literal(true).optional(),
+  noSpells: z.literal(true).optional(),
   note: shortText.min(1).max(200).optional(),
 }).strict();
 
@@ -530,6 +532,8 @@ export const EffectApplySchema = z.object({
   castEventId: id.optional(),
   /** Held by the source's concentration: ended with it. */
   concentration: z.boolean().optional(),
+  /** With a feature's state: where the player rolls, on screen or real dice by hand (services/idleTurn.ts). */
+  dice: z.enum(['screen', 'hand']).optional(),
   /** GM only: never sent to a player. */
   hidden: z.boolean().optional(),
   /**
@@ -568,7 +572,10 @@ export type EffectDispel = z.infer<typeof EffectDispelSchema>;
 
 export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 
-/** `effect.end`, `effect.accept` and `effect.giveBack`. */
+/** `effect.end`: `undo` takes a feature's state back, with what it took (services/featureStates.ts). */
+export const EffectEndSchema = z.object({ id, undo: z.literal(true).optional() }).strict();
+
+/** `effect.accept` and `effect.giveBack`. */
 export const EffectIdSchema = z.object({ id }).strict();
 
 /** `effect.escape`: the creature on this token tries to get free of the effect (services/escape.ts). `requestId`: the client's own id of this try; sent again with it, nothing is rolled or spent twice. */

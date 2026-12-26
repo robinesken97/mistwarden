@@ -191,16 +191,16 @@ describe('the Apply effect dialog', () => {
   });
 
   it('opens from the GM’s open token card', async () => {
-    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove gmView onClose={vi.fn()} />);
+    render(<TokenDetailsCard token={ilse} hp={null} mayMove gmView onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Apply effect' }));
     expect(screen.getByRole('dialog', { name: 'Apply effect' })).toBeInTheDocument();
   });
 
   it('is not offered on a player’s card nor on the hover card', () => {
-    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove onClose={vi.fn()} />);
+    render(<TokenDetailsCard token={ilse} hp={null} mayMove onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Apply effect' })).toBeNull();
     cleanup();
-    render(<TokenDetailsCard token={ilse} square={ilse.position} hp={null} mayMove gmView />);
+    render(<TokenDetailsCard token={ilse} hp={null} mayMove gmView />);
     expect(screen.queryByRole('button', { name: 'Apply effect' })).toBeNull();
   });
 });
@@ -208,7 +208,7 @@ describe('the Apply effect dialog', () => {
 describe('a controlled creature', () => {
   it('names its controller and the control’s rounds on the effect row', () => {
     useGameStore.setState({ effects: [dominated()] });
-    render(<TokenDetailsCard token={captain} square={captain.position} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={vi.fn()} />);
+    render(<TokenDetailsCard token={captain} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={vi.fn()} />);
     const row = within(screen.getByRole('list', { name: 'Effects' })).getByText('Dominate Person').closest('li')!;
     expect(row.textContent).toContain('Odo');
     expect(row.textContent).toContain('3 rounds');
@@ -219,7 +219,7 @@ describe('a controlled creature', () => {
   it('gives its controller Controlling with Give back, which hands it back', async () => {
     io.emitEffectGiveBack.mockResolvedValue({ ok: true });
     useGameStore.setState({ effects: [dominated()] });
-    render(<TokenDetailsCard token={captain} square={captain.position} hp={null} mayMove onClose={vi.fn()} onEndEffect={vi.fn()} />);
+    render(<TokenDetailsCard token={captain} hp={null} mayMove onClose={vi.fn()} onEndEffect={vi.fn()} />);
     const block = screen.getByRole('list', { name: 'Controlling' });
     expect(block.textContent).toContain('Ends on damage');
     await userEvent.click(within(block).getByRole('button', { name: 'Give back Bandit Captain' }));
@@ -228,7 +228,7 @@ describe('a controlled creature', () => {
 
   it('shows no Controlling to a member who may not give it back', () => {
     useGameStore.setState({ effects: [dominated({ canGiveBack: undefined })] });
-    render(<TokenDetailsCard token={captain} square={captain.position} hp={null} mayMove onClose={vi.fn()} />);
+    render(<TokenDetailsCard token={captain} hp={null} mayMove onClose={vi.fn()} />);
     expect(screen.queryByRole('list', { name: 'Controlling' })).toBeNull();
   });
 

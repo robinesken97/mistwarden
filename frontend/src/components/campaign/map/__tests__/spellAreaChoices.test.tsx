@@ -139,6 +139,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
     const spells = [{ id: 'web', name: 'Web', source: 'srd', campaignId: null, level: 2, school: 'Conjuration', area: { shape: 'cube', sizeFt: 20 }, element: 'none', duration: 'Concentration, up to 1 hour' }] as unknown as SpellSummary[];
     const wand = itemAreaAoE('Wand of Web', spells, symbol)!;
     expect(wand.aoe.fromItem).toEqual(expect.objectContaining({ name: 'Wand of Web', parts: ['1 charge', 'Web', 'DC 15'] }));
+    expect(itemAreaAoE('Caltrops (bag of 20)', spells, symbol)!.aoe.fromItem?.hint).toMatch(/Dexterity save\.$/);
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.applySpell(wand.aoe));
     expect(result.current.fromItem?.name).toBe('Wand of Web');

@@ -108,7 +108,7 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, acti
  * it (--sub-gap), a note 12. `row-group-ruled`: a group without a head that a row's own hairline sets apart.
  */
 export function RowGroup({ title, icon, count, end, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
-  title?: ReactNode; icon?: LucideIcon; count?: ReactNode; /** Beside the count, in the head's middle: a sort select. */ end?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
+  title?: ReactNode; /** A lucide icon or a symbol node, as BlockHeader takes it. */ icon?: LucideIcon | ReactNode; count?: ReactNode; /** Beside the count, in the head's middle: a sort select. */ end?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
   /** A line on the whole group, under its sub-header: 14/20 muted. */
   note?: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, 'title'>) {

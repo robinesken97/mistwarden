@@ -66,7 +66,7 @@ describe('InvitePlayerModal', () => {
     open();
     fireEvent.change(searchBox(), { target: { value: 'a' } });
     expect(
-      await screen.findByText('No one called \u201ca\u201d can be invited. Type 2 or more letters to search for part of a name.')
+      await screen.findByText('No one called "a" can be invited. Type 2 or more letters to search for part of a name.')
     ).toBeTruthy();
     expect(screen.queryByText(/No one by that name can be invited/)).toBeNull();
   });

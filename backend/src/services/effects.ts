@@ -76,6 +76,8 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { isSummonClock } from './summons';
 // As above.
 import { isSuffocating } from './suffocating';
+// As above (featureStates.ts imports this file).
+import { canUndoSwitch } from './featureStates';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -149,6 +151,8 @@ export interface EffectView {
    * the effect), and whether damage owes the save. `returnsTo` GM only.
    */
   control?: { controlledBy: string | null; remainingRounds: number | null; endsOnDamage: boolean; returnsTo?: string | null };
+  /** A feature's state that whoever may end it can still take back (`effect.end` with `undo`, services/featureStates.ts). */
+  canUndo?: true;
   /** This recipient may hand the creature back (effect.giveBack): its controller, or the GM. */
   canGiveBack?: true;
   /** To the player whose character the effect comes from alone: it carries a mark, on a creature they are not sent. Never whose. */
@@ -314,8 +318,11 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
   const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
   const outweighed = viewer.isGm ? null : outweighedRows(rows);
   for (const row of rows) {
-    const effect = readEffects([row.effect])?.[0];
-    if (!effect) continue;
+    const read = readEffects([row.effect])?.[0];
+    if (!read) continue;
+    // What a state took of the sheet is the server's to keep.
+    const { switched: _switched, ...effect } = read;
+    const undo = canUndoSwitch(row) && { canUndo: true as const };
     const control = readControl(row.control);
     const controlView = control && { controlledBy: control.controlledBy, remainingRounds: row.controlRounds, endsOnDamage: control.endsOnDamage };
     const base = {
@@ -330,7 +337,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     if (viewer.isGm) {
       out.push({
         // A condition an area's save gave is the DM's to end: a creature breaks free (services/areaConditions.ts).
-        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect,
+        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect, ...undo,
         ...(controlView && { control: { ...controlView, returnsTo: control.returnsTo ?? null } }),
         ...(control?.held && { canGiveBack: true as const }),
         ...(row.hidden && { hidden: true as const }),
@@ -369,7 +376,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     // A target sheet they are not named goes as its token they are sent.
     const target = row.targetCharacterId && !named(row.targetCharacterId) ? { targetTokenId: boundTokenOf(row.targetCharacterId) ?? '' } : stored;
     out.push({
-      ...base, ...target, canEnd, canAccept: false,
+      ...base, ...target, canEnd, canAccept: false, ...(owns(row.targetCharacterId) && undo),
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
       effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),

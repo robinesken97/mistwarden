@@ -189,6 +189,30 @@ describe('Creature template routes', () => {
     });
   });
 
+  describe('a companion\'s growth names a class', () => {
+    const grows = (className: string) => ({ ...commonerStatBlock, growth: { hpMax: { atLeast: { class: className, times: 4 } } } });
+    const post = (name: string, statBlock: object) => gmAgent.post(`/api/campaigns/${campaignId}/creatures`).send({ name, statBlock });
+
+    afterAll(async () => { await prisma.classTemplate.deleteMany({ where: { campaignId } }); });
+
+    it('is refused with a sentence for a word that is no class, on create and on update', async () => {
+      const refused = await post('Trained Beast', grows('rnager'));
+      expect([refused.status, refused.body.message]).toEqual([400, 'There is no class called rnager.']);
+      const stored = await post('Trained Beast', grows('ranger'));
+      expect(stored.status).toBe(201);
+      const changed = await gmAgent.put(`/api/campaigns/${campaignId}/creatures/${stored.body.id}`).send({ statBlock: grows('rnager') });
+      expect([changed.status, changed.body.message]).toEqual([400, 'There is no class called rnager.']);
+    });
+
+    it('takes a class of the campaign\'s library, and leaves one stored before as it is', async () => {
+      await prisma.classTemplate.create({ data: { name: 'Mooncaller', campaignId, progression: [] } });
+      expect((await post('Moon Beast', grows('mooncaller'))).status).toBe(201);
+      const old = await prisma.creatureTemplate.create({ data: { name: 'Old Beast', campaignId, statBlock: grows('tinker'), size: { width: 1, height: 1 } } });
+      const res = await gmAgent.put(`/api/campaigns/${campaignId}/creatures/${old.id}`).send({ name: 'Older Beast', statBlock: grows('tinker') });
+      expect(res.status).toBe(200);
+    });
+  });
+
   describe('PUT /:creatureId — update', () => {
     let creatureId: string;
 

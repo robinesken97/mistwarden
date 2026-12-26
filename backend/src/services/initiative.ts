@@ -75,6 +75,7 @@ import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
+import { diceSaid, type DiceWord, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
@@ -960,6 +961,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   // No turn of a fight before is one of this fight.
   delete state.turns;
   delete state.turnId;
+  delete state.stirred;
+  delete state.dice;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);
@@ -984,7 +987,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
  * What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `overRound` for Next round: a turn
  * passed over at once has no surprise line and its death save is owed, and a stop at count 20 is told of, not held.
  */
-interface TurnPass { turnId?: string; overRound?: boolean }
+interface TurnPass { turnId?: string; overRound?: boolean; /** Whose press it is, for one turn alone. */ by?: PassedBy }
 
 /**
  * End the acting combatant's turn and start the next one: the next combatant, or the top of the order in a new round
@@ -1025,6 +1028,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
     }
   }
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
+  const surprised = state.combatants[currentIndex]?.surprised === true;
   const nextIndex = currentIndex + 1;
 
   if (nextIndex >= state.combatants.length) {
@@ -1047,7 +1051,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
-  await onTurnChange(io, actor.campaignId, change);
+  await onTurnChange(io, actor.campaignId, { ...change, ...(pass.by && !surprised && { by: pass.by }) });
   if (!quiet && !leavesStop && change.prev !== null) await tellLegendary(io, actor.campaignId, prev);
   // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
@@ -1074,7 +1078,7 @@ async function cardsRefusal(actor: InitiativeActor, turnId: string | undefined, 
 export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
-  return passTurn(io, actor, { turnId: data.turnId });
+  return passTurn(io, actor, { turnId: data.turnId, by: 'dm' });
 }
 
 /**
@@ -1137,7 +1141,7 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
  * answered by the turn as they see it: refused where it is not theirs, else as if it had passed, which the GM's next
  * press does.
  */
-export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean; dice?: DiceWord }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active) return refuse(409, 'Combat is not active');
   const isGM = actor.role === 'GM';
@@ -1152,7 +1156,8 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
   const held = getCombatState(actor.campaignId);
   if (!isGM && held.lairStop && held.turnId === data.turnId) return { ok: true, advanced: true };
   // Checked again in the pass itself: the turn may have passed while the token was read.
-  return passTurn(io, actor, { turnId: data.turnId });
+  if (!isGM) diceSaid(actor.campaignId, { tokenId: data.tokenId }, data.dice);
+  return passTurn(io, actor, { turnId: data.turnId, by: isGM ? 'dm' : 'player' });
 }
 
 /** End combat and clear the order. */

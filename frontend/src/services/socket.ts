@@ -3,6 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
+import { diceOfToken } from '@/utils/diceWord';
 import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -1004,8 +1005,8 @@ class SocketClient {
   }
 
   /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
-  emitEffectEnd(id: string): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('effect.end', { id });
+  emitEffectEnd(id: string, /** Take a feature's state back, with its use and its action. */ undo?: true): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) });
   }
 
   /** The GM puts a player's proposed effect in force. Resolves once the server answered. */
@@ -1200,7 +1201,7 @@ class SocketClient {
    * reaches the `error` listeners, so the table says why.
    */
   emitInitiativeEndTurn(data: InitiativeEndTurnEvent): Promise<{ ok: true; advanced?: boolean } | { ok: false; error: string }> {
-    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', data);
+    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', { ...data, ...diceOfToken(data.tokenId) });
   }
 
   emitInitiativeEnd() {
@@ -1221,7 +1222,7 @@ class SocketClient {
 
   /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
   takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
-    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+    return this.askFor<EconomyAck>('economy.use', { ...data, ...diceOfToken(data.tokenId) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Change equipment in a fight; the server reads the cost from the campaign and marks it on the creature's turn (types/economy.ts EconomyEquipRequest). */

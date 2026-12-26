@@ -327,7 +327,7 @@ export default function CampaignImportDialog({
         {step === 'done' && result && (
           <BlockStack>
             <Block>
-              <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">“{result.campaignName}” is ready.</p>
+              <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">&quot;{result.campaignName}&quot; is ready.</p>
               <FactTiles>
                 <FactTile label="Maps" value={groupThousands(result.mapCount)} />
                 <FactTile label="Tokens" value={groupThousands(result.tokenCount)} />

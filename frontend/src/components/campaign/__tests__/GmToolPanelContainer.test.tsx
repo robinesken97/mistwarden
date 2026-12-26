@@ -54,7 +54,7 @@ describe('GmToolPanelContainer', () => {
     expect(stack.style.top).toBe('86px');
     expect(stack.style.right).toBe('16px');
     // jsdom rewrites calc(); the stack's height is still reckoned from its new top.
-    expect(stack.style.maxHeight).toContain('86px');
+    expect(stack.style.maxHeight).toContain('94px'); // the corner's 86 and the 8 kept below;
   });
 
   it('gives the card one fixed width, so long notes wrap', () => {
@@ -263,13 +263,12 @@ describe('moving the DM tool panels', () => {
     expect(stack.style.top).toBe('100px');
   });
 
-  // The Preview Player View button sits 5rem above the map's bottom edge; a
-  // tall stack ran over it and hid the Lights panel's Place button behind it.
-  it('stops above the Preview Player View button', () => {
+  // As tall as the room under it allows, 8 px from the edge like the other floating cards.
+  it('stops 8 px above the map\'s bottom edge', () => {
     const { stack } = renderInMap();
-    // The map's height less the stack's 1rem from the top and 8rem kept at
-    // the bottom, never under 6rem; the style engine may fold the sum.
-    expect(stack.style.maxHeight.replace(/\s+/g, '')).toMatch(/^max\(6rem,(calc\()?100%-(1rem-8rem|9rem)\)?\)$/);
+    // The map's height less the stack's 1rem from the top and 8px at the
+    // bottom, never under 6rem; the style engine may fold the sum.
+    expect(stack.style.maxHeight.replace(/\s+/g, '')).toMatch(/^max\(6rem,(calc\()?100%-(1rem-8px|8px-1rem)\)?\)$/);
   });
 
   // On the compact layout the dock at the map's foot holds Preview over the
@@ -280,7 +279,6 @@ describe('moving the DM tool panels', () => {
     );
     const maxHeight = (container.firstElementChild as HTMLElement).style.maxHeight.replace(/\s+/g, '');
     expect(maxHeight).toContain('218px');
-    expect(maxHeight).not.toContain('8rem');
   });
 });
 
