@@ -74,7 +74,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
-import { castSheet, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
+import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
 const THEME = Q.get('theme') ?? 'mistwarden';
@@ -149,7 +149,8 @@ const fogState = () => ({
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
-  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => {
+  emit: (ev: string) => { if (ev === 'exploration:request' && SCENE) setTimeout(() => fire('exploration:state', { mapId: 'keep', userId: PLAYER ? 'p1' : null, cells: [] }), 50);
+    if (ev === 'fog:request_state') setTimeout(() => {
     const state = fogState();
     // As the server sends it: the DM the whole fog grid, a player the grid squares they may see (by their middles).
     const seen = (square: number) => state.revealed[Math.floor(((Math.floor(square / COLUMNS) + 0.5) * CELL) / 32) * FOG_COLS + Math.floor((((square % COLUMNS) + 0.5) * CELL) / 32)];
@@ -304,6 +305,13 @@ const SECOND: () => ReactionOffer = () => ({
 
 // ?video=1: a player that does nothing stands in for YouTube's, which loadYouTubeApi takes as loaded.
 if (Q.has('video')) window.YT = { Player: class { destroy() {} } } as never;
+
+// ?scene=night, for the README's film (scripts/readme-pictures.mjs): puts the torch bearer on a square counted from the
+// top left, and opens the inn's door.
+if (SCENE) Object.assign(window, {
+  readmeWalk: (column: number, row: number) => useGameStore.getState().applyTokenMove(TURN, { x: column, y: ROWS - row - 1 }),
+  readmeDoor: () => fire('wall:updated', { mapId: 'keep', segment: { ...INN_DOOR, type: 'door-open' } }),
+});
 
 const seed = () => {
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());

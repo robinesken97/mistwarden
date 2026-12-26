@@ -144,8 +144,9 @@ const wall = (type: WallType) => ([x1, y1, x2, y2]: number[], i: number): WallSe
 // Windows count as wall here: light and sight reach the yard through the door alone, without shards.
 const WALLS: WallSegment[] = [
   ...[[14.5, 1.5, 22.5, 1.5], [22.5, 1.5, 22.5, 9.5], [14.5, 9.5, 22.5, 9.5], [14.5, 1.5, 14.5, 5.5], [14.5, 6.9, 14.5, 9.5], [20, 1.5, 20, 9.5]].map(wall('wall')),
-  ...[[14.5, 5.5, 14.5, 6.9]].map(wall('door-open')),
 ];
+/** The tavern's door, shut; the README's film opens it. */
+export const INN_DOOR = wall('door-closed')([14.5, 5.5, 14.5, 6.9], 0);
 
 export interface ReadmeScene {
   /** In initiative order. */
@@ -153,7 +154,7 @@ export interface ReadmeScene {
   /** Whose turn it is. */
   turn: string;
   areas: MapArea[];
-  map: typeof INN & { lightingEnabled?: boolean; globalIllumination?: boolean; lights?: LightSource[]; wallSegments?: WallSegment[] };
+  map: typeof INN & { lightingEnabled?: boolean; explorationEnabled?: boolean; globalIllumination?: boolean; lights?: LightSource[]; wallSegments?: WallSegment[] };
 }
 
 const SCENES: Record<string, ReadmeScene> = {
@@ -167,18 +168,21 @@ const SCENES: Record<string, ReadmeScene> = {
     ],
     areas: [spellArea('Fireball', 'fire', 'sphere', 9, 9.5, 20)],
   },
-  // Night at the inn as the party's player sees it (&player): campfire, lantern and hearth; Odo stands inside the open door.
-  // The store room lies behind its wall, in the dark.
+  // Night at the inn as the party's player sees it (&player), the README's film: campfire, lantern and hearth; Aldric, the
+  // player's own, walks with a torch from the fire to the shut door. The store room lies behind its wall, in the dark.
   night: {
     map: {
-      ...INN, lightingEnabled: true, globalIllumination: false, wallSegments: WALLS,
-      lights: [light('campfire', 6.5, 10.5, 3, 6, '#ff9a3c'), light('lantern', 13.95, 5.15, 3, 5, '#ffcc66'), light('hearth', 19.45, 2.55, 5, 10, '#ff8a3c')],
+      ...INN, lightingEnabled: true, explorationEnabled: true, globalIllumination: false, wallSegments: [...WALLS, INN_DOOR],
+      lights: [light('campfire', 6.5, 10.5, 2, 3, '#ff9a3c'), light('lantern', 13.95, 5.15, 1, 2, '#ffcc66'), light('hearth', 19.45, 2.55, 5, 10, '#ff8a3c')],
     },
-    turn: 'odo',
+    turn: 'aldric',
     tokens: [
-      stand('Odo', 16, 6), stand('Aldric', 12, 4), stand('Maren', 7, 8), stand('Tamsin', 8, 11),
+      // A torch: 20 feet bright, 20 more dim.
+      { ...stand('Aldric', 8, 9), light: { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffaa55' } },
+      // The others are other players', so that only Aldric's eyes count.
+      ...[stand('Maren', 6, 8), stand('Tamsin', 8, 11)].map((t) => ({ ...t, controlledBy: 'p2' })),
       // The players see no hit points of their foes.
-      ...[stand('Dire Wolf', 3, 11), stand('Skeleton', 17, 4), stand('Wight', 10, 6)].map((t) => ({ ...t, showHpBar: false })),
+      { ...stand('Skeleton', 17, 4), showHpBar: false },
     ],
     areas: [],
   },

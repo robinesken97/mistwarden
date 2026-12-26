@@ -8,7 +8,7 @@ It runs on your own server, and the server decides what each player is sent.
 
 ## What it does
 
-<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, light falls through the open door and the rest stays dark" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-48.svg"><img src="docs/images/space-1.svg" alt=""></picture>
+<img src="docs/images/map.webp" alt="A player's view of an inn at night: a paladin walks with a torch from the campfire to the door, the door opens, light falls out and shows a skeleton inside" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-48.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
 ### Map, light and sound
 
