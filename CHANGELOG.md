@@ -14,6 +14,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+- The start page shows the campaign last played as a large tile. A short page ends with its content, and the night scene behind it, drawn anew, shows below and beside it.
 
 ### Fixed
 

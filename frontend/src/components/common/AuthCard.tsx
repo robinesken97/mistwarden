@@ -76,7 +76,10 @@ export function AuthField({ id, label, error, errorId = `${id}-error`, described
 export default function AuthPage({ icon, title, subtitle, foot, children }: { icon?: LucideIcon; title?: string; subtitle?: string; foot?: ReactNode; children: ReactNode }) {
   const Name = title ? 'div' : 'h1';
   return (
-    <div className="flex min-h-page flex-col items-center justify-center py-6 sm:px-4 max-sm:bg-canvas">
+    <div className={cn('flex min-h-page flex-col items-center justify-center py-6 sm:px-4',
+      // On a phone the words stand on the scene: canvas behind them, and a card's links at the foot keep a veil of it.
+      title ? 'max-sm:bg-[linear-gradient(transparent_20%,var(--color-canvas)_32%,var(--color-canvas)_64%,color-mix(in_srgb,var(--color-canvas)_70%,transparent)_80%)]'
+        : 'max-sm:bg-[linear-gradient(transparent_20%,var(--color-canvas)_32%,var(--color-canvas)_64%,transparent_80%)]')}>
       <main id="main-content" className="flex w-full flex-col items-center sm:w-104">
         <div className="flex flex-col items-center gap-3">
           <Lantern className="-my-1.25 size-14" />

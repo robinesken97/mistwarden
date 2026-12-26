@@ -2475,6 +2475,9 @@ paths:
                         - $ref: '#/components/schemas/Campaign'
                         - type: object
                           properties:
+                            currentMapImageUrl:
+                              type: string
+                              description: The current scene's picture (its thumbnail where it has one). Sent to the campaign's GM alone; absent for every other role and without a scene.
                             owner:
                               type: object
                               properties:

@@ -34,6 +34,8 @@ export interface PageFrameProps {
   headActions?: ReactNode;
   /** A tab band under the head (sheet-head/HeadTabs); the head then has no line of its own. */
   tabs?: ReactNode;
+  /** The page ends with a list's row: on the board its 12 px and 4 more, so the last ink stands 16 px from the edge. */
+  rowsEnd?: boolean;
   /** Only the board, over a page that stays in view: no top cards, no canvas. The caller's box places it; its head is a panel's. */
   floating?: boolean;
   children: ReactNode;
@@ -58,7 +60,7 @@ export function FrameTop({ name, logo, back, end, className }: Pick<PageFramePro
   );
 }
 
-export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, children }: PageFrameProps) {
+export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, rowsEnd, children }: PageFrameProps) {
   // A phone scrolls the whole board, a wider screen only what stands under its head.
   const board = useScrollMore<HTMLElement>(undefined, 'y');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y');
@@ -76,8 +78,11 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
     );
   }
   return (
-    <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas">
-      <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />
+    // No canvas of its own: the night scene behind the page (App.tsx) shows round a board and under a short page.
+    <div data-page-frame="" className="flex min-h-0 flex-1 flex-col [&:has([data-page-loading])_.page-foot]:hidden">
+      <div className="md:contents max-md:bg-canvas">
+        <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />
+      </div>
       <main
         id="main-content"
         ref={board.ref}
@@ -85,16 +90,33 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
         className={cn(
           TABLE_CARD,
           'mx-auto mb-2 flex min-h-0 w-[calc(100%_-_1rem)] max-w-[65rem] flex-1 flex-col md:overflow-hidden',
-          'max-md:mb-0 max-md:w-full max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:pt-7 max-md:shadow-none',
+          // The board ends with its content; with tabs it keeps the height, so it never jumps.
+          !tabs && 'md:flex-[0_1_auto]',
+          // A loading page's board waits about 400 ms with only its head (index.css, page-wait): a quick
+          // load shows it once, at its own height; a slow one then shows it full height with what it has.
+          !tabs && 'md:has-[[data-page-loading]]:flex-1 md:has-[[data-page-loading]]:animate-[page-wait-card_1ms_400ms_backwards] md:[&:has([data-page-loading])_div[data-page-scroll]]:animate-[page-wait-body_1ms_400ms_backwards]',
+          // Read out while the rest waits.
+          '[&_[data-page-loading]]:visible',
+          'max-md:mb-0 max-md:w-full max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none',
           scrollFade(board.more, { axis: 'y' }),
         )}
       >
+        {/* A phone has no board: the words scroll on the canvas, which fades into the scene where they end. */}
+        <div className="md:contents max-md:shrink-0 max-md:bg-linear-to-b max-md:from-canvas max-md:from-[calc(100%_-_1.5rem)] max-md:to-transparent max-md:pt-7 max-md:pb-6">
         <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && 'max-md:border-b max-md:border-hairline')} />
         {tabs}
-        <div ref={body.ref} data-page-scroll="" className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', scrollFade(body.more, { axis: 'y' }))}>
+        <div ref={body.ref} data-page-scroll=""
+          className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', rowsEnd && 'md:pb-1', scrollFade(body.more, { axis: 'y' }))}>
           {children}
         </div>
+        </div>
       </main>
+      {!tabs && (
+        <div aria-hidden="true" className="page-foot hidden min-h-0 flex-1 md:block">
+          <div className="scene-tower" />
+          <div className="scene-window" />
+        </div>
+      )}
     </div>
   );
 }

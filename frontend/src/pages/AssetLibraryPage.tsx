@@ -79,7 +79,7 @@ export default function AssetLibraryPage() {
     ...(search ? { search } : {}),
     ...(sortBy !== 'date' ? { sort: sortBy } : {}),
   };
-  const assetsQuery = useAssetsQuery(assetParams);
+  const assetsQuery = useAssetsQuery(assetParams, { keepPrevious: true });
 
   const assets = assetsQuery.data?.assets ?? NO_ASSETS;
   const totalPages = assetsQuery.data?.pagination.totalPages ?? 1;
@@ -234,7 +234,7 @@ export default function AssetLibraryPage() {
         <RowGroup title="Assets" icon={Layers} headAs="h2" count={loading || assetsQuery.isError ? undefined : selectedTags.length > 0 ? `${filteredAssets.length} of ${totalCount}` : totalCount}>
           {loading ? (
             <>
-              <span role="status" className="sr-only">Loading assets</span>
+              <span role="status" data-page-loading="" className="sr-only">Loading assets</span>
               <div className={gridClass}>
                 {[0, 1, 2, 3].map((i) => <AssetCardSkeleton key={i} viewMode={viewMode} />)}
               </div>
@@ -244,7 +244,8 @@ export default function AssetLibraryPage() {
               <p role="alert" className="text-sm text-danger-ink">Failed to load assets. Check your connection and try again.</p>
               <Button type="button" variant="soft" icon={RefreshCw} className="w-full max-w-105" onClick={() => assetsQuery.refetch()}>Try again</Button>
             </div>
-          ) : filteredAssets.length === 0 ? (
+          ) : filteredAssets.length === 0 && assetsQuery.isPlaceholderData ? null : filteredAssets.length === 0 ? (
+            // A kept empty answer says nothing about what is asked now.
             <EmptyState title={filtered ? 'No assets match your filters.' : managed ? 'Administrators have not added any global assets yet.' : 'No assets yet.'} />
           ) : (
             <>
