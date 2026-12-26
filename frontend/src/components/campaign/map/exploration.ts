@@ -223,8 +223,9 @@ function meetWall({ cols, rows, kind }: KeptMemory, { x1, y1, x2, y2 }: SightWal
       if (!endsHere[i] || !(endsHere[i - 1] || endsHere[i + 1])) continue;
       const x = x1 + dx * i;
       const y = y1 + dy * i;
-      const quad = (across: number) => [x, y, x + dx, y + dy, x + dx + nx * across, y + dy + ny * across, x + nx * across, y + ny * across];
-      upTo.push(...quad(1.25 * side));
+      const quad = (from: number, to = from) => [x, y, x + dx, y + dy, x + dx + nx * to, y + dy + ny * to, x + nx * from, y + ny * from];
+      // To a point at the ends, or its corner would stick out of the soft edge too.
+      upTo.push(...quad(endsHere[i - 1] ? 1.25 * side : 0, endsHere[i + 1] ? 1.25 * side : 0));
       // What the wall's own parts show there reaches further beside a slanted wall: as far as nothing was seen.
       behind.push(...quad((kind[partAt(i, -1.5 * side)] === 1 ? -1 : -1.75) * side));
       for (const across of [0.25, 0.75, 1.25, 1.75, 2.25, 2.75]) {
