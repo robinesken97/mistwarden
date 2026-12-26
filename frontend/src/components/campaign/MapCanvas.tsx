@@ -88,7 +88,7 @@ import { rectFromDrag, type SelectionRect } from './map/mapSelection';
 import { cachedTokenImage, glideCentre, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
 import { createMemoryPainter, exploredPartsFromCoverage } from './map/exploration';
-import { newParts, partRaster, runsOf } from '@/utils/exploredParts';
+import { memoryFrame, newParts, partRaster, runsOf } from '@/utils/exploredParts';
 import { explorationReports, cellsInParts, CELL_LIST_BYTES } from './map/fogSends';
 import { createFogHistory, fogChanges } from './map/fogHistory';
 import { useFogTool } from './map/tools/useFogTool';
@@ -2973,7 +2973,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               // have more edges than one may name.
               const sock = socket?.getSocket();
               for (const runs of explorationReports(runsOf(fresh))) {
-                sock?.emit('exploration:reveal', { mapId: currentMap.id, cols: explored.cols, rows: explored.rows, runs, userId: exploringAs });
+                sock?.emit('exploration:reveal', { mapId: currentMap.id, frame: memoryFrame(currentMap), runs, userId: exploringAs });
               }
             }
           }

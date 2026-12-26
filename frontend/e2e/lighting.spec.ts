@@ -16,6 +16,7 @@ interface Scenes {
   edge(name: string, gmPreview: boolean): { lighter: number; softened: number; softenedAtWall: number; glowing: number; overdark: string[] };
   joins(name: string): number[][];
   lines(name: string): number;
+  emptied(): number[];
   bigMap(): { size: number; lit: number };
 }
 
@@ -70,7 +71,7 @@ for (const name of SCENES) {
   });
 }
 
-const scenes = <T>(page: Page, ask: 'joins' | 'lines' | 'bigMap', name = '') =>
+const scenes = <T>(page: Page, ask: 'joins' | 'lines' | 'bigMap' | 'emptied', name = '') =>
   page.evaluate(([fn, scene]) => (globalThis as unknown as { scenes: Record<string, (n: string) => unknown> }).scenes[fn](scene), [ask, name] as const) as Promise<T>;
 
 for (const name of ['blindsight', 'corner', 'door']) {
@@ -87,6 +88,16 @@ for (const name of ['blindsight', 'corner', 'door']) {
 
 test('daylight: draws no line over ground in sight', async ({ page }) => {
   expect(await scenes<number>(page, 'lines', 'daylight')).toBe(0);
+});
+
+test('remembered ground does not show once the browser has emptied its canvas', async ({ page }) => {
+  const [two, blank, third] = await scenes<number[]>(page, 'emptied');
+  // Two squares of 150 px a side, less their soft edge.
+  expect(two).toBeGreaterThan(35_000);
+  expect(blank).toBe(0);
+  // The square seen after, and not the two before it.
+  expect(third).toBeGreaterThan(two / 2 - 500);
+  expect(third).toBeLessThan(two / 2 + 500);
 });
 
 test('a map too big for one canvas is dark all over beyond the light', async ({ page }) => {

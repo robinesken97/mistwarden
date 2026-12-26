@@ -17,12 +17,13 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { MAP_LIMITS, MAX_EXPLORATION_REPORT_NUMBERS, MAX_SOCKET_MESSAGE_BYTES } from '../../validators/mapLimits';
 import { partsIn, type SeenState } from '../../__tests__/helpers/exploredParts';
-import { partRaster } from '../../utils/exploredParts';
+import { memoryFrame, partRaster } from '../../utils/exploredParts';
 
 jest.setTimeout(30000);
 
 const runId = randomUUID().slice(0, 8);
 const SIDE = MAP_LIMITS.maxSide;
+const FRAME = memoryFrame({ width: SIDE, height: SIDE, gridSize: MAP_LIMITS.minGridSize });
 
 let server: WsTestServer;
 let gmId: string;
@@ -138,7 +139,7 @@ describe("a player's explored ground on the largest map", () => {
 
     const each = MAX_EXPLORATION_REPORT_NUMBERS / 2;
     for (let start = 0; start < every.length; start += each) {
-      const report = { mapId, ...raster, runs: every.slice(start, start + each).flatMap((part, i) => [i === 0 ? part : 39, 1]) };
+      const report = { mapId, frame: FRAME, runs: every.slice(start, start + each).flatMap((part, i) => [i === 0 ? part : 39, 1]) };
       expect(messageBytes('exploration:reveal', report)).toBeLessThanOrEqual(MAX_SOCKET_MESSAGE_BYTES);
       player.emit('exploration:reveal', report);
     }
@@ -172,7 +173,7 @@ describe("a player's explored ground on the largest map", () => {
     tabs.forEach((tab, t) => {
       for (let part = 0; part < parts; part += 1) {
         const from = (t * parts + part) * PART;
-        tab.emit('exploration:reveal', { mapId, ...partRaster({ width: MAP_LIMITS.maxSide, height: MAP_LIMITS.maxSide }), runs: [from, PART] });
+        tab.emit('exploration:reveal', { mapId, frame: FRAME, runs: [from, PART] });
       }
     });
 

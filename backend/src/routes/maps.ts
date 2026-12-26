@@ -83,7 +83,7 @@ import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
-import { forgetQueuedReveals, resetExploration } from '../websocket/handlers/exploration';
+import { forgetQueuedReveals, lockMemories, resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
@@ -1583,6 +1583,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           const remapped = fogData === null ? null : remapFog(fogData, current, grid, kx, ky);
           if (remapped) updateData.fogData = toJson(remapped);
           fogMoved.fog = true;
+          await lockMemories(tx, campaignId, id);
           const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
           for (const row of explored) {
             const next = remapMemory(row.explored, current, grid, kx, ky);

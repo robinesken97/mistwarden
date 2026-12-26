@@ -348,15 +348,15 @@ export function drawDynamicLighting(
 ): void {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
 
-  if (state.myTokens.length === 0 && !state.gmPreview) {
-    // Nobody on the map to look through: full darkness, whatever the lights.
-    // A light is not a viewer, and the server sends this player nothing.
+  const allDark = () => {
     ctx.save();
     ctx.fillStyle = 'rgba(15, 12, 25, 1)';
     ctx.fillRect(0, 0, mapWidthPx, mapHeightPx);
     ctx.restore();
-    return;
-  }
+  };
+  // Nobody on the map to look through: full darkness, whatever the lights.
+  // A light is not a viewer, and the server sends this player nothing.
+  if (state.myTokens.length === 0 && !state.gmPreview) return allDark();
 
   // Each lighting canvas holds the map at one pixel per map pixel, or fewer
   // on a map too big for one canvas; the scale makes them the same to draw.
@@ -369,7 +369,14 @@ export function drawDynamicLighting(
   // it is drawn again only when something it is made from changes.
   const composite = compositeOf(state, viewport, [offscreen, coverage, lightLayer]);
   let blank = false;
-  for (const canvas of composite.canvases) if (blanked.delete(canvas)) blank = true;
+  for (const canvas of composite.canvases) {
+    // Taken by the browser and not given back yet, it takes nothing and draws as nothing: a darkness with holes, or none.
+    if (canvas.getContext('2d')?.isContextLost?.()) {
+      state.compositeCache.current = null;
+      return allDark();
+    }
+    if (blanked.delete(canvas)) blank = true;
+  }
   if (blank || !sameComposite(state.compositeCache.current, composite)) {
     drawComposite(state, viewport, size);
     state.compositeCache.current = { ...composite, glowing: glowingLights(state) };
@@ -876,15 +883,17 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
   if (state.explored) {
     const { corners, upToWalls, behindWalls } = state.explored;
     // Smoothed first and steepened after that, the outline comes out as short as the live edge
-    // without a step of the raster in it: twice what hides the ground, and what that leaves.
+    // without a step of the raster in it: twice what the picture lacks, and what that leaves.
+    // On this one canvas throughout: blank, it or the picture, no remembered ground shows.
     const [partW, partH] = [half[0] / (corners.width - 1), half[1] / (corners.height - 1)];
     edgeCtx.globalCompositeOperation = 'copy';
-    for (let i = 0; i < 2; i++) {
-      edgeCtx.drawImage(corners, -partW / 2, -partH / 2, half[0] + partW, half[1] + partH);
-      edgeCtx.globalCompositeOperation = 'lighter';
-    }
-    edgeCtx.globalCompositeOperation = 'source-out';
+    edgeCtx.drawImage(corners, -partW / 2, -partH / 2, half[0] + partW, half[1] + partH);
     edgeCtx.fillStyle = '#000';
+    edgeCtx.globalCompositeOperation = 'source-out';
+    edgeCtx.fillRect(0, 0, ...half);
+    edgeCtx.globalCompositeOperation = 'lighter';
+    edgeCtx.drawImage(edge, 0, 0);
+    edgeCtx.globalCompositeOperation = 'source-out';
     edgeCtx.fillRect(0, 0, ...half);
     offCtx.drawImage(edge, 0, 0, width, height);
     offCtx.setTransform(width / mapWidthPx, 0, 0, height / mapHeightPx, 0, 0);

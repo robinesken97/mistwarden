@@ -56,9 +56,9 @@ describe('createMemoryPainter', () => {
   function fakeCanvases() {
     vi.spyOn(document, 'createElement').mockImplementation((() => {
       const canvas = {
-        width: 0, height: 0, alpha: [] as number[],
+        width: 0, height: 0, alpha: [] as number[], lost: () => {},
+        addEventListener: (_type: string, listener: () => void) => { canvas.lost = () => { canvas.alpha = []; listener(); }; },
         getContext: () => ({
-          fillRect: (_x: number, _y: number, w: number, h: number) => { canvas.alpha = Array(w * h).fill(255); },
           createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
           putImageData: ({ width, height, data }: ImageData, left: number, top: number) => {
             for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) canvas.alpha[(top + y) * canvas.width + left + x] = data[(y * width + x) * 4 + 3];
@@ -68,9 +68,12 @@ describe('createMemoryPainter', () => {
       return canvas;
     }) as unknown as typeof document.createElement);
   }
-  /** How much shows at each corner: what twice the picture's alpha leaves, as drawComposite lays it on. */
-  const shownBy = (picture: MemoryPicture | null) =>
-    (picture!.corners as unknown as { alpha: number[] }).alpha.map((hides) => Math.max(0, 255 - 2 * hides));
+  type FakeCanvas = { width: number; height: number; alpha: number[]; lost: () => void };
+  /** How much shows at each corner: what is left with what the picture lacks taken twice, as drawComposite lays it on. */
+  const shownBy = (picture: MemoryPicture | null) => {
+    const { width, height, alpha } = picture!.corners as unknown as FakeCanvas;
+    return Array.from({ length: width * height }, (_, i) => Math.max(0, 2 * (alpha[i] ?? 0) - 255));
+  };
   const partsOf = (cells: string[]) => {
     const raster = { cols: cells[0].length, rows: cells.length };
     const parts = emptyParts(raster);
@@ -140,6 +143,24 @@ describe('createMemoryPainter', () => {
     }
     expect(last!.upToWalls.flat().length).toBeGreaterThan(0);
     expect(paint({ ...raster, parts: parts.slice() }, walls, map)).toBe(last);
+  });
+
+  // The browser takes canvases back when memory runs short, and gives them back blank.
+  it('shows nothing from a canvas given back blank, and all of it again with the next ground', () => {
+    fakeCanvases();
+    const raster = { cols: 60, rows: 60 };
+    const map = { w: 600, h: 600 };
+    const walls: Walls = [];
+    const paint = createMemoryPainter();
+    const parts = emptyParts(raster);
+    for (let y = 5; y < 25; y++) addRuns(parts, [y * 60 + 5, 20], 3600);
+    const before = paint({ ...raster, parts }, walls, map);
+    expect(Math.max(...shownBy(before))).toBe(255);
+    (before!.corners as unknown as FakeCanvas).lost();
+    expect(Math.max(...shownBy(before))).toBe(0);
+    const more = parts.slice();
+    for (let y = 45; y < 55; y++) addRuns(more, [y * 60 + 45, 10], 3600);
+    expect(shownBy(paint({ ...raster, parts: more }, walls, map))).toEqual(shownBy(createMemoryPainter()({ ...raster, parts: more }, walls, map)));
   });
 
   it('starts afresh when parts are gone', () => {

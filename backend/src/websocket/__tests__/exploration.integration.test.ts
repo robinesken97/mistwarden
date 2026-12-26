@@ -113,7 +113,7 @@ describe('exploration:reveal', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const state = waitForEvent<StateEvent>(p1, 'exploration:state');
     p1.emit('exploration:reveal', { mapId, ...sees({ width: 11, height: 10 }, [7]) });
-    p1.emit('exploration:reveal', { mapId, cols: 80, rows: 80, runs: [3, 1, 6000, 3000] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, []), runs: [3, 1, 6000, 3000] });
     expect(partsIn(await state)).toEqual([3, ...Array.from({ length: 6400 - 6004 }, (_, i) => 6004 + i)]);
     p1.disconnect();
   });

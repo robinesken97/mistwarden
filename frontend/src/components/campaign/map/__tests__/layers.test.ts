@@ -1385,8 +1385,10 @@ describe('drawDynamicLighting', () => {
   // the darkness is cut by the remembered ground less what is in sight now.
   it('takes only remembered ground out of sight out of the darkness, so dim light in sight stays dim', () => {
     const { lighting, edge, explored, edgeCanvas, lightCanvas } = run({ withLight: false, withMemory: true });
-    // What hides the ground, twice, and what that leaves.
-    expect(edge.ops.filter((c) => c.src === explored!.corners).map((c) => c.op)).toEqual(['copy', 'lighter']);
+    // What the picture lacks, twice, and what that leaves: all on one canvas, so a blank picture shows nothing.
+    const from = edge.ops.findIndex((c) => c.src === explored!.corners);
+    expect(edge.ops.slice(from).map((c) => [c.method, c.op])).toEqual([['drawImage', 'copy'], ['fillRect', 'source-out'], ['drawImage', 'lighter'], ['fillRect', 'source-out']]);
+    expect(edge.ops[from + 2].src).toBe(edgeCanvas);
     const at = lighting.ops.findIndex((c) => c.src === edgeCanvas);
     expect(lighting.ops[at].op).toBe('copy');
     const draws = lighting.ops.slice(at + 1).filter((c) => c.method === 'drawImage').map((c) => [c.src, c.op]);
@@ -1933,6 +1935,23 @@ describe('drawDynamicLighting', () => {
       const after = builds();
       s.draw();
       expect(builds()).toBe(after);
+    });
+
+    it('is dark all over while the browser holds a canvas back', () => {
+      for (const key of ['lightingCanvas', 'coverageCanvas', 'lightCanvas'] as const) {
+        const s = scene();
+        s.draw();
+        const ctx = s.base[key].current!.getContext('2d')!;
+        ctx.isContextLost = () => true;
+        s.main.ops.length = 0;
+        s.draw();
+        expect(s.main.ops.filter((c) => c.method === 'fillRect' || c.method === 'drawImage').map((c) => [c.method, c.fillStyle, ...c.args]))
+          .toEqual([['fillRect', 'rgba(15, 12, 25, 1)', 0, 0, W, H]]);
+        ctx.isContextLost = () => false;
+        s.main.ops.length = 0;
+        s.draw();
+        expect(s.main.ops.some((c) => c.src === s.base.lightingCanvas.current)).toBe(true);
+      }
     });
   });
 });

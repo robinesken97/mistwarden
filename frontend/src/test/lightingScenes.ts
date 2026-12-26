@@ -14,7 +14,7 @@ import { computeVisionState, sightTokens } from '@/components/campaign/map/visio
 import { drawDynamicLighting, type LightingDrawState } from '@/components/campaign/map/layers/drawLights';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { createMemoryPainter, exploredPartsFromCoverage, type MemoryPicture } from '@/components/campaign/map/exploration';
-import { addParts, emptyParts, hasPart, partRaster } from '@/utils/exploredParts';
+import { addParts, addRuns, emptyParts, hasPart, partRaster } from '@/utils/exploredParts';
 import { sightTest, type AreaOutline } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
 import { isSeen, sensesOf, type Lit, type SenseFields, type Viewer } from '@/utils/visibilityRule';
@@ -215,6 +215,32 @@ export function walk(name: SceneName) {
     }
   }
   return { remembered, wrong, grey, soft, leaked, behindWall, seen, picture: after.shown };
+}
+
+/** Two remembered squares, the browser empties their canvas, a third is seen: the remembered pixels that show from AWAY at each of the three. */
+export function emptied(): number[] {
+  const raster = partRaster(MAP);
+  const paint = createMemoryPainter();
+  const walls: WallSegment[] = [];
+  let parts = emptyParts(raster);
+  const remember = (x: number, y: number) => {
+    parts = parts.slice();
+    for (let row = y; row < y + 24; row++) addRuns(parts, [row * raster.cols + x, 24], raster.cols * raster.rows);
+    return paint({ ...raster, parts }, walls, { w: W, h: H })!;
+  };
+  const showing = (picture: MemoryPicture) => {
+    const { shown, sees } = stage('darkvision').look(AWAY, picture);
+    const data = pixelsOf(shown);
+    let count = 0;
+    for (let i = 0; i < W * H; i++) if (data[i * 4 + 1] > 14 && !sees(i % W, Math.floor(i / W))) count += 1;
+    return count;
+  };
+  remember(8, 8);
+  const both = remember(60, 60);
+  const counts = [showing(both)];
+  both.corners.getContext('2d')!.clearRect(0, 0, raster.cols + 1, raster.rows + 1);
+  counts.push(showing(both), showing(remember(120, 8)));
+  return counts;
 }
 
 /** Where a shape's own edge meets a wall: a point of the edge per pixel along it, and the way into what is seen. */

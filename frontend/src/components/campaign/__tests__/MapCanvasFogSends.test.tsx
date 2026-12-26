@@ -313,7 +313,7 @@ describe("a player's explored ground on the largest map", () => {
     for (const report of reports) {
       expect(report.runs.length).toBeLessThanOrEqual(MAX_EXPLORATION_REPORT_NUMBERS);
       expect(messageBytes('exploration:reveal', report)).toBeLessThanOrEqual(MAX_SOCKET_MESSAGE_BYTES);
-      expect(report).toMatchObject({ mapId: MAP_ID, ...RASTER, userId: 'me' });
+      expect(report).toMatchObject({ mapId: MAP_ID, frame: `${SIDE} ${SIDE} ${GRID} - -`, userId: 'me' });
       expect(newParts(partsOf(report), named)).toEqual(partsOf(report));
       addParts(named, partsOf(report));
     }

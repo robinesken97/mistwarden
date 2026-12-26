@@ -140,13 +140,12 @@ export const FogOperationSchema = z.discriminatedUnion('op', [
 /**
  * A player's vision covered these parts of the map's raster, as runs
  * (utils/exploredParts.ts). Bounded so a client cannot push a whole large map
- * every frame; the handler checks the raster and unions the parts with what
- * is stored.
+ * every frame; the handler checks the map is still laid out as it was
+ * (`frame`, memoryFrame) and unions the parts with what is stored.
  */
 export const ExplorationRevealSchema = z.object({
   mapId: z.string().uuid(),
-  cols: z.number().int().positive(),
-  rows: z.number().int().positive(),
+  frame: z.string().max(200),
   runs: z.array(z.number().int().nonnegative().max(MAX_EXPLORED_PARTS)).max(MAX_EXPLORATION_REPORT_NUMBERS),
   /** Whose memory to write. Only a GM may name someone else (Player Preview). */
   userId: z.string().uuid().optional(),

@@ -27,6 +27,11 @@ export function partRaster(map: { width: number; height: number }): PartRaster {
   return { cols: map.width * n, rows: map.height * n };
 }
 
+/** What lays the parts over the picture, as one word: a report names the one it was made on, so a map resized since refuses it. */
+export function memoryFrame(map: { width: number; height: number; gridSize: number; pictureWidth?: number | null; pictureHeight?: number | null }): string {
+  return [map.width, map.height, map.gridSize, map.pictureWidth ?? '-', map.pictureHeight ?? '-'].join(' ');
+}
+
 /** An empty raster: a bit a part, row by row, a byte's lowest bit first. */
 export function emptyParts({ cols, rows }: PartRaster): Uint8Array {
   return new Uint8Array(Math.ceil((cols * rows) / 8));

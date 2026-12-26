@@ -57,10 +57,11 @@ export function exploredPartsFromCoverage(
 /** Remembered ground, ready to be drawn over the map (layers/drawLights.ts). */
 export interface MemoryPicture {
   /**
-   * What hides the remembered ground, one pixel per corner between parts, so
-   * one more across and down than the raster has: half at its outline and full
-   * a part further out, none a part further in. Drawn smoothed, each pixel's
-   * middle on its corner, and taken twice, it hides all beyond the outline.
+   * What shows of the remembered ground, one pixel per corner between parts,
+   * so one more across and down than the raster has: half at its outline, none
+   * a part further out, full a part further in. Drawn smoothed, each pixel's
+   * middle on its corner, and what it lacks taken twice, nothing shows beyond
+   * the outline. A canvas the browser has emptied shows nothing.
    */
   corners: HTMLCanvasElement;
   /** By wall, quads (four corners each, x then y, in map pixels) between remembered ground and the wall it ends at: it ends on the wall, at full. */
@@ -115,7 +116,8 @@ export function createMemoryPainter() {
       const corners = document.createElement('canvas');
       corners.width = cols + 1;
       corners.height = rows + 1;
-      corners.getContext('2d')?.fillRect(0, 0, cols + 1, rows + 1);
+      // Given back blank it hides what it held: the whole is painted again with the next ground.
+      corners.addEventListener('contextrestored', () => { if (kept?.corners === corners) kept = null; });
       kept = {
         cols, rows, walls, map, corners, parts: emptyParts(memory), kind: new Uint8Array(cols * rows),
         upToWalls: walls.map(() => []), behindWalls: walls.map(() => []), picture: null,
@@ -268,7 +270,7 @@ function paintCorners(ctx: CanvasRenderingContext2D | null, { cols, rows, kind }
       // Never on a part that was not seen, however narrow it is between others.
       const inside = seen(x - 1, y - 1) && seen(x, y - 1) && seen(x - 1, y) && seen(x, y);
       const over = 2 * ((inside ? share : Math.min(share, OUTLINE_SHARE)) - OUTLINE_SHARE);
-      image.data[((y - y0) * (x1 - x0) + x - x0) * 4 + 3] = Math.ceil((0.5 - over) * 255);
+      image.data[((y - y0) * (x1 - x0) + x - x0) * 4 + 3] = Math.floor((0.5 + over) * 255);
     }
   }
   ctx.putImageData(image, x0, y0);

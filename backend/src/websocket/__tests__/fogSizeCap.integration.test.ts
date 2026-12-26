@@ -21,7 +21,7 @@ import {
   waitForEvent,
   WsTestServer,
 } from '../../__tests__/helpers/websocket-test-server';
-import { partRaster } from '../../utils/exploredParts';
+import { memoryFrame } from '../../utils/exploredParts';
 
 jest.setTimeout(20000);
 
@@ -130,7 +130,7 @@ describe('explored areas', () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
     const noState = expectNoEvent(player, 'exploration:state', 1000);
 
-    player.emit('exploration:reveal', { mapId: bigMapId, ...partRaster({ width: 1000, height: 1000 }), runs: [0, 3] });
+    player.emit('exploration:reveal', { mapId: bigMapId, frame: memoryFrame({ width: 1000, height: 1000, gridSize: 50 }), runs: [0, 3] });
 
     await noState;
     expect(await prisma.mapExploration.count({ where: { mapId: bigMapId } })).toBe(0);
