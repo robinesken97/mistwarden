@@ -532,6 +532,24 @@ describe('spells held until they go off', () => {
     expect(castLong).toHaveBeenCalledTimes(1);
   });
 
+  it('casts a finished long casting that owes a concentration save only on the DM\'s word', async () => {
+    const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
+    const concentration = { spell: 'Slow Rite', holding: 'casting', pendingSaves: [{ dc: 10, damage: 4 }] };
+    const sheet = caster('sp-paladin', { concentration, spellcasting: { ...spellsOf('sp-paladin'), spells } });
+    const mine = live({ castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    const shown = await open(sheet, { live: mine });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Roll the concentration save first.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cast' })).toBeNull();
+    await userEvent.click(button('Cancel'));
+    const dm = live({ castingDone: { name: 'Slow Rite', slotLevel: 2, dm: true } });
+    update(shown, sheet, dm);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Roll the concentration save first. Cast anyway?')).toBeInTheDocument();
+    await userEvent.click(button('Cast'));
+    expect(casts(dm)).toHaveLength(1);
+  });
+
   const withRite = (more: Record<string, unknown> = {}) => {
     const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false, ...more }];
     return caster('sp-paladin', { concentration: null, spellcasting: { ...spellsOf('sp-paladin'), spells } });

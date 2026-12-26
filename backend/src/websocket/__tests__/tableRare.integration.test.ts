@@ -222,6 +222,8 @@ async function hooksDuring(socket: ClientSocket, run: () => Promise<unknown>): P
 const slotsUsed = async (level: number): Promise<number> => (await sheet()).spellcasting.slots[level].expended;
 const concentration = async () => (await sheet()).concentration ?? null;
 const setSheet = (change: Record<string, unknown>) => sheet().then((data) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...data, ...change }) } }));
+/** Damage came in while Mira concentrates: a save no d20 makes. */
+const owe = async () => setSheet({ concentration: { ...(await concentration()), pendingSaves: [{ dc: 30, damage: 60 }] } });
 /** End Mira's concentration as her sheet's End does: saved over HTTP by the page, here by the socket's failed save. */
 const breakConcentration = async () => {
   await setSheet({ concentration: { ...(await concentration()), pendingSaves: [{ dc: 30, damage: 60 }] } });
@@ -367,6 +369,21 @@ describe('a spell cast with Ready', () => {
     expect(answers.filter((a) => a.ok)).toHaveLength(1);
     expect(await slotsUsed(3)).toBe(1);
   });
+
+  it('is not let go by its player while a concentration save is owed; the DM\'s own press goes on', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    expect((await ready({ name: 'Rare Burst', slotLevel: 3 })).ok).toBe(true);
+    await owe();
+    const offered = new Promise<ReactionOffer>((resolve) => player.once('reaction.offer', resolve));
+    await call(gm, 'ready.fire', { tokenId: 'mira' });
+    const { id } = await offered;
+    expect(await call(player, 'reaction.resolve', { id, choice: 'use' })).toEqual({ ok: false, error: 'Roll the concentration save first.' });
+    expect(economy('mira')).toMatchObject({ reaction: false, readied: { spell: { name: 'Rare Burst' } } });
+    expect(await concentration()).toMatchObject({ holding: 'readied', pendingSaves: [{ dc: 30 }] });
+    expect(await call(gm, 'reaction.resolve', { id, choice: 'use' })).toEqual({ ok: true });
+    expect(economy('mira')?.readied?.released).toBe(true);
+  });
 });
 
 describe('a casting time of a minute', () => {
@@ -396,6 +413,33 @@ describe('a casting time of a minute', () => {
     expect((await cast()).ok).toBe(true);
     expect(economy('mira')?.casting).toBeUndefined();
     expect(await concentration()).toBeNull();
+  });
+
+  it('is cast only once a concentration save it owes is rolled, or on the DM\'s word', async () => {
+    await settings({ longCasting: true }, { concentration: 'suggest' });
+    await start();
+    await begin();
+    almost();
+    economy('mira')!.casting!.done = 10;
+    await owe();
+    expect(await cast()).toMatchObject({ ok: false, error: 'Roll the concentration save first.' });
+    expect(await cast()).not.toHaveProperty('anyway');
+    const asDm = (more: Record<string, unknown> = {}) => call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Alarm', slotLevel: 1 }, ...more });
+    expect(await asDm()).toMatchObject({ ok: false, error: 'Roll the concentration save first.', anyway: true });
+    expect(economy('mira')?.casting).toBeDefined();
+    expect(await asDm({ anyway: true })).toMatchObject({ ok: true });
+    expect(economy('mira')?.casting).toBeUndefined();
+  });
+
+  it('is lost by a failed save in Suggest too', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    await begin();
+    await owe();
+    player.emit('concentration.roll', { characterId: charId });
+    await sleep(300);
+    expect(await concentration()).toBeNull();
+    expect(economy('mira')?.casting).toBeUndefined();
   });
 
   it('is broken off by a turn without its action, and by a broken concentration, and keeps the slot', async () => {
@@ -584,6 +628,10 @@ describe('a held concentration spell that is cast', () => {
 });
 
 describe('a creature without a sheet that holds a spell', () => {
+  /** A creature's casting time is the library's: none of its own. */
+  beforeAll(async () => { await prisma.spellTemplate.create({ data: { campaignId, name: 'Rare Rite', level: 1, castingTime: '1 minute', source: 'custom', gameSystem: 'FIFTH_EDITION' } }); });
+  afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
+
   type Held = { spell: string; holding?: string } | undefined;
   const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: Held } }).creatureState?.concentration;
   const ready = (name: string, socket = gm, more: Record<string, unknown> = {}) => call(socket, 'economy.use', { tokenId: 'ghoul', action: 'ready', trigger: 'The door opens', spell: { name, slotLevel: 1 }, ...more });
@@ -655,6 +703,43 @@ describe('a creature without a sheet that holds a spell', () => {
     await ready('Rare Burst');
     gm.emit('initiative.end');
     await sleep(300);
+    expect(await held()).toBeUndefined();
+  });
+
+  /** Damage came in while the ghoul concentrates: a save no d20 makes. */
+  const owe = async () => {
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => {
+      const state = t.creatureState as { concentration?: object } | undefined;
+      return t.id === 'ghoul' ? { ...t, creatureState: { ...state, concentration: { ...state?.concentration, pendingSaves: [{ dc: 30, damage: 60 }] } } } : t;
+    });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+  };
+
+  it('loses it to a failed save in Suggest too', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    await next();
+    await ready('Rare Burst');
+    await owe();
+    await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { save: 'roll' } });
+    await sleep(300);
+    expect(await held()).toBeUndefined();
+    expect(economy('ghoul')?.readied).toBeUndefined();
+  });
+
+  it('casts a long casting that owes a save only on the DM\'s word', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    await next();
+    expect((await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'castLong', spell: { name: 'Rare Rite', slotLevel: 1 } })).ok).toBe(true);
+    economy('ghoul')!.casting!.done = 10;
+    await owe();
+    const cast = (more: Record<string, unknown> = {}) => call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'ghoul', mapId, targetTokenIds: [], spell: { name: 'Rare Rite', slotLevel: 1 }, ...more });
+    expect(await cast()).toMatchObject({ ok: false, error: 'Roll the concentration save first.', anyway: true });
+    expect(economy('ghoul')?.casting).toBeDefined();
+    expect(await cast({ anyway: true })).toMatchObject({ ok: true });
+    expect(economy('ghoul')?.casting).toBeUndefined();
+    await sleep(200);
     expect(await held()).toBeUndefined();
   });
 

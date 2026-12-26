@@ -158,7 +158,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX, EffectApplySchema, type EffectApply } from '../validators/effects';
-import { castHeld, settleHeldSpell } from './heldSpells';
+import { castHeld, SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
@@ -1008,6 +1008,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM', anyway: request.anyway === true, castFrom: request.castFrom,
   }) : null;
   if (materials && !materials.ok) return materials;
+  // A held spell waits for the save its holding owes, or for the DM's word. A creature's concentration is the DM's alone, so its player is not stopped by it.
+  if (claim?.uses && !(member.role === 'GM' && request.anyway === true) && saveOwed(actorSheet ? actorSheet.data : member.role === 'GM' ? actor?.creatureState : null)) {
+    return { ...refuse(SAVE_FIRST), ...(member.role === 'GM' && { anyway: true as const }) };
+  }
   // A creature's cast of a concentration spell: asked for before anything is spent, begun once the cast is accepted. A readied one begins as it is let go.
   const concentration = (newCast || claim?.uses === 'readied') && !asReaction && actor && !actorSheet && request.spell && (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? await castConcentration(io, {
     campaignId, gm: member.role === 'GM', actor, spell: request.spell, row: await spellRowOf(campaignId, request.spell), automation: settings.automation, anyway: request.anyway === true,

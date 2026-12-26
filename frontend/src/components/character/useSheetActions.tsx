@@ -617,7 +617,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const total = await needed(inMode.expression, inMode.purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
         if (total === null) return null;
         const passed = total >= save.dc;
-        const ends = !passed && concentrationRule === 'auto';
+        // A held spell goes with its failed save in Suggest too (backend concentration.roll).
+        const ends = !passed && (concentrationRule === 'auto' || !!sheetNow.concentration?.holding);
         const held = sheetNow.concentration?.spell;
         const done = await move((sheet) => concentrationJudged(sheet, ends), 'The concentration save could not be saved.');
         if (done && ends && held) await say(lineText('ends concentration on', held));
@@ -706,7 +707,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const fight = combatant && socket ? { tokenId: combatant.tokenId, socket } : null;
   const heldSpells: Pick<SheetLive, 'letGo' | 'castLong' | 'castAnyway' | 'castingDone'> = !fight ? {} : {
     ...(readied?.released && readied.spell && { letGo: readied.spell }),
-    ...(casting && casting.done >= casting.rounds && { castingDone: casting.spell }),
+    ...(casting && casting.done >= casting.rounds && { castingDone: { ...casting.spell, ...(isGm && { dm: true as const }) } }),
     ...(table.longCasting && campaign?.automation?.standardActions !== 'manual' && {
       castLong: async ({ slotLevel, ritual, ...spell }) => {
         const answer = await fight.socket.takeStandardAction({ tokenId: fight.tokenId, action: 'castLong', spell: { ...spell, ...(slotLevel !== null && { slotLevel }) }, ...(ritual && { ritual: true as const }), endsConcentration: true });

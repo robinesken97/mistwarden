@@ -73,7 +73,7 @@ export const castingTimeOf = (row: { spell: Spell; linked: SpellSummary | null }
 /** A slot level, a pact slot, the ritual, or nothing to choose (a cantrip, an innate spell). */
 type Choice = CastRow['choice'] | null;
 /** What a cast may still ask after its level, in the order it asks. */
-const STEPS = ['armor', 'long', 'material', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
+const STEPS = ['save', 'armor', 'long', 'material', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
 type Step = (typeof STEPS)[number];
 /** What only the cast without a target asks; the rest was answered before the bar opened. */
 const UNAIMED_STEPS: readonly Step[] = ['options', 'effect'];
@@ -133,12 +133,14 @@ export function DamageTypeName({ type }: { type: string }) {
  * What a cast still asks after its level, in the same small window: the armor, the casting options and the heal to roll by hand, the innate
  * use, the slot (suggest) and the concentration held. Its buttons stand in a dialog's footer.
  */
-function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, left, armor, long, material, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
+function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, left, armor, long, material, save, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
   step: Step; choice: Choice; /** The slot's level; null where none is spent. */ level: number | null; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
   /** Why the spell takes more than this turn, and whether its casting can begin now. */
   long: { reason: string; begins: boolean } | null;
   /** The material component that is missing, and whether the cast may go on without it. */
   material: { missing: string; refused: boolean } | null;
+  /** A concentration save owed for the spell being finished; `refused` to anyone but the DM. */
+  save: { refused: boolean } | null;
   /** The slot that would be spent is a pact slot; `left` how many of its kind are free at this level. */
   pact: boolean; left: number;
   heal: CastPreview['heal'];
@@ -165,6 +167,7 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
   );
   // The window's head names the spell and the level; a question of its own stands under it.
   const question = step === 'armor' ? `${armor}. Cast anyway?`
+    : step === 'save' ? `Roll the concentration save first.${save?.refused ? '' : ' Cast anyway?'}`
     : step === 'long' ? long?.reason
     : step === 'material' ? `${material?.missing ?? ''}.${material?.refused ? '' : ' Cast anyway?'}`
     : step === 'use' ? `Spend a use of ${spell.name}?`
@@ -176,7 +179,7 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
     <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none">
       <BlockStack>
         {/* The armor's, the casting time's and the material's reasons are sentences, the other questions are sub-headers. */}
-        {step === 'armor' || step === 'long' || step === 'material' ? <Hint className="text-ink">{question}</Hint>
+        {step === 'save' || step === 'armor' || step === 'long' || step === 'material' ? <Hint className="text-ink">{question}</Hint>
           : question && <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">{question}</p>}
         {step === 'slot' && automation}
         {step === 'options' && (<>
@@ -231,7 +234,7 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
         </>) : step === 'long' ? (<>
           <Button variant={long?.begins ? 'soft' : 'soft-accent'} onClick={() => onAnswer({ now: true })}>Cast anyway</Button>
           {long?.begins && <Button variant="soft-accent" onClick={() => onAnswer()}>Begin casting</Button>}
-        </>) : step === 'material' && material?.refused ? null : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
+        </>) : (step === 'material' && material?.refused) || (step === 'save' && save?.refused) ? null : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
       </div>
     </div>
   );
@@ -546,8 +549,11 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     try { if (stored) sheetAfterSpend(stored, request); } catch (error) { return (error as Error).message; }
     return null;
   };
+  // The long casting this press finishes waits for the save its holding concentration owes (backend services/heldSpells.ts saveOwed).
+  const owed = live?.castingDone && sameSpell(live.castingDone, self) && held?.holding === 'casting' && held.pendingSaves?.length ? { refused: !live.castingDone.dm } : null;
   const asks = (step: Step, choice: Choice, keep = false, unaimed = false, now = false) => {
     if (unaimed && !UNAIMED_STEPS.includes(step)) return false;
+    if (step === 'save') return !!owed && !beginsLong(choice, now);
     if (step === 'armor') return castBlock?.mode === 'suggest';
     if (step === 'long') return beginsLong(choice) && !!live?.castAnyway;
     if (step === 'material') return !!lacks;
@@ -605,7 +611,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const asked = !!live?.effectAsks?.(build(slotLevelOf(choice), false, false));
     const cast: AimedCast = {
       level: slotLevelOf(choice), levels: levelsInBar && !picked.length && !overchanneled ? usable.map(({ level }) => level) : [],
-      metamagic: picked, overchannel: overchanneled, agreed: !!lacks,
+      metamagic: picked, overchannel: overchanneled, agreed: !!lacks || !!owed,
       ...(choice === 'ritual' ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
       press: pressAt,
       request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)), ...(!effect && { noEffect: true }) }),
@@ -715,7 +721,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const selfDice = overchanneled ? overchannelSelfDamage(level, sheet?.overchannelUsed ?? 0) : null;
     const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice, false, unaimed, now));
     return (
-      <CastQuestions step={step} choice={choice} level={slotLevelOf(choice)} spell={spell} held={held} mode={mode} auto={auto} {...slotSpent(choice)} armor={castBlock?.reason ?? ''} material={lacks}
+      <CastQuestions step={step} choice={choice} level={slotLevelOf(choice)} spell={spell} held={held} mode={mode} auto={auto} {...slotSpent(choice)} armor={castBlock?.reason ?? ''} material={lacks} save={owed}
         long={step === 'long' ? longAt(choice) : null}
         heal={step === 'options' && (unaimed || !needAt(choice)) ? healAt(slotLevelOf(choice)) : null}
         options={step === 'options' && (asked.length > 0 || overchannels) ? {

@@ -162,7 +162,8 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
     return { error: 'The save could not be rolled' };
   }
   let ended = false;
-  if (!rolled.passed && (await concentrationMode(campaignId)) === 'auto') {
+  // A held spell is lost by a failed save in every mode that keeps one.
+  if (!rolled.passed && (held.holding || (await concentrationMode(campaignId)) === 'auto')) {
     ({ ended } = await endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => concentration?.startedAt === held.startedAt));
   }
   if (!ended) await sendCreatureState(io, campaignId, mapId, token);

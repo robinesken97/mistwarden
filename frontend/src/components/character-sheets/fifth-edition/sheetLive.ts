@@ -110,7 +110,7 @@ export interface SheetLive {
   /** Such a spell may be cast at once all the same (Standard actions on Suggest, and the DM). `ownTurn`: a casting can begin now. */
   castAnyway?: { ownTurn: boolean };
   /** The long casting that has had all its turns: that spell is cast like any other now. */
-  castingDone?: HeldSpell;
+  castingDone?: HeldSpell & { dm?: true };
   /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */
   changeSpells?: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
