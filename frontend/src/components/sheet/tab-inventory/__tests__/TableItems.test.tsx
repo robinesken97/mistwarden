@@ -248,6 +248,19 @@ describe('a feature\'s option in an item', () => {
     item('Take Enhanced Weapon out');
     await waitFor(() => expect(put).toHaveBeenLastCalledWith('c1', { feature: 'class:artificer:infusions', option: 'enhanced weapon' }));
   });
+
+  it('names the item that lost its option over the limit, and no other', async () => {
+    const at = (option: string, item: string, index: number) => ({ option, name: option, item, index });
+    const list = vi.spyOn(api, 'getCharacterChoices').mockResolvedValue({ choices: [giver([at('returning weapon', 'Club', 0), at('repeating shot', 'Dart', 1)]) as never] });
+    vi.spyOn(api, 'imbueItem').mockResolvedValue({ character: character(aldric), choice: giver([at('repeating shot', 'Dart', 1), at('enhanced weapon', 'Longsword', 3)]) as never });
+    show({ choosing: true });
+    open('Longsword');
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(menu('Longsword')).toContain('Put an option in'));
+    item('Put an option in');
+    press('Choose Enhanced Weapon');
+    expect(await screen.findByText('Put into Longsword. Club has lost its option.')).toBeTruthy();
+  });
 });
 
 describe('the owner\'s question', () => {

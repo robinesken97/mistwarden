@@ -705,7 +705,15 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   };
 
   /** A change to the option in an item, said when it is done or refused. */
-  const run = (work: Promise<unknown>, said: string) => void work.then(() => toast?.(said, 'success'), (error: unknown) => toast?.(sentence(apiErrorText(error) ?? 'It could not be saved.'), 'error'));
+  const run = <T,>(work: Promise<T>, said: (answer: T) => string) => void work.then((answer) => toast?.(said(answer), 'success'), (error: unknown) => toast?.(sentence(apiErrorText(error) ?? 'It could not be saved.'), 'error'));
+  /** Put in, naming the items whose option that ends: the limit's oldest. */
+  const putIn = (feature: string, option: string, { index, name }: { index: number; name: string }) => {
+    const before = givers.find((c) => c.feature === feature)?.imbue?.items ?? [];
+    run(choices!.imbue({ feature, option, item: { index, name } }), ({ imbue }) => {
+      const lost = before.filter((b) => b.index !== index && b.option !== option && !imbue?.items.some((a) => a.option === b.option));
+      return [`Put into ${itemDisplayName(name)}.`, ...lost.map((b) => `${itemDisplayName(b.item)} has lost its option.`)].join(' ');
+    });
+  };
   /** The option in an item (artificer infusions and the like): put in, or taken out again. */
   const imbueActsOf = (index: number): MenuItem[] => {
     const { name } = inventory[index];
@@ -713,7 +721,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const off = { disabled: previewing, ...(previewing && { note: PREVIEW_OFF }) };
     return [
       ...(givers.length > 0 ? [{ id: 'imbue', kind: 'command' as const, label: 'Put an option in', ...off, run: () => setImbuing({ index, name }) }] : []),
-      ...(held && choices ? [{ id: 'imbue-out', kind: 'command' as const, label: `Take ${held.name} out`, ...off, run: () => run(choices.imbue({ feature: held.feature, option: held.option }), `${held.name} is out of ${itemDisplayName(name)}.`) }] : []),
+      ...(held && choices ? [{ id: 'imbue-out', kind: 'command' as const, label: `Take ${held.name} out`, ...off, run: () => run(choices.imbue({ feature: held.feature, option: held.option }), () => `${held.name} is out of ${itemDisplayName(name)}.`) }] : []),
     ];
   };
 
@@ -739,7 +747,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     <>
       {choices && imbuing && inventory[imbuing.index]?.name === imbuing.name && (
         <ImbueWindow choices={givers} item={itemDisplayName(imbuing.name)} onClose={() => setImbuing(null)}
-          onPick={(feature, option) => run(choices.imbue({ feature, option, item: { index: imbuing.index, name: imbuing.name } }), `Put into ${itemDisplayName(imbuing.name)}.`)} />
+          onPick={(feature, option) => putIn(feature, option, imbuing)} />
       )}
       {menu && menuRow && (
         <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${itemDisplayName(menuRow.name)}`} sheetTitle={itemDisplayName(menuRow.name)} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
