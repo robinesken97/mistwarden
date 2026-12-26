@@ -83,6 +83,17 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
+describe('what a repeated attack is worked out from', () => {
+  it('the attacker\'s own part of the mode goes with the d20', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2 }, { situation: { mode: 'disadvantage', own: { dis: true } } });
+    expect(built.ok && built.request.roll).toEqual({ expression: '2d20kl1+2', own: { dis: true } });
+  });
+  it('the reach goes with an attack that rolls no damage', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Glaive', attackBonus: 2, range: 10, properties: ['reach'] });
+    expect(built.ok && [built.request.damage, built.request.weaponAttack]).toEqual([undefined, { range: 10, properties: ['reach'] }]);
+  });
+});
+
 describe('weaponAttackRequest carries what the attack list rolls', () => {
   it('reads a type typed behind the dice, as the sheet does', () => {
     for (const row of [{ damageRoll: '1d8 + 3 slashing' }, { additionalDamage: [{ label: 'Blade', damageRoll: '1d8 + 3 slashing damage' }] }]) {
@@ -208,6 +219,14 @@ describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `
     return { weapon: built.request.damage?.weapon, twoHanded: built.request.weaponAttack?.twoHanded, range: built.request.weaponAttack?.range, notCarried: built.notCarried };
   };
   const vest = (expression: string, label = 'Divine Smite') => ({ name: label, damage: { expression, dice: 2, sides: 8, bonus: 0, label }, effectName: label, on: true, type: 'radiant' as const, effectId: 'fx-1' });
+  it('a sweep switched on goes by its name with the attack; the option changes no number', () => {
+    const sweep = { name: 'Whirlwind Attack', toHit: 0, damage: 0, reckless: false, sweep: { ofSelf: 5 } } as AttackOptionOffer;
+    const [plain, swept] = [{}, { options: [sweep] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
+    if (!plain.ok || !swept.ok) throw new Error('not built');
+    expect(plain.request).not.toHaveProperty('sweep');
+    expect(swept.request).toEqual({ ...plain.request, sweep: 'Whirlwind Attack' });
+  });
+
   const heavySwingOn = { options: [{ name: 'Heavy Swing', toHit: -5, damage: 10 } as AttackOptionOffer] };
 
   it('a two-handed melee weapon: both, also with a flat option beside it; a one-handed melee weapon with the same option keeps its crit dice', () => {

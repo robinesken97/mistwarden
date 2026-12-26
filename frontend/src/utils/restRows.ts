@@ -87,6 +87,8 @@ export function restRows(before: Sheet, after: Sheet, kind: RestKind, form?: Res
   }
   if (before.overchannelUsed && !after.overchannelUsed) back.push({ id: 'overchannel', kind: 'overchannel', title: 'Overchannel', sub: 'First use free again', tone: 'plain' });
 
+  if (!after.zeroHpSaves) for (const name of Object.keys(before.zeroHpSaves ?? {})) back.push({ id: `zero-${name}`, kind: 'feature', title: name, sub: 'First DC again', tone: 'plain' });
+
   (before.inventory ?? []).forEach((item, i) => {
     const charges = readFeatureUses(item.charges);
     const now = readFeatureUses(after.inventory?.[i]?.charges);

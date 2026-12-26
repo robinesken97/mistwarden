@@ -38,6 +38,8 @@ export type TurnCost =
     loading?: { weapon: string; shots: number };
     /** Haste is on the creature: its extra action may pay. `haste`: the player asks for it before the action is used up. */
     hasted?: boolean; haste?: boolean;
+    /** One of the attacks of a feature that takes the whole action for one against each creature near (Whirlwind Attack, Volley), and on which creature. */
+    sweep?: { feature: string; target: string };
   }
   /** Part of the Multiattack that is no attack ("can use its Frightful Presence"): it opens the action and takes no attack. */
   | { kind: 'multiattackUse'; count: number | null; multi: true }
@@ -98,6 +100,12 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   }
   if (!e.action) return { economy: opened(e, cost, 1), act: { took: 'attack', ...second(e) } };
   return cost.hasted && !e.hasteUsed ? byHaste() : null;
+}
+
+/** The creatures the sweep under way was made against, null where `feature` has none under way: Action Surge's action begins another. */
+export function sweepTargets(e: TurnEconomy | undefined, feature: string): string[] | null {
+  const made = (e?.counted ?? []).flatMap((p) => (p.sweep?.feature === feature && p.took && !!p.second === !!e!.surged ? [p.sweep.target] : []));
+  return made.length > 0 ? made : null;
 }
 
 const walkedStraight = (walk: StraightWalk | undefined, e: TurnEconomy, at: UnlockedWish['at']): boolean =>
@@ -170,6 +178,14 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
 
   switch (cost.kind) {
     case 'attack': {
+      if (cost.sweep) {
+        // No Attack action: no bonus attack follows it (`attack` stays off).
+        const { sweep } = cost;
+        const made = sweepTargets(e, sweep.feature);
+        if (!spend) return pay(e, { sweep });
+        if (made) return pay(e, { sweep, took: 'attack', ...second(e) }, made.includes(sweep.target) ? `${sweep.feature} makes one attack against each creature` : null, cost.loading && made.length >= cost.loading.shots ? LOADED_ONCE : null);
+        return e.action ? pay(e, { sweep }, USED.action) : pay(opened(e, { count: 1 }, 1), { sweep, took: 'attack', ...second(e) });
+      }
       const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }) };
       if (!spend) return pay(e, facts);
       const taken = takeAttack(e, cost);
@@ -214,6 +230,13 @@ export const giveRayBack = (e: TurnEconomy, group: string): TurnEconomy =>
 
 /** The turn without the attack or cast `id`, and with what it took; null where it is not on record (taken back already, or an earlier turn's). */
 export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
+  // A Flurry strike is listed apart, counted or not (by hand, the DM's secret one).
+  if (e.flurry?.includes(id)) {
+    const { flurry, ...others } = e;
+    const kept = flurry.filter((strike) => strike !== id);
+    const without = { ...others, ...(kept.length > 0 && { flurry: kept }) };
+    return giveBack(without, id) ?? without;
+  }
   const act = e.counted?.find((p) => p.id === id);
   if (e.events?.some((event) => event.id === id)) {
     const { events, ...others } = e;
@@ -262,7 +285,10 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
     (patch.action === false && (took === 'attack' || took === 'action')) || (patch.bonus === false && took === 'bonus') || (patch.reaction === false && took === 'reaction');
   const next = { ...e };
   if (patch.action === false) delete next.attacks;
-  if (patch.bonus === false) delete next.bonusAttacks;
+  if (patch.bonus === false) {
+    delete next.bonusAttacks;
+    delete next.flurry;
+  }
   if (next.counted) next.counted = next.counted.map(({ took, unlocked, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }) }));
   return next;
 }

@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * "Use" on a feature the server works out at the table: healing (Lay on Hands, Second Wind, Stillness of Mind), Turn Undead
- * and Turn the Unholy, Action Surge, Divine Intervention's roll. Without the table's socket, or a token or a fight where it needs one, no row gets it and
+ * "Use" on a feature the server works out at the table: healing (Lay on Hands, Second Wind, Stillness of Mind, Cleansing Touch), Turn Undead
+ * and Turn the Unholy, Action Surge, Divine Intervention's roll, a state with uses of its own (Holy Nimbus). Without the table's socket, or a token or a fight where it needs one, no row gets it and
  * the plain use stays, which spends by hand.
  *
- * Who takes the use from the sheet: the server for healing, Turn the Unholy and a percentile roll, this sheet for Turn Undead and Action Surge,
+ * Who takes the use from the sheet: the server for healing, Turn the Unholy and a percentile roll, this sheet for Turn Undead, Action Surge and a state,
  * once and only on an answer that says it was used.
  */
 
@@ -35,11 +35,11 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
 import { baseFeatureName } from '@/utils/rules/effects';
 import { namedCostAfter, namedLeft } from '@/utils/rules/effects/dice';
-import { replacedFeatures } from '@/utils/rules/effects/evaluate';
+import { replacedFeatures, switchableStates } from '@/utils/rules/effects/evaluate';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
-import type { FeatureHeal } from '@/utils/rules/effects/model';
-import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
+import type { Effect, FeatureHeal } from '@/utils/rules/effects/model';
+import { costAmount, costPayerNames, sheetClassLevel, type FeatureCost } from '@/utils/rules/fifthEdition';
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
 import { EARLIER_COUNTED, sending } from '../target/keptIds';
@@ -47,7 +47,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: Array<{ effect: Effect; cost?: FeatureCost }> };
 
 const CHANNEL = 'Channel Divinity';
 const TURNINGS: readonly Turning[] = ['Turn Undead', 'Turn the Unholy'];
@@ -61,7 +61,10 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   if (featureChanceOf(sheet, feature)) return { kind: 'chance' };
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
-  return bare(feature.name) === 'action surge' ? { kind: 'surge' } : undefined;
+  if (bare(feature.name) === 'action surge') return { kind: 'surge' };
+  // One that counts no uses and costs nothing stays in the Effects tab: nothing would say here that it is on already.
+  const states = switchableStates(sheet).filter((s) => (feature.uses || s.cost) && baseFeatureName(s.name) === baseFeatureName(feature.name));
+  return states.length > 0 ? { kind: 'state', states } : undefined;
 }
 
 /** The turnings a character's classes give it (backend services/turnUndead.ts TURNINGS) that no row of its own stands for: they go with Channel Divinity's. */
@@ -121,10 +124,15 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     // The server rolls a heal's dice and takes no typed ones: with real dice the hit points and the use are tapped by hand.
     if (heal.dice && table.realDice) return undefined;
     const left = heal.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(heal.cost), sheet) : heal.points === 'pool' ? healPointsLeft(heal, feature, sheet) : undefined;
-    const off = left === 0 || (left === undefined && !healsNothing(heal) && spent);
+    const off = left === 0 || (left === undefined && (!healsNothing(heal) || heal.cure === 'spell') && spent);
     return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
   if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
+  if (use.kind === 'state') {
+    // What it costs is the server's to take (services/featureStates.ts); the DM may use it with too little left, as the server lets them.
+    const short = use.states.some(({ cost }) => cost && (namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) ?? 0) < costAmount(cost, sheet));
+    return { node: <>{use.states.map(({ effect }) => <StateUse key={effect.name} {...props} effect={effect} one={use.states.length === 1} off={spent || (short && !table.isGm)} />)}</>, part: short ? 'Too few points left' : undefined };
+  }
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
   return { node: <TurnUse {...props} name={use.name} short /> };
 }
@@ -194,6 +202,18 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }
 
+/** Switches a feature's state on at the table (rules/effects/states.ts), for one of its uses once it is on. */
+function StateUse({ table, index, feature, effect, one, onSetUses, off }: UseProps & { effect: Effect; /** The only state of its feature; else the choice is named ("Awe"). */ one: boolean; off: boolean }) {
+  const { busy, once, refused } = useAsked();
+  const press = () => once(async () => {
+    const answer = await table.socket.emitEffectApply({ targets: [{ characterId: table.characterId }], effect, sourceCharacterId: table.characterId });
+    if (!answer.ok) return refused(answer.error);
+    if (feature.uses) onSetUses(index, feature.name, feature.uses.used + 1);
+  });
+  const choice = one ? undefined : /\(([^)]*)\)\s*$/.exec(effect.name)?.[1];
+  return <SheetRowButton disabled={off || busy} aria-label={`Use ${choice ? effect.name : feature.name}`} onClick={() => void press()}>{choice ?? 'Use'}</SheetRowButton>;
+}
+
 function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) {
   const { busy, once, refused, told } = useAsked();
   const press = () => once(async () => {
@@ -206,8 +226,8 @@ function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) 
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }
 
-/** The server's question before the use is spent ("nothing to cure in sight"), with what was asked. */
-interface Question { text: string; targets?: FeatureHealTarget[] }
+/** The server's question before the use is spent ("nothing to cure in sight", which spell ends), with what was asked. */
+interface Question { text: string; targets?: FeatureHealTarget[]; /** Which spell ends, asked with what was answered before it. */ spells?: Array<{ id: string; name: string }>; anyway?: true }
 
 function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UseProps & { heal: FeatureHeal; off: boolean }) {
   const { busy, once, refused, told } = useAsked();
@@ -220,11 +240,11 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
   const [listed, setListed] = useState(false);
   const onMap = heal.to === 'one' && !!place && !listed;
   const close = () => { setChoosing(false); setQuestion(null); setProblem(null); setListed(false); };
-  const heals = async (targets?: FeatureHealTarget[], anyway?: true) => {
+  const heals = async (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => {
     // Sent again after no answer came, the same use has the same id: the server gives its first answer.
-    const kept = sending(JSON.stringify(['feature.heal', table.characterId, index, feature.name]), [targets, anyway]);
+    const kept = sending(JSON.stringify(['feature.heal', table.characterId, index, feature.name]), [targets, anyway, spell]);
     const answer = await table.socket.healByFeature({
-      requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }),
+      requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }), ...(spell && { spell }),
     });
     const lost = !answer.ok && 'local' in answer && !!answer.local;
     kept.answered({ lost, taken: answer.ok });
@@ -240,7 +260,13 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
       need: { kind: 'one' }, self: true, reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
       without: () => { setListed(true); setChoosing(true); },
       send: async ([tokenId], _area, how) => {
-        const { answer, lost } = await heals([{ ...given, tokenId }], how?.anyway);
+        const targets = [{ ...given, tokenId }];
+        const { answer, lost } = await heals(targets, how?.anyway);
+        // The creature is chosen; which of its spells ends is asked in the window.
+        if (!answer.ok && answer.ask === 'spell') {
+          setQuestion({ text: sentence(answer.error), targets, spells: answer.spells, ...(how?.anyway && { anyway: true }) });
+          return { ok: true, eventIds: [] };
+        }
         if (!answer.ok) return { ok: false, error: sentence(answer.error), ...(lost && { lost: true }), ...(answer.ask && { anyway: true }) };
         if (answer.warning) told(answer.warning);
         return { ok: true, eventIds: [] };
@@ -248,22 +274,22 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
     // Other points for a choice that is open start it anew; pressed again from the row it ends.
     }, Object.keys(given).length > 0);
   };
-  const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
+  const send = (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => once(async () => {
     setProblem(null);
-    const { answer } = await heals(targets, anyway);
+    const { answer } = await heals(targets, anyway, spell);
     if (answer.ok) {
       close();
       if (answer.warning) told(answer.warning);
-    } else if (answer.ask) setQuestion({ text: sentence(answer.error), targets });
+    } else if (answer.ask) setQuestion({ text: sentence(answer.error), targets, ...(answer.ask === 'spell' && { spells: answer.spells }), ...(anyway && { anyway }) });
     else if (choosing || question) setProblem(sentence(answer.error));
     else refused(answer.error);
   });
   return (
     <>
-      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : onMap && heal.points === undefined && heal.cure === undefined ? chooseOnMap([{}]) : setChoosing(true))}>Use</SheetRowButton>
+      <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : onMap && heal.points === undefined && (heal.cure === undefined || heal.cure === 'spell') ? chooseOnMap([{}]) : setChoosing(true))}>Use</SheetRowButton>
       {(choosing || question) && (
         <HealWindow table={table} sheet={sheet} feature={feature} heal={heal} icon={icon} busy={busy} choosing={choosing} question={question} problem={problem}
-          onMap={onMap} onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway) => (onMap && !question ? chooseOnMap(targets!) : void send(targets, anyway))} />
+          onMap={onMap} onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway, spell) => (onMap && !question ? chooseOnMap(targets!) : void send(targets, anyway, spell))} />
       )}
     </>
   );
@@ -284,7 +310,7 @@ interface HealWindowProps extends Pick<UseProps, 'table' | 'sheet' | 'feature' |
   onMap: boolean;
   onBack: () => void;
   onClose: () => void;
-  onSend: (targets?: FeatureHealTarget[], anyway?: true) => void;
+  onSend: (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => void;
 }
 
 /**
@@ -309,6 +335,8 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
   const [picked, setPicked] = useState<string | null>(null);
   // The creature selected on the map is most likely the one meant.
   const chosen = choices.find((c) => c.id === picked) ?? choices.find((c) => c.target.tokenId === selected?.tokenId || c.id === selected?.characterId) ?? choices[0];
+  const [spell, setSpell] = useState<string | null>(null);
+  const ending = question?.spells?.find((s) => s.id === spell) ?? question?.spells?.[0];
   const [points, setPoints] = useState<Record<string, string>>({});
   const [cure, setCure] = useState(false);
 
@@ -337,20 +365,28 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       footer={question ? (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={choosing ? onBack : onClose}>{choosing ? 'Back' : 'Cancel'}</Button>
-          <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, true)}>Use anyway</Button>
+          {ending ? <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, question.anyway, ending.id)}>End spell</Button>
+            : <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, true)}>Use anyway</Button>}
         </>
       ) : (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : 'Heal'}</Button>
+          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : healsNothing(heal) ? 'Use' : 'Heal'}</Button>
         </>
       )}>
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
       {question && <Hint role="alert" className="text-ink">{question.text}</Hint>}
+      {ending && (
+        <EditorField label="Spell">
+          <Select aria-label="Spell" className={SELECT_BOX} value={ending.id} onChange={(e) => setSpell(e.target.value)}>
+            {question!.spells!.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+        </EditorField>
+      )}
       {/* Stays under a question, so that Back finds what was chosen. */}
       {choosing && (
         <form id={formId} hidden={!!question} onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <RowGroup as="div" title={several ? 'Creatures' : 'Healing'} count={left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
+          <RowGroup as="div" title={several ? 'Creatures' : heal.cure === 'spell' ? 'End a spell' : 'Healing'} count={left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
             {several ? (
               <ul aria-label="Creatures">
                 {choices.map((c) => (

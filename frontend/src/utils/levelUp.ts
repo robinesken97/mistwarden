@@ -495,7 +495,7 @@ function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoice
 }
 
 /** Spells a feature gained at this level lets the character learn (a mapping's `learn`), with the feature's name; `ability`: the mapping's, else a feat's, that of the class it takes them from. */
-export interface LearnOffer extends LearnSpells { feature: string; ability?: AbilityKey; /** The mapping names the ability, not the class list. */ named?: boolean }
+export interface LearnOffer extends LearnSpells { feature: string; pick?: LearnSpells['pick'] & { /** A castable pick that is no part of Spells Known (College of Lore): it comes on top, and is said so. */ onTop?: true }; ability?: AbilityKey; /** The mapping names the ability, not the class list. */ named?: boolean }
 
 /** The learn offers of features with where they come from; a feat's or a species' pick from a class's list is cast with that class's ability. */
 export function offersOf(features: ReadonlyArray<{ name: string; origin: FeatureOrigin }>, mappings: readonly MappingRow[]): LearnOffer[] {
@@ -513,9 +513,9 @@ export const rowSpellAbility = (className: string, prog: Pick<ClassProgression, 
   (classSpellAbility(className) ? undefined : sheetSpellAbility({ spellcasting: { ability: prog.spellcastingAbility } }));
 
 /** "Bonus Cantrip: add 1 cantrip, from the Druid list". */
-export function offerLine(feature: string, pick: { count: number; level: number; list?: string; withinKnown?: true }): string {
+export function offerLine(feature: string, pick: { count: number; level: number; list?: string; withinKnown?: true; onTop?: true }): string {
   const what = pick.level === 0 ? (pick.count === 1 ? 'cantrip' : 'cantrips') : `${pick.count === 1 ? 'spell' : 'spells'} up to ${levelInWords(pick.level).toLowerCase()}`;
-  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}${pick.withinKnown ? ', counted in the spells known' : ''}`;
+  return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}${pick.withinKnown ? ', counted in the spells known' : pick.onTop ? ', on top of the spells known' : ''}`;
 }
 
 /**
@@ -535,7 +535,7 @@ export function learnOffers(sheet: FifthEditionCharacterData, chosen: LevelUpCho
     // "Of a level you can cast" (Magical Secrets): what the class's own table gives at its new level, not another class's slots.
     const { castable: _castable, ...pick } = offer.pick;
     const top = highestSpellLevelFor({ kind: withSubclassCasting(cls, choices.subclass).progression.casterKind, level: preview.classLevel }, slotEditionOf(choices.edition));
-    return { ...offer, pick: { ...pick, level: Math.min(pick.level, top) } };
+    return { ...offer, pick: { ...pick, level: Math.min(pick.level, top), ...(!pick.withinKnown && { onTop: true as const }) } };
   });
 }
 

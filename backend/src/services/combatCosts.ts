@@ -28,12 +28,13 @@ import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove } from '../utils/rules/effects/bonusAttacks';
-import { attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
+import { attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
 import { getState, type CombatState, type OpenBonus, type TurnEconomy, type TurnEvent } from '../websocket/initiativeState';
@@ -47,8 +48,8 @@ import { playerController } from './effectClock';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
-import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
+import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
 export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
@@ -261,11 +262,26 @@ export interface TurnClaim {
   uses?: 'readied' | 'casting';
   /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
   frenzy: boolean;
+  /** A strike of Flurry of Blows: paired on the turn in every mode (takeClaim), the DM's secret one too. `gm`: asked by the DM. */
+  flurry?: { gm: boolean };
   /** What the DM alone is told once the request is accepted, or null. Not to be waited for: the asker's answer must not come later for it. */
   forDm?: () => Promise<string | null>;
 }
 
 const inFight = (state: CombatState, tokenId: string) => state.active && state.combatants.some((c) => c.tokenId === tokenId);
+
+/**
+ * Why a target does not stand where a sweep reaches (model.ts SweepReach), or null: near its holder, or near one point with the
+ * targets before it. shortcut: that every two of them lie within twice the distance stands for the point; it is not looked for.
+ */
+async function sweepProblem(campaignId: string, request: CombatAttackRequest, actor: Token, { name, sweep }: AttackOptionOffer): Promise<string | null> {
+  const map = await mapTokens(campaignId, request.mapId);
+  const target = map?.tokens.find((t) => t.id === request.targetTokenId);
+  if (!map || !target || !sweep) return null;
+  if ('ofSelf' in sweep) return tokenDistanceFt(actor, target, map) > sweep.ofSelf ? `${name} reaches creatures within ${sweep.ofSelf} feet` : null;
+  const before = sweepTargets(getState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy, name) ?? [];
+  return map.tokens.some((t) => before.includes(t.id) && tokenDistanceFt(t, target, map) > 2 * sweep.ofPoint) ? `The targets of ${name} stand within ${sweep.ofPoint} feet of one point` : null;
+}
 
 /** What `request` by `actor` asks of its turn. `rayOfThisTurn`: a later attack of a cast begun this turn. Null where the campaign counts nothing (manual, or no 5E). */
 export async function turnClaim(
@@ -280,6 +296,7 @@ export async function turnClaim(
   const manual = mode === 'manual';
   const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', ...(request.anyway && { anyway: true }), hooks: [], frenzy: false };
   if (manual) claim.endsWalk = !(request.kind === 'attack' && request.reaction);
+  if (request.kind === 'attack' && !request.spell && !request.reaction && request.bonus === 'flurry') claim.flurry = { gm: role === 'GM' };
   // A spell let go or a long casting that is done: whatever the mode, it is cast now and held no more.
   if (request.spell && !rayOfThisTurn && !request.goesOn && inFight(getState(campaignId), actor.id)) {
     const row = await spellRow();
@@ -333,6 +350,19 @@ export async function turnClaim(
   if (from === 'legendaryActions' || from === 'reactions') return claim;
   const facts = weaponFacts(request);
   const held = await effectsKnownOn(campaignId, actor);
+  const loading = !!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) ? { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } } : {};
+  if (request.sweep) {
+    if (manual) return claim;
+    const mods = modifiersOf(sheet, held);
+    const weapon = { range: request.weaponAttack?.range, properties: request.weaponAttack?.properties, ability: request.weaponAttack?.ability };
+    const reach = attackOptions(weapon, mods).find((o) => o.sweep && lower(o.name) === lower(request.sweep));
+    if (!reach) problem(`${request.sweep} is no feature of this creature for that attack`);
+    if (request.bonus || request.haste) problem(`${request.sweep} takes the action`);
+    if (reach) problem(await sweepProblem(campaignId, request, actor, reach));
+    claim.hooks = bonusHooks(mods).flatMap(({ feature, hook }) => (hook.on === 'meleeCritOrZero' && opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
+    claim.cost = { kind: 'attack', count: 1, ...loading, sweep: { feature: reach?.name ?? request.sweep, target: request.targetTokenId } };
+    return claim;
+  }
   const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
   if (by === 'unlocked') {
     claim.cost = { kind: 'bonusAttack', by, wants: { do: 'attack', feature: typeof request.feature === 'string' ? request.feature : undefined, attack: facts, all: role === 'GM', at: actor.position } };
@@ -352,7 +382,7 @@ export async function turnClaim(
     kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk, ...(isNet(facts.name) && { net: true }),
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
     // A stat block's Multiattack says itself how often its weapon shoots.
-    ...(!!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } }),
+    ...loading,
   };
   return claim;
 }
@@ -387,7 +417,7 @@ export function slotClaim(role: string | undefined, gameSystem: string | null, s
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
  * `undo` gives the payment back (null where nothing was counted). `open`: the opened bonus attack it is.
  */
-export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus } | { ok: false; error: string; anyway?: true } {
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus; ki?: boolean } | { ok: false; error: string; anyway?: true } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
@@ -402,16 +432,23 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     const cast = changeEconomy(campaignId, tokenId, (e) => { held = e[uses]; return held ? withoutHeld(e, uses) : null; });
     return { ok: true, warnings: claim.problems, undo: cast.ok && held ? () => changeEconomy(campaignId, tokenId, (e) => ({ ...e, [uses]: held })).ok : null };
   }
+  const flurry = !!claim.flurry && inFight(state, tokenId);
+  // Refused as the other ki moves are off the monk's turn (the DM may).
+  if (flurry && !claim.flurry!.gm && !ownTurn) return { ok: false, error: 'Not your turn' };
   const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
-  const counts = inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
+  const counts = flurry || inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
   let open: OpenBonus | undefined;
+  let ki: boolean | undefined;
   const counted = changeEconomy(campaignId, tokenId, (before) => {
     const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: ['attackAction'], hooks: claim.hooks }] } : before;
     if (walk) delete e.straight;
-    if (!cost) return e;
-    const { economy, problems, open: taken } = takeTurn(e, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
+    const struck = flurry ? { ...e, flurry: [...(e.flurry ?? []), eventId] } : e;
+    if (flurry) ki = (e.flurry?.length ?? 0) % 2 === 0;
+    // Off its turn (the DM) nothing of a turn is taken.
+    if (!cost || (flurry && !ownTurn)) return struck;
+    const { economy, problems, open: taken } = takeTurn(struck, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.some((p) => p !== NET_ALONE || !claim.anyway)) return problems[0];
     warnings.push(...problems);
     open = taken;
@@ -423,7 +460,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     const given = giveBack(e, eventId);
     return walk && !e.straight ? { ...(given ?? e), straight: walk } : given;
   };
-  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }) };
+  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }), ...(flurry && { ki }) };
 }
 
 // ── Help and Frenzy ──

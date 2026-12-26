@@ -544,7 +544,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             onChange={setSpells}
             onPick={() => setSpellsBefore(spells)}
             maxLevel={pickerLevel}
-            offers={picks.map((o) => offerLine(o.feature, o.pick!))}
+            offers={picks.map((o) => `${offerLine(o.feature, o.pick!)}.`)}
             counted={picks.every((o) => o.pick!.withinKnown)}
             lists={picks.flatMap((o) => (o.pick!.lists ? [{ feature: o.feature, value: o.pick!.list!, options: o.pick!.lists }] : []))}
             // The spells picked from the old list go with it, and no other lesson's.

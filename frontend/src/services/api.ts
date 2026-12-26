@@ -1201,6 +1201,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: a picked option put into an item of the inventory, or (no `item`) taken out of the one it is in. */
+  async imbueItem(id: string, change: { feature: string; option: string; item?: { index: number; name: string } }): Promise<{ character: Character; choice: ChoiceView }> {
+    const response = await this.client.post<{ character: Character; choice: ChoiceView }>(`/api/characters/${id}/choices`, { action: 'imbue', ...change });
+    return response.data;
+  }
+
   /** Mistwarden: a 5E character's features brought up to the instance's and the SRD's mappings; a `dryRun` only says what would change. The owner's and the GM's. Answers the character where it changed. */
   async syncFeatures(id: string, dryRun: boolean): Promise<FeatureSync> {
     const response = await this.client.post<FeatureSync>(`/api/characters/${id}/feature-sync`, { dryRun });

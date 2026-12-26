@@ -148,6 +148,8 @@ export interface ImmunityInput {
   sheet?: unknown;
   statBlock?: unknown;
   applied?: readonly HeldEffect[];
+  /** The creature type of what the conditions come from; left out or null where it is not known: an immunity to some types' alone is not counted then (unsureImmunities). */
+  from?: string | null;
 }
 
 /** One condition the creature cannot have, and what makes it so. `secret`: a hidden effect is among them. */
@@ -185,7 +187,7 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
   const hiddenNames = new Set((input.applied ?? []).filter((a) => a.hidden).map((a) => a.effect.name));
   const mods = collectModifiers({ sheet: input.sheet, applied: (input.applied ?? []).map((a) => a.effect) });
   for (const { effectName, modifier } of mods) {
-    if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, hiddenNames.has(effectName));
+    if (modifier.kind === 'conditionImmunity' && (!modifier.by || (!!input.from && modifier.by.includes(input.from)))) for (const c of modifier.conditions) add(c, effectName, hiddenNames.has(effectName));
   }
   // A hand effect added by name with no modifiers of its own: the SRD spell's immunities (as its damage defenses are read).
   const hand = readJsonObject(input.sheet as Prisma.JsonValue)?.activeEffects;
@@ -193,7 +195,7 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
     const entry = readJsonObject(raw as Prisma.JsonValue);
     if (!entry || typeof entry.name !== 'string' || (Array.isArray(entry.modifiers) && entry.modifiers.length > 0)) continue;
     for (const m of srdSpellEffect(entry.name.trim().toLowerCase())?.modifiers ?? []) {
-      if (m.kind === 'conditionImmunity') for (const c of m.conditions) add(c, entry.name, false);
+      if (m.kind === 'conditionImmunity' && (!m.by || (!!input.from && m.by.includes(input.from)))) for (const c of m.conditions) add(c, entry.name, false);
     }
   }
   for (const c of statBlockConditionImmunities(input.statBlock)) add(c, 'Stat block', false);
@@ -207,6 +209,13 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
     if (entry) out.push({ condition, sources: [...entry.sources], secret: entry.secret });
   }
   return out;
+}
+
+/** What would keep these conditions off if they came from a creature of one type (Protection from Evil and Good), where that type is not known: the DM's to say. */
+export function unsureImmunities(conditions: readonly string[], input: ImmunityInput): Array<{ condition: string; source: string; by: string[] }> {
+  if (input.from) return [];
+  return collectModifiers({ sheet: input.sheet, applied: (input.applied ?? []).map((a) => a.effect) }).flatMap(({ effectName, modifier: m }) =>
+    (m.kind === 'conditionImmunity' && m.by ? conditions.filter((c) => m.conditions.some((k) => immunityKey(k) === immunityKey(c))).map((condition) => ({ condition, source: effectName, by: m.by! })) : []));
 }
 
 /**

@@ -18,7 +18,7 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, withSituation, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings } from '@/utils/rules/targetContext';
 import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
 import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
 import { tokenCentre } from '@/utils/tokenCentre';
@@ -156,6 +156,15 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
   const mode = picked ?? ruled.mode;
   const counted = (effect: RollModeReason['effect']) => ruled.reasons.some((r) => !r.conditional && r.effect === effect);
   const settled = picked !== undefined || (auto && mode === 'normal' && counted('adv') && counted('dis'));
+  // The attacker's own part of a mode the rules gave: its conditions, its sheet's features, water. The rest is this target's.
+  const aboutTarget = targetReasons({ conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against });
+  const sheetOwn = own && rollModeFor({
+    kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
+    extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods),
+  });
+  const itsOwn = [...ctx.reasons.filter((r) => !aboutTarget.some((t) => t.label === r.label && t.effect === r.effect)), ...(sheetOwn?.reasons ?? []), ...placed.reasons.filter((r) => !ABOUT_TARGET.has(r.label))];
+  const has = (effect: RollModeReason['effect']) => itsOwn.some((r) => !r.conditional && r.effect === effect);
+  const sendsOwn = auto && picked === undefined && (mode !== 'normal' || settled);
   const ignoresCover = reach?.ignore?.includes('cover') === true;
   const fails = auto ? reasons.filter((r) => r.effect === 'fail' && !r.conditional).map((r) => r.label) : [];
   return {
@@ -166,6 +175,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
     situation: {
       mode,
       ...(settled && { settled }),
+      ...(sendsOwn && { own: { ...(has('adv') && { adv: true as const }), ...(has('dis') && { dis: true as const }) } }),
       ...(auto && sheet?.modifier && { modifier: sheet.modifier }),
       ...(cover && { cover, ignoresCover }),
       ...(autoCritReason(ctx) && { autoCrit: true }),

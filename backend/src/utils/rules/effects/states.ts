@@ -70,7 +70,7 @@ export function stateEffect(definition: Effect): Effect | undefined {
   ];
   return {
     name, source: { ...source }, modifiers: state.condition ? [{ kind: 'condition', condition: state.condition }] : [], duration: { ...state.duration },
-    inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) },
+    inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) }, ...(state.concentration && { concentration: true }),
     ...(tone && { tone }),
     ...(hooks.length > 0 && { hooks }),
   };

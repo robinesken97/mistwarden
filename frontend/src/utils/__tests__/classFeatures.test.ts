@@ -115,6 +115,7 @@ describe('bonus actions', () => {
       ['Fast Hands', ['useObject', 'sleightOfHand', 'thievesTools'], undefined],
     ]);
     expect(list(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual([['Vanish', ['hide'], undefined]]);
+    expect(list(sheet('Ranger', 14))).toEqual(list(sheet('Ranger', 14, features({ name: 'Vanish' }))));
     expect(bonusMoves(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual({ hide: {} });
   });
 
@@ -162,5 +163,13 @@ describe('what waits for a state', () => {
     const rage = { id: 'r', name: 'Rage', until: 'manual' } as const;
     const raged = (effects?: Effect[]) => addEffect(calm('rageStart'), rage, undefined, undefined, effects).hp?.temporary;
     expect([raged(), raged(applied)]).toEqual([0, 6]);
+  });
+});
+
+describe('a rest and half a flurry', () => {
+  it.each(['short', 'long'] as const)('a %s rest ends a begun Flurry of Blows and keeps the other marks', (kind) => {
+    const marks = [{ id: 'f', name: 'Flurry of Blows' }, { id: 's', name: 'Stunning Strike' }];
+    const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
+    expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
   });
 });
