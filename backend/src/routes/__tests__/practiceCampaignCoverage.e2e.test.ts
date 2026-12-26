@@ -199,9 +199,10 @@ describe('the practice campaign', () => {
     const flaskRow = heroSheetOf(c).inventory!.find((r) => r.libraryItemId === flask.id)!;
     expect(flaskRow).toMatchObject({ name: PRACTICE_LINKED_ITEM, libraryAppliedId: flask.id });
     expect(Date.parse(flaskRow.librarySyncedAt!)).toBeLessThan(flask.updatedAt.getTime());
-    // The Spell Library: a campaign spell, linked from the sheet and in step with it.
-    expect(c.spellTemplates).toHaveLength(1);
-    const spell = c.spellTemplates[0];
+    // The Spell Library: a campaign spell, linked from the sheet and in step with it. The others are Practice Scout's, made
+    // for a library without the SRD's.
+    expect(c.spellTemplates.map((s) => s.name).sort()).toEqual(['Burning Hands', 'Fire Bolt', 'Hearth Spark']);
+    const spell = c.spellTemplates.find((s) => s.name === 'Hearth Spark')!;
     expect(heroSheetOf(c).spellcasting!.spells).toEqual([expect.objectContaining({
       name: spell.name, librarySpellId: spell.id, libraryAppliedId: spell.id, librarySyncedAt: spell.updatedAt.toISOString(),
     })]);
@@ -223,7 +224,8 @@ describe('the practice campaign', () => {
     const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
     const made = await contentOf(campaignId);
     // Without a player, Practice Hero's token is linked to the character and nobody controls it.
-    expect(tokensOf(made).find((t) => t.name === PRACTICE_CHARACTER_NAME)).toMatchObject({ controlledBy: null, characterId: made.characters[0].id });
+    const madeHero = made.characters.find((ch) => ch.name === PRACTICE_CHARACTER_NAME)!;
+    expect(tokensOf(made).find((t) => t.name === PRACTICE_CHARACTER_NAME)).toMatchObject({ controlledBy: null, characterId: madeHero.id });
 
     const madeRolls = await rollsFor(gm.agent, campaignId);
     const madeMessages = await messagesFor(gm.agent, campaignId);
@@ -250,7 +252,7 @@ describe('the practice campaign', () => {
     expect(counts(after)).toEqual(counts(made));
     expect(after.sessions.map((s) => [s.sessionNumber, s.endedAt === null]).sort()).toEqual([[0, false], [1, true]]);
     const hero = after.characters.find((ch) => ch.name === PRACTICE_CHARACTER_NAME)!;
-    expect(hero.id).toBe(made.characters[0].id);
+    expect(hero.id).toBe(madeHero.id);
     expect(after.memberships.find((m) => m.userId === gm.id)!.characterIds).toEqual([hero.id]);
 
     // The player controls Practice Hero's token, still riding the Horse, and the Horse (a player rides only a token they control), and is shown the sketch.
@@ -267,7 +269,7 @@ describe('the practice campaign', () => {
     // The sheet's links follow the items and spell a reset made again.
     const flask = after.itemTemplates.find((i) => i.name === PRACTICE_LINKED_ITEM)!;
     expect(heroSheetOf(after).inventory!.map((r) => r.libraryItemId)).toContain(flask.id);
-    expect(heroSheetOf(after).spellcasting!.spells![0].librarySpellId).toBe(after.spellTemplates[0].id);
+    expect(heroSheetOf(after).spellcasting!.spells![0].librarySpellId).toBe(after.spellTemplates.find((s) => s.name === 'Hearth Spark')!.id);
     expect(after.galleryPictures.find((g) => g.folder === 'Handouts')!.shownTo).toEqual([]);
     // And the Scout on the courtyard, the current map, for the player tour's token step.
     const courtyard = after.maps.find((m) => m.id === after.currentMapId)!;

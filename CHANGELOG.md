@@ -54,6 +54,12 @@ To clean up by hand:
 
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
+### Fixed (the table's tour and the practice campaign)
+- The tour names what the table shows now and says where to find it on a phone or tablet. A map step folds an open panel that covers its button.
+- The tour has short new steps: pressing a token, choosing a target, Place area, whose turn it is, and for the DM View, Handouts and Scenes.
+- The practice player has a character of their own, Practice Scout, with a Shortbow, Fire Bolt and Burning Hands, and the Practice Hero has a Battleaxe. Before a player joins, Practice Scout is the DM's.
+- The practice campaign shows a running spell held by concentration and a Grease zone, and its Wolf and Skeleton have a stat block on every instance. Reset the practice campaign to get all of this.
+
 ### Changed (creatures under the fog of war)
 - A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.
 - On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.
