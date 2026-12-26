@@ -30,6 +30,8 @@ export const rollRow = (compact: boolean) =>
 export const ROLL_ROWS = '[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:inset-x-4 [&>*+*]:before:top-0 [&>*+*]:before:border-t [&>*+*]:before:border-hairline';
 
 /** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
+/** Under the Roll mode select, whose 44 px leave their own air: the first group head stands 28 px of ink under its words. */
+export const AFTER_MODE = '[&>:first-child]:[--sub-above:1.125rem] [&>:first-child>:not(:first-child)]:[--sub-above:0rem]';
 export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
 
 /**
