@@ -59,7 +59,7 @@ describe('the creature block', () => {
     const card = open();
     expect(card).toHaveTextContent('Large humanoid');
     expect(card).toHaveTextContent('CR 14');
-    expect(card).not.toHaveTextContent(/any race|any alignment/);
+    expect(card).not.toHaveTextContent(/any race|any alignment/i);
     fireEvent.click(within(card).getByRole('button', { name: /Init/ }));
     expect(onRoll).toHaveBeenCalledWith(expect.objectContaining({ id: 'mage' }), '1d20+2', 'Initiative');
   });
@@ -103,7 +103,7 @@ describe('the creature block', () => {
     const card = open({ notes: 'secretly a mimic' } as Partial<Token>);
     expect(card).not.toHaveTextContent('Draconic');
     tab(/Info/);
-    for (const text of ['Details', 'any alignment', 'natural armor', 'Common, Draconic', '11.500', 'Notes', 'secretly a mimic']) expect(card).toHaveTextContent(text);
+    for (const text of ['Details', 'Any Alignment', 'natural armor', 'Common, Draconic', '11.500', 'Notes', 'secretly a mimic']) expect(card).toHaveTextContent(text);
     expect(card).not.toHaveTextContent('Description');
   });
 

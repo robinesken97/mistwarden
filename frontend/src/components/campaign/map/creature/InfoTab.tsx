@@ -16,6 +16,7 @@ import Markdown from '@/components/common/Markdown';
 import { xpText } from '@/utils/sheetMechanics';
 import { cn } from '@/utils/cn';
 import { said, hitDie } from './model';
+import { capitalWords } from '@/utils/capitalWords';
 
 /** The library's creature this token was placed from: its description and where it comes from. */
 function useLibraryCreature(token?: Token) {
@@ -48,7 +49,7 @@ export default function InfoTab({ token, statBlock }: { token?: Token; statBlock
   // The stat block's own notes and the token's, the same text once.
   const notes = [...new Set([said(statBlock.notes), said(token?.notes ?? undefined)])].filter(Boolean).join('\n\n');
   const facts = [
-    { label: 'Alignment', icon: <Scale className={SYMBOL} aria-hidden="true" />, value: said(statBlock.alignment) },
+    { label: 'Alignment', icon: <Scale className={SYMBOL} aria-hidden="true" />, value: said(statBlock.alignment && capitalWords(statBlock.alignment)) },
     { label: 'Armor', icon: <Shield className={SYMBOL} aria-hidden="true" />, value: said(statBlock.armorDescription) },
     // The head names the figures alone: "(hover)" and "(40 ft. in wolf form)" stand here.
     { label: 'Speed', icon: <Footprints className={SYMBOL} aria-hidden="true" />, value: statBlock.speed?.includes('(') ? statBlock.speed : undefined },

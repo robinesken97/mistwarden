@@ -120,7 +120,7 @@ describe('TravelDay', () => {
     open();
     await userEvent.click(await screen.findByRole('button', { name: /^Travelers/ }));
     await waitFor(() => expect(screen.getAllByText('6 rations in the pack.')).toHaveLength(2));
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Pounds of food for Tovi' }), { target: { value: '0.5' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pounds of food for Tovi' }), { target: { value: '0.5' } });
     await waitFor(() => expect(api.previewTravel.mock.lastCall![1].perCharacter).toEqual({ a: { pounds: 1, gallons: 1 }, b: { pounds: 0.5, gallons: 1 } }));
   });
 

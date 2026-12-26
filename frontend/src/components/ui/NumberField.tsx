@@ -70,6 +70,9 @@ export default function NumberField({
   'aria-invalid': ariaInvalid,
   title,
 }: NumberFieldProps) {
+  // A fraction is written with a point whatever the device's language says, so not in a number box; a typed comma is read as one.
+  const textBox = signed || !integer;
+  const read = (s: string) => Number(s.replace(',', '.'));
   // What the box shows. Tracks `value` except while the user is mid-edit, which
   // is the whole point — "" and "-" are valid things to be typing and neither is
   // a number yet.
@@ -79,7 +82,7 @@ export default function NumberField({
   // Follow the value when it changes from outside (a recalculation, a reset, or
   // switching to a different character), without fighting the user's typing.
   useEffect(() => {
-    const asNumber = text === '' ? null : Number(text);
+    const asNumber = text === '' ? null : read(text);
     if (asNumber !== value) {
       setText(format(value));
     }
@@ -96,7 +99,7 @@ export default function NumberField({
     // field is a legitimate intermediate state, not a reason to substitute a
     // default.
     if (next === '' || next === '-') return;
-    const parsed = Number(next);
+    const parsed = read(next);
     if (Number.isFinite(parsed)) {
       onChange(integer ? Math.trunc(parsed) : parsed);
     }
@@ -106,7 +109,7 @@ export default function NumberField({
     // Now that editing has finished, settle on something valid. A value that
     // is already the committed one is not reported again: focus passing
     // through a box is not an edit.
-    if (text === '' || text === '-' || !Number.isFinite(Number(text))) {
+    if (text === '' || text === '-' || !Number.isFinite(read(text))) {
       if (resolvedFallback === null) {
         setText(format(value));
         return;
@@ -116,7 +119,7 @@ export default function NumberField({
       return;
     }
 
-    let settled = Number(text);
+    let settled = read(text);
     if (integer) settled = Math.trunc(settled);
     if (min !== undefined && settled < min) settled = min;
     if (max !== undefined && settled > max) settled = max;
@@ -127,8 +130,8 @@ export default function NumberField({
 
   return (
     <input
-      type={signed ? 'text' : 'number'}
-      inputMode="numeric"
+      type={textBox ? 'text' : 'number'}
+      inputMode={integer ? 'numeric' : 'decimal'}
       id={id}
       aria-label={ariaLabel}
       aria-invalid={ariaInvalid || undefined}

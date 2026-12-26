@@ -30,6 +30,7 @@ import { tokenMenuItems, type TokenMenuActions } from '@/components/campaign/map
 import { computeVisionState } from '@/components/campaign/map/vision';
 import { doorLockOf, wallForPlayers, withDoorLock } from '@/utils/doorLocks';
 import type { AreaOutline } from '@/utils/areaGeometry';
+import { useGameStore } from '@/stores/gameStore';
 
 const CELL = 50;
 const SIDE = 8;
@@ -93,6 +94,20 @@ const NOTICERS = [
   noticer('mule', 'Mule', { passive: null, light: 'dark', notices: null, distanceFt: 40, inSight: false }),
 ];
 
+// The card's rings are the noticers' tokens on the map.
+function Notices() {
+  useEffect(() => {
+    useGameStore.setState({ tokens: Object.fromEntries(NOTICERS.map((n) => [n.tokenId, token(n.tokenId, n.name, 1, 1, { type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY })])) });
+  }, []);
+  return (
+    <>
+      <div className="w-88 max-w-full"><DoorNoticeCard findDc={15} characters={NOTICERS} onClose={noop} /></div>
+      <div className="w-88 max-w-full"><DoorNoticeCard findDc={15} characters={[NOTICERS[0]]} unasked onClose={noop} /></div>
+      <div className="w-88 max-w-full"><DoorNoticeCard findDc={null} characters={[]} onClose={noop} /></div>
+    </>
+  );
+}
+
 // ── Fog ──
 const CLOUD: AreaOutline[] = [{ kind: 'circle', centre: { x: 225, y: 175 }, radius: 75 }];
 const LIGHT = { id: 'lamp', x: 325, y: 75, brightRadius: 1, dimRadius: 2, color: '#ffcc66', enabled: true };
@@ -135,11 +150,7 @@ const dragPath = (ctx: CanvasRenderingContext2D, viewport: Viewport) => drawMove
 
 const STATES: Record<string, () => ReactNode> = {
   doors: () => <Doors />,
-  notice: () => <>
-    <div className="w-88 max-w-full"><DoorNoticeCard findDc={15} characters={NOTICERS} onClose={noop} /></div>
-    <div className="w-88 max-w-full"><DoorNoticeCard findDc={15} characters={[NOTICERS[0]]} unasked onClose={noop} /></div>
-    <div className="w-88 max-w-full"><DoorNoticeCard findDc={null} characters={[]} onClose={noop} /></div>
-  </>,
+  notice: () => <Notices />,
   scene: () => <><SceneBar scene={RAIN} note="One condition" /><SceneBar scene={SEVERAL} note="Two shown, one the DM keeps" /></>,
   object: () => <><ObjectSample start={{ object: { substance: 'iron', sturdiness: 'resilient', damageThreshold: 10, breakDc: 25 }, hp: { current: 18, max: 18, temp: 0 } }} /><ObjectSample start={{}} /></>,
   fog: () => <><Stage label="From outside the cloud" draw={outside} /><Stage label="From inside it" draw={inside} /><Stage label="By blindsight, 20 ft" draw={blindsight} /></>,

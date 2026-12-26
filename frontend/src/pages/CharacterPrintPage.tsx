@@ -20,7 +20,7 @@ import { TABLE_CARD } from '@/constants/layout';
 import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { useQuery } from '@tanstack/react-query';
 import campaignService from '@/services/campaign.service';
 import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/BlankSheet';
@@ -156,23 +156,16 @@ function PrintView({ character }: { character: Character }) {
           />
           <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:flex-wrap md:items-end">
             <div className="md:w-96">
-              <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
+              <ChoiceSegments className="fields-mid" label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
             <div className="md:w-40">
-              <ChoiceSegments label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
+              <ChoiceSegments className="fields-mid" label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
             </div>
-            <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
-              <FieldLabel as="div">Artwork</FieldLabel>
-              <div className="flex h-10 items-center pointer-coarse:h-12">
-                <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
-              </div>
+            {/* Ruled settings rows, 12 / 12. */}
+            <div className="md:w-64">
+              <SettingsRow label="Artwork" hint="The scene and frame round the pages."><OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} /></SettingsRow>
+              {(part === 'sheet' || part === 'both') && <SettingsRow label="Room to write" hint="Empty rows and a notes page."><OnOff label="Room to write" checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} /></SettingsRow>}
             </div>
-            {(part === 'sheet' || part === 'both') && <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
-              <FieldLabel as="div">Room to write</FieldLabel>
-              <div className="flex h-10 items-center pointer-coarse:h-12">
-                <OnOff label="Room to write" checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} />
-              </div>
-            </div>}
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
               {ready ? 'Print' : 'Loading'}
             </Button>

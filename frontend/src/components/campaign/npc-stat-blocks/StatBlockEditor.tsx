@@ -217,7 +217,7 @@ export default function StatBlockEditor({
           <EditorHead>Basics</EditorHead>
           <div className="field-row grid grid-cols-2 gap-x-2">
             {text('creatureType', 'Creature type', STAT_BLOCK_LIMITS.maxCreatureTypeLength, 'Medium humanoid')}
-            {text('alignment', 'Alignment', STAT_BLOCK_LIMITS.maxAlignmentLength, 'neutral evil')}
+            {text('alignment', 'Alignment', STAT_BLOCK_LIMITS.maxAlignmentLength, 'Neutral Evil')}
           </div>
           <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
             {isFantasyD20 ? (

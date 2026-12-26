@@ -24,12 +24,13 @@ import {
   Ellipsis,
   UserPlus,
   PawPrint,
-  Castle, CircleX, Zap
+  Castle, CircleX, Zap,
+  Clock, Dices, EyeOff, SkipBack, Trophy, Users
 } from 'lucide-react';
+import TitleTile from '@/components/ui/TitleTile';
 import { useStatBlockCards } from './map/statCardSlots';
-import HitPointsForm, { HitResultLine, useHitResult, useTokenHp } from './tokenCard/HitPointsForm';
-import type { HpMode } from './tokenCard/handDamage';
-import HitPointRow, { OPEN_ROW } from './HitPointRow';
+import { HitPointsControl } from './tokenCard/HitPointsForm';
+import { OPEN_ROW } from './HitPointRow';
 import ScenesMenu from './ScenesMenu';
 import { MORE_DOTS } from './npcEditor/shared';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
@@ -38,7 +39,6 @@ import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { tokenStates, type TokenState } from '@/utils/tokenStates';
 import { hpTier } from '@/utils/tokenColours';
-import { hpInPlay } from '@/utils/characterHp';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
@@ -52,7 +52,6 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { usePending } from '@/hooks/usePending';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
 import { api } from '@/services/api';
-import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
@@ -76,7 +75,7 @@ import TurnLine from '@/components/campaign/TurnLine';
 import { openSheet } from '@/stores/openSheetStore';
 import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
 
-import type { CombatantEntry, Token, TokenHpChange } from '@/types';
+import type { CombatantEntry, Token } from '@/types';
 import type { SurpriseSuggestAck } from '@/types/initiativeTools';
 import { CampaignRole, TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
@@ -189,61 +188,6 @@ function StateMarks({ states }: { states: TokenState[] }) {
 
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'menu';
-
-/** A creature's or character's hit points in an opened row: the one hit point row; Damage asks for the type and weapon, so defenses act. */
-function CombatantHp({ token, mapId, more }: { token: Token; mapId: string; more: MenuItem[] }) {
-  const { campaign } = useCampaign();
-  const { socket } = useWebSocket();
-  const { showToast } = useToast();
-  const hp = useTokenHp(token);
-  const [damage, setDamage] = useState<{ amount?: number } | null>(null);
-  const [mode, setMode] = useState<HpMode>('damage');
-  const [result, setResult] = useHitResult(token);
-  const openDamage = (amount: number) => { setMode('damage'); setDamage({ amount: amount > 0 ? amount : undefined }); };
-
-  /** Healing, temporary hit points and a set value apply at once: a character's through the socket, a creature's on its token. */
-  const change = async (what: TokenHpChange) => {
-    if (token.characterId) {
-      if ('temp' in what) socket?.emitCharacterTemporaryHp({ characterId: token.characterId, temporary: what.temp });
-      else socket?.emitCharacterHpUpdate({ characterId: token.characterId, ...what });
-    } else if (campaign) {
-      try {
-        const saved = await api.updateToken(campaign.id, mapId, token.id, { hpChange: what });
-        if (saved.token) useGameStore.getState().replaceToken(saved.token, mapId);
-      } catch (err) {
-        showToast(apiErrorMessage(err) || 'The change was not saved.', 'error');
-        return;
-      }
-    }
-    if ('delta' in what && hp) setResult([' heals ', { what: String(Math.min(what.delta, hpInPlay(hp).max - hpInPlay(hp).current)) }]);
-    if ('temp' in what) setResult([' gains ', { what: String(what.temp) }, ' temporary hit points']);
-  };
-
-  return (
-    <div className="flex flex-col gap-3" data-combatant-hp="">
-      {damage ? (
-        <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setDamage(null)} onResult={setResult} start={damage} />
-      ) : (
-        <HitPointRow
-          label={`Hit points of ${tokenDisplayName(token)}`}
-          onDamage={openDamage}
-          onHeal={(amount) => void change({ delta: amount })}
-          items={(value, clear) => {
-            const half = Math.floor((value ?? 0) / 2);
-            return [
-              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },
-              { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { if (hp && hpInPlay(hp).temp > 0) { setMode('temp'); setDamage({ amount: value ?? undefined }); } else { void change({ temp: value ?? 0 }); clear(); } } },
-              { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null || !hp, run: () => { if (hp) void change({ current: Math.min(value ?? 0, hpInPlay(hp).max) }); clear(); } },
-              { kind: 'separator', id: 'hp-sep' },
-              ...more,
-            ];
-          }}
-        />
-      )}
-      {result && <HitResultLine name={tokenDisplayName(token)} result={result} />}
-    </div>
-  );
-}
 
 interface CombatantRowProps {
   /** The token on screen, for its symbol; absent for a combatant on another map. */
@@ -556,7 +500,7 @@ function CombatantRow({
         </span>
       )}
     />
-    {open && token && <CombatantHp token={token} mapId={entry.mapId} more={more} />}
+    {open && token && <HitPointsControl token={token} mapId={entry.mapId} more={more} />}
     {asked.dialog}
     </div>
   );
@@ -1107,19 +1051,19 @@ export default function InitiativeTracker() {
   if (lairRow) rows.splice(lairAt, 0, lairRow);
 
   const fightItems: MenuItem[] = [
-    ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0, run: handlePrevious } as const] : []),
-    ...(combatState.active ? [{ kind: 'command', id: 'next-round', label: 'Next round', run: handleNextRound } as const] : []),
-    ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', label: 'Roll for all as groups', note: 'Players’ characters are left out.', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
+    ...(combatState.active ? [{ kind: 'command', id: 'previous-turn', icon: SkipBack, label: 'Previous turn', disabled: !lairStop && combatState.round <= 1 && currentIndex <= 0, run: handlePrevious } as const] : []),
+    ...(combatState.active ? [{ kind: 'command', id: 'next-round', icon: SkipForward, label: 'Next round', run: handleNextRound } as const] : []),
+    ...(unrolled.length > 0 ? [{ kind: 'command', id: 'roll-groups', icon: Users, label: 'Roll for all as groups', note: 'Players’ characters are left out.', disabled: rollingGroups.pending(), run: handleRollGroups } as const] : []),
     ...(is5e ? [
-      { kind: 'command', id: 'ask-check', label: 'Ask for a check', run: () => setShowAskCheck(true) } as const,
-      { kind: 'command', id: 'stealth', label: 'Compare Stealth', run: () => setShowStealth(true) } as const,
+      { kind: 'command', id: 'ask-check', icon: Dices, label: 'Ask for a check', run: () => setShowAskCheck(true) } as const,
+      { kind: 'command', id: 'stealth', icon: EyeOff, label: 'Compare Stealth', run: () => setShowStealth(true) } as const,
     ] : []),
-    ...(givesXp ? [{ kind: 'command', id: 'award-xp', label: 'Award XP', run: () => setXpFor(xpCreatures()) } as const] : []),
+    ...(givesXp ? [{ kind: 'command', id: 'award-xp', icon: Trophy, label: 'Award XP', run: () => setXpFor(xpCreatures()) } as const] : []),
     // With nobody in the order it is the foot's own button.
-    ...(hasCombatants ? [{ kind: 'command', id: 'pass-time', label: 'Pass time', run: () => setShowPassTime(true) } as const] : []),
+    ...(hasCombatants ? [{ kind: 'command', id: 'pass-time', icon: Clock, label: 'Pass time', run: () => setShowPassTime(true) } as const] : []),
     ...(combatState.active ? [
       { kind: 'separator', id: 'end-sep' } as const,
-      { kind: 'command', id: 'end', label: 'End combat', tone: 'danger', run: handleEnd } as const,
+      { kind: 'command', id: 'end', icon: CircleX, label: 'End combat', tone: 'danger', run: handleEnd } as const,
     ] : []),
   ];
   const turnName = currentCombatant ? tokenDisplayName(currentCombatant) : '';
@@ -1143,7 +1087,7 @@ export default function InitiativeTracker() {
         {fightItems.length > 0 ? (
           <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
             {primary}
-            <ScenesMenu label="More for the fight" title="More for the fight." buttonClassName={cn(MORE_DOTS, 'bg-fill [&]:text-ink')} asPanel items={fightItems}>
+            <ScenesMenu label="More for the fight" title="More for the fight." sheetLead={<TitleTile icon={Swords} />} buttonClassName={cn(MORE_DOTS, 'bg-fill [&]:text-ink')} asPanel items={fightItems}>
               <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
             </ScenesMenu>
           </div>

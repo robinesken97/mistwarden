@@ -211,3 +211,14 @@ describe('NumberField with a null fallback', () => {
     expect(box.value).toBe('34');
   });
 });
+
+describe('a fraction', () => {
+  it('is written with a point and read with a comma, whatever the device says', () => {
+    const onChange = vi.fn();
+    render(<NumberField aria-label="Weight" value={0.5} onChange={onChange} integer={false} />);
+    const box = screen.getByRole('textbox', { name: 'Weight' }) as HTMLInputElement;
+    expect(box.value).toBe('0.5');
+    fireEvent.change(box, { target: { value: '1,5' } });
+    expect(onChange).toHaveBeenLastCalledWith(1.5);
+  });
+});

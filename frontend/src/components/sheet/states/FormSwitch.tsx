@@ -50,8 +50,7 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
       {/* Without the form's numbers there is no second page to show. */}
       {props.form && (
         <FormPages onOwnPage={onOwnPage} onPage={onPage} className="mt-[0.5875rem]"
-          form={{ name: held.name, hp: `${held.current} / ${held.maximum}`, figureBelow: !!spell && !onOwnPage }}
-          own={{ name, hp: own ?? '0 / 0', figureBelow: !!spell && onOwnPage }} />
+          form={{ name: held.name, hp: `${held.current} / ${held.maximum}` }} own={{ name, hp: own ?? '0 / 0' }} />
       )}
       {spell ? (
         <div className="mt-3 mb-[0.15625rem] flex items-center gap-3">
@@ -94,13 +93,13 @@ export function formStateLine({ source, caster, self, timeLeft, permanent, conce
   return `${source}${by}${timeLeft ? `, ${timeLeft}` : ''}. Ends ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} or ${ends[ends.length - 1]}` : ends[0]}.`;
 }
 
-type FormPage = { name: string; hp: string; /** The figure under the switch says this page's hit points. */ figureBelow: boolean };
+type FormPage = { name: string; hp: string };
 
 /** The two-part switch "form | own": only the view changes. */
 export function FormPages({ form, own, ring, onOwnPage, onPage, className }: { form: FormPage; own: FormPage; /** A creature's own token ring; a character's is the player ring with its initial. */ ring?: ReactNode; onOwnPage: boolean; onPage: (own: boolean) => void; className?: string }) {
   return (
-    <div role="group" aria-label="Which sheet" className={cn('grid min-h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[21rem]:grid-cols-[minmax(0,auto)_minmax(0,auto)]', className)}>
-      <Page on={!onOwnPage} onClick={() => onPage(false)} {...form}>
+    <div role="group" aria-label="Which sheet" className={cn('grid min-h-11 grid-cols-[repeat(2,minmax(min-content,1fr))] gap-0.5 rounded-[10px] bg-fill p-0.5', className)}>
+      <Page on={!onOwnPage} onClick={() => onPage(false)} {...form} wide>
         <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
       </Page>
       <Page on={onOwnPage} onClick={() => onPage(true)} {...own}>
@@ -132,15 +131,18 @@ function useLongestLine() {
   return ref;
 }
 
-function Page({ on, onClick, name, hp, figureBelow, children }: FormPage & { on: boolean; onClick: () => void; children: ReactNode }) {
+/** The form's name stays whole and its hit points go under it where the half is too narrow for one line. */
+function Page({ on, onClick, name, hp, wide, children }: FormPage & { on: boolean; onClick: () => void; wide?: boolean; children: ReactNode }) {
   const words = useLongestLine();
   return (
     <button type="button" aria-pressed={on} aria-label={`${name}, ${hp} hit points`} onClick={onClick}
-      className={cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
+      className={cn('flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-sm/4 font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
         on ? 'bg-brand-ink/22 text-ink' : 'text-ink-muted hover:bg-fill-on')}>
       {children}
-      <span ref={words} className={cn('min-w-0 py-px text-left [overflow-wrap:anywhere]', INK)}>{name}</span>
-      {!figureBelow && <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>}
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
+        <span ref={words} className={cn('text-left [overflow-wrap:anywhere]', wide ? 'w-max max-w-44' : 'py-px', INK)}>{name}</span>
+        <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>
+      </span>
     </button>
   );
 }

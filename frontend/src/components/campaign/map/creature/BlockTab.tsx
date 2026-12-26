@@ -30,7 +30,7 @@ import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
-import { BUTTON, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
+import { BUTTON, entryIcon, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
 import type { RunningAttack } from './runningSpell';
 import type { CreatureAim } from './useCreatureAim';
 
@@ -137,7 +137,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
       // "2 Claws": each step behind its attack's symbol.
       ...(counted?.steps ?? []).map((step) => {
         const glyph = creatureGlyph(step.replace(/^\d+\s*/, ''));
-        return glyph ? <InlineGlyph src={glyph}>{step}</InlineGlyph> : step;
+        // A step that is no attack ("Frightful Presence") wears its entry's own symbol.
+        return <InlineGlyph src={glyph} icon={glyph ? undefined : entryIcon(step)}>{step}</InlineGlyph>;
       }),
       cost !== undefined && `Costs ${cost}`,
       !counted?.spent && recharges && `Recharge ${recharges.replace('-', '\u2013')}`,

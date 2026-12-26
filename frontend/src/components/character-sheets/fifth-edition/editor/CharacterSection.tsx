@@ -57,7 +57,7 @@ interface Props {
 function Circle({ htmlFor, title, src, alt }: { htmlFor: string; title: string; src: string | null | undefined; alt: string }) {
   return (
     <label htmlFor={htmlFor} title={title} className="block cursor-pointer rounded-full peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
-      <div className="grid h-24 w-24 place-items-center overflow-hidden rounded-full border-[1.5px] border-ink/20 bg-surface-dark text-ink-muted">
+      <div className={`grid h-24 w-24 place-items-center overflow-hidden rounded-full border-[1.5px] bg-surface-dark text-ink-muted ${src ? 'border-ink/18' : 'border-dashed border-ink/20'}`}>
         {src ? <img src={src} alt={alt} className="size-full object-cover" /> : <User aria-hidden="true" className="size-8" />}
       </div>
     </label>
@@ -106,7 +106,7 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
 
       <TextEntry label="Name" id={`${id}-name`} aria-label="Character name" placeholder="Character Name" maxLength={SHEET_NAME_MAX}
         value={data.characterName || ''} onChange={(value) => update('characterName', value)} error={errors.characterName}
-        hint={`Player: ${data.playerName || '—'}`} />
+        hint={data.playerName ? `Player: ${data.playerName}` : undefined} />
 
       <div className="field-row grid grid-cols-2 gap-x-2">
         <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX}

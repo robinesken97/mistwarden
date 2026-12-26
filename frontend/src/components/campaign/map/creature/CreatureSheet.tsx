@@ -119,7 +119,7 @@ function TurnedForm({ token, turned, onOwnPage, onPage }: { token: Token; turned
     <div className="@container pb-[0.15625rem]">
       {turned.was.statBlock && (
         <FormPages ring={<span aria-hidden="true" className="flex shrink-0"><TokenSymbolAvatar token={{ ...token, statBlock: turned.was.statBlock }} type={token.type} disposition={token.disposition} className="size-6 text-xs [&>:empty]:size-3.5" /></span>} onOwnPage={onOwnPage} onPage={onPage} className="mt-[0.5875rem]"
-          form={{ name: turned.name, hp: figures(token.hp), figureBelow: !onOwnPage }} own={{ name, hp: figures(turned.was.hp), figureBelow: onOwnPage }} />
+          form={{ name: turned.name, hp: figures(token.hp) }} own={{ name, hp: figures(turned.was.hp) }} />
       )}
       <Hint className="mt-3">
         {!turned.was.statBlock && `${turned.name}. `}

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { BlockHeader } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
+import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 
 interface CustomRollFooterProps {
@@ -51,29 +52,29 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. No line of its own over the head:
   // the sections fade out above it (PICKER_SCROLL).
   return (
-    <div className="flex shrink-0 flex-col gap-3 px-4 pb-4">
+    <div className="fields-mid flex shrink-0 flex-col gap-3 px-4 pb-4">
       <BlockHeader as="div" tone="sub" className="[--sub-above:1rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
-      <div className="flex gap-u8">
-        <Input
-          type="text"
-          value={expression}
-          onChange={(e) => { setExpression(e.target.value); setError(null); }}
-          onKeyDown={onEnter}
-          placeholder="e.g. 2d6+3"
-          className="h-11 min-w-0 flex-1 px-3 font-mono text-base"
-        />
-        <Button type="button" variant="soft" icon={Plus} onClick={submit} title="Roll" className="shrink-0">
-          Roll
-        </Button>
-      </div>
-      <Input
-        type="text"
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        onKeyDown={onEnter}
-        placeholder="Label (optional)"
-        className="h-11 px-3 text-base"
-      />
+      <Field label="Dice">
+        {(control) => (
+          <div className="flex gap-u8">
+            <Input
+              {...control}
+              type="text"
+              value={expression}
+              onChange={(e) => { setExpression(e.target.value); setError(null); }}
+              onKeyDown={onEnter}
+              placeholder="e.g. 2d6+3"
+              className="h-11 min-w-0 flex-1 px-3 text-center font-mono text-base"
+            />
+            <Button type="button" variant="soft" icon={Plus} onClick={submit} title="Roll" className="shrink-0">
+              Roll
+            </Button>
+          </div>
+        )}
+      </Field>
+      <Field label="Label">
+        {(control) => <Input {...control} type="text" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} placeholder="Optional" className="h-11 px-3 text-center text-base" />}
+      </Field>
       {error && <div className="text-sm leading-5 text-danger-ink">{error}</div>}
     </div>
   );

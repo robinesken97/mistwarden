@@ -14,7 +14,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import CustomRollFooter from '../CustomRollFooter';
 
 const expressionBox = () => screen.getByPlaceholderText('e.g. 2d6+3');
-const labelBox = () => screen.getByPlaceholderText(/^Label \(optional/);
+const labelBox = () => screen.getByRole('textbox', { name: 'Label' });
 
 describe('CustomRollFooter', () => {
   it('rolls the expression, filed under the label given', () => {

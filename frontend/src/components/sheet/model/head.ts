@@ -43,6 +43,7 @@ import { stateRingKind, type RingKind } from '@/utils/spellKinds';
 import type { RollTest } from '@/components/character-sheets/useSheetRolls';
 import type { SheetProps } from '../types';
 import type { SheetCore } from './core';
+import { capitalWords } from '@/utils/capitalWords';
 
 export interface RollSpec {
   expression: string;
@@ -130,12 +131,12 @@ function classLine(data: SheetCore['data']): string[] {
     ? data.classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`)
     : [[data.class, data.level].filter(Boolean).join(' ')];
   // One part each, as HeadName sets them apart.
-  return [data.race ?? '', ...classes, data.alignment ?? ''].filter(Boolean);
+  return [data.race ?? '', ...classes, capitalWords(data.alignment ?? '')].filter(Boolean);
 }
 
 function identityOf(data: SheetCore['data'], campaignId: string | null | undefined): Identity {
   const classes = data.classes?.length ? data.classes : [{ name: data.class, level: data.level }].filter((c) => c.name || c.level);
-  return { species: data.race, classes, alignment: data.alignment, ...(campaignId && { campaignId }) };
+  return { species: data.race, classes, alignment: data.alignment && capitalWords(data.alignment), ...(campaignId && { campaignId }) };
 }
 
 /** The type line of a form: the creature, its size and kind, its challenge rating. */

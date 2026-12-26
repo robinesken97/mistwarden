@@ -730,7 +730,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   return (
     <StepColumns aside={selected && preview ? (
       <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
-        <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={`${selected.name} ${preview.classLevel}`}
+        <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={selected.name}
           intro={multiclass ? 'A new class: multiclassing.' : detail?.description} />
         <FactList className={FACTS}>
           <Fact label="Hit die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
@@ -747,7 +747,8 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
             </EditorField>
           ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
         )}
-        <RowGroup title={`Level ${preview.classLevel}`} icon={Star}>
+        {/* The level stands in the class's row beside it and is said once. */}
+        <RowGroup title="New features" icon={Star}>
           {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features. The subclass may add some.</p> : (
             <BlockRows>
               {[...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((f) => (

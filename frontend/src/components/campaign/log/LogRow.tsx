@@ -33,7 +33,14 @@ export function Name({ name }: { name: LogName }) {
   return (
     <>
       {name.text}
-      {name.hidden && <span className="text-sm font-normal text-ink-muted"> (hidden)</span>}
+      {/* Hidden as everywhere: the struck eye before the muted word. */}
+      {name.hidden && (
+        <span className="text-sm font-normal whitespace-nowrap text-ink-muted">
+          <Hidden>,</Hidden>{' '}
+          <Cut size={14} mode="name" className="mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]"><EyeOff aria-hidden="true" size={14} strokeWidth={1.6} /></Cut>
+          Hidden
+        </span>
+      )}
     </>
   );
 }

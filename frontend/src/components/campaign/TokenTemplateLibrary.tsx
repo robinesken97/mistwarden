@@ -581,7 +581,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
         />
       </Block>
       <Block>
-        <ChoiceSegments label="Token type" value={type} onChange={setType} options={[['object', 'Object'], ['npc', 'NPC'], ['player', 'Player']]} className={SCENE_SEG} />
+        <ChoiceSegments label="Token type" value={type} onChange={setType} options={[['player', 'Player'], ['npc', 'NPC'], ['object', 'Object']]} className={SCENE_SEG} />
       </Block>
       <Block>
         <ChoiceSegments label="Display mode" value={displayMode} onChange={setDisplayMode} options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]} className={SCENE_SEG}

@@ -61,7 +61,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
   it("in a fight, names the character whose turn it is as the attacker, so a kill is theirs", async () => {
     useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 'tok-ilse', combatants: [{ tokenId: 'tok-ilse', name: 'Ilse', characterId: 'char-ilse' }] } } as never);
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('10');
     expect(screen.getByText("On Ilse's turn: a kill counts as theirs.")).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Deal 5 damage to Wight' }));
@@ -71,7 +71,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
 
   it('previews the resistance, names the amount on Apply and sends the typed hit', async () => {
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('10');
     // The preview is the form of the result: a line for the type (10 struck, read "10, resisted, 5"), the sum, the reason.
     const preview = screen.getByText('Resists non-magical, non-silvered weapons.').parentElement!.parentElement!;
@@ -98,7 +98,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
 
   it('takes the type and a locked switch from the weapon, so a silvered sword gets through', async () => {
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('10');
     fireEvent.click(screen.getByRole('button', { name: 'Choose a weapon' }));
     fireEvent.click(screen.getByRole('button', { name: 'Pick the sword' }));
@@ -112,14 +112,14 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
   it('sends a character\'s damage to its sheet with the type, and heals a creature\'s token', async () => {
     useGameStore.setState({ characterHp: { 'char-1': { current: 20, max: 30, temp: 0 } } } as never);
     render(<HpDamageSlot token={token({ id: 'tok-pc', name: 'Tamsin', characterId: 'char-1', hp: undefined, statBlock: undefined })} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Tamsin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('7');
     fireEvent.click(screen.getByRole('button', { name: 'Deal 7 damage to Tamsin' }));
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'char-1', delta: -7, damageType: 'piercing', magical: false, silvered: false, adamantine: false }));
     act(() => socketMock.listeners.get('character.hp.updated')!({ characterId: 'char-1', hp: { current: 13, max: 30, temp: 0 } }));
     expect(screen.getByRole('listitem')).toHaveTextContent('Tamsin takes 7');
     // A change the server says no defense for, yet smaller (a DM-only effect): the hit points lost.
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Tamsin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('7');
     fireEvent.click(screen.getByRole('button', { name: 'Deal 7 damage to Tamsin' }));
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(2));
@@ -129,9 +129,9 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
 
     useGameStore.setState({ tokens: {} } as never);
     render(<HpDamageSlot token={token({ hp: { current: 30, max: 45, temp: 0 } })} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Heal for Wight' }));
-    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Heal Wight by 20' }));
+    // The row's Heal applies the figure in its box.
+    fireEvent.change(screen.getByLabelText('Hit points of Wight'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Heal' }));
     await waitFor(() => expect(apiMock.updateToken).toHaveBeenCalledWith('camp', 'map-1', 'tok-wight', { hpChange: { delta: 20 } }));
     expect(screen.getByRole('listitem')).toHaveTextContent('Wight heals 15');
   });
@@ -148,7 +148,8 @@ describe('the hit points block of a character in a form', () => {
 
   it('counts a heal up to the form\'s maximum, from the form\'s hit points', async () => {
     render(<HpDamageSlot token={druid} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Heal for Fern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Heal' }));
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '20' } });
     expect(screen.getByText('HP after: 11 / 11')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Heal Fern by 20' }));
@@ -158,7 +159,7 @@ describe('the hit points block of a character in a form', () => {
 
   it('says what a hit took from the form, and from the own hit points once it carries over', async () => {
     render(<HpDamageSlot token={druid} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Fern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('4');
     fireEvent.click(screen.getByRole('button', { name: 'Deal 4 damage to Fern' }));
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(1));
@@ -166,7 +167,7 @@ describe('the hit points block of a character in a form', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent('Fern takes 4');
     // 3 left in the form: a hit of 9 ends it and the other 6 reach the own hit points.
     act(() => useGameStore.getState().setCharacterHp('char-1', { current: 20, max: 30, temp: 0, form: { current: 3, max: 11 } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Damage for Fern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     typeAmount('9');
     fireEvent.click(screen.getByRole('button', { name: 'Deal 9 damage to Fern' }));
     await waitFor(() => expect(socketMock.emitCharacterHpUpdate).toHaveBeenCalledTimes(2));
@@ -193,7 +194,7 @@ describe('a fall', () => {
 
   it('rolls 1d6 per 10 ft, deals the total as bludgeoning, and puts Prone on the creature', async () => {
     render(<HpDamageSlot token={token({ statBlock: {} as Token['statBlock'] })} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '35' } });
     expect(screen.getByText('3d6 bludgeoning')).toBeInTheDocument();
@@ -207,7 +208,7 @@ describe('a fall', () => {
 
   it('a fall under 10 ft deals nothing and is not offered', () => {
     render(<HpDamageSlot token={token({ statBlock: {} as Token['statBlock'] })} gmView interactive docked={false} />);
-    fireEvent.click(screen.getByRole('button', { name: /^Damage for/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Fall' }));
     fireEvent.change(screen.getByLabelText('Feet fallen'), { target: { value: '5' } });
     expect(screen.getByText('Under 10 ft: no damage')).toBeInTheDocument();

@@ -12,6 +12,8 @@ import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { EventLine } from '@/components/campaign/combat/EventLog';
 import LogList from '@/components/campaign/log/LogList';
+import { RollSymbol } from '@/components/campaign/log/parts';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import { eventHead } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Hint } from '@/components/ui/Block';
@@ -124,6 +126,12 @@ export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userI
   const subject = newest?.kind === 'roll'
     ? newest.roll.realName || newest.roll.characterName || (newest.roll.userId !== userId ? newest.roll.userName || 'A deleted account' : null)
     : null;
+  // The newest roll or cast as the open log's row has it; a line that makes no row is read from its own words.
+  const row = newest && newest.kind !== 'event'
+    ? blocks.flatMap((b) => (b.kind === 'group' ? b.entries.flatMap((e) => [e.head, ...e.rows]) : [])).find((r) => r?.key === newest.key)
+    : undefined;
+  const who = newest?.kind === 'line' ? newest.who : subject;
+  const total = newest?.kind === 'roll' ? newest.roll.result : row?.result?.kind === 'figure' ? row.result.value : undefined;
   return (
     <section
       aria-label="Roll log"
@@ -139,12 +147,20 @@ export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userI
         <span className={`shrink-0 text-sm font-semibold ${CAP}`}>Roll log</span>
         {!newest ? (
           <span className={`min-w-0 flex-1 text-sm text-ink-secondary ${CAP}`}>No rolls yet</span>
-        ) : newest.kind === 'event' ? <EventBar event={newest.event} sheetName={sheetName} /> : newest.kind === 'line' ? (
-          <span className={`min-w-0 flex-1 text-sm ${CAP}`}><LineText text={newest.text} who={newest.who} short /></span>
-        ) : (
+        ) : newest.kind === 'event' ? <EventBar event={newest.event} sheetName={sheetName} /> : (
           <>
-            <span className={`min-w-0 flex-1 text-sm font-bold ${CAP}`}>{subject && subject !== sheetName && <><Who log>{subject}</Who>{' '}</>}{rollName(newest.roll)}</span>
-            <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{newest.roll.result}</span>
+            <span className={`min-w-0 flex-1 text-sm ${CAP}`}>
+              {row ? (
+                <>
+                  {who && who !== sheetName && <><Who log>{who}</Who>{' '}</>}
+                  {row.ring.kind === 'symbol' && <span className={cn('mr-1.5 ml-0.5 inline-flex', ICON_ON_CAPS_18)}><RollSymbol symbol={row.ring.symbol} /></span>}
+                  <What>{row.name.text}</What>
+                </>
+              ) : newest.kind === 'line' ? <LineText text={newest.text} who={newest.who} short /> : (
+                <>{who && who !== sheetName && <><Who log>{who}</Who>{' '}</>}<What>{rollName(newest.roll)}</What></>
+              )}
+            </span>
+            {total !== undefined && <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{total}</span>}
           </>
         )}
         <ChevronDown className={`size-5 shrink-0 text-ink-secondary transition-transform ${open ? 'rotate-180' : 'translate-y-px'}`} aria-hidden="true" />
