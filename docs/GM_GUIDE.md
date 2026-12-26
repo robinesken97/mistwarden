@@ -1138,7 +1138,7 @@ The roster in the **Party** tab gives you a real-time view of all players and th
 
 The change is saved as soon as you choose, and you are told so, as "Mara is now a spectator". If it is refused, for example because they have just left the campaign, the picker goes back to their role and the message says why.
 
-**It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player.
+**It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player. What a character of theirs has going, such as a held spell or an open reaction card, stays too, and is yours to end or answer meanwhile.
 
 The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner Settings**, deleting the campaign and taking the DM seat back. The DM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
 
@@ -1156,7 +1156,9 @@ dashboard. Deleting a campaign does the same for everyone at its table, with
 **Their characters leave with them.** Each of their characters is taken out of
 the campaign: it stays theirs, but you and the other players can no longer open
 or edit its sheet, and nothing they change on it reaches your table except its
-picture. A token on the map that was bound to one of those characters stays
+picture. What the character had going ends:
+spells it cast on others or held by concentration, their areas and summoned
+creatures, grapples, control it had taken, and its open reaction cards. A token on the map that was bound to one of those characters stays
 where it is, and follows the character's picture if they change it. Whether
 someone at your table can see that picture depends on which campaign the
 character was in when the picture was saved:

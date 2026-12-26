@@ -19,8 +19,9 @@ import { SHEET_SHORT_TEXT_MAX } from '../../validators/game-systems/sheetLimits'
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
 import {
-  ALREADY_IDENTIFIED, NAME_THE_STACK, NOT_PLAIN, PLAYER_HAD_SEEN, ROW_CHANGED, ROW_NOT_FOUND, TYPED_BY_HAND, type ItemSecretView,
+  ALREADY_IDENTIFIED, clearItemQuestions, NAME_THE_STACK, NOT_PLAIN, PLAYER_HAD_SEEN, ROW_CHANGED, ROW_NOT_FOUND, TYPED_BY_HAND, type ItemSecretView,
 } from '../../services/itemSecrets';
+import { clearCeilings } from '../shared';
 
 jest.setTimeout(30000);
 
@@ -341,6 +342,8 @@ describe('an entry stays', () => {
 });
 
 describe('asking about an item', () => {
+  // The ceiling is five in ten seconds for one user, over the whole block.
+  beforeEach(() => { clearCeilings(); clearItemQuestions(); });
   let asker: ClientSocket;
   let dm: ClientSocket;
   const ask = (body: object) => asker.timeout(5000).emitWithAck('item.identify.ask', body) as Promise<{ ok: boolean; error?: string }>;
@@ -361,6 +364,28 @@ describe('asking about an item', () => {
       expect(await card).toEqual({ characterId: heroId, characterName: 'Mira', userId: player.id, inventoryIndex, name, secretIds });
     }
     expect(answers).toEqual([{ ok: true, asked: true }, { ok: true, asked: true }]);
+  });
+
+  it('sends one card for an item while its question is open, and answers the player the same', async () => {
+    const { id } = await giveSlim();
+    await setSheet([...(await inventoryNow()), { name: 'Rope' }]);
+    const cards: Array<{ name: string }> = [];
+    dm.on('item.identify.asked', (c: { name: string }) => cards.push(c));
+    const slim = { characterId: heroId, inventoryIndex: 0, name: SLIM };
+    expect([await ask(slim), await ask(slim), await ask({ ...slim, inventoryIndex: 1, name: 'Rope' })]).toEqual(Array(3).fill({ ok: true, asked: true }));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(cards.map((c) => c.name)).toEqual([SLIM, 'Rope']);
+    // The DM changed what the item is: a question about it is a new one.
+    expect((await gm.agent.delete(`${base()}/item-secrets/${id}`)).status).toBe(204);
+    const again = waitForEvent(dm, 'item.identify.asked');
+    await ask(slim);
+    expect(await again).toMatchObject({ name: SLIM, secretIds: [] });
+  });
+
+  it('is refused past five in ten seconds, before anything is read', async () => {
+    const answers = [];
+    for (let i = 0; i < 6; i++) answers.push(await ask({}));
+    expect(answers.map((a) => /at once/.test(a.error ?? ''))).toEqual([false, false, false, false, false, true]);
   });
 
   it('is refused for a row of another name and for another\'s character', async () => {

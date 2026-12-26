@@ -162,6 +162,11 @@ export class RateLimiter {
     return within;
   }
 
+  /** Forget everything counted (tests). */
+  clear(): void {
+    this.events.clear();
+  }
+
   /**
    * Forget the events no check can count any more. Pruned by the longest
    * window this limiter has been checked with, not one the caller picks: the
@@ -252,6 +257,8 @@ const gmEvent = (what: string): SocketCeiling => ({
   windows: [{ limit: 50, windowMs: SECOND }],
   refusal: `Too many ${what} at once. Wait a moment, then try again.`,
 });
+/** A roll of its own kind (a check, Stealth): as many a minute as `dice.roll`, each a line in the dice log. */
+const rolls = (what: string): SocketCeiling => ({ ...gmEvent(what), windows: [{ limit: 50, windowMs: SECOND }, { limit: 200, windowMs: MINUTE }] });
 /** Clearing drawings: a click and a confirmation each. */
 const drawingClears: SocketCeiling = {
   windows: [{ limit: 5, windowMs: 10 * SECOND }],
@@ -475,7 +482,7 @@ export const SOCKET_CEILINGS = {
   },
   // Reads the whole creature library: once as the list opens.
   'character.form.options': {
-    windows: [{ limit: 5, windowMs: SECOND }],
+    windows: [{ limit: 5, windowMs: SECOND }, { limit: 20, windowMs: MINUTE }],
     refusal: 'Too many requests for forms at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
@@ -485,9 +492,13 @@ export const SOCKET_CEILINGS = {
   'economy.equip': gmEvent('equipment changes'),
   'contest.start': gmEvent('contests'),
   'contest.roll': gmEvent('contest rolls'),
-  'effect.escape': gmEvent('tries to break free'),
+  // An action each, so one a turn: it reads every map of the campaign.
+  'effect.escape': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many tries to break free at once. Wait a moment, then try again.',
+  },
   // Hiding and surprise (services/stealth.ts).
-  'stealth.roll': gmEvent('Stealth rolls'),
+  'stealth.roll': rolls('Stealth rolls'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
@@ -495,7 +506,7 @@ export const SOCKET_CEILINGS = {
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),
   'check.close': gmEvent('requests closed'),
-  'check.roll': gmEvent('checks'),
+  'check.roll': rolls('checks'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
   // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read, gear used.
@@ -504,7 +515,11 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
-  'item.identify.ask': gmEvent('questions about items'),
+  // A tap on an item, and a card on the DM's screen.
+  'item.identify.ask': {
+    windows: [{ limit: 5, windowMs: 10 * SECOND }],
+    refusal: 'Too many questions about items at once. Wait a few seconds, then ask again.',
+  },
   // A feature that heals (services/featureHeal.ts): it rolls dice and writes sheets.
   'feature.heal': {
     windows: [{ limit: 10, windowMs: SECOND }],
@@ -585,6 +600,8 @@ export function withinSocketBudget(budget: EventBudget, now = Date.now()): boole
 }
 
 const ceilingLimiter = new RateLimiter();
+/** Every user starts anew under each ceiling (tests). */
+export const clearCeilings = (): void => ceilingLimiter.clear();
 /** One refusal notice per socket and event in this long; the rest are refused quietly. */
 const REFUSAL_NOTICE_MS = 10 * SECOND;
 const refusalNotices = new RateLimiter();

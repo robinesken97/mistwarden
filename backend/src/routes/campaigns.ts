@@ -13,8 +13,7 @@ import { resendInitiative } from '../websocket/handlers/initiative';
 import { resendEffects } from '../services/effects';
 import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
-import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
-import type { LeftForm } from '../services/transform';
+import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
 import { clearStealth } from '../services/stealth';
 import { clearRollRequests } from '../services/rollRequests';
@@ -1665,13 +1664,13 @@ router.delete('/:campaignId/members/:userId', campaignGM, async (req: Authentica
   try {
     const { campaignId, userId } = req.params;
 
-    const forms: LeftForm[] = [];
-    const refusal = await takeMemberOut(campaignId, userId, 'removed', forms);
+    const behind: LeftBehind = { forms: [], effects: [] };
+    const refusal = await takeMemberOut(campaignId, userId, 'removed', behind);
     if (refusal) {
       const refused = REMOVAL_REFUSED[refusal];
       return res.status(refused.status).json({ error: refused.error, message: refused.message });
     }
-    await tellTableMemberLeft(userId, campaignId, 'removed', forms);
+    await tellTableMemberLeft(userId, campaignId, 'removed', behind);
 
     return res.status(200).json({
       message: 'Member removed successfully',
@@ -1718,13 +1717,13 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
     const { campaignId } = req.params;
     const userId = req.session.userId!;
 
-    const forms: LeftForm[] = [];
-    const refusal = await takeMemberOut(campaignId, userId, 'left', forms);
+    const behind: LeftBehind = { forms: [], effects: [] };
+    const refusal = await takeMemberOut(campaignId, userId, 'left', behind);
     if (refusal) {
       const refused = LEAVE_REFUSED[refusal];
       return res.status(refused.status).json({ error: refused.error, message: refused.message });
     }
-    await tellTableMemberLeft(userId, campaignId, 'left', forms);
+    await tellTableMemberLeft(userId, campaignId, 'left', behind);
 
     return res.status(200).json({ message: LEFT_MESSAGE });
   } catch (error) {

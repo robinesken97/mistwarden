@@ -37,6 +37,7 @@ import { findUses, isAssetInUse, type FoundUse } from './assetUsage';
 import { writeSystemLog } from './systemLog';
 import { deleteFile } from '../utils/fileUtils';
 import { removeMapPictureVariants } from '../utils/mapPicture';
+import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
@@ -134,7 +135,7 @@ async function personalUploadUses(userId: string): Promise<Map<string, FoundUse[
 export async function deleteAccount(userId: string): Promise<AccountDeletion> {
   type Inside =
     | Exclude<AccountDeletion, { deleted: true }>
-    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[]; forms: LeftForm[] });
+    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[]; forms: LeftForm[]; effects: LeftEffects[] });
   const usesRead = await personalUploadUses(userId);
   return inSerializableTransaction(async (tx): Promise<Inside> => {
     const account = await tx.user.findUnique({ where: { id: userId }, select: { platformRole: true, email: true } });
@@ -234,12 +235,14 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     await destroyUserLoginSessions(userId, undefined, tx);
     // Their own playlists go with the row; read first, to stop them where a handover left them playing.
     const playlistIds = (await tx.atmospherePlaylist.findMany({ where: { ownerUserId: userId }, select: { id: true } })).map((p) => p.id);
-    // Their characters go with the row; the tokens left on the maps look as before their forms.
+    // Their characters go with the row; the tokens left on the maps look as before their forms, and what they set in motion ends.
     const forms = await endFormsLeaving(tx, { userId });
+    const effects = await endEffectsLeaving(tx, { userId });
     await tx.user.delete({ where: { id: userId } });
-    return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, forms, email: account?.email ?? '' };
+    return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, forms, effects, email: account?.email ?? '' };
   }, { timeout: DELETION_TIMEOUT_MS, maxWait: DELETION_MAX_WAIT_MS }).then(async (result) => {
     if (!result.deleted) return result;
+    await effectsLeft(result.effects);
     await formsLeft(result.forms);
     if (result.playlistIds.length > 0) {
       try {

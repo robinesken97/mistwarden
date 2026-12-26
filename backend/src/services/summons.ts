@@ -224,6 +224,9 @@ type Judge = (db: Pick<Prisma.TransactionClient, 'character'>) => Promise<Decide
 /** What a clock that ended does to a creature. */
 const fateOfTime = (t: Summoned): Fate => (outlastsControl(t.summon.spell) ? 'uncontrolled' : 'gone');
 
+/** What the end of its caster's concentration does to one. */
+const fateOfBroken = (t: Summoned): Fate => (hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile');
+
 type GmSocket = Recipient & EffectsRecipient & { emit(event: string, data: unknown): unknown };
 async function gmSockets(io: Server, campaignId: string): Promise<GmSocket[]> {
   return stillInCampaign(await campaignSockets(io, campaignId), campaignId).map((s) => s as unknown as GmSocket).filter((s) => s.role === 'GM');
@@ -377,7 +380,7 @@ function isDown(sheet: unknown): boolean {
 
 /**
  * A character's sheet changed: the creatures its concentration held that it no longer holds or, at 0 hit points, cannot
- * hold (that concentration ends then too), and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read under the map's lock after its tokens:
+ * hold (that concentration ends then too), or all of them where it is no longer in the campaign; and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read under the map's lock after its tokens:
  * a token is marked under that lock, against the sheet as it then is, so a change settled late cannot reach a newer cast's. Never throws.
  */
 export async function summonsAfterCharacter(campaignId: string, characterId: string): Promise<void> {
@@ -388,7 +391,9 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
     const lost: TokenSummon[] = [];
     await settle(campaignId, maps, async (db) => {
       const stored = await db.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
-      if (stored?.gameSystem !== 'FIFTH_EDITION') return () => null;
+      // It left the campaign or was deleted: nobody concentrates any more.
+      if (!stored) return (t) => (t.summon.casterCharacterId !== characterId || !t.summon.concentration || t.summon.released ? null : fateOfBroken(t));
+      if (stored.gameSystem !== 'FIFTH_EDITION') return () => null;
       const sheet = sheetAsRead(stored.gameSystem, stored.data);
       const down = isDown(sheet);
       return (t) => {
@@ -397,7 +402,7 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
         const held = holdsSummon(sheet, t.summon);
         if (held && !(down && automated)) return null;
         if (held) lost.push(t.summon);
-        return hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile';
+        return fateOfBroken(t);
       };
     });
     if (lost.length === 0) return;
