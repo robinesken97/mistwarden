@@ -58,6 +58,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The beast picker names its limit under the title as parts with symbols, and each beast's row has them too.
 - A turned creature's state (who cast it, time left, concentration) stands as parts with symbols, with what ends it as a sentence under them.
 - Summoning, Turn Undead, a fall's dice, a day of travel's check and spell slot counts show their values with symbols, and the sentences left name their terms with symbols.
+- Token cards, senses, trap rules, coins from tables, item rows, revival, reaction and session dialogs show their game values with their symbols, and a weapon's damage type starts with a capital.
 
 ### Changed (creatures under the fog of war)
 - A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.

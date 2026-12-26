@@ -18,7 +18,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { Heart, Sparkles, X, Zap } from 'lucide-react';
 import type { Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { bloodiedShown } from '@/utils/rules/hitPoints';
@@ -28,6 +28,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import FramedPicture from '@/components/assets/FramedPicture';
 import Button from '@/components/ui/Button';
 import { CLOSE_BUTTON, SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
+import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { cn } from '@/utils/cn';
 import { TABLE_CARD } from '@/constants/layout';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -103,6 +104,9 @@ interface TokenDetailsCardProps {
 
 /** The card's box in the compact layout's dock. */
 const DOCKED_BOX = `relative ${TABLE_CARD} p-4 w-full sm:w-88`;
+
+// A value's symbol in the head's second line, on its capitals (the stat card's heart and bolt).
+const SYMBOL = { 'aria-hidden': true, className: `mr-1 inline-block size-4 text-ink-muted ${ICON_ON_CAPS_16}` } as const;
 
 /**
  * The sections under the card's head, each under its group head: in the corner 24rem wide
@@ -181,6 +185,8 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
     <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={size} />
   );
 
+  const heart = <Heart {...SYMBOL} />;
+
   // The head, one for both layouts: the symbol, the name over its hit points and state, Close.
   const head = (size: string) => (
     <div className="flex items-center gap-3">
@@ -190,16 +196,16 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
         <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
           {hp && (
             <span className="whitespace-nowrap">
-              HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
+              <span className="sr-only">HP </span><b className="text-[1rem] font-semibold text-ink tabular-nums">{heart}{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
               {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
             </span>
           )}
-          {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b></span>}
+          {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{heart}{hp.current} / {hp.max}</b></span>}
           {down && downPill}
           {bloodied && bloodiedPill}
           {inTurnOrder && (
             <span className="whitespace-nowrap">
-              Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
+              <Zap {...SYMBOL} />Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
             </span>
           )}
           {!docked && above}

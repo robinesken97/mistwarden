@@ -46,7 +46,7 @@ import EffectTargets, { targetRefs } from './EffectTargets';
 import { SymbolDisc } from './TokenSymbol';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { cn } from '@/utils/cn';
-import { nameOption, withSymbol } from '@/components/ui/nameSymbol';
+import { nameOption, slotPart, symbolPart, withSymbol } from '@/components/ui/nameSymbol';
 
 export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
 export interface Span { unit: DurationUnit; count: number }
@@ -274,7 +274,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             placeholder="Choose a spell"
             name={spell?.name}
             symbol={spell && <SymbolDisc {...spellSymbol(spell)} className="size-10" />}
-            parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
+            parts={spell ? [spell.level > 0 ? slotPart(levelInWords(spell.level)) : levelInWords(spell.level), ...(spell.saveAbility ? [symbolPart(spell.saveAbility, `${capital(spell.saveAbility)} save`, 'save')] : [])] : []}
             onClick={() => setPicking(true)}
           />
           <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control.</Hint>
@@ -299,7 +299,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
+            <FieldLabel htmlFor={ids.slot} icon={<WandSparkles />}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>

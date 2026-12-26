@@ -17,7 +17,7 @@
 export { Avatar } from '@/components/common/Avatar';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LIBRARY_SQUARE } from './LibraryScroll';
-import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, Shield, Sparkles, type LucideIcon } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -128,12 +128,22 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
 /**
  * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: dice as a term (DiceTerm), a weapon's with its
  * damage type's symbol behind them, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
+ * An armor's or shield's AC has its shield, charges the opened row's Charges symbol.
  */
 export function metaNodes(parts: readonly MetaPart[]): ReactNode[] {
   return parts.map((part) => (part.damageType || /^\d*d\d+( ?[+-] ?\d+)?$/.test(part.text)
     ? <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: part.text, type: part.damageType }]} size={18} tap={false} /></span>
-    : part.text));
+    : /^AC \+?\d/.test(part.text) ? marked(Shield, part.text) : / charges?$/.test(part.text) ? marked(Sparkles, part.text) : part.text));
 }
+
+const WORD = '[text-box:trim-both_cap_alphabetic]';
+// A part with a symbol or coin: as tall as the capitals, the symbol over both edges, so its word stands on the other parts' line
+// (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
+export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
+/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
+export const marked = (Icon: LucideIcon, word: ReactNode, size = 'size-4.5') => (
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon className={cn(size, 'shrink-0')} aria-hidden="true" /><span className={WORD}>{word}</span></span>
+);
 
 /** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */
 export interface RowSlot {

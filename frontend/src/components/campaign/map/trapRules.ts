@@ -84,9 +84,10 @@ export function trapRuleFields(r: TrapRules, card: Pick<TrapCard, 'deals' | 'sav
 // ── What is set, in a few words ──
 
 export const attackWords = (r: TrapRules): string => (r.attacks ? `${formatModifier(r.attack.bonus)}, ${r.attack.count}${r.attack.targets === 'random' ? ' at random' : ''}` : 'none');
-export const extraWords = (r: TrapRules): string => (typed(r.extraDice) ? `${typed(r.extraDice)} ${r.extraType}` : 'none');
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const extraWords = (r: TrapRules): string => (typed(r.extraDice) ? `${typed(r.extraDice)} ${capital(r.extraType)}` : 'none');
 export const conditionWords = (r: TrapRules): string => {
-  const names = [r.condition, r.always].filter(Boolean).join(', ');
+  const names = [r.condition, r.always].filter(Boolean).map((c) => capital(c!)).join(', ');
   return names ? `${names}${r.escapeAbility ? `, DC ${r.escapeDc} ${r.escapeAbility.toUpperCase()}` : ''}` : 'none';
 };
 export const setOffWords = (r: TrapRules): string =>
@@ -99,7 +100,7 @@ export function trapRulesLine(r: TrapRules, saves: boolean): string {
     r.attacks && `attack ${formatModifier(r.attack.bonus)}`,
     saves && r.onSave !== 'half' && (r.onSave === 'none' ? 'no damage on a save' : 'full damage on a save'),
     typed(r.extraDice) && extraWords(r),
-    r.condition, r.always,
+    r.condition && capital(r.condition), r.always && capital(r.always),
     r.setOffBy !== 'enter' && setOffWords({ ...r, burstFt: 0 }),
     hasBurst(r) && r.burstFt > 0 && `burst ${r.burstFt} ft`,
     r.spellName.trim(),

@@ -305,7 +305,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             placeholder="None"
             name={weapon?.name}
             symbol={weapon && <SymbolDisc {...(weapon.symbol ?? itemSymbol('weapon'))} className="size-10" />}
-            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{weapon.type}</span>] : []}
+            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{damageTypeName(weapon.type)}</span>] : []}
             onClick={() => setPicking(true)}
           />
           <Hint>The weapon sets the type and the switches below. None sets them by hand.</Hint>
