@@ -5,7 +5,7 @@
  * `askTotal`, `dice` for the foretold d20s. Cancel answers null, as a refused roll does, so nothing is saved.
  */
 
-import { Fragment, useCallback, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { Button, DieIcon, Input, Modal } from '@/components/ui';
@@ -13,6 +13,8 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import { choiceSymbol } from '@/utils/optionIcons';
+import type { TypedRoll } from '@/types';
+import type { AskedThrow } from '@/types/effects';
 import { dieForExpression } from '@/utils/rollFormula';
 
 /** Whose roll it is: the window's title and its own symbol, never a die for it. */
@@ -28,8 +30,15 @@ interface Question {
   expression?: string;
   /** How many numbers are asked. */
   count: number;
+  /** The app does not know the bonus: the player types the whole total. */
+  whole?: boolean;
+  /** The least the d20 counts as (Reliable Talent). */
+  floor?: number;
   answer: (values: number[] | null) => void;
 }
+
+/** What the log adds to the purpose of a typed total, as the server does (services/typedRolls.ts typedWords). */
+export const typedMark = (typed: TypedRoll) => ` (typed${typed.natural ? `, natural ${typed.natural}` : ''})`;
 
 /** An expression taken apart: what the dice can show together, what the app adds to it, and the note saying what to type. */
 export function diceToType(expression: string) {
@@ -57,6 +66,14 @@ export function diceToType(expression: string) {
   return { flat, low, high, note: flat ? `${roll} ${Math.abs(flat)} is ${flat > 0 ? 'added' : 'subtracted'}.` : roll };
 }
 
+/** What to type where the total is typed whole, as `expression` (a d20 alone, as ruled) asks for it. */
+function wholeNote(expression: string) {
+  const kept = /k([hl])/.exec(expression)?.[1];
+  const { flat } = diceToType(expression);
+  const roll = kept ? `Roll the d20 twice and type the total of the ${kept === 'h' ? 'higher' : 'lower'} with your bonus` : 'Roll the d20 and type the total with your bonus';
+  return `${roll}${flat ? `, ${Math.abs(flat)} ${flat > 0 ? 'added' : 'subtracted'}` : ''}.`;
+}
+
 const read = (text: string, low: number, high: number): number | null => {
   if (!/^-?\d{1,3}$/.test(text)) return null;
   const n = Number(text);
@@ -67,6 +84,10 @@ export function useAskRoll() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [typed, setTyped] = useState<string[]>([]);
   const open = useRef<Question | null>(null);
+  const latest = useRef<string[]>([]);
+  useEffect(() => { latest.current = typed; }, [typed]);
+  /** What stands in the field while a question is open, else null: for a window whose card closes under it. */
+  const typing = useCallback(() => (open.current ? latest.current[0] ?? '' : null), []);
 
   const ask = useCallback((next: Omit<Question, 'answer'>) => new Promise<number[] | null>((answer) => {
     // One window: a question still open is answered with nothing.
@@ -79,6 +100,27 @@ export function useAskRoll() {
     // A flat number has nothing to roll.
     !/d\d/i.test(expression) && Number.isFinite(Number(expression)) ? Promise.resolve(Number(expression))
       : ask({ title: purpose || 'Your roll', ...look, expression, count: 1 }).then((values) => (values ? values[0]! + diceToType(expression).flat : null)), [ask]);
+  /**
+   * A d20 roll the server takes as typed (save, scroll check, initiative): the app adds the bonus and says the d20's own 1 or 20
+   * where it can tell it (one d20, no other dice). `expression` null: the bonus is not known here, so the total is typed.
+   * `floor`: a lower d20 counts as this. `bare`: the d20 as ruled, shown where the total is typed whole.
+   */
+  const typedRoll = useCallback((expression: string | null, purpose: string, look: AskLook, floor?: number, bare = '1d20') =>
+    ask({ title: purpose, ...look, expression: expression ?? bare, count: 1, whole: expression === null, floor }).then((values): TypedRoll | null => {
+      if (!values) return null;
+      const shown = values[0]!;
+      if (expression === null) return { total: shown };
+      const total = Math.max(shown, floor ?? shown) + diceToType(expression).flat;
+      const alone = /^(1d20|2d20k[hl]1)([+-]\d+)*$/i.test(expression.replace(/\s+/g, ''));
+      return { total, ...(alone && (shown === 1 || shown === 20) && { natural: shown }) };
+    }), [ask]);
+  /** A check the server rolls, thrown by hand: `what` (socket.askThrow) is what it would roll. The typed total, the server's refusal, or null as the window was cancelled. */
+  const serverRoll = useCallback(async (what: Promise<AskedThrow>, purpose: string, look: AskLook) => {
+    const answer = await what;
+    if (!answer.ok) return answer;
+    const thrown = await typedRoll(answer.expression, answer.purpose ?? purpose, look, answer.floor);
+    return thrown && { ok: true as const, typed: thrown };
+  }, [typedRoll]);
   const dice = useCallback((count: number) => ask({ title: 'Foretold rolls', icon: <SymbolGlyph src={choiceSymbol('wizard').src} />, count }), [ask]);
 
   const close = (values: number[] | null) => {
@@ -86,7 +128,8 @@ export function useAskRoll() {
     open.current = null;
     setQuestion(null);
   };
-  const toType = question?.expression ? diceToType(question.expression) : null;
+  const toType = question?.whole ? { low: -20, high: 99, note: wholeNote(question.expression!) }
+    : question?.expression ? diceToType(question.expression) : null;
   const values = typed.map((text) => read(text, toType?.low ?? 1, toType?.high ?? 20));
   const complete = values.every((v) => v !== null);
 
@@ -108,7 +151,7 @@ export function useAskRoll() {
             return (
               <Fragment key={i}>
                 {sign && <span className="font-medium text-ink-muted [text-box:trim-both_cap_alphabetic]">{sign === '-' ? '\u2212' : '+'}</span>}
-                <span className="flex items-center gap-1.5">
+                <span className="flex items-center gap-1">
                   {die && <DieIcon face={die} size={24} />}
                   <DiceTerm groups={[{ expression: written }]} size={20} tap={false} className="[text-box:trim-both_cap_alphabetic]" />
                 </span>
@@ -116,9 +159,10 @@ export function useAskRoll() {
             );
           })}
         </p>
-        {/* 12 of ink to the field it explains, the form's own gap is wider by the note's descent. */}
-        <p className="-mb-1 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}</p>
-        <div className="flex justify-center gap-2">
+        {/* Measured in ink: 16 under the die, 12 to the field it explains (the form's own gap of 12 is off by the line's air). */}
+        <p className="-my-0.5 text-sm text-ink-muted">{toType?.note ?? 'Roll your dice and type each d20.'}{question.floor !== undefined && !question.whole && ` A d20 under ${question.floor} counts as ${question.floor}.`}</p>
+        {/* The field's ring stands 2 outside it: 16 of ink to the buttons. */}
+        <div className="mb-0.5 flex justify-center gap-2">
           {/* Not `autoFocus`: the window's focus trap would take the field for the opener and move the focus to the X a frame later. */}
           {typed.map((text, i) => (
             <Input key={i} data-autofocus={i === 0 || undefined} aria-label={question.expression ? 'Total rolled' : `d20 number ${i + 1}`} inputMode="numeric" autoComplete="off" maxLength={3}
@@ -129,5 +173,5 @@ export function useAskRoll() {
     </Modal>
   );
 
-  return { total, dice, dialog };
+  return { total, typedRoll, serverRoll, dice, dialog, typing };
 }

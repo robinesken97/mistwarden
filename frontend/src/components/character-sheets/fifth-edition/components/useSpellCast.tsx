@@ -26,7 +26,7 @@ import { usePending } from '@/hooks/usePending';
 import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
-import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
+import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { noDamageOnCast, damageAddsUp, damageParts, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
@@ -383,12 +383,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // How many creatures it takes, for the bar: the text alone says it, read at the first press where no open row has (below).
   const [pressedText, setPressedText] = useState<string | undefined>(undefined);
   const aimText = readDescription ?? pressedText;
-  const aimTargets = (() => {
-    if (aimText === undefined) return null;
-    const more = innate ? null : readTargetScaling(higherLevelsText(aimText));
-    const count = readTargetBase(withoutHigherLevels(aimText), more?.kind ?? 'creature') ?? (more ? 1 : 0);
-    return more || count > 1 ? { base: count, per: more?.per ?? 0 } : null;
-  })();
+  const aimTargets = aimText === undefined ? null : spellAimTargets(aimText, !!innate);
 
   // The heal a cast at `slotLevel` rolls (utils/spellHeal.ts): the spell's dice at the slot, the ability modifier and the sheet's healing
   // modifiers, with its purpose for the log (the level, the ability's term, the features' terms) and what the cast window shows of it.

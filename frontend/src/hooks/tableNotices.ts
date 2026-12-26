@@ -49,7 +49,7 @@ export const fallenFeet = (text: string): number | null => {
   return feet ? Number(feet) : null;
 };
 
-/** Ends what a creature concentrates on: a character's on its sheet, as its own notice does; a creature's by the effects it holds. */
+/** Ends what a creature concentrates on: a character's on its sheet, as its own notice does; a creature's on its token, else by the effects it holds. */
 async function stopConcentrating(socket: typeof socketClient, { characterId, tokenId }: EffectHookEvent): Promise<void> {
   if (characterId) {
     const { character } = await api.getCharacter(characterId);
@@ -57,6 +57,12 @@ async function stopConcentrating(socket: typeof socketClient, { characterId, tok
     if (dropped) await api.updateCharacter(characterId, { data: sheet, updatedAt: character.updatedAt });
     return;
   }
+  const { tokens, tokensMapId } = useGameStore.getState();
+  if (tokenId && tokensMapId && tokens[tokenId]?.creatureState?.concentration) {
+    await socket.updateCreature({ mapId: tokensMapId, tokenId, concentration: { end: true } });
+    return;
+  }
+  // Held by effects the DM put on by hand alone.
   const held = () => useGameStore.getState().effects.filter((e) => e.concentrationOf === tokenId);
   for (const { id } of held()) {
     // The first may have taken the others with it. A refusal is said by the socket's `error` listeners.

@@ -16,7 +16,8 @@ export interface SheetViewChoice {
 
 const key = (characterId: string) => `sheet-view:${characterId}`;
 
-function read(characterId: string): SheetViewChoice {
+/** The choice as stored, for code that asks outside a render. */
+export function readSheetView(characterId: string): SheetViewChoice {
   try {
     const stored: unknown = JSON.parse(optionalStorage.getItem(key(characterId)) ?? '{}');
     return stored && typeof stored === 'object' ? stored : {};
@@ -30,9 +31,9 @@ const useChoices = create(() => ({ made: 0 }));
 
 export function useSheetView(characterId: string) {
   useChoices((s) => s.made);
-  const view = read(characterId);
+  const view = readSheetView(characterId);
   const set = useCallback((patch: SheetViewChoice) => {
-    optionalStorage.setItem(key(characterId), JSON.stringify({ ...read(characterId), ...patch }));
+    optionalStorage.setItem(key(characterId), JSON.stringify({ ...readSheetView(characterId), ...patch }));
     useChoices.setState((s) => ({ made: s.made + 1 }));
   }, [characterId]);
   return { ...view, set };

@@ -7,7 +7,7 @@
  * - Who: the GM on any row; a player from a character they own, on a row they
  *   are sent (not hidden, not pending) on a creature they may name, as
  *   `effect.apply` lets them name one.
- * - The check: rolled on the server from the caster's sheet (its spellcasting
+ * - The check: rolled on the server (or thrown by hand: `ask`, then `typed`) from the caster's sheet (its spellcasting
  *   ability's modifier, what effects add to its checks), posted as any roll
  *   is, in the member's name. The GM may cast without a sheet: `checkBonus`
  *   then stands for the modifier. Its DC says the spell's level: only a member told
@@ -41,6 +41,7 @@ import { clearEffectConditions } from './effectConditions';
 import { memberToldLevel, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
 import { sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
+import { typedExpression, typedWords, type Asked } from './typedRolls';
 
 /** Thrown inside a transaction to roll it back. */
 class Refused extends Error {}
@@ -61,7 +62,7 @@ function casterCheck(sheet: unknown): { bonus: number; dice: string; ability: Ab
   return { bonus, dice: rollDiceExpression(rollDiceTerms([`check.${ability}`, 'check.all'], mods, sheet)), ability };
 }
 
-export async function dispelEffect(io: Server, member: EffectMember, data: EffectDispel): Promise<EffectOutcome<DispelResult>> {
+export async function dispelEffect(io: Server, member: EffectMember, data: EffectDispel): Promise<EffectOutcome<DispelResult | Asked>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot cast Dispel Magic');
   const row = await prisma.activeEffect.findFirst({ where: { id: data.id, campaignId: member.campaignId } });
@@ -97,6 +98,9 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   if ('check' in need) {
     if (!own && data.checkBonus === undefined) return refuse('Name the caster (casterCharacterId), or the check\'s bonus (checkBonus)');
   }
+  const expression = `1d20${own?.dice ?? ''}${formatModifier(own?.bonus ?? data.checkBonus ?? 0)}`;
+  // Answered whether or not this one takes a check, which the asker may not be told.
+  if (data.ask) return { ok: true, expression };
 
   // Only `auto` spends; in suggest and manual the player counts by hand (no prompt UI for dispel).
   const campaign = await prisma.campaign.findUnique({ where: { id: member.campaignId }, select: { automation: true } });
@@ -115,10 +119,11 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
       if (dry && !dry.ok) return refuse(dry.error);
     }
     const bonus = own?.bonus ?? data.checkBonus ?? 0;
+    const { typed } = data;
     const rolled = await rollForMember(io, { campaignId: member.campaignId, userId: member.userId, role: member.role }, {
-      expression: `1d20${own?.dice ?? ''}${formatModifier(bonus)}`,
+      expression: typed ? typedExpression(typed) : expression,
       characterName: caster?.name ?? 'Dispel Magic',
-      purpose: `Dispel Magic on ${effect.name}${own ? ` (${ABILITY_LABELS[own.ability]})` : ''}`,
+      purpose: `Dispel Magic on ${effect.name}${own ? ` (${ABILITY_LABELS[own.ability]})` : ''}${typed ? typedWords(typed) : ''}`,
       kind: 'check',
       ...((row.hidden || caster?.secret) && { secret: true }),
     });

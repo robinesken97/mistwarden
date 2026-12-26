@@ -84,7 +84,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
             </Select>
           </EditorField>
           {campaign && (
-            <SettingsRow bare label="Add to this campaign" hint={join ? undefined : 'Only its books are used; the character stays your own.'}>
+            <SettingsRow bare label="Add to this campaign" hint={join ? undefined : 'Only its books are used. The character stays your own.'}>
               <OnOff label="Add to this campaign" checked={join} onChange={setJoin} />
             </SettingsRow>
           )}

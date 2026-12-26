@@ -116,6 +116,20 @@ export function useLinkedItems(campaignId: string | null, rows: readonly FifthEd
   };
 }
 
+/** The linked items' descriptions as the opened Inventory row reads them: null where there is none, or the server keeps it from this reader. */
+export function useItemTexts(campaignId: string | null, items: ReadonlyArray<ItemSummary | null>): { texts: (string | null)[]; loading: boolean } {
+  const reads = useQueries({
+    queries: items.map((item) => ({
+      queryKey: ['campaign-item', campaignId, item?.id, item?.updatedAt],
+      queryFn: () => api.getCampaignItem(campaignId, item!.id),
+      enabled: !!item,
+      retry: false,
+      staleTime: READ_AGAIN_AFTER,
+    })),
+  });
+  return { texts: reads.map((read) => read.data?.description || null), loading: reads.some((read) => read.isLoading) };
+}
+
 export function LinkedItem({ campaignId, row, onApply }: {
   campaignId: string;
   row: FifthEditionInventoryItem;
