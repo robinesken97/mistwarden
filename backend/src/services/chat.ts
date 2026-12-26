@@ -123,6 +123,8 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
   const line: SheetLine | null = input.sheet && !whisperTo ? await sheetLine(sender, input.content, input.sheet) : { content: input.content };
   if (!line) return { ok: false, status: 404, error: 'Character not found' };
   const { told, open, name, names, openName } = line;
+  // No other member is told it: the log draws it as secret as the creature's secret rolls beside it.
+  const secret = !!told && open === undefined && Object.keys(told).every((id) => id === userId);
 
   // The type is decided by the sender's role, not by the request: a
   // player's message is always PLAYER. The GM's is GM unless they ask to
@@ -151,7 +153,7 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
       data: {
         campaignId, userId, type, recipientId: whisperTo?.id ?? null,
         ...(told
-          ? { content: open ?? '', metadata: toJson({ gmContent: line.content, told, sentTo: Object.keys(told), gmName: name, toldNames: names, sheetName: openName }) }
+          ? { content: open ?? '', metadata: toJson({ gmContent: line.content, told, sentTo: Object.keys(told), gmName: name, toldNames: names, sheetName: openName, ...(secret && { secret }) }) }
           : { content: line.content, ...(name !== undefined && { metadata: toJson({ sheetName: name }) }) }),
       },
     });
@@ -181,6 +183,7 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
     content: line.content,
     type,
     timestamp: message.createdAt.toISOString(),
+    ...(secret && { secret }),
     ...(whisperTo ? { recipientId: whisperTo.id, recipientName: whisperTo.displayName } : {}),
   };
 

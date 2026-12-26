@@ -146,7 +146,7 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     // A creature that has been shown since gets a head of its own, so that nothing open stands under "(hidden)".
     const stays = open !== null && (turn?.tokenId ?? null) === openTurn && (by && open.subject ? same(by, open.subject) : by === open.subject)
       // Another's press gets a head that names them.
-      && by?.roller?.shown === open.subject?.roller?.shown && (turn !== null || sameStretch(lastAt, Date.parse(at)));
+      && (by?.roller?.shown ?? null) === (open.subject?.roller?.shown ?? null) && (turn !== null || sameStretch(lastAt, Date.parse(at)));
     // The damage that hangs on an attack is part of its entry, for the next one's gap too.
     const hung = (item.kind === 'roll' && item.roll.id && damageOf.get(item.roll.id)) || [];
     lastAt = Math.max(Date.parse(at), ...hung.map((d) => Date.parse(d.roll.timestamp)));

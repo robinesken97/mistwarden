@@ -5,6 +5,7 @@
 
 import { sheetBlocks, type SheetLine } from '../sheetLines';
 import { lineText } from '@/utils/logLine';
+import { castText } from '@/utils/sheetMechanics';
 import { describe, expect, it } from 'vitest';
 import { sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
 import type { DiceRolledEvent, Token } from '@/types';
@@ -625,5 +626,53 @@ describe('a try to break free', () => {
   it('is a check with its total where no DC is told, a grapple with its skill', () => {
     expect(tried(7, 'Escape').result).toMatchObject({ kind: 'figure', value: 7, of: 'total' });
     expect(tried(7, 'Escape', 'Escape (Athletics)')).toMatchObject({ ring: { symbol: { kind: 'skill', name: 'Athletics' } }, middle: { caption: { text: 'Athletics check' } } });
+  });
+});
+
+describe('a sheet line among rolls and events', () => {
+  const line = (who: string, text: string, more: Partial<SheetLine> = {}): SheetLine => ({ kind: 'line', key: 'l', who, text: `${who} ${text}`, at: '2026-12-22T20:14:30.000Z', userId: 'u', ...more });
+  const said = (l: SheetLine): LogSaid => ({ kind: 'system', key: l.key, at: l.at, text: l.text });
+  const ofGoblin = (more: Partial<DiceRolledEvent> = {}) => roll('r', '1d20', [[5, 20]], { characterName: 'Goblin', fight: { round: 2, turn: { tokenId: 'gob', name: 'Goblin' }, tokenId: 'gob' }, ...more });
+  const draw = (r: DiceRolledEvent, l: SheetLine) => sheetBlocks([{ key: 'r', kind: 'roll', roll: r }, l], DM, undefined, [said(l)]);
+  const groupsOf = (all: LogBlock[]) => all.filter((b): b is LogGroup => b.kind === 'group');
+  const roundsOf = (all: LogBlock[]) => all.flatMap((b) => (b.kind === 'round' ? [b.round] : []));
+
+  it('takes a turn over only where it names the caster', () => {
+    const all = draw(ofGoblin(), line('Mira', castText('Shield', { level: 1 })));
+    expect(groupsOf(all).map((g) => g.head?.name.text)).toEqual(['Goblin', 'Mira']);
+    expect(roundsOf(all)).toEqual([2]);
+    expect(groupsOf(draw(ofGoblin(), line('Goblin', castText('Shield', { level: 1 }))))).toHaveLength(1);
+  });
+
+  it('takes no fight over after the gap', () => {
+    const all = draw(ofGoblin(), line('Goblin', castText('Shield', { level: 1 }), { at: '2026-12-23T00:14:00.000Z' }));
+    expect(roundsOf(all)).toEqual([2, null]);
+  });
+
+  it('keeps one head over a cast and the check that follows it', () => {
+    const viewer = { ...DM, rolledBy: () => ({ shown: null, said: '' }) };
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Bless', slotLevel: 1 } });
+    const check = roll('c', '1d20', [[5, 20]], { timestamp: '2026-12-22T20:14:10.000Z', fight: { round: 2, turn: { tokenId: 'brann', name: 'Brann' }, tokenId: 'brann' } });
+    expect(groupsOf(logBlocks([{ key: 'e', kind: 'event', event: cast, rolls: [] }, { key: 'c', kind: 'roll', roll: check }], viewer))).toHaveLength(1);
+  });
+
+  it('is as secret as the line it stands for', () => {
+    const [group] = groupsOf(draw(ofGoblin({ secret: true }), line('Goblin', castText('Shield', { level: 1 }), { secret: true })));
+    expect(group.entries).toHaveLength(2);
+    expect(group.head?.dmOnly).toBe(true);
+  });
+
+  it('draws only the roll the server has none of', () => {
+    const served = roll('h', '8d6', Array.from({ length: 8 }, () => [3, 6] as [number, number]), { characterName: 'Brann', purpose: 'Vampiric Touch Damage (3rd level)', kind: 'damage', label: 'Vampiric Touch', timestamp: '2026-12-22T20:14:30.000Z' });
+    const all = draw(served, line('Brann', castText('Vampiric Touch', { level: 3 }, `8d6 = ${served.result} · heals 1d8+3 = 9`), { keep: true }));
+    expect(all.filter((b) => b.kind === 'system')).toEqual([]);
+    expect(groupsOf(all).flatMap((g) => g.entries.flatMap((e) => e.rows.map((r) => r.result?.kind === 'figure' && r.result.value)))).toEqual([served.result, 9]);
+  });
+
+  it('draws a typed total as a row where the server has no roll for it', () => {
+    const l = line('Brann', castText('Fireball', { level: 3 }, '8d6 = 27', ['typed']), { keep: true });
+    const all = sheetBlocks([l], DM, undefined, [said(l)]);
+    expect(all.filter((b) => b.kind === 'system')).toEqual([]);
+    expect(groupsOf(all)).toHaveLength(1);
   });
 });

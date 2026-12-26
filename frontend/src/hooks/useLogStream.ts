@@ -382,7 +382,7 @@ export function useLogStream(campaignId: string | undefined) {
   const casts = useMemo(() => said.flatMap((s): SheetLine[] => {
     if (s.kind !== 'message' || s.whisper || s.state.kind !== 'sent') return [];
     const who = s.message.metadata?.sheetName;
-    return typeof who === 'string' && readLine(s.text, who)?.verb === 'casts' ? [{ kind: 'line', key: s.key, who, text: s.text, at: s.at, userId: s.message.userId, keep: true }] : [];
+    return typeof who === 'string' && readLine(s.text, who)?.verb === 'casts' ? [{ kind: 'line', key: s.key, who, text: s.text, at: s.at, userId: s.message.userId, keep: true, secret: s.message.metadata?.secret === true }] : [];
   }), [said]);
   const blocks = useMemo(() => sheetBlocks(withLines(items, casts), viewer, kept, said), [items, casts, viewer, kept, said]);
 

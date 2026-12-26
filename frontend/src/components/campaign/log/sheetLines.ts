@@ -29,6 +29,8 @@ export interface SheetLine {
   userId: string | null;
   /** A line with a die stays as said where no roll of the server's is it. */
   keep?: true;
+  /** No member but its sender is told it: a hidden creature's, or a secret roll's. */
+  secret?: boolean;
 }
 
 type Item = MergedLogItem<DiceRolledEvent> | SheetLine;
@@ -153,17 +155,20 @@ export function sheetBlocks(items: readonly Item[], viewer: LogViewer, kept?: Ma
   // The fight of what came before: a line names no round of its own.
   let fight: DiceRolledEvent['fight'];
   let fighter = '';
+  let fightAt = 0;
 
   const merged = items.flatMap((item): MergedLogItem<DiceRolledEvent>[] => {
     if (item.kind === 'roll') {
       fight = item.roll.fight;
       fighter = rollName(item.roll).text;
+      fightAt = Date.parse(item.roll.timestamp);
       return [item];
     }
     if (item.kind === 'event') {
       const { round, turn } = item.event;
       fight = round === null ? undefined : { round, turn: turn && 'tokenId' in turn ? turn : null };
       fighter = '';
+      fightAt = Date.parse(item.event.createdAt);
       return [item];
     }
     const line = readLine(item.text, item.who);
@@ -201,14 +206,19 @@ export function sheetBlocks(items: readonly Item[], viewer: LogViewer, kept?: Ma
       gone.add(item.key);
       return [];
     }
-    if (item.keep && line.rolls.length > 0) return [];
+    // A line the chat keeps stays a message where the server told none of its dice; a typed total has no other row.
+    if (item.keep && line.rolls.length > 0 && open.length === line.rolls.length && !line.said.includes('typed')) return [];
     gone.add(item.key);
     rows.set(item.key, { rows: rowsOf(item.key, line, open), line: item });
-    const tokenId = fighter === item.who ? fight?.tokenId : fight?.turn?.name === item.who || fight?.turn?.realName === item.who ? fight.turn.tokenId : undefined;
+    // Past the gap that ends a head, what came before says nothing about this line's fight.
+    if (Date.parse(item.at) - fightAt > HEAD_GAP_MS) fight = undefined;
+    fightAt = Date.parse(item.at);
+    const turn = fight?.turn && (fight.turn.name === item.who || fight.turn.realName === item.who) ? fight.turn : null;
+    const tokenId = fight && fighter === item.who ? fight.tokenId : turn?.tokenId;
     // A stand-in that gets the line its place and head; its rows are put in below.
     const roll: DiceRolledEvent = {
       userId: item.userId, userName: item.who, characterName: item.who, expression: '', result: 0, breakdown: { expression: '', total: 0, formula: '', rolls: [] }, purpose: null,
-      timestamp: item.at, secret: false, ...(fight && { fight: { round: fight.round, turn: fight.turn, ...(tokenId && { tokenId }) } }),
+      timestamp: item.at, secret: !!item.secret, ...(fight && { fight: { round: fight.round, turn, ...(tokenId && { tokenId }) } }),
     };
     return [{ key: item.key, kind: 'roll', roll }];
   });

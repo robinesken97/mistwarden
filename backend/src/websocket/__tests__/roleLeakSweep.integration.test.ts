@@ -4836,11 +4836,14 @@ describe('what an NPC\'s sheet rolls and says', () => {
 
     it('is the sheet\'s own to the GM, live and in the history', async () => {
       expect(live('gm')).toEqual([NPC_NAME, HIDDEN_SHEET_NAME]);
-      expect(await kept('gm')).toEqual(expect.arrayContaining([{ sheetName: NPC_NAME }, { sheetName: HIDDEN_SHEET_NAME }]));
+      expect(await kept('gm')).toEqual(expect.arrayContaining([{ sheetName: NPC_NAME }, { sheetName: HIDDEN_SHEET_NAME, secret: true }]));
+      // The hidden creature's line says it is for the GMs alone, so it stands in the log as secret as it is.
+      expect(got.gm.flatMap(([e, p]) => (e === 'chat.message' ? [(p as { secret?: boolean }).secret] : []))).toEqual([undefined, true]);
     });
 
     it.each(MEMBERS)('is to %s the name its line starts with, and nothing else is kept with it', async (who) => {
       expect(live(who)).toEqual(['Warden']);
+      expect(got[who].filter(([e, p]) => e === 'chat.message' && 'secret' in (p as object))).toEqual([]);
       expect(await kept(who)).toEqual([{ sheetName: 'Warden' }]);
     });
 
