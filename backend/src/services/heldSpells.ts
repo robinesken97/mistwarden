@@ -44,7 +44,7 @@ import { campaignEffectsMode, endConcentration, resendEffects } from './effects'
 import { NotPaid } from './featureSave';
 import { resendInitiativeState } from './initiative';
 import { noticeRule } from './ruleNotice';
-import { endSheetConcentration } from './sheetConcentration';
+import { endConcentrationOf } from './concentration';
 import { formOf } from './transform';
 import { takeTurn } from './turnCosts';
 // Cycles (both read this file), used at call time only.
@@ -313,7 +313,7 @@ export async function settleHeldSpell(campaignId: string, characterId: string | 
       const e = entry && economyOf(entry);
       return (holds(sheet, 'readied') && !(e?.readied?.spell && !e.readied.released)) || (holds(sheet, 'casting') && !e?.casting);
     };
-    const { character: written, ended } = await endSheetConcentration(campaignId, characterId, over);
+    const { character: written, ended } = await endConcentrationOf(campaignId, { characterId }, over);
     if (!ended) return;
     const held = concentrationOf(character.data)?.spell;
     if (typeof held === 'string') spell = held;

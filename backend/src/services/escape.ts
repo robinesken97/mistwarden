@@ -16,7 +16,8 @@
 // that is hidden: both rolls are then the DMs' alone, and count what only they
 // know of, as a turn hook's save does (services/effectClock.ts). In a fight it takes
 // the action by the rule of the other standard actions (useStandardAction).
-// The server reads both bonuses and rolls. A success ends the effect as its
+// The server reads both bonuses and rolls; its own side it may take as thrown
+// by hand (`ask`, then `typed`). A success ends the effect as its
 // end by the DM does (services/effects.ts endEffect).
 // ============================================
 
@@ -37,6 +38,8 @@ import { memberSent, playersSeeing, sightAudience } from './forcedMove';
 import { resendInitiativeState } from './initiative';
 import { playersSeeNumbers } from './mapAreas';
 import { canControlToken } from './permissions';
+import { typedExpression, typedWords, type Asked } from './typedRolls';
+import type { TypedRoll } from '../validators/typedRoll';
 import { checkBonus } from './rollRequests';
 import { campaignSettings, changeEconomy, contestWinner, incapacitatedRefusal, modeOf, spendsSlot, surpriseRefusal, tokenSheet, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -67,12 +70,14 @@ type Placed = { token: Token; mapId: string };
 
 // ── One try per request ──
 
-const answers = new Map<string, Promise<Outcome<Escaped>>>();
+const answers = new Map<string, Promise<Outcome<Escaped | Asked>>>();
 const ANSWER_TTL_MS = 10 * 60 * 1000;
 const ANSWERS_MAX = 5000;
 
 /** Try to get free. Sent again with its `requestId`, the first answer stands: one roll, one action. */
-export async function escapeEffect(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped>> {
+export async function escapeEffect(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped | Asked>> {
+  // Asking rolls and spends nothing, so it is no try.
+  if (data.ask) return tryEscape(io, actor, data);
   const key = JSON.stringify([actor.campaignId, actor.userId, data.requestId]);
   const before = answers.get(key);
   if (before) return before;
@@ -104,14 +109,15 @@ async function bestCheck(campaignId: string, token: Token, checks: readonly Esca
 }
 
 /** One check, made and logged as a contest's is: it names its creature to those who are sent it, and to nobody else. `dmOnly`: for the DMs alone. */
-async function roll(io: Server, campaignId: string, roller: DiceRoller, { token, mapId }: Placed, { check, bonus }: { check: EscapeCheck; bonus: number }, words: { purpose: string; label?: string }, dmOnly: boolean): Promise<Outcome<{ total: number }>> {
+async function roll(io: Server, campaignId: string, roller: DiceRoller, { token, mapId }: Placed, { check, bonus }: { check: EscapeCheck; bonus: number }, words: { purpose: string; label?: string }, dmOnly: boolean, typed?: TypedRoll): Promise<Outcome<{ total: number }>> {
   const sight = dmOnly || token.visible === false ? null : await playersSeeing(campaignId, token.id);
   const kept = !!sight && !sight.every;
-  const { expression, floor } = await skillCheck(campaignId, token, check.skill ?? '', check.ability, `1d20${formatModifier(bonus)}`, dmOnly);
+  const { expression, floor } = typed ? { expression: typedExpression(typed), floor: undefined }
+    : await skillCheck(campaignId, token, check.skill ?? '', check.ability, `1d20${formatModifier(bonus)}`, dmOnly);
   // Its reroll rules (Lucky), where the roller may use them.
   const ownRules = !!token.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules'));
   const rolled = await rollForMember(io, roller, {
-    expression, characterName: token.name, purpose: words.purpose, kind: 'check', tokenId: token.id, mapId,
+    expression, characterName: token.name, purpose: `${words.purpose}${typed ? typedWords(typed) : ''}`, kind: 'check', tokenId: token.id, mapId,
     ...(words.label && { label: words.label }),
     ...(ownRules && { characterId: token.characterId }),
     ...((kept || dmOnly) && { secret: true }),
@@ -119,7 +125,7 @@ async function roll(io: Server, campaignId: string, roller: DiceRoller, { token,
   return rolled.ok ? { ok: true, total: rolled.roll.result } : refuse(rolled.error);
 }
 
-async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped>> {
+async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): Promise<Outcome<Escaped | Asked>> {
   const { campaignId } = actor;
   const gm = actor.role === 'GM';
   const placed = await placedTokens(campaignId);
@@ -146,6 +152,10 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);
   const holder = theirs && grappler && ((row.hidden || grappler.token.visible === false ? null : await playerController(campaignId, grappler.token.controlledBy ?? null)) ?? await gmRoller(campaignId));
   if (!mine || (contest && !holder)) return refuse(BY_HAND);
+  if (data.ask) {
+    const { expression, floor } = await skillCheck(campaignId, own.token, mine.check.skill ?? '', mine.check.ability, `1d20${formatModifier(mine.bonus)}`, row.hidden, [], false);
+    return { ok: true, expression, floor: floor?.value, purpose: `Escape (${checkName(mine.check)})` };
+  }
 
   const spend = !!combatant && spendsSlot(modeOf(automation, 'standardActions'), undefined);
   if (combatant) {
@@ -154,7 +164,7 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
     if (spend) await resendInitiativeState(io, campaignId);
   }
   // The dice did not fall, one side's or the other's: the action is free again.
-  const unspent = async (failed: Outcome<Escaped>): Promise<Outcome<Escaped>> => {
+  const unspent = async (failed: Outcome<never>): Promise<Outcome<never>> => {
     if (spend && changeEconomy(campaignId, own.token.id, (e) => ({ ...e, action: false })).ok) await resendInitiativeState(io, campaignId);
     return failed;
   };
@@ -162,7 +172,7 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const dc = effect.escape?.dc;
   // The label goes to whoever the roll goes to: the DC only where the campaign shows its players the target numbers.
   const label = `Escape${dc !== undefined && await playersSeeNumbers(prisma, campaignId) ? ` · DC ${dc}` : ''}`;
-  const tried = await roll(io, campaignId, actor, own, mine, { purpose: `Escape (${checkName(mine.check)})`, label }, row.hidden);
+  const tried = await roll(io, campaignId, actor, own, mine, { purpose: `Escape (${checkName(mine.check)})`, label }, row.hidden, data.typed);
   if (!tried.ok) return unspent(tried);
   const against = contest ? await roll(io, campaignId, holder!, grappler!, theirs!, { purpose: 'Athletics (Grapple)' }, row.hidden) : null;
   if (against && !against.ok) return unspent(against);

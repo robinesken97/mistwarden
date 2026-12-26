@@ -10,7 +10,6 @@
  * Requires PostgreSQL at DATABASE_URL (same as the route e2e tests).
  */
 
-import { FACE_REFUSAL } from '../../services/typedRolls';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -736,7 +735,9 @@ describe('initiative', () => {
       beforeEach(() => dice('table'));
       afterAll(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
 
-      it('is taken once, logged as typed, and the DM may change it', async () => {
+      // The typed total is the player's own switch: taken whether the campaign rolls its dice in the app or at the table.
+      it('is taken once, logged as typed, and the DM may change it, where the app rolls its dice too', async () => {
+        await dice('app');
         const { gm, player } = await added();
         const placed = waitForEvent<InitiativeState>(player, 'initiative.state');
         const logged = waitForEvent<{ purpose: string; result: number; userId: string }>(gm, 'dice.rolled');
@@ -752,15 +753,13 @@ describe('initiative', () => {
         player.disconnect();
       });
 
-      it('is refused where the DM has given a value, for another\'s token, out of range, and where the app rolls', async () => {
+      it('is refused where the DM has given a value, for another\'s token and out of range', async () => {
+        await dice('app');
         const { gm, player } = await added();
         const player2 = await server.connectAndAuth(player2Cookie, campaignId);
         const before = await heroes();
         expect(await type(player2, { total: 12 })).toBe('You can only roll initiative for your own token');
         for (const bad of [{ total: 100 }, { total: -21 }, { total: 3.5 }, { total: 12, natural: 3 }, 12, null]) expect(await type(player, bad)).toBeTruthy();
-        await dice('app');
-        expect(await type(player, { total: 12 })).toBe(FACE_REFUSAL);
-        await dice('table');
         expect(await heroes()).toBe(before);
         const set = waitForEvent<InitiativeState>(player, 'initiative.state');
         gm.emit('initiative.set', { tokenId: PLAYER_TOKEN_ID, mapId, value: 11 });

@@ -27,9 +27,13 @@
  * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
+import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
+import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
+import { useEffectsOfToken } from '@/stores/gameStore';
+import type { TypedRoll } from '@/types';
 import { formatFormula } from '@/utils/rollFormula';
 import { useEffect, useState } from 'react';
-import { Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
+import { ArrowRightFromLine, Dices, Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -37,17 +41,17 @@ import { useGameStore } from '@/stores/gameStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { useSheetOf } from '@/hooks/useSheetOf';
+import { useReactionAttack } from '@/components/sheet/target/useReactionAttack';
+import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
 import type { Contest, ContestSide, ContestSkill, ReactionOffer } from '@/types/economy';
 import type { CampaignAutomation } from '@/types/librarySources';
-import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
-import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
@@ -62,15 +66,17 @@ import StatusPill from '@/components/ui/StatusPill';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
-import { OFF_HAND } from '@/utils/rules/effects';
-import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { levelLabel } from '@/utils/combatEventRows';
 import { useCreatureAim } from '@/components/campaign/map/creature/useCreatureAim';
-import { pressTarget, useTargets } from '@/stores/targetStore';
+import { pressTarget, rollWithoutTarget, useTargets } from '@/stores/targetStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts';
+import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { withSymbol } from '@/components/ui/nameSymbol';
 
@@ -79,21 +85,8 @@ const GREY_RING = spellSymbol(null).ring;
 /** A row's status slot (Rolled, Wins, Waiting). */
 const STATUS_SLOT = 80;
 
-/**
- * The melee weapon a reactor has to hand: the sheet's (stored attacks first, then its worked-out ones), else the stat block's first melee
- * weapon attack. `offered`: the attack as the card names it ("Attack with Glaive"), whose weapon goes first.
- */
-function meleeWeapon(sheet: FifthEditionCharacterData | undefined, statBlock: NpcStatBlock | null | undefined, offered = ''): { name: string; bonus: number | null; reach: number } | null {
-  if (sheet) {
-    const attacks = sheet.attacks ?? [];
-    const names = opportunityAttacks(attacks, sheet.inventory);
-    const named = (a: { name: string }) => offered.toLowerCase().includes(a.name.toLowerCase());
-    const able = attacks.filter((a) => names.includes(a.name));
-    const stored = able.find(named) ?? able[0];
-    if (stored) return { name: stored.name, bonus: stored.attackBonus, reach: stored.range ?? 5 };
-    const derived = sheetDerivedAttacks(sheet, (sheet.inventory ?? []).map(() => null)).find((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND);
-    return derived ? { name: derived.name, bonus: derived.attackBonus, reach: derived.range } : null;
-  }
+/** A creature's first melee weapon attack; a character's come from its sheet (useReactionAttack). */
+function creatureMelee(statBlock: NpcStatBlock | null | undefined): { name: string; bonus: number | null; reach: number } | null {
   const action = statBlock?.actions?.find((a) => /melee weapon attack/i.test(a.description));
   if (!action) return null;
   return { name: action.name, bonus: extractAttackBonus(action.description), reach: Number(/reach (\d+) ft/i.exec(action.description)?.[1] ?? 5) };
@@ -122,6 +115,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
   const sheet = useSheetOf(reactor?.characterId);
   const aim = useCreatureAim(offer.reactorTokenId);
+  const melee = useReactionAttack(reactor, sheet, offer.triggerTokenId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
+  const [weaponPicked, setWeaponPicked] = useState<string | null>(null);
+  const asked = useAskRoll();
   const left = useSecondsLeft(offer.expiresAt);
   const readied = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === offer.reactorTokenId)?.economy?.readied?.spell);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
@@ -144,6 +140,13 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const slots = option?.slotLevels ?? [];
   const slot = slotPicked !== null && slots.includes(slotPicked) ? slotPicked : slots[0];
 
+  // The card can close while the number is typed (the time runs out, the DM skips it): its window goes with it, so say what was in it.
+  const { typing } = asked;
+  useEffect(() => () => {
+    const typed = typing();
+    if (typed !== null) showToast(`The reaction closed before Done was pressed.${typed && ` You had typed ${typed}.`}`, 'info');
+  }, [typing, showToast]);
+
   if (!open) {
     return (
       <Button variant="soft" className="w-full" onClick={() => setOpen(true)} aria-label={`Open the ${title.toLowerCase()} card of ${offer.reactorName}`}>
@@ -154,34 +157,59 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
 
   // A spell in the attack's place is cast from the sheet.
   const attacks = opportunity && (!option || option.key === ATTACK_OPTION);
-  const weapon = attacks ? meleeWeapon(sheet, reactor?.statBlock, option?.name) : null;
+  const creature = reactor?.characterId ? null : creatureMelee(reactor?.statBlock);
+  const weapons = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
+  // The first stands picked, or the one the offer's own words name.
+  const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons.find((w) => option?.name.toLowerCase().includes(w.name.toLowerCase())) ?? weapons[0] ?? null;
   const answer = async (choice: 'use' | 'skip') => {
     if (!socket) return;
+    // With the character's switch for real dice its attack is typed, and asked before the reaction is spent.
+    const attack = choice === 'use' && weapon && weapon.bonus !== null ? `1d20${formatModifier(weapon.bonus)}` : null;
+    let typed: TypedRoll | null = null;
+    if (attack && weapon && reactor?.characterId && readSheetView(reactor.characterId).realDice) {
+      typed = await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
+      if (!typed) return;
+    }
     setBusy(true);
     const done = await (choice === 'use' && option
       ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }) })
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
-    if (!done.ok) { showToast(done.error, 'error'); return; }
+    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
     // A readied spell is let go: it is cast from the sheet, without a slot.
     if (choice === 'use' && offer.kind === 'ready' && readied) showToast(`Cast ${readied.name} from the sheet now. It takes no slot.`, 'info');
     // The attack is rolled as any attack is: from here, for the reactor's token.
-    if (choice === 'use' && weapon && weapon.bonus !== null) {
-      const expression = `1d20${formatModifier(weapon.bonus)}`;
+    if (attack && weapon) {
       const roll = () => void tableRoll({
-        expression, purpose: attackPurpose(weapon.name), characterName: offer.reactorName,
+        expression: typed ? String(typed.total) : attack, purpose: `${attackPurpose(weapon.name)}${typed ? typedMark(typed) : ''}`, characterName: offer.reactorName,
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
+      // A character's goes to the mover as its sheet's row would send it: hit against its AC, damage and what follows.
+      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId) : null;
+      if (struck) {
+        const sent = await struck;
+        // The reaction is spent: what is refused is rolled plainly, what the server may have taken is not.
+        if (!sent.ok && !sent.lost) {
+          showToast(sent.error, 'info');
+          return roll();
+        }
+        const said = sent.ok ? sent.warning : sent.error;
+        if (said) showToast(said, sent.ok ? 'info' : 'error');
+        return;
+      }
       // A creature's attack goes through the target choice, the mover chosen already: the server takes it for the opportunity attack.
-      // shortcut: a character's stays a plain roll, its row (riders, picks) is put together in the sheet's Attacks block.
       const action = reactor?.characterId ? undefined : reactor?.statBlock?.actions?.find((a) => a.name === weapon.name);
       const key = `reaction:${offer.id}`;
       const entry = action && offer.triggerTokenId
-        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" /> })
+        ? aim?.({ key, name: action.name, description: action.description, symbol: <Sword aria-hidden="true" className="size-5" />, passed: offer.triggerTokenId, refused: (reason) => showToast(reason, 'info') })
         : null;
       if (!entry) return roll();
       entry.start(roll);
-      if (useTargets.getState().choice?.source.key === key) pressTarget(offer.triggerTokenId!);
+      if (useTargets.getState().choice?.source.key !== key) return;
+      pressTarget(offer.triggerTokenId!);
+      // A mover no longer drawn for this viewer takes no press: rolled plainly.
+      const { choice: open, sending } = useTargets.getState();
+      if (open?.source.key === key && !sending) rollWithoutTarget();
     }
   };
   const total = TIMEOUT_SECONDS[timeout ?? ''] ?? 0;
@@ -192,16 +220,17 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // No slot: the rem grid of slotted rows, so the ring and the text grow together on a wide screen.
       slots={[]}
       symbol={<SymbolDisc ring={GREY_RING} className="size-10"><Sword className="size-5" strokeWidth={1.75} /></SymbolDisc>}
-      name={weapon?.name ?? 'Melee attack'}
+      // Of several the segments above name them: not a second time.
+      name={weapons.length > 1 ? 'Melee attack' : weapon?.name ?? 'Melee attack'}
       parts={[
-        ...(weapon ? [`Reach ${weapon.reach} ft`] : []),
+        ...(weapon ? [<span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />Reach {weapon.reach} ft</span>] : []),
         ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink">{formatModifier(weapon.bonus)} to hit</span>] : []),
       ]}
     />
   ) : hit || opportunity ? (
     <StaticLibraryRow
       slots={[]}
-      symbol={<SymbolDisc ring={GREY_RING} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
+      symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
       name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
         ...(isGm ? [offer.reactorName] : []),
@@ -224,17 +253,22 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       icon={<ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
-      note={opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? 'Not asked when the creature took Disengage.' : undefined}
+      note={opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />Disengage.</span> : undefined}
       row={(
         <>
           {options.length > 1 && (
-            <li className={cn('list-none pt-2.5', !shown && 'pb-2.5')}>
+            <li className={cn('list-none pt-3', !shown && 'pb-3')}>
               <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />
+            </li>
+          )}
+          {weapons.length > 1 && (
+            <li className="list-none pt-3">
+              <ChoiceSegments label="Weapon" hideLabel value={weapon!.name} onChange={setWeaponPicked} disabled={busy} wraps className={TRACK_SEG} options={weapons.map((w) => [w.name, w.name] as const)} />
             </li>
           )}
           {shown}
           {slots.length > 1 && (
-            <li className="list-none pb-2.5">
+            <li className="list-none pb-3">
               <Select aria-label={`Slot for ${option!.name}`} value={String(slot)} disabled={busy} onChange={(e) => setSlotPicked(Number(e.target.value))}>
                 {slots.map((level) => <option key={level} value={level}>{`${levelLabel(level)} slot`}</option>)}
               </Select>
@@ -242,10 +276,11 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           )}
         </>
       )}
-      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) }}
+      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && melee.unread) }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
       <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>
+      {asked.dialog}
     </PromptCard>
   );
 }
@@ -300,6 +335,13 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const { attacker, target, result } = contest;
   const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
   const mayRoll = (token: Token | undefined) => isGm || (!!token && token.controlledBy === userId);
+  // Each side's own switch for real dice: its total is typed, the app adds what the sheet says.
+  const views = { attacker: useSheetView(attackerToken?.characterId ?? ''), target: useSheetView(targetToken?.characterId ?? '') };
+  const applied = {
+    attacker: useEffectsOfToken({ id: contest.attacker.tokenId, characterId: attackerToken?.characterId }),
+    target: useEffectsOfToken({ id: contest.target.tokenId, characterId: targetToken?.characterId }),
+  };
+  const asked = useAskRoll();
   // A character's bonus waits for its sheet (null until then), so a roll never goes out with a +0 it does not have.
   const bonus = (side: 'attacker' | 'target', of: ContestSkill) => {
     const [token, sheet] = side === 'attacker' ? [attackerToken, attackerSheet] : [targetToken, targetSheet];
@@ -308,8 +350,16 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   const roll = async (side: 'attacker' | 'target', of: ContestSkill) => {
     if (!socket) return;
+    let rolled: { expression: string } | { typed: TypedRoll } = { expression: checkExpression(bonus(side, of)!) };
+    if (views[side].realDice) {
+      const sheet = side === 'attacker' ? attackerSheet : targetSheet;
+      const known = sheet && askedRoll(sheet, { kind: 'ability', ability: of === 'athletics' ? 'str' : 'dex', skill: of }, applied[side].filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
+      const typed = await asked.typedRoll(ruledD20(known?.expression ?? rolled.expression, contest[side].d20?.[of]), skillLabel(of), { icon: <Dices aria-hidden="true" className="size-5" /> }, known?.floor);
+      if (!typed) return;
+      rolled = { typed };
+    }
     setBusy(true);
-    const answer = await socket.rollContest({ contestId: contest.id, side, skill: of, expression: checkExpression(bonus(side, of)!) });
+    const answer = await socket.rollContest({ contestId: contest.id, side, skill: of, ...rolled });
     setBusy(false);
     if (!answer.ok) showToast(answer.error, 'error');
   };
@@ -333,7 +383,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
         <div className={side === 'target' ? 'mt-1' : undefined}>
           <RollEntry expression={checkExpression(b)} headline={formatFormula(`1d20${formatModifier(b)}`)} at={skillLabel(of)} label={`Roll ${skillLabel(of)} for ${who.name}`}
             onRoll={busy || known === null ? undefined : () => void roll(side, of)}>
-            {known === null ? `Reading the bonus of ${who.name}` : `Tap the die to roll for ${who.name}`}
+            {known === null ? `Reading the bonus of ${who.name}` : views[side].realDice ? `Tap the die to type the roll of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>
         </div>
       </Block>
@@ -371,6 +421,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   return (
     <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${contest.kind === 'grapple' ? 'grapples' : 'shoves'} ${target.name}.`}>
+      {asked.dialog}
       <section aria-label={name} data-contest={contest.id}
         className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
         <div className="flex h-11 items-center">

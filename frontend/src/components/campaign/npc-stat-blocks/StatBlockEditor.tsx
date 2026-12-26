@@ -41,7 +41,7 @@ import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
 import EditorSections from '@/components/campaign/EditorSections';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { ABILITY_OF, damageGroups, reachParts, saveOf } from '@/components/campaign/map/creature/model';
-import { entrySymbol, INLINE, REACH, saveMark } from '@/components/campaign/map/creature/entryParts';
+import { entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark } from '@/components/campaign/map/creature/entryParts';
 
 export type StatSection = 'stats' | 'skills' | 'actions' | 'details';
 
@@ -298,8 +298,8 @@ function factsOf(entry: ActionEntry) {
   return [
     rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
     groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
-    reach.reach && <span><ArrowRightFromLine aria-hidden="true" className={REACH} />{reach.reach}</span>,
-    reach.range && <span><Ruler aria-hidden="true" className={INLINE} />{reach.range}</span>,
+    reach.reach && <span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />{reach.reach}</span>,
+    reach.range && <span><Ruler aria-hidden="true" {...RULER_INK} className={INLINE} />{reach.range}</span>,
     save && <span>{saveMark(save)}</span>,
   ].filter(Boolean);
 }

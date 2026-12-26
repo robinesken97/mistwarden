@@ -70,7 +70,8 @@ export interface ConcentrationCheck {
   dc?: number;
   damage?: number;
   spell: string;
-  result?: { total: number; passed: boolean };
+  /** `total` null: decided without a roll. */
+  result?: { total: number | null; passed: boolean };
 }
 
 /** Death saves at the table (useDeathSaves): the turn's prompt, and the last outcome said back. */

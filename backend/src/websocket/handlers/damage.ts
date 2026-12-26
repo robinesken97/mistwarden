@@ -17,7 +17,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { heldEffectsOn } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
-import { formOfToken, storedCreatureState, withDamageTaken } from '../../utils/creatureState';
+import { formOfToken, storedCreatureState, withDamageTaken, withSaveOwed } from '../../utils/creatureState';
 import { formDefenses } from '../../utils/creatureForms';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/evaluate';
@@ -36,6 +36,7 @@ import { promptTokenHit } from '../../services/eventPrompts';
 import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 // The same cycle.
 import { creatureAtZero, formEndedAtZero } from '../../services/creatureCombat';
+import { creatureHurt } from '../../services/creatureConcentration';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 // A cycle (it deals damage through this file), used at call time only.
 import { onTraitDeath } from '../../services/monsterTraits';
@@ -184,6 +185,9 @@ export async function damageToken(
     // The types it took, for a trait that stops on them (Regeneration; services/creatureCombat.ts).
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
     tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
+    // The save its concentration owes for the damage (utils/concentrationSaves.ts), in the same write.
+    const { token: hurt, owes: owesSave } = withSaveOwed(token, tokens[index]);
+    tokens[index] = hurt;
     const atZero = droppedToZero(hp.current, next.current) ? formEndedAtZero(tokens, tokenId, map) : null;
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(atZero?.tokens ?? tokens) } });
     // A DM-only effect among the sources is never told to the table.
@@ -191,7 +195,7 @@ export async function damageToken(
     const secret = hitBy.amount !== defended.amount || hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = !object && droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
     await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null);
-    return { hp: next, amount, dc, kept, token, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
+    return { hp: next, amount, dc, kept, token, owesSave, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
   });
   let saved: Awaited<ReturnType<typeof rollFortitude>> | null = null;
   let written = await write(null);
@@ -217,6 +221,7 @@ export async function damageToken(
   }
   if (written.dropped) await creatureAtZero(io, campaignId, mapId, written.dropped.token, written.dropped.formEnded);
   if (written.hp.current <= 0) await settleIncapacitated(campaignId, { tokenId });
+  if (written.owesSave) void creatureHurt(io, campaignId, mapId, tokenId);
   // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
   if (written.amount > 0) await controlSavesOnDamage(campaignId, { tokenId }, io, changed);
   if (written.killed && hit.attackerCharacterId) await onReducedToZero(io, campaignId, hit.attackerCharacterId, { tokenId, ...written.killed });

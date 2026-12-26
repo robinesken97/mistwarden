@@ -3,7 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -142,9 +142,14 @@ export interface CreatureUpdateRequest {
   legendaryMax?: number | null;
   resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
   daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
+  /** Its spell slots of a level, and the uses of a spell of "x/day" (`key`: the spell's name). */
+  slot?: { level: number } & ({ used: number } | { step: 1 | -1 });
+  spell?: { key: string } & ({ used: number } | { step: 1 | -1 });
   clearDamage?: true;
   /** A form its Shapechanger trait names; null for its true one. */
   form?: string | null;
+  /** Its concentration, sent alone: begun or ended by hand (with all it holds up), or the oldest save it owes rolled by the server or taken off. */
+  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss' };
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 
@@ -698,7 +703,7 @@ class SocketClient {
     return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean; typed?: TypedRoll; roll?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean } }): Promise<ScrollReadAck> {
+  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean; typed?: TypedRoll; byHand?: boolean; roll?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean } }): Promise<ScrollReadAck> {
     return this.askFor<ScrollReadAck>('item.scroll.read', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1229,8 +1234,13 @@ class SocketClient {
     return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** Real dice: what the server would roll for a check, for the number window; the same request with `typed` then makes it. */
+  askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel', data: object): Promise<AskedThrow> {
+    return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
-  rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage' }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
+  rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage'; typed?: TypedRoll }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
     return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1240,7 +1250,7 @@ class SocketClient {
   }
 
   /** A creature spends its action on the check that frees it from an effect or a grapple; the server rolls, and a success ends the effect. */
-  escapeEffect(data: { effectId: string; tokenId: string; requestId: string }): Promise<EscapeAck> {
+  escapeEffect(data: { effectId: string; tokenId: string; requestId: string; typed?: TypedRoll }): Promise<EscapeAck> {
     return this.askFor<EscapeAck>('effect.escape', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 

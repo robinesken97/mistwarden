@@ -131,7 +131,7 @@ export function walkArea(
 }
 
 /**
- * The combatant whose turn moving it spends: its concentration's character's token in the fight, else a token in the
+ * The combatant whose turn moving it spends: its concentration's character's or creature's token in the fight, else a token in the
  * fight its author controls (the one whose turn it is, where there are several); undefined where neither is in it.
  */
 function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string): Token | undefined {
@@ -139,7 +139,7 @@ function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string
   const fighting = new Set(fight.combatants.map((c) => c.tokenId));
   const inFight = tokens.filter((t) => fighting.has(t.id) && t.type !== 'object');
   const pick = (list: Token[]) => list.find((t) => t.id === fight.currentTokenId) ?? list[0];
-  const concentrating = area.concentrationOf ? inFight.filter((t) => t.characterId === area.concentrationOf) : [];
+  const concentrating = area.concentrationOf ? inFight.filter((t) => (t.characterId ?? t.id) === area.concentrationOf) : [];
   if (concentrating.length > 0) return pick(concentrating);
   const authored = area.authorId ? inFight.filter((t) => canControlToken('PLAYER', t.controlledBy, area.authorId!)) : [];
   return authored.length > 0 ? pick(authored) : undefined;

@@ -22,7 +22,7 @@ import socketService from '@/services/socket';
 import type { SheetProps } from '../types';
 import { aldric, bear, character } from './fixtures';
 
-const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn(), emitEffectHide: vi.fn(), emitEffectGiveBack: vi.fn(), escapeEffect: vi.fn() };
+const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn(), emitEffectHide: vi.fn(), emitEffectGiveBack: vi.fn(), escapeEffect: vi.fn(), askThrow: vi.fn() };
 /** Who looks, and the movement rule; no table without them. */
 const seat = vi.hoisted(() => ({ role: undefined as string | undefined, movement: undefined as string | undefined }));
 vi.mock('@/contexts/CampaignContext', async (original) => ({
@@ -373,6 +373,19 @@ describe('Dispel Magic', () => {
     await press(panel, 'Shield of Faith', 'Dispel Magic: Shield of Faith');
     return panel;
   };
+
+  it('with real dice asks for the check where the sheet cannot tell that the slot ends it, and sends the number', async () => {
+    localStorage.setItem('sheet-view:c1', '{"realDice":true}');
+    try {
+      socket.askThrow.mockResolvedValue({ ok: true, expression: '1d20+4' });
+      await dispel(caster(), { ok: true, ended: true });
+      await userEvent.type(await screen.findByLabelText('Total rolled'), '11');
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(socket.emitEffectDispel).toHaveBeenCalledWith({ id: 'fx-Shield of Faith', slotLevel: 3, casterCharacterId: 'c1', typed: { total: 15 } });
+    } finally {
+      localStorage.removeItem('sheet-view:c1');
+    }
+  });
 
   it('casts as the sheet\'s character and says a failed check', async () => {
     const panel = await dispel(caster(), { ok: true, ended: false, check: { dc: 14, total: 9 } });

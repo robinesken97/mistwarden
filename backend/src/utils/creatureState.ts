@@ -14,12 +14,15 @@
  * - `slotsUsed`: spell slots spent since the last long rest, by spell level (creatureSpells.ts);
  * - `spellsUsed`: uses spent of each spell that has uses a day, by its name, since the last long rest;
  * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration);
- * - `form`: the form of its Shapechanger trait it is in (creatureForms.ts), none for its true one, and its token's size in the true one.
+ * - `form`: the form of its Shapechanger trait it is in (creatureForms.ts), none for its true one, and its token's size in the true one;
+ * - `concentration`: the spell it concentrates on, in the shape a 5E sheet keeps it, with the saves it owes for damage
+ *   (concentrationSaves.ts). What it holds up is not kept twice: those effects and areas name the token (`concentrationOf`).
  *
  * The GM's alone: never sent to a player (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
  */
 
 import { DAMAGE_TYPES } from './rules/effects/model';
+import { withConcentrationSave, MAX_PENDING_CONCENTRATION_SAVES, type PendingConcentrationSave } from './concentrationSaves';
 import { MAX_TOKEN_SIDE, MIN_TOKEN_SIDE } from './tokenSize';
 import {
   dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
@@ -39,6 +42,20 @@ export interface CreatureCombatState {
   spellsUsed?: Record<string, number>;
   damagedBy?: string[];
   form?: { name: string; size: TokenSquares };
+  concentration?: CreatureConcentration;
+}
+
+/** What a creature concentrates on. */
+export interface CreatureConcentration {
+  spell: string;
+  /** The library's spell, where it is known. */
+  librarySpellId?: string;
+  /** When it began, by the server's clock. */
+  startedAt: string;
+  /** The round of the fight it began in; absent outside one. */
+  round?: number;
+  /** Constitution saves owed for damage, oldest first. */
+  pendingSaves?: PendingConcentrationSave[];
 }
 
 /** A token's size in squares of its map. */
@@ -67,6 +84,16 @@ function storedForm(value: unknown): CreatureCombatState['form'] {
   return typeof name === 'string' && name.length > 0 && name.length <= 100 && side(width) && side(height) ? { name, size: { width, height } } : undefined;
 }
 
+const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0;
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200;
+function storedConcentration(value: unknown): CreatureConcentration | undefined {
+  const { spell, librarySpellId, startedAt, round, pendingSaves } = rec(value);
+  if (!text(spell) || !text(startedAt)) return undefined;
+  const owed = (Array.isArray(pendingSaves) ? pendingSaves : []).map(rec)
+    .flatMap(({ dc, damage }) => (whole(dc) && whole(damage) ? [{ dc, damage }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
+  return { spell, ...(text(librarySpellId) && { librarySpellId }), startedAt, ...(whole(round) && { round }), ...(owed.length > 0 && { pendingSaves: owed }) };
+}
+
 /** The state as stored, each field checked; a field that is not well formed is none. */
 export function readCreatureState(value: unknown): CreatureCombatState {
   const v = rec(value);
@@ -82,6 +109,7 @@ export function readCreatureState(value: unknown): CreatureCombatState {
     spellsUsed: counts(v.spellsUsed),
     damagedBy: damagedBy?.length ? damagedBy : undefined,
     form: storedForm(v.form),
+    concentration: storedConcentration(v.concentration),
   };
   return Object.fromEntries(Object.entries(state).filter(([, x]) => x !== undefined)) as CreatureCombatState;
 }
@@ -136,6 +164,8 @@ export interface CreatureView {
   multiattack: ReturnType<typeof multiattackOf>;
   lair: ReturnType<typeof lairOf>;
   damagedBy: string[];
+  /** The spell it concentrates on, the round it began in, and the saves it owes. */
+  concentration: Omit<CreatureConcentration, 'startedAt'> | null;
   /** Null where its stat block names no forms. `current` null: its true one. `unusable`: the entries it cannot use as it is. */
   form: { current: string | null; options: Array<Pick<CreatureForm, 'name' | 'size'>>; noActions: boolean; unusable: ReturnType<typeof entriesOfOtherForms> } | null;
 }
@@ -151,6 +181,7 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
   const spells = spellcastingOf(statBlock);
   const forms = creatureForms(statBlock);
   const inForm = formNamed(statBlock, state.form?.name);
+  const { startedAt: _at, ...held } = state.concentration ?? {};
   return {
     recharge: rechargeEntries(statBlock).map((e) => {
       const rolled = spent.has(e.key) ? state.rechargeRolled?.[e.key] : undefined;
@@ -170,6 +201,7 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
     multiattack: multiattackOf(statBlock),
     lair: lairOf(statBlock),
     damagedBy: state.damagedBy ?? [],
+    concentration: state.concentration ? (held as CreatureView['concentration']) : null,
     form: forms.length || state.form
       ? { current: state.form?.name ?? null, options: forms.map(({ name, size }) => ({ name, size })), noActions: !!inForm?.noActions, unusable: entriesOfOtherForms(statBlock, inForm) }
       : null,
@@ -362,4 +394,20 @@ export function restState(statBlock: unknown, stored: unknown, rest: 'short' | '
 export function withDamageTaken(stored: unknown, types: readonly string[]): CreatureCombatState {
   const state = readCreatureState(stored);
   return readCreatureState({ ...state, damagedBy: [...(state.damagedBy ?? []), ...types] });
+}
+
+/** A token's hit points and concentration as a 5E sheet has them, for the rules both share. */
+const likeSheet = (token: { hp?: { current: number; max: number; temp?: number } | null }, concentration: CreatureConcentration | undefined) =>
+  ({ hp: token.hp ? { current: token.hp.current, maximum: token.hp.max, temporary: token.hp.temp ?? 0 } : undefined, concentration });
+
+/**
+ * `after` with the Constitution save it owes where its hit points fell from `before`'s while it concentrates, by the
+ * rule a sheet's follow (concentrationSaves.ts withConcentrationSave). `owes`: a save was added.
+ */
+export function withSaveOwed<T extends { hp?: { current: number; max: number; temp?: number } | null; creatureState?: CreatureCombatState | null }>(before: T, after: T): { token: T; owes: boolean } {
+  const held = readCreatureState(after.creatureState).concentration;
+  if (!held) return { token: after, owes: false };
+  const next = withConcentrationSave(likeSheet(before, readCreatureState(before.creatureState).concentration), likeSheet(after, held)).concentration!;
+  if (next === held) return { token: after, owes: false };
+  return { token: { ...after, creatureState: storedCreatureState({ ...readCreatureState(after.creatureState), concentration: next }) }, owes: !!next.pendingSaves?.length };
 }

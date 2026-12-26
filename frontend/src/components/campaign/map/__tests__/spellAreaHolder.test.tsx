@@ -1,0 +1,38 @@
+// Added for Mistwarden on 2026-12-25.
+/** Whose concentration the Spell area card offers to hold an area: for the DM a creature with a stat block too, for a player a character alone. */
+import { useState } from 'react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { describe, expect, it } from 'vitest';
+import type { Token } from '@/types';
+import SpellAreaCard, { useAreaChoices, type AreaChoices } from '../SpellAreaCard';
+
+const token = (id: string, over: object) => ({ id, name: id, type: 'npc', controlledBy: 'p1', characterId: null, ...over }) as unknown as Token;
+const TOKENS = [token('Aria', { characterId: 'char-aria' }), token('Hedge Mage', { id: 'mage-token', statBlock: {} }), token('Rat', {})];
+let choices: AreaChoices;
+function Card({ isGM }: { isGM: boolean }) {
+  choices = useAreaChoices();
+  const [config, setConfig] = useState<never>({ shape: 'sphere', sizeFt: 20, widthFt: 5, element: 'none', animated: false } as never);
+  return (
+    <SpellAreaCard campaignId={undefined} isGM={isGM} mayDraw coarsePointer={false} userId="p1" tokens={TOKENS} config={config} setConfig={setConfig as never} anchored={false} clearAnchor={() => {}}
+      snap setSnap={() => {}} persist setPersist={() => {}} choices={choices} areas={{ areas: [], mayErase: () => false } as never} onSpell={() => {}} onCleared={() => {}} />
+  );
+}
+const offered = async (isGM: boolean) => {
+  render(<QueryClientProvider client={new QueryClient()}><Card isGM={isGM} /></QueryClientProvider>);
+  act(() => choices.setConcentrationOf('char-aria'));
+  await userEvent.click(screen.getByRole('combobox', { name: 'Concentration' }));
+  return screen.getAllByRole('option').map((o) => o.textContent);
+};
+
+describe('the caster of an area', () => {
+  it('is for the DM a character or a creature with a stat block, by its token', async () => {
+    expect((await offered(true)).slice(1)).toEqual(['Aria', 'Hedge Mage']);
+    await userEvent.click(screen.getByRole('option', { name: 'Hedge Mage' }));
+    expect(choices.concentrationOf).toBe('mage-token');
+  });
+  it('is for a player a character alone', async () => {
+    expect((await offered(false)).slice(1)).toEqual(['Aria']);
+  });
+});

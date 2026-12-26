@@ -470,6 +470,10 @@
   gap: 1.5mm;
   white-space: nowrap;
 }
+/* The last part's figure ends where every other field ends. */
+.pp-field .pp-parts {
+  margin-right: -6px;
+}
 .pp-field .pp-write {
   vertical-align: middle;
   /* The box never makes its line taller: "of 35" stays on the baseline of the words beside it. */
@@ -784,6 +788,7 @@ p.pp-marks-grid {
 
 /* Equipment: coins at the head, then small group lines over rows of two things each. */
 .pp-coins {
+  margin-bottom: 2mm;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -820,49 +825,98 @@ p.pp-marks-grid {
   flex: 1;
   border-top: 0.5pt solid var(--pp-rule);
 }
-.pp-item-row {
+/* Equipment: one list, every item on the same columns (the head's too), in the look of the Attacks table. */
+.pp-inv {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 6mm;
-}
-.pp-item {
-  display: grid;
-  grid-template-columns: 8mm 1fr;
-  align-content: start;
-  gap: 0 1.5mm;
-  padding-block: 0.6mm;
-  border-bottom: 0.5pt solid #ddd;
+  grid-template-columns: 15mm 54mm minmax(0, 1fr) 13mm;
+  column-gap: 2mm;
+  align-items: center;
   font-size: 9pt;
+  padding: 0.8mm 1mm;
 }
-.pp-item[data-weighs] {
-  grid-template-columns: 8mm 1fr auto;
+.pp-inv[data-weighs] {
+  grid-template-columns: 15mm 54mm minmax(0, 1fr) 13mm 14mm;
 }
-.pp-item-qty,
-.pp-item-weight {
+.pp-inv-head {
+  font-weight: 600;
   color: var(--pp-muted);
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  border-bottom: 0.75pt solid var(--pp-rule);
+  padding-block: 0.5mm;
 }
-.pp-item-qty {
-  text-align: left;
+.pp-inv-head .pp-inv-item-head {
+  padding-left: 5mm;
 }
-.pp-item [role='img'] {
-  margin-left: 1.5mm;
+.pp-inv-item {
+  border-bottom: 0.5pt solid #ddd;
 }
-.pp-item [role='img'] > .pp-ico {
+.pp-inv-tick {
+  display: flex;
+  justify-content: center;
+}
+.pp-inv-name {
+  display: grid;
+  grid-template-columns: 5mm minmax(0, 1fr);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.pp-inv-name .pp-ico {
   margin-right: 0;
 }
-/* Equipped: a full circle, a border as a browser leaves backgrounds out. */
-.pp-equipped {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  border: 1.3mm solid var(--pp-ink);
-  border-radius: 50%;
+.pp-inv-weight {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--pp-muted);
+  font-variant-numeric: tabular-nums;
 }
-.pp-marks .pp-equipped {
-  margin: 0;
+.pp-inv-half {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2mm;
+  min-width: 0;
+}
+.pp-inv-half:nth-child(2) {
+  padding-right: 2mm;
+}
+.pp-inv-half:nth-child(3) {
+  grid-column: 3 / -1;
+}
+/* The coin of a price is a background, which a browser leaves out. */
+.pp-inv i[class*='bg-coin'] {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pp-capital {
+  text-transform: capitalize;
+}
+.pp-charges .pp-circles {
+  margin-left: 1mm;
+}
+/* Under an item, from the names' line: the curse, the player's note, a magic item's text. */
+.pp-inv-about {
+  padding: 0 1mm 0.8mm calc(1mm + 15mm + 2mm + 5mm);
+  font-size: 8pt;
+}
+.pp-inv-about > * + * {
+  margin-top: 0.8mm;
+}
+.pp-inv-text p {
+  margin: 0 0 1mm;
+}
+.pp-inv-text :is(ul, ol) {
+  margin: 0 0 1mm;
+  padding-left: 4mm;
+  list-style: revert;
+}
+.pp-inv-text table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pp-inv-text :is(th, td) {
+  border-bottom: 0.5pt solid #ddd;
+  padding: 0.25mm 0.5mm;
+  text-align: left;
+  vertical-align: top;
 }
 /* Personality: four tiles, two by two. */
 .pp-quad {
@@ -975,7 +1029,7 @@ p.pp-marks-grid {
  * Running text is justified with hyphens, everywhere on the paper alike (Robin 25.12.). A tile's short word, values and tables stay as they are.
  * shortcut: the browser hyphenates by the page's language, English; a story in another language breaks by English rules until a sheet knows its own.
  */
-:is(.pp-md, .pp-entries, .pp-card-text, .pp-feat-line, .pp-quad .pp-text[data-long], .pp-text:not(.pp-quad .pp-text)) {
+:is(.pp-md, .pp-entries, .pp-card-text, .pp-inv-text, .pp-feat-line, .pp-quad .pp-text[data-long], .pp-text:not(.pp-quad .pp-text)) {
   text-align: justify;
   -webkit-hyphens: auto;
   hyphens: auto;

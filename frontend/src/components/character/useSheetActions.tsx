@@ -24,7 +24,7 @@ import { choiceSymbol } from '@/utils/optionIcons';
 import { dieForExpression } from '@/utils/rollFormula';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
-import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect } from '@/types';
+import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
 import { longRestHeals } from '@/utils/rules/tableRules';
 import { sameSpell } from '@/utils/rules/castingTime';
 import type { Advancement } from '@/types/librarySources';
@@ -109,6 +109,8 @@ export interface SheetActionsOptions {
   rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /** Real dice: the player's own total for a roll the sheet acts on; null where they cancel. */
   askTotal?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
+  /** Real dice, for a roll the server takes as typed (useAskRoll `typedRoll`). */
+  askTyped?: (expression: string, purpose: string, look: AskLook) => Promise<TypedRoll | null>;
   /**
    * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts) and spends the value, both checked by the server (at a table in the
    * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
@@ -198,7 +200,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext, rollName, onRoll, visible = true }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext, rollName, onRoll, visible = true }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -697,7 +699,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
-  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, atTable: campaign?.automation?.dice === 'table', filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
+  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, typedRoll: askTyped, filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
 
   // Spells held until they go off (backend services/heldSpells.ts): one let go by its reaction, and a casting time of a minute or more.
   const { readied, casting } = combatant?.economy ?? {};

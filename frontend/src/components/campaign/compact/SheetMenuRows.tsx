@@ -69,11 +69,9 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
               <BlockHeader key={item.id} as="p" tone="menu" className="px-4 pt-4 pb-3 h-auto! select-none">{item.label}</BlockHeader>
             );
           case 'text':
-            return (
-              <p key={item.id} className="px-4 py-3 text-sm italic text-ink-muted select-none">
-                {item.label}
-              </p>
-            );
+            return item.note
+              ? <div key={item.id} className="flex items-center gap-3 px-4 py-3 text-base text-ink-secondary select-none">{item.icon && <item.icon className="h-5 w-5 shrink-0" />}<MenuNote label={item.label} note={item.note} /></div>
+              : <p key={item.id} className="px-4 py-3 text-sm text-ink-muted italic select-none">{item.label}</p>;
           case 'command': {
             const Icon = item.icon;
             const opens = item.children !== undefined;

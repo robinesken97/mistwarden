@@ -126,18 +126,20 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     ...(props.onRoll ? [{ label: 'Roll real dice', checked: realDice, run: () => view.set({ realDice: !realDice }) }] : []),
   ];
 
-  // Real dice: initiative is asked for. A player has no way to put a typed one on the tracker (initiative.set is the DM's).
+  // Real dice: initiative is asked for and put on the tracker; where there is no place for it, it is said to the DM.
   const asked = useAskRoll();
   const showToast = useOptionalToast();
-  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
+  const combatant = useGameStore((s) => s.combat.combatants.find((c) => c.characterId === props.character.id));
   const socket = useOptionalWebSocket()?.socket;
   const isGm = useOptionalCampaign()?.userRole === 'GM';
   const initiativeByHand = async (spec: NonNullable<HeadStat['roll']>) => {
     const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, props.character.gameSystem, spec.test);
-    const total = await asked.total(inMode.expression, inMode.purpose, { title: 'Initiative', icon: Zap });
-    if (total === null) return;
-    if (isGm && socket && combatant) socket.emitInitiativeSet({ tokenId: combatant.tokenId, mapId: combatant.mapId, value: total });
-    else showToast?.(`Tell your DM: ${total}.`, 'info');
+    const rolled = await asked.typedRoll(inMode.expression, inMode.purpose, { title: 'Initiative', icon: Zap });
+    if (!rolled) return;
+    const at = combatant && { tokenId: combatant.tokenId, mapId: combatant.mapId };
+    if (isGm && socket && at) socket.emitInitiativeSet({ ...at, value: rolled.total });
+    else if (socket && at && combatant.initiative == null) socket.emitInitiativeRoll({ ...at, typed: rolled });
+    else showToast?.(`Tell your DM: ${rolled.total}.`, 'info');
   };
 
   const [dialog, setDialog] = useState<SheetWindow | null>(null);

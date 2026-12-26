@@ -17,7 +17,7 @@
  */
 import { useState, type FC } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -66,15 +66,27 @@ const paladin = sheetOf({
 });
 
 const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() };
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean };
+/** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
+const held: ((ok: boolean) => void)[] = [];
+let picks: Record<string, { name: string; id: string }[]> = {};
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; hold?: () => boolean };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
+  picks = riderPicks[0];
   const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
+  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
+    roll.record(uses);
+    if (refuse) return false;
+    setSheet((now) => recordRiderUses(now, uses));
+    if (!hold?.()) return true;
+    const ok = await new Promise<boolean>((answer) => { held.push(answer); });
+    if (!ok) setSheet((now) => uses.reduce((left, u) => takeBackRiderUse(left, u.id, u.spend), now));
+    return ok;
+  }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
   return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
@@ -100,6 +112,24 @@ describe('Attacks', () => {
     cleanup();
     draw({ start: sheetOf({ attacks: [...unarmed, { name: 'Claw', attackBonus: 2, damageRoll: '1d4' }] }) });
     expect(titles()).toEqual(['Unarmed Strike', 'Claw']);
+  });
+
+  it('starts every roll of a stacked attack on one line: 12 after each die, 8 only beside each other', () => {
+    // The gap a roll has where it stands: the stacked one once its rolls say they broke.
+    const gaps = () => [...document.querySelector('[data-rolls]')!.querySelectorAll('[data-roll-line]')].map((line) =>
+      (line.closest('[data-stacked]') && line.className.includes('[[data-stacked]_&]:gap-3') ? 'gap-3' : line.className.match(/(?:^| )(gap-\d)(?: |$)/)![1]));
+    draw({ start: paladin });
+    expect(gaps().slice(0, 2)).toEqual(['gap-3', 'gap-2']);
+    cleanup();
+    // jsdom lays nothing out: the damage column is put under the die to hit.
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get(this: HTMLElement) { return this.previousElementSibling ? 48 : 0; } });
+    try {
+      draw({ start: paladin });
+      expect(gaps().length).toBeGreaterThan(1);
+      expect(new Set(gaps())).toEqual(new Set(['gap-3']));
+    } finally {
+      delete (HTMLElement.prototype as { offsetTop?: number }).offsetTop;
+    }
   });
 
   it('offers the −5 / +10 option on the heavy weapon only; on, it takes 5 from the roll and adds 10 to the damage', async () => {
@@ -561,6 +591,60 @@ describe('with real dice', () => {
     expect(roll.record).toHaveBeenCalledTimes(2);
   });
 
+  it('smites again in the same turn with one more slot, asks anew, and off gives back only that one', async () => {
+    fight();
+    draw({ start: paladin, realDice: true });
+    const again = () => screen.queryByRole('button', { name: 'Divine Smite again on Longsword' });
+    expect(again()).toBeNull();
+    await userEvent.click(smite());
+    await userEvent.click(screen.getByRole('switch', { name: 'Undead or fiend' }));
+    expect(screen.queryByRole('button', { name: 'Slot level for Divine Smite' })).toBeNull();
+    await userEvent.click(again()!);
+    expect(roll.record.mock.calls.map(([uses]) => uses[0].spend)).toEqual([1, 1]);
+    expect(roll.record.mock.calls[1]![0][0].id).not.toBe(roll.record.mock.calls[0]![0][0].id);
+    expect(screen.getByRole('switch', { name: 'Undead or fiend' })).not.toBeChecked();
+    await userEvent.click(smite());
+    expect(screen.getByRole('button', { name: 'Slot level for Divine Smite' }).title).toBe('3 slots left');
+  });
+
+  it.each([['first', [0, 1]], ['last', [1, 0]]])('leaves one pick of the smite where two Agains fail to save, the %s one first', async (_, order) => {
+    fight();
+    let holding = false;
+    held.length = 0;
+    draw({ start: paladin, realDice: true, hold: () => holding });
+    await userEvent.click(smite());
+    holding = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Divine Smite again on Longsword' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Divine Smite again on Longsword' }));
+    for (const i of order) await act(async () => { held[i]!(false); });
+    const saved = roll.record.mock.calls[0]![0][0].id;
+    expect(Object.values(picks).flat().map((p) => p.id)).toEqual([saved]);
+  });
+
+  it('has no second smite where the level chosen is out of slots and no other is left', async () => {
+    fight();
+    const last = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 } } as never } };
+    draw({ start: last, realDice: true });
+    await userEvent.click(smite());
+    expect(screen.getByRole('button', { name: 'Divine Smite again on Longsword' })).toBeDisabled();
+  });
+
+  it('opens the level window at the switch where Again finds no slot of that level left', async () => {
+    fight();
+    const low = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 0 } } as never } };
+    draw({ start: low, realDice: true });
+    await userEvent.click(smite());
+    await userEvent.click(within(await screen.findByRole('dialog')).getByText(/^1st/));
+    const anchors: Element[] = [];
+    const real = Element.prototype.getBoundingClientRect;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { anchors.push(this); return real.call(this); });
+    const again = screen.getByRole('button', { name: 'Divine Smite again on Longsword' });
+    await userEvent.click(again);
+    await screen.findByRole('dialog');
+    spy.mockRestore();
+    expect(anchors.some((el) => el !== document.body && el.contains(again))).toBe(true);
+  });
+
   it('asks about Undead or Fiend under the switch, without a window, and leaves the slot as it was', async () => {
     fight();
     draw({ start: paladin, realDice: true });
@@ -601,6 +685,32 @@ describe('with real dice', () => {
     await userEvent.click(smite());
     expect(smite()).not.toBeChecked();
     expect(smite()).toBeDisabled();
+  });
+
+  // A smite never comes free and is never lost, whichever way the dice switch goes.
+  const nextTurn = () => act(() => useGameStore.setState(({ combat }) => ({ combat: { ...combat!, round: 2, turnId: 'r2-t' } as never })));
+
+  it('is off in a later turn also where real dice were turned off since: never the old slot twice', async () => {
+    fight();
+    const view = draw({ start: paladin, realDice: true });
+    await userEvent.click(smite());
+    nextTurn();
+    view.rerender(<Tab start={paladin} />);
+    expect(smite()).not.toBeChecked();
+    expect(button('Roll Longsword: damage 1d8+3')).toBeTruthy();
+  });
+
+  it('switches off a smite that was on with app dice when real dice are turned on, nothing spent', async () => {
+    fight();
+    const view = draw({ start: paladin });
+    await userEvent.click(smite());
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    expect(smite()).toBeChecked();
+    view.rerender(<Tab start={paladin} realDice />);
+    expect(smite()).not.toBeChecked();
+    expect(screen.queryByText(/slot spent/)).toBeNull();
+    expect(screen.getByRole('img', { name: 'Longsword: damage 1d8+3' })).toBeTruthy();
+    expect(roll.record).not.toHaveBeenCalled();
   });
 
   it('says Sneak Attack is used for the turn once its switch is on', async () => {

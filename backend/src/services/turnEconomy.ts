@@ -68,6 +68,7 @@
  * Who may: the GM, or the player who controls the token (canControlToken).
  */
 
+import { typedExpression, typedWords } from './typedRolls';
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
@@ -89,7 +90,7 @@ import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
-import { skillCheck } from './effectClock';
+import { d20Ruling, skillCheck, type D20Ruling } from './effectClock';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
@@ -209,7 +210,7 @@ export async function emitToTokenPeople(io: Server, campaignId: string, controll
   await bestEffort(event, async () => {
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' || (role === 'PLAYER' && !!userId && controllers.includes(userId))) s.emit(event, typeof payload === 'function' ? payload(role) : payload);
+      if (role === 'GM' || (role === 'PLAYER' && !!userId && controllers.includes(userId))) s.emit(event, typeof payload === 'function' ? payload(role, userId) : payload);
     }
   });
 }
@@ -546,7 +547,7 @@ export function markSurprised(campaignId: string, tokenId: string, surprised: bo
 // ── Grapple and Shove ──
 
 export type ContestSkill = 'athletics' | 'acrobatics';
-export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null }
+export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null; /** As sent to who rolls this side: for real dice. */ d20?: Partial<Record<ContestSkill, D20Ruling>> }
 
 /** A Grapple or Shove contest, as `contest.state` sends it. */
 export interface Contest {
@@ -591,7 +592,37 @@ export const contestWinner = (attacker: number, target: number): 'attacker' | 't
 
 const skillName = (skill: ContestSkill) => (skill === 'athletics' ? 'Athletics' : 'Acrobatics');
 
-const sendContest = (io: Server, held: HeldContest) => emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', held.contest);
+const SIDES = ['attacker', 'target'] as const;
+type Ruled = Partial<Record<(typeof SIDES)[number], Partial<Record<ContestSkill, D20Ruling>>>>;
+
+/** The d20 of each side still to roll, by skill, as the server would roll it: for real dice, which only a sheet's creature has. */
+async function contestRulings({ campaignId, contest }: HeldContest): Promise<Ruled> {
+  const ruled: Ruled = {};
+  await bestEffort('contest.d20', async () => {
+    const tokens = (await mapTokens(campaignId, contest.mapId))?.tokens ?? [];
+    for (const side of SIDES) {
+      const token = contest[side].total === null && !contest.result ? tokens.find((t) => t.id === contest[side].tokenId && t.characterId) : undefined;
+      if (!token) continue;
+      for (const skill of side === 'attacker' ? ['athletics'] as const : ['athletics', 'acrobatics'] as const) {
+        const d20 = d20Ruling((await skillCheck(campaignId, token, skill, skill === 'athletics' ? 'str' : 'dex', '1d20', false, [], false)).ruled);
+        if (d20) ruled[side] = { ...ruled[side], [skill]: d20 };
+      }
+    }
+  });
+  return ruled;
+}
+
+/** The contest as one member is sent it: the d20 of the sides they roll for (the DM: both), nobody else's. */
+const asSent = (held: HeldContest, ruled: Ruled, role: string | undefined, userId: string | undefined): Contest => {
+  const mine = (side: (typeof SIDES)[number]) => (ruled[side] && (role === 'GM' || held.controllers[SIDES.indexOf(side)] === userId)
+    ? { ...held.contest[side], d20: ruled[side] } : held.contest[side]);
+  return { ...held.contest, attacker: mine('attacker'), target: mine('target') };
+};
+
+async function sendContest(io: Server, held: HeldContest): Promise<void> {
+  const ruled = await contestRulings(held);
+  await emitToTokenPeople(io, held.campaignId, held.controllers, 'contest.state', (role: string, userId?: string) => asSent(held, ruled, role, userId));
+}
 
 export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 
@@ -720,11 +751,14 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   // players who are, by sight (utils/logVisibility.ts), as a zone's dice do (services/areaZones.ts zoneDamage).
   const sight = token.visible === false ? null : await playersSeeing(actor.campaignId, token.id);
   const kept = !!sight && !sight.every;
-  const { expression, floor } = await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression);
+  // A typed total holds its bonus and whatever else counted: the player rolled it.
+  const { typed } = data;
+  const { expression, floor } = typed ? { expression: typedExpression(typed), floor: undefined }
+    : await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression!);
   const rolled = await rollForMember(io, actor, {
     expression,
     characterName: token.name,
-    purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})`,
+    purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})${typed ? typedWords(typed) : ''}`,
     kind: 'check',
     tokenId: token.id,
     mapId: contest.mapId,
@@ -784,10 +818,16 @@ async function shovePush(io: Server, held: HeldContest): Promise<NonNullable<Con
 
 /** The open contests a member is part of: every one for the GM, those with a token they control for a player. */
 export function openContests(campaignId: string, role: string | undefined, userId: string | undefined): Contest[] {
-  return campaignContests(campaignId)
-    .filter((h) => role === 'GM' || (role === 'PLAYER' && !!userId && h.controllers.includes(userId)))
-    .map((h) => h.contest);
+  return heldFor(campaignId, role, userId).map((h) => h.contest);
 }
+const heldFor = (campaignId: string, role: string | undefined, userId: string | undefined) => campaignContests(campaignId)
+  .filter((h) => role === 'GM' || (role === 'PLAYER' && !!userId && h.controllers.includes(userId)));
+
+/** openContests as this member is sent it again after a reload, with the d20 of their own sides. */
+export const openContestsAsSent = (campaignId: string, role: string | undefined, userId: string | undefined): Promise<Contest[]> =>
+  Promise.all(heldFor(campaignId, role, userId).map(async (h) => ({ h, ruled: await contestRulings(h) })))
+    // Read after the wait: a contest that ended meanwhile is not opened again.
+    .then((all) => all.filter(({ h }) => contests.has(h.contest.id)).map(({ h, ruled }) => asSent(h, ruled, role, userId)));
 
 /** Forget every open contest (tests). */
 export function clearContests(): void {

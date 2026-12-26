@@ -5,6 +5,8 @@
  * services/reactions.ts, validators/economy.ts).
  */
 
+import type { TypedRoll } from '.';
+import type { D20Ruling } from './tableCards';
 import type { MoveMode } from '@/utils/movementCost';
 import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
 
@@ -188,7 +190,7 @@ export type EconomyEquipAck =
   | { ok: false; error: string };
 
 export type ContestSkill = 'athletics' | 'acrobatics';
-export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null }
+export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null; /** As sent to who rolls this side. */ d20?: Partial<Record<ContestSkill, D20Ruling>> }
 
 /** A Grapple or Shove contest, as `contest.state` sends it to the DM and the players of both tokens. */
 export interface Contest {
@@ -226,7 +228,9 @@ export interface ContestRollRequest {
   contestId: string;
   side: 'attacker' | 'target';
   skill: ContestSkill;
-  expression: string;
+  expression?: string;
+  /** Rolled with real dice (the sheet's switch), in place of `expression`. */
+  typed?: TypedRoll;
 }
 
 export type ContestAck = { ok: true; contest: Contest } | { ok: false; error: string };
