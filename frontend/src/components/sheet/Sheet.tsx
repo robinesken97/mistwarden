@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * The new character sheet: the shared head (components/sheet-head), four tabs and their bodies. It takes the old view's
- * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1100 px (SheetFrame).
+ * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1000 px (SheetFrame).
  */
 
 import { useId, useRef, useState, type FC, type MouseEvent, type ReactNode, type UIEvent } from 'react';
@@ -56,6 +56,9 @@ const FACT_ICON: Record<Exclude<HeadStat['id'], 'climb'>, LucideIcon> = { ac: Sh
 const RING_TONE = { concentration: 'concentration', harms: 'harm', helps: 'plain', plain: 'plain' } as const;
 /** As many state rings as fit beside the name; more are counted in a "+N". */
 const RINGS_SHOWN = 3;
+/** The wide band's left side: name and hit points in one row, the facts under them, beside them from 1400 px. */
+const BAND_LEFT = 'grid min-w-0 content-center grid-cols-[minmax(0,1fr)_12rem] items-center gap-x-8 gap-y-3 pr-6 min-[1400px]:grid-cols-[minmax(0,1fr)_12rem_16rem] [&>*]:col-span-full [&>:first-child]:col-span-1 [&>:first-child]:col-start-1 [&>:first-child]:row-start-1';
+const BAND_FACTS = '[&>[data-head-facts]]:mt-0 min-[1400px]:col-span-1! min-[1400px]:col-start-3 min-[1400px]:row-start-1';
 
 interface Props extends SheetProps {
   /** A dev page's sample tabs in place of the real ones. */
@@ -66,7 +69,7 @@ interface Props extends SheetProps {
   switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
   /** After the menu, in the full head and the shrunk one: the panel's fold button. */
   end?: ReactNode;
-  /** The sheet's own page on a wide screen: the head's block beside the tabs' blocks, in place of the tab bar. */
+  /** The sheet's own page on a wide screen: one page over the full width, the head a band, each tab's groups side by side. */
   wide?: boolean;
 }
 
@@ -155,22 +158,27 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
     : core.onOwnPage ? `Damage goes to ${core.held.name} first. Change hit points ${props.form ? 'there' : 'at the table'}.`
     : `Damage past 0 goes to ${core.data.characterName || props.character.name}, and the form ends.`;
 
-  const showEffects = () => (wide ? root.current?.querySelector('[data-sheet-column="effects"]')?.scrollIntoView({ block: 'nearest' }) : column ? jump('effects') : setTab('effects'));
+  const showEffects = () => (column ? jump('effects') : setTab('effects'));
   // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
   const fullHead = (
-    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'pb-4')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
+    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'grid grid-cols-[minmax(0,1fr)_27rem] px-6 pb-3')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
+      {/* The wide band: who and how well at the left, the abilities and the turn at the right. In the panel both are no boxes. */}
+      <div className={wide ? BAND_LEFT : 'contents'}>
       <HeadName name={head.name} type={head.type} identity={head.identity} rings={<Rings head={head} onPick={showEffects} />} buttons={menu} note={props.standInNote}
         {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
       <FormSwitch props={props} core={core} onPage={showPage} />
+      <div className={wide ? 'col-start-2 row-start-1 col-span-1! self-center [&_[data-head-hp]]:mt-0' : 'contents'}>
       {head.hp && (
         <Hinted hint={hpHint}>
           <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen), buttonProps: { 'aria-expanded': hpOpen } })}
             {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
         </Hinted>
       )}
+      </div>
       {/* Under the dying block, whose hand row it takes the place of. */}
       <HeadDown props={props} core={core} roll={sheetRoll} hpOpen={hpOpen} />
       <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
+      <div className={wide ? BAND_FACTS : 'contents'}>
       <HeadFacts facts={head.facts.map((f) => {
         const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
         return {
@@ -179,11 +187,15 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
           ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: realDice ? { onClick: () => void initiativeByHand(f.roll!) } : initiative(sheetRoll, f.roll, props) }),
         };
       })} />
-      <HeadAbilities quiet={!props.onRoll}
+      </div>
+      </div>
+      <div className={wide ? 'min-w-0 self-center border-l border-hairline pl-6' : 'contents'}>
+      <HeadAbilities flat={wide} quiet={!props.onRoll}
         abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && !realDice && { buttonProps: press(sheetRoll, a.check, props) }) }))}
         saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && (realDice ? { still: true } : { buttonProps: press(sheetRoll, save, props) })) }))}
       />
       {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
+      </div>
     </div>
   );
   // One sticky foot for both: two of their own would lie on each other.
@@ -194,7 +206,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const bodyOf = (tabId: SheetTabId) => {
     const Body = content?.[tabId] ?? TABS[tabId];
     return (
-      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={{ ...props, column, realDice }}
+      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={{ ...props, column, wide, realDice }}
         openRow={{ key: openRows[tabId] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [tabId]: rows[tabId] === key ? null : key })) }} />
     );
   };
@@ -209,12 +221,18 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
 
   return (
     <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
-      className={wide ? 'h-full min-h-0' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
+      className={wide ? 'h-full min-h-0 bg-surface' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
       {asked.dialog}
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
-      <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={bodyOf} onUse={setTab}
-        headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={column ? jump : setTab} flush={collapsed} />}
+      <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={bodyOf}
+        headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={column ? jump : setTab} flush={collapsed || wide} flat={wide} />}
+        shrunk={(onOpen) => (
+          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={onOpen} viewOnly={viewOnly} {...(mode && { mode })}
+            end={<div className="flex items-center gap-2">{head.rings.filter((ring) => ring.tone === 'concentration').map((ring) => (
+              <HeadState key={ring.key} label={ring.label} tone={RING_TONE[ring.tone]} onClick={showEffects}>{ring.state && <StateIcon name={ring.state.icon} size={18} />}</HeadState>
+            ))}{menu}</div>} />
+        )}
         {...(column && { column, tail: <NotesContent props={props} core={core} title="Notes" /> })}
         scroller={{ ref: fadeRef, ...(column ? { onScroll: spy, onTouchStart: forget, onWheel: forget } : { onScroll }), ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
     </div>

@@ -202,7 +202,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       : paused ? 'The session is paused. Rolls stay on this page.'
         : 'Not joined to the table. Rolls stay on this page.'
     : 'No campaign. Rolls stay on this page and in this browser.';
-  const wide = useMediaQuery('(min-width: 1100px)');
+  const wide = useMediaQuery('(min-width: 1000px)');
   const phone = useMediaQuery('(max-width: 639px)');
   // A phone at an analog table: everything in one column until the player chooses otherwise.
   const narrow = useMediaQuery('(max-width: 699px)');
@@ -218,7 +218,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
         } />
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
         {!host.canEdit && <p className="mx-auto pb-2 text-sm text-ink-secondary">{characterEditRefusal(me, character)} The sheet is read only here.</p>}
-        <div data-play-sheet className={cn('min-h-0 w-full flex-1', !wide && 'mx-auto max-w-[30rem] overflow-hidden border-float-edge sm:rounded-2xl sm:border')}>
+        <div data-play-sheet className={cn('min-h-0 w-full flex-1', wide ? 'overflow-hidden rounded-2xl border border-float-edge' : 'mx-auto max-w-[30rem] overflow-hidden border-float-edge sm:rounded-2xl sm:border')}>
           <InstanceLibraryContext.Provider value={!campaignId}>
             <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
               <Sheet

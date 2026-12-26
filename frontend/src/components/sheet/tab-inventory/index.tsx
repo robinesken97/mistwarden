@@ -883,13 +883,14 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && 'mt-3')}>{live?.equipNote}</p>
       {!inventory.length && !live?.addItems && <Hint className="mt-4">No items.</Hint>}
       {groups.held.length > 0 && (
-        <RowGroup as="div" title="Worn and held" className={cn(core.onOwnPage && OUT_OF_USE)}>
+        <RowGroup as="div" data-inventory-group="worn" title="Worn and held" className={cn(core.onOwnPage && OUT_OF_USE)}>
           {groups.held.map((index) => renderRow('held', index))}
         </RowGroup>
       )}
       {(groups.attuned.length > 0 || attunable.length > 0) && (
         <RowGroup
           as="div"
+          data-inventory-group="attuned"
           title="Attuned"
           className={cn(core.onOwnPage && OUT_OF_USE)}
           count={(
@@ -932,7 +933,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         </RowGroup>
       )}
       {(carried.length > 0 || !!live?.addItems) && (
-        <RowGroup as="div">
+        <RowGroup as="div" data-inventory-group="carried">
           <CarriedHead
             sort={sort}
             showWeight={showWeight}
@@ -950,7 +951,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       )}
       {dm?.secrets.failed && <Hint role="alert" className="mt-4">The hidden notes on these items could not be read. Open the sheet again.</Hint>}
       {dm && <LostItems entries={dm.secrets.lost} onIdentify={(entry) => setIdentifying({ entry, row: null })} onForget={askForget} />}
-      <RowGroup as="div" title="Purse">
+      <RowGroup as="div" data-inventory-group="purse" title="Purse">
         <Purse currency={data.currency ?? { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }} live={live} />
       </RowGroup>
       {asking()}

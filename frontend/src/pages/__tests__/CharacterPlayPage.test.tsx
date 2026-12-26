@@ -339,7 +339,7 @@ describe('a wide window', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    // Across 1100 px and 1400 px, both ways: the same element, still focused.
+    // Across 1000 px and 1360 px, both ways: the same element, still focused.
     const turned = (field: HTMLElement) => {
       field.focus();
       for (const width of [1180, 1440, 1180, 820]) {
@@ -371,23 +371,37 @@ describe('a wide window', () => {
     turned(choice);
     expect(choice).toBeChecked();
 
-    // Turned back, the panel shows the block last touched side by side.
+    // One picked tab for both forms.
     turn(1180);
-    fireEvent.pointerDown(screen.getByRole('region', { name: 'Inventory' }));
+    await user.click(screen.getByRole('tab', { name: /^Effects/ }));
     turn(820);
-    expect(screen.getByRole('tab', { name: /^Inventory/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /^Effects/ })).toHaveAttribute('aria-selected', 'true');
     vi.unstubAllGlobals();
     // Long: three windows typed into, each turned four times. Over the default 5 s on a loaded machine.
   }, 20_000);
 
-  it('stands the blocks side by side, each once and with no tabs', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  it('is one page under its tabs: the head leaves one line behind, and each tab keeps its place', async () => {
+    screenOf(1440);
     server(sheet());
+    const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    expect([...document.querySelectorAll('[data-sheet-column]')].map((column) => column.getAttribute('data-sheet-column')))
-      .toEqual(['head', 'sheet', 'inventory', 'spells', 'effects']);
+    const page = document.querySelector<HTMLElement>('[data-sheet-wide]')!;
+    let top = 0;
+    Object.defineProperty(page, 'scrollTop', { get: () => top, set: (next: number) => { top = next; } });
+    Object.defineProperty(document.querySelector('[data-sheet-head]'), 'clientHeight', { value: 160 });
+    const line = () => page.firstElementChild!;
+    const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
+
+    scroll(40);
+    expect(line()).toBeEmptyDOMElement();
+    scroll(300);
+    expect(line()).toHaveTextContent('Aldra');
+    // Another tab starts right under the line, and the first one is found where it was left.
+    await user.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    expect(top).toBe(100);
+    await user.click(screen.getByRole('tab', { name: /^Sheet/ }));
+    expect(top).toBe(300);
     vi.unstubAllGlobals();
   });
 });
