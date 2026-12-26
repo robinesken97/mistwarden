@@ -504,7 +504,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
-  /** GMs only. */
+  /** What a creature's save is asked with: the GMs, and a player who is told who acts. */
   action?: CombatEvent['action'];
   /** GMs only. */
   offered?: CombatEvent['offered'];
@@ -739,6 +739,8 @@ export interface CombatSavePrompt {
   /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what (null for a player not sent who asks). */
   by: string | null;
   spell: string | null;
+  /** The creature action that asks for it, where the viewer may know who asks. */
+  action?: string;
   /** The feature that asks for it, where one does and the viewer may know who asks. */
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */

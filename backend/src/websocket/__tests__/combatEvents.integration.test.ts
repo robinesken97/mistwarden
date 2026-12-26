@@ -594,6 +594,17 @@ describe('a save\'s area by the squares it touches (table rule areaHit)', () => 
 });
 
 describe('a save with an area', () => {
+  it('names a creature\'s action on its save prompt, to a player only where they are sent the creature', async () => {
+    for (const [actorTokenId, told] of [['orc', 'Acid Breath'], ['lurker', undefined]] as const) {
+      heard.alice = [];
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['pc'], ability: 'dex', dc: 39, secret: false, action: { name: 'Acid Breath' } });
+      await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+      expect(heard.alice.find(([e]) => e === 'combat.save.prompt')![1]).toMatchObject({ eventId });
+      expect((heard.alice.find(([e]) => e === 'combat.save.prompt')![1] as { action?: string }).action).toBe(told);
+      expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'fail' })).toMatchObject({ ok: true });
+    }
+  });
+
   it('asks no dead creature in the area: a character at 0 hit points still is asked', async () => {
     await place({ orc: { hp: { current: 0, max: 9887, temp: 0 } } });
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } }) } });

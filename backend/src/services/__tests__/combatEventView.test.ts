@@ -445,6 +445,12 @@ describe('projectCombatEvent: what the actor acts with, how a target went down a
   const gm = () => ({ ...player(), isGm: true });
   const unsent = (over: Partial<CombatViewer> = {}) => player({ seen: seen(['pc'], ['pc']), ...over });
 
+  it('names the action a creature acts with to a player only where they are told who acts', () => {
+    const acted = cast({ kind: 'save', spell: undefined, options: undefined, action: { name: 'Acid Breath' } });
+    expect(projectCombatEvent(acted, player())!.action).toEqual({ name: 'Acid Breath' });
+    expect(JSON.stringify(projectCombatEvent(acted, unsent()))).not.toContain('Acid Breath');
+  });
+
   it('leaves the spell, its options and the damage\'s traits out where the actor is masked, a named player character included', () => {
     for (const viewer of [player(), player({ controlsActor: true })]) {
       expect(projectCombatEvent(cast(), viewer)).toMatchObject({ spell: { name: 'Fireball' }, options: ['Heightened Spell'], damage: { traits: { magical: true } }, targets: [{ passedBy: 'Careful Spell', disadvantage: 'Heightened Spell' }] });
