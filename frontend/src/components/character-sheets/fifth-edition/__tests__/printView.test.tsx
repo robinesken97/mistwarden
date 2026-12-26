@@ -903,6 +903,17 @@ describe('the printed equipment', () => {
     expect(container.querySelector('.pp-inv-head')).toBeNull();
   });
 
+  it('takes a thing with a very long note out of the three columns, in pieces a page can part', () => {
+    const notes = [1, 2, 3].map((n) => `Part ${n}. ${'A line of the notes. '.repeat(30)}`).join('\n\n');
+    const container = pagesOf(carrying([{ name: 'Rope' }, { name: 'Field notes', notes, weight: 1 }, { name: 'Torch' }]));
+    expect([...container.querySelectorAll('.pp-gear .pp-inv-name')].map((name) => name.textContent!.trim())).toEqual(['Rope', 'Torch']);
+    const pieces = [...container.querySelectorAll('.pp-gear-long')];
+    expect(pieces).toHaveLength(3);
+    expect(pieces.every((piece) => piece.classList.contains('print-keep'))).toBe(true);
+    expect(pieces.map((piece) => piece.querySelector('.pp-inv-name')?.textContent!.trim())).toEqual(['Field notes', undefined, undefined]);
+    expect(pieces.map((piece) => piece.textContent!.match(/Part \d/)![0])).toEqual(['Part 1', 'Part 2', 'Part 3']);
+  });
+
   it('says what the Inventory tab says of a thing, and a price only where there is nothing else', () => {
     const container = pagesOf(carrying([
       { name: 'Longsword', equipped: true, value: 15 },

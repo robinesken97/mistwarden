@@ -657,6 +657,13 @@ describe('a try to break free', () => {
   });
 });
 
+describe('a check against a told DC', () => {
+  it('says the DC in the second line, not after a dot in the name, an older roll too', () => {
+    expect(plain(roll('r', '1d20+3', [[12, 20]], { kind: 'check', purpose: 'Spell Scroll (Fireball): spellcasting ability check', label: 'Spell Scroll · DC 13' })))
+      .toMatchObject({ name: { text: 'Spell Scroll' }, second: [{ kind: 'text', text: 'Check' }, { kind: 'save', dc: 13, abilities: [], check: true }] });
+  });
+});
+
 describe('a sheet line among rolls and events', () => {
   const line = (who: string, text: string, more: Partial<SheetLine> = {}): SheetLine => ({ kind: 'line', key: 'l', who, text: `${who} ${text}`, at: '2026-12-22T20:14:30.000Z', userId: 'u', ...more });
   const said = (l: SheetLine): LogSaid => ({ kind: 'system', key: l.key, at: l.at, text: l.text });

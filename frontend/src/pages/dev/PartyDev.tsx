@@ -123,6 +123,8 @@ function Seat({ children }: { children: ReactNode }) {
     userRole: ROLE,
     campaign: {
       ...parent.campaign,
+      // The DM's menu says of each sheet whether it is a player character (the second of Mara's: an NPC).
+      characters: ROSTER.flatMap((m) => m.characters.map((c) => ({ id: c.id, npc: c.id === 'char-dara' }))),
       memberships: ROSTER.map((m) => ({ id: `m-${m.userId}`, userId: m.userId, campaignId: 'dev', role: m.role, characterIds: m.characters.map((c) => c.id), joinedAt: m.joinedAt, user: { id: m.userId, displayName: m.userName } })),
     },
   }) as never, [parent]);

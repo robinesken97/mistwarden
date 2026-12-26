@@ -13,6 +13,7 @@ import { Check, ChevronRight } from 'lucide-react';
 import { type MenuAction, type MenuCommand, type MenuItem, type MenuSubmenu, type SubmenuChoice } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 
 export interface SheetMenuRowsProps {
   items: MenuItem[];
@@ -68,6 +69,8 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
               // A fact under the commands: their symbol column and air, muted, not pressed.
               ? <div key={item.id} className="flex flex-none items-center gap-3 px-4 py-4 text-base text-ink-muted select-none">{item.icon && <item.icon className="h-5 w-5 shrink-0" />}<MenuNote label={item.label} note={item.note} value={item.value} /></div>
               : <p key={item.id} className="px-4 py-3 text-sm text-ink-muted italic select-none">{item.label}</p>;
+          case 'choice':
+            return <ChoiceSegments key={item.id} hideLabel label={item.label} value={item.value} options={item.options} onChange={(value) => { if (value !== item.value) { onClose(); item.choose(value); } }} className="px-4 py-2" />;
           case 'command': {
             const Icon = item.icon;
             const opens = item.children !== undefined;

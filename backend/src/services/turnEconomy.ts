@@ -85,7 +85,8 @@ import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
-import { applyEffect, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
+import { checkBonus } from './rollRequests';
 import { takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -800,10 +801,15 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   const kept = !!sight && !sight.every;
   // A typed total holds its bonus and whatever else counted: the player rolled it.
   const { typed } = data;
-  const { expression, floor } = typed ? { expression: typedExpression(typed), floor: undefined }
-    : await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression!);
+  const ability = data.skill === 'athletics' ? 'str' : 'dex';
+  const { expression, floor, terms: added = [] } = typed ? { expression: typedExpression(typed) }
+    : await skillCheck(actor.campaignId, token, data.skill, ability, data.expression!);
+  // What the page's bonus is made of, for the opened log row; dice.ts drops the list where it does not add up to the expression.
+  const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id };
+  const worked = typed ? null : await checkBonus(actor.campaignId, await tokenSheet(actor.campaignId, token), token, row, { kind: 'skill', skill: data.skill, ability }, false);
   const rolled = await rollForMember(io, actor, {
     expression,
+    terms: worked ? await termsReadBy(actor.campaignId, actor, row, [...worked.terms, ...added]) : undefined,
     characterName: token.name,
     purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})${typed ? typedWords(typed) : ''}`,
     kind: 'check',

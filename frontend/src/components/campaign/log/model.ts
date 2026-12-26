@@ -155,7 +155,7 @@ export type LogPart =
   | { kind: 'spell'; name: string; tone: SpellKind }
   | { kind: 'weapon'; name: string }
   /** `dc` null: not told, the abilities stand alone. Several abilities: the target may choose. None: the row's name says it. */
-  | { kind: 'save'; dc: number | null; abilities: AbilityKey[] }
+  | { kind: 'save'; dc: number | null; abilities: AbilityKey[]; /** An ability check's DC: the target symbol, as ui/DcPart. */ check?: true }
   /** What changed the damage: half, Resisted, Immune, Vulnerable. */
   | { kind: 'mark'; mark: MarkKind }
   | { kind: 'text'; text: string };

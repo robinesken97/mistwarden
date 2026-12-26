@@ -17,6 +17,7 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
 import { MenuNote } from '@/components/campaign/compact/SheetMenuRows';
 import { BlockHeader } from '@/components/ui/Block';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 
 interface CharacterContextMenuProps {
@@ -152,6 +153,8 @@ export default function CharacterContextMenu({
               return item.note
                 ? <div key={item.id} className="flex flex-none items-center gap-3 px-3 py-3 pointer-coarse:py-4 text-base text-ink-muted select-none">{item.icon && <item.icon className="w-4 h-4 shrink-0" />}<MenuNote label={item.label} note={item.note} value={item.value} /></div>
                 : <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
+            case 'choice':
+              return <ChoiceSegments key={item.id} hideLabel fit label={item.label} value={item.value} options={item.options} onChange={(value) => { if (value !== item.value) { item.choose(value); onClose(); } }} className="px-3 py-1" />;
             case 'command': {
               const Icon = item.icon;
               return (
