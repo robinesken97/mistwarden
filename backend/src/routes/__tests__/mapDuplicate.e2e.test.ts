@@ -167,7 +167,7 @@ describe('a copy with everything', () => {
     // Everything else as it was, the carried light, hit points and what players are kept from included.
     // A copy's creatures are fresh: nothing of theirs is spent.
     expect(guard).not.toHaveProperty('creatureState');
-    // XP was paid for the source's creature, not for this one.
+    // XP was awarded for the source's creature, not for this one.
     expect(guard).not.toHaveProperty('xpPaid');
     const { id: _a, initiative: _b, creatureState: _e, xpPaid: _f, ...guardBefore } = before[3];
     const { id: _c, initiative: _d, ...guardAfter } = guard;

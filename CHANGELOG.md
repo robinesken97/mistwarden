@@ -137,7 +137,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 ### Fixed (finds of the smoke test)
 - A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
 - Whom to **Grapple** or **Shove** is chosen on the map, with who is in reach marked, and picking the other kind of Shove switches the choice.
-- A creature's XP is paid once: **Award XP** shows who is paid and refuses a second award. A copied map starts unpaid.
+- A creature's XP is awarded once: **Award XP** shows whose XP was awarded and refuses a second award. The creatures of a copied map can be awarded again.
 - A dead creature in an area or in a placed spell (Moonbeam, Web) is asked for no save and takes nothing. A character at 0 hit points still is asked.
 - A save that a creature's action asks for names both ("Adult Black Dragon's Acid Breath asks for a saving throw") to who is told the creature's name. Under the manual fog or with a hidden name a player reads "Unknown creature".
 - The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it.

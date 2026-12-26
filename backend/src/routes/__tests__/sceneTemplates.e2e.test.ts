@@ -121,11 +121,11 @@ describe('POST /maps/:id/create-from-template', () => {
   });
 });
 
-describe('a copy of a map with a creature XP was paid for', () => {
+describe('a copy of a map with a creature XP was awarded for', () => {
   it('starts unpaid, saved as a template and made from one', async () => {
-    const source = await newMap(`Paid ${randomUUID().slice(0, 6)}`);
-    const paid = { id: randomUUID(), name: 'Goblin', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', xpPaid: true };
-    await prisma.map.update({ where: { id: source.id }, data: { tokens: [paid] } });
+    const source = await newMap(`Awarded ${randomUUID().slice(0, 6)}`);
+    const counted = { id: randomUUID(), name: 'Goblin', imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', xpPaid: true };
+    await prisma.map.update({ where: { id: source.id }, data: { tokens: [counted] } });
     const saved = (await gm.post(`${mapsUrl()}/${source.id}/save-as-template`).send({})).body.map.id as string;
     const scene = (await gm.post(`${mapsUrl()}/${saved}/create-from-template`).send({})).body.map.id as string;
     for (const id of [saved, scene]) {

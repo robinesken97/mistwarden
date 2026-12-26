@@ -76,7 +76,7 @@ it('works the parts out again for other creatures and characters', async () => {
 it('shows a creature awarded already as marked and off, and leaves it out of the next award', async () => {
   api.previewXp.mockImplementation(async (c: string, tokenIds: string[], characterIds: string[]) => {
     const sent = await preview(c, tokenIds, characterIds);
-    return { ...sent, creatures: sent.creatures.map((t) => (t.tokenId === 'ogre' ? { ...t, paid: true } : t)) };
+    return { ...sent, creatures: sent.creatures.map((t) => (t.tokenId === 'ogre' ? { ...t, awarded: true } : t)) };
   });
   show();
   const ogre = await screen.findByRole('switch', { name: 'Ogre counts' });
@@ -115,13 +115,13 @@ it('says so where these creatures were awarded already, and shows any other refu
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it('reads who is paid again after a refusal for that', async () => {
+it('reads again whose XP was awarded after a refusal for that', async () => {
   api.awardXp.mockRejectedValueOnce({ response: { status: 409 } });
   show();
   await screen.findAllByText('Gets 225 XP');
   api.previewXp.mockImplementation(async (c: string, tokenIds: string[], characterIds: string[]) => {
     const sent = await preview(c, tokenIds, characterIds);
-    return { ...sent, creatures: sent.creatures.map((t) => (t.tokenId === 'ogre' ? { ...t, paid: true } : t)) };
+    return { ...sent, creatures: sent.creatures.map((t) => (t.tokenId === 'ogre' ? { ...t, awarded: true } : t)) };
   });
   await award();
   expect(await screen.findByText('450 XP, awarded already.')).toBeInTheDocument();

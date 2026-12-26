@@ -28,8 +28,8 @@ export type SurpriseSuggestAck = { ok: true; surprised: string[]; unknown: strin
 export interface XpSkipped { characterId: string; name?: string; reason: string }
 /** `POST .../xp/preview`. `points` null: unknown. `share`: an equal part for each character that takes XP, rounded down. */
 export interface XpPreview {
-  /** `paid`: XP was awarded for this creature already. */
-  creatures: Array<{ tokenId: string; name: string; points: number | null; paid?: boolean }>;
+  /** `awarded`: XP was awarded for this creature already. */
+  creatures: Array<{ tokenId: string; name: string; points: number | null; awarded?: boolean }>;
   unknownTokenIds: string[];
   sum: number;
   unknown: number;

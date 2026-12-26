@@ -77,7 +77,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
     ...FRESH,
   });
   const why = new Map(all.data?.skipped.map((s) => [s.characterId, s.reason]));
-  const here = new Set(all.data?.creatures.flatMap((c) => (c.paid ? [] : [c.tokenId])));
+  const here = new Set(all.data?.creatures.flatMap((c) => (c.awarded ? [] : [c.tokenId])));
   const tokenIds = allIds.filter((id) => counting.has(id) && here.has(id));
   const characterIds = (all.data?.characters ?? []).flatMap((c) => (why.has(c.id) || left.has(c.id) ? [] : [c.id]));
   const now = useQuery({
@@ -97,7 +97,7 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
         requestId: awardId(tokenIds),
         characterIds: share.characterIds,
         pointsEach: share.each,
-        // Only what is worth something is marked as paid: one with unknown XP can still be awarded once it has a value.
+        // Only what is worth something is marked as awarded: one with unknown XP can still be awarded once it has a value.
         tokenIds: tokenIds.filter((id) => all.data?.creatures.some((c) => c.tokenId === id && c.points !== null)),
       });
       if (done.repeated) {
@@ -109,10 +109,10 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
       showToast([`Awarded ${points(done.each)} each.`, ...rising].join(' '), 'success');
       onClose();
     } catch (err) {
-      const paid = (err as { response?: { status?: number } }).response?.status === 409;
-      // Read again, so the window shows who is paid.
-      if (paid) void all.refetch();
-      setError(paid ? 'XP for these creatures has been awarded already.' : apiErrorMessage(err) ?? 'The XP could not be awarded.');
+      const already = (err as { response?: { status?: number } }).response?.status === 409;
+      // Read again, so the window shows whose XP was awarded.
+      if (already) void all.refetch();
+      setError(already ? 'XP for these creatures has been awarded already.' : apiErrorMessage(err) ?? 'The XP could not be awarded.');
     }
   });
 
@@ -150,9 +150,9 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
                   id: c.tokenId,
                   lead: token ? <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative /> : undefined,
                   title: c.name,
-                  line: c.points === null ? 'XP unknown, counted as none.' : withTrophy(c.paid ? `${points(c.points)}, awarded already.` : points(c.points)),
-                  off: c.paid,
-                  trailing: <OnOff label={`${c.name} counts`} checked={!c.paid && counting.has(c.tokenId)} disabled={busy || c.paid} onChange={(on) => { setError(null); setCounting((set) => toggled(set, c.tokenId, on)); }} hit44 />,
+                  line: c.points === null ? 'XP unknown, counted as none.' : withTrophy(c.awarded ? `${points(c.points)}, awarded already.` : points(c.points)),
+                  off: c.awarded,
+                  trailing: <OnOff label={`${c.name} counts`} checked={!c.awarded && counting.has(c.tokenId)} disabled={busy || c.awarded} onChange={(on) => { setError(null); setCounting((set) => toggled(set, c.tokenId, on)); }} hit44 />,
                 };
               })}
             />

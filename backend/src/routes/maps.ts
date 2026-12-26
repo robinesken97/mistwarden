@@ -1790,8 +1790,8 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * names its mount's new id; one whose mount is not on the map rides nothing.
  * The initiative a token carries stays with the fight on the source map,
  * and what a stat block creature spent stays behind too: a copy's are fresh,
- * and in their true form at its size (services/creatureCombat.ts). XP paid
- * for the source's creature was not paid for the copy.
+ * and in their true form at its size (services/creatureCombat.ts). XP awarded
+ * for the source's creature was not awarded for the copy.
  * A summoned creature's copy is a plain token: the spell holds the one on the
  * source map, and its end must not reach into the copy (services/summons.ts).
  * Who an obscured token is revealed to is kept only by a plain copy: a scene

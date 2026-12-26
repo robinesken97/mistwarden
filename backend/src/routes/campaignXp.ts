@@ -84,18 +84,18 @@ router.post('/preview', campaignGM, gmActionLimiter, async (req: AuthenticatedRe
   }
 });
 
-/** The write: every sheet and paid token in one transaction, then each sheet sent to whoever reads it. */
+/** The write: every sheet and counted token in one transaction, then each sheet sent to whoever reads it. */
 async function award(campaignId: string, userId: string, request: XpAward): Promise<Answer> {
   // One order for every award, so two at once wait for each other rather than deadlock.
   const ids = [...new Set(request.characterIds)].sort();
   // Judged before the transaction, which then needs no second connection while it holds the sheets.
   const { eligible, skipped } = await recipients(campaignId, ids);
-  const paid = new Set(request.tokenIds);
-  const holding = paid.size === 0 ? [] : (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } }))
-    .filter((m) => readTokens(m.tokens).some((t) => paid.has(t.id))).map((m) => m.id);
+  const counted = new Set(request.tokenIds);
+  const holding = counted.size === 0 ? [] : (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } }))
+    .filter((m) => readTokens(m.tokens).some((t) => counted.has(t.id))).map((m) => m.id);
   const done = await withMapsLocked(holding, async (tx) => {
     const maps = await tx.map.findMany({ where: { id: { in: holding } }, select: { id: true, tokens: true } });
-    if (maps.some((m) => readTokens(m.tokens).some((t) => paid.has(t.id) && t.xpPaid))) return refusal(409, 'XP for these creatures has been awarded already.');
+    if (maps.some((m) => readTokens(m.tokens).some((t) => counted.has(t.id) && t.xpPaid))) return refusal(409, 'XP for these creatures has been awarded already.');
     for (const id of eligible) await holdCharacter(tx, id);
     const taking = await sheetsOf(tx, campaignId, eligible, skipped);
     if (taking.length === 0) return refusal(400, 'None of those characters takes experience points.');
@@ -113,7 +113,7 @@ async function award(campaignId: string, userId: string, request: XpAward): Prom
       awarded.push({ characterId: c.id, name: c.name, experiencePoints, reachesLevel: levelReached(c.data.level, experiencePoints) });
     }
     for (const map of maps) {
-      await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (paid.has(t.id) ? { ...t, xpPaid: true } : t))) } });
+      await tx.map.update({ where: { id: map.id }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (counted.has(t.id) ? { ...t, xpPaid: true } : t))) } });
     }
     return { status: 200, updated, body: { each, rest, awarded, skipped } };
   });

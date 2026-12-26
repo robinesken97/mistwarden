@@ -122,7 +122,7 @@ describe('experience points for the party', () => {
   it('pays a creature once: an award marks its token, and a second one for it is refused', async () => {
     expect((await award({ characterIds: [bram], pointsEach: 150, tokenIds: ['own'] })).status).toBe(200);
     const listed = (await preview({ tokenIds: ['own', 'rated'] })).body.creatures;
-    expect(listed.map((c: { paid?: boolean }) => c.paid ?? false)).toEqual([true, false]);
+    expect(listed.map((c: { awarded?: boolean }) => c.awarded ?? false)).toEqual([true, false]);
     const again = await award({ characterIds: [bram], pointsEach: 200, tokenIds: ['own', 'rated'] });
     expect(again.status).toBe(409);
     expect(await xpOf(bram)).toBe(150);
