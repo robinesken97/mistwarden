@@ -63,8 +63,9 @@ export const FIFTH_EDITION_CONDITIONS: readonly string[] = [
  * needs an entry in CONDITION_ABBREVIATIONS below, as a condition does.
  *
  * Rules reference: the spells Bane, Bless, Haste, Hunter's Mark and Slow;
- * the Barbarian's Rage; the Dodge action; concentration on a spell (all SRD
- * 5.1). The list follows the SRD 5.1: a token carrying any other effect,
+ * the Barbarian's Rage; the Dodge action; concentration on a spell; a gag
+ * (SRD 5.1, Components: a gagged creature cannot say a verbal component; the
+ * server's castComponents.ts refuses the cast). The list follows the SRD 5.1: a token carrying any other effect,
  * such as one offered before 1.7.0, shows it as a typed one.
  */
 export const FIFTH_EDITION_EFFECTS: readonly string[] = [
@@ -72,6 +73,7 @@ export const FIFTH_EDITION_EFFECTS: readonly string[] = [
   'Blessed',
   'Concentrating',
   'Dodging',
+  'Gagged',
   'Hasted',
   "Hunter's Mark",
   'Raging',
@@ -152,6 +154,7 @@ export const CONDITION_ABBREVIATIONS: ReadonlyMap<string, string> = new Map(Obje
   blessed: 'BS',
   concentrating: 'CO',
   dodging: 'DO',
+  gagged: 'GA',
   hasted: 'HA',
   "hunter's mark": 'HM',
   raging: 'RG',

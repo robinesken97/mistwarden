@@ -12,7 +12,7 @@ import { turnSheetKey, useSheetOf } from '@/hooks/useSheetOf';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { shiftPool } from '@/components/character/useFeaturePools';
-import { bonusMoves, kiPool, type BonusAction } from '@/utils/bonusMoves';
+import { bonusActions, bonusMoves, kiPool, type BonusAction } from '@/utils/bonusMoves';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import type socketClient from '@/services/socket';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
@@ -138,6 +138,8 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
 
   return {
     moves,
+    /** Everything a feature lets be done as a bonus action, the checks of Fast Hands included. */
+    gives: new Set(bonusActions(sheet).flatMap((a) => a.does)),
     take,
     undo,
     tapField,

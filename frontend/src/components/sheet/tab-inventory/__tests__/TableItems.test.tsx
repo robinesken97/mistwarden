@@ -15,6 +15,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import type { Token } from '@/types';
 import type { ItemSecretEntry } from '@/types/itemSecrets';
@@ -51,16 +52,16 @@ const fake = (over: Partial<SheetLive> = {}) => ({
 
 const list = vi.spyOn(api, 'listItemSecrets');
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
-interface At { role?: 'GM' | 'PLAYER' | 'SPECTATOR'; live?: SheetLive | undefined; table?: boolean; queries?: QueryClient; rows?: object[]; realDice?: boolean }
+interface At { choosing?: boolean; hero?: object; role?: 'GM' | 'PLAYER' | 'SPECTATOR'; live?: SheetLive | undefined; table?: boolean; queries?: QueryClient; rows?: object[]; realDice?: boolean }
 // Real dice is the sheet's own switch (its menu, kept per character), and a sheet that cannot roll has none.
-const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice }: At = {}) => {
-  const shown = character({ ...aldric, inventory: rows }, { campaignId: 'k1', userId: 'u1' });
+const page = ({ role = 'PLAYER', live = fake(), table = true, queries = client(), rows = inventory, realDice, hero, choosing }: At = {}) => {
+  const shown = character((hero ?? { ...aldric, inventory: rows }) as typeof aldric, { campaignId: 'k1', userId: 'u1' });
   localStorage.setItem(`sheet-view:${shown.id}`, JSON.stringify({ realDice }));
   return (
   <QueryClientProvider client={queries}><ToastProvider><ToastContainer />
     <WebSocketContext.Provider value={{ socket } as unknown as React.ContextType<typeof WebSocketContext>}>
       <CampaignContext.Provider value={(table ? { campaign: { id: 'k1', automation: {}, characters: [{ id: 'c1', userId: 'u1' }, { id: 'c2', userId: 'u1' }, { id: 'c3', userId: 'u2' }] }, userRole: role } : undefined) as unknown as React.ContextType<typeof CampaignContext>}>
-        <Sheet character={shown} live={live} onRoll={realDice ? () => {} : undefined} />
+        <Sheet character={shown} live={live} onChoicesChanged={choosing ? vi.fn() : undefined} onRoll={realDice ? () => {} : undefined} />
       </CampaignContext.Provider>
     </WebSocketContext.Provider>
   </ToastProvider></QueryClientProvider>
@@ -157,6 +158,31 @@ describe('gear used on somebody', () => {
     expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ characterId: 'c1', itemIndex: 2, itemName: 'Basic poison (vial)', weapon: 'Longsword', requestId: expect.any(String) });
   });
 
+  it('coats as the bonus action for Fast Hands, in a fight, and not once that is used', async () => {
+    const fight = (bonus = false) => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 't1', turnId: 'r1', combatants: [{ tokenId: 't1', mapId: 'm1', name: 'Aldric', characterId: 'c1', economy: { action: false, bonus, reaction: false, movementFt: 0 } }] } as never });
+    const thief = { ...aldric, inventory, featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] };
+    const draw = () => render(page({ hero: thief }));
+    fight();
+    let made = draw();
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Basic poison (vial)');
+    expect(menu('Basic poison (vial)')).toContain('Coat as a bonus action');
+    item('Coat as a bonus action');
+    press('Coat');
+    await waitFor(() => expect(socket.applyItem).toHaveBeenLastCalledWith(expect.objectContaining({ weapon: 'Longsword', slot: 'bonus' })));
+    made.unmount();
+    fight(true);
+    made = draw();
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Basic poison (vial)');
+    menu('Basic poison (vial)');
+    expect(screen.getByRole('menuitem', { name: /Coat as a bonus action/ })).toBeDisabled();
+    made.unmount();
+    show();
+    open('Basic poison (vial)');
+    expect(menu('Basic poison (vial)')).not.toContain('Coat as a bonus action');
+  });
+
   it('says a refusal and keeps the question; where the campaign asks, the use may go uncounted', async () => {
     socket.applyItem.mockResolvedValueOnce({ ok: false, error: "The healer's kit cannot help that creature" });
     show({ live: fake({ ammoCharges: 'suggest' }) });
@@ -199,6 +225,28 @@ describe('gear used on somebody', () => {
     expect(live.useItem).toHaveBeenCalled();
     expect(menu("Healer's Kit")).toEqual(['Edit', 'Remove']);
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('a feature\'s option in an item', () => {
+  const giver = (items: unknown[] = []) => ({ feature: 'class:artificer:infusions', name: 'Infusions', className: 'artificer', classLevel: 2, count: 4, picked: [{ option: 'enhanced weapon', name: 'Enhanced Weapon' }], open: 0, options: [], imbue: { active: 2, items } });
+
+  it('is put into the row from its menu through the picker, and marked and taken out where the row holds it', async () => {
+    const list = vi.spyOn(api, 'getCharacterChoices').mockResolvedValue({ choices: [giver() as never] });
+    const put = vi.spyOn(api, 'imbueItem').mockResolvedValue({ character: character(aldric), choice: giver() as never });
+    const held = inventory.map((row) => (row.name === 'Club' ? { ...row, imbued: { feature: 'class:artificer:infusions', option: 'enhanced weapon', name: 'Enhanced Weapon', order: 1 } } : row));
+    show({ choosing: true, rows: held });
+    open('Longsword');
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() => expect(menu('Longsword')).toContain('Put an option in'));
+    item('Put an option in');
+    press('Choose Enhanced Weapon');
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('c1', { feature: 'class:artificer:infusions', option: 'enhanced weapon', item: { index: 3, name: 'Longsword' } }));
+    expect(screen.getByRole('button', { name: 'Club' }).closest('[data-row], li, .row')!.textContent).toContain('Enhanced Weapon');
+    open('Club');
+    expect(menu('Club')).toContain('Take Enhanced Weapon out');
+    item('Take Enhanced Weapon out');
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('c1', { feature: 'class:artificer:infusions', option: 'enhanced weapon' }));
   });
 });
 

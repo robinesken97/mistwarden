@@ -8,6 +8,9 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import { Hint } from '@/components/ui/Block';
 import RuleText from '@/components/ui/RuleText';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { kiPool } from '@/utils/bonusMoves';
+import { hasFeature } from '@/utils/rules/effects/castingOptions';
 import { usePending } from '@/hooks/usePending';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -21,9 +24,9 @@ import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 import { castableExtras } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { ArmorNoCasting, castBlockOf } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
-import { hasSpellcasting } from '@/utils/rules/fifthEdition';
+import { hasSpellcasting, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
-import { attackGlyph, attackOrder } from './fight/model';
+import { attackGlyph, attackOrder, isUnarmed } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
 
 const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
@@ -37,6 +40,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const turnKey = riderTurn(combat, characterId);
   const othersTurn = turnKey !== null && castTurnKey(combat, characterId) === null;
   const socket = useOptionalWebSocket()?.socket;
+  const campaign = useOptionalCampaign();
   const aim = useWeaponAim(props, core, live?.recordRiders);
   const mods = sheetAttackModifiers(data, applied);
   // Why the last switch-on was refused (a full effect list), said on the row until the next try.
@@ -97,6 +101,25 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
     ...derived.map((attack) => ({ attack, worked: attack, key: `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`, index: attack.derivedFrom.inventoryIndex, ringed: attack.riders })),
   ], (row) => row.attack.name, list);
+  // Flurry of Blows (SRD 5.1): the unarmed strike twice as the bonus action, 1 ki for the two. The server counts the bonus
+  // action and its second strike (services/turnCosts.ts); the ki is the sheet's to spend, once for both.
+  const combatant = combat.active ? combat.combatants.find((c) => c.characterId === characterId) : undefined;
+  const counted = !!combatant && (campaign?.campaign?.automation?.standardActions ?? 'suggest') !== 'manual';
+  const [second, setSecond] = useState<{ turn: string | null } | null>(null);
+  const free = (combatant?.economy?.bonusAttacks?.left ?? 0) > 0 || (!counted && second?.turn === turnKey);
+  const pool = kiPool(data);
+  const fist = pool && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, 'Flurry of Blows')) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
+  const flurry = fist < 0 ? undefined : {
+    title: 'Flurry of Blows', bonus: 'flurry' as const,
+    fact: free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,
+    refuse: !free && pool!.remaining < 1 ? 'No ki left.' : undefined,
+    accepted: () => {
+      if (free) return setSecond(null);
+      setSecond({ turn: turnKey });
+      void live?.featurePools?.shift(pool!.index, pool!.name, -1);
+    },
+  };
+  const shown = flurry ? [...rows.slice(0, fist + 1), { ...rows[fist], key: 'flurry', variant: flurry, attack: { ...rows[fist].attack, properties: [...(rows[fist].attack.properties ?? []), 'bonus action'] } }, ...rows.slice(fist + 1)] : rows;
   // A form's actions that are no attack (Multiattack) say how its attacks are made, so they stand under them.
   const forms = core.formView?.printed.actions?.filter((a) => !core.formView!.attacks.some((x) => same(x.name, a.name))) ?? [];
   // Said in every mode; the rule's mark only where the rule turns them off.
@@ -107,12 +130,14 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
       {offersCast && core.castOutOfUse && <div id={formNote}>{core.castOutOfUse.note}</div>}
       {offersCast && castBlock && castBlock.id !== formNote && <ArmorNoCasting block={castBlock} />}
       {rows.length === 0 && forms.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
-      {rows.map(({ attack, worked, key, index, ringed }) => {
+      {shown.map((row) => {
+        const { attack, worked, key, index, ringed } = row;
+        const variant = 'variant' in row ? row.variant : undefined;
         const pickKey = `${characterId}:${key}`;
         return (
-          <AttackBlock key={key} rowKey={`attack:${key}`} openRow={openRow} attack={attack} derived={worked}
+          <AttackBlock key={key} rowKey={`attack:${key}`} openRow={openRow} attack={attack} derived={worked} variant={variant}
             glyph={attackGlyph(attack.name, index, inventory, linked, attack.properties)}
-            crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
+            crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={!variant && same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
             riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={data}
             hints={core.mods.leftOut({ kind: 'attack' })} live={live} turnKey={turnKey} othersTurn={othersTurn}
             targetType={target?.masked ? undefined : target?.creatureType}

@@ -52,6 +52,17 @@ beforeEach(() => {
 
 const rowOf = (name: string) => screen.getByText((_, el) => !!el?.classList.contains('row-title') && new RegExp(`^${name}(?![a-z])`).test(el.textContent ?? '')).closest('.row') as HTMLElement;
 
+describe('a character\'s classes', () => {
+  it('stand with level and symbol behind the player\'s name', async () => {
+    const roster = [person('p1', 'Ash', CampaignRole.PLAYER, [{ ...hero('a', 'Aria', 'p1', 'FIFTH_EDITION', { current: 27, max: 31, temp: 0 }), classes: [{ name: 'Wizard', level: 5 }] }])];
+    getCampaignCharacters.mockResolvedValue({ roster });
+    render(<CampaignRoster />);
+    await screen.findByText('Aria');
+    expect(rowOf('Aria').textContent).toMatch(/Wizard\s5/);
+    expect(rowOf('Aria').querySelector('.text-brand-ink, [class*="text-brand-ink"]')).toBeTruthy();
+  });
+});
+
 describe('the groups', () => {
   it('heads the DM, the players with their count (people, not characters) and the spectators; a player without a character is one row', async () => {
     render(<CampaignRoster />);

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { EffectView } from '@/types/effects';
-import { effectLeft, effectMeta } from '../effectView';
+import { effectLeft, effectMeta, timeSpan } from '../effectView';
 
 const view = (extra: Partial<EffectView> = {}, effect: Partial<EffectView['effect']> = {}): EffectView => ({
   id: 'e', targetTokenId: 't', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
@@ -8,6 +8,10 @@ const view = (extra: Partial<EffectView> = {}, effect: Partial<EffectView['effec
 });
 
 describe('what the effects list says', () => {
+  it('counts a time of a day or more in days', () => {
+    expect([timeSpan(1), timeSpan(14399), timeSpan(14400), timeSpan(100_800), timeSpan(100_799)]).toEqual(['1 round', '14399 rounds', '1 day', '7 days', '7 days']);
+  });
+
   it('counts the rounds left, "1 round" in the singular', () => {
     expect(effectLeft(view({ remainingRounds: 10 }))).toBe('10 rounds left');
     expect(effectLeft(view({ remainingRounds: 1 }))).toBe('1 round left');

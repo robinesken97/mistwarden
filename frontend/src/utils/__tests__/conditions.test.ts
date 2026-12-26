@@ -72,7 +72,7 @@ describe('condition abbreviations', () => {
     // Spelled out for the same reason as the conditions above. Each comes
     // from a spell, a feature or an action in the SRD 5.1.
     expect([...FIFTH_EDITION_EFFECTS]).toEqual([
-      'Baned', 'Blessed', 'Concentrating', 'Dodging', 'Hasted', "Hunter's Mark", 'Raging', 'Slowed',
+      'Baned', 'Blessed', 'Concentrating', 'Dodging', 'Gagged', 'Hasted', "Hunter's Mark", 'Raging', 'Slowed',
     ]);
     const conditions = new Set(FIFTH_EDITION_CONDITIONS.map((c) => c.toLowerCase()));
     expect(FIFTH_EDITION_EFFECTS.filter((e) => conditions.has(e.toLowerCase()))).toEqual([]);
