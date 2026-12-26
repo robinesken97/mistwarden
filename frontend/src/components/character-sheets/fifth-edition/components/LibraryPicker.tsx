@@ -324,7 +324,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   campaignId?: string | null;
   title: string;
   /** Who or what the pick is for, under the title: ["Jonas", "Paladin 5"]. */
-  subtitle?: string | readonly string[];
+  subtitle?: string | readonly React.ReactNode[];
   /** The title's tile: the library's icon (items, spells), as its tab shows it; a drawn 20 px element for a class's symbol (SymbolGlyph). */
   icon: LucideIcon | ReactElement;
   what: string;
