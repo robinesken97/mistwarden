@@ -365,7 +365,7 @@ export default function CharacterRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
-        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 pt-[.5625rem] pb-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
           <Select aria-label="Roll mode" value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn(MODE_SELECT, chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
             {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => <option key={m} value={m}>{m === 'rules' ? RULES_LABEL : modeLabels[m]}</option>)}
@@ -463,7 +463,7 @@ export default function CharacterRollPicker({
   if (compact) {
     return (
       <BottomSheet open icon={Dices} title={`Roll for ${characterName}`} height="full" onClose={onClose}>
-        <div className="mt-4 flex h-[calc(100%-1rem)] min-h-0 flex-col border-t border-hairline">{body}</div>
+        <div className="mt-3.5 flex h-[calc(100%-.875rem)] min-h-0 flex-col border-t border-hairline">{body}</div>
       </BottomSheet>
     );
   }
@@ -485,7 +485,7 @@ export default function CharacterRollPicker({
         <div className="shrink-0 px-4 pt-4">
           <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'flex items-center justify-between gap-u8')}>
             <DialogHeading icon={Dices} title={`Roll for ${characterName}`} />
-            <button type="button" onClick={onClose} aria-label="Close" className={CLOSE_BUTTON_IN_ROW}><X aria-hidden="true" /></button>
+            <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON_IN_ROW, '-my-0.5')}><X aria-hidden="true" /></button>
           </div>
         </div>
 

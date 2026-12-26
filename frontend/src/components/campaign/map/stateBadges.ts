@@ -33,12 +33,12 @@ const RING = 2;
 const GLYPH_SHARE = 0.78;
 const GLYPH_STROKE = 1.75;
 
-const paths = new Map<StateIcon, Array<{ path: Path2D; fill?: true; dash?: number[] }>>();
+const paths = new Map<StateIcon, Array<{ path: Path2D; fill?: true; dash?: number[]; solid?: true }>>();
 function glyphParts(icon: StateIcon) {
   let parts = paths.get(icon);
   if (!parts) {
     const glyph: StateIconGlyph = STATE_ICON_GLYPHS[icon];
-    parts = glyph.parts.map((p) => ({ path: new Path2D(p.d), fill: p.fill, dash: p.dash }));
+    parts = glyph.parts.map((p) => ({ path: new Path2D(p.d), fill: p.fill, dash: p.dash, solid: p.solid }));
     paths.set(icon, parts);
   }
   return parts;
@@ -64,6 +64,7 @@ export function drawStateGlyph(ctx: CanvasRenderingContext2D, icon: StateIcon, c
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const part of glyphParts(icon)) {
+    if (part.solid) { ctx.fill(part.path, 'evenodd'); continue; }
     if (part.fill) { ctx.fill(part.path); continue; }
     ctx.setLineDash(part.dash ?? []);
     ctx.stroke(part.path);

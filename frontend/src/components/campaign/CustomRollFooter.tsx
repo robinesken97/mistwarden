@@ -1,7 +1,6 @@
 import { useState, KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import { BlockHeader } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
@@ -29,10 +28,10 @@ export const rollRow = (compact: boolean) =>
 /** The rows of one group: a hairline between each two, on the text's lines. */
 export const ROLL_ROWS = '[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:inset-x-4 [&>*+*]:before:top-0 [&>*+*]:before:border-t [&>*+*]:before:border-hairline';
 
-/** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
 /** Under the Roll mode select, whose 44 px leave their own air: the first group head stands 28 px of ink under its words. */
 export const AFTER_MODE = '[&>:first-child]:[--sub-above:1.125rem] [&>:first-child>:not(:first-child)]:[--sub-above:0rem]';
-export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
+/** The sections over the footer, cut by its line: no fade, which left a half-faded row between two lines. */
+export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4';
 
 /**
  * A free-form roll, pinned below whatever list a picker is showing.
@@ -61,11 +60,10 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
   };
 
-  // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. The line over it ends the list,
-  // so that no group head scrolled out of the list stands on this one.
+  // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. The line over it ends the list; no
+  // head of words under it, which would be a second and third line within 44 px (2026-12-26).
   return (
-    <div className="fields-mid flex shrink-0 flex-col gap-3 border-t border-hairline px-4 pb-4">
-      <BlockHeader as="div" tone="sub" className="[--sub-above:.75rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
+    <div role="group" aria-label="Custom roll" className="fields-mid flex shrink-0 flex-col gap-3 border-t border-hairline px-4 py-4">
       {/* One low row, so that it stays pinned and leaves the list its room on a phone. */}
       <div className="flex items-end gap-u8">
         <Field label="Dice" className="min-w-0 flex-1">

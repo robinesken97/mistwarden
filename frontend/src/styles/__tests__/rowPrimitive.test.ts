@@ -217,9 +217,11 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
   });
 
-  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under one line and no head of words', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/px-4 pb-4/);
+    expect(footer).toMatch(/px-4 py-4/);
+    expect(footer).toMatch(/role="group" aria-label="Custom roll"/);
+    expect(footer).not.toMatch(/BlockHeader/);
     // A line over the pinned foot, so that no two group heads meet there while the list scrolls (2026-12-26).
     expect(footer).toMatch(/border-t border-hairline/);
     expect(footer).not.toMatch(/Fireball Damage/);

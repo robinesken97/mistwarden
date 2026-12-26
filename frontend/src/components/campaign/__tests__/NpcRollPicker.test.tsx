@@ -46,8 +46,7 @@ function rollHandaxe(t: Token): string | undefined {
 describe('the sections of the picker', () => {
   it('draws no line of its own around a section: each group head brings its own two', () => {
     render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    // The pinned foot is not a section: the line over it ends the list.
-    const heads = [...document.querySelectorAll('.group-head')].filter((head) => head.textContent !== 'Custom roll');
+    const heads = document.querySelectorAll('.group-head');
     expect(heads.length).toBeGreaterThan(1);
     heads.forEach((head) => expect(head.closest('.divide-y, .border-t, [class*="-ruled"]')).toBeNull());
   });
