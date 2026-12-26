@@ -9,8 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import library from './fixtures/srdLibrary.json';
 import blank from './fixtures/blankSheet.json';
-import { buildCharacter, emptyBuilderState, grantOffersForBuild, speciesNumbers, type BuildContext, type BuilderState } from '@/utils/characterBuilder';
-import { asiLevels } from '@/utils/characterBuilder';
+import { asiLevels, buildCharacter, emptyBuilderState, grantOffersForBuild, type BuildContext, type BuilderState } from '@/utils/characterBuilder';
 import { featureText, levelUp, prepareLevelUpWithOffers, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 import { sheetChoices } from '@/utils/rules/effects/choices';
 import { plainLine } from '@/utils/plainText';
@@ -194,7 +193,7 @@ describe.each(CLASSES.map((c) => [c.name, c] as const))('%s', (name, cls) => {
   });
 
   it('prepares what was picked, up to what it can prepare', () => {
-    const state = stateFor(cls, SPECIES[0], speciesNumbers(SPECIES[0], undefined) && undefined);
+    const state = stateFor(cls, SPECIES[0], undefined);
     const spells = [{ name: 'Test cantrip', level: 0 }, { name: 'Test spell', level: 1 }];
     const sheet = buildCharacter(structuredClone(blank) as unknown as FifthEditionCharacterData, { ...state, spells }, contextFor(cls, SPECIES[0]));
     const rowFor = sheet.spellcasting?.spells?.find((s) => s.name === 'Test spell');
