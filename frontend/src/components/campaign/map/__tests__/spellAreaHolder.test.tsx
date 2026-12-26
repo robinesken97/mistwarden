@@ -71,4 +71,24 @@ describe('an area of a cast (the target bar\'s Place area)', () => {
     expect(screen.getByRole('combobox', { name: 'Concentration' })).toHaveTextContent('Aria');
     expect(screen.getByRole('spinbutton', { name: 'Save DC' })).toHaveValue(15);
   });
+
+  it('keeps that caster for that one area only; one picked by hand stays', () => {
+    render(<QueryClientProvider client={new QueryClient()}><Card isGM={false} /></QueryClientProvider>);
+    const cast = { element: 'none', label: 'Web', spellId: 'sp1', concentration: true, casterId: 'char-aria' };
+    const other = { element: 'none', label: 'Fog Cloud', spellId: 'sp2', concentration: true };
+    const apply = (spell: object) => act(() => { choices.applySpell(spell as never); });
+    apply(cast);
+    apply(other);
+    expect(choices.concentrationOf).toBeNull();
+    apply(cast);
+    act(() => { choices.placed(); });
+    expect(choices.concentrationOf).toBeNull();
+    apply(cast);
+    act(() => { choices.setSpellId(null); });
+    expect(choices.concentrationOf).toBeNull();
+    act(() => { choices.setConcentrationOf('mage-token'); });
+    apply(other);
+    act(() => { choices.placed(); });
+    expect(choices.concentrationOf).toBe('mage-token');
+  });
 });

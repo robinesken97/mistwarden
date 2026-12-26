@@ -78,13 +78,15 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
 export default FootStrips;
 
 /** One question: its ring, what it is, and up to two buttons side by side. */
-export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'Dismiss', children }: {
+export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'Dismiss', inResultColumn, children }: {
   ring: string; symbol: ReactNode; title: string; parts?: ReactNode[]; line?: string; onClose?: () => void; closeLabel?: string; children?: ReactNode;
+  /** Under an attack's result: the X stands in the column of that one's. */
+  inResultColumn?: boolean;
 }) {
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
       <div className="flex items-center gap-3">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px]', ring)}>{symbol}</span>
+        <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', ring)}>{symbol}</span>
         {/* Two lines 12 px of ink apart, the block centred on the ring. */}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className={cn('text-base font-semibold text-ink', INK)}>{title}</p>
@@ -92,7 +94,7 @@ export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'D
           {line && <p className={cn('text-sm text-ink-muted', INK)}>{line}</p>}
         </div>
         {/* The sketch's `.ask .hd`: a 44 px line, the glyph 20 px, 4 px from the card's edge; its 44 px overhang the 40 px ring's line, so the card's 16 stay. The wrapper takes the margin: the button's tooltip wraps it. */}
-        {onClose && <span className="-my-0.5 -mr-3 flex w-11 justify-center"><IconButton icon={X} label={closeLabel} size="hit" ghost className="[&>svg]:size-5" onClick={onClose} /></span>}
+        {onClose && <span className={cn('-my-0.5 flex justify-center', inResultColumn ? '-mr-2 w-8' : '-mr-3 w-11')}><IconButton icon={X} label={closeLabel} size="hit" ghost className="[&>svg]:size-5" onClick={onClose} /></span>}
       </div>
       <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden">{children}</div>
     </div>

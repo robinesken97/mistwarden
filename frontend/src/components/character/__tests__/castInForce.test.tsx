@@ -282,15 +282,30 @@ describe('a cast without a target at the table', () => {
     onMap();
     const refused = { told: { ok: false, error: 'You cannot speak here', anyway: true } as object };
     const { cast, order, requestCombat, sheet } = setup(refused);
-    await cast();
+    const takenLater = vi.fn();
+    await cast({ takenLater });
     expect(order).toEqual(['told']);
+    expect(takenLater).not.toHaveBeenCalled();
     expect(useTargets.getState().refusal).toMatchObject({ text: 'You cannot speak here', anyway: true, sheet: 'c1' });
     refused.told = { ok: true, eventId: 'e2' };
     await act(async () => { await sendTargets(true); });
     expect(requestCombat).toHaveBeenLastCalledWith(expect.objectContaining({ anyway: true }), true);
     expect(order).toEqual(['told', 'told', 'saved', 'applied']);
     expect(sheet().spellcasting.slots['1'].expended).toBe(1);
+    expect(takenLater).toHaveBeenCalledOnce();
   });
+
+  it.each([['taken', { ok: true, eventId: 'e1' }, true], ['taken with a warning', { ok: true, eventId: 'e1', warning: 'Silence may stop it.' }, true], ['refused', { ok: false, error: 'No action is left.' }, false]])(
+    'answers whether the sheet took it: %s', async (_what, told, expected) => {
+      onMap();
+      const { hook } = setup({ told });
+      const takenLater = vi.fn();
+      let taken: unknown;
+      await act(async () => { taken = await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, takenLater }); });
+      expect(taken).toBe(expected);
+      // The answer says it: nothing is left to call later.
+      expect(takenLater).not.toHaveBeenCalled();
+    });
 
   it('is sent to nobody with no slot left', async () => {
     onMap();
