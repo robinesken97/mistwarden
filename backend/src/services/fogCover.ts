@@ -48,8 +48,9 @@ const charactersOn = (tokens: readonly Token[]): string[] => [...new Set(tokens.
 /** Whose the tokens of a map are: the owner of each character on it, and which tokens are players' characters. Read for every token, whether or not one lies under the fog. */
 interface Belonging { ownerOf: ReadonlyMap<string, string>; isParty: NonNullable<FogCover['isParty']> }
 async function belongingOf(db: Db, campaignId: string, tokens: readonly Token[]): Promise<Belonging> {
+  const ids = charactersOn(tokens);
   const [rows, players] = await Promise.all([
-    db.character.findMany({ where: { campaignId, id: { in: charactersOn(tokens) } }, select: { id: true, userId: true, npc: true } }),
+    ids.length > 0 ? db.character.findMany({ where: { campaignId, id: { in: ids } }, select: { id: true, userId: true, npc: true } }) : [],
     db.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } }),
   ]);
   const characters = await characterSheets(campaignId, rows, db);
@@ -101,6 +102,8 @@ export async function fogCoversOf(campaignId: string, tokens: readonly Token[], 
 export async function asHidden(campaignId: string, map: FoggedMap, tokens: Token[], db: Db = prisma): Promise<Token[]> {
   if (!map.fogEnabled) return tokens;
   const under = underFogOf(map);
+  // Read with every move: whose a token is matters only for one under the fog.
+  if (!tokens.some((t) => t.visible !== false && under(t))) return tokens;
   const [{ ownerOf, isParty }, members] = await Promise.all([
     belongingOf(db, campaignId, tokens),
     db.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),

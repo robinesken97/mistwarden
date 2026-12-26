@@ -789,20 +789,22 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             .map((s) => s as unknown as AuthenticatedSocket)
             .filter((a) => a.role !== 'GM' && a.userId)
             .map((a) => a.userId as string);
-          const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
-          // Darkness and fog on a token that moved stand where it stands now, and stood where it stood.
-          const sightMapWith = await sightMapReader({ ...stored, id: mapId });
+          const [spiritVisibility, sightMapWith, cover, sheetIdsOf] = await Promise.all([
+            getSpiritVisibilityBatch(campaignId, playerIds),
+            // Darkness and fog on a token that moved stand where it stands now, and stood where it stood.
+            sightMapReader({ ...stored, id: mapId }),
+            fogCoverOf(campaignId, stored),
+            // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+            tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens),
+          ]);
           const sightMap = sightMapWith(updatedTokens);
           // On a map with fog, only who had a token is told that it has gone, or a move inside the cloud would tell that
           // something is there. Without fog every token out of sight is named, as before.
           const quiet = stored.fogEnabled || (sightMap.heavilyObscured?.length ?? 0) > 0;
-          const cover = await fogCoverOf(campaignId, stored);
           const dragged = new Map(await Promise.all(moved.map(async (t) => [t.id, await sawTheDrags.get(t.id)?.catch(() => null)] as const)));
           // The fog changed since the drag's last frame, and its own send gave or took the token by where it stood: what the frames left is not all a page holds.
           const staleDrag = (id: string): boolean => { const audience = dragged.get(id); return !!audience && audience.fog !== fogVersionOf(mapId); };
           let bearerSeen = false;
-          // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-          const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens);
           // Newer than this may have gone out since: the map as it is now goes in its place.
           if (turn.lost) return broadcastMapData(io, campaignId, { id: mapId });
           for (const s of stillInCampaign(members, campaignId)) {
