@@ -88,7 +88,7 @@ const CHARACTERS: Record<string, Character> = {
   } as Character,
 };
 
-const readme = castSheet('Aldric');
+const readme = castSheet('Corvin');
 CHARACTERS.readme = { ...readme, id: 'readme', data: {
   ...(readme.data as object), playerName: 'Sam', alignment: 'Lawful good',
   proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Elvish' },
