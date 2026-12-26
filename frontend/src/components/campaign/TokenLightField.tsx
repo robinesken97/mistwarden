@@ -58,7 +58,7 @@ function RadiusField({ label, name, value, onCommit }: { label: string; name: st
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
         aria-label={`${name} light radius in grid squares`}
-        className={`${NUMBER_BOX} w-22`}
+        className={`${NUMBER_BOX} w-full`}
       />
     </div>
   );
@@ -100,7 +100,7 @@ export function LightFields({ light, change }: { light: CarriedLight; change: (n
             />
           ))}
         </div>
-        <Hint>Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
+        <Hint className="text-center">Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
       </div>
     </>
   );
@@ -112,7 +112,7 @@ export default function TokenLightField({ value, onChange }: TokenLightFieldProp
   const change = (next: Partial<CarriedLight>) => onChange(fitted({ ...light, ...next }));
 
   return (
-    <div className="mb-3 flex flex-col gap-6">
+    <div className="mb-u24 flex flex-col gap-6">
       <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it.">
         <OnOff label="Carries a light" checked={lit} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
