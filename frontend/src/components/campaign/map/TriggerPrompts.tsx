@@ -134,9 +134,11 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
   return <span className="library-row-parts" data-save-parts="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 }
 
+const verbOf = (fired: TriggerFiredEvent) => (fired.crossingTurn !== undefined ? 'crossed' : 'set off');
+
 /** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. The save is its own line under it (SaveParts). */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
-  const verb = fired.crossingTurn !== undefined ? 'crossed' : 'set off';
+  const verb = verbOf(fired);
   const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
     return <><Who>{fired.tokenName}</Who> {verb} <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
@@ -168,7 +170,8 @@ function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
       outcome: attack.outcome !== 'hit' ? undefined
         : take((o) => o.tokenId === attack.tokenId && !!o.critical === (attack.face === 20)) ?? take((o) => o.tokenId === attack.tokenId),
     }))
-    : fired.attack ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
+    // No row where there is nothing to put in it (a crossing the server had no more to say about).
+    : fired.attack || !(left[0] || fired.fallFt || fired.conditionAlways) ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
   return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key, !!fired.spellId) }));
 }
 
@@ -200,8 +203,8 @@ function TrapOutcome({ card, title, gone, dealing: { states, apply }, onClose }:
     <PromptCard
       title={title}
       icon={Bomb}
-      aria-label={`Trigger ${fired.name}, resolved`}
-      lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
+      aria-label={`${fired.crossingTurn !== undefined ? title : `Trigger ${fired.name}`}, resolved`}
+      lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> {verbOf(fired)} <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
       note={gone}
       leadAir
       row={rows.length > 0 ? rows.map((row) => {

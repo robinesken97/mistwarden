@@ -69,6 +69,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
 - The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
+- Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
 
 ### Fixed (before the update)
 
