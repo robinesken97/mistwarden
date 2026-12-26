@@ -334,7 +334,7 @@ describe("a combatant's menu on the compact layout", () => {
     fireEvent.contextMenu(screen.getByText('Alice'));
 
     const sheet = screen.getByRole('dialog', { name: 'Alice' });
-    expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual([...['View character sheet', 'Roll attack, check or save', 'Roll initiative'], 'Cancel']);
+    expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual([...['View character sheet', 'Roll attack, check or save', 'Roll initiative'], '']);
     expect(openCharacterMenu()).toBeNull();
   });
 });

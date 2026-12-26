@@ -1149,6 +1149,7 @@ export default function InitiativeTracker() {
             autoFocus={menu.byKeyboard}
             items={combatantMenuItems(entry)}
             onClose={closeMenu}
+            className="w-max! max-w-80"
             title={tokenDisplayName(tokenOf(menu.tokenId) ?? entry)}
           />
         );

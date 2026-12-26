@@ -83,7 +83,7 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
         </div>
       )}
       {note && (
-        <p className="col-span-2 col-start-1 row-start-3 mt-3 mb-0.5 flex items-center gap-[0.4375rem] text-sm text-ink-muted">
+        <p className="col-span-2 col-start-1 row-start-3 mt-3 mb-0.5 flex items-center gap-[0.28125rem] text-sm text-ink-muted">
           <Gamepad2 aria-hidden="true" className="-my-1 size-4.5 shrink-0" /><span className="[text-box:trim-both_cap_alphabetic]">{note}</span>
         </p>
       )}

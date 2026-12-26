@@ -225,7 +225,7 @@ function rightClick(x: number, y: number) {
 
 /** The menu open on the map, or null. */
 function openMenu(): HTMLElement | null {
-  const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50.rounded-xl');
+  const menus = Array.from(document.querySelectorAll<HTMLElement>('div.fixed.z-50.rounded-xl')).filter((m) => m !== openCharacterMenu());
   if (menus.length > 1) throw new Error(`${menus.length} menus open`);
   return menus[0] ?? null;
 }

@@ -337,19 +337,20 @@ export default function CampaignRoster({ onLeft, standIn }: {
     }
     const played = roster.flatMap((member) => member.characters).find((c) => c.id === menu.characterId)?.standIn;
     if (standIn && membership.role === 'GM' && campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) {
-      items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
-      if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'Take back', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
+      items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: played ? 'Change stand-in' : 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
+      if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'End stand-in', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
     }
     // "Reassign to Player" used to sit here. It never did anything —
     // it popped "not yet available" — and there is no endpoint behind
     // it either: /characters/:id/assign moves a character between
     // *campaigns*, not between owners. Better absent than advertised.
     // It comes back when the endpoint does.
+    const seat = seatItems(menu.characterUserId);
+    if (seat.length > 0) items.push({ kind: 'separator', id: 'seat-sep' }, ...seat);
+    // Last, as every entry that removes something.
     if (canRemoveCharacterFromCampaign(viewer, owner, membership)) {
       items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
-    const seat = seatItems(menu.characterUserId);
-    if (seat.length > 0) items.push({ kind: 'separator', id: 'seat-sep' }, ...seat);
     return items;
   };
 
@@ -500,6 +501,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
           y={contextMenu.y}
           items={characterMenuItems(contextMenu, user, userMembership)}
           onClose={handleCloseContextMenu}
+          className="w-max! max-w-80"
           title={roster.flatMap((member) => member.characters).find((c) => c.id === contextMenu.characterId)?.name}
         />
       )}
@@ -513,6 +515,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
           autoFocus={memberMenu.byKeyboard}
           items={seatItems(memberMenu.userId)}
           onClose={() => setMemberMenu(null)}
+          className="w-max! max-w-80"
           title={roster.find((m) => m.userId === memberMenu.userId)?.userName}
           leading={seatDisc(roster.find((m) => m.userId === memberMenu.userId)?.role)}
         />
@@ -825,7 +828,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         line={(
           <span className="flex flex-col">
             {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
-            {character.standIn && <span className="mt-3 flex items-center gap-1.5"><Gamepad2 aria-hidden="true" className="-my-1 size-4.5 shrink-0" /><span className="[text-box:trim-both_cap_alphabetic]">{character.standIn} stands in</span></span>}
+            {character.standIn && <span className="mt-3"><PresenceLine userName={character.standIn.name} online={character.standIn.online}>{character.standIn.name} stands in</PresenceLine></span>}
             {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}
             {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="mt-[0.65625rem] h-1.5 bg-fill!" />}
           </span>

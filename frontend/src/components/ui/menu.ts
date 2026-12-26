@@ -11,8 +11,8 @@ import type { LucideIcon } from 'lucide-react';
  */
 export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText;
 
-/** How a command is coloured; plain is the menu's ordinary text. */
-export type MenuTone = 'plain' | 'brand' | 'accent' | 'spirit' | 'danger';
+/** How a command is coloured, where it is not plain ink: red for what removes something. */
+export type MenuTone = 'danger';
 
 /** What every command carries, whatever pressing it does. */
 export interface MenuCommandBase {
@@ -20,7 +20,6 @@ export interface MenuCommandBase {
   /** Unique within its list: the row's key. */
   id: string;
   label: string;
-  /** Plain when left out. */
   tone?: MenuTone;
   /** Drawn heavier: the item most often wanted. */
   strong?: boolean;
@@ -158,31 +157,6 @@ export function flipOntoScreen(
 
 /** The ⋯ button in a row's 44 px action slot, its 8 px overhang above and below given back: the token roster's and the initiative tracker's rows (CampaignSettings' members rows have the same, one shared token is a follow-up). */
 export const MORE_BUTTON = '-my-2 inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
-
-/** Each tone's text colour, and the background it takes under the pointer. */
-export const MENU_TONES: Record<MenuTone, { text: string; hover: string }> = {
-  plain: { text: 'text-stone-gray', hover: 'hover:bg-moss-green/10' },
-  brand: { text: 'text-brand-ink', hover: 'hover:bg-moss-green/10' },
-  accent: { text: 'text-accent-ink', hover: 'hover:bg-warm-amber/10' },
-  spirit: { text: 'text-spirit-ink', hover: 'hover:bg-spirit-purple/10' },
-  danger: { text: 'text-danger-ink', hover: 'hover:bg-danger/10' },
-};
-
-/**
- * A command's look by its tone, the one rule both popovers lay out in their
- * own order: the tone's text colour (with `font-medium` for a strong
- * command), the background it takes under the pointer, and
- * `disabled:opacity-50` for an action that can be busy or disabled, which dims while it
- * is; a submenu never dims.
- */
-export function commandLook(item: MenuCommand): { text: string; hover: string; dims: string } {
-  const { text, hover } = MENU_TONES[item.tone ?? 'plain'];
-  return {
-    text: item.strong ? `${text} font-medium` : text,
-    hover,
-    dims: (item.busy || item.disabled) && !item.children ? 'disabled:opacity-50' : '',
-  };
-}
 
 /** Moves the focus among a list's enabled rows with the arrows, Home and End. */
 export function moveFocus(e: KeyboardEvent<HTMLElement>) {

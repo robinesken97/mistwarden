@@ -57,7 +57,7 @@ describe("a character's menu on the compact layout", () => {
     const sheet = screen.getByRole('dialog', { name: 'Maren' });
     expect(within(sheet).getByRole('button', { name: 'View Character Sheet' })).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Roll...' })).toBeInTheDocument();
-    expect(document.querySelector('div.fixed.z-50.bg-soft-cream')).toBeNull();
+    expect(document.querySelector('div.fixed.z-50.bg-surface')).toBeNull();
   });
 
   it('runs an item and closes', () => {
@@ -198,7 +198,7 @@ describe("a character's menu open as the layout switches to the desktop", () => 
     expect(screen.getByRole('dialog', { name: 'Maren' })).toBeInTheDocument();
 
     act(() => { switchLayout(false); });
-    const popover = document.querySelector<HTMLElement>('div.fixed.z-50.bg-soft-cream');
+    const popover = document.querySelector<HTMLElement>('div.fixed.z-50.bg-surface');
     expect(popover?.style.visibility).toBe('visible');
   });
 });

@@ -7,12 +7,11 @@
  * is `---`.
  */
 
-const MENU = 'fixed z-50 bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl py-2 min-w-[200px] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
-const ITEM = 'w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors';
+const MENU = 'fixed z-50 flex w-[12.5rem] flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain w-max! max-w-80';
+const ITEM = 'flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11';
 const LOOKS: Record<string, string> = {
-  [`${ITEM} text-stone-gray`]: '',
-  [`${ITEM} text-stone-gray disabled:opacity-50`]: '',
-  [`${ITEM} text-danger-ink hover:bg-danger/10`]: ' (danger)',
+  [`${ITEM} text-ink`]: '',
+  [`${ITEM} text-danger-ink`]: ' (danger)',
 };
 
 /** The open character menu, or null. */
@@ -40,7 +39,7 @@ export function characterMenuRows(): string[] {
     if (rest.length > 0 || !(label instanceof HTMLSpanElement) || label.attributes.length > 0) {
       throw new Error(`"${row.textContent}" is laid out unlike an item: ${row.innerHTML}`);
     }
-    const name = /^lucide lucide-([a-z0-9-]+)(?: lucide-[a-z0-9-]+)* w-4 h-4$/.exec(icon?.getAttribute('class') ?? '')?.[1];
+    const name = /^lucide lucide-([a-z0-9-]+)(?: lucide-[a-z0-9-]+)* size-4\.5 shrink-0(?: text-ink-muted)?$/.exec(icon?.getAttribute('class') ?? '')?.[1];
     if (icon?.tagName.toLowerCase() !== 'svg' || !name) throw new Error(`"${row.textContent}" has no icon as an item has: ${icon?.outerHTML}`);
     return `[${name}] ${label.textContent}${look}${off}`;
   });

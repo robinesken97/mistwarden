@@ -89,7 +89,7 @@ function Panel({ live, core, name, onClose }: { live: SheetLive; core: SheetCore
           <MoreHorizontal className="size-4.5" aria-hidden="true" />
         </Button>
       </div>
-      {menu && <CharacterContextMenu x={menu.x} y={menu.y} items={items} title="Hit points" autoFocus={menu.byKeyboard} look="panel" className="w-64!" onClose={closeMenu} />}
+      {menu && <CharacterContextMenu x={menu.x} y={menu.y} items={items} title="Hit points" autoFocus={menu.byKeyboard} className="w-64!" onClose={closeMenu} />}
       {core.form && <p className="mt-3 text-sm text-ink-muted">{`Damage past 0 goes to ${name}, and the form ends.`}</p>}
       {bonus !== 0 && <p className="mt-3 text-sm text-ink-muted">{`Set maximum counts the ${bonus > 0 ? '+' : ''}${bonus} from effects: type the total.`}</p>}
       {atZero && (
