@@ -342,23 +342,27 @@ function puddles(d: LookDraw) {
   }
 }
 
-/** Darkness: calm rings, each a shade lighter towards the edge (the approved picture), breathing slightly. */
+/**
+ * Darkness: a near-black core and calm rings, each a shade lighter towards the edge (the approved picture), breathing slightly.
+ * One gradient with hard stops, so the area is filled once.
+ */
 function bands(d: LookDraw) {
   const { ctx, outline, rgb, t } = d;
-  const m = centreOf(outline), size = sizeOf(outline);
-  // The near-black core.
-  ctx.beginPath();
-  ctx.arc(m.x, m.y, size * (0.56 + 0.006 * Math.sin(t * 0.8)), 0, TAU);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-  ctx.fill();
-  [[0.56, 0.025], [0.71, 0.035], [0.83, 0.04], [0.92, 0.065]].forEach(([at, a], i) => {
-    const r = size * (at + 0.006 * Math.sin(t * 0.8 - i));
-    traceArea(ctx, outline);
-    ctx.moveTo(m.x + r, m.y);
-    ctx.arc(m.x, m.y, r, 0, TAU);
-    ctx.fillStyle = withAlpha(rgb, a);
-    ctx.fill('evenodd');
+  const m = centreOf(outline);
+  const rings = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, sizeOf(outline));
+  let from = 0, colour = 'rgba(0, 0, 0, 0.3)';
+  [[0.56, 0.025], [0.71, 0.06], [0.83, 0.097], [0.92, 0.155]].forEach(([at, alpha], i) => {
+    const to = at + 0.006 * Math.sin(t * 0.8 - i);
+    rings.addColorStop(from, colour);
+    rings.addColorStop(to, colour);
+    from = to;
+    colour = withAlpha(rgb, alpha);
   });
+  rings.addColorStop(from, colour);
+  rings.addColorStop(1, colour);
+  traceArea(ctx, outline);
+  ctx.fillStyle = rings;
+  ctx.fill();
 }
 
 /**
