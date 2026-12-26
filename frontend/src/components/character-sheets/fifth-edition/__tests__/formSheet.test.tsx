@@ -279,14 +279,14 @@ describe('the sheet of a character in a form', () => {
       expect(under('Wild Shape', { source: { kind: 'feature', name: 'Wild Shape' } })).not.toContain('Ends ');
     });
 
-    it('says the hit points of the page that shows once: the big figure under the switch, not its segment too', async () => {
+    it('says the hit points on both halves of the switch', async () => {
       const data = druid();
       Object.assign(data.hp!.form!, { source: { kind: 'spell', name: 'Polymorph' }, mind: 'form' });
       render(<WideSheet character={character(data)} form={viewOf('form')} onRoll={vi.fn()} />);
-      expect([formPage()!.textContent, ownTab().textContent]).toEqual(['Black Bear', 'TTamsin31 / 31']);
+      expect([formPage()!.textContent, ownTab().textContent]).toEqual(['Black Bear14 / 19', 'TTamsin31 / 31']);
       expect(formPage()!.getAttribute('aria-label')).toBe('Black Bear, 14 / 19 hit points');
       await userEvent.click(ownTab());
-      expect([formPage()!.textContent, ownTab().textContent]).toEqual(['Black Bear14 / 19', 'TTamsin']);
+      expect([formPage()!.textContent, ownTab().textContent]).toEqual(['Black Bear14 / 19', 'TTamsin31 / 31']);
       cleanup();
       // Wild Shape keeps both, as its sketch has them.
       render(<WideSheet character={character()} form={viewOf()} onRoll={vi.fn()} />);

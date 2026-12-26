@@ -260,7 +260,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
           </div>
         )}
         <div className="mt-6">
-          <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} />
+          <ChoiceSegments label="Pace" value={draft.pace} options={[['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']]} onChange={(pace) => set({ pace })} className="fields-mid" />
         </div>
         <div className="mt-3">
           <SettingsRow label="Hours"><UnitNumber label="Hours of travel" value={draft.hours} onChange={(hours) => set({ hours })} max={24} step={0.5} integer={false} /></SettingsRow>

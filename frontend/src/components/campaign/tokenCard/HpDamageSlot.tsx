@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-14.
 // ============================================
 // The token card's hit points block (page p05b, approved ride mock cards 8
-// to 12): for the GM in the card that stays open, Damage, Heal and Temp HP
-// by hand (HitPointsForm), damage with its type and weapon so the target's
+// to 12): for the GM in the card that stays open, the hit point row
+// (HitPointsControl), damage with its type and weapon so the target's
 // resistances act; for every viewer, the last hit on the token while the
 // card is open, as the result at the target (a line per damage type, "Wight takes 5"). A player is told the defenses
 // only where the campaign shows them (the server's `token.damaged`).
@@ -19,7 +19,7 @@ const FOOTER = 'not-first:-mt-4.25';
 
 export default function HpDamageSlot({ token, gmView, interactive, docked }: TokenCardSlotProps) {
   const hp = useTokenHp(token);
-  if (gmView && interactive && hp) return <div className={FOOTER}><HitPointsControl token={token} docked={docked} /></div>;
+  if (gmView && interactive && hp) return <div className={FOOTER}><HitPointsControl key={token.id} token={token} docked={docked} /></div>;
   return <LastHit {...{ token }} />;
 }
 

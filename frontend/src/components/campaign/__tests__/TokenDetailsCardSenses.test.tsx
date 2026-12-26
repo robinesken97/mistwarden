@@ -33,10 +33,10 @@ describe('the senses on the token card', () => {
     expect(chips()).toEqual(['Darkvision 60 ft', 'Blindsight 10 ft']);
   });
 
-  it('takes the farther sight an effect gives, as the accent chip', () => {
+  it('takes the farther sight an effect gives, in the accent colour', () => {
     useGameStore.setState({ effects: [darkvisionSpell] });
     render(<TokenDetailsCard token={token({ sightRadius: 0 })} hp={null} mayMove gmView />);
-    const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft').closest('span[class*="rounded-full"]')!;
+    const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft');
     expect(chip.className).toContain('text-brand-ink');
     // A clockless effect: the round clock does not end it, so no Automation line.
     expect(screen.queryByText(/Durations and round clock/)).toBeNull();
@@ -45,7 +45,7 @@ describe('the senses on the token card', () => {
   it('marks the effect\'s sight for the controller too, who is sent it folded into the token\'s own', () => {
     useGameStore.setState({ effects: [darkvisionSpell] });
     render(<TokenDetailsCard token={token({ sightRadius: 12 })} hp={null} mayMove />);
-    const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft').closest('span[class*="rounded-full"]')!;
+    const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft');
     expect(chip.className).toContain('text-brand-ink');
   });
 

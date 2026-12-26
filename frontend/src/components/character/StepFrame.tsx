@@ -164,12 +164,11 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
           <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5">
-            {/* A phone's head with the draft menu has no room for the tile beside the title. */}
-            <TitleTile icon={icon} className={cn('rounded-lg short:hidden', onDraft && 'max-sm:hidden')} />
+            <TitleTile icon={icon} className="rounded-lg short:hidden" />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
             <div className="flex min-w-0 flex-1 flex-col gap-3 short:flex-row short:items-center short:gap-4">
               <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0')}>{title}</h1>
-              <p data-facts className="min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
+              {facts.length > 0 && <p data-facts className="min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
                 {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
                 <span className="flex items-center max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3">
                   {facts.map((fact, i) => (
@@ -177,10 +176,10 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
                       i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2')}>{fact}</span>
                   ))}
                 </span>
-              </p>
+              </p>}
             </div>
             <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
-              <List className="size-4" aria-hidden="true" /><span className={CAP}>Steps</span>
+              <List className="size-4" aria-hidden="true" />{/* With the draft menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onDraft && 'sr-only')}>Steps</span>
             </Button>
             <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>Save as draft</Button>}

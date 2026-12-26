@@ -21,6 +21,7 @@ import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { Hint } from '@/components/ui/Block';
 import { useQuery } from '@tanstack/react-query';
 import campaignService from '@/services/campaign.service';
 import { BlankSheet } from '@/components/character-sheets/fifth-edition/print/BlankSheet';
@@ -79,6 +80,19 @@ function Notice({ children }: { children: React.ReactNode }) {
     <main id="main-content" className="min-h-page flex items-center justify-center bg-canvas p-4 text-ink">
       <div role="status" className={cn(TABLE_CARD, 'flex items-center gap-2 p-4 text-sm text-ink-secondary')}>{children}</div>
     </main>
+  );
+}
+
+/** A switch of the toolbar: label over the switch with its hint beside it, on a phone the hint under the label and the switch at the right. */
+function PrintSwitch({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[auto_auto] md:gap-x-2 md:gap-y-3">
+      <FieldLabel as="div" className="md:col-span-2">{label}</FieldLabel>
+      <div className="col-start-2 row-span-2 row-start-1 flex h-10 items-center pointer-coarse:h-12 md:col-start-1 md:row-span-1 md:row-start-2">
+        <OnOff label={label} checked={checked} onChange={onChange} />
+      </div>
+      <Hint className="col-start-1 row-start-2 whitespace-nowrap max-md:whitespace-normal md:col-start-2">{hint}</Hint>
+    </div>
   );
 }
 
@@ -154,25 +168,15 @@ function PrintView({ character }: { character: Character }) {
               </ScenesMenu>
             )}
           />
-          <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:flex-wrap md:items-end">
+          <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:flex-wrap md:items-end md:gap-x-4">
             <div className="md:w-96">
-              <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
+              <ChoiceSegments className="fields-mid" label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
             <div className="md:w-40">
-              <ChoiceSegments label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
+              <ChoiceSegments className="fields-mid" label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
             </div>
-            <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
-              <FieldLabel as="div">Artwork</FieldLabel>
-              <div className="flex h-10 items-center pointer-coarse:h-12">
-                <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
-              </div>
-            </div>
-            {(part === 'sheet' || part === 'both') && <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
-              <FieldLabel as="div">Room to write</FieldLabel>
-              <div className="flex h-10 items-center pointer-coarse:h-12">
-                <OnOff label="Room to write" checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} />
-              </div>
-            </div>}
+            <PrintSwitch label="Artwork" hint="Scene and frame." checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
+            {(part === 'sheet' || part === 'both') && <PrintSwitch label="Room to write" hint="Empty rows." checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} />}
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
               {ready ? 'Print' : 'Loading'}
             </Button>

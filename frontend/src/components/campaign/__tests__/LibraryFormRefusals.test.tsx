@@ -106,7 +106,7 @@ describe('the Creature Library', () => {
     const dialog = screen.getByRole('dialog', { name: /Edit creature/ });
     await waitForDialogFocus(dialog);
     expect(screen.getByLabelText('Name')).toHaveFocus();
-    const box = within(dialog).getByLabelText('HP max');
+    const box = within(dialog).getByLabelText('Max HP');
     await userEvent.clear(box);
     await userEvent.type(box, '0');
     // Enter: a browser submits through the footer's button, which jsdom does not look for outside the form.
@@ -143,7 +143,7 @@ describe('the Creature Library', () => {
     await pickCreature('Edit');
     expect(maxLength(screen.getByPlaceholderText('e.g. Hobgoblin'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
     expect(maxLength(screen.getByPlaceholderText('Small humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
-    expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
+    expect(maxLength(screen.getByPlaceholderText('Neutral Evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
     expect(maxLength(screen.getByDisplayValue('30 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
 
     await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
@@ -242,7 +242,7 @@ describe('the stat block editor', () => {
 
     await section('Details');
     expect(maxLength(screen.getByPlaceholderText('Medium humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
-    expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
+    expect(maxLength(screen.getByPlaceholderText('Neutral Evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
     expect(maxLength(screen.getByLabelText('Languages'))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
     expect(maxLength(screen.getByLabelText('Stat block notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
     // A list is a menu; its typed text ("Other") stops at the same limit.

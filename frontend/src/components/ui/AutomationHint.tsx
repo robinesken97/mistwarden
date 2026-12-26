@@ -35,7 +35,7 @@ export function AutomationLink({ ruleKey }: { ruleKey: AutomationKey }) {
 }
 
 /** The link's look as plain words. An inline block, as the button is: where it does not fit on the line it moves down whole, so the tile's name is not broken. */
-const PlainWords = ({ words }: { words: string }) => <span className="inline-block font-semibold text-accent-ink">{words}</span>;
+const PlainWords = ({ words }: { words: string }) => <span className="inline-block text-left font-semibold text-accent-ink">{words}</span>;
 
 export default function AutomationHint({ ruleKey, children = 'Set by the app.', stop }: AutomationHintProps) {
   return (
@@ -60,7 +60,7 @@ function RulesLink({ words }: { words: string }) {
     <button
       type="button"
       onClick={() => navigate(`/campaigns/${campaignId}/settings`, { state: { fromTable: true, tab: 'rules' } })}
-      className="touch-hit font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+      className="touch-hit text-left font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
     >
       {words}
     </button>

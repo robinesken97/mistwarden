@@ -80,7 +80,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
       </>}
     >
       <div className="min-h-0 overflow-y-auto pb-1.5">
-        <ChoiceSegments label="Damage on a made save" value={draft.onSave} options={ON_SAVE} onChange={(onSave) => set({ onSave })} />
+        <ChoiceSegments label="Damage on a made save" value={draft.onSave} options={ON_SAVE} onChange={(onSave) => set({ onSave })} className="fields-mid" />
         <FoldHead title="Attack" value={attackWords(draft)}>
           <div>
             <SettingsRow label="It attacks" hint="Rolled against Armor Class when it fires."><OnOff label="It attacks" checked={draft.attacks} onChange={(attacks) => set({ attacks })} /></SettingsRow>

@@ -9,8 +9,7 @@ import { BlockRows } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { RarityRing } from '@/components/campaign/LibraryRow';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { ItemPicker, pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import ListChoice from '@/components/character-sheets/fifth-edition/components/ListChoice';
@@ -29,8 +28,9 @@ import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
 import type { BackgroundRow } from '@/types/characterOptions';
-import { AddedItem, ItemEntry, libraryItem, SpellEntry } from './libraryEntries';
+import { AddedItem, ItemEntry, itemLead, libraryItem, SpellEntry } from './libraryEntries';
 import { AddRow, ChoiceList, ChoiceRow, OwnEntry, Ruled, PROSE } from './lists';
+import { capitalWords } from '@/utils/capitalWords';
 
 interface StepProps {
   state: BuilderState;
@@ -45,7 +45,7 @@ interface StepProps {
 /** A starting-equipment choice: the item's symbol, its words, the check. */
 function Option({ campaignId, name, selected, onClick }: { campaignId: string | null; name: string; selected: boolean; onClick: () => void }) {
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
-  return <ChoiceRow radio lead={item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('')} className="size-10" />} title={name} selected={selected} onClick={onClick} />;
+  return <ChoiceRow radio lead={itemLead(item, name)} title={name} selected={selected} onClick={onClick} />;
 }
 
 /** The picks of a line that names a kind: one select for each, of the library's weapons or the SRD's instruments. Nothing where there are none. */
@@ -306,7 +306,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           <EditorField label="Alignment" htmlFor="builder-alignment">
             <Select id="builder-alignment" aria-label="Alignment" value={state.alignment ?? ''} onChange={(e) => set({ alignment: e.target.value || undefined })} className={SELECT_BOX}>
               <option value="">Not set</option>
-              {ALIGNMENTS.map((a) => <option key={a} value={a}>{a}</option>)}
+              {ALIGNMENTS.map((a) => <option key={a} value={a}>{capitalWords(a)}</option>)}
             </Select>
           </EditorField>
         </div>

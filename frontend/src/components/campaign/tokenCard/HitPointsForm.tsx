@@ -38,7 +38,9 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import type { CharacterHpUpdatedBroadcast, Token } from '@/types';
+import type { CharacterHpUpdatedBroadcast, Token, TokenHpChange } from '@/types';
+import type { MenuItem } from '@/components/ui/menu';
+import HitPointRow from '@/components/campaign/HitPointRow';
 import type { TokenDamagedEvent } from '@/types/effects';
 import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -82,7 +84,7 @@ function Pieces({ pieces }: { pieces: Piece[] }) {
         ? <Fragment key={i}>{p}</Fragment>
         : 'what' in p
           ? <What key={i}>{p.what}</What>
-          : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{p.type}</span>)}
+          : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{damageTypeName(p.type)}</span>)}
     </>
   );
 }
@@ -300,7 +302,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             placeholder="None"
             name={weapon?.name}
             symbol={weapon && <SymbolDisc {...(weapon.symbol ?? itemSymbol('weapon'))} className="size-10" />}
-            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{weapon.type}</span>] : []}
+            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{damageTypeName(weapon.type)}</span>] : []}
             onClick={() => setPicking(true)}
           />
           <Hint>The weapon sets the type and the switches below. None sets them by hand.</Hint>
@@ -360,35 +362,76 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
 }
 
 /**
- * The hit points block of a token for the GM: three soft buttons, Damage,
- * Heal and Temp HP, each opening the form on its choice; Cancel or Apply
- * closes it again. Under it the last result line.
+ * A token's hit points for the GM, on its card and in an opened initiative row: the one hit point row,
+ * number | Damage | Heal | "...". Damage opens the form that asks for the type and weapon, so defenses act;
+ * Heal, temporary hit points and a set value apply at once. Under it the last result line.
  */
-export function HitPointsControl({ token, mapId, startMode = null, docked = false }: {
+export function HitPointsControl({ token, mapId: givenMapId, startMode = null, docked = false, more = [] }: {
   token: Token;
   mapId?: string | null;
   /** Open on this choice (the initiative list opens it from the HP). */
   startMode?: HpMode | null;
   /** In the compact layout's dock, which does not bound the card: the open form scrolls within half the map's height (the dock is a size container). */
   docked?: boolean;
+  /** Further rows of the "..." menu (the initiative row's). */
+  more?: MenuItem[];
 }) {
-  const [mode, setMode] = useState<HpMode | null>(startMode);
+  const campaign = useOptionalCampaign()?.campaign ?? null;
+  const storeMapId = useGameStore((s) => s.tokensMapId);
+  const mapId = givenMapId ?? storeMapId;
+  const hp = useTokenHp(token);
+  const [form, setForm] = useState<{ amount?: number } | null>(startMode ? {} : null);
+  const [mode, setMode] = useState<HpMode>(startMode ?? 'damage');
   const [result, setResult] = useHitResult(token);
+  const [refused, setRefused] = useState<string | null>(null);
   const name = tokenDisplayName(token);
+  const open = (next: HpMode, amount: number | null) => { setMode(next); setForm({ amount: amount || undefined }); };
+
+  /** Healing, temporary hit points and a set value apply at once: a character's through the socket, a creature's on its token. */
+  const change = async (what: TokenHpChange) => {
+    setRefused(null);
+    if (token.characterId) {
+      if ('temp' in what) socket.emitCharacterTemporaryHp({ characterId: token.characterId, temporary: what.temp });
+      else socket.emitCharacterHpUpdate({ characterId: token.characterId, ...what });
+    } else {
+      try {
+        if (!campaign || !mapId) throw new Error('The token\'s map is not loaded');
+        const saved = await api.updateToken(campaign.id, mapId, token.id, { hpChange: what });
+        if (saved.token) useGameStore.getState().replaceToken(saved.token, mapId);
+      } catch (err) {
+        setRefused(apiErrorMessage(err) || 'The change was not saved.');
+        return;
+      }
+    }
+    if ('delta' in what && hp) setResult([' heals ', { what: String(Math.min(what.delta, hpInPlay(hp).max - hpInPlay(hp).current)) }]);
+    if ('temp' in what) setResult([' gains ', { what: String(what.temp) }, ' temporary hit points']);
+  };
+
   return (
-    <BlockStack>
-      {mode ? (
+    <div className="flex flex-col gap-3" data-combatant-hp="">
+      {form ? (
         <div className={docked ? '-mx-1 max-h-[55cqh] overflow-y-auto overscroll-contain px-1' : undefined}>
-          <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setMode(null)} onResult={setResult} />
+          <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setForm(null)} onResult={setResult} start={form} />
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-3">
-          {MODES.map(([value, label]) => (
-            <Button key={value} variant="soft" className="px-2" onClick={() => setMode(value)} aria-label={`${label} for ${name}`}>{label}</Button>
-          ))}
-        </div>
+        <HitPointRow
+          label={`Hit points of ${name}`}
+          onDamage={(amount) => open('damage', amount)}
+          onHeal={(amount) => void change({ delta: amount })}
+          items={(value, clear) => {
+            const half = Math.floor((value ?? 0) / 2);
+            return [
+              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => open('damage', half) },
+              // Temporary hit points do not add up: where it has some, the form says so before they are replaced.
+              { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { if (hp && hpInPlay(hp).temp > 0) open('temp', value); else { void change({ temp: value ?? 0 }); clear(); } } },
+              { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null || !hp, run: () => { if (hp) void change({ current: Math.min(value ?? 0, hpInPlay(hp).max) }); clear(); } },
+              ...(more.length ? [{ kind: 'separator' as const, id: 'hp-sep' }, ...more] : []),
+            ];
+          }}
+        />
       )}
+      {refused && <Hint className="text-danger-ink">{refused}</Hint>}
       {result && <HitResultLine name={name} result={result} />}
-    </BlockStack>
+    </div>
   );
 }

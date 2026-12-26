@@ -12,7 +12,7 @@
 
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Eye, EyeOff, FileText, FileUp, Folder, FolderInput, ImagePlus, Library, List, Loader2, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, FileText, FileUp, Folder, FolderInput, Image as ImageIcon, ImagePlus, Library, List, Loader2, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import DocumentReader from '@/components/documents/DocumentReader';
 import Button from '@/components/ui/Button';
@@ -20,6 +20,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import type { MenuItem } from '@/components/ui/menu';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
+import TitleTile from '@/components/ui/TitleTile';
 import Tooltip from '@/components/ui/Tooltip';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -253,7 +254,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
             {h.isGM && (h.uploading ? (
               <span role="status" aria-label="Adding pictures." className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill text-brand-ink"><Loader2 className="size-5 animate-spin" aria-hidden="true" /></span>
             ) : (
-              <ScenesMenu label="Add" title="Add." asPanel items={addItems} buttonClassName={PLUS_BUTTON}>
+              <ScenesMenu label="Add" title="Add." sheetLead={<TitleTile icon={Plus} />} asPanel items={addItems} buttonClassName={PLUS_BUTTON}>
                 <Plus className="size-5" aria-hidden="true" />
               </ScenesMenu>
             ))}
@@ -272,7 +273,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
       </LibraryScroll>
 
       {menu && menuItems.length > 0 && (
-        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} sheetLead={<TitleTile icon={!menuRow ? Folder : menuRow.kind === 'picture' ? ImageIcon : menuRow.kind === 'lore' ? ScrollText : FileText} />} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
       )}
       {h.isGM && (
         <>

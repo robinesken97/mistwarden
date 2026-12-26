@@ -261,7 +261,7 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
             </Field>
           )}
           {draft.ability !== '' && (
-            <Field label="DC" hint="Left empty, you name it at the table." error={badDc ? `A whole number from 1 to ${LIMITS.dc}.` : null}>
+            <Field label="DC" icon={<ShieldCheck />} hint="Left empty, you name it at the table." error={badDc ? `A whole number from 1 to ${LIMITS.dc}.` : null}>
               {(control) => <Input {...control} inputMode="numeric" className={FIELD_BOX} value={draft.dc} maxLength={2} onChange={(e) => set({ dc: e.target.value })} />}
             </Field>
           )}

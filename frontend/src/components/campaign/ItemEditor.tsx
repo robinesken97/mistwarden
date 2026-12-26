@@ -373,7 +373,8 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         <ChoiceSegments label="Category" value={draft.armorCategory ?? ''} onChange={(v) => v && set('armorCategory', v)} className={SCENE_SEG}
           options={[['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]} />
         <Block>
-          <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
+          {/* On touch the segmented control beside it is 48 px high (44 px segments in their track); the box matches. */}
+          <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2 pointer-coarse:[&_input]:h-12!">
             {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v), <Shield />)}
             <ChoiceSegments label="Strength requirement" icon={<AbilityIcon ability="strength" />} value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
               onChange={(v) => set('strengthReq', v ? Number(v) : null)}

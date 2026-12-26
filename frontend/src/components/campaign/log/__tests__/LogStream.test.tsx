@@ -86,7 +86,7 @@ describe('the log rows', () => {
     expect(container).toHaveTextContent('Not applied yet.');
     expect(container).toHaveTextContent('Cancelled by Kesh: Counterspell.');
     expect(row(container, 'not-set')).toHaveTextContent('Prone not set');
-    expect(row(container, 'not-healed')).toHaveTextContent('(hidden)');
+    expect(row(container, 'not-healed')).toHaveTextContent('Hidden');
     expect(container.querySelector('[data-log-entry="no-effect"]')).toHaveAttribute('data-dm-only');
     expect(container.querySelector('[data-log-entry="no-effect"]')).toHaveTextContent('DM only');
   });

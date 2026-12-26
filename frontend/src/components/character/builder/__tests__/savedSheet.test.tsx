@@ -130,7 +130,7 @@ describe('what the builder saves', () => {
     await click(within(dialog).getByRole('button', { name: 'Add' }));
     await goTo(dialog, 'Details');
     await type(dialog, /^Name/, 'Elowen Vance');
-    pick(dialog, 'Alignment', 'Neutral good');
+    pick(dialog, 'Alignment', 'Neutral Good');
     await type(dialog, 'Personality traits', 'Curious.');
     await type(dialog, 'Age', '120');
     await create(dialog);

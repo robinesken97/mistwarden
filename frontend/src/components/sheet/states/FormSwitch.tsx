@@ -50,8 +50,7 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
       {/* Without the form's numbers there is no second page to show. */}
       {props.form && (
         <FormPages onOwnPage={onOwnPage} onPage={onPage} className="mt-[0.5875rem]"
-          form={{ name: held.name, hp: `${held.current} / ${held.maximum}`, figureBelow: !!spell && !onOwnPage }}
-          own={{ name, hp: own ?? '0 / 0', figureBelow: !!spell && onOwnPage }} />
+          form={{ name: held.name, hp: `${held.current} / ${held.maximum}` }} own={{ name, hp: own ?? '0 / 0' }} />
       )}
       {spell ? (
         <div className="mt-3 mb-[0.15625rem] flex items-center gap-3">
@@ -94,13 +93,14 @@ export function formStateLine({ source, caster, self, timeLeft, permanent, conce
   return `${source}${by}${timeLeft ? `, ${timeLeft}` : ''}. Ends ${ends.length > 1 ? `${ends.slice(0, -1).join(', ')} or ${ends[ends.length - 1]}` : ends[0]}.`;
 }
 
-type FormPage = { name: string; hp: string; /** The figure under the switch says this page's hit points. */ figureBelow: boolean };
+type FormPage = { name: string; hp: string };
 
 /** The two-part switch "form | own": only the view changes. */
 export function FormPages({ form, own, ring, onOwnPage, onPage, className }: { form: FormPage; own: FormPage; /** A creature's own token ring; a character's is the player ring with its initial. */ ring?: ReactNode; onOwnPage: boolean; onPage: (own: boolean) => void; className?: string }) {
+  const group = useStackedPages();
   return (
-    <div role="group" aria-label="Which sheet" className={cn('grid min-h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[21rem]:grid-cols-[minmax(0,auto)_minmax(0,auto)]', className)}>
-      <Page on={!onOwnPage} onClick={() => onPage(false)} {...form}>
+    <div ref={group} role="group" aria-label="Which sheet" className={cn('group/pages grid min-h-11 grid-cols-[repeat(2,minmax(min-content,1fr))] gap-0.5 rounded-[10px] bg-fill p-0.5', className)}>
+      <Page on={!onOwnPage} onClick={() => onPage(false)} {...form} wide>
         <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
       </Page>
       <Page on={onOwnPage} onClick={() => onPage(true)} {...own}>
@@ -110,6 +110,33 @@ export function FormPages({ form, own, ring, onOwnPage, onPage, className }: { f
       </Page>
     </div>
   );
+}
+
+/** Both halves in the same form: symbol, name and points in one line where both halves hold it, else both with the points under the name. */
+function useStackedPages() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const fit = () => {
+      delete el.dataset.stacked;
+      const half = (el.clientWidth - 6) / 2;
+      const over = [...el.children].some((page) => {
+        const [symbol, words] = page.children as unknown as HTMLElement[];
+        words.style.width = 'max-content';
+        const needed = symbol.getBoundingClientRect().width + 6 + words.offsetWidth + 16;
+        words.style.width = '';
+        return needed > half;
+      });
+      if (over) el.dataset.stacked = '';
+    };
+    // A frame later: the fit changes the watched box's own height.
+    let frame = 0;
+    const watch = new ResizeObserver(() => { frame = requestAnimationFrame(fit); });
+    watch.observe(el);
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
+  });
+  return ref;
 }
 
 /** Narrows wrapped text to its longest line, so the symbol beside it and the words stand centred as one pair (CSS keeps the box at its full width). */
@@ -125,22 +152,26 @@ function useLongestLine() {
       const lines = [...range.getClientRects()];
       if (lines.length > 1) el.style.width = `${Math.ceil(Math.max(...lines.map((r) => r.width)))}px`;
     };
-    const watch = new ResizeObserver(fit);
+    let frame = 0;
+    const watch = new ResizeObserver(() => { frame = requestAnimationFrame(fit); });
     watch.observe(el.parentElement);
-    return () => watch.disconnect();
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
   });
   return ref;
 }
 
-function Page({ on, onClick, name, hp, figureBelow, children }: FormPage & { on: boolean; onClick: () => void; children: ReactNode }) {
+/** The form's name stays whole. */
+function Page({ on, onClick, name, hp, wide, children }: FormPage & { on: boolean; onClick: () => void; wide?: boolean; children: ReactNode }) {
   const words = useLongestLine();
   return (
     <button type="button" aria-pressed={on} aria-label={`${name}, ${hp} hit points`} onClick={onClick}
-      className={cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
+      className={cn('flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-sm/4 font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
         on ? 'bg-brand-ink/22 text-ink' : 'text-ink-muted hover:bg-fill-on')}>
       {children}
-      <span ref={words} className={cn('min-w-0 py-px text-left [overflow-wrap:anywhere]', INK)}>{name}</span>
-      {!figureBelow && <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>}
+      <span className="flex items-center gap-1.5 group-data-stacked/pages:flex-col group-data-stacked/pages:items-start">
+        <span ref={words} className={cn('text-left [overflow-wrap:anywhere]', wide ? 'w-max max-w-44' : 'py-px', INK)}>{name}</span>
+        <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>
+      </span>
     </button>
   );
 }

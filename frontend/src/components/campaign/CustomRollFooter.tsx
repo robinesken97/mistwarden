@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { BlockHeader } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
+import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 
 interface CustomRollFooterProps {
@@ -15,6 +16,12 @@ interface CustomRollFooterProps {
   onRoll: (expression: string, purpose: string) => void;
 }
 
+/** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
+export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
+
+/** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
+export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
+
 /**
  * A free-form roll, pinned below whatever list a picker is showing.
  *
@@ -24,12 +31,6 @@ interface CustomRollFooterProps {
  * dice panel on another tab — which files the roll under their own name
  * rather than their character's.
  */
-/** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
-/** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
-export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
-
-export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
-
 export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   const [expression, setExpression] = useState('');
   const [label, setLabel] = useState('');
@@ -51,29 +52,30 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. No line of its own over the head:
   // the sections fade out above it (PICKER_SCROLL).
   return (
-    <div className="flex shrink-0 flex-col gap-3 px-4 pb-4">
+    <div className="fields-mid flex shrink-0 flex-col gap-3 px-4 pb-4">
       <BlockHeader as="div" tone="sub" className="[--sub-above:1rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
-      <div className="flex gap-u8">
-        <Input
-          type="text"
-          value={expression}
-          onChange={(e) => { setExpression(e.target.value); setError(null); }}
-          onKeyDown={onEnter}
-          placeholder="e.g. 2d6+3"
-          className="h-11 min-w-0 flex-1 px-3 font-mono text-base"
-        />
+      {/* One low row, so that it stays pinned and leaves the list its room on a phone. */}
+      <div className="flex items-end gap-u8">
+        <Field label="Dice" className="min-w-0 flex-1">
+          {(control) => (
+            <Input
+              {...control}
+              type="text"
+              value={expression}
+              onChange={(e) => { setExpression(e.target.value); setError(null); }}
+              onKeyDown={onEnter}
+              placeholder="e.g. 2d6+3"
+              className="h-11 px-1 text-center font-mono text-base placeholder:font-sans"
+            />
+          )}
+        </Field>
+        <Field label="Label" className="min-w-0 flex-1">
+          {(control) => <Input {...control} type="text" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} placeholder="Optional" className="h-11 px-1 text-center text-base" />}
+        </Field>
         <Button type="button" variant="soft" icon={Plus} onClick={submit} title="Roll" className="shrink-0">
           Roll
         </Button>
       </div>
-      <Input
-        type="text"
-        value={label}
-        onChange={(e) => setLabel(e.target.value)}
-        onKeyDown={onEnter}
-        placeholder="Label (optional)"
-        className="h-11 px-3 text-base"
-      />
       {error && <div className="text-sm leading-5 text-danger-ink">{error}</div>}
     </div>
   );

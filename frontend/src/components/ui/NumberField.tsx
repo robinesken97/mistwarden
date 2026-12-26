@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * A number input you can actually clear and retype.
@@ -70,6 +70,15 @@ export default function NumberField({
   'aria-invalid': ariaInvalid,
   title,
 }: NumberFieldProps) {
+  // A fraction is written with a point whatever the device's language says, so not in a number box; a typed comma is read as one.
+  const textBox = signed || !integer;
+  // One comma with at most two digits after it is a decimal comma; "1,000" and "1.234,5" are no number here.
+  const read = (s: string) => {
+    const t = s.trim();
+    return t === '' ? NaN : Number(/^-?\d*,\d{1,2}$/.test(t) ? t.replace(',', '.') : t);
+  };
+  // What an entry that turns out to be no number goes back to.
+  const before = useRef(value);
   // What the box shows. Tracks `value` except while the user is mid-edit, which
   // is the whole point — "" and "-" are valid things to be typing and neither is
   // a number yet.
@@ -79,7 +88,7 @@ export default function NumberField({
   // Follow the value when it changes from outside (a recalculation, a reset, or
   // switching to a different character), without fighting the user's typing.
   useEffect(() => {
-    const asNumber = text === '' ? null : Number(text);
+    const asNumber = text === '' ? null : read(text);
     if (asNumber !== value) {
       setText(format(value));
     }
@@ -96,7 +105,7 @@ export default function NumberField({
     // field is a legitimate intermediate state, not a reason to substitute a
     // default.
     if (next === '' || next === '-') return;
-    const parsed = Number(next);
+    const parsed = read(next);
     if (Number.isFinite(parsed)) {
       onChange(integer ? Math.trunc(parsed) : parsed);
     }
@@ -106,7 +115,14 @@ export default function NumberField({
     // Now that editing has finished, settle on something valid. A value that
     // is already the committed one is not reported again: focus passing
     // through a box is not an edit.
-    if (text === '' || text === '-' || !Number.isFinite(Number(text))) {
+    if (text.trim() !== '' && text !== '-' && !Number.isFinite(read(text))) {
+      // A box that began empty may have stored the digits typed so far ("1" of "1,000"): those go too.
+      const back = before.current ?? (value == null ? null : resolvedFallback);
+      setText(format(back ?? value));
+      if (back != null && back !== value) onChange(back);
+      return;
+    }
+    if (text.trim() === '' || text === '-') {
       if (resolvedFallback === null) {
         setText(format(value));
         return;
@@ -116,7 +132,7 @@ export default function NumberField({
       return;
     }
 
-    let settled = Number(text);
+    let settled = read(text);
     if (integer) settled = Math.trunc(settled);
     if (min !== undefined && settled < min) settled = min;
     if (max !== undefined && settled > max) settled = max;
@@ -125,10 +141,22 @@ export default function NumberField({
     if (settled !== value) onChange(settled);
   };
 
+  // The arrow keys a number box steps with, for the text box a fraction needs.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (integer || disabled || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const by = Number(step) || 1;
+    const now = Number.isFinite(read(text)) ? read(text) : value ?? min ?? 0;
+    const places = Math.max(...[by, now].map((n) => String(n).split('.')[1]?.length ?? 0));
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number((now + (e.key === 'ArrowUp' ? by : -by)).toFixed(places))));
+    setText(format(next));
+    if (next !== value) onChange(next);
+  };
+
   return (
     <input
-      type={signed ? 'text' : 'number'}
-      inputMode="numeric"
+      type={textBox ? 'text' : 'number'}
+      inputMode={integer ? 'numeric' : 'decimal'}
       id={id}
       aria-label={ariaLabel}
       aria-invalid={ariaInvalid || undefined}
@@ -140,7 +168,9 @@ export default function NumberField({
       placeholder={placeholder}
       disabled={disabled}
       onChange={(e) => handleChange(e.target.value)}
+      onFocus={() => { before.current = value; }}
       onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
       className={className}
     />
   );

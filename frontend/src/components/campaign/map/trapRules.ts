@@ -10,6 +10,7 @@ import type { WallSegment } from '@/types/walls';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
+import { capitalWords } from '@/utils/capitalWords';
 
 export interface TrapRules {
   attacks: boolean;
@@ -84,9 +85,9 @@ export function trapRuleFields(r: TrapRules, card: Pick<TrapCard, 'deals' | 'sav
 // ── What is set, in a few words ──
 
 export const attackWords = (r: TrapRules): string => (r.attacks ? `${formatModifier(r.attack.bonus)}, ${r.attack.count}${r.attack.targets === 'random' ? ' at random' : ''}` : 'none');
-export const extraWords = (r: TrapRules): string => (typed(r.extraDice) ? `${typed(r.extraDice)} ${r.extraType}` : 'none');
+export const extraWords = (r: TrapRules): string => (typed(r.extraDice) ? `${typed(r.extraDice)} ${capitalWords(r.extraType)}` : 'none');
 export const conditionWords = (r: TrapRules): string => {
-  const names = [r.condition, r.always].filter(Boolean).join(', ');
+  const names = [r.condition, r.always].filter(Boolean).map((name) => capitalWords(name!)).join(', ');
   return names ? `${names}${r.escapeAbility ? `, DC ${r.escapeDc} ${r.escapeAbility.toUpperCase()}` : ''}` : 'none';
 };
 export const setOffWords = (r: TrapRules): string =>

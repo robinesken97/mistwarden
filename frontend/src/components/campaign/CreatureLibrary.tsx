@@ -966,13 +966,13 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
       </Block>
       <div className="field-row grid grid-cols-2 gap-x-2">
         {text('type', 'Creature type', creatureType, setCreatureType, 'Small humanoid', STAT_BLOCK_LIMITS.maxCreatureTypeLength)}
-        {text('alignment', 'Alignment', alignment, setAlignment, 'neutral evil', STAT_BLOCK_LIMITS.maxAlignmentLength)}
+        {text('alignment', 'Alignment', alignment, setAlignment, 'Neutral Evil', STAT_BLOCK_LIMITS.maxAlignmentLength)}
       </div>
       <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
         <EditorField label="AC" icon={<Shield />} htmlFor={`${id}-ac`}>
           <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
-        <EditorField label="HP max" icon={<Heart />} htmlFor={`${id}-hp`}>
+        <EditorField label="Max HP" icon={<Heart />} htmlFor={`${id}-hp`}>
           <NumberField id={`${id}-hp`} value={hpMax} onChange={setHpMax} min={1} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>
         {isFantasyD20 ? (

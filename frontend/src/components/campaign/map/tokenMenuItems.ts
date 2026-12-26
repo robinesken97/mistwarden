@@ -12,7 +12,7 @@
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
-import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Wind, Zap } from 'lucide-react';
+import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
@@ -137,6 +137,8 @@ export interface TokenMenuContext extends TokenMenuView {
 const HEIGHTS: readonly number[] = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
 const heightLabel = (feet: number): string => (feet === 0 ? 'On the ground' : `${feet} ft`);
 
+const WEAKNESS_ICON: Record<Weakness, LucideIcon> = { sunlight: Sun, runningWater: Waves, stake: Heart };
+
 /** A command the token menu offers. */
 function command(
   id: string,
@@ -203,7 +205,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   if (isGM) {
     const { groupIds, inOrder, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict } = ctx.creature ?? {};
     play.push(...submenu('weakness', 'Weakness', HeartCrack,
-      weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], run: () => act.weakness?.(token, w) }))));
+      weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], icon: WEAKNESS_ICON[w], run: () => act.weakness?.(token, w) }))));
     if (mayAfflict) rare.play.push({ id: 'affliction', label: 'Affliction', icon: Skull, run: () => act.afflict?.(token) });
     if (mayRunOutOfBreath) rare.play.push({ id: 'breath', label: 'Out of breath', icon: Wind, run: () => act.outOfBreath?.(token) });
     // Find Traps cast by this creature: the DM's alone, for the answer names what the players are not sent.

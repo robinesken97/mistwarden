@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { CircleUserRound, Dices, Plus } from 'lucide-react';
+import { CircleUserRound, Dices, Plus, ShieldCheck } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -153,7 +153,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
               {(control) => <Select {...control} className={SELECT_BOX} value={ability} onChange={(e) => setAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>}
             </Field>
           )}
-          <Field label="DC" error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null}
+          <Field label="DC" icon={<ShieldCheck />} error={badDc ? `A whole number from 1 to ${DC_MAX}.` : null}
             hint={kind === 'save' ? 'Left empty, you judge the rolls.' : 'Left empty, you judge the rolls. With one, a group succeeds when at least half of it does.'}>
             {(control) => <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-full`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
           </Field>

@@ -138,10 +138,8 @@ it('says the shared empty line before anything is rolled, and clears only a log 
   expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
 });
 
-it('sets the last line\'s rolls apart with a hairline on the closed bar, no middle dot', () => {
+it('shows a cast on the closed bar as who, its spell and the result, no brackets', () => {
   render(<PlayLog entries={[line('b1', lineText('casts', 'Orb · Lesser', '9th level', '40d6 = 140 · heals 3d8+1 = 9'))]} userId="me" where="Rolls stay here." />);
   const text = screen.getByRole('button', { name: /roll log/i }).textContent!;
-  expect(text).toContain('Orb · Lesser');
-  expect(text.replace('Orb · Lesser', '')).not.toContain('·');
-  expect(text).toContain('40d6 = 140, heals 3d8+1 = 9');
+  expect(text).toBe('Roll logTamsin Orb · Lesser Cast140');
 });
