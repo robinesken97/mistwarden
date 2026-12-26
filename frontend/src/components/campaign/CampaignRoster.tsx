@@ -501,7 +501,6 @@ export default function CampaignRoster({ onLeft, standIn }: {
           y={contextMenu.y}
           items={characterMenuItems(contextMenu, user, userMembership)}
           onClose={handleCloseContextMenu}
-          className="w-max! max-w-80"
           title={roster.flatMap((member) => member.characters).find((c) => c.id === contextMenu.characterId)?.name}
         />
       )}
@@ -515,7 +514,6 @@ export default function CampaignRoster({ onLeft, standIn }: {
           autoFocus={memberMenu.byKeyboard}
           items={seatItems(memberMenu.userId)}
           onClose={() => setMemberMenu(null)}
-          className="w-max! max-w-80"
           title={roster.find((m) => m.userId === memberMenu.userId)?.userName}
           leading={seatDisc(roster.find((m) => m.userId === memberMenu.userId)?.role)}
         />

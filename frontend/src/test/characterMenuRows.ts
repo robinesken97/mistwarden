@@ -7,7 +7,7 @@
  * is `---`.
  */
 
-const MENU = 'fixed z-50 flex w-[12.5rem] flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain w-max! max-w-80';
+const MENU = 'fixed z-50 flex w-max min-w-[12.5rem] max-w-80 flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
 const ITEM = 'flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11';
 const LOOKS: Record<string, string> = {
   [`${ITEM} text-ink`]: '',
