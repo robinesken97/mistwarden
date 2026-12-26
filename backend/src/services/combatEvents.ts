@@ -158,7 +158,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
-import { settleHeldSpell } from './heldSpells';
+import { castHeld, settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
@@ -1047,8 +1047,12 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const forDm = claim?.forDm;
   if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo) await resendInitiativeState(io, campaignId);
-  /** The concentration of its casting is over once the cast stands (one given back is still held): the spell's own begins with the sheet's cast. */
-  const letGo = async () => { if (claim?.uses) await settleHeldSpell(campaignId, actor!.characterId, actor!.id); };
+  /** The concentration of holding it is over once the cast stands (one given back is still held), and the spell's own begins; a creature's does with `concentrate`. */
+  const letGo = async () => {
+    if (!claim?.uses) return;
+    if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
+    else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
+  };
   const warnings = [...[warning, charm.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;

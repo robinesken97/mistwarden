@@ -556,6 +556,29 @@ describe('spells held until they go off', () => {
     expect(castLong).not.toHaveBeenCalled();
   });
 
+  it('ends a running spell the sheet names otherwise in its own row, and lists it nowhere else', async () => {
+    const sheet = withRite({ name: 'My Rite', librarySpellId: 'lib-rite', concentration: true });
+    const running = { ...sheet, data: { ...(sheet.data as object), concentration: { spell: 'Slow Rite', librarySpellId: 'lib-rite' } } } as Character;
+    const l = live();
+    await open(running, { live: l });
+    expect(screen.queryByRole('button', { name: 'End concentration on Slow Rite' })).toBeNull();
+    await userEvent.click(button('Reaction'));
+    await userEvent.click(button('End concentration on My Rite'));
+    expect(l.endConcentration).toHaveBeenCalledTimes(1);
+  });
+
+  it('casts a long casting that is done by its row\'s button, and ends one under way', async () => {
+    const sheet = withRite({ concentration: true });
+    const holding = { ...sheet, data: { ...(sheet.data as object), concentration: { spell: 'Slow Rite', holding: 'casting' } } } as Character;
+    const castLong = vi.fn(async () => true);
+    const shown = await open(holding, { live: live({ castLong }) });
+    expect(button('End concentration on Slow Rite')).toBeInTheDocument();
+    const done = live({ castLong, castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    update(shown, holding, done);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(casts(done)).toHaveLength(1);
+  });
+
   it('knows a spell without a link by its name in any case', async () => {
     const castLong = vi.fn(async () => true);
     const done = live({ castLong, castingDone: { id: 'lib-rite', name: 'slow rite', slotLevel: 2 } });

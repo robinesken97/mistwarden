@@ -8,8 +8,11 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -26,6 +29,7 @@ let playerId: string;
 let campaignId: string;
 let mapId: string;
 let charId: string;
+let page: ReturnType<typeof request.agent>;
 let gm: ClientSocket;
 let player: ClientSocket;
 
@@ -67,8 +71,7 @@ const water = (extra: Record<string, unknown> = {}) => prisma.mapArea.create({ d
 } as never });
 
 beforeAll(async () => {
-  const users = await Promise.all(['gm', 'p'].map((name) =>
-    prisma.user.create({ data: { email: `rare-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Rare ${name}` } })));
+  const users = await Promise.all(['gm', 'p'].map((name) => createTestUser({ email: `rare-${name}-${runId}@test.mistwarden.local`, displayName: `Rare ${name}` })));
   [gmId, playerId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Rare ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   charId = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(SHEET) } })).id;
@@ -80,6 +83,8 @@ beforeAll(async () => {
     campaignId, name: 'Pool', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson([]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  page = request.agent(createTestApp());
+  expect((await page.post('/api/auth/login').send({ email: users[1].email, password: TEST_PASSWORD })).status).toBe(200);
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
   player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
@@ -356,20 +361,6 @@ describe('a spell cast with Ready', () => {
     expect(economy('mira')?.reaction).toBe(false);
   });
 
-  it('of a creature without a sheet begins its concentration as it is let go, not before', async () => {
-    const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: { spell: string } } }).creatureState?.concentration?.spell;
-    await settings({}, { concentration: 'auto' });
-    await start();
-    await next();
-    expect((await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'ready', trigger: 'The door opens', spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
-    expect(await held()).toBeUndefined();
-    const offered = new Promise<ReactionOffer>((resolve) => gm.once('reaction.offer', resolve));
-    await call(gm, 'ready.fire', { tokenId: 'ghoul' });
-    expect((await call(gm, 'reaction.resolve', { id: (await offered).id, choice: 'use' })).ok).toBe(true);
-    expect((await call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'ghoul', mapId, targetTokenIds: [], spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
-    expect(await held()).toBe('Bless');
-  });
-
   it('is taken once however often it is pressed', async () => {
     await start();
     const answers = await Promise.all([1, 2, 3].map(() => ready({ name: 'Rare Burst', slotLevel: 3 })));
@@ -507,4 +498,186 @@ describe('a casting time of a minute', () => {
     await next();
     expect((await call(player, 'economy.use', { tokenId: 'mira', action: 'castLong', spell: { name: 'Rare Burst' }, endsConcentration: true })).error).toBe('Rare Burst has no casting time of a minute or more');
   });
+});
+
+describe('a held concentration spell that is cast', () => {
+  const long = (name: string) => spellOf(name, 1, '1 minute', true);
+  const rows = () => prisma.activeEffect.findMany({ where: { campaignId, concentrationOf: charId } });
+  const bless = (socket: ClientSocket, more: Record<string, unknown> = {}) =>
+    call(socket, 'combat.request', { kind: 'effect', actorTokenId: 'mira', mapId, targetTokenIds: ['ghoul'], spell: { name: 'Bless', slotLevel: 1 }, ...more }) as Promise<Answer & { eventId?: string }>;
+  /** Bless held by Mira and ready to go off. */
+  const held = {
+    readied: async () => {
+      await setSheet({ spellcasting: { ...SHEET.spellcasting, spells: [spellOf('Bless', 1, '1 action', true)] } });
+      await start();
+      expect((await call(player, 'economy.use', { tokenId: 'mira', action: 'ready', trigger: 'The door opens', spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+      const offered = new Promise<ReactionOffer>((resolve) => player.once('reaction.offer', resolve));
+      await call(gm, 'ready.fire', { tokenId: 'mira' });
+      expect((await call(player, 'reaction.resolve', { id: (await offered).id, choice: 'use' })).ok).toBe(true);
+    },
+    casting: async () => {
+      await setSheet({ spellcasting: { ...SHEET.spellcasting, spells: [long('Bless')] } });
+      await start();
+      expect((await call(player, 'economy.use', { tokenId: 'mira', action: 'castLong', spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+      economy('mira')!.casting!.done = 10;
+    },
+  };
+  const both = ['readied', 'casting'] as const;
+  /** The player's page saves its cast: the spell's concentration, begun by its own clock. */
+  const pageSaves = async () => {
+    const score = { score: 10, modifier: 0 };
+    const whole = {
+      class: 'Wizard', level: 5, race: 'Human', proficiencyBonus: 3,
+      stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score },
+    };
+    const slots = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => [level, { total: 4, expended: 0 }]));
+    const { character } = (await page.get(`/api/characters/${charId}`)).body;
+    const saved = await page.put(`/api/characters/${charId}`).send({ data: { ...character.data, ...whole, spellcasting: { ...character.data.spellcasting, slots }, concentration: { spell: 'Bless', startedAt: new Date(Date.now() + 5).toISOString() } }, updatedAt: character.updatedAt });
+    expect(saved.body.validationErrors ?? []).toEqual([]);
+    expect(saved.status).toBe(200);
+  };
+
+  it.each(both)('keeps what the DM\'s cast for a character put on, until its concentration ends (%s)', async (how) => {
+    await settings({}, { effects: 'auto', concentration: 'auto' });
+    await held[how]();
+    expect((await bless(gm)).ok).toBe(true);
+    expect(await rows()).toHaveLength(1);
+    expect(await concentration()).toMatchObject({ spell: 'Bless', startedAt: expect.any(String) });
+    expect(await concentration()).not.toHaveProperty('holding');
+    await sleep(150);
+    expect(await rows()).toHaveLength(1);
+    await breakConcentration();
+    expect(await concentration()).toBeNull();
+    expect(await rows()).toEqual([]);
+  });
+
+  it.each(both)('keeps what the player\'s own cast put on once the DM applies it and the page has saved (%s)', async (how) => {
+    await settings({}, { effects: 'suggest', concentration: 'auto' });
+    await held[how]();
+    const { ok, eventId } = await bless(player);
+    expect(ok).toBe(true);
+    await pageSaves();
+    expect((await call(gm, 'combat.apply', { eventId })).ok).toBe(true);
+    expect(await rows()).toHaveLength(1);
+    await breakConcentration();
+    expect(await rows()).toEqual([]);
+  });
+
+  it.each(both)('is still held where its cast is refused, and nothing is put on (%s)', async (how) => {
+    await settings({}, { effects: 'auto', concentration: 'auto' });
+    await held[how]();
+    const before = await concentration();
+    const failed = jest.spyOn(prisma.combatEvent, 'upsert').mockRejectedValueOnce(new Error('store down') as never);
+    expect((await bless(gm)).ok).toBe(false);
+    failed.mockRestore();
+    expect(how === 'readied' ? economy('mira')?.readied?.released : economy('mira')?.casting?.done).toBeTruthy();
+    expect(await concentration()).toEqual(before);
+    expect(await rows()).toEqual([]);
+  });
+
+  it('begins none where the campaign keeps concentration by hand', async () => {
+    await settings({}, { effects: 'auto', concentration: 'manual' });
+    await held.readied();
+    expect((await bless(gm)).ok).toBe(true);
+    expect(await concentration()).toBeNull();
+  });
+});
+
+describe('a creature without a sheet that holds a spell', () => {
+  type Held = { spell: string; holding?: string } | undefined;
+  const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: Held } }).creatureState?.concentration;
+  const ready = (name: string, socket = gm, more: Record<string, unknown> = {}) => call(socket, 'economy.use', { tokenId: 'ghoul', action: 'ready', trigger: 'The door opens', spell: { name, slotLevel: 1 }, ...more });
+  const rows = () => prisma.activeEffect.findMany({ where: { campaignId, concentrationOf: 'ghoul' } });
+  /** The ghoul's turn, with a Bless of its own running on Mira. */
+  const blessing = async (concentrationRule: string) => {
+    await settings({}, { effects: 'auto', concentration: concentrationRule });
+    expect((await call(gm, 'combat.request', { kind: 'effect', actorTokenId: 'ghoul', mapId, targetTokenIds: ['mira'], spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+    expect(await rows()).toHaveLength(1);
+    await start();
+    await next();
+  };
+
+  it('ends its old concentration as it readies any spell, and holds that one by concentration', async () => {
+    await blessing('auto');
+    expect((await ready('Rare Burst')).ok).toBe(true);
+    expect(await held()).toMatchObject({ spell: 'Rare Burst', holding: 'readied' });
+    expect(await rows()).toEqual([]);
+  });
+
+  it('asks the DM first in Suggest, and takes nothing before the yes', async () => {
+    await blessing('suggest');
+    expect((await ready('Rare Burst')).error).toBe('ghoul is concentrating on Bless. Readying Rare Burst ends it.');
+    expect(economy('ghoul')).toMatchObject({ action: false });
+    expect(await held()).toMatchObject({ spell: 'Bless' });
+    expect((await ready('Rare Burst', gm, { endsConcentration: true })).ok).toBe(true);
+    expect(await held()).toMatchObject({ holding: 'readied' });
+  });
+
+  it('answers a player who controls it the same whether it concentrates or not, and tells the DM what ended', async () => {
+    await place({ controlledBy: playerId });
+    await settings({}, { effects: 'auto', concentration: 'suggest' });
+    await start();
+    await next();
+    const free = await ready('Rare Burst', player);
+    expect(free.ok).toBe(true);
+    // The same turn of a new fight.
+    clearState(campaignId);
+    setState(campaignId, order());
+    await start();
+    await next();
+    await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { start: { spell: 'Bless' } } });
+    let answer: Answer | undefined;
+    const heard: string[] = [];
+    const take = (hook: { text: string }) => heard.push(hook.text);
+    player.on('effect.hook', take);
+    const told = await hooksDuring(gm, async () => { answer = await ready('Rare Burst', player); });
+    player.off('effect.hook', take);
+    const plain = (a: Answer | undefined) => JSON.parse(JSON.stringify(a, (key, value: unknown) => (key === 'id' ? undefined : value)));
+    expect(plain(answer)).toEqual(plain(free));
+    expect(heard).toEqual([]);
+    expect(told).toEqual([expect.stringContaining('its concentration on Bless ended')]);
+    expect(await held()).toMatchObject({ spell: 'Rare Burst', holding: 'readied' });
+  });
+
+  it('loses the spell with its concentration, and the concentration with the spell', async () => {
+    await settings({}, { concentration: 'auto' });
+    await start();
+    await next();
+    await ready('Rare Burst');
+    expect(await hooksDuring(gm, () => call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { end: true } }))).toEqual(['The concentration is over: the readied Rare Burst is lost. Its slot stays spent.']);
+    expect(economy('ghoul')?.readied).toBeUndefined();
+    await call(gm, 'economy.set', { tokenId: 'ghoul', patch: { action: false } });
+    await ready('Rare Burst');
+    await next();
+    await next();
+    expect(economy('ghoul')?.readied).toBeUndefined();
+    expect(await held()).toBeUndefined();
+    await ready('Rare Burst');
+    gm.emit('initiative.end');
+    await sleep(300);
+    expect(await held()).toBeUndefined();
+  });
+
+  it('holds nothing by hand where the campaign keeps concentration by hand', async () => {
+    await blessing('manual');
+    expect((await ready('Rare Burst')).ok).toBe(true);
+    expect(await held()).toBeUndefined();
+  });
+});
+
+it('a creature\'s own concentration on a readied spell begins as it is let go, with what it puts on', async () => {
+  const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: object } }).creatureState?.concentration;
+  await settings({}, { effects: 'auto', concentration: 'auto' });
+  await start();
+  await next();
+  await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'ready', trigger: 'The door opens', spell: { name: 'Bless', slotLevel: 1 } });
+  expect(await held()).toMatchObject({ spell: 'Bless', holding: 'readied' });
+  const offered = new Promise<ReactionOffer>((resolve) => gm.once('reaction.offer', resolve));
+  await call(gm, 'ready.fire', { tokenId: 'ghoul' });
+  expect((await call(gm, 'reaction.resolve', { id: (await offered).id, choice: 'use' })).ok).toBe(true);
+  expect(await held()).toBeUndefined();
+  expect((await call(gm, 'combat.request', { kind: 'effect', actorTokenId: 'ghoul', mapId, targetTokenIds: ['mira'], spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+  expect(await held()).toMatchObject({ spell: 'Bless' });
+  expect(await held()).not.toHaveProperty('holding');
+  expect(await prisma.activeEffect.count({ where: { campaignId, concentrationOf: 'ghoul' } })).toBe(1);
 });

@@ -16,7 +16,8 @@
  * on the sheet as its concentration with `holding`. The two follow each other: the economy goes where the sheet stops
  * concentrating (registerHeldSpellHooks), the sheet's concentration where the economy no longer holds the spell
  * (settleHeldSpell). Where the campaign keeps concentration by hand (`automation.concentration` manual) none is written.
- * shortcut: a creature without a sheet holds its spell by the economy alone; the DM ends it by hand when its concentration breaks.
+ * A creature without a sheet concentrates on its token the same way (services/creatureConcentration.ts), the GM's alone.
+ * Once cast, the concentration of holding is the spell's own from then on where it is a concentration spell (castHeld).
  */
 
 import type { Server } from 'socket.io';
@@ -39,6 +40,9 @@ import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated
 import { coveredFrame } from './areaZones';
 import { castComponents, castsWithoutComponents, spokenProblem, voiceOf } from './castComponents';
 import { preparedProblem } from './combatCosts';
+import { castConcentration, concentrationModeOf, type CastConcentration } from './creatureConcentration';
+import { mapOfToken } from './creatureCombat';
+import { sheetOut } from './bindingConditions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { campaignEffectsMode, endConcentration, resendEffects } from './effects';
 import { NotPaid } from './featureSave';
@@ -161,6 +165,14 @@ const keyOf = (campaignId: string, tokenId: string) => JSON.stringify([campaignI
 
 type Held = Outcome<{ economy: TurnEconomy; warning?: string }>;
 
+/** What holding a spell does to a creature's concentration: refused until the GM agreed in `suggest`, or `begin`. Null for a sheet, and where nothing changes. */
+async function creatureHold(io: Server, actor: EconomyActor, token: Token, known: Known, asked: AskedSpell, holding: Holding, settings: CampaignSettings, data: EconomyUse): Promise<CastConcentration> {
+  if (known.sheet) return null;
+  const { gameSystem } = await prisma.campaign.findUniqueOrThrow({ where: { id: actor.campaignId }, select: { gameSystem: true } });
+  if (gameSystem && gameSystem !== 'FIFTH_EDITION') return null;
+  return castConcentration(io, { campaignId: actor.campaignId, gm: actor.role === 'GM', actor: token, spell: asked, row: known.row, automation: settings.automation, anyway: data.endsConcentration === true, holding });
+}
+
 /** What ends before a new spell can be held, as a refusal that asks; null where nothing does or the asker said yes. */
 function asksToEnd(known: Known, data: EconomyUse, does: string): string | null {
   const held = concentrationOf(known.sheet?.data)?.spell;
@@ -171,7 +183,7 @@ function asksToEnd(known: Known, data: EconomyUse, does: string): string | null 
  * Hold a spell: the economy first, at once, so two presses cannot take one action twice; then the sheet. Where the sheet
  * refuses (no slot left), the turn is given back.
  */
-async function begin(io: Server, actor: EconomyActor, token: Token, known: Known, spell: HeldSpell, holding: Holding, settings: CampaignSettings, data: EconomyUse, put: (e: TurnEconomy) => TurnEconomy | string, more: { slot: number | null; warnings: Array<string | undefined | null>; pay?: Pay; cast?: () => Promise<void> }): Promise<Held> {
+async function begin(io: Server, actor: EconomyActor, token: Token, known: Known, spell: HeldSpell, holding: Holding, settings: CampaignSettings, data: EconomyUse, put: (e: TurnEconomy) => TurnEconomy | string, more: { slot: number | null; warnings: Array<string | undefined | null>; pay?: Pay; cast?: () => Promise<void>; creature: CastConcentration }): Promise<Held> {
   const { campaignId } = actor;
   const mode = modeOf(settings.automation, 'standardActions');
   const warnings = more.warnings.flatMap((w) => w?.replace(/\.$/, '') ?? []);
@@ -197,6 +209,9 @@ async function begin(io: Server, actor: EconomyActor, token: Token, known: Known
       throw error;
     }
     if (written) await emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: actor.userId, tokensChanged: false });
+    // A player is not answered later for it, nor told: what the creature concentrated on is the GM's.
+    const held = more.creature && 'begin' in more.creature ? more.creature.begin() : undefined;
+    if (actor.role === 'GM') await held;
     await resendInitiativeState(io, campaignId);
     await more.cast?.();
     return { ...changed, ...(warnings.length > 0 && { warning: warnings.join('. ') }) };
@@ -219,6 +234,8 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   if (unprepared && strict) return refuse(unprepared);
   const ends = asksToEnd(known, data, 'Readying a spell');
   if (ends) return refuse(ends);
+  const creature = await creatureHold(io, actor, token, known, asked, 'readied', settings, data);
+  if (creature && 'refusal' in creature) return refuse(creature.refusal);
   const voice = await voiceFor(actor, token, known, asked);
   if (!voice.ok) return voice;
   // Cast as any spell, so its material is asked for and used up now.
@@ -229,7 +246,7 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   const byHand = slotLevel !== null && (!sheet || known.unlisted || slots === 'manual') ? `Mark the level ${slotLevel} slot by hand` : known.innate ? `Mark the use of ${asked.name} by hand` : null;
   return begin(io, actor, token, known, spell, 'readied', settings, data,
     (e) => (e.reaction ? 'The reaction is used this round: nothing to ready it with' : { ...withoutHeld(e, 'casting'), readied: { trigger: data.trigger!, spell } }),
-    { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, voice.warning, materials?.warning, byHand], pay: materials?.pay, cast: voice.cast });
+    { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, voice.warning, materials?.warning, byHand], pay: materials?.pay, cast: voice.cast, creature });
 }
 
 /** Begin a casting time of a minute or more, or go on with it (the head of this file). */
@@ -259,11 +276,13 @@ export async function castLong(io: Server, actor: EconomyActor, token: Token, se
   if (data.ritual && !known.ritual) return refuse(`${asked.name} cannot be cast as a ritual here`);
   const ends = asksToEnd(known, data, 'A long casting');
   if (ends) return refuse(ends);
+  const creature = await creatureHold(io, actor, token, known, asked, 'casting', settings, data);
+  if (creature && 'refusal' in creature) return refuse(creature.refusal);
   const voice = await voiceFor(actor, token, known, asked);
   if (!voice.ok) return voice;
   const slotLevel = known.level === 0 || known.innate || data.ritual ? null : asked.slotLevel ?? known.level;
   const spell: HeldSpell = { ...(known.row?.id && { id: known.row.id }), name: known.row?.name ?? asked.name, slotLevel, ...(data.ritual && { ritual: true as const }) };
-  const begun = await begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, voice.warning], cast: voice.cast });
+  const begun = await begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, voice.warning], cast: voice.cast, creature });
   if (begun.ok && tableRulesOf(settings.rules).longCasting) noticeRule(campaignId, settings.rules, 'longCasting');
   return begun;
 }
@@ -298,22 +317,59 @@ export function longCastProblem(campaignId: string, rules: unknown, spellName: s
 
 // ── Ending ──
 
+/** Whether what the sheet or the token concentrates on is held by its concentration, and by the economy no more. */
+function heldNoMore(campaignId: string, tokenId: string, sheet: unknown): boolean {
+  const entry = entryOf(campaignId, tokenId);
+  const e = entry && economyOf(entry);
+  return (holds(sheet, 'readied') && !(e?.readied?.spell && !e.readied.released)) || (holds(sheet, 'casting') && !e?.casting);
+}
+
+/**
+ * A held spell was cast for a character, and the cast stands: the concentration of holding it is over, and where the spell
+ * needs concentration it is the spell's own from now on. No effect ends by it: what the spell held before ended as it was
+ * held, so the rows there are the ones this cast put on. The page's own cast then saves the same concentration. Never throws.
+ */
+export async function castHeld(campaignId: string, characterId: string, tokenId: string, uses: Holding, spell: AskedSpell): Promise<void> {
+  await bestEffort('spells.cast', async () => {
+    const row = await spellRowOf(campaignId, spell);
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } });
+    const byHand = concentrationModeOf(automation) === 'manual';
+    const written = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+      const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId, gameSystem: 'FIFTH_EDITION' } });
+      if (!fresh) return null;
+      const data = sheetAsRead(fresh.gameSystem, fresh.data) as object;
+      const held = concentrationOf(data);
+      // A readied spell let go is held no more; a long casting is until now, unless the concentration broke meanwhile. Another spell's stays.
+      if (held ? !heldNoMore(campaignId, tokenId, data) : uses === 'casting' || byHand) return null;
+      const own = sheetSpellsNamed(data, spell)[0] as { concentration?: unknown; duration?: unknown };
+      const begins = !byHand && (own.concentration === true || row?.concentration === true) && sheetOut(data) === null;
+      if (!held && !begins) return null;
+      const duration = row?.duration ?? (typeof own.duration === 'string' ? own.duration : null);
+      const concentration = { spell: row?.name ?? spell.name, ...(row?.id && { librarySpellId: row.id }), startedAt: new Date().toISOString(), ...(duration && { duration }) };
+      return tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...withoutConcentration(data), ...(begins && { concentration }) }) } });
+    });
+    if (written) await emitCharacterUpdated(campaignId, written, { characterId, userId: written.userId, tokensChanged: false });
+  });
+}
+
 /**
  * The sheet's concentration on a held spell ends where the economy no longer holds it: let go, lost as the next turn
  * started, dropped by hand, broken off, or its fight over. The name of the spell where it ended here. Never throws.
  */
 export async function settleHeldSpell(campaignId: string, characterId: string | null | undefined, tokenId: string): Promise<string | null> {
   let spell: string | null = null;
-  if (!characterId || beginning.has(keyOf(campaignId, tokenId))) return spell;
+  if (beginning.has(keyOf(campaignId, tokenId))) return spell;
   await bestEffort('spells.held', async () => {
+    if (!characterId) {
+      const held = concentrationOf((await mapOfToken(campaignId, tokenId))?.token.creatureState)?.spell;
+      const { ended } = await endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => heldNoMore(campaignId, tokenId, { concentration }));
+      if (ended && typeof held === 'string') spell = held;
+      return;
+    }
     const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION' || !holds(character.data)) return;
-    const over = (sheet: unknown) => {
-      const entry = entryOf(campaignId, tokenId);
-      const e = entry && economyOf(entry);
-      return (holds(sheet, 'readied') && !(e?.readied?.spell && !e.readied.released)) || (holds(sheet, 'casting') && !e?.casting);
-    };
-    const { character: written, ended } = await endConcentrationOf(campaignId, { characterId }, over);
+    const { character: written, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => heldNoMore(campaignId, tokenId, sheet));
     if (!ended) return;
     const held = concentrationOf(character.data)?.spell;
     if (typeof held === 'string') spell = held;
@@ -324,7 +380,9 @@ export async function settleHeldSpell(campaignId: string, characterId: string | 
 
 /** The combatants of a fight that is over hold nothing any more. */
 export async function settleAfterFight(campaignId: string, combatants: ReadonlyArray<{ tokenId: string; characterId: string | null }>): Promise<void> {
-  for (const c of combatants) await settleHeldSpell(campaignId, c.characterId, c.tokenId);
+  const creatures = combatants.some((c) => !c.characterId) ? await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }) : [];
+  const holding = new Set(creatures.flatMap((m) => (Array.isArray(m.tokens) ? m.tokens as unknown as Token[] : [])).filter((t) => holds(t.creatureState)).map((t) => t.id));
+  for (const c of combatants) if (c.characterId || holding.has(c.tokenId)) await settleHeldSpell(campaignId, c.characterId, c.tokenId);
 }
 
 /** A turn passed: a long casting whose turn ended without its action is broken off, and a spell readied before the turn that starts is lost.*/
@@ -352,16 +410,17 @@ export async function heldSpellTurn(io: Server, campaignId: string, change: { pr
   }
   if (change.next) {
     const { entry, token } = await tokenOf(change.next);
-    const lost = await settleHeldSpell(campaignId, entry?.characterId ?? token?.characterId, change.next);
+    const characterId = entry?.characterId ?? token?.characterId;
+    const lost = characterId || holds(token?.creatureState) ? await settleHeldSpell(campaignId, characterId, change.next) : null;
     if (token && lost) await tellHolder(io, campaignId, token, lost, `The readied ${lost} was not let go and is lost. A slot spent on it stays spent.`);
   }
 }
 
 /** A sheet was sent that no longer concentrates on the spell its combatant holds: the spell is gone. */
-async function followSheet(campaignId: string, characterId: string, sheet: unknown): Promise<void> {
+async function followSheet(campaignId: string, holder: { characterId: string } | { tokenId: string }, sheet: unknown): Promise<void> {
   const state = getState(campaignId);
   if (!state.active) return;
-  for (const { tokenId, mapId } of state.combatants.filter((c) => c.characterId === characterId)) {
+  for (const { tokenId, mapId } of state.combatants.filter((c) => ('tokenId' in holder ? c.tokenId === holder.tokenId : c.characterId === holder.characterId))) {
     if (beginning.has(keyOf(campaignId, tokenId))) continue;
     const entry = entryOf(campaignId, tokenId)!;
     const { readied, casting } = economyOf(entry);
@@ -394,11 +453,15 @@ async function followSheet(campaignId: string, characterId: string, sheet: unkno
   }
 }
 
+/** A creature's concentration that held a spell is over (services/concentration.ts), or another spell's now: the spell is gone with it. Never throws. */
+export const dropHeldSpell = (campaignId: string, tokenId: string, now: { concentration: unknown }): Promise<void> =>
+  bestEffort('spells.held', () => followSheet(campaignId, { tokenId }, now));
+
 let unhook: (() => void) | null = null;
 /** Follow every sheet that is sent. Once per process. */
 export function registerHeldSpellHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem, data }) => {
-    if (gameSystem === 'FIFTH_EDITION') void bestEffort('spells.held', () => followSheet(campaignId, characterId, data));
+    if (gameSystem === 'FIFTH_EDITION') void bestEffort('spells.held', () => followSheet(campaignId, { characterId }, data));
   });
 }

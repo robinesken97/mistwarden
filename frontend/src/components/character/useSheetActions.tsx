@@ -45,7 +45,7 @@ import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
-  addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
+  addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentratesOn, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterSpend, slotsOnCastMode, spendHitDie as countHitDie, spendHitDieAndHeal, takeBackRiderUse, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   xpText,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, markWeapon, setItemQuantity, addItems, changeItem, removeItem, seenRow, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
@@ -554,7 +554,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const notInForce = await putInForce(request, hidden);
         // The save cleared what stood there: the cast's own words come back after it.
         if (warning || notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
-        if (held && concentrates && held.spell !== request.name && !(held.holding && sameSpell({ id: held.librarySpellId, name: held.spell }, request))) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
+        if (held && concentrates && !concentratesOn(held, request)) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
         const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
         const heal = request.heal?.onServer ? undefined : request.heal;
         const healTotal = heal ? await rolled(heal.expression, heal.purpose) : null;

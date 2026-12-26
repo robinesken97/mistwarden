@@ -23,7 +23,7 @@ import CastMenu, { slotRow, type CastRow } from './castMenu';
 import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
-import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
+import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentratesOn, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels } from '@/utils/spells';
@@ -486,8 +486,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const noUseLeft = !!innate?.uses && innateLeft === 0 && mode === 'spend';
   const innateAsks = !!innate?.uses && mode === 'ask';
   // The concentration that holds this very spell ends with its cast, unasked.
-  const otherHeld = held?.holding && sameSpell({ id: held.librarySpellId, name: held.spell }, self) ? null : held;
-  const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, otherHeld, spell.name) === 'ask';
+  const otherHeld = held?.holding && concentratesOn(held, self) ? null : held;
+  const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, concentratesOn(held, self) ? null : held, spell.name) === 'ask';
 
   // The cast as the map's bar sends it (sheet/target/request.ts spellPress).
   const pressAt = (slotLevel: number | null): SpellPressInput => {
