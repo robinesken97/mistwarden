@@ -20,7 +20,7 @@ import { Ability, Circles, Ico, PrintPicture } from './PrintSymbol';
 /** A feature's symbol as its row in the Features tab has it: a smite's sword, its class's picture, else its origin's icon. */
 export function FeatureSymbol({ name, group, fallback }: { name: string; group: FeatureGroup | undefined; fallback?: string }) {
   const Smite = smiteIcon(name);
-  if (Smite) return <Ico>{createElement(Smite)}</Ico>;
+  if (Smite) return <Ico>{createElement(Smite, { className: 'size-full' })}</Ico>;
   if (!group || group.kind === 'Other') return <Ico><Feather /></Ico>;
   if (group.kind === 'Class' || group.kind === 'Subclass') {
     const picture = classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? fallback ?? '' });

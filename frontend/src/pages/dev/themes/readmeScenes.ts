@@ -45,7 +45,7 @@ interface Member {
 }
 
 export const PARTY = {
-  Aldric: {
+  Corvin: {
     class: 'Paladin', scores: [18, 10, 14, 10, 12, 16], saves: [4, 5], hp: [62, 76], die: 10, ac: 18, icon: 'paladin', effects: ['Bless'],
     features: [['Divine Sense', 'class', 'Paladin', 1], ['Lay on Hands', 'class', 'Paladin', 1], ['Fighting Style: Dueling', 'class', 'Paladin', 2], ['Divine Smite', 'class', 'Paladin', 2],
       ['Channel Divinity: Sacred Weapon', 'subclass', 'Oath of Devotion', 3], ['Extra Attack', 'class', 'Paladin', 5], ['Aura of Protection', 'class', 'Paladin', 6], ['Aura of Devotion', 'subclass', 'Oath of Devotion', 7]],
@@ -70,7 +70,7 @@ export const PARTY = {
     skills: { arcana: { proficient: true }, history: { proficient: true }, investigation: { proficient: true } },
     casts: { ability: 'intelligence', slots: [4, 3, 3, 3, 1], spells: [['Fire Bolt', 0], ['Magic Missile', 1], ['Shield', 1], ['Misty Step', 2], ['Web', 2], ['Darkness', 2], ['Fireball', 3], ['Cone of Cold', 5]] },
   },
-  Odo: {
+  Pell: {
     class: 'Rogue', scores: [10, 18, 14, 12, 12, 12], saves: [1, 3], hp: [41, 66], die: 8, ac: 16, icon: 'rogue',
     features: [['Sneak Attack', 'class', 'Rogue', 1], ["Thieves' Cant", 'class', 'Rogue', 1], ['Cunning Action', 'class', 'Rogue', 2], ['Fast Hands', 'subclass', 'Thief', 3], ['Uncanny Dodge', 'class', 'Rogue', 5], ['Evasion', 'class', 'Rogue', 7]],
     attacks: [attack('Rapier', 8, '1d8+4', 'piercing'), attack('Shortbow', 8, '1d6+4', 'piercing', 80)],
@@ -164,22 +164,22 @@ const SCENES: Record<string, ReadmeScene> = {
     turn: 'maren',
     tokens: [
       stand('Maren', 13, 8), stand('Ogre', 10, 9, 28, ['Poisoned']), stand('Tamsin', 12, 4), stand('Bandit Captain', 10, 7, 38),
-      stand('Odo', 11, 13), stand('Skeleton', 9, 11, 4, ['Restrained']), stand('Aldric', 13, 6),
+      stand('Pell', 11, 13), stand('Skeleton', 9, 11, 4, ['Restrained']), stand('Corvin', 13, 6),
     ],
     areas: [spellArea('Fireball', 'fire', 'sphere', 9, 9.5, 20)],
   },
-  // Night at the inn as the party's player sees it (&player), the README's film: campfire, lantern and hearth; Aldric, the
+  // Night at the inn as the party's player sees it (&player), the README's film: campfire, lantern and hearth; Corvin, the
   // player's own, walks with a torch from the fire to the shut door. The store room lies behind its wall, in the dark.
   night: {
     map: {
       ...INN, lightingEnabled: true, explorationEnabled: true, globalIllumination: false, wallSegments: [...WALLS, INN_DOOR],
       lights: [light('campfire', 6.5, 10.5, 2, 3, '#ff9a3c'), light('lantern', 13.95, 5.15, 1, 2, '#ffcc66'), light('hearth', 19.45, 2.55, 5, 10, '#ff8a3c')],
     },
-    turn: 'aldric',
+    turn: 'corvin',
     tokens: [
       // A torch: 20 feet bright, 20 more dim.
-      { ...stand('Aldric', 8, 9), light: { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffaa55' } },
-      // The others are other players', so that only Aldric's eyes count.
+      { ...stand('Corvin', 8, 9), light: { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffaa55' } },
+      // The others are other players', so that only Corvin's eyes count.
       ...[stand('Maren', 6, 8), stand('Tamsin', 8, 11)].map((t) => ({ ...t, controlledBy: 'p2' })),
       // The players see no hit points of their foes.
       { ...stand('Skeleton', 17, 4), showHpBar: false },

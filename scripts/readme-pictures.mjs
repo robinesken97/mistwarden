@@ -110,7 +110,7 @@ async function film(webp) {
   animate(webp, frames, 60);
 }
 
-/** A film's picture, 1000 px wide with its rounded corner and edge, written as `name`.png; `over` lies on it at `mix`. */
+/** A film's picture, 1000 px wide with its rounded corner and edge, written as `name`.png; `over`, or the dark ground, lies on it at `mix`. */
 async function framed(page, name, url, over = null, mix = 0) {
   const png = await page.evaluate(async ([url, over, mix]) => {
     const [image, top] = await Promise.all([url, over ?? url].map(async (src) => {
@@ -129,7 +129,9 @@ async function framed(page, name, url, over = null, mix = 0) {
     ctx.clip();
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     ctx.globalAlpha = mix;
-    ctx.drawImage(top, 0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#090908';
+    if (over) ctx.drawImage(top, 0, 0, canvas.width, canvas.height);
+    else ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.restore();
     ctx.beginPath();
     ctx.roundRect(1, 1, canvas.width - 2, canvas.height - 2, 32);
@@ -148,8 +150,8 @@ const animate = (webp, frames, quality) => execFileSync('img2webp',
   ['-loop', '0', '-lossy', '-q', String(quality), '-m', '6', ...frames.flatMap(([png, ms]) => ['-d', String(ms), png]), '-o', webp]);
 
 /**
- * A player's night (scene `night`): Aldric walks with his torch from the campfire to the tavern, the door opens, a soft
- * cut back. The app draws every picture. The whole map and nothing else: a window wide enough that no card lies on it.
+ * A player's night (scene `night`): Corvin walks with his torch from the campfire to the tavern, the door opens, a dip
+ * to the dark and back. The app draws every picture. The whole map and nothing else: a window wide enough that no card lies on it.
  */
 async function walk(webp) {
   const page = await scene('night', { tab: 'party', width: 1400, height: 1000, zoom: 0, at: [120, 90], player: true, fold: true });
@@ -167,10 +169,15 @@ async function walk(webp) {
   await page.evaluate(() => window.readmeDoor());
   await page.waitForTimeout(600);
   const open = await shot();
-  // The open door comes first: it is the still picture, and the loop's end walks into it.
+  const closed = walked.at(-1);
+  // The open door comes first: it is the still picture, and the loop's end walks into it. Then out to the dark ground
+  // and in again at the fire, so that Corvin is never seen twice.
   const frames = [[await framed(page, 'open', open), 1400]];
-  for (let i = 1; i <= 5; i++) frames.push([await framed(page, `cut-${i}`, open, walked[0], i / 6), 83]);
+  for (let i = 1; i <= 4; i++) frames.push([await framed(page, `out-${i}`, open, null, i / 4), 83]);
+  for (let i = 3; i >= 1; i--) frames.push([await framed(page, `in-${i}`, walked[0], null, i / 4), 83]);
   for (const [i, url] of walked.entries()) frames.push([await framed(page, `walk-${i}`, url), i === 36 ? 450 : 83]);
+  // The light behind the door comes up; Corvin stands in both pictures.
+  for (let i = 1; i <= 3; i++) frames.push([await framed(page, `door-${i}`, closed, open, i / 4), 83]);
   animate(webp, frames, 75);
 }
 
