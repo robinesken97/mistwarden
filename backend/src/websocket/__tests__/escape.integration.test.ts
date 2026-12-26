@@ -141,6 +141,39 @@ describe('a check against an effect\'s DC', () => {
   });
 });
 
+describe('its check thrown by hand', () => {
+  it('says what it would roll, rolling and spending nothing', async () => {
+    fight();
+    const id = await net(12);
+    expect(await escape(player, id, { ask: true })).toEqual({ ok: true, expression: '1d20+10', purpose: 'Escape (Strength)' });
+    expect(await rolls()).toEqual([]);
+    expect(action()).toBe(false);
+    expect(await stands(id)).toBe(true);
+  });
+
+  it('takes the typed total against the DC, and logs it as typed', async () => {
+    fight();
+    const id = await net(12);
+    expect(await escape(player, id, { typed: { total: 11 } })).toMatchObject({ ok: true, free: false, total: 11 });
+    fight();
+    expect(await escape(player, id, { typed: { total: 12 } })).toMatchObject({ ok: true, free: true, total: 12 });
+    expect((await rolls()).map((r) => [r.expression, r.purpose])).toEqual([['11', 'Escape (Strength) (typed)'], ['12', 'Escape (Strength) (typed)']]);
+  });
+
+  it('rolls who holds the creature at the server still', async () => {
+    await place({}, { statBlock: block(3) });
+    const id = await grapple();
+    expect(await escape(player, id, { typed: { total: 30 } })).toMatchObject({ ok: true, free: true });
+    expect((await rolls()).map((r) => [r.purpose, r.expression])).toEqual([['Escape (Athletics) (typed)', '30'], ['Athletics (Grapple)', '1d20+3']]);
+  });
+
+  it('answers no other player, asked or thrown', async () => {
+    const id = await net(12);
+    for (const extra of [{ ask: true }, { typed: { total: 20 } }]) expect((await escape(other, id, extra)).ok).toBe(false);
+    expect(await stands(id)).toBe(true);
+  });
+});
+
 describe('a grapple won in a contest', () => {
   it('is rolled against the Athletics of the creature that holds it', async () => {
     const id = await grapple();

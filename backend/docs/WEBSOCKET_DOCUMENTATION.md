@@ -1661,7 +1661,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `effect.apply` | Any member | put an effect on characters or tokens. |
 | `effect.dispel` | Any member | Dispel Magic on one spell effect (services/effectDispel.ts). |
 | `effect.end` | Any member | end an effect, or decline a player's proposal. |
-| `effect.escape` | GM and players | a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls, a success ends the effect; answered with whether it is free and the total. |
+| `effect.escape` | GM and players | a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls (or takes the `typed` total thrown by hand, after `ask` answered `{ ok: true, expression }`), a success ends the effect; answered with whether it is free and the total. |
 | `effect.giveBack` | Any member | the one who controls a creature through an effect (Dominate Person), or the GM, hands it back now. |
 | `effect.hide` | GM only | the GM marks an effect DM only, or shows it to the table again. |
 | `effect.mark` | Any member | move an effect's mark (Hunter's Mark) to another creature. |

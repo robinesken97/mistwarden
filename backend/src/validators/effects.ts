@@ -67,6 +67,7 @@ import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
+import { byHandFields } from './typedRoll';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
 function fromReader<T>(reader: (raw: unknown) => T | undefined, what: string) {
@@ -545,6 +546,7 @@ export const EffectDispelSchema = z.object({
   checkBonus: whole(-10, 30).optional(),
   // The caster's sheet spent the slot already (Dispel Magic cast from its spell list): this dispel is that cast, nothing more is spent.
   slotSpent: z.boolean().optional(),
+  ...byHandFields,
 }).strict();
 export type EffectDispel = z.infer<typeof EffectDispelSchema>;
 
@@ -554,7 +556,7 @@ export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 export const EffectIdSchema = z.object({ id }).strict();
 
 /** `effect.escape`: the creature on this token tries to get free of the effect (services/escape.ts). `requestId`: the client's own id of this try; sent again with it, nothing is rolled or spent twice. */
-export const EffectEscapeSchema = z.object({ effectId: id, tokenId: id, requestId: id }).strict();
+export const EffectEscapeSchema = z.object({ effectId: id, tokenId: id, requestId: id, ...byHandFields }).strict();
 export type EffectEscape = z.infer<typeof EffectEscapeSchema>;
 
 /** `effect.hide`: the GM marks an effect DM only (`hidden: true`) or shows it to the table again. */

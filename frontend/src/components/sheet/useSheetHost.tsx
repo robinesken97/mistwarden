@@ -232,6 +232,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     }),
     ...(realDice && canRoll && {
       askTotal: asked.total,
+      askTyped: asked.typedRoll,
       rollTotal: undefined,
       rollForetold: undefined,
       rollWithDie: undefined,

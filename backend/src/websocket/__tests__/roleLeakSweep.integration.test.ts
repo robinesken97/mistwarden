@@ -4505,6 +4505,38 @@ describe('the check of Dispel Magic on a spell whose level no player is told', (
   });
 });
 
+describe('Dispel Magic\'s check thrown by hand', () => {
+  const answers = {} as Record<9 | 1, unknown>;
+  let thrown: { ok: boolean; check?: { dc?: number; total: number } };
+  let logged: { expression: string; purpose: string | null };
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), spellcasting: { ability: 'intelligence' } }) } });
+    let id = '';
+    for (const spellLevel of [1, 9] as const) {
+      const put = await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], sourceTokenId: 'warden', effect: { ...srdSpellEffect('Barkskin'), spellLevel } }) as { applied?: string[] };
+      id = put.applied![0];
+      answers[spellLevel] = await ask('alice', 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardId, slotSpent: true, ask: true });
+    }
+    thrown = await ask('alice', 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardId, slotSpent: true, typed: { total: 30 } }) as typeof thrown;
+    logged = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, purpose: { startsWith: 'Dispel Magic' } }, orderBy: { rolledAt: 'desc' } });
+  });
+  afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it('is asked with the caster\'s dice alone, the same whatever the level', () => {
+    expect(answers[9]).toEqual({ ok: true, expression: expect.stringMatching(/^1d20[+-]\d+$/) });
+    expect(answers[1]).toEqual(answers[9]);
+  });
+
+  it('takes the typed total for the check and tells a player no DC', () => {
+    expect(thrown).toMatchObject({ ok: true, check: { total: 30 } });
+    expect(thrown.check).not.toHaveProperty('dc');
+    expect(logged).toMatchObject({ expression: '30', purpose: expect.stringMatching(/\(typed\)$/) });
+  });
+});
+
 /**
  * Found before the release (2026-12-19): a roll copy named its creature to a member the map does not send that creature
  * (services/dice.ts), live for a plain stat block's combat roll, in the history for an NPC sheet's too. A roll now names

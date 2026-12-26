@@ -73,7 +73,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Level-up and builder: a hairline parts the two columns of a step. In the level-up's summary the note stands under the head, Expertise and Skills have their own rows with their own symbols, and a replaced spell breaks before the arrow.
 
 ### Added (the sheet at an analog table)
-- The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
+- The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape, Stealth on Hide and the check of Dispel Magic too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. A check or save the DM or a combat event asks for, the roll menu of a character (map, initiative list, party), a grapple or shove and the attack of a reaction ask for the number too. A second smite in the same turn has **Again**. The app still rolls what it resolves on its own (traps, automatic saves), the DM's creatures and what is asked for in the dice log. A tap that cannot be saved or read back is taken back.
 
 ### Changed (symbols)
 - The roll menus show each element's own symbol, and the head of a sheet or creature shows the symbols of species, classes, creature type and challenge rating. From four classes on the head shows symbol and level only, the names on a press.
@@ -83,7 +83,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Apply effect: the control switches stand in rows with a symbol, and the notes end with a period. A token menu separates owner and hit points with a short line, no dot.
 
 ### Added (rolls typed by hand)
-- Where the campaign rolls its dice at the table, the server takes the total of a saving throw a spell or feature asks for, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice. The log says that it was typed. The fields show with the sheet's switch for real dice.
+- The server takes the total of a check or saving throw that is asked for, of a grapple or shove, of Stealth on Hide, of breaking free, of the check of Dispel Magic, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice, in every campaign. The log says that it was typed. The fields show with the sheet's switch for real dice.
+- With real dice, the number window for an asked check or save, a save asked in combat and a grapple or shove asks for two d20 kept high or low where conditions, effects or 2024 exhaustion rule so, and names the number to add or take off. Only who rolls is told, and no reason is given.
+
+### Fixed (2024 exhaustion on saving throws the server rolls)
+- A saving throw that the server rolls for a character or a token now takes off the number of 2024 exhaustion, as checks and death saves already did.
+
+### Fixed (rolls of an attack under each other)
+- Where the damage of an attack stands under its roll to hit, both start their words on one line, on a narrow screen and with real dice.
 
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.

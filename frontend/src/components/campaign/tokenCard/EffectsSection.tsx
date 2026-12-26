@@ -64,7 +64,12 @@ function controlParts(view: EffectView, controller: string): ReactNode[] {
 /** A part of its own, so the token's card, which offers no Escape, asks for no connection. */
 function EscapeButton({ view, tokenId, say }: { view: EffectView; tokenId: string; say: (said: AfflictionSaid) => void }) {
   const escape = useEscape(tokenId, ({ text, refused }) => say({ text, ...(refused && { refused }) }));
-  return <Button variant="soft" aria-label={`Escape, ${view.effect.name}`} disabled={escape.pending || !escape.can(view)} onClick={() => escape.escape(view)}>Escape</Button>;
+  return (
+    <>
+      <Button variant="soft" aria-label={`Escape, ${view.effect.name}`} disabled={escape.pending || !escape.can(view)} onClick={() => escape.escape(view)}>Escape</Button>
+      {escape.dialog}
+    </>
+  );
 }
 
 export interface EffectsSectionProps extends TokenCardSlotProps {

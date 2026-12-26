@@ -172,8 +172,7 @@ describe('real dice at a table', () => {
     // The sweep reached the rows that would roll.
     for (const name of [/Longsword/, /Grapple/, /Initiative/, /Spend one hit die/, /Use Second Wind/]) expect([...pressed].some((n) => name.test(n))).toBe(true);
     expect(rolled()).toEqual([]);
-    // It presses every control of every tab: close to 5 s on a CI runner.
-  }, 20_000);
+  }, 20_000); // presses every control of every tab: past the default 5 s on a loaded machine
 
   it('would send them with the switch off', async () => {
     table();
@@ -181,7 +180,7 @@ describe('real dice at a table', () => {
     await screen.findByText('Hit Dice');
     await pressEverything();
     expect(rolled()).toContain('rollDice');
-  });
+  }, 20_000); // presses every control: past the default 5 s on a loaded machine
 
   it('asks for Second Wind\'s die, adds the level itself, and spends the use only with a number', async () => {
     realDice();
@@ -236,6 +235,19 @@ describe('real dice at a table', () => {
     expect(rolled()).toEqual([]);
   });
 
+  it('puts the initiative on the tracker as typed where the character is on it', async () => {
+    realDice();
+    server(sheet());
+    fight();
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getAllByRole('button', { name: /Initiative/ })[0]!);
+    await type('20');
+    expect(mocks.socket.emitInitiativeRoll).toHaveBeenCalledExactlyOnceWith({ tokenId: 't', mapId: 'm1', typed: expect.objectContaining({ natural: 20 }) });
+    expect(mocks.showToast).not.toHaveBeenCalled();
+  });
+
   it('gives a held Bardic Inspiration die away with Used', async () => {
     realDice();
     server(sheet({ grantedDice: [{ die: 8, from: 'Bardo', featureName: 'Bardic Inspiration', on: ['attack'] }] }));
@@ -247,16 +259,17 @@ describe('real dice at a table', () => {
     expect(mocks.dropGrantedDie).toHaveBeenCalledWith('char-1', expect.objectContaining({ die: 8 }), 1);
   });
 
-  it('offers no Dispel and no Escape of its own: the server would roll them', async () => {
+  // The play page loads no tokens: the switch is found through the fight's line.
+  it('asks for the die before an escape is sent', async () => {
     table();
     realDice();
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.queryByRole('button', { name: /^Dispel Shield of Faith/ })).toBeNull();
-    // The turn's row escapes: it only marks the action.
-    await userEvent.click(screen.getByRole('button', { name: 'Use Escape the grapple' }));
-    expect(mocks.socket.setEconomy).toHaveBeenCalledWith({ tokenId: 't', patch: { action: true } });
+    mocks.socket.askThrow!.mockResolvedValueOnce({ ok: true, expression: '1d20+2' });
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the grapple' }));
     expect(rolled()).toEqual([]);
+    await type('14');
+    expect(mocks.socket.escapeEffect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ effectId: 'fx-Grappled', typed: expect.anything() }));
   });
 });
 

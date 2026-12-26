@@ -4,8 +4,8 @@
  * set by hand, an action in force reads Active; out of a fight the one line stays. The contest card rolls the side this
  * member rolls for with its bonus; the reaction card spends the reaction and rolls the weapon's attack.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor, within, cleanup } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, waitFor, within, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList, orList } from '../components/AttacksList';
@@ -14,6 +14,7 @@ import { turnSheetKey } from '@/hooks/useSheetOf';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { ToastProvider } from '@/contexts/ToastContext';
 import ToastContainer from '@/components/common/ToastContainer';
+import { useState } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import type { Contest, ReactionOffer, TurnEconomy } from '@/types/economy';
@@ -275,6 +276,60 @@ describe('the contest and reaction cards', () => {
     // The DM, where a player answers: folded, naming who was hit.
     wrap(<ReactionCard offer={offer} isGm />);
     expect(screen.getByRole('button', { name: 'Open the reaction card of Brann' })).toHaveTextContent('Cult Fanatic\'s attack hits Brann');
+  });
+});
+
+describe('the contest and reaction cards with the switch for real dice', () => {
+  const contest: Contest = {
+    id: 'c1', kind: 'grapple', shove: null, mapId: 'm1', result: null,
+    attacker: { tokenId: 'brann', name: 'Brann', skill: 'athletics', total: null },
+    target: { tokenId: 'fanatic', name: 'Cult Fanatic', skill: null, total: null },
+  };
+  const offer: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
+  beforeEach(() => localStorage.setItem('sheet-view:char-brann', JSON.stringify({ realDice: true })));
+  afterEach(() => localStorage.clear());
+  const type = async (value: string) => userEvent.type(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${value}{Enter}`);
+
+  it('sends the typed total of a grapple, with the sheet\'s bonus added', async () => {
+    wrap(<ContestCard contest={contest} isGm={false} userId="u1" onDone={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Roll Athletics for Brann' }));
+    expect(socket.rollContest).not.toHaveBeenCalled();
+    await type('15');
+    expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 21 } });
+  });
+
+  it('asks for two d20 of a grapple where the server rules it, and says which counts', async () => {
+    wrap(<ContestCard contest={{ ...contest, attacker: { ...contest.attacker, d20: { athletics: { mode: 'disadvantage' } } } }} isGm={false} userId="u1" onDone={vi.fn()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Roll Athletics for Brann' }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the lower.');
+    await type('4');
+    expect(socket.rollContest).toHaveBeenCalledExactlyOnceWith({ contestId: 'c1', side: 'attacker', skill: 'athletics', typed: { total: 10 } });
+  });
+
+  it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total', async () => {
+    ok.mockClear();
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(socket.resolveReaction).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
+    await type('20');
+    expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
+    expect(ok).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expression: '25', purpose: 'Longsword Attack (typed, natural 20)', characterId: 'char-brann' }));
+  });
+
+  it('says what was typed where the card closes under the number window', async () => {
+    // The time runs out: the store drops the offer and the card goes, its window with it.
+    const Host = () => {
+      const [open, setOpen] = useState(true);
+      return <>{open && <ReactionCard offer={offer} isGm={false} />}<button type="button" data-testid="time-out" onClick={() => setOpen(false)} /></>;
+    };
+    wrap(<Host />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
+    await userEvent.type(within(await screen.findByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '17');
+    fireEvent.click(screen.getByTestId('time-out'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('The reaction closed before Done was pressed. You had typed 17.')).toBeInTheDocument();
   });
 });
 

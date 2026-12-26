@@ -167,7 +167,7 @@ import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, 
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
-import { bestSaveAbility, playerController, rollRowSave, saveTags, skillCheck } from './effectClock';
+import { bestSaveAbility, d20Ruling, playerController, rollRowSave, saveRoller, saveTags, skillCheck } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
@@ -1592,12 +1592,14 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
   if (atOnce || !(await openSavedWindow(io, campaignId, event))) await settle(io, campaignId, event);
 }
 
+const eventSaveTags = async (event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
+
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
 async function rollSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, answer: { roller?: CombatMember; face?: number; typed?: TypedRoll; ability?: AbilityKey } | undefined, audience: SaveAudience): Promise<void> {
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
-  const tags = saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
+  const tags = await eventSaveTags(event);
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
   const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;
@@ -1655,11 +1657,22 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
   const known = !event.actor || seen?.tokenIds.has(event.actor.tokenId) === true;
   const by = event.actor ? (known ? event.actor.name : UNKNOWN_CREATURE) : null;
+  // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
+  const d20: NonNullable<CombatSavePrompt['d20']> = {};
+  if (token.characterId) {
+    const tags = await eventSaveTags(event);
+    const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
+    for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
+      const ruled = d20Ruling((await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags))?.mode);
+      if (ruled) d20[ability] = ruled;
+    }
+  }
   return (role) => ({
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
     ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
+    ...(Object.keys(d20).length > 0 && { d20 }),
   });
 }
 
@@ -2713,7 +2726,7 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     // A secret event's saves are the GM's (askSaves): a player's answer to one stored waiting from before is refused as any other not theirs.
     if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId) || (event.secret && member.role !== 'GM')) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
-    const inApp = answer.choice === 'face' || answer.choice === 'typed' ? await typedRefusal(member.campaignId) : null;
+    const inApp = answer.choice === 'face' ? await typedRefusal(member.campaignId) : null;
     if (inApp) return refuse(inApp);
     const against = event.against?.kind === 'dc' ? event.against : null;
     if (answer.choice !== 'fail' && answer.ability && !(against?.abilities ?? [against?.ability]).includes(answer.ability)) return refuse('That save is not made with that ability');
