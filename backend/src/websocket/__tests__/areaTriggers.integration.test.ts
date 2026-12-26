@@ -26,6 +26,7 @@ import type { AreaDamageEvent } from '../../services/areaZones';
 import type { TriggerFiredEvent } from '../../services/areaTriggers';
 import { areasFor } from '../../services/mapAreas';
 import { passAreaTime } from '../../services/areaZones';
+import { closeUnanswered } from '../../services/unansweredCards';
 
 jest.setTimeout(30000);
 
@@ -175,6 +176,21 @@ describe('a hidden trigger whose rounds run out', () => {
     await passAreaTime(server.io, campaignId, 1);
     expect((await gmRemoved).areaId).toBe(placed.id);
     await quiet;
+  });
+});
+
+describe('a trigger that went off and nobody answered', () => {
+  it('passes after a day as by a Skip: it deals nothing, and its card is gone', async () => {
+    await place(gm, glyph());
+    const events = await prisma.combatEvent.count({ where: { campaignId } });
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    await move(zombie, 12, 10);
+    await fired;
+    await closeUnanswered(new Date(), campaignId);
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(1);
+    await closeUnanswered(new Date(Date.now() + 25 * 3_600_000), campaignId);
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(0);
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(events);
   });
 });
 

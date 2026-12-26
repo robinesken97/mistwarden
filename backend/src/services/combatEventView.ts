@@ -231,7 +231,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
  */
 export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | 'shaped' | 'kept'>> = {
   id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
-  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
+  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped', unanswered: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
@@ -256,6 +256,8 @@ export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byP
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   const { area, ...plain } = stored;
+  // Closed unanswered: its damage is asked of nobody any more.
+  if (stored.unanswered) delete plain.awaitsDamage;
   const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;
   if (event.announced) {
     const { announced, ...rest } = event;
@@ -299,6 +301,8 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
     ...(roll && { roll: attackRollFor(viewer, roll, actorMasked ? undefined : event.actor?.tokenId) }),
     ...(maskStage && { stage: 'rolled' as const }),
+    // Where the stage is masked it would say that a reaction was open; a save they are sent as waiting may say so.
+    ...(event.unanswered && (!maskStage || targets.some((t) => t.pending)) && { unanswered: true as const }),
     ...(formsLeft.length > 0 && { awaitsForm: formsLeft }),
     ...(awaitsDamage && { awaitsDamage, ...(viewer.controlsActor && { damageQuestion: questionOf(event, viewer) }) }),
     against,

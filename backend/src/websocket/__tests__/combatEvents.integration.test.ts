@@ -30,6 +30,7 @@ import type { CombatAreaMoment, CombatEvent, CombatEventSent } from '../../utils
 import { FACE_REFUSAL } from '../../services/typedRolls';
 import { endOpportunity, giveOpportunityBack } from '../../services/reactions';
 import { pastCombatEvents } from '../../services/combatEvents';
+import { closeUnanswered } from '../../services/unansweredCards';
 import { visibleLog } from '../../services/playerAi';
 
 jest.setTimeout(40000);
@@ -259,6 +260,55 @@ describe('a player\'s attack', () => {
     sockets.gm.emit('reactions.request_state');
     await quiet();
     expect(count('gm')).toBe(applied);
+  });
+
+  describe('that nobody answered', () => {
+    const DAY = 24 * 3_600_000;
+    const stored = async (id: string) => (await prisma.combatEvent.findUniqueOrThrow({ where: { id } }));
+    const forDm = async () => {
+      const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+      return eventId!;
+    };
+
+    it('closes after a day: the table hears it, no amount with it, nothing lands, and it does not come back', async () => {
+      const eventId = await forDm();
+      await closeUnanswered(new Date(Date.now() + DAY - 60_000), campaignId);
+      expect((await stored(eventId)).data).not.toHaveProperty('unanswered');
+      const { updatedAt } = await stored(eventId);
+      await closeUnanswered(new Date(Date.now() + DAY + 1000), campaignId);
+      await until(() => WHO.filter((w) => w !== 'spec').every((w) => last(w, eventId)?.unanswered === true), 'the closed event');
+      expect(last('gm', eventId)).toMatchObject({ stage: 'resolved', targets: [{ damage: { applied: false } }] });
+      expect(last('carl', eventId)?.targets[0].damage?.amount).toBeUndefined();
+      expect(JSON.stringify(heard.carl)).not.toMatch(AC_LEAK);
+      // Closing is no play at the table: a quiet session still ends in time.
+      expect((await stored(eventId)).updatedAt).toEqual(updatedAt);
+      expect(await ask('gm', 'combat.apply', { eventId })).toEqual({ ok: false, error: 'That event is over' });
+      expect((await tokenOnMap('orc')).hp).toMatchObject({ current: 9887 });
+      for (const who of WHO) heard[who] = [];
+      sockets.gm.emit('reactions.request_state');
+      await quiet();
+      expect(eventsOf('gm', eventId)).toEqual([]);
+    });
+
+    it('closes with the end of its session, a save and its prompt too; one made after that end stays', async () => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'golem', targetTokenIds: ['pc'], ability: 'dex', dc: 12 });
+      await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+      const session = await prisma.session.create({ data: { campaignId, sessionNumber: 1, endedAt: new Date() } });
+      try {
+        const after = await forDm();
+        await closeUnanswered(new Date(), campaignId);
+        await until(() => last('alice', eventId!)?.unanswered === true, 'the closed save');
+        expect((await stored(after)).data).not.toHaveProperty('unanswered');
+        expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: false, error: 'That save is not yours to answer' });
+        heard.alice = [];
+        sockets.alice.emit('reactions.request_state');
+        await quiet();
+        expect(heard.alice.filter(([e]) => e === 'combat.save.prompt')).toEqual([]);
+      } finally {
+        await prisma.session.delete({ where: { id: session.id } });
+      }
+    });
   });
 
   it('is sent again once applied while its fight is in the round it was made in, not once the round has passed', async () => {

@@ -495,6 +495,8 @@ export interface CombatEvent {
   secret: boolean;
   /** GM only: a player sent the request, so the event never applies itself; it waits for the GM's `combat.apply`. */
   byPlayer?: true;
+  /** Nobody answered it in time (services/unansweredCards.ts): it stays at its stage for the log, and nothing of it lands any more. */
+  unanswered?: true;
   createdAt: string;
 }
 
@@ -730,8 +732,8 @@ export const SHAPE_LONGEST_MS = 10 * 60_000;
  * longer than SHAPE_LONGEST_MS by the server's clock. It goes by what everyone sent the event knows, so that its end says
  * nothing of a creature kept from them.
  */
-export const shapeStands = (event: Pick<CombatEvent, 'stage' | 'damage' | 'createdAt'>): boolean =>
-  event.stage !== 'applied' && (event.stage !== 'resolved' || !!event.damage) && Date.now() - Date.parse(event.createdAt) < SHAPE_LONGEST_MS;
+export const shapeStands = (event: Pick<CombatEvent, 'stage' | 'damage' | 'createdAt' | 'unanswered'>): boolean =>
+  !event.unanswered && event.stage !== 'applied' && (event.stage !== 'resolved' || !!event.damage) && Date.now() - Date.parse(event.createdAt) < SHAPE_LONGEST_MS;
 
 /**
  * `combat.area`: the moment a save's area goes off, once and never again on a reload. To each who sees the caster (an area on

@@ -88,8 +88,8 @@ export interface LogEntry {
   own?: true;
   /** It stands in the box of the entry before it, after a hairline (the attacks of one turn). */
   joined: boolean;
-  /** `notApplied`: "Not applied yet". `cancelled`: a reaction stopped the whole event; `name` is the reaction's, null with `by` where the viewer is not told whose it was: "Cancelled" alone. Null: nothing to say. */
-  status: { kind: 'notApplied' } | { kind: 'cancelled'; name: string; by: LogName } | { kind: 'cancelled'; name: null; by: null } | null;
+  /** `notApplied`: "Not applied yet". `unanswered`: nobody answered it in time. `cancelled`: a reaction stopped the whole event; `name` is the reaction's, null with `by` where the viewer is not told whose it was: "Cancelled" alone. Null: nothing to say. */
+  status: { kind: 'notApplied' } | { kind: 'unanswered' } | { kind: 'cancelled'; name: string; by: LogName } | { kind: 'cancelled'; name: null; by: null } | null;
   /** The spell's own row over several targets or a damage roll. Null: the rows say it all. */
   head: LogRow | null;
   /** A row per target; a plain roll or a cast without targets is one row. */

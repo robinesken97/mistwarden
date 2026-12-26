@@ -329,6 +329,19 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
   });
 
+  it('says that nobody answered it, never where that would tell of an open reaction, and asks no damage any more', () => {
+    const closed = (event: CombatEvent): CombatEvent => ({ ...event, unanswered: true });
+    const waiting = closed({ ...attack(), stage: 'awaitingReaction', awaitsDamage: true });
+    expect(projectCombatEvent(waiting, { ...player(), isGm: true })).toMatchObject({ stage: 'awaitingReaction', unanswered: true });
+    expect(projectCombatEvent(waiting, { ...player(), isGm: true })).not.toHaveProperty('awaitsDamage');
+    const masked = projectCombatEvent(waiting, player())!;
+    expect(masked.stage).toBe('rolled');
+    expect(masked).not.toHaveProperty('unanswered');
+    expect(projectCombatEvent(closed(attack()), player())!.unanswered).toBe(true);
+    // A save they are sent as waiting ends for them too.
+    expect(projectCombatEvent(closed(save()), player())!.unanswered).toBe(true);
+  });
+
   it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {
     const cast = (): CombatEvent => {
       const event = save();

@@ -1344,6 +1344,8 @@ Leaving it blank is fine; the session still appears in the list, marked as havin
 
 A session you never ended, running or paused, ends by itself once nothing has happened at the table for 24 hours: no chat message, roll, attack or damage, no turn in the initiative tracker, no change to a character sheet of the campaign and none to the map the table is on, such as a moved token. A page left open counts as nothing. It is the time since the last of these, not since the start. The session's end time is that last activity, so the length shown stays true, and the chat says *Session 12 ended by itself after 24 hours without play.* The server checks every few minutes, and when it starts.
 
+Cards nobody answered close too: a result still to apply, a saving throw, or a trigger that went off, once it is older than the end of the session or than 24 hours. The log then says *Not answered.*, and nothing of it is applied.
+
 **End a forgotten session**, under the session buttons in the **Session** tab, sets this to 12, 24 or 48 hours, or **Off**.
 
 ### Reopening the last session

@@ -537,10 +537,11 @@ export async function defend(campaignId: string, token: Token, parts: HitPart[],
 
 // ── Storing and sending ──
 
+/** An event still to be answered or read on; null too where it was closed unanswered: nothing of it lands any more. */
 export async function readEvent(campaignId: string, id: string): Promise<CombatEvent | null> {
   const row = await prisma.combatEvent.findFirst({ where: { id, campaignId }, select: { data: true } });
   const parsed = row ? CombatEventSchema.safeParse(row.data) : null;
-  return parsed?.success ? parsed.data : null;
+  return parsed?.success && !parsed.data.unanswered ? parsed.data : null;
 }
 
 async function storeEvent(campaignId: string, event: CombatEvent, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
@@ -3491,13 +3492,13 @@ export async function acceptEvent(io: Server, member: CombatMember, eventId: str
 /** The save prompts still open for this member (a reload): their own creatures' saves, every one for a GM. */
 export async function openSavePrompts(campaignId: string, role: string | undefined, userId: string | undefined): Promise<CombatSavePrompt[]> {
   const rows = await prisma.combatEvent.findMany({
-    where: { campaignId, data: { path: ['stage'], equals: 'rolled' } },
+    where: { campaignId, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) }, data: { path: ['stage'], equals: 'rolled' } },
     orderBy: { createdAt: 'desc' }, take: 50, select: { data: true },
   });
   const prompts: CombatSavePrompt[] = [];
   for (const row of rows) {
     const parsed = CombatEventSchema.safeParse(row.data);
-    if (!parsed.success) continue;
+    if (!parsed.success || parsed.data.unanswered) continue;
     const event = parsed.data;
     const tokens = await eventTokens(campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {
@@ -3539,7 +3540,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   });
   const rows = new Map([...(await open), ...(await unchosen), ...(await ofRound)].map((r) => [r.id, r]));
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-    .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
+    .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success && !parsed.data.unanswered ? [parsed.data] : []; });
   if (events.length === 0) return [];
   // Not waited for: what comes of them is sent as it happens.
   void resumeLost(campaignId, events);

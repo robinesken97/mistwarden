@@ -404,6 +404,7 @@ describe('healing, effects, casts', () => {
     expect(eventEntry('k', cancelled, [], { ...PLAYER, controls: (t) => t.id === 'ilse' }).status).toEqual(named);
     expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'resolved' }), [], DM).status).toEqual({ kind: 'notApplied' });
     expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'awaitingReaction' }), [], DM).status).toBeNull();
+    expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'resolved', unanswered: true }), [], DM).status).toEqual({ kind: 'unanswered' });
   });
 });
 
