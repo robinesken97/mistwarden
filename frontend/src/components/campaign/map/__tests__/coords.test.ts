@@ -13,15 +13,13 @@ import {
   flipGridY,
   gridYToTopPx,
   gridYToCentrePx,
-  gridYToFogRow,
-  gridXToFogCol,
   fogCellIndex,
   mapPxToFogCell,
   fogOrigin,
-  tokenFogCell,
 } from '../coords';
 import type { FogState } from '@/types/walls';
 import { tokenCentre, type GridFrame } from '@/utils/tokenCentre';
+import { tokenFogCell, underPaintedFog } from '@/utils/tokenFog';
 
 /** 20 cols × 15 rows at 50px, a common map's shape. */
 const fog: FogState = {
@@ -77,50 +75,23 @@ describe('gridYToCentrePx', () => {
 });
 
 describe('fog cell lookup', () => {
-  it('gridYToFogRow agrees with mapPxToFogCell for the same token', () => {
-    // Both routes must land on the same fog cell: one goes via grid coords
-    // (the token visibility guard in drawTokens), the other via map pixels
-    // (the fog selection tool). If they ever disagree, a token can be drawn
-    // in a cell the player has not revealed.
-    for (const gridY of [0, 1, 7, 13, 14]) {
-      const row = gridYToFogRow(gridY, 1, MAP_HEIGHT);
-      const centrePx = gridYToCentrePx(gridY, 1, MAP_HEIGHT, GRID);
-      expect(mapPxToFogCell(25, centrePx, fog)?.row).toBe(row);
-    }
-  });
-
-  it('gridXToFogCol needs no flip', () => {
-    expect(gridXToFogCol(0, 1)).toBe(0);
-    expect(gridXToFogCol(19, 1)).toBe(19);
-    // A 2-wide token at col 4 covers 4 and 5; its centre resolves to 4.
-    expect(gridXToFogCol(4, 2)).toBe(4);
-  });
+  const square: GridFrame = { width: 20, height: MAP_HEIGHT, gridSize: GRID, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
+  const cellOf = (x: number, y: number, size = 1) => tokenFogCell({ position: { x, y }, size: { width: size, height: size } }, square);
 
   it('gives every whole-square position of sizes 1 to 4 the cell the token layer always took', () => {
     // The formula before positions could lie between squares.
     const before = (x: number, size: number) => Math.floor(x + (size - 1) / 2);
     for (let size = 1; size <= 4; size++) {
-      for (let x = 0; x + size <= 20; x++) {
-        expect(gridXToFogCol(x, size)).toBe(before(x, size));
-        expect(gridYToFogRow(x, size, MAP_HEIGHT)).toBe(MAP_HEIGHT - 1 - before(x, size));
+      for (let y = 0; y + size <= MAP_HEIGHT; y++) {
+        for (let x = 0; x + size <= 20; x++) expect(cellOf(x, y, size)).toBe((MAP_HEIGHT - 1 - before(y, size)) * 20 + before(x, size));
       }
     }
   });
 
-  it('takes a token between squares by the cell its centre lies in', () => {
-    // A 1-wide token at 3.6 has its centre at 4.1: in column 4, not 3.
-    expect(gridXToFogCol(3.6, 1)).toBe(4);
-    expect(gridXToFogCol(3.4, 1)).toBe(3);
-    // A 2-wide token at 3.3 has its centre at 4.3; at 3.0 it sits on the line and counts to 3.
-    expect(gridXToFogCol(3.3, 2)).toBe(4);
-    for (const x of [0.01, 2.49, 3.33, 7.99]) {
-      for (let size = 1; size <= 4; size++) {
-        expect(gridXToFogCol(x, size)).toBe(Math.floor(x + size / 2));
-      }
-    }
-    // And the row agrees with the fog cell under the centre's pixel.
-    const centrePx = gridYToCentrePx(2.7, 1, MAP_HEIGHT, GRID);
-    expect(mapPxToFogCell(25, centrePx, fog)?.row).toBe(gridYToFogRow(2.7, 1, MAP_HEIGHT));
+  it('counts one stored without a place as covered, whatever is open', () => {
+    expect(tokenFogCell({ position: null }, square)).toBeNull();
+    expect(underPaintedFog({}, square, () => true)).toBe(true);
+    expect(underPaintedFog({ position: { x: 3, y: 0 } }, square, (cell) => cell === (MAP_HEIGHT - 1) * 20 + 3)).toBe(false);
   });
 
   it('takes a token between squares by the fog cell under its centre (utils/tokenCentre.ts, shared with the server), with the grid moved too', () => {

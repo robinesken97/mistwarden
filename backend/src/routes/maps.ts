@@ -70,8 +70,8 @@ import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
-import { fogCoverOf, fogCoversOf, underFogOf, type FoggedMap } from '../services/fogCover';
-import { afterFogChange, afterFogCrossed, fogChange, fogHasChanged, sendFogChange, type FogChange } from '../services/fogChange';
+import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
+import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
 import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -324,21 +324,6 @@ async function resendIfCurrent(campaignId: string, map: Parameters<typeof broadc
   } catch (err) {
     logger.warn('Map not re-sent to the table; the change stands', { err, mapId: map.id });
   }
-}
-
-/** An edit of the map changed which tokens lie under its fog (switched on or off, another size or grid): what hangs on those that came or went follows, once the map is sent. */
-async function afterFogEdited(campaignId: string, was: FoggedMap & Pick<MapRow, 'tokens'>, now: MapRow): Promise<void> {
-  if (!was.fogEnabled && !now.fogEnabled) return;
-  await bestEffort('what follows an edit of the fog', async () => {
-    const [before, after] = [readTokens(was.tokens), readTokens(now.tokens)];
-    const stood = new Map(before.map((t) => [t.id, t]));
-    const [coveredThen, coveredNow] = [underFogOf(was), underFogOf(now)];
-    const ids = after.filter((t) => { const then = stood.get(t.id); return then && coveredThen(then) !== coveredNow(t); }).map((t) => t.id);
-    if (ids.length === 0) return;
-    const [cover] = await fogCoversOf(campaignId, before, [was]);
-    // The areas went with the map (broadcastMapData).
-    await afterFogCrossed(getSocketInstance(), campaignId, now.id, ids, { covers: (t, controller, userId) => cover.covers(stood.get((t as Token).id) ?? t, controller, userId) }, false);
-  });
 }
 
 /**
@@ -1642,8 +1627,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     // Any per-map flag or grid look change reaches every connected client at
     // once, as one event carrying all of them, so a client never holds a stale one.
-    // The fog switched on or off decides which tokens a player is sent: the map goes first, with its flag, so no page has the one without the other.
     fogHasChanged(id);
+    // The fog switched on or off decides which tokens a player is sent: the map goes first, with its flag, so no page has the one without the other.
     if (updatedMap.fogEnabled !== before.fogEnabled) await resendIfCurrent(campaignId, updatedMap);
     const settingsSent = ['lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'gridColor', 'gridOpacity', 'gridLineWidth', 'gridLinesHidden'] as const;
     if (settingsSent.some((key) => updateData[key] !== undefined)) {
@@ -1669,7 +1654,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       // nobody's canvas, and map.changed would put every client onto it.
       await resendIfCurrent(campaignId, updatedMap);
     }
-    await afterFogEdited(campaignId, before, updatedMap);
+    await bestEffort('what follows an edit of the fog', async () => afterFogEdited(getSocketInstance(), campaignId, id, before, updatedMap));
 
     // Fog and explored ground that followed the picture: a page holds the grid of squares it was sent, which no longer fits.
     if (fogMoved.fog && updatedMap.fogEnabled) {
@@ -2708,8 +2693,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** A concentration save. */ owes: boolean }>> => {
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...FOG_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2846,7 +2831,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, owes } };
+      const was = { ...fresh, tokens: before };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), was, across: tokensAcross(was, map), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, owes } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
@@ -2856,8 +2842,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const door = 'door' in written ? written.door : undefined;
       return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
     }
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore, atZero, formEnded, owes } = written.done;
-    resendSoonIfCurrent(campaignId, mapId);
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, owes } = written.done;
+    // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
+    if (across.length > 0) await resendIfCurrent(campaignId, updatedMap);
+    else resendSoonIfCurrent(campaignId, mapId);
+    // By its size alone; a move is followed as every move is (services/fogChange.ts registerFogCrossing).
+    if (across.length > 0 && moves.length === 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);

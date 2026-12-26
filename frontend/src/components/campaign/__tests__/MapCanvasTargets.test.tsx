@@ -436,15 +436,18 @@ describe('what a player may not know', () => {
     return out;
   };
 
-  it('a fogged creature leaves everything as it is without it, and no list can mark it', () => {
+  it('a creature that goes under the fog leaves everything as it is without it, and no list can mark it', () => {
     seat('PLAYER', { fogEnabled: true });
-    const without = told();
-    expect(without.list).toEqual(['Wolf']);
-    expect(told(fogged)).toEqual(without);
     render(<MapCanvas />, { wrapper });
     show(actor, wolf, fogged);
     lift();
     choose({ need: { kind: 'several', max: 3 } });
+    act(() => pressTarget('bandit'));
+    expect(state().marks).toEqual(['bandit']);
+    // The server takes it from the page with the squares (backend services/fogChange.ts).
+    act(() => h.handlers.get('fog:cells')?.forEach((fn) => fn({ mapId: 'map-a', revealedCells: [182, 183], tokens: { appeared: [], gone: ['bandit'] } } as never)));
+    expect(stepped()).toEqual(['Wolf']);
+    expect(state().marks).toEqual([]);
     act(() => pressTarget('bandit'));
     expect(state().marks).toEqual([]);
   });
@@ -463,19 +466,6 @@ describe('what a player may not know', () => {
   it('a creature whose name is hidden is said without one', () => {
     const { list } = told({ ...fogged, name: '', nameHidden: true } as Token);
     expect(list).toEqual(['Wolf', 'Unknown creature, out of reach']);
-  });
-
-  it('a creature that goes into the fog leaves the selection, a DM keeps it', () => {
-    for (const [role, kept] of [['PLAYER', null], ['GM', 'wolf']] as const) {
-      seat(role, { fogEnabled: true });
-      render(<MapCanvas />, { wrapper });
-      show(actor, wolf);
-      lift();
-      act(() => useGameStore.getState().selectToken('wolf'));
-      show(actor, { ...wolf, position: { x: 4, y: 10 } } as Token);
-      expect(useGameStore.getState().selectedTokenId).toBe(kept);
-      cleanup();
-    }
   });
 
   it('so does a creature that is hidden', () => {

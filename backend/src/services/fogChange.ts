@@ -9,7 +9,7 @@
  *
  * The sends of a map keep the order of its writes (utils/mapTokens.ts writeThenSend): one that reads longer never puts an older
  * state over a newer one. A move across the edge of the fog is told by the move itself (websocket/handlers/tokens.ts), a change over
- * REST, a push or a teleport by the whole map; `installFogCrossing` lets the same things follow those.
+ * REST, a push or a teleport by the whole map; `registerFogCrossing` lets the same things follow those.
  */
 
 import type { Map as MapRow, Prisma } from '@prisma/client';
@@ -118,35 +118,58 @@ async function comeAndGoneFor(campaignId: string, { map, before }: NonNullable<F
 
 /**
  * These tokens came under a map's painted fog or out of it: what goes by who is sent them follows, as after one is hidden or shown
- * by hand (routes/maps.ts). `before`: the cover as it was. Each send reaches only whose own copy changes. The effects a
- * page asks for itself as its tokens change. Never fails the change.
+ * by hand (routes/maps.ts). `before`: the cover as it was. Only the members who are sent one of them now and were not, or were and
+ * are not, are told anything: nobody hears of a creature that is kept from them another way. The effects a page asks for itself
+ * as its tokens change. Never fails the change.
  */
 export async function afterFogCrossed(io: Server, campaignId: string, mapId: string, tokenIds: readonly string[], before: FogCover, areas = true): Promise<void> {
+  if (tokenIds.length === 0) return;
   await bestEffort('what follows a token across the fog', async () => {
     const [map, campaign, members] = await Promise.all([
-      prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true, ...FOG_SELECT } }),
+      prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true } }),
       prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
       prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
     ]);
     if (!map || campaign?.currentMapId !== mapId) return;
+    const [was, is] = await Promise.all([seenBy(campaignId, members, before), seenBy(campaignId, members)]);
+    const concerned = new Map(tokenIds.map((id) => [id, new Set(members.filter((m) => was.get(m.userId)?.sent.has(id) !== is.get(m.userId)?.sent.has(id)).map((m) => m.userId))]));
+    const all = new Set([...concerned.values()].flatMap((ids) => [...ids]));
+    if (all.size === 0) return;
     if (getCombatState(campaignId).active) await resendInitiativeState(io, campaignId);
-    const crossed = readTokens(map.tokens).filter((t) => tokenIds.includes(t.id));
+    const crossed = readTokens(map.tokens).filter((t) => concerned.get(t.id)?.size);
     for (const { id } of crossed) await aurasAfterShown(io, campaignId, mapId, id);
-    const cover = await fogCoverOf(campaignId, map);
-    const own = (role: string, userId: string) => (role === 'PLAYER' ? userId : undefined);
-    if (areas) {
-      const concerned = (t: Token) => members.filter(({ userId, role }) => t.visible !== false && before.covers(t, own(role, userId), userId) !== cover.covers(t, own(role, userId), userId));
-      await resendAreasOf(campaignId, mapId, new Map(crossed.map((t) => [t.id, new Set(concerned(t).map((m) => m.userId))])));
-    }
+    if (areas) await resendAreasOf(campaignId, mapId, concerned);
     const sheetIds = [...new Set(crossed.flatMap((t) => t.characterId ?? []))];
     if (sheetIds.length === 0) return;
     const sheets = await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true, npc: true } });
-    const { named } = await sheetReadRule(campaignId, sheets, members, await seenBy(campaignId, members, before));
+    const { named } = await sheetReadRule(campaignId, sheets, members, was);
     // A player character's are read by every member wherever it stands: nothing to say of them.
     for (const sheet of sheets.filter((c) => !named({}, c))) {
-      await resendSheetHp(io, campaignId, sheet.id, new Set(members.filter((m) => named(m, sheet)).map((m) => m.userId)));
+      await resendSheetHp(io, campaignId, sheet.id, new Set(members.filter((m) => named(m, sheet)).map((m) => m.userId)), [], all);
     }
   });
+}
+
+/** An edit of the map or of a token's size changed which tokens lie under the fog, once the map is sent: what hangs on them follows. `was`, `now`: the map before and after. */
+export async function afterFogEdited(io: Server, campaignId: string, mapId: string, was: FoggedMap & { tokens: unknown }, now: FoggedMap & { tokens: unknown }): Promise<void> {
+  if (!was.fogEnabled && !now.fogEnabled) return;
+  await bestEffort('what follows an edit of the fog', async () => {
+    const before = readTokens(was.tokens as Prisma.JsonValue);
+    const stood = new Map(before.map((t) => [t.id, t]));
+    const ids = tokensAcross(was, now);
+    if (ids.length === 0) return;
+    const [cover] = await fogCoversOf(campaignId, before, [was]);
+    // The areas went with the map (websocket/shared.ts broadcastMapData).
+    await afterFogCrossed(io, campaignId, mapId, ids, { covers: (t, controller, userId) => cover.covers(stood.get((t as Token).id) ?? t, controller, userId) }, false);
+  });
+}
+
+/** The tokens under the fog on one of these two states of a map and not on the other. */
+export function tokensAcross(was: FoggedMap & { tokens: unknown }, now: FoggedMap & { tokens: unknown }): string[] {
+  if (!was.fogEnabled && !now.fogEnabled) return [];
+  const stood = new Map(readTokens(was.tokens as Prisma.JsonValue).map((t) => [t.id, t]));
+  const [coveredThen, coveredNow] = [underFogOf(was), underFogOf(now)];
+  return readTokens(now.tokens as Prisma.JsonValue).filter((t) => { const then = stood.get(t.id); return then && coveredThen(then) !== coveredNow(t); }).map((t) => t.id);
 }
 
 /** A token moved, by whoever and however: where that took it across the edge of the fog, the same follows. The areas move with it by themselves (areaZones.ts followToken). */
@@ -163,6 +186,6 @@ async function crossedByMove(event: TokenMovedEvent): Promise<void> {
 
 let unhook: (() => void) | null = null;
 /** Let what hangs on a token follow its moves across the fog, once per process. */
-export function installFogCrossing(): void {
+export function registerFogCrossing(): void {
   unhook ??= onTokenMoved((event) => crossedByMove(event).catch((err) => { logger.warn('a move across the fog not followed', { err, tokenId: event.tokenId }); }));
 }

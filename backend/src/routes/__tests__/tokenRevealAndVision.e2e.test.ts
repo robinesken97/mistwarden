@@ -115,6 +115,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Manor', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, tokens: toJson(tokens()), annotations: [],
       // Lit, everything in sight counts as lit; the wall splits the map in two.
       lightingEnabled: true, globalIllumination: true,

@@ -550,10 +550,10 @@ export async function sheetHpReaders(io: Server, campaignId: string, characterId
  * sent anything: not a player who never read them (the id alone would name an
  * NPC sheet a token does not name to them, sheetIdsSentTo), nor the GM, nor
  * who reads the sheet where every token bound to it keeps its name from them
- * (sheetNameKeptFrom; `gone`: the tokens that left with this change).
+ * (sheetNameKeptFrom; `gone`: the tokens that left with this change). `only`: of them, just these members.
  * shortcut: a token that comes into a player's sight on a lit map, or a map switch, sends nothing here: they see the sheet's hit points from its next change or roster fetch, and keep old ones until then; hook the per-player map send if that ever matters.
  */
-export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = []): Promise<void> {
+export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = [], only?: ReadonlySet<string>): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return;
   const hp = (await hitPointsSent(campaignId, [character]))(characterId, false);
@@ -563,7 +563,7 @@ export async function resendSheetHp(io: Server, campaignId: string, characterId:
   const kept = await sheetNameKeptFrom(campaignId, character, sockets.map(readerOf), gone);
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (reader.role === 'GM' || !reader.userId) continue;
+    if (reader.role === 'GM' || !reader.userId || (only && !only.has(reader.userId))) continue;
     if (may(reader, character)) {
       if (!kept(reader)) s.emit('character.hp.updated', { characterId, hp });
     } else if (sentBefore.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });

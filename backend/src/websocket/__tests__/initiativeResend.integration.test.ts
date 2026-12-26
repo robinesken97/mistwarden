@@ -74,8 +74,8 @@ beforeAll(async () => {
       { userId: playerId, campaignId, role: 'PLAYER', characterIds: [characterId] },
     ],
   });
-  mapA = (await prisma.map.create({ data: { ...mapData('A'), tokens: tokensA() } })).id;
-  mapB = (await prisma.map.create({ data: { ...mapData('B'), tokens: [] } })).id;
+  mapA = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('A'), tokens: tokensA() } })).id;
+  mapB = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('B'), tokens: [] } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapA } });
 
   server = await createWsTestServer();
@@ -260,7 +260,7 @@ describe('a combatant whose token is gone', () => {
   });
 
   it('leaves the order when its map is deleted', async () => {
-    const mapC = (await prisma.map.create({ data: { ...mapData('C'), tokens: [{ ...base, id: 'rock', name: 'Rock', position: { x: 1, y: 1 } }] } })).id;
+    const mapC = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('C'), tokens: [{ ...base, id: 'rock', name: 'Rock', position: { x: 1, y: 1 } }] } })).id;
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     await addAll(gm, [HERO]);
     await addAll(gm, ['rock'], mapC);

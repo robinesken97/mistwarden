@@ -1,9 +1,8 @@
 // Added for Mistwarden on 2026-12-26.
 /**
- * One rule for what a player's screen draws (services/effects.ts seenBy): a creature under the map's manual fog, which a
- * player's page holds and does not draw, is to every message, card, name and id as one the player is not sent. Each case runs
- * with the creature under the fog and with the fog lifted; a member's own creatures stay theirs, and a map without that fog
- * reads as before. What an unfogged creature tells is the counterpart in each.
+ * One rule for what a player is sent and told (services/effects.ts seenBy): a creature under the map's manual fog is to every
+ * message, card, name and id as one the DM has hidden. Each case runs with the creature under the fog, hidden by hand and with
+ * the fog lifted; a member's own creatures stay theirs, and a map without that fog reads as before. What an unfogged creature tells is the counterpart in each.
  *
  * SRD 5.1: Counterspell, Hellish Rebuke, Opportunity Attacks, Pack Tactics, Hunter's Mark.
  * Requires PostgreSQL at DATABASE_URL.

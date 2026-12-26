@@ -247,7 +247,7 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   // For reading: what is written below is read again under the lock.
   const tokens = await asHidden(actor.campaignId, map, readTokens(map.tokens));
   const token = tokens.find((t) => t.id === data.tokenId);
-  // A token the player is not sent (hidden, or out of their sight on a lit map) or not drawn (the manual fog) is one that is not there: no preview, no push.
+  // A token the player is not sent (hidden, under the painted fog, or out of their sight on a lit map) is one that is not there: no preview, no push.
   const nameable = await mayName(actor, data.tokenId);
   if (!token || !nameable) return refuse('Token not found');
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');

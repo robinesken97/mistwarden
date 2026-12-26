@@ -11,7 +11,7 @@ import { areasAnimate, drawAreas, overlayTickMs } from '../layers/drawAreas';
 import { FX_FULL, FX_STILL } from '../layers/areaFx';
 import { areasChanged, createAreaFxCache } from '../layers/drawAreaFx';
 import { isTokenVisibleTo } from '../tokenHitTest';
-import { tokenFogCell } from '../coords';
+import { tokenFogCell } from '@/utils/tokenFog';
 import { recordingContext } from '@/test/recordingCanvas';
 import { AREA_ELEMENTS } from '@/constants/areaLimits';
 import { cellCentre } from '@/utils/tokenCentre';
@@ -119,7 +119,7 @@ describe('tokensInArea: a token is in when its centre is', () => {
     const hidden = token('fogged', 3, 7);
     const shown = token('seen', 2, 7);
     // The viewer's revealed cells hold the seen token's cell alone.
-    const revealed = new Set([tokenFogCell(shown as never, map)]);
+    const revealed = new Set([tokenFogCell(shown as never, map)!]);
     const view = { isGM: false, revealedCells: revealed, isOwnToken: () => false, gmShowSpiritTokens: false, mapWidth: 10, mapHeight: 10, grid: map };
     const drawn = [hidden, shown].filter((t) => isTokenVisibleTo(t, view));
     const outline = areaPath(spec({}), map).outline;

@@ -3873,8 +3873,8 @@ describe('a creature under the manual fog that attacks, casts, moves past a play
       expect(follows).toMatchObject({ ok: true });
       const contest = await ask('gm', 'contest.start', { tokenId: 'orc', targetTokenId: 'pc', mapId, kind: 'grapple', spend: false }) as Reply & { contest?: { id: string } };
       expect(contest).toMatchObject({ ok: true });
-      expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'attacker', skill: 'athletics', expression: '1d20+4' })).toMatchObject({ ok: true });
-      expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'target', skill: 'athletics', expression: '1d20+4' })).toMatchObject({ ok: true });
+      expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'attacker', skill: 'athletics', expression: '1d20+40' })).toMatchObject({ ok: true });
+      expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'target', skill: 'athletics', expression: '1d20+1' })).toMatchObject({ ok: true });
       sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
       sockets.gm.emit('token.move', { tokenId: 'orc', mapId, ...START });
       sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, ...END });
@@ -3914,8 +3914,9 @@ describe('a creature under the manual fog that attacks, casts, moves past a play
     expect(fogged.filter(([e, p]) => NAMED.test(e === 'contest.state' ? JSON.stringify(p).replace('"tokenId":"orc"', '') : JSON.stringify(p)))).toEqual([]);
     expect(fogged.map(([e]) => e).filter((e) => /^(reaction\.|creature\.|token\.damaged|combat\.area|effect\.hook)/.test(e))).toEqual([]);
     expect(found(JSON.stringify(runs.fogged[who]), { ...AC_FORMS, ...TRIGGER_DC_FORMS, ...HIDDEN_FORMS })).toEqual([]);
-    // Every message of the fight, in its order and by its content.
-    expect(plainOf(fogged)).toEqual(plainOf(told('hidden', who)));
+    // Every message of the fight by its content, each kind in its order: two kinds sent by work side by side may change places.
+    const byKind = (run: Run) => plainOf(told(run, who)).sort(([a], [b]) => String(a).localeCompare(String(b)));
+    expect(byKind('fogged')).toEqual(byKind('hidden'));
   });
 });
 

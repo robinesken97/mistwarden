@@ -119,7 +119,6 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
-import { ASK_AGAIN_MS } from '@/hooks/useEffectsSync';
 import { castAreas, elementByName, shownInPreview } from './map/castAreas';
 import { areaLook, areasAnimate, areasInView, type AreaSpell, drawAreaMoveTarget, drawAreas, overlayTickMs, plateSides, type DotToken, onGround } from './map/layers/drawAreas';
 import AreaSpellList from './map/AreaSpellList';
@@ -140,7 +139,8 @@ import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { releaseHeldToken, carriedSquare, carriedDistance, heldDrawnAt, carryOffset, carrySnaps, type Carrier } from './map/tokenHold';
 import { gridDistanceLabel } from '@/utils/geometry';
 import type { DoorViewer } from './map/doorAccess';
-import { fogOrigin, mapPxToGridPoint, tokenFogCell } from './map/coords';
+import { fogOrigin, mapPxToGridPoint } from './map/coords';
+import { tokenFogCell } from '@/utils/tokenFog';
 import { isTypingInto } from './map/typingTarget';
 import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
@@ -873,15 +873,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The cells the viewer's own tokens stand on, by the same rule the token
   // layer and hit testing use to decide which cell a token is in. Player fog
   // on the overlay leaves these clear, so you can always see where you stand.
+  // A player's page holds no token under the fog but those that are theirs,
+  // a character of theirs that somebody else moves among them.
   const ownTokenCells = useMemo<Set<number>>(() => {
     const cells = new Set<number>();
     if (!currentMap || !viewerRevealed) return cells;
     for (const t of tokens) {
-      if (!viewerOwn(t)) continue;
-      cells.add(tokenFogCell(t, gridFrame(currentMap)));
+      const cell = previewing && !viewerOwn(t) ? null : tokenFogCell(t, gridFrame(currentMap));
+      if (cell !== null) cells.add(cell);
     }
     return cells;
-  }, [currentMap, viewerRevealed, tokens, viewerOwn]);
+  }, [currentMap, viewerRevealed, tokens, previewing, viewerOwn]);
 
   // Light source state
   const [lightSources, setLightSources] = useState<LightSource[]>([]);
@@ -2083,7 +2085,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       });
     };
 
-    const handleFogCells = (data: { mapId: string; revealedCells: number[] }) => {
+    // A change of the fog brings the tokens that come and go with its squares, in one step.
+    const handleFogCells = (data: { mapId: string; revealedCells: number[]; tokens?: { appeared: Token[]; gone: string[] } }) => {
+      for (const token of data.tokens?.appeared ?? []) handleTokenAppeared({ token, mapId: data.mapId });
+      for (const tokenId of data.tokens?.gone ?? []) handleTokenDisappeared({ tokenId, mapId: data.mapId });
       if (!currentMapId || data.mapId !== currentMapId) return;
       setRevealedCells((prev) => {
         const newSet = new Set<number>(data.revealedCells);
@@ -2741,7 +2746,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         heldDrawnAt: heldPos,
         hoverTokenId: hoverToken?.id ?? targetDrawnRef.current?.current.cursor ?? null,
         targets: targetDrawnRef.current?.current.look,
-        revealedCells: viewerRevealed,
+        revealedCells: previewRevealed,
         isGM: renderIsGM,
         gmShowSpiritTokens,
         gmViewBothPlanes,
@@ -2764,7 +2769,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, viewerRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -3177,20 +3182,21 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /**
    * What this viewer can see — the same rule the token layer draws by.
    *
-   * Hit testing used to ignore fog entirely, so hovering unrevealed dark named
-   * whatever was standing there. The panel and the canvas now agree.
+   * Hit testing goes by it too, so the panel names nothing the canvas does
+   * not draw. A player is sent no token under the painted fog, so only a
+   * preview covers any (drawnTokens below).
    */
   const tokenView = useMemo(
     () => ({
       isGM: userRole === 'GM',
-      revealedCells: effectiveRevealedCells,
+      revealedCells: null,
       isOwnToken,
       gmShowSpiritTokens,
       mapWidth: currentMap?.width ?? 0,
       mapHeight: currentMap?.height ?? 0,
       grid: currentMap ? gridFrame(currentMap) : undefined,
     }),
-    [userRole, effectiveRevealedCells, isOwnToken, gmShowSpiritTokens, currentMap]
+    [userRole, isOwnToken, gmShowSpiritTokens, currentMap]
   );
 
   /**
@@ -3223,29 +3229,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }));
   }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewReveals, previewSheets, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
   const drawnIds = useMemo(() => new Set(drawnTokens.map((t) => t.id)), [drawnTokens]);
-  // A creature gone into the fog leaves a player's selection: no list or card goes on naming it.
+
+  // A creature this screen does not draw leaves a player's selection: no list or card goes on naming it.
   useEffect(() => {
     if (!currentMap || isGM) return;
     const { selectedTokenIds: ids, selectTokens } = useGameStore.getState();
     const kept = ids.filter((id) => drawnIds.has(id) || !tokens.some((t) => t.id === id));
     if (kept.length !== ids.length) selectTokens(kept);
   }, [currentMap, isGM, drawnIds, tokens]);
-  // The tokens this page holds under the manual fog. What an effect says of its source goes by
-  // what is drawn here (the server's drawnBy), so the effects are asked for again once a creature comes out of the fog or goes into it.
-  const coveredIds = useMemo(() => (isGM ? '' : tokens.filter((t) => !drawnIds.has(t.id)).map((t) => t.id).sort().join('|')), [isGM, tokens, drawnIds]);
-  const askedCovered = useRef(coveredIds);
-  useEffect(() => {
-    if (!socket || !currentMap?.id || askedCovered.current === coveredIds) return;
-    const timer = setTimeout(() => {
-      askedCovered.current = coveredIds;
-      socket.emitEffectsRequestState();
-    }, ASK_AGAIN_MS);
-    return () => clearTimeout(timer);
-  }, [socket, currentMap?.id, coveredIds]);
 
-  // What the tapped area covers: only tokens this screen draws, never one
-  // the server sent that manual fog keeps off it (drawnTokens), so the list
-  // gives away nothing the map does not show.
+  // What the tapped area covers: only tokens this screen draws (drawnTokens),
+  // so a preview's list names nothing its map does not show.
   const areaCovers = useMemo(
     () => (selectedArea && reachFrame && currentMap
       ? tokensInPlacedArea(drawnTokens, selectedArea, reachFrame)
@@ -3523,10 +3517,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const standing = besides ? tokens.filter((t) => t.id === token.id || !besides.has(t.id)) : tokens;
       const blockedBy = blockingTokensAt(standing, token, square, characterHpCache, gridFrame(currentMap));
       if (blockedBy.length > 0) {
-        // A creature under the player's fog still holds its square, but the
-        // note names only one this screen draws, so it gives none away.
-        const seen = blockedBy.find((t) => drawnIds.has(t.id));
-        showToast(`${seen ? tokenDisplayName(seen) : 'Someone'} is already standing there.`, 'info');
+        // One the DM keeps from this player is not on this page: the server tells the DM of it.
+        showToast(`${tokenDisplayName(blockedBy[0])} is already standing there.`, 'info');
         if (draggedToken?.id === token.id) cancelHold();
         markDirty('tokens');
         return false;
@@ -3601,8 +3593,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (!t || !sq) continue;
         const blockedBy = blockingTokensAt([...others, t], t, sq, characterHpCache, gridFrame(currentMap));
         if (blockedBy.length === 0) continue;
-        const seen = blockedBy.find((b) => drawnIds.has(b.id));
-        showToast(`${seen ? tokenDisplayName(seen) : 'Someone'} is already standing there.`, 'info');
+        showToast(`${tokenDisplayName(blockedBy[0])} is already standing there.`, 'info');
         if (draggedToken?.id === lead.id) cancelHold();
         markDirty('tokens');
         return placed;

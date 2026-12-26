@@ -27,6 +27,7 @@ import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tes
 import { AREA_ELEMENTS, AREA_SHAPES } from '../../validators/areaLimits';
 import { DRAWING_AUDIENCES, DRAWING_KINDS, DRAWING_LAYERS } from '../../validators/drawingLimits';
 import { TOKEN_DISPLAY_MODES, TOKEN_DISPOSITIONS, TOKEN_TYPES } from '../../validators/tokens';
+import { underFogOf } from '../../services/fogCover';
 import { WallSegmentSchema } from '../../validators/walls';
 import { GRID_TYPES } from '../../utils/tokenCentre';
 import { ATMOSPHERE_EFFECTS } from '../../services/atmosphereAudio';
@@ -283,7 +284,9 @@ describe('the practice campaign', () => {
     expect(playerRolls.some((r) => r.secret)).toBe(false);
     expect((await messagesFor(player.agent, campaignId)).filter((m) => m.type === 'WHISPER')).toHaveLength(1);
     expect((await messagesFor(other.agent, campaignId)).filter((m) => m.type === 'WHISPER')).toHaveLength(0);
-    const hidden = (courtyard.tokens as unknown as Token[]).filter((t) => !t.visible).map((t) => t.id);
+    // Nor one under the painted fog.
+    const covered = underFogOf(courtyard);
+    const hidden = (courtyard.tokens as unknown as Token[]).filter((t) => !t.visible || (covered(t) && t.controlledBy !== player.id)).map((t) => t.id);
     const gmOrder = await orderFor(campaignId, gm.id, 'GM');
     const playerOrder = await orderFor(campaignId, player.id, 'PLAYER');
     expect(gmOrder.combatants.some((e) => hidden.includes(e.tokenId))).toBe(true);
