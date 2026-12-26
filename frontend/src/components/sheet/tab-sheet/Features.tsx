@@ -166,7 +166,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const spentSome = count.left < count.max;
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;
-  const fromHere = table && onSetUses ? paidUses({ table, views, sheet: data, index, feature, onSetUses }) : [];
+  const fromHere = table && onSetUses ? paidUses({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses }) : [];
   const buttons = (fromHere.length > 0 || spendHere || (giveBack && spentSome)) && (
     <div className="flex flex-wrap gap-2">
       {fromHere}

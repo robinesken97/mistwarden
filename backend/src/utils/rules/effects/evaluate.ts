@@ -239,13 +239,13 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
 }
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true }> {
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number }> {
   const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
   for (const definition of featureEffects(data, listedFeatures(data))) {
     const effect = definition.off ? undefined : stateEffect(definition);
     if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, {
       key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }),
-      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }),
+      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }),
     });
   }
   return [...out.values()];
@@ -560,6 +560,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   fromAuraSide: 'from the side of the aura\'s holder',
   byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
   vsFiendUndeadSpell: 'against the spells of fiends and undead',
+  vsMarked: 'against the creature you named',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

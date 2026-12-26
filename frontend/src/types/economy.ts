@@ -9,6 +9,7 @@ import type { TypedRoll } from '.';
 import type { D20Ruling } from './tableCards';
 import type { MoveMode } from '@/utils/movementCost';
 import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
+import type { DamageType } from '@/utils/rules/effects/model';
 
 /**
  * What a combatant has spent since its turn began: `initiative.state`
@@ -82,6 +83,7 @@ export interface OpenBonus {
   do: 'attack' | 'shove' | 'grapple';
   with?: WeaponMatch[];
   dice?: { count: number; sides: number };
+  type?: DamageType;
   damage?: number;
   push?: 10;
   hidden?: true;

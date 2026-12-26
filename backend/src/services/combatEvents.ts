@@ -2403,7 +2403,7 @@ async function neededHold(campaignId: string, event: CombatEvent, on: ReactionMo
   if (!kindFits.some((o) => o.hook.feet !== undefined || needsSight(o))) return kindFits;
   const map = await mapTokens(campaignId, mapId);
   if (!by || !near || !map) return kindFits.filter((o) => o.hook.feet === undefined && !needsSight(o));
-  const close = kindFits.filter(({ hook }) => hook.feet === undefined || withinReach(reactor, hook.do === 'disadvantage' ? near : by, hook.feet, map));
+  const close = kindFits.filter(({ hook }) => hook.feet === undefined || withinReach(reactor, hook.do === 'disadvantage' && on === 'allyAttacked' && !hook.toAttacker ? near : by, hook.feet, map));
   const sees = close.some(needsSight) && (await whoNotices(campaignId, mapId, [reactor], by)).has(reactor.id);
   return close.filter((o) => !needsSight(o) || sees);
 }
@@ -2606,7 +2606,9 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
     if (!token || (event.secret && token.controlledBy) || (!own && (together(token, actor) || (attacked && apart(token, attacked))))) continue;
     const all = await reactionsOf(campaignId, token, on, rules, rows);
     const open = attacked && all.some((o) => o.hook.unlessShared) ? await unshared(campaignId, attacked, all) : all;
-    const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, actor, attacked || actor) : [];
+    // A disadvantage already given to the attack is none to give again.
+    const left = open.filter((o) => o.hook.do !== 'disadvantage' || !event.targets[0]?.reactions?.some((r) => r.disadvantage));
+    const options = left.length > 0 ? await neededHold(campaignId, event, on, token, left, actor, attacked || actor) : [];
     if (options.length === 0) continue;
     // A creature its player is not sent is not told of by a card, however near it stands.
     if (attacked && !(await sentToItsPlayers(campaignId, token, attacked.id))) continue;
@@ -2647,7 +2649,7 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
       const reactor = creatureOf(token, actor.mapId);
       const wordsOf = (name: string, attacked: string | undefined, dm: boolean): OfferWords => ({
         triggerTokenId: actor.tokenId, triggerName: name,
-        text: on === 'attacked' ? `${name} attacks you.` : on === 'allyAttacked' ? `${name} attacks ${attacked} next to you.` : `${name} casts ${dm || shown ? spellTold : 'a spell'}${dm ? ` near ${reactor.realName ?? reactor.name}` : ''}.`,
+        text: on === 'attacked' ? `${name} attacks you.` : on === 'allyAttacked' ? `${name} attacks ${attacked} near you.` : `${name} casts ${dm || shown ? spellTold : 'a spell'}${dm ? ` near ${reactor.realName ?? reactor.name}` : ''}.`,
       });
       const offer = await offerReaction(io, campaignId, token, {
         kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: actor.mapId, reactorName: reactor.name,

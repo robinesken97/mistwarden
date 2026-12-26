@@ -529,3 +529,38 @@ describe('what a player is sent of a state', () => {
     expect(seenByPlayer.filter((e) => /^\["character\.updated/.test(e))).toEqual([]);
   });
 });
+
+describe('a state that names one creature', () => {
+  const oath = { name: 'Test Oath', source: { kind: 'feature', name: 'Test Oath' }, tone: 'beneficial', state: { key: 'test-oath', duration: { rounds: 10 }, action: 'bonus', cost: { from: 'Test Pool' }, foeWithin: 10 }, modifiers: [] };
+  const sworn = (level = 5) => sheet('Paladin', level, { featuresAndTraits: [{ name: 'Test Pool', description: '', uses: { max: 1, used: 0, recharge: 'short' } }, { name: 'Test Oath', description: '', effects: [oath] }] });
+  const swear = (tokenId?: string) => call(player, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(sworn()).find((s) => s.key === 'test-oath')!.effect, sourceCharacterId: heroId, ...(tokenId && { markTarget: { tokenId } }) });
+  const markOf = async () => ((await heroRows())[0]?.effect as { markTargetId?: string } | undefined)?.markTargetId;
+
+  it('asks for the creature, and keeps it beside what the use took', async () => {
+    await begin(sworn());
+    expect(await swear()).toEqual({ ok: false, error: 'Choose the creature for Test Oath first' });
+    expect([await used(), (await heroRows()).length]).toEqual([0, 0]);
+    expect(await swear('orc')).toMatchObject({ ok: true });
+    expect([await used(), economy()?.bonus, await markOf()]).toEqual([1, true, 'orc']);
+  });
+
+  it('cannot be moved to another creature', async () => {
+    await begin(sworn());
+    const { applied: [id] = [] } = await swear('orc');
+    expect(await call(player, 'effect.mark', { id, target: { tokenId: 'pal' } })).toMatchObject({ ok: false });
+    expect(await markOf()).toBe('orc');
+  });
+
+  it('ends as that creature falls, not as another does; the player is not told why', async () => {
+    await begin(sworn());
+    await swear('orc');
+    seenByPlayer.length = 0;
+    await call(gm, 'token.damage', { mapId, tokenId: 'pal', parts: [{ amount: 200 }] });
+    await new Promise((r) => setTimeout(r, 400));
+    expect(await heroRows()).toHaveLength(1);
+    await call(gm, 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 200 }] });
+    await eventually(heroRows, (rows) => rows.length === 0);
+    await eventually(() => seenByPlayer.join('\n'), (t) => t.includes('Test Oath is over'));
+    expect(seenByPlayer.join('\n')).not.toContain('its target fell');
+  });
+});

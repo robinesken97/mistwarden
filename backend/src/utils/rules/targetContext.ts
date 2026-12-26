@@ -28,7 +28,7 @@ import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } 
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { darknessBlinds, formSensed, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
-import { statesOn, whileInState } from './effects/states';
+import { namesFoe, statesOn, whileInState } from './effects/states';
 import { allied, auraHolderOf, opposed, sideKnown, type Side } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
@@ -281,6 +281,7 @@ export function targetContext(
   const tags: ContextTag[] = [];
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
+  if (effectsOn(attacker, effects).some((e) => !!e.markTargetId && namesFoe(e) && (e.markTargetId === target.characterId || e.markTargetId === target.id))) tags.push('vsMarked');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });

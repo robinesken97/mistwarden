@@ -85,6 +85,16 @@ describe('Intimidating Presence', () => {
   });
 });
 
+describe('an amount added to the dice', () => {
+  const burst = { kind: 'saveAttack', area: { shape: 'sphere', feet: 30 }, ability: 'con', dc: 15, damage: { dice: { count: 2, sides: 10 }, amount: { class: 'Cleric' }, type: 'radiant' }, half: true, action: 'action' };
+  it('stands in the one expression that is rolled and halved', () => {
+    expect(modifierSchema.safeParse(burst).success).toBe(true);
+    const dice = (level: number) => (saveAttackFacts({ level, classes: [{ name: 'Cleric', level }], stats: {} }, burst as unknown as FeatureSaveAttack) as { dice: string }).dice;
+    expect([dice(6), dice(12)]).toEqual(['2d10+6', '2d10+12']);
+    expect((saveAttackFacts({ level: 3, classes: [{ name: 'Fighter', level: 3 }], stats: {} }, burst as unknown as FeatureSaveAttack) as { dice: string }).dice).toBe('2d10');
+  });
+});
+
 describe('the modifier\'s limits', () => {
   const good = { kind: 'saveAttack', area: { shape: 'cone', feet: 15 }, ability: 'dex', dc: 13, damage: { dice: { count: 2, sides: 6 }, type: 'fire' }, half: true, action: 'action' };
   const reads = (change: object) => modifierSchema.safeParse({ ...good, ...change }).success;

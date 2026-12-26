@@ -500,7 +500,7 @@ export function reachesLeft(mover: Token, from: { x: number; y: number; elevatio
 export const opportunityRules = async (campaignId: string, token: Token): Promise<OpportunityRule[]> =>
   (await attackerModifiers(campaignId, token)).flatMap(({ modifier: m }) => (m.kind === 'opportunity' ? [m.rule] : []));
 
-/** The foes that this move brought the mover into the reach of, with a melee weapon their `onEnter` names in use, and those weapons; each notices it where it stopped. None for one in a form, whose weapons are not in hand. */
+/** The foes that this move brought the mover into the reach of, with a melee weapon their `onEnter` asks for in use, and those weapons; each notices it where it stopped. None for one in a form, whose weapons are not in hand. */
 async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Token, foes: readonly Token[], map: ReachMap, rulesOf: ReadonlyMap<string, OpportunityRule[]>, sides: ReadonlyMap<string, Side>): Promise<Array<{ foe: Token; weapons: string[] }>> {
   const met: Array<{ foe: Token; weapons: string[] }> = [];
   for (const foe of foes) {
@@ -508,7 +508,7 @@ async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Toke
     if (wanted.length === 0 || !opposed(sides.get(foe.id), sides.get(mover.id)) || !canReact(foe) || foe.mountedOn === mover.id || mover.mountedOn === foe.id) continue;
     const sheet = await tokenSheet(event.campaignId, foe);
     if (!sheet || formOf(sheet)) continue;
-    const weapons = wanted.flatMap((property) => wieldedWith(sheet, property)).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
+    const weapons = wanted.flatMap((wields) => wieldedWith(sheet, wields)).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
     if (weapons.length > 0) met.push({ foe, weapons: [...new Set(weapons.map((w) => w.name))] });
   }
   const noticing = met.length > 0 ? await whoNotices(event.campaignId, event.mapId, met.map((m) => m.foe), mover) : new Set<string>();

@@ -95,6 +95,8 @@ export const CONTEXT_TAGS = [
   'byOtherworldly',
   // A save against a spell that a fiend or an undead cast (Holy Nimbus): the server's to find (services/combatEvents.ts rollSave), as its type is the DM's to know.
   'vsFiendUndeadSpell',
+  // The creature an effect on the attacker names (`markTargetId`) as the one its attacks have advantage against (FeatureState `foeWithin`; targetContext.ts).
+  'vsMarked',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -442,7 +444,7 @@ export interface Apart { feet?: number; outOfSight?: true }
 
 /**
  * A feature that asks others for a saving throw. `area` and `ability`, or `by` what decides them; `dc` a formula, or `'spellDC'`
- * the spell save DC of class `class` (the sheet's own where absent). `damage` once for all, `type` left to `by` where absent;
+ * the spell save DC of class `class` (the sheet's own where absent). `damage` once for all, `amount` added to its dice, `type` left to `by` where absent;
  * `half` of it on a success, else none. `condition` on a failure. Left out: `allies` the user's side, creatures not of
  * the types in `only` or of those in `notOn`, those without `senses`, those immune to being charmed (`notCharmImmune`).
  * `immuneRounds`: a creature that succeeds is safe from this user's feature that long. `action`: what it takes of the turn. A use
@@ -456,7 +458,7 @@ export interface FeatureSaveAttack {
   by?: (typeof SAVE_ATTACK_BY)[number];
   dc: Formula | 'spellDC';
   class?: string;
-  damage?: { dice: DiceFormula; type?: DamageType };
+  damage?: { dice: DiceFormula; amount?: Formula; type?: DamageType };
   half?: true;
   condition?: SaveAttackCondition;
   allies?: true;
@@ -514,10 +516,11 @@ export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
 
 /**
  * What must hold for a reaction to be offered, each only where it is given:
- * - `feet`: how near the creature that set it off is; for `disadvantage`, how near the creature attacked is;
+ * - `feet`: how near the creature that set it off is; for `disadvantage` on an attack on another, how near that one is, unless `toAttacker`;
  * - `sees`: the holder sees the creature that set it off;
  * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
  * - `shield`: the holder has a shield in use; `wields`: a weapon with this property;
+ * - `costs`: the feature of this name, or this one itself, has a use left; the reaction takes it;
  * - `unlessShared`, at `allyAttacked` alone: the creature attacked has no reaction of this name itself.
  */
 export interface ReactionNeeds {
@@ -527,6 +530,8 @@ export interface ReactionNeeds {
   weapon?: true;
   shield?: true;
   wields?: WeaponProperty;
+  costs?: string;
+  toAttacker?: true;
   unlessShared?: true;
 }
 export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
@@ -540,7 +545,8 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   - `reduce`: the triggering attack's damage less `dice` and `amount` (Deflect Missiles: 1d10 + Dexterity + monk level);
  * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
  *   is no higher than `level` or the slot used, else on an ability check of the holder's (Counterspell: 3);
- * - `allyAttacked`, a creature near the holder is attacked, before the roll: `disadvantage` on that roll (Protection);
+ * - `allyAttacked`, a creature near the holder is attacked, or `attacked`, the holder itself is, before the roll:
+ *   `disadvantage` on that roll (Protection);
  * - `castSpell` and `allyAttacked` too: `attack`, the holder may make a melee weapon attack against who set it off, rolled as an
  *   opportunity attack is, and what set it off goes on;
  * - `attacked`, the holder itself is, before the roll: `d20`, one more d20 is rolled for that attack and the higher or the lower
@@ -557,7 +563,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'hit'; do: 'halve' }
   | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
   | { on: 'castSpell'; do: 'counter'; level: number }
-  | { on: 'allyAttacked'; do: 'disadvantage' }
+  | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
   | { on: 'castSpell' | 'allyAttacked' | 'damaged'; do: 'attack' }
   | { on: 'attacked'; do: 'd20' }
   | { on: 'missed'; do: 'redirect' }
@@ -568,11 +574,11 @@ export type ReactionHook = ReactionNeeds & (
 /**
  * What a feature changes of opportunity attacks (services/reactions.ts opportunityAttacksAfterMove).
  * Of the holder's own: `ignoreDisengage`, Disengage does not protect from them; `onEnter`, one also where a creature comes into
- * the reach of a melee weapon with this property in use; `spell`, in place of the attack a spell with a casting time of 1 action
+ * the reach of a melee weapon in use with this property, or of one of these kinds by name; `spell`, in place of the attack a spell with a casting time of 1 action
  * that targets that creature alone. Of others' against the holder: `notFromAttacked`, none from a creature it made a melee attack
  * against this turn; `hindered`, they are made with disadvantage (Escape the Horde). What a hit of one does is a `trigger` with `opportunity`.
  */
-export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
+export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty | string[] } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }
@@ -663,8 +669,10 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * invisible). `cost`: what another feature pays as it is switched on (Draconic Presence: 5 sorcery points). `concentration`: it is held as
  * a concentration spell is; `action`: what of the turn switching it on takes; the server takes all three, and a use of the feature where it counts them (services/featureStates.ts).
  * `noSpells`: its holder can neither cast nor concentrate meanwhile (Rage). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
+ * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
+ * it is over as that one falls to 0 hit points or unconscious.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -682,7 +690,7 @@ export interface Effect {
   /** Helps, harms or neither, where the effect cannot say so itself. */
   tone?: EffectTone;
   /**
-   * Instances only: the creature an `onlyMarked` rider holds against (Hunter's Mark), a character's id, or a
+   * Instances only: the creature an `onlyMarked` rider holds against (Hunter's Mark), or the one a state names (`foeWithin`), a character's id, or a
    * token's for a token with no character. Set at the cast and moved by `effect.mark`.
    */
   markTargetId?: string;

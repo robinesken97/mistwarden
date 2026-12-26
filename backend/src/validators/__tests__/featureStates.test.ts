@@ -3,6 +3,7 @@
 import { effectSchema, modifierSchema } from '../effects';
 import { FeatureMappingWriteSchema } from '../featureMappings';
 import { fifthEditionFeatureEntrySchema } from '../game-systems/featureEntry.schema';
+import { resolveMapping } from '../../utils/rules/effects/resync';
 import { stateEffect } from '../../utils/rules/effects/states';
 import { readDamageRider } from '../../utils/rules/fifthEdition';
 import type { Effect } from '../../utils/rules/effects/model';
@@ -23,6 +24,13 @@ describe('a state in the schemas', () => {
     const entry = { name: 'Test Stance', description: '', effects: [effect({ state })] };
     expect(fifthEditionFeatureEntrySchema.parse(entry)).toMatchObject({ effects: entry.effects });
     expect(FeatureMappingWriteSchema.parse({ kind: 'feat', owner: '*', name: 'Test Stance', mapping: { effects: [effect({ state })] } }).mapping!.effects).toEqual([effect({ state })]);
+  });
+
+  it('takes a name with a colon and finds its row again, but no such owner', () => {
+    const write = (owner: string, name: string) => FeatureMappingWriteSchema.safeParse({ kind: 'subclass', owner, name, mapping: { uses: { max: 1, recharge: 'short' } } });
+    const { kind, owner, name, mapping } = write('Test Domain', 'Channel Divinity: Test Glow').data!;
+    expect(resolveMapping({ kind: 'subclass', owner: 'Test Domain' }, 'Channel Divinity: Test Glow', [{ kind, owner, name, mapping: mapping! }])).toMatchObject({ from: 'instance', mapping });
+    expect(write('Test: Domain', 'Test Glow').success).toBe(false);
   });
 
   it('a spell\'s effect may put its target in a state, not name one to switch on', () => {

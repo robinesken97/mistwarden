@@ -37,7 +37,7 @@ import { baseFeatureName } from '@/utils/rules/effects';
 import { namedCostAfter, namedLeft } from '@/utils/rules/effects/dice';
 import { replacedFeatures, sheetStates, switchableStates } from '@/utils/rules/effects/evaluate';
 import { effectLeft } from '@/utils/effectView';
-import type { EffectView } from '@/types/effects';
+import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
 import type { FeatureHeal } from '@/utils/rules/effects/model';
@@ -115,7 +115,7 @@ interface UseProps {
   /** The table's effects on the character, as this viewer is sent them. */
   views: readonly EffectView[];
   onSetUses: (index: number, name: string, used: number) => void;
-  /** Where the sheet stands at the table (target/useWeaponAim.ts); healing one creature chooses it on the map there. */
+  /** Where the sheet stands at the table (target/useWeaponAim.ts); one creature to heal, or one a state names, is chosen on the map there. */
   place?: ReturnType<typeof useAimPlace>;
 }
 
@@ -163,7 +163,7 @@ const tooLittle = (sheet: FifthEditionCharacterData, { cost }: StateOffer): bool
   !!cost && (namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) ?? Infinity) < costAmount(cost, sheet);
 
 /** What this feature's row pays for and no row of its own stands for: Turn Undead and Sacred Weapon in Channel Divinity's opened row, Empty Body in Ki's. */
-export function paidUses(props: Omit<UseProps, 'icon'>): ReactElement[] {
+export function paidUses(props: UseProps): ReactElement[] {
   const { table, sheet, index } = props;
   const features = collectSheetFeatures(sheet);
   const pays = ({ cost }: StateOffer) => !!cost && features.findIndex((f) => costPayerNames(cost).some((name) => baseFeatureName(name) === baseFeatureName(f.name))) === index;
@@ -237,18 +237,36 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
 
 /**
  * A feature's state at the table (rules/effects/states.ts): "Use" starts it, and the server takes the use, the points and the action
- * (services/featureStates.ts). While it is on the same button takes it back, or ends it once its clock has run.
+ * (services/featureStates.ts). One that names a creature (`foeWithin`) has it chosen first: on the map, or by hand the target selected there. While it is on the same button takes it back, or ends it once its clock has run.
  */
-function StateUse({ table, sheet, views, state, choice, spent, inside }: Omit<UseProps, 'icon'> & {
+function StateUse({ table, sheet, views, icon, place, state, choice, spent, inside }: UseProps & {
   state: StateOffer; /** One of several of its feature, named by its choice ("Awe"). */ choice?: boolean; spent: boolean; /** In an opened row, under its own name. */ inside?: boolean;
 }) {
   const { busy, once, refused, told } = useAsked();
   const now = stateNow({ sheet, views }, state);
   const view = now === 'hand' ? null : now;
+  const selected = useAttackTarget(table.characterId);
+  const apply = async (markTarget?: CreatureRef) => {
+    const answer = await table.socket.emitEffectApply({
+      targets: [{ characterId: table.characterId }], effect: state.effect, sourceCharacterId: table.characterId, dice: table.realDice ? 'hand' : 'screen', ...(markTarget && { markTarget }),
+    });
+    if (answer.ok && answer.warning) told(answer.warning);
+    return answer;
+  };
   const start = async () => {
-    const answer = await table.socket.emitEffectApply({ targets: [{ characterId: table.characterId }], effect: state.effect, sourceCharacterId: table.characterId, dice: table.realDice ? 'hand' : 'screen' });
-    if (!answer.ok) return refused(answer.error);
-    if (answer.warning) told(answer.warning);
+    if (state.foeWithin && place) {
+      return chooseTargets({
+        ...place.ctx, source: { key: `state:${state.key}`, name: state.name, symbol: icon, sheet: table.characterId }, need: { kind: 'one' }, self: false, reachFt: { near: state.foeWithin }, without: null,
+        send: async ([tokenId]) => {
+          const answer = await apply({ tokenId });
+          return answer.ok ? { ok: true, eventIds: [] } : { ok: false, error: sentence(answer.error) };
+        },
+      });
+    }
+    const foe = state.foeWithin ? selected : undefined;
+    if (state.foeWithin && !foe?.tokenId && !foe?.characterId) return refused('Select the creature on the map first.');
+    const answer = await apply(foe && (foe.tokenId ? { tokenId: foe.tokenId } : { characterId: foe.characterId! }));
+    if (!answer.ok) refused(answer.error);
   };
   // A refusal to end is said by the socket, as everywhere (services/socket.ts emitEffectEnd).
   const stop = async () => { await table.socket.emitEffectEnd(view!.id, view!.canUndo); };

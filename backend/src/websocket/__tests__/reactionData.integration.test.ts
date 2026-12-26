@@ -382,7 +382,7 @@ describe('a melee attack in answer', () => {
     await setTokens(place);
     const { eventId } = await orcAttack('dog');
     await until(() => offersTo('alice').length === 1, 'the card');
-    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc attacks Mastiff next to you.', options: [{ key: 'feature:test ward', name: NAME }] });
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc attacks Mastiff near you.', options: [{ key: 'feature:test ward', name: NAME }] });
     expect(await use('alice')).toEqual({ ok: true });
     await settled(eventId!);
     expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
@@ -774,5 +774,48 @@ describe('the mark of an opportunity attack', () => {
       expect(last(who, eventId!)).toBeDefined();
       expect(JSON.stringify(copies(who))).not.toContain('"opportunity"');
     }
+  });
+});
+
+describe('disadvantage on an attack, for a use of the feature', () => {
+  const glare = (used = 0, more: object[] = []) => ward([reaction({ on: 'attacked', do: 'disadvantage', feet: 30, sees: true, costs: NAME }), ...more], plain(), { entry: { uses: { max: 2, used, recharge: 'long' } } });
+  const forOthers = reaction({ on: 'allyAttacked', do: 'disadvantage', feet: 30, sees: true, toAttacker: true, costs: NAME });
+  const usedNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: aliceId } })).data as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+
+  it('on oneself: asked before anything is rolled, then the lower of two d20', async () => {
+    await setSheet(aliceId, glare());
+    const { eventId } = await orcAttack('pc', {}, '1d20+5');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await prisma.diceRoll.count({ where: { combatEventId: eventId } })).toBe(0);
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)).toMatchObject({ roll: { mode: 'disadvantage' }, targets: [{ reactions: [{ name: NAME, disadvantage: true }] }] });
+    expect(await usedNow()).toBe(1);
+    expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('is not offered with none left, nor against an attacker too far or not seen', async () => {
+    const nobody = async (sheet: object, change: (t: Tok) => Tok = (t) => t) => {
+      clear();
+      await setSheet(aliceId, sheet);
+      await setTokens(change);
+      await settled((await orcAttack('pc')).eventId!);
+      expect(offersTo('gm')).toEqual([]);
+    };
+    await nobody(glare(2));
+    await nobody(glare(), at('orc', 9, 1));
+    await nobody(glare(), at('orc', 2, 1, { conditions: ['invisible'] }));
+  });
+
+  it('for another creature it counts the feet to the attacker, and spends the same uses', async () => {
+    await setSheet(aliceId, glare(0, [forOthers]));
+    // The dog is 40 feet away from her, the orc 30.
+    await setTokens((t) => at('orc', 7, 1)(at('dog', 9, 1)(t)));
+    const { eventId } = await orcAttack('dog', {}, '1d20+5');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice')).toEqual({ ok: true });
+    await settled(eventId!);
+    expect(last('gm', eventId!)).toMatchObject({ roll: { mode: 'disadvantage' } });
+    expect(await usedNow()).toBe(1);
   });
 });

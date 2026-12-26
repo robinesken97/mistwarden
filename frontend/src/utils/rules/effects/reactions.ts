@@ -13,7 +13,7 @@
  */
 
 import { awaitsPreparing, fifthEditionWornArmor } from '../fifthEdition';
-import { rowWeaponStats, srdWeaponByName } from './attacks';
+import { rowWeaponStats, sameWeaponKind, srdWeaponByName } from './attacks';
 import type { WeaponProperty } from './bonusAttacks';
 import { collectSheetFeatures } from '../../featureEntries';
 import { namedLeft } from './dice';
@@ -33,7 +33,7 @@ export interface ReactionOption {
   hook: ReactionHook;
   /** Of an extra d20: which of the two dice counts. The feature's option stands twice, once for each. */
   pick?: D20Pick;
-  /** With `pick`: the feature that pays a use of its own. */
+  /** The feature that pays a use of its own besides the reaction: with `pick` this one, else the hook's `costs`. */
   payer?: string;
   /** A spell's: its own level. */
   level?: number;
@@ -68,8 +68,8 @@ export function slotLevelsLeft(sheet: unknown, min: number): number[] {
   return [...levels].sort((a, b) => a - b);
 }
 
-/** The weapons in use with this property, each with its reach in feet: 10 with the reach property, else 5; none for a ranged one. */
-export function wieldedWith(sheet: unknown, property: WeaponProperty): Array<{ name: string; reachFt: number | null }> {
+/** The weapons in use with this property, or of one of these kinds by name, each with its reach in feet: 10 with the reach property, else 5; none for a ranged one. */
+export function wieldedWith(sheet: unknown, wanted: WeaponProperty | readonly string[]): Array<{ name: string; reachFt: number | null }> {
   const inventory = rec(sheet).inventory;
   return (Array.isArray(inventory) ? inventory : []).flatMap((raw) => {
     const row = rec(raw);
@@ -77,7 +77,8 @@ export function wieldedWith(sheet: unknown, property: WeaponProperty): Array<{ n
     const name = typeof row.name === 'string' ? row.name.trim() : '';
     const stats = rowWeaponStats(row) ?? srdWeaponByName(name);
     const has = (word: string) => stats?.properties.some((p) => p.trim().toLowerCase().startsWith(word)) === true;
-    return stats && has(property) ? [{ name, reachFt: stats.ranged ? null : has('reach') ? 10 : 5 }] : [];
+    const fits = typeof wanted === 'string' ? has(wanted) : wanted.some((kind) => sameWeaponKind(kind, name));
+    return stats && fits ? [{ name, reachFt: stats.ranged ? null : has('reach') ? 10 : 5 }] : [];
   });
 }
 
@@ -90,10 +91,12 @@ export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: re
     if (modifier.kind !== 'reaction' || modifier.reaction.on !== on || source.kind === 'spell') continue;
     const hook = modifier.reaction;
     if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
-    const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook };
-    if (hook.do !== 'd20') add(option);
+    const payer = hook.do === 'd20' ? source.name : hook.costs;
     // A feature that counts no uses, or has none left, offers none.
-    else if ((namedLeft(collectSheetFeatures(sheet), [source.name], sheet) ?? 0) >= 1) for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, payer: source.name });
+    if (payer && (namedLeft(collectSheetFeatures(sheet), [payer], sheet) ?? 0) < 1) continue;
+    const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }) };
+    if (hook.do !== 'd20') add(option);
+    else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick });
   }
   const spells = rec(rec(sheet).spellcasting).spells;
   if (!Array.isArray(spells)) return out;

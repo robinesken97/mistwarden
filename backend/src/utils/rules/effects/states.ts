@@ -56,7 +56,7 @@ export const isSilence = (effect: { name?: unknown }): boolean => nameKey(effect
 
 /**
  * The effect that switches a definition's state on, for `effect.apply` on the holder: named after the feature, with the
- * state's duration and no modifiers of its own (the feature's wait for the state) but its `condition`. At 0 hit points the holder's turn start
+ * state's duration and no modifiers of its own (the feature's wait for the state) but its `condition` and what `foeWithin` gives. At 0 hit points the holder's turn start
  * says that it is over. Undefined for a definition without a state.
  */
 export function stateEffect(definition: Effect): Effect | undefined {
@@ -68,12 +68,20 @@ export function stateEffect(definition: Effect): Effect | undefined {
     ...(state.turnEnd ? [{ at: 'turnEnd' as const, of: 'target' as const, action: { end: true as const } }] : []),
   ];
   return {
-    name, source: { ...source }, modifiers: state.condition ? [{ kind: 'condition', condition: state.condition }] : [], duration: { ...state.duration },
+    name, source: { ...source },
+    modifiers: [
+      ...(state.condition ? [{ kind: 'condition' as const, condition: state.condition }] : []),
+      ...(state.foeWithin ? [{ kind: 'roll' as const, on: { kind: 'attack' as const }, mode: 'adv' as const, when: ['vsMarked' as const] }] : []),
+    ],
+    duration: { ...state.duration },
     inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) }, ...(state.concentration && { concentration: true }),
     ...(tone && { tone }),
     ...(hooks.length > 0 && { hooks }),
   };
 }
+
+/** Whether the effect gives its holder advantage against the one creature it names (`foeWithin`). */
+export const namesFoe = (effect: Pick<Effect, 'modifiers'>): boolean => (effect.modifiers ?? []).some((m) => m.kind === 'roll' && m.when?.includes('vsMarked') === true);
 
 /**
  * The states a creature is in, by key, each once however often it was switched on: `applied` are the table's effects that

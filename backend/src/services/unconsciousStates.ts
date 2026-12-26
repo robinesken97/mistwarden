@@ -8,6 +8,8 @@
  *
  * One that ends as its holder's turn passes idle (Rage) goes the same way, from services/featureTurn.ts.
  *
+ * One that names a foe (states.ts namesFoe) is over as that creature falls to 0 hit points or unconscious: `endStatesAgainst`.
+ *
  * One that ends as its holder attacks or harms an enemy with a spell (Sanctuary) is ended by services/wards.ts.
  *
  * `endStatesOfUnconscious` ends them there and then: the table's rows, and the entries a player keeps by hand on the sheet's
@@ -25,7 +27,7 @@ import { toJson } from '../utils/prisma-json';
 import { spendRefusal, type TableMember } from '../utils/featureSpend';
 import { readEffects, type Effect, type StateEnd } from '../utils/rules/effects/model';
 import { switchableStates } from '../utils/rules/effects/evaluate';
-import { endsUnconscious, isRageName } from '../utils/rules/effects/states';
+import { endsUnconscious, isRageName, namesFoe } from '../utils/rules/effects/states';
 import { hiddenSheetConditions, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 // A cycle (bindingConditions.ts imports this file), used at call time only.
@@ -80,7 +82,24 @@ function secretCause(sheet: unknown, come: Come): boolean {
   return !!says && says(hiddenSheetConditions(sheet)) && !says(sheetConditions('FIFTH_EDITION', sheetWithoutHiddenConditions(sheet))) && !sheetAtZero(sheet);
 }
 
-export const endStatesOfUnconscious = (io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> => endStates(io, campaignId, creature, 'unconscious');
+export async function endStatesOfUnconscious(io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> {
+  await endStates(io, campaignId, creature, 'unconscious');
+  await endStatesAgainst(io, campaignId, 'characterId' in creature ? creature.characterId : creature.tokenId);
+}
+
+/** End the states that name the creature `foeId` (a character's or a token's id). Why it is over is told to the DM alone: the holder may not see that creature. */
+async function endStatesAgainst(io: Server, campaignId: string, foeId: string): Promise<void> {
+  await bestEffort('states.against', async () => {
+    const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), effect: { path: ['markTargetId'], equals: foeId } }, include: { targetCharacter: { select: { userId: true } } } }))
+      .flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect && namesFoe(effect) ? [{ row, effect }] : []; });
+    if (rows.length === 0) return;
+    const ended: EndedRow[] = [];
+    await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);
+    await sendEffectsState(io, campaignId);
+    await clearEffectConditions(ended);
+    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name} is over: its target fell`, row.targetCharacter?.userId ?? null, undefined, `${effect.name} is over`);
+  });
+}
 
 /** End every state of this creature that what it has `come` to ends (Countercharm: incapacitated or silenced), and tell the DM and its player: the player without the cause where only the DM knows it (`secret`, or a sheet's hidden condition). */
 export async function endStates(io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }, come: Come, secret = false): Promise<void> {

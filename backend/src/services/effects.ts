@@ -57,7 +57,7 @@ import { ownerStillIn } from '../utils/characterCampaign';
 import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
 // A cycle (unconsciousStates.ts imports this file), used at call time only.
 import { endStates } from './unconsciousStates';
-import { isSilence } from '../utils/rules/effects/states';
+import { isSilence, namesFoe } from '../utils/rules/effects/states';
 import { readConditionSource } from './areaConditions';
 import type { EffectApply } from '../validators/effects';
 import type { CombatAnnounced } from '../utils/rules/effects/combatEvent';
@@ -985,8 +985,10 @@ export async function takeBackCastEffect(io: Server, campaignId: string, charact
 
 // ── Mark ──
 
-/** Whether an effect carries a rider that holds only against its mark (Hunter's Mark). */
-const marks = (effect: Pick<Effect, 'modifiers'>): boolean => effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked === true);
+/** Whether an effect carries a rider that holds only against its mark (Hunter's Mark), which can be moved. */
+const movesMark = (effect: Pick<Effect, 'modifiers'>): boolean => effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked === true);
+/** Whether an effect names a creature it holds against: such a rider, or a state's (states.ts namesFoe). */
+const marks = (effect: Pick<Effect, 'modifiers'>): boolean => movesMark(effect) || namesFoe(effect);
 const targetId = (t: Target): string => ('characterId' in t ? t.characterId : t.tokenId);
 
 /**
@@ -999,7 +1001,7 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
   if (!row || (row.hidden && member.role !== 'GM')) return refuse('Effect not found');
   if (!(await mayEnd(member, row))) return refuse('You cannot move that mark');
   const effect = readEffects([row.effect])?.[0];
-  if (!effect || !marks(effect)) return refuse('That effect marks no target');
+  if (!effect || !movesMark(effect)) return refuse('That effect marks no target');
   const resolved = await resolveTargets(member, [target]);
   if (!resolved.ok) return resolved;
   const markTargetId = targetId(resolved.targets[0]);

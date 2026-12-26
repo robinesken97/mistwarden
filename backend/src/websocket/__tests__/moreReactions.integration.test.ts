@@ -176,7 +176,7 @@ const MOMENTS = [
     undone: async () => { expect(await dogHp()).toBe(172); },
   },
   {
-    moment: 'an attack on a creature next to the reactor', reactor: guard, set: () => orcAttack('dog'), option: 'feature:protection', slot: null, text: 'Orc attacks Mastiff next to you.', waits: true,
+    moment: 'an attack on a creature next to the reactor', reactor: guard, set: () => orcAttack('dog'), option: 'feature:protection', slot: null, text: 'Orc attacks Mastiff near you.', waits: true,
     taken: async (id: string) => { expect(last('gm', id)).toMatchObject({ stage: 'applied', targets: [{ reactions: [{ name: 'Protection', disadvantage: true, by: { tokenId: 'pc' } }] }] }); },
     undone: async () => { expect(await dogHp()).toBe(180); },
   },
@@ -860,7 +860,7 @@ describe('Protection', () => {
     const asked = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d20+40' }, damage: { expression: '1d1+4' }, weapon: { name: 'Longsword' } });
     expect(asked).toEqual({ ok: true, eventId: expect.any(String), groupId: null });
     await until(() => offersTo('gm').length === 1, 'the DM\'s card');
-    expect(offersTo('gm')[0]).toMatchObject({ reactorTokenId: 'knight', text: 'Brannoc attacks Orc next to you.' });
+    expect(offersTo('gm')[0]).toMatchObject({ reactorTokenId: 'knight', text: 'Brannoc attacks Orc near you.' });
     await quiet();
     // Nothing reaches the attacker: no event, no card, not over a reload either.
     expect([...copies('bob'), ...offersTo('bob'), ...offersTo('alice')]).toEqual([]);
