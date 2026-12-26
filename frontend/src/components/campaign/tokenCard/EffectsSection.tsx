@@ -39,8 +39,8 @@ import { usePending } from '@/hooks/usePending';
 
 /** The most effects the card lists; the rest are counted in a line under them. */
 export const EFFECTS_SHOWN = 6;
-/** A slot's width: 64 px for Hide and End, 72 where a row of the list says Accept or Decline. */
-const slotFor = (wide: boolean) => (wide ? 72 : 64);
+/** A slot's width: 52 px for Hide and End, so the text keeps its room on a phone; 72 where a row of the list says Accept or Decline. */
+const slotFor = (wide: boolean) => (wide ? 72 : 52);
 
 /** Who put an effect there, by the token or character it came from, as this viewer may name it. */
 function sourceName(view: EffectView, tokens: Record<string, Token>): string | undefined {

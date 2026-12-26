@@ -42,7 +42,7 @@ export function itemAreaAoE(name: string, spells: readonly SpellSummary[], symbo
     if (!spell || !aoe) return null;
     return {
       aoe: { ...aoe, ...(aoe.zone && { zone: { ...aoe.zone, saveDc: area.dc } }), fromItem: { name, parts: ['1 charge', spell.name, `DC ${area.dc}`], symbol, hint: "The wand's spell fills shape, size, label, duration and what the area does." } },
-      hint: `1 charge casts ${spell.name}, save DC ${area.dc}. Opens Spell area with ${spell.name} filled in`,
+      hint: `1 charge casts ${spell.name}, save DC ${area.dc}. Opens Spell area with ${spell.name} filled in.`,
     };
   }
   return {
@@ -55,6 +55,6 @@ export function itemAreaAoE(name: string, spells: readonly SpellSummary[], symbo
       zone: { rounds: null, damage: null, damageType: null, saveAbility: null },
       fromItem: { name, parts: [`${area.sizeFt} ft square`, `DC ${area.dc} Dex`], symbol, hint: `The item fills shape, size and label. A creature entering it makes a DC ${area.dc} Dexterity save` },
     },
-    hint: `Covers a ${area.sizeFt} ft square. Opens Spell area with ${area.label} filled in`,
+    hint: `Covers a ${area.sizeFt} ft square. Opens Spell area with ${area.label} filled in.`,
   };
 }

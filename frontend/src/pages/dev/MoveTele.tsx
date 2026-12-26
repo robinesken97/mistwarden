@@ -52,8 +52,8 @@ const SPEED = Number(QUERY.get('speed') ?? 30);
 const BUDGET = QUERY.has('nospeed') ? null : SPEED * (QUERY.has('dash') ? 2 : 1);
 const OFF = QUERY.has('off');
 const REASON = QUERY.has('terrain')
-  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it'
-  : 'That is 45 ft, 20 ft left this turn';
+  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it.'
+  : 'That is 45 ft, 20 ft left this turn.';
 const GM = !QUERY.has('player');
 const REFUSED = <MoveRefusedCard move={{ tokenId: 'ilse', mapId: 'dev', x: 10, y: 4, reason: REASON }} onClose={() => undefined} />;
 const TABLE = { campaign: { id: 'dev', automation: { movement: OFF ? 'manual' : 'auto' } }, userRole: GM ? 'GM' : 'PLAYER' } as unknown as React.ContextType<typeof CampaignContext>;
@@ -157,7 +157,7 @@ export default function MoveTele() {
     return null;
   });
   const misty = sample({ dest: { x: 4, y: 6 }, check: SEEN });
-  const door = sample({ spell: { name: 'Dimension Door', level: 4, school: 'Conjuration', castingTime: '1 action' }, reach: { rangeFt: 500, takeAlongMax: 1 }, takeAlong: ['odo'], blocked: 'Tap a square on the map to arrive there' });
+  const door = sample({ spell: { name: 'Dimension Door', level: 4, school: 'Conjuration', castingTime: '1 action' }, reach: { rangeFt: 500, takeAlongMax: 1 }, takeAlong: ['odo'], blocked: 'Tap a square on the map to arrive there.' });
   return (
     <CampaignContext.Provider value={TABLE}>
     {QUERY.has('refused') && GM && <><TableNoticeHost /><TableNotice>{REFUSED}</TableNotice></>}
