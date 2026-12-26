@@ -16,7 +16,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useTheme } from '@/contexts/ThemeContext';
-import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Trash2, Upload, UserRound, Users } from 'lucide-react';
+import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Swords, Trash2, Upload, UserRound, Users } from 'lucide-react';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
@@ -283,7 +283,7 @@ export default function DashboardPage() {
             {([
               ['Asset Library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
               ['Documents', 'Rulebooks and handouts.', FileText, '/documents'],
-              ['Character Templates', 'Shared starter sheets.', Copy, '/character-templates'],
+              ['Character templates', 'Shared starter sheets.', Copy, '/character-templates'],
             ] as const).map(([name, line, Icon, path]) => (
               <OpenRow key={path} lead={<RingSymbol><Icon /></RingSymbol>} title={name} line={line} label={`Open ${name}`} onOpen={() => navigate(path)} trailing={ROW_CHEVRON} />
             ))}
@@ -352,7 +352,7 @@ export default function DashboardPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete campaign"
-        subtitle={toDelete?.name}
+        thing={toDelete ? { symbol: <Swords aria-hidden="true" />, title: toDelete.name } : undefined}
         icon={Trash2}
         message="The campaign is deleted for good. This cannot be undone."
         confirmLabel="Delete forever"

@@ -9,7 +9,7 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Copy, Plus, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
+import { Copy, Plus, RefreshCw, Search, Trash2, Upload, FileText } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCharacterTemplatesQuery, storeCharacterInList } from '@/hooks/queries';
@@ -135,7 +135,7 @@ export default function CharacterTemplatesPage() {
   return (
     <PageFrame
       icon={Copy}
-      title="Character Templates"
+      title="Character templates"
       subtitle="Starter sheets shared across this instance. Copy one, or publish your own."
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
@@ -269,7 +269,7 @@ export default function CharacterTemplatesPage() {
       <ConfirmDialog
         isOpen={deleting !== null}
         title="Delete template"
-        subtitle={deleting?.name}
+        thing={deleting ? { symbol: <FileText aria-hidden="true" />, title: deleting.name } : undefined}
         icon={Trash2}
         message="It is removed for everyone. Characters already created from it are unaffected."
         confirmLabel="Delete"

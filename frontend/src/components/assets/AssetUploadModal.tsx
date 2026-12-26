@@ -1,5 +1,6 @@
 // Modified for Mistwarden on 2026-12-06: type and scope choices are segments in a track.
 // Modified for Mistwarden on 2026-12-04: the drawn-map tag is kept out under its old name too.
+import DropZone from '@/components/ui/DropZone';
 import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import { X, Upload } from 'lucide-react';
 import { api } from '../../services/api';
@@ -481,29 +482,19 @@ export default function AssetUploadModal({
           className="hidden"
           accept={UPLOAD_EXTENSIONS[assetType].length > 0 ? UPLOAD_EXTENSIONS[assetType].join(',') : undefined}
         />
-        <button
-          type="button"
+        <DropZone
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
           // Not disabled: a file dropped on a disabled button could open in the tab and end the upload.
           aria-disabled={uploading}
-          className={cn(
-            'flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-8 text-center text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-            isDragging ? 'border-brand bg-fill' : 'border-ink/35 hover:border-ink/60',
-          )}
-        >
-          <Upload className="size-8 text-ink-muted" aria-hidden="true" />
-          <span className="flex flex-col gap-1">
-            <span className="font-semibold text-ink [overflow-wrap:anywhere]">{selectedFile ? selectedFile.name : 'Drag and drop your file here.'}</span>
-            <span className="text-ink-muted">
-              {selectedFile
-                ? formatFileSize(selectedFile.size, { largest: 'MB' })
-                : `or click to browse, max ${formatUploadLimit(getUploadLimit(serverConfig, assetType))}.`}
-            </span>
-          </span>
-        </button>
+          dragging={isDragging}
+          chosen={selectedFile?.name}
+          note={selectedFile
+            ? formatFileSize(selectedFile.size, { largest: 'MB' })
+            : `Up to ${formatUploadLimit(getUploadLimit(serverConfig, assetType))}.`}
+        />
 
         <div className="flex flex-col gap-3">
           <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>

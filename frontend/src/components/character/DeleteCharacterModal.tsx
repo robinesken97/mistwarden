@@ -4,9 +4,10 @@
 // ============================================
 
 import { useEffect, useState } from 'react';
-import { Swords, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { Avatar } from '@/components/campaign/LibraryRow';
-import { ListBody, ListGroup, PictureGroup } from '@/components/common/ChangeList';
+import { ListBody } from '@/components/common/ChangeList';
+import { Row } from '@/components/ui/Row';
 import type { CharacterSummary, Campaign } from '@/types';
 import { Button, Modal } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
@@ -92,7 +93,6 @@ export default function DeleteCharacterModal({
       open={isOpen}
       onClose={handleClose}
       title="Delete character"
-      subtitle={character.name}
       icon={Trash2}
       iconInk="text-danger-ink"
       size="sm"
@@ -116,17 +116,17 @@ export default function DeleteCharacterModal({
           ? `${character.name} is in a campaign being played. Deleting it takes it off the roster of ${campaign!.name} for everyone at the table. This cannot be undone.`
           : isInInactiveCampaign
             ? `This character is assigned to ${campaign!.name}. It is best to unassign it first. This cannot be undone.`
-            : `Are you sure you want to delete "${character.name}"? This cannot be undone.`}
+            : campaign
+              ? `This character is assigned to ${campaign.name}. This cannot be undone.`
+              : 'This cannot be undone.'}
       >
-        <PictureGroup name="Deleted" rows={[{ id: character.id, lead: <span className="size-10"><Avatar name={character.name} /></span>, title: character.name, line: classes.length
-          ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}<span>{gameSystemName(character.gameSystem)}</span></span>
-          : gameSystemName(character.gameSystem) }]} />
-        {campaign && (
-          <ListGroup
-            name="Campaign"
-            rows={[{ id: campaign.id, symbol: <Swords aria-hidden="true" />, title: campaign.name, parts: [campaign.status.charAt(0) + campaign.status.slice(1).toLowerCase()] }]}
-          />
-        )}
+        <ul>
+          <li data-row-item="">
+            <Row lead={<span className="size-10"><Avatar name={character.name} /></span>} title={character.name} line={classes.length
+              ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}<span>{gameSystemName(character.gameSystem)}</span></span>
+              : gameSystemName(character.gameSystem)} />
+          </li>
+        </ul>
       </ListBody>
     </Modal>
   );

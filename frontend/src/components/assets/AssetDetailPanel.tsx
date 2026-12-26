@@ -1,6 +1,6 @@
 import { useId, useState, useEffect } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { AssetDeleteDialog } from '@/components/admin/AdminDialogs';
 import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, Crop, type LucideIcon } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
@@ -194,17 +194,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
   return (
     <>
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        title="Delete asset"
-        subtitle={currentAsset.name}
-        icon={Trash2}
-        message="The file is removed from the server. This cannot be undone."
-        confirmLabel="Delete"
-        variant="danger"
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      <AssetDeleteDialog asset={confirmOpen ? currentAsset : null} onConfirm={handleConfirmDelete} onCancel={() => setConfirmOpen(false)} />
       {/* The page mounts this inside AnimatePresence, which plays the exits. */}
       <SlideOver open onClose={onClose} className="flex flex-col sm:max-w-96 bg-surface p-u16 shadow-2xl">
         <Head icon={currentAsset.type === AssetType.AUDIO ? FileAudio : ImageIcon} name={currentAsset.name} parts={[currentAsset.type.charAt(0) + currentAsset.type.slice(1).toLowerCase(), assetScopeLabel(currentAsset.scope)]} />

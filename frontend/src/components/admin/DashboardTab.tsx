@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25: the Dashboard tab of the Admin page, out of pages/AdminPage.
 /** What runs on this server: the counts, the health of its parts and its uploads by type. */
 
+import WarningCard from '@/components/admin/WarningCard';
 import { useState, useEffect, useCallback } from 'react';
 import { BarChart3, BookOpen, ChevronRight, HardDrive, Layers, Shield } from 'lucide-react';
 import { useLiveConnectionCheck } from '@/hooks/useLiveConnectionCheck';
@@ -79,16 +80,12 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
         <>
           {/* No per-user storage quota is enforced: this warning is the check, before uploads, backups or the database fail. */}
           {uploads?.warning && (
-            <div role="alert" aria-label="Disk nearly full" className="mt-4 flex gap-3 rounded-ui border border-danger/50 bg-fill px-4 py-4">
-              <HardDrive className="size-5 shrink-0 text-danger-ink" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-danger-ink">The disk that holds your uploads is {uploads.usedPercent}% full ({formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free).</p>
-                <p className="mt-2 text-sm text-ink-muted">
-                  When it fills, uploads fail, and backups and the database stop working too if they are on the same disk.
-                  Delete files nobody needs from the Assets tab, delete old backups, or move the uploads folder to a larger disk.
-                </p>
-              </div>
-            </div>
+            <WarningCard role="alert" aria-label="Disk nearly full" className="mt-4" icon={HardDrive}
+              title={`The disk that holds your uploads is ${uploads.usedPercent}% full (${formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free).`}
+            >
+              When it fills, uploads fail, and backups and the database stop working too if they are on the same disk.
+              Delete files nobody needs from the Assets tab, delete old backups, or move the uploads folder to a larger disk.
+            </WarningCard>
           )}
           <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
             {/* The figures take the leading slot as a column of their own width (rules §2), 56 px, 72 for a size such as "590.0 MB";

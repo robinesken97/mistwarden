@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2026-12-25: the Backups tab of the Admin page, out of pages/AdminPage.
 /** Copies of the whole instance: make one, download or delete one, restore from one. */
 
+import WarningCard from '@/components/admin/WarningCard';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { HardDrive, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { HardDrive, Plus, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { adminService } from '@/services/admin.service';
 import type { AdminBackup } from '@/types';
@@ -193,13 +194,12 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
           </div>
         ) : (
           <>
-            <p className="mb-1 text-sm text-danger-ink">
-              Restoring <strong>replaces the current database</strong> with the backup's and copies the backup's
-              uploaded files over yours. A backup of the database as it is now is saved to the backup list first,
+            <WarningCard className="mb-1" icon={TriangleAlert} title="Restoring replaces the current database.">
+              It copies the backup's uploaded files over yours. A backup of the database as it is now is saved to the backup list first,
               so the database can be put back if this turns out to be the wrong file.{' '}
               <strong>Restore only backups made by this dashboard or the backup script, on an instance you trust:</strong>{' '}
               the database carries out the file's instructions with full rights.
-            </p>
+            </WarningCard>
             <input
               ref={restoreInputRef}
               type="file"
@@ -227,7 +227,7 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
         isOpen={backupToDelete !== null}
         title="Delete backup"
         icon={Trash2}
-        subtitle={backupToDelete ?? undefined}
+        thing={backupToDelete ? { symbol: <HardDrive aria-hidden="true" />, title: backupToDelete } : undefined}
         message="The file is removed from the server and cannot be brought back."
         confirmLabel="Delete backup"
         variant="danger"

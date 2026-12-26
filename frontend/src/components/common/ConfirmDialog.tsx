@@ -5,10 +5,11 @@
 // modals). Public API unchanged from the original hand-rolled version.
 // ============================================
 
-import { useCallback } from 'react';
+import { useCallback, type ComponentProps } from 'react';
 import { AlertTriangle, AlertCircle, HelpCircle, Trash2, type LucideIcon } from 'lucide-react';
 import { Button, Modal, type ButtonVariant } from '@/components/ui';
 import { ListBody } from '@/components/common/ChangeList';
+import SheetRow from '@/components/sheet/SheetRow';
 import { cn } from '@/utils/cn';
 
 export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'quiet';
@@ -41,6 +42,8 @@ interface ConfirmDialogProps {
   list?: boolean;
   /** Why the confirm was refused, over the buttons. */
   problem?: string | null;
+  /** The ONE thing a delete question is about: its row is the only place that names it, under the lead sentence, with no group head and no second title line. */
+  thing?: ComponentProps<typeof SheetRow>;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -90,7 +93,8 @@ export default function ConfirmDialog({
   variant = 'danger',
   isLoading = false,
   children,
-  list,
+  list: grouped,
+  thing,
   problem,
   onConfirm,
   onCancel,
@@ -98,6 +102,8 @@ export default function ConfirmDialog({
   const handleCancel = useCallback(() => {
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
+
+  const list = grouped || !!thing;
 
   const { icon: variantIcon, ink, button, confirmClass } = VARIANT_CONFIG[variant];
 
@@ -138,7 +144,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      {list ? <ListBody lead={message} problem={problem}>{children}</ListBody> : (
+      {list ? <ListBody lead={message} problem={problem}>{thing && <ul><li data-row-item=""><SheetRow {...thing} /></li></ul>}{children}</ListBody> : (
       <div className="space-y-u12">
         {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
         {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}

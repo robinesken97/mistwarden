@@ -122,7 +122,9 @@ describe('deleting an asset in the Admin Panel', () => {
     expect(dialog).toHaveTextContent('Goblin Cave');
     expect(dialog).toHaveTextContent('Dana the DM');
     expect(dialog).toHaveTextContent('The Hollow Crown');
-    expect(within(dialog).getByRole('list', { name: 'Deleted' })).toHaveTextContent('Goblin Cave');
+    // One thing: its row is the only place that names it.
+    expect(within(dialog).getByRole('listitem')).toHaveTextContent('Goblin Cave');
+    expect(within(dialog).getAllByText('Goblin Cave')).toHaveLength(1);
     expect(dialog).toHaveTextContent('This cannot be undone.');
     expect(api.deleteAsset).not.toHaveBeenCalled();
 

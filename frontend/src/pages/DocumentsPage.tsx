@@ -263,7 +263,7 @@ export default function DocumentsPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete document"
-        subtitle={toDelete?.name}
+        thing={toDelete ? { symbol: <FileText aria-hidden="true" />, title: toDelete.name } : undefined}
         icon={Trash2}
         message="Any campaign it was shared with loses it. This cannot be undone."
         confirmLabel="Delete"
