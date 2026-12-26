@@ -157,13 +157,14 @@ import { baseEntryName, entriesOf } from '../utils/creatureActions';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
-import { EFFECT_TARGETS_MAX } from '../validators/effects';
+import { EFFECT_TARGETS_MAX, EffectApplySchema, type EffectApply } from '../validators/effects';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
+import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type EffectMember, type Seen } from './effects';
+import { grantEffectTempHp } from './effectTempHp';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -2244,9 +2245,43 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
 /** Whether a reaction has settled what the window now open can change: the spell countered, the disadvantage given. */
 const isDecided = (event: CombatEvent): boolean => isCountered(event) || (event.announced?.at === 'allyAttacked' && event.targets[0]?.reactions?.some((r) => r.disadvantage) === true);
 
+/**
+ * `effect.apply` naming a cast (`castEventId`, the caster's own effect: Blur, Spiritual Weapon): while that cast can still be
+ * countered the effect is held on it. True where nothing is to be put on now: held, or the cast was countered.
+ */
+export async function holdCastEffect(member: EffectMember, data: EffectApply): Promise<boolean> {
+  const { castEventId } = data;
+  if (!castEventId) return false;
+  return oneAtATime(castEventId, async () => {
+    const event = await readEvent(member.campaignId, castEventId);
+    const characterId = event?.actor?.characterId;
+    if (!event || !characterId || characterId !== data.sourceCharacterId) return false;
+    // Only its caster's player, or the GM, speaks for a cast.
+    if (member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return false;
+    if (isCountered(event)) return true;
+    if (event.announced?.at !== 'castSpell') return false;
+    event.announced.castEffect = { request: data, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' } };
+    await storeEvent(member.campaignId, event);
+    return true;
+  });
+}
+
+/** What holdCastEffect held, put on now that the cast stands: as `effect.apply` does it, without the mark where that was what was refused. */
+async function putCastEffect(io: Server, campaignId: string, held: NonNullable<CombatAnnounced['castEffect']>): Promise<void> {
+  await bestEffort('combat.castEffect', async () => {
+    const data = EffectApplySchema.parse(held.request);
+    const member = { campaignId, ...held.by };
+    let outcome = await applyEffect(io, member, data);
+    if (!outcome.ok && data.markTarget) outcome = await applyEffect(io, member, { ...data, markTarget: undefined });
+    // shortcut: a refusal this late is only logged (a full list of effects); tell the caster if one is ever seen.
+    if (!outcome.ok) return void logger.warn('the effect of a cast that stands was refused', { campaignId, error: outcome.error });
+    await grantEffectTempHp(io, campaignId, outcome.created);
+  });
+}
+
 /** A card of an announced event closed: the window stays open while another waits that can still do something; then the next window, or the event goes on. */
 async function afterAnnounced(io: Server, campaignId: string, event: CombatEvent, atOnce = false): Promise<void> {
-  const { at, ...ask } = event.announced!;
+  const { at, castEffect, ...ask } = event.announced!;
   // Decided, nothing is left to answer but by an attack: a second disadvantage adds nothing, a spell fails once. Those reactions are kept.
   const decided = isDecided(event);
   for (const card of eventOffers(campaignId, event.id)) if (atOnce || (decided && !offersAttack(card.id))) await endOffer(io, card.id, 'skip', 'dm');
@@ -2256,7 +2291,11 @@ async function afterAnnounced(io: Server, campaignId: string, event: CombatEvent
   }
   const next = ANNOUNCED_MOMENTS[ANNOUNCED_MOMENTS.indexOf(at) + 1];
   if (isCountered(event)) await failCast(io, campaignId, event);
-  else if (atOnce || !next || !(await openAnnounced(io, campaignId, event, ask, next))) await goOn(io, campaignId, event, ask, atOnce);
+  else {
+    // Only a `castSpell` window holds one, and nothing countered it: the cast stands.
+    if (castEffect) await putCastEffect(io, campaignId, castEffect);
+    if (atOnce || !next || !(await openAnnounced(io, campaignId, event, ask, next))) await goOn(io, campaignId, event, ask, atOnce);
+  }
   // The cast's later attacks waited for this window alone.
   if (at === 'castSpell' && !ask.behind && event.groupId) await releaseGroup(io, campaignId, event);
 }

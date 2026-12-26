@@ -44,6 +44,8 @@ export interface CastRequest {
   keepConcentration?: boolean;
   /** The player said no to the effect the cast would put on the caster (effectAsks). */
   noEffect?: boolean;
+  /** The server's event of this cast, where it was sent at targets: the caster's effect waits on it (a counter). */
+  castEventId?: string;
   /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
   cost?: 'action' | 'bonus' | 'reaction' | null;
   /** Metamagic added to the cast (rules/effects/castingOptions.ts): its sorcery points are spent with the slot, and the log line names it. */

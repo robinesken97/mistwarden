@@ -47,6 +47,8 @@ describe.each(spells)('%s at a target', (name, level, linked, effect) => {
     expect(run).toHaveBeenCalledTimes(1);
     expect(casterEffect(run.mock.calls[0][0])).toEqual(casterEffect(request));
     expect(casterEffect(run.mock.calls[0][0])?.name).toBe(effect);
+    // The effect waits on this cast's event: the server drops it with a countered one.
+    expect(run.mock.calls[0][0].castEventId).toBe('e1');
   });
 });
 

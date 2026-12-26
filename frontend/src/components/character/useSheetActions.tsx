@@ -468,7 +468,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!socket) return `${request.name} was cast. No table is joined, so its effect is not applied.`;
     const markTarget = marksTarget(effect) && attackTarget
       ? attackTarget.characterId ? { characterId: attackTarget.characterId } : { tokenId: attackTarget.tokenId! } : undefined;
-    const payload = { targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect, ...(hidden && { hidden }) };
+    const payload = { targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect, ...(hidden && { hidden }), ...(request.castEventId && { castEventId: request.castEventId }) };
     let answer = await socket.emitEffectApply({ ...payload, ...(markTarget && { markTarget }) });
     // The mark may be what was refused (a creature the player may not name): the spell runs without it, and its row asks for a target.
     if (!answer.ok && !answer.local && markTarget) answer = await socket.emitEffectApply(payload);

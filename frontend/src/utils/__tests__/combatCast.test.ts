@@ -64,7 +64,7 @@ describe('castWithTargets', () => {
     const { cast } = sheetPath();
     const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: null }));
     await castWithTargets(send, cast, spell, [{ kind: 'cast', mapId: 'map-1', actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } }]);
-    expect(cast.mock.lastCall![0]).toEqual(spell);
+    expect(cast.mock.lastCall![0]).toEqual({ ...spell, castEventId: 'e1' });
   });
 
   it('sends the request before it spends', async () => {

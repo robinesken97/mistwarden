@@ -50,7 +50,8 @@ export async function castWithTargets(
   if (!answer.ok) return answer;
   // The server has taken the material with the request.
   const { material: _material, ...told } = spell;
-  const taken = await cast(first.kind === 'cast' ? told : { ...told, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }) });
+  const named = { ...told, castEventId: answer.eventId };
+  const taken = await cast(first.kind === 'cast' ? named : { ...named, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }) });
   const eventIds = [answer.eventId];
   let refused: string | undefined;
   for (const request of rest) {

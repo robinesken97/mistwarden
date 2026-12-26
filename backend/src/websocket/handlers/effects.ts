@@ -13,6 +13,7 @@ import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { holdCastEffect } from '../../services/combatEvents';
 import { passTime } from '../../services/effectClock';
 import { dispelEffect } from '../../services/effectDispel';
 import { passSceneTime } from '../../services/sceneSaves';
@@ -42,6 +43,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = EffectApplySchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
       if (socket.role !== 'GM' && claimsServerSource(parsed.data.effect)) return refuse('Only a won contest or the DM can put that on a creature');
+      // The caster's effect of a cast that may still fail waits on it, and that of a failed one is dropped without a word.
+      if (await holdCastEffect(member(), parsed.data)) return ack?.({ ok: true, applied: [], pending: [] });
       const outcome = await applyEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
       await grantEffectTempHp(io, socket.campaignId, outcome.created);
