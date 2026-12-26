@@ -27,6 +27,7 @@ const library = vi.hoisted(() => [
   { id: 'cc', name: 'Cone of Cold', level: 5, school: 'Evocation', castingTime: '1 action', range: 'Self', area: { shape: 'cone', sizeFt: 60 }, saveAbility: 'constitution', damage: '8d8 cold', concentration: true },
   { id: 'ma', name: 'Mage Armor', level: 1, school: 'Abjuration', castingTime: '1 action', range: 'Touch', duration: '8 hours' },
   { id: 'sw', name: 'Spiritual Weapon', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: '60 feet', attackType: 'melee' },
+  { id: 'fb', name: 'Flame Blade', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: 'Self', attackType: 'melee', damage: '3d6 fire', concentration: true },
   { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
@@ -262,6 +263,13 @@ describe('a creature\'s spells in its block', () => {
     await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(4, 1));
     expect(onRoll).not.toHaveBeenCalled();
     expect(useTargets.getState().refusal?.text).toBe('Cast Fire Shield, nothing to roll.');
+  });
+
+  it('makes no attack at the cast of Flame Blade: it strikes later', async () => {
+    show(list('flame blade', 2));
+    await press('Cast Flame Blade');
+    await waitFor(() => expect(useTargets.getState().refusal?.text).toBe('Cast Flame Blade, nothing to roll.'));
+    expect(onRoll).not.toHaveBeenCalled();
   });
 
   it('rolls every entry of damage that adds up', async () => {

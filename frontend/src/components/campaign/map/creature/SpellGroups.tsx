@@ -18,7 +18,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
-import { damageAddsUp, noDamageOnCast, spellDamage } from '@/utils/spellDice';
+import { damageAddsUp, noDamageOnCast, rollsLater, spellDamage } from '@/utils/spellDice';
 import { spellHeal } from '@/utils/spellHeal';
 import { areaInBrief, placedArea, spellAimTargets } from '@/utils/spells';
 import { spellKind } from '@/utils/spellKinds';
@@ -125,10 +125,11 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     if (!onRoll || !linked) return false;
     const bonus = casting.attackBonus ?? 0;
     const healed = heal(slot);
-    const rolls: Array<[expression: string, purpose: string]> = linked.attackType ? [[`1d20${bonus >= 0 ? '+' : ''}${bonus}`, `${title} Attack`]]
+    const attacks = !!linked.attackType && !rollsLater(linked.name, linked.noCastDamage);
+    const rolls: Array<[expression: string, purpose: string]> = attacks ? [[`1d20${bonus >= 0 ? '+' : ''}${bonus}`, `${title} Attack`]]
       : healed ? [[healed.expression, `${title} Healing`]]
         : damage(slot).map((part) => [part.expression, `${title} Damage`]);
-    const each = linked.attackType || !healed ? shots(slot) : 1;
+    const each = attacks || !healed ? shots(slot) : 1;
     for (let i = 0; i < each; i++) for (const [expression, purpose] of rolls) onRoll(expression, each > 1 ? `${purpose} ${i + 1} of ${each}` : purpose);
     return rolls.length > 0;
   };
