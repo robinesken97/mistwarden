@@ -25,7 +25,7 @@ import { api } from '@/services/api';
 import { GAME_SYSTEM_SHORT_LABELS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
-import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2 } from 'lucide-react';
+import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid, Trash2, Undo2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { openSheet } from '@/stores/openSheetStore';
@@ -65,7 +65,12 @@ interface MemberMenu { x: number; y: number; userId: string; byKeyboard: boolean
 /** A character's menu, open at a point. */
 interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
 
-export default function CampaignRoster({ onLeft }: { /** Told when the member has left the campaign from here. */ onLeft?: (revoked: AccessRevoked) => void }) {
+export default function CampaignRoster({ onLeft, standIn }: {
+  /** Told when the member has left the campaign from here. */
+  onLeft?: (revoked: AccessRevoked) => void;
+  /** The DM's stand-in actions on a player's character; without them (no server yet) the menu has none. */
+  standIn?: { choose: (characterId: string) => void; takeBack: (characterId: string) => void };
+}) {
   const { campaign, viewedMap, userRole, refreshCampaign } = useCampaign();
   const characterHpCache = useCharacterHp();
   const { socket } = useWebSocket();
@@ -329,6 +334,11 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     }
     if (membership.role === 'GM' && viewedMap) {
       items.push({ kind: 'command', id: 'add-to-map', icon: MapPin, label: 'Add to map', run: handleAddTokenToMap });
+    }
+    const played = roster.flatMap((member) => member.characters).find((c) => c.id === menu.characterId)?.standIn;
+    if (standIn && membership.role === 'GM' && campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) {
+      items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
+      if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'Take back', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
     }
     // "Reassign to Player" used to sit here. It never did anything —
     // it popped "not yet available" — and there is no endpoint behind
@@ -815,6 +825,7 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         line={(
           <span className="flex flex-col">
             {facts(<PresenceLine userName={userName} online={isOnline}>{userName}</PresenceLine>, ...classFacts(character.classes))}
+            {character.standIn && <span className="mt-3 flex items-center gap-1.5"><Gamepad2 aria-hidden="true" className="-my-1 size-4.5 shrink-0" /><span className="[text-box:trim-both_cap_alphabetic]">{character.standIn} stands in</span></span>}
             {/* In the colours and tiers of the map's bars, 10.5 px under the name (sketch .bar). */}
             {shownHp && <HpBar hp={shownHp} fill={hueColour(HP_HUES[hpTier(Math.max(0, Math.min(1, shownHp.current / shownHp.max)))])} className="mt-[0.65625rem] h-1.5 bg-fill!" />}
           </span>

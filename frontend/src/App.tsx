@@ -73,6 +73,7 @@ const PeopleDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pe
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
+const StandInDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StandInDev')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
 const LogRowsDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogRowsDev')) : null;
 const LogStreamDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogStreamDev')) : null;
@@ -289,6 +290,7 @@ function App() {
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
+          {StandInDev && <Route path="/dev/stand-in" element={<StandInDev />} />}
           {LogDev && <Route path="/dev/log" element={<LogDev />} />}
           {LogRowsDev && <Route path="/dev/log-rows" element={<LogRowsDev />} />}
           {LogStreamDev && <Route path="/dev/log/stream" element={<LogStreamDev />} />}

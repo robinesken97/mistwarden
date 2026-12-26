@@ -1241,6 +1241,8 @@ export interface RosterMember {
     id: string;
     name: string;
     tokenImageUrl: string | null;
+    /** The member who stands in for the owner, by name. */
+    standIn?: string;
     gameSystem: GameSystem | null;
     userId: string;
     hp: CharacterHpInfo | null;

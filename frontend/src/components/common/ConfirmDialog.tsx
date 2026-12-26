@@ -33,6 +33,8 @@ interface ConfirmDialogProps {
   variant?: ConfirmVariant;
   /** Show spinner and disable buttons while action is in progress */
   isLoading?: boolean;
+  /** The confirm is off until the choice the dialog asks for is made. */
+  confirmDisabled?: boolean;
   /**
    * Anything the decision needs beyond the message, such as an option the
    * confirm should carry. Sits under the message, inside the dialog body.
@@ -92,6 +94,7 @@ export default function ConfirmDialog({
   cancelLabel = 'Cancel',
   variant = 'danger',
   isLoading = false,
+  confirmDisabled,
   children,
   list: grouped,
   thing,
@@ -137,7 +140,9 @@ export default function ConfirmDialog({
             variant={button}
             onClick={onConfirm}
             loading={isLoading}
-            className={confirmClass}
+            disabled={confirmDisabled}
+            // The variant's own fill would cover the grey of an off button.
+            className={confirmDisabled ? undefined : confirmClass}
           >
             {confirmLabel}
           </Button>

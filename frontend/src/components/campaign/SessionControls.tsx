@@ -16,6 +16,8 @@ import { CampaignStatus } from '@/types';
 import EndSessionModal from '@/components/campaign/EndSessionModal';
 import { HandoutRing } from '@/components/campaign/HandoutsDialogs';
 import Button from '@/components/ui/Button';
+import { Select } from '@/components/ui/Select';
+import { SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -60,7 +62,14 @@ function useSessionTimer(startedAt: string | null): string {
 // Main Component
 // ============================================
 
-export default function SessionControls() {
+interface SessionControlsProps {
+  /** The campaign's "End a forgotten session" (0: off); without it (no server yet) the row is not shown. */
+  forgotten?: { hours: number; onChange: (hours: number) => void };
+  /** The last ended session, while no newer one was started. */
+  reopen?: { sessionNumber: number; onPress: () => void };
+}
+
+export default function SessionControls({ forgotten, reopen }: SessionControlsProps = {}) {
   const { campaign, userRole, activeSession, setActiveSession, updateCampaignStatus } = useCampaign();
   const { toast, showToast, hideToast } = useToast();
 
@@ -196,10 +205,11 @@ export default function SessionControls() {
           <Row lead={<HandoutRing icon={Clock} />} title="No session running" />
         )}
 
-        <div className={cn('mt-1 grid gap-2', activeSession && 'grid-cols-2')}>
+        <div className={cn('mt-1 grid gap-2', (activeSession || reopen) && 'grid-cols-2')}>
           {!activeSession && (
             <Button variant="soft-accent" data-tour="start-session" className={action} onClick={handleStart} loading={isLoading}>Start session</Button>
           )}
+          {!activeSession && reopen && <Button variant="soft" className={action} onClick={reopen.onPress} disabled={isLoading}>Reopen session {reopen.sessionNumber}</Button>}
           {isPaused && <Button variant="soft-accent" className={action} onClick={handleResume} loading={isLoading}>Resume</Button>}
           {isRunning && <Button variant="soft" className={action} onClick={handlePause} disabled={isLoading}>Pause</Button>}
           {activeSession && end}
@@ -209,6 +219,17 @@ export default function SessionControls() {
           <p className="mt-3 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">
             Players can’t move tokens. Rolls they make with the dice keys of the log stay on their own screens. Rolls from a sheet or a Roll menu still reach the table.
           </p>
+        )}
+
+        {forgotten && (
+          <div className="mt-4">
+            <SettingsRow label="End a forgotten session" hint="Counted from the last play.">
+              <Select aria-label="End a forgotten session" value={String(forgotten.hours)} onChange={(e) => forgotten.onChange(Number(e.target.value))}>
+                <option value="0">Off</option>
+                {[12, 24, 48].map((h) => <option key={h} value={h}>{h} hours</option>)}
+              </Select>
+            </SettingsRow>
+          </div>
         )}
       </RowGroup>
 
