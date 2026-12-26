@@ -5,7 +5,7 @@
  */
 
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpen, Coins, Dices, Footprints, Minus, Moon, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import { BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
 import Price from '@/components/ui/Price';
@@ -35,6 +35,7 @@ import { plainLine } from '@/utils/plainText';
 import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
+import StateIcon from '@/components/ui/StateIcon';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 /** A rule text of the library with its terms' symbols, or no line at all. */
@@ -160,7 +161,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
     <FactList className={FACTS}>
       <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
       <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
-      <Fact label="Darkvision" icon={factIcon(Moon)}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
+      <Fact label="Darkvision" icon={<StateIcon name="eye" size={14} className="mr-1.5 inline-block align-[-2px]" />}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
   const pick = row && row.data.subspecies.length > 0 && (

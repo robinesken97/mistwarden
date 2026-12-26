@@ -9,7 +9,8 @@
  * radius on blur or Enter, so typing "12" is not one save per digit.
  */
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Lightbulb, Palette, Sun, SunMedium } from 'lucide-react';
 import type { CarriedLight } from '@/types/walls';
 import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
 import { presetNameOf } from './map/mapControlItems';
@@ -38,7 +39,7 @@ export function fitted(light: CarriedLight): CarriedLight {
   return { ...light, brightRadius: bright, dimRadius: dim };
 }
 
-function RadiusField({ label, name, value, onCommit }: { label: string; name: string; value: number; onCommit: (n: number) => void }) {
+function RadiusField({ icon, label, name, value, onCommit }: { icon: ReactNode; label: string; name: string; value: number; onCommit: (n: number) => void }) {
   const id = useId();
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
@@ -49,7 +50,7 @@ function RadiusField({ label, name, value, onCommit }: { label: string; name: st
   };
   return (
     <div className="flex flex-col gap-3">
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} icon={icon}>{label}</FieldLabel>
       <input
         id={id}
         type="number" min={0} max={MAX_RADIUS} step={0.5}
@@ -70,7 +71,7 @@ export function LightFields({ light, change }: { light: CarriedLight; change: (n
   return (
     <>
       <div className="flex flex-col gap-3">
-        <FieldLabel as="div">Light source</FieldLabel>
+        <FieldLabel as="div" icon={<Lightbulb />}>Light source</FieldLabel>
         <Select
           aria-label="Light source"
           value={preset}
@@ -82,11 +83,11 @@ export function LightFields({ light, change }: { light: CarriedLight; change: (n
         </Select>
       </div>
       <div className="field-row grid grid-cols-2 gap-2">
-        <RadiusField label="Bright, in squares" name="Bright" value={light.brightRadius} onCommit={(n) => change({ brightRadius: n })} />
-        <RadiusField label="Dim, in squares" name="Dim" value={light.dimRadius} onCommit={(n) => change({ dimRadius: n })} />
+        <RadiusField icon={<Sun />} label="Bright, in squares" name="Bright" value={light.brightRadius} onCommit={(n) => change({ brightRadius: n })} />
+        <RadiusField icon={<SunMedium />} label="Dim, in squares" name="Dim" value={light.dimRadius} onCommit={(n) => change({ dimRadius: n })} />
       </div>
       <div className="flex flex-col gap-2">
-        <FieldLabel as="div">Light color</FieldLabel>
+        <FieldLabel as="div" icon={<Palette />}>Light color</FieldLabel>
         <div role="group" aria-label="Light color" className="flex h-11 items-center justify-between px-1">
           {LIGHT_COLOR_PRESETS.map((c) => (
             <button
@@ -100,7 +101,7 @@ export function LightFields({ light, change }: { light: CarriedLight; change: (n
             />
           ))}
         </div>
-        <Hint className="text-center">Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
+        <Hint className="in-[.fields-mid]:text-center">Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
       </div>
     </>
   );
