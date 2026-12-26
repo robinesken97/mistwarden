@@ -16,9 +16,9 @@ export const CASTER_ONLY_SPELLS: ReadonlySet<string> = new Set([
   'divine favor', "hunter's mark", 'branding smite', 'false life', 'blink', 'time stop', 'blur', 'mislead', 'spiritual weapon', 'delayed blast fireball',
 ]);
 
-/** The caster's effect of this cast, at the level it is cast at; undefined for a spell not on the list, one cast without its concentration, or one the server resolves. */
+/** The caster's effect of this cast, at the level it is cast at; undefined for a spell not on the list or one cast without its concentration. Also for a cast the server resolves: it puts on nothing that is the caster's own. */
 export function casterEffect(cast: CastRequest, mappings: readonly SpellMappingRow[] = []): Effect | undefined {
-  if (cast.onServer || cast.keepConcentration || !CASTER_ONLY_SPELLS.has(spellKey(cast.name))) return undefined;
+  if (cast.keepConcentration || !CASTER_ONLY_SPELLS.has(spellKey(cast.name))) return undefined;
   return spellEffectFor(cast.name, mappings, cast.innate?.level ?? cast.slotLevel ?? cast.spellLevel);
 }
 

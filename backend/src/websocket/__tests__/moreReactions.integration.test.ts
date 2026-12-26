@@ -20,7 +20,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, TURN_ATTACK_OPEN } from '../../services/combatEvents';
-import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { spellEffectFor, srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(40000);
@@ -501,6 +501,39 @@ describe('Counterspell', () => {
       expect(await prisma.diceRoll.count({ where: { combatEventId: eventId } })).toBe(0);
     }
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  /** bob casts False Life on himself through a countable event; `early`: his sheet's `effect.apply` arrives before the answer to the card. */
+  it.each([
+    { early: true, choice: 'use' }, { early: false, choice: 'use' }, { early: true, choice: 'skip' }, { early: false, choice: 'skip' },
+  ])('puts the caster\'s own effect on only where the cast stands (apply before the card is answered: $early, answer: $choice)', async ({ early, choice }) => {
+    await setSheet(aliceId, counterMage());
+    await setSheet(bobId, casts('Wizard', 'False Life', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
+    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    const effect = spellEffectFor('False Life', [], 1)!;
+    const older = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: bobId, sourceCharacterId: bobId, effect: toJson(effect), createdAt: new Date(Date.now() - 60_000) } });
+    const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, select: { id: true } });
+    const tempOf = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as typeof base5e).hp.temporary;
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    const apply = async () => expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect, castEventId: eventId })).toMatchObject({ ok: true });
+    if (early) {
+      await apply();
+      expect(await rows()).toEqual([{ id: older.id }]);
+      expect(await tempOf()).toBe(0);
+    }
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toEqual({ ok: true });
+    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+    if (!early) await apply();
+    await quiet();
+    if (choice === 'use') {
+      expect(await rows()).toEqual([{ id: older.id }]);
+      expect(await tempOf()).toBe(0);
+    } else {
+      expect(await rows()).not.toEqual([{ id: older.id }]);
+      expect(await rows()).toHaveLength(1);
+      expect(await tempOf()).toBeGreaterThan(0);
+    }
   });
 
   it('ends the concentration on the countered spell', async () => {

@@ -156,4 +156,11 @@ describe('a rejoin', () => {
     state().reset();
     expect([allEvents(state()), pendingSaves(state()), openReactionCards(state())]).toEqual([[], [], []]);
   });
+
+  it('keeps what the DM put aside: the card comes again, and stays folded', () => {
+    state().setLater(new Set(['e1']));
+    state().reset();
+    expect([...state().later]).toEqual(['e1']);
+    state().setLater(new Set());
+  });
 });

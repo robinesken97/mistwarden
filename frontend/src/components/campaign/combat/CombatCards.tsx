@@ -44,7 +44,7 @@ import type { AbilityKey } from '@/utils/rules/effects/model';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
+const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ink-gap ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
 /** A card's place in the notices: the mock's width, in the middle over a phone's map, at the right edge from 1024 px as the notices are. */
 export const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
 /** "Your save" in a row's status slot: the log's outcome look in the warning ink, no pill (Robin 18.12.). */

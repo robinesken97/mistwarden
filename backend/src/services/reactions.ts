@@ -27,7 +27,7 @@
  *   modifier: Confusion, Slow) is offered no card and cannot use one while it
  *   lasts (reactionsBarred).
  * - A readied action (`economy.use` Ready) is offered when the DM fires it
- *   (`ready.fire`).
+ *   (`ready.fire`). A readied spell is then let go, and cast without its slot (services/heldSpells.ts).
  * - A combat event's reaction window (services/combatEvents.ts) offers one
  *   card per reacting creature (`kind: 'event'`, its `eventId`), listing the
  *   reactions it can take (`options`); `use` names one (`option`) where it
@@ -72,6 +72,7 @@ import { canControlToken } from './permissions';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
+import { settleHeldSpell } from './heldSpells';
 import { formCreatureOf, formOf } from './transform';
 import { whoSees } from './stealth';
 import { collectSheetFeatures } from '../utils/featureEntries';
@@ -210,10 +211,17 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
     if (surprised) return { ok: false, error: surprised };
     if (barred) return { ok: false, error: barred };
+    // Its concentration broke, or it was taken back, while the card stood open: no reaction is spent on nothing.
+    const readied = getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId)?.economy?.readied;
+    if (held.offer.kind === 'ready' && (!readied || readied.released)) {
+      await endOffer(io, held.offer.id, 'skip', by);
+      return { ok: false, error: 'Nothing is readied any more' };
+    }
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
       if (e.reaction) return 'The reaction is used this round';
       const next = { ...e, reaction: true };
-      if (held.offer.kind === 'ready') delete next.readied;
+      // A readied spell is let go: it stays until it is cast, or the next turn starts (services/heldSpells.ts).
+      if (held.offer.kind === 'ready') { if (next.readied?.spell) next.readied = { ...next.readied, released: true }; else delete next.readied; }
       return next;
     });
     if (!changed.ok) return changed;
@@ -223,6 +231,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     }
     void skipEventCardsOf(held.campaignId, held.offer.reactorTokenId, { late: false });
     await resendInitiativeState(io, held.campaignId);
+    if (held.offer.kind === 'ready') await settleHeldSpell(held.campaignId, reactor?.characterId, held.offer.reactorTokenId);
   }
   drop(held);
   const resolved: ReactionResolved = { id: held.offer.id, choice, by };
@@ -283,12 +292,17 @@ export async function endOffer(io: Server, id: string, choice: 'use' | 'skip', b
   return true;
 }
 
+/** Close the card of a readied action that is gone. */
+export async function endReadyCard(io: Server, campaignId: string, tokenId: string): Promise<void> {
+  for (const { offer } of [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.kind === 'ready' && h.offer.reactorTokenId === tokenId)) await endOffer(io, offer.id, 'skip', 'dm');
+}
+
 /** The DM says a readied trigger happened: its holder is offered the reaction. */
 export async function fireReady(io: Server, actor: EconomyActor, tokenId: string): Promise<Outcome<{ offer: ReactionOffer }>> {
   const entry = getState(actor.campaignId).active ? getState(actor.campaignId).combatants.find((c) => c.tokenId === tokenId) : undefined;
   if (!entry) return { ok: false, error: 'Only a creature in the fight has a readied action' };
   const economy = economyOf(entry);
-  if (!economy.readied) return { ok: false, error: 'Nothing is readied' };
+  if (!economy.readied || economy.readied.released) return { ok: false, error: 'Nothing is readied' };
   if (economy.reaction) return { ok: false, error: 'The reaction is used this round' };
   const token = (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === tokenId);
   if (!token) return { ok: false, error: 'Token not found' };
@@ -299,7 +313,7 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
   if (barred) return { ok: false, error: barred };
   const offer = await offerReaction(io, actor.campaignId, token.controlledBy ?? null, {
     kind: 'ready', reactorTokenId: tokenId, mapId: entry.mapId, reactorName: tokenPublicName(token),
-    triggerTokenId: null, triggerName: null, text: economy.readied.trigger, mode: 'auto',
+    triggerTokenId: null, triggerName: null, text: economy.readied.spell ? `${economy.readied.trigger} (${economy.readied.spell.name})` : economy.readied.trigger, mode: 'auto',
   }, reactionTimeoutMs(automation));
   return offer ? { ok: true, offer } : { ok: false, error: 'That reaction is offered already' };
 }

@@ -28,6 +28,9 @@ export interface CombatEventsState {
   offers: Record<string, ReactionOffer>;
   /** The areas going off right now (`combat.area`), by event id, with when they came (Date.now()). */
   moments: Record<string, CombatAreaMoment & { at: number }>;
+  /** The GM's cards put aside with Later, by `cardKey`. */
+  later: ReadonlySet<string>;
+  setLater: (later: ReadonlySet<string>) => void;
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
@@ -43,6 +46,9 @@ export interface CombatEventsState {
 }
 
 export const promptKey = (eventId: string, tokenId: string) => `${eventId}:${tokenId}`;
+
+/** A GM's card of an event, by stage: a result opens though its waiting card was put away. */
+export const cardKey = (event: CombatEventSent) => `${event.id}:${event.stage}`;
 
 /** A target's token id; null for a masked one (a creature the viewer is not sent). */
 export const targetTokenId = (target: CombatTargetSent): string | null => ('tokenId' in target.creature ? target.creature.tokenId : null);
@@ -75,6 +81,8 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   prompts: {},
   offers: {},
   moments: {},
+  later: new Set(),
+  setLater: (later) => set({ later }),
   eventArrived: (event) => set((s) => {
     if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.
@@ -104,6 +112,7 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     delete moments[eventId];
     return { moments };
   }),
+  // `later` stays: a card the DM put aside must not come back with every reconnect, and its ids are never used again.
   reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {} }),
   fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
 }));

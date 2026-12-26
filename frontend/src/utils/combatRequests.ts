@@ -24,17 +24,19 @@
 import type { CombatArea, CombatAttackRequest, CombatCasting, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
 import { attackDamageRoll } from '@/utils/sheetAttacks';
 import {
-  optionRider, itemHit, readDamageType, withSpellDamageMods,
+  collectModifiers, deriveAttacks, optionRider, itemHit, readDamageType, withSpellDamageMods,
   type AttackOptionOffer, type AttackRider, type DamageRollPart, type HitItem, type SourcedModifier,
 } from '@/utils/rules/effects';
-import { spellDamage, damageAddsUp, ADDITIVE_SPELLS } from '@/utils/spellDice';
+import { spellDamage, damageAddsUp, noDamageOnCast, ADDITIVE_SPELLS } from '@/utils/spellDice';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { formulaValue } from '@/utils/rules/effects/formula';
 import { extractAttackBonus } from '@/utils/npcRolls';
-import { spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
+import { spellEffectFor, spellKey, spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
+import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -431,6 +433,8 @@ export interface SpellCastInput {
   /** The sheet and its modifiers: Empowered Evocation and the like join the damage (spellMods.ts). */
   sheet?: FifthEditionCharacterData;
   mods: readonly SourcedModifier[];
+  /** A stat block creature's spellcasting ability modifier: what a weapon its spell puts on it deals with, there being no sheet. */
+  abilityModifier?: number;
   /** The spell attack bonus the sheet rolls with (fifthEditionSpellAttackBonus, or innateAttack). */
   attackBonus: number;
   /** One target per attack for a spell attack (a ray each), all the creatures for a save. */
@@ -470,6 +474,27 @@ export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'i
  * several; the later ones go out in the first one's group, which castWithTargets sets). Never guessed: a spell the
  * request cannot say gives a reason and the sheet's own cast stays.
  */
+/**
+ * The damage of the weapon a cast puts on the caster (Spiritual Weapon): its library row has no dice, so the attack made with
+ * the cast rolls the weapon's, as the weapon's row does on later turns. A creature has no such row: it gets this one attack.
+ */
+function casterWeaponDamage({ spell, sheet, mods, mappings, abilityModifier }: SpellCastInput, level: number): CombatAttackRequest['damage'] {
+  const effect = CASTER_ONLY_SPELLS.has(spellKey(spell.name)) ? spellEffectFor(spell.name, mappings, level) : undefined;
+  if (!effect) return undefined;
+  if (!sheet) {
+    const given = effect.modifiers.find((m) => m.kind === 'attack')?.attack;
+    if (abilityModifier === undefined || !given?.die) return undefined;
+    const expression = `${formulaValue(given.die.count, undefined)}d${formulaValue(given.die.sides, undefined)}${abilityModifier ? `${abilityModifier > 0 ? '+' : ''}${abilityModifier}` : ''}`;
+    return { expression, parts: [{ expression, type: given.damageType }] };
+  }
+  // The new effect's modifiers first: the same weapon already in force (another slot) gives no second row. A stored row does not stand in its place here.
+  const weapon = deriveAttacks({ ...sheet, attacks: [] }, [...collectModifiers({ applied: [effect] }), ...mods])
+    .find((attack) => attack.derivedFrom.feature === effect.source.name);
+  if (!weapon) return undefined;
+  const { expression, damageParts } = attackDamageRoll(weapon);
+  return { expression, parts: damageParts };
+}
+
 export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany {
   const { linked } = i;
   if (!linked) return refused(NO_ROW);
@@ -481,7 +506,8 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const level = i.slotLevel ?? i.spell.level;
   // `later`: a further attack of the same cast, which a modifier that counts once a cast leaves alone.
   const partsOf = (later: boolean) => withSpellDamageMods(
-    spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
+    // What the cast itself rolls: none of the row's dice where they are no part of casting it, at a target as without one.
+    noDamageOnCast(linked.name, linked.noCastDamage) ? [] : spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
     i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name }, later,
   );
   const parts = partsOf(false);
@@ -495,7 +521,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
     const typed = of.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
     return typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
   };
-  const damage = damageOf(parts);
+  const damage = damageOf(parts) ?? (linked.attackType ? casterWeaponDamage(i, level) : undefined);
   const notCarried = [
     // The row reads its per-slot dice from "At Higher Levels" (backend spellMechanics.ts higherLevel); one without them adds none.
     ...(upcast && !parts.some((p) => p.scaled) ? ['The dice a higher slot adds are not in the library row and not added'] : []),
@@ -518,7 +544,7 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * Math.max(0, level - i.spell.level) : 1;
   if (i.targets.length !== rays) return refused(`Name a target for each of the ${rays} attack${rays === 1 ? '' : 's'}`);
   const requests: CombatRequest[] = [];
-  const laterDamage = damageOf(partsOf(true));
+  const laterDamage = damageOf(partsOf(true)) ?? damage;
   for (const [at, targetTokenId] of i.targets.entries()) {
     const situation = i.situations?.[targetTokenId] ?? {};
     const roll = d20(i.attackBonus, situation);

@@ -25,6 +25,8 @@ export interface ChatMessageBroadcast {
   /** On a whisper: the one member it is for, beside its sender, and their name. */
   recipientId?: string;
   recipientName?: string;
+  /** On a character sheet's line: the name `content` starts with, as this reader is told it. It heads the line in the log. */
+  sheetName?: string;
   /** On the sender's own copy only: the `clientId` it was sent with. */
   clientId?: string;
 }

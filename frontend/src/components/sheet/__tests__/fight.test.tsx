@@ -50,6 +50,8 @@ const socket = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 const showToast = vi.hoisted(() => vi.fn());
+const table = vi.hoisted(() => ({ campaign: null as object | null }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => table.campaign }));
 vi.mock('@/contexts/ToastContext', async (original) => ({ ...(await original<object>()), useToast: () => ({ showToast }) }));
 
 const stats = { strength: { score: 16 }, dexterity: { score: 12 } };
@@ -102,6 +104,7 @@ beforeEach(() => {
   cleanup();
   for (const f of [...Object.values(socket), ...Object.values(roll)]) f.mockClear();
   useGameStore.getState().clearGameState();
+  table.campaign = null;
 });
 
 describe('Attacks', () => {
@@ -375,6 +378,39 @@ describe('Actions', () => {
     await userEvent.click(button('Use Ready'));
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
+  });
+
+  it('readies a spell of one action with its slot, and says what that takes', async () => {
+    fight();
+    const spell = (name: string, level: number, castingTime: string) => ({ name, level, castingTime, prepared: true, ritual: false, concentration: false });
+    draw({ part: Actions, start: sheetOf({
+      classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Haze' },
+      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 }, '2': { total: 2, expended: 0 } }, spells: [spell('Spark Volley', 1, '1 action'), spell('Quick Step', 1, '1 bonus action'), spell('Slow Rite', 1, '1 minute')] },
+    }) });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Ready'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', 'Spark Volley']);
+    await userEvent.click(screen.getByRole('option', { name: 'Spark Volley' }));
+    expect(screen.getByText('Its slot is spent now and it is held by concentration until your next turn. Ends the concentration on Haze.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot for the readied spell' }));
+    await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Spark Volley', slotLevel: 2 }, endsConcentration: true });
+  });
+
+  it('goes on with a long casting turn by turn, stops it, and says when it is done', async () => {
+    const casting = { spell: { name: 'Slow Rite', slotLevel: 1 }, rounds: 10, done: 3, at: 1 };
+    fight({ casting });
+    draw({ start: fighter, part: Actions });
+    expect(screen.getByText('3 of 10 turns')).toBeTruthy();
+    await userEvent.click(button('Go on casting Slow Rite'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'castOn' });
+    await userEvent.click(button('Stop casting Slow Rite'));
+    expect(socket.setEconomy).toHaveBeenLastCalledWith({ tokenId: 't', patch: { casting: null } });
+    fight({ casting: { ...casting, done: 10 } });
+    expect(screen.getByText('Done, cast it now')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Go on casting Slow Rite' })).toBeNull();
   });
 
   it('dims the one line out of a fight too', () => {
@@ -688,7 +724,39 @@ describe('with real dice', () => {
     expect(screen.getAllByText('Used this turn').length).toBeGreaterThan(0);
   });
 
-  it('only marks the action for a grapple, with the roll beside it', async () => {
+  it('starts the contest with real dice too: the contest card asks the typed roll', async () => {
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions, realDice: true });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'grapple' });
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+  });
+
+  // The 2024 grapple is a saving throw: the server refuses the contest (turnEconomy.ts startContest), whoever rolls the dice.
+  it.each([true, false])('says the 2024-save refusal for Grapple and Shove and marks no action (real dice: %s)', async (realDice) => {
+    const error = 'This campaign uses the 2024 grapple, a saving throw: roll it by hand';
+    socket.startContest.mockResolvedValueOnce({ ok: false, error } as never).mockResolvedValueOnce({ ok: false, error } as never);
+    table.campaign = { campaign: { rules: { grapple: '2024-save' } } };
+    showToast.mockClear();
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions, realDice });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    expect(socket.startContest.mock.calls).toHaveLength(2);
+    expect(showToast.mock.calls).toEqual([[error, 'error'], [error, 'error']]);
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+  });
+
+  it('only marks the action for a grapple by hand, with the roll beside it', async () => {
+    table.campaign = { campaign: { automation: { standardActions: 'manual' } } };
     fight();
     draw({ start: fighter, part: Actions, realDice: true });
     await userEvent.click(button('More'));

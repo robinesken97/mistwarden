@@ -2,6 +2,8 @@
 // ============================================
 // First the action, then the target: the map's side of stores/targetStore.ts. While a choice stands on this map a press
 // takes the creature under it and does nothing else: no selection, no card, no token moved, no door opened; a drag pans.
+// A right click that did not drag, or a long press on a creature, is not the choice's: it opens the creature as it does
+// with no choice. A right drag pans.
 // The keys step a cursor over the same creatures and take the one it stands on. An area is placed with the AoE template.
 //
 // Everything here comes from `drawn`, the tokens the screen shows this viewer: what it marks, steps over and says is the
@@ -109,6 +111,8 @@ export function useTargetTool({
   useLayoutEffect(() => pairTemplate(), [area, templateUp]);
 
   const press = useRef<{ x: number; y: number; id: string | null } | null>(null);
+  // The creature a press took: no hover card opens under the resting pointer until it has left it.
+  const [picked, setPicked] = useState<string | null>(null);
   const takes = owns && look !== null;
   const tool: MapTool = {
     down({ e, via, gridPoint }: PointerAt) {
@@ -118,6 +122,7 @@ export function useTargetTool({
       return true;
     },
     move({ e, gridPoint }: PointerAt) {
+      if (picked && tokenAt(gridPoint.x, gridPoint.y)?.id !== picked) setPicked(null);
       if (!takes) return false;
       const held = press.current;
       if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) >= TAP_SLOP_PX) held.id = null;
@@ -131,9 +136,12 @@ export function useTargetTool({
     up() {
       const id = press.current?.id;
       press.current = null;
-      if (takes && id) pressTarget(id);
+      if (!takes || !id) return;
+      setPicked(id);
+      pressTarget(id);
     },
     cancel() { press.current = null; },
+    leave() { setPicked(null); },
   };
 
   /** The keys while creatures are chosen; true when the choice used the press. */
@@ -166,7 +174,7 @@ export function useTargetTool({
   /** For the live region: the creature the keys stand on, by the name this viewer may use. */
   const said = at ? [tokenDisplayName(at), mark === 'dim' && 'out of reach', mark === 'picked' && (rays ? `${rays} ${rays === 1 ? 'ray' : 'rays'}` : 'chosen')].filter(Boolean).join(', ') : '';
 
-  return { tool, key, drawnRef, said, takes };
+  return { tool, key, drawnRef, said, takes, picked };
 }
 
 /** Whether the choice open now is one of creatures on this map or an area on it. */

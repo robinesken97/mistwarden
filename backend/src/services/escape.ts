@@ -145,14 +145,18 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const theirs = grappler && await bestCheck(campaignId, grappler.token, [ATHLETICS], row.hidden);
   const holder = theirs && grappler && ((row.hidden || grappler.token.visible === false ? null : await playerController(campaignId, grappler.token.controlledBy ?? null)) ?? await gmRoller(campaignId));
   if (!mine || (contest && !holder)) return refuse(BY_HAND);
+  const spend = !!combatant && spendsSlot(modeOf(automation, 'standardActions'), undefined);
+  const used = 'The action is used this turn.';
   if (data.ask) {
+    // As the try would refuse: no number is asked for that cannot be sent.
+    const free = spend ? changeEconomy(campaignId, own.token.id, (e) => (e.action ? used : null)) : undefined;
+    if (free && !free.ok) return free;
     const { expression, floor } = await skillCheck(campaignId, own.token, mine.check.skill ?? '', mine.check.ability, `1d20${formatModifier(mine.bonus)}`, row.hidden, [], false);
     return { ok: true, expression, floor: floor?.value, purpose: `Escape (${checkName(mine.check)})` };
   }
 
-  const spend = !!combatant && spendsSlot(modeOf(automation, 'standardActions'), undefined);
   if (combatant) {
-    const changed = changeEconomy(campaignId, own.token.id, (e) => (!spend ? null : e.action ? 'The action is used this turn.' : { ...e, action: true }));
+    const changed = changeEconomy(campaignId, own.token.id, (e) => (!spend ? null : e.action ? used : { ...e, action: true }));
     if (!changed.ok) return changed;
     if (spend) await resendInitiativeState(io, campaignId);
   }

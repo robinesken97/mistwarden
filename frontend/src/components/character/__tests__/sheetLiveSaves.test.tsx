@@ -166,7 +166,7 @@ describe('casting through the sheet actions', () => {
     const heal = { expression: '2d8+7', purpose: 'Cure Wounds Healing', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 4 }], healsOther: true, onServer: true };
     const rollTotal = vi.fn(async () => 18);
     const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 20, current: 10, temporary: 0 } }), rollTotal });
-    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal, onServer: true }); });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal }); });
     await flush();
     expect(rollTotal).not.toHaveBeenCalled();
     expect(srv.data().hp?.current).toBe(14);

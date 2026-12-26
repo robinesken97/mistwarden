@@ -43,7 +43,7 @@ import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/r
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
-import { markOf, type SpellsRow } from './model';
+import { concentratesOnRow, markOf, type SpellsRow } from './model';
 import AbilityWord, { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import Tooltip from '@/components/ui/Tooltip';
@@ -101,7 +101,8 @@ export interface SpellLineProps {
 export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
-  const running = held?.spell === spell.name;
+  // A long casting that is done is cast by its button, not ended.
+  const running = concentratesOnRow(held, row) && !(held?.holding && live?.castingDone);
   const spellcasting = sheet.spellcasting ?? {};
   const tone = ringOf({ ...linked, name: spell.name });
   const aiming = useTargets((t) => t.choice?.source.key === rowKey);

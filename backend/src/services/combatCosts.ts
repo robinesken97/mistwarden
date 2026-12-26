@@ -40,6 +40,8 @@ import { getState, type CombatState, type OpenBonus, type TurnEconomy, type Turn
 import type { Token } from '../websocket/shared';
 import type { CastFrom, TurnFields } from '../validators/combatEvent';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
+// A cycle (heldSpells.ts reads this file), used at call time only.
+import { heldCast, longCastProblem, withoutHeld } from './heldSpells';
 import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { playerController } from './effectClock';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -198,9 +200,12 @@ function raysOf(row: CostRow, spell: { slotLevel?: number }, sheet: unknown, twi
   return (row.projectiles ? row.projectiles + (row.projectilesPerSlot ?? 0) * Math.max(0, (spell.slotLevel ?? row.level) - row.level) : 1) + (twinned ? 1 : 0);
 }
 
+/** The casting time: the library's, else the one typed on the sheet's row. */
+const castingTimeOf = (row: CostRow | null, sheet: unknown, spell: { id?: string; name: string }): string | null | undefined =>
+  row?.castingTime ?? (sheet ? sheetSpellsNamed(sheet, spell).map(rec) : []).map((s) => s.castingTime).find((t): t is string => typeof t === 'string');
+
 function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, row: CostRow | null, group: string | null): TurnCost {
-  const own = sheet ? sheetSpellsNamed(sheet, spell).map(rec) : [];
-  const castingTime = row?.castingTime ?? own.map((s) => s.castingTime).find((t): t is string => typeof t === 'string');
+  const castingTime = castingTimeOf(row, sheet, spell);
   const cantrip = row ? row.level === 0 : list(rec(rec(sheet).spellcasting).cantrips).some((name) => lower(name) === lower(spell.name));
   const rays = request.kind === 'attack' && row ? raysOf(row, spell, sheet, request.casting?.metamagic?.includes('Twinned Spell') === true) : undefined;
   return {
@@ -218,7 +223,8 @@ async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spel
   const name = lower(spell.name);
   // A creature's token keeps it in the shape a sheet does.
   const held = rec(rec(sheet ?? caster.creatureState).concentration);
-  if (lower(held.spell) === name || (!!spell.id && held.librarySpellId === spell.id)) return true;
+  // A spell still held (readied, its casting under way) does not run yet.
+  if (held.holding === undefined && (lower(held.spell) === name || (!!spell.id && held.librarySpellId === spell.id))) return true;
   const casting = rec(rec(sheet).spellcasting);
   const known = [...list(casting.spells).map((s) => rec(s).name), ...list(casting.cantrips)].some((n) => lower(n) === name);
   if (known && list(rec(sheet).activeEffects).some((e) => lower(rec(e).name) === name)) return true;
@@ -251,6 +257,8 @@ export interface TurnClaim {
   hooks: TurnEvent['hooks'];
   /** By hand: an attack or a cast that nothing counts, which ends the straight walk before it all the same. */
   endsWalk?: boolean;
+  /** The cast is of a spell its caster held (services/heldSpells.ts heldCast): it takes nothing of the turn, and is held no more. */
+  uses?: 'readied' | 'casting';
   /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
   frenzy: boolean;
   /** What the DM alone is told once the request is accepted, or null. Not to be waited for: the asker's answer must not come later for it. */
@@ -272,6 +280,12 @@ export async function turnClaim(
   const manual = mode === 'manual';
   const claim: TurnClaim = { cost: null, problems: [], mode, spend: spendsSlot(mode, request.spend), strict: mode === 'auto' && role !== 'GM', ...(request.anyway && { anyway: true }), hooks: [], frenzy: false };
   if (manual) claim.endsWalk = !(request.kind === 'attack' && request.reaction);
+  // A spell let go or a long casting that is done: whatever the mode, it is cast now and held no more.
+  if (request.spell && !rayOfThisTurn && !request.goesOn && inFight(getState(campaignId), actor.id)) {
+    const row = await spellRow();
+    const uses = heldCast(campaignId, actor.id, { ...request.spell, ...(row && { id: row.id, name: row.name }) }, request.castFrom === 'ritual');
+    if (uses) return { ...claim, uses };
+  }
   if (manual && (request.kind !== 'attack' || request.spell || (request.bonus && request.bonus !== 'unlocked'))) return claim;
   const problem = (text: string | null) => { if (text) claim.problems.push(text); };
 
@@ -293,6 +307,8 @@ export async function turnClaim(
       problem(`${request.spell.name} does not run on this creature`);
     }
     if (sheet) problem(preparedProblem(sheet, request.spell, row, request.castFrom));
+    // What an item casts has the item's own time.
+    if (inFight(getState(campaignId), actor.id) && request.castFrom !== 'item' && request.castFrom !== 'feature') problem(longCastProblem(campaignId, settings.rules, request.spell.name, castingTimeOf(row, sheet, request.spell), request.castFrom === 'ritual'));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) claim.cost = castCost(request, request.spell, sheet, row, groupId);
     return claim;
   }
@@ -379,6 +395,12 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   // Nothing is open off its own turn (contest.start says the same).
   if (cost?.kind === 'bonusAttack' && cost.by === 'unlocked' && !ownTurn && inFight(state, tokenId)) {
     return claim.strict ? { ok: false, error: NOT_OPEN } : { ok: true, warnings: [...claim.problems, NOT_OPEN], undo: null };
+  }
+  if (claim.uses) {
+    const { uses } = claim;
+    let held: TurnEconomy[typeof uses];
+    const cast = changeEconomy(campaignId, tokenId, (e) => { held = e[uses]; return held ? withoutHeld(e, uses) : null; });
+    return { ok: true, warnings: claim.problems, undo: cast.ok && held ? () => changeEconomy(campaignId, tokenId, (e) => ({ ...e, [uses]: held })).ok : null };
   }
   const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
   const counts = inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');

@@ -241,7 +241,7 @@ describe('a line in the chat said for a sheet', () => {
       const log = await visibleLog(campaignId, ids[who], false, from, new Date());
       expect(log).toContain(`Warden ${line}`);
       expect(log).not.toMatch(TELLS);
-      expect((await linesOf(who, id))[0].metadata).toBeNull();
+      expect((await linesOf(who, id))[0].metadata).toEqual({ sheetName: 'Warden' });
     }
     expect(await visibleLog(campaignId, ids.gm, true, from, new Date())).toContain(`${NPC} ${line}`);
   });
@@ -294,7 +294,8 @@ describe('a line in the chat said for a sheet', () => {
         const as = reader === 'gm' || (reader === 'alice' && characterId === companionId) ? name : UNKNOWN;
         expect(await read(reader, id)).toEqual(both(`${as} ${line} ${as}`));
         expect(await visibleLog(campaignId, ids[reader], reader === 'gm', from, new Date())).toContain(`${as} ${line} ${as}`);
-        expect(JSON.stringify((await linesOf(reader, id))[0].metadata)).not.toContain(name);
+        // Kept with it: the name this reader's line starts with, and nothing else.
+        expect((await linesOf(reader, id))[0].metadata).toEqual({ sheetName: as });
       }
     }
   });

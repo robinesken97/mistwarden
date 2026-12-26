@@ -45,11 +45,12 @@ export const MOVE_MODES = ['walk', 'climb', 'swim', 'fly', 'burrow'] as const;
 export type MoveMode = (typeof MOVE_MODES)[number];
 
 /**
- * Whether each foot costs 1 extra: crawling, which is all a prone creature can do, or climbing or swimming without the
- * speed for it (SRD 5.1, Climbing, Swimming, Crawling; Being Prone). `conditions`: the mover's token's.
+ * Whether each foot costs 1 extra: crawling, which is all a prone creature can do, squeezing through a space one size
+ * smaller, or climbing or swimming without the speed for it (SRD 5.1, Climbing, Swimming, Crawling; Being Prone; Squeezing
+ * into a Smaller Space). `conditions`: the mover's token's. Two of them at once still cost 1 extra.
  */
 export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }, conditions?: readonly string[] | null): boolean {
-  if (conditions?.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone')) return true;
+  if (conditions?.some((c) => typeof c === 'string' && ['prone', 'squeezing'].includes(c.trim().toLowerCase()))) return true;
   if (mode !== 'climb' && mode !== 'swim') return false;
   const speed = speeds[mode];
   return !(typeof speed === 'number' && speed > 0);

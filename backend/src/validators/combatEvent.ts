@@ -319,6 +319,7 @@ const announced = z.object({
   empty: z.literal(true).optional(),
   behind: id.optional(),
   stood: z.object({ tokenId: id, x: z.number(), y: z.number(), elevation: z.number().optional() }).strict().optional(),
+  castEffect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();

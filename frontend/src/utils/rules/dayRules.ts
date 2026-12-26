@@ -105,6 +105,37 @@ export function longRestAllowed(hoursBetweenRestEnds: number | null): { allowed:
   return { allowed, reason: allowed ? null : 'One long rest in 24 hours' };
 }
 
+/**
+ * When a character last finished a long rest, kept with its sheet (`longRest`) in the time the campaign passed since: no
+ * calendar stands behind it. `passed` once any time was passed after it; without it nothing is known of the time between,
+ * as at a table that lets none pass, and nothing is said.
+ */
+export interface LastLongRest { minutes: number; passed?: true }
+
+/** The stored value, or null where the sheet has none that can be read. */
+export function lastLongRestOf(sheet: unknown): LastLongRest | null {
+  const last = (sheet as { longRest?: unknown } | null | undefined)?.longRest as { minutes?: unknown; passed?: unknown } | null | undefined;
+  return last && typeof last === 'object' && typeof last.minutes === 'number' && last.minutes >= 0 ? { minutes: last.minutes, ...(last.passed === true && { passed: true as const }) } : null;
+}
+
+/** The hours since the last long rest where one that begins now, `restMinutes` long, would end within 24 hours of it; null where it may be had. */
+export function longRestTooSoon(last: LastLongRest | null, restMinutes: number): number | null {
+  if (!last?.passed || longRestAllowed((last.minutes + restMinutes) / 60).allowed) return null;
+  return Math.floor(last.minutes / 60);
+}
+
+/**
+ * The value after `minutes` of the campaign's time; null where a day is over and it need not be kept. A long rest the DM
+ * passes right after the sheet took it (`rest`) is that rest's own time.
+ */
+export function longRestAfter(last: LastLongRest, minutes: number, rest: boolean): LastLongRest | null {
+  const since = last.minutes + (rest && !last.passed ? 0 : minutes);
+  return since >= LONG_REST_EVERY_HOURS * 60 ? null : { minutes: since, passed: true };
+}
+
+/** "the last one ended 9 hours ago", for whoever may rest anyway. */
+export const longRestSince = (hours: number): string => `the last one ended ${hours < 1 ? 'less than an hour' : hours === 1 ? 'an hour' : `${hours} hours`} ago`;
+
 /** SRD 5.1, Long Rest: an hour or more of walking, fighting, casting or similar strain, and the rest begins again. */
 export function longRestInterrupted(strenuousHours: number): { restart: boolean; reason: 'Strenuous activity' | null } {
   const restart = amount(strenuousHours) >= STRENUOUS_HOURS_THAT_BREAK_A_REST;
@@ -112,10 +143,55 @@ export function longRestInterrupted(strenuousHours: number): { restart: boolean;
 }
 
 // ---------------------------------------------------------------------------
+// Coins
+// ---------------------------------------------------------------------------
+
+/** SRD 5.1, "Standard Exchange Rates" table, the least valuable first. */
+export const COIN_CP = { cp: 1, sp: 10, ep: 50, gp: 100, pp: 1000 } as const;
+type Coin = keyof typeof COIN_CP;
+const COINS = Object.keys(COIN_CP) as Coin[];
+export type Purse = Record<Coin, number>;
+
+/** A sheet's coins, each a whole number and none where it says nothing. */
+export const purseOf = (currency: unknown): Purse =>
+  Object.fromEntries(COINS.map((coin) => [coin, whole((currency as Partial<Record<Coin, number>> | null | undefined)?.[coin] ?? 0)])) as Purse;
+
+/** What the coins are worth together. */
+export const purseCp = (purse: Purse): number => COINS.reduce((sum, coin) => sum + purse[coin] * COIN_CP[coin], 0);
+
+/** The purse after paying `costCp`: the small coins first, then one larger coin broken, its change in gold, silver and copper; null where it holds too little. */
+export function payFrom(purse: Purse, costCp: number): Purse | null {
+  if (purseCp(purse) < costCp) return null;
+  const left = { ...purse };
+  let owed = Math.ceil(amount(costCp));
+  for (const coin of COINS) {
+    const count = Math.min(left[coin], Math.floor(owed / COIN_CP[coin]));
+    left[coin] -= count;
+    owed -= count * COIN_CP[coin];
+  }
+  if (owed === 0) return left;
+  const broken = COINS.find((coin) => left[coin] > 0)!;
+  left[broken] -= 1;
+  let change = COIN_CP[broken] - owed;
+  for (const coin of ['gp', 'sp', 'cp'] as const) {
+    left[coin] += Math.floor(change / COIN_CP[coin]);
+    change %= COIN_CP[coin];
+  }
+  return left;
+}
+
+/** "12 gp 5 sp", "0 gp" for nothing. */
+export function coinWords(cp: number): string {
+  const parts = ([['gp', Math.floor(cp / 100)], ['sp', Math.floor((cp % 100) / 10)], ['cp', cp % 10]] as const).filter(([, n]) => n > 0);
+  return parts.length > 0 ? parts.map(([coin, n]) => `${n} ${coin}`).join(' ') : '0 gp';
+}
+
+// ---------------------------------------------------------------------------
 // Lifestyles and hirelings
 // ---------------------------------------------------------------------------
 
-export type Lifestyle = 'wretched' | 'squalid' | 'poor' | 'modest' | 'comfortable' | 'wealthy' | 'aristocratic';
+export const LIFESTYLES = ['wretched', 'squalid', 'poor', 'modest', 'comfortable', 'wealthy', 'aristocratic'] as const;
+export type Lifestyle = (typeof LIFESTYLES)[number];
 
 /** SRD 5.1, "Lifestyle Expenses" table, per day. Aristocratic is the minimum. */
 export const LIFESTYLE_CP_PER_DAY: Readonly<Record<Lifestyle, number>> = {

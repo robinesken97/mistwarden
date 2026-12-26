@@ -368,6 +368,8 @@ export interface CombatAnnounced {
   behind?: string;
   /** An opportunity attack on one that has just left: where it stood then, which the attack is judged by. */
   stood?: { tokenId: string; x: number; y: number; elevation?: number };
+  /** The caster's own effect of this cast (`effect.apply` naming it), put on once the cast stands; a countered cast drops it. */
+  castEffect?: { request: unknown; by: CombatAnnounced['by'] };
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;

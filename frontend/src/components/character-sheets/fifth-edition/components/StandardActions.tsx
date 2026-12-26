@@ -114,6 +114,8 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
     if (key === 'dash') void turn.undo('dash', { dashed: false });
     else if (key === 'disengage') void turn.undo('disengage', { disengaged: false });
     else if (key === 'ready') set({ readied: null });
+    // With the Dodge on record the server ends Dodging and gives back what it took.
+    else if (key === 'dodge' && economy.taken?.some((t) => t.action === 'dodge')) void turn.undo('dodge', {});
     else if (key === 'dodge' && dodging?.canEnd) socket.emitEffectEnd(dodging.id);
   };
 
@@ -133,7 +135,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
           const bonusOff = way && move ? turn.why(way) : undefined;
           const back = until && (key === 'dash' || key === 'disengage') ? () => undo(key) : undefined;
           const byBonus = !!back && !!move && turn.byBonus(key as 'dash' | 'disengage');
-          const button = key === 'ready' && until && isGm
+          const button = key === 'ready' && until && isGm && !economy.readied?.released
             // The DM says the trigger happened: the player gets the reaction card (ready.fire).
             ? <Button variant="soft-accent" aria-label={`Fire ${name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className="w-full">Fire</Button>
             // Two ways and one of them open: the menu. Else what is taken reads Active and a press takes it back.
