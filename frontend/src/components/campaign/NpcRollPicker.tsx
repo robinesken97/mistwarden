@@ -61,7 +61,7 @@ interface SectionProps {
 }
 
 /** A roll's row; in the compact layout's sheet, 44 px tall or more. */
-const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
+const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left';
 const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
 
 const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false }) => {
@@ -186,10 +186,10 @@ export default function NpcRollPicker({
       {/* Content */}
       <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain')}>
         {!hasAnyRolls && (
-          <div className="px-4 py-4 text-sm text-warm-gray text-center">
+          <div className="px-4 py-4 text-sm text-ink-muted text-center">
             No stat block on this token.
             <br />
-            <span className="text-xs">Add one via Edit Token, or use a custom roll below.</span>
+            <span>Add one via Edit Token, or use a custom roll below.</span>
           </div>
         )}
 
@@ -214,7 +214,7 @@ export default function NpcRollPicker({
 
   if (compact) {
     return (
-      <BottomSheet open title={`Roll for ${token.name}`} height="full" onClose={onClose}>
+      <BottomSheet open icon={Dices} title={`Roll for ${token.name}`} height="full" onClose={onClose}>
         <div className="flex h-full min-h-0 flex-col">{body}</div>
       </BottomSheet>
     );
@@ -224,7 +224,7 @@ export default function NpcRollPicker({
     <FloatingLayer>
       <div
         ref={pickerRef}
-        className="fixed z-60 bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl overflow-hidden flex flex-col"
+        className="fixed z-60 bg-surface border border-float-edge rounded-xl shadow-2xl overflow-hidden flex flex-col"
         style={{
           left:       pos ? pos.x : anchorX,
           top:        pos ? pos.y : anchorY,

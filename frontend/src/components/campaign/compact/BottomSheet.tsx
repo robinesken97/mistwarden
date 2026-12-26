@@ -47,6 +47,7 @@
 // content are drawn on the body, so none is inside it.
 // ============================================
 
+import TitleTile from '@/components/ui/TitleTile';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import {
   useEffect,
@@ -233,8 +234,6 @@ export interface BottomSheetProps {
   subtitle?: string;
   /** The content draws its own head, with its own X: the title only names the sheet. */
   ownHead?: boolean;
-  /** The surface's background class: a sheet whose content has soft (fill) buttons takes the card's colour. */
-  surface?: string;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -247,7 +246,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, surface = 'bg-surface-light', height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const modal = height === 'full';
   const rootRef = useSheet(open, modal, onClose);
@@ -367,7 +366,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, surfac
           {...motionProps}
           className={cn(
             'flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
-            surface,
+            'bg-surface',
             // On its side, a phone's notch or rounded corner may be at the right.
             sideways ? 'rounded-l-cozy-lg border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-cozy-lg border-b-0',
             !edges && 'pb-[env(safe-area-inset-bottom)]'
@@ -399,7 +398,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, surfac
 
           {ownHead ? <div className="sr-only">{heading}</div> : (
           <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
-            {Icon && <Icon className={cn('size-5 shrink-0 text-brand-ink', subtitle && 'mt-3')} aria-hidden="true" />}
+            {Icon && <TitleTile icon={Icon} />}
             {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
             {subtitle ? (
               <div className="flex min-w-0 flex-1 flex-col gap-3 pt-2">

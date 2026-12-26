@@ -130,7 +130,7 @@ interface SectionProps {
 }
 
 /** A roll's row; in the compact layout's sheet, 44 px tall or more. */
-const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
+const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left';
 const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
 
 /** The choice that rolls in the mode the character's conditions give. */
@@ -154,7 +154,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, inventory, mode: _mode,
           >
             <RollRowSymbol option={opt} inventory={inventory} />
             <span className="flex-1">{opt.label}</span>
-            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-xs font-semibold text-danger-ink">fails: {fails.reason}</span>}
+            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-sm font-semibold text-danger-ink">fails: {fails.reason}</span>}
           </button>
         );
         if (!fails?.fail) return row;
@@ -163,7 +163,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, inventory, mode: _mode,
           <div key={i} className="flex items-center">
             {row}
             <button type="button" data-autofail-button onClick={fails.fail} title={`Log an automatic failure: ${fails.reason}`}
-              className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-xs font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11' : 'min-h-7'} pointer-coarse:min-h-11 pointer-coarse:text-base`}>
+              className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-sm font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11' : 'min-h-7'} pointer-coarse:min-h-11 pointer-coarse:text-base`}>
               <span className="[text-box:trim-both_cap_alphabetic]">Fail</span>
             </button>
           </div>
@@ -415,17 +415,17 @@ export default function CharacterRollPicker({
                 {initiative?.kind === 'fixed' ? 'Set Initiative' : 'Roll Initiative'}
               </span>
               {initiative && (
-                <span className="text-xs text-warm-gray shrink-0">{initiative.label}</span>
+                <span className="text-sm text-ink-muted shrink-0">{initiative.label}</span>
               )}
             </button>
           </div>
         )}
 
         {!loading && !error && !hasAnyRolls && (
-          <div className="px-4 py-6 text-sm text-warm-gray text-center">
+          <div className="px-4 py-6 text-sm text-ink-muted text-center">
             No rollable stats found for this character.
             <br />
-            <span className="text-xs">Make sure the character sheet is filled in.</span>
+            <span>Make sure the character sheet is filled in.</span>
           </div>
         )}
 
@@ -464,7 +464,7 @@ export default function CharacterRollPicker({
 
   if (compact) {
     return (
-      <BottomSheet open title={`Roll for ${characterName}`} height="full" onClose={onClose}>
+      <BottomSheet open icon={Dices} title={`Roll for ${characterName}`} height="full" onClose={onClose}>
         <div className="flex h-full min-h-0 flex-col">{body}</div>
       </BottomSheet>
     );
@@ -474,7 +474,7 @@ export default function CharacterRollPicker({
     <FloatingLayer>
       <div
         ref={pickerRef}
-        className="fixed z-60 bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl overflow-hidden flex flex-col"
+        className="fixed z-60 bg-surface border border-float-edge rounded-xl shadow-2xl overflow-hidden flex flex-col"
         style={{
           left:       pos ? pos.x : anchorX,
           top:        pos ? pos.y : anchorY,
