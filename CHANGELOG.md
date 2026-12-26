@@ -68,7 +68,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (fields for the new rules)
 - The creature editor of the Library has **Grows with its owner**: Armor Class, hit points, attack bonus, save DC, damage and the owner.
-- A growth number can be added to the printed one (**+ PB**) or take the higher of both (**at least 4 x ranger level**), in the editor and in the import. A number no field can write shows as **Set by an import.** and can be removed, and a word that is no class is refused.
+- A growth number can be added to the printed one (**+ PB**) or take the higher of both (**at least 4 x ranger level**), in the editor and in the import. A number no field can write shows as **Set by an import.** and can be removed. A word that is no class is refused in the editor, and the import keeps it with a warning.
+- A grown companion is edited with its printed numbers, so no number grows twice, whatever is typed, moved or deleted. Damage without dice and the damage with two hands grow too, and dice of a later save do not.
 - The item editor's effects offer **On a natural 1**: damage, a condition or a line of text.
 - The level-up says that the College of Lore's Additional Magical Secrets come on top of the spells known.
 

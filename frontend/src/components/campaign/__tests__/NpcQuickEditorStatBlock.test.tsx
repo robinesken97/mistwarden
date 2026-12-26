@@ -116,6 +116,23 @@ describe('editing a stat block in the token editor', () => {
   });
 });
 
+describe('a companion whose numbers have grown', () => {
+  it('is edited and saved as printed, also after the table sent it grown again', async () => {
+    const grown = (speed: string, actions = [{ name: 'Bite', description: '+6 to hit.', printed: '+4 to hit.' }]) =>
+      ({ ...statBlock, speed, ac: 15, actions, growth: { ac: { add: { proficiency: true } }, attack: { add: { proficiency: true } }, printed: { ac: 13 } } }) as unknown as NpcStatBlock;
+    const printed = { ...statBlock, gameSystem: 'FIFTH_EDITION', ac: 13, actions: [{ name: 'Bite', description: '+4 to hit.' }], growth: { ac: { add: { proficiency: true } }, attack: { add: { proficiency: true } } } };
+    updateToken.mockImplementation((_c: string, _m: string, _t: string, changes: { statBlock: NpcStatBlock }) => Promise.resolve({ token: { ...goblin, statBlock: grown(changes.statBlock.speed!) } }));
+    render(<NpcQuickEditor token={{ ...goblin, statBlock: grown('30 ft.') }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    const speed = typeSpeed('25 ft.');
+    fireEvent.blur(speed);
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 300 });
+    fireEvent.change(speed, { target: { value: '35 ft.' } });
+    fireEvent.blur(speed);
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(2), { timeout: 300 });
+    expect(savedStatBlocks()).toEqual([{ ...printed, speed: '25 ft.' }, { ...printed, speed: '35 ft.' }]);
+  });
+});
+
 describe('a creature\'s description on the token', () => {
   /** Open the editor's stat block and its Details section, where the description is. */
   function openDescription(token: Token) {

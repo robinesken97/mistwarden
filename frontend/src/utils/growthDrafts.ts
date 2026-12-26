@@ -11,8 +11,8 @@ import type { Formula } from './rules/effects/model';
 
 export const GROWTH_FIELDS = [['ac', 'Armor class'], ['hpMax', 'Hit points'], ['attack', 'Attack bonus'], ['saveDc', 'Save DC'], ['damage', 'Damage bonus']] as const;
 export type GrowthKey = (typeof GROWTH_FIELDS)[number][0];
-/** `printed`: what stood there before a number grew; the server's (utils/companionGrowth.ts), only carried here. */
-export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, Array<[number, number]>>> };
+/** `printed`: what stood there before a number grew; the server's (utils/companionPrinted.ts), only carried here. */
+export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, number | null | Array<[number, number]>>> };
 export type GrowthDrafts = Record<GrowthKey, string> & { owner: string };
 /** What a field shows for a stored formula no text writes (JSON, a level table): it is kept, or removed. */
 export const IMPORTED = 'Set by an import.';

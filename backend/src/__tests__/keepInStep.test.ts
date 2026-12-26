@@ -680,6 +680,13 @@ describe('a number as a book writes it', () => {
   });
 });
 
+// A companion's stat block before it grew: the browser's editors open what the server grows from.
+describe('a companion as printed', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/companionPrinted.ts')).toBe(read('backend/src/utils/companionPrinted.ts'));
+  });
+});
+
 // The campaign's optional rules and the cover and flanking geometry: the server reads it for an area's Dexterity
 // save, the browser for an attack (Mistwarden, 2026-12-14).
 describe('the optional rules', () => {

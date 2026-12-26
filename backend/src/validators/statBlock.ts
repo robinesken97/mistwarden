@@ -26,7 +26,9 @@ import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 
 /** A companion's number: a formula, or one that is added to the printed number or takes the higher one. */
 const growthFormulaSchema = z.union([z.object({ add: formulaSchema }).strict(), z.object({ atLeast: formulaSchema }).strict(), formulaSchema]);
+/** What an older block kept in place of the printed numbers and texts (utils/companionPrinted.ts). */
 const printedPairs = z.array(z.tuple([z.number().int(), z.number().int()])).max(GROWTH_PRINTED_MAX);
+const printedNumber = (min: number, max: number) => z.union([z.number().int().min(min).max(max).nullable(), printedPairs]).optional();
 
 /**
  * Storage bounds for any save or skill bonus. A Horror d100 creature's
@@ -172,6 +174,8 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
   const nameDescPairSchema = z.object({
     name: z.string().max(options.maxNameLength),
     description: z.string().max(options.maxDescriptionLength),
+    // Mistwarden, 2026-12-26: the text before its numbers grew (utils/companionPrinted.ts); the server writes it.
+    printed: z.string().max(options.maxDescriptionLength).optional(),
   });
 
   const listSchema = z.array(nameDescPairSchema).max(options.maxListEntries).optional();
@@ -242,8 +246,8 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
     growth: z.object({
       ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, growthFormulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof growthFormulaSchema>>),
       owner: z.string().min(1).max(100).optional(),
-      // What stood there before it grew, for a number that adds or takes the higher one; the server writes it.
-      printed: z.object(Object.fromEntries(GROWTH_KEYS.map((key) => [key, printedPairs.optional()])) as Record<GrowthKey, z.ZodOptional<typeof printedPairs>>).strict().optional(),
+      // The numbers before they grew (null: it had none); the server writes it.
+      printed: z.object({ ac: printedNumber(0, 99), hpMax: printedNumber(1, 99999), attack: printedPairs.optional(), saveDc: printedPairs.optional(), damage: printedPairs.optional() }).strict().optional(),
     }).strict().optional(),
     // Mistwarden, 2026-12-23: what the creature is, in Markdown; the DM's alone, like all of the stat block.
     description: z.string().max(STAT_BLOCK_LIMITS.maxCreatureDescriptionLength).optional(),
