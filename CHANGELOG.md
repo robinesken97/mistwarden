@@ -19,7 +19,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A Bard's instruments and a Monk's tool are chosen in the builder.
 - The level-up's spell picker offers the class's own spells, what a feature adds and spells on no list.
 - A subclass feature that comes late is offered with a tick.
-- Arcane Recovery has a counter and can be used from the short rest window.
+- Arcane Recovery has a counter and can be used from the short rest window, which logs it.
+- A monk's tool pick leaves a dwarf's open tool choice, and the swap picker at a level-up offers what the add picker does.
 
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.

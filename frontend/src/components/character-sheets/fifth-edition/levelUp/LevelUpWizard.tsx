@@ -48,7 +48,7 @@ import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { classListSpells, classPickerIds, levelInWords } from '@/utils/spells';
+import { classPickerIds, levelInWords } from '@/utils/spells';
 import CheckChip from '@/components/ui/CheckChip';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { ORDINAL } from '@/utils/featureUses';
@@ -566,8 +566,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           phoneSheetHandle={false}
           minLevel={1}
           maxLevel={ownSpellLevel}
-          // The class's list by the sheet after the level, so what a subclass adds to it is offered; a spell on no list stays, as for the new spells.
-          only={new Set([...classListSpells(spellLibrary ?? [], castCls.name, prepared?.after ?? sheet, ownSpellLevel).map((x) => x.spell), ...(spellLibrary ?? []).filter((x) => !x.classes?.length)].filter((x) => !onSheet(x.name)).map((x) => x.id))}
+          // The add picker's list: the class's, what a feature adds and the spells on no list, or everything where no spell names the class.
+          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || ownIds.has(x.id))).map((x) => x.id))}
           onClose={() => setReplacing(null)}
           onPick={(s) => {
             if (picked.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };

@@ -642,7 +642,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : [])];
   // The class's own sentence goes once its choice is made.
   if (tools && grantOffers(sheet, sources, state.grantPicks).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
-    sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p !== tools.sentence);
+    sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p.toLowerCase() !== tools.sentence.toLowerCase());
   }
   const offers = grantOffers(sheet, sources, state.grantPicks);
   sheet = applyGrants(sheet, sources, state.grantPicks);
