@@ -250,8 +250,8 @@ describe('damaging areas', () => {
   it('are neither auras nor areas that deal nothing', async () => {
     await setTokens({ takesAreas: true });
     const chest = await token('chest');
-    expect(zoneTouches({ effect: 'damage', followTokenId: null, damage: '7' }, chest, undefined)).toBe(true);
-    expect(zoneTouches({ effect: 'damage', followTokenId: 'orc', damage: '7' }, chest, await token('orc'))).toBe(false);
-    expect(zoneTouches({ effect: 'slowed', followTokenId: null, damage: null }, chest, undefined)).toBe(false);
+    expect(zoneTouches({ effect: 'damage', followTokenId: null, damage: '7' }, chest, undefined, new Map())).toBe(true);
+    expect(zoneTouches({ effect: 'damage', followTokenId: 'orc', damage: '7' }, chest, await token('orc'), new Map())).toBe(false);
+    expect(zoneTouches({ effect: 'slowed', followTokenId: null, damage: null }, chest, undefined, new Map())).toBe(false);
   });
 });

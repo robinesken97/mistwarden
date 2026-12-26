@@ -68,8 +68,11 @@ describe('SRD spells without a saving throw', () => {
     expect(spell('Enlarge/Reduce (reduce)')).toMatchObject({ concentration: true, duration: { rounds: 10 }, tone: 'harmful' });
   });
 
-  it('Sanctuary: a marker with no modifiers, 1 minute, no concentration', () => {
-    expect(spell('Sanctuary')).toEqual({ name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, duration: { rounds: 10 }, tone: 'beneficial', modifiers: [] });
+  it('Sanctuary: a save before an attack or a harmful spell, over as its holder harms, 1 minute, no concentration', () => {
+    expect(spell('Sanctuary')).toEqual({
+      name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, duration: { rounds: 10 }, tone: 'beneficial',
+      modifiers: [{ kind: 'ward', ability: 'wis', dc: 'spellDC', spells: true }], inState: { key: 'sanctuary', ends: ['harming'] },
+    });
   });
 
   it('Spider Climb: a climbing speed equal to the walking speed, up to 1 hour, concentration', () => {

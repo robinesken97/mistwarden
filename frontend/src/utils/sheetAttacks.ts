@@ -11,7 +11,7 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { attackDamage, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack, type SweepReach } from '@/utils/rules/effects';
 import { rollDiceExpression, rollDiceTerms, type SourcedModifier } from '@/utils/rules/effects/evaluate';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
@@ -136,3 +136,7 @@ export function addManualAttack(sheet: FifthEditionCharacterData, attack: Derive
   if (attacks.length >= SHEET_LIST_MAX) throw new Error(`The attack list holds at most ${SHEET_LIST_MAX} attacks.`);
   return { ...sheet, attacks: [...attacks, manualAttackRow(attack) as FifthEditionAttack] };
 }
+
+/** What a sweep does with the action (Whirlwind Attack, Volley): one attack against each creature near, target after target. */
+export const sweepParts = (sweep: SweepReach): string[] =>
+  ['The whole action', 'One attack each', 'ofSelf' in sweep ? `Within ${sweep.ofSelf} ft of you` : `Within ${sweep.ofPoint} ft of a point`];

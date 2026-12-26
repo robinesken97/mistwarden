@@ -115,6 +115,7 @@ describe('bonus actions', () => {
       ['Fast Hands', ['useObject', 'sleightOfHand', 'thievesTools'], undefined],
     ]);
     expect(list(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual([['Vanish', ['hide'], undefined]]);
+    expect(list(sheet('Ranger', 14))).toEqual(list(sheet('Ranger', 14, features({ name: 'Vanish' }))));
     expect(bonusMoves(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual({ hide: {} });
   });
 

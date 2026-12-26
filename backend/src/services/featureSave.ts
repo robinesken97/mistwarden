@@ -15,6 +15,7 @@
  * - Whom the feature leaves out (`leftOutBy`) stays in the event as a success without a roll, the reason for the DM alone, and no
  *   answer or warning speaks of it: a creature missing from the card would be known for what it is. It is safe from another use as
  *   one that succeeded is (`immuneRounds`), or that use would tell the same.
+ * - `marked` (Quivering Palm): used on the creature that bears the mark a hit left (services/hitFollowUps.ts), and ends it.
  * - `extend` (Intimidating Presence): used again on a creature that has the condition from this user, it asks no save and lasts anew.
  */
 
@@ -29,17 +30,21 @@ import { heldEffectsOn, immuneConditions, sheetConditions } from '../utils/sheet
 import { cellAt, tokenCentre, type GridType } from '../utils/tokenCentre';
 import type { CombatArea, CombatEvent, CombatSaveRequest, CombatTarget } from '../utils/rules/effects/combatEvent';
 import type { Effect, FeatureSaveAttack } from '../utils/rules/effects/model';
+import { allied } from '../utils/rules/effects/aura';
 import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackName, saveAttackOf, saveAttackSpent } from '../utils/rules/effects/saveAttack';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import type { Token } from '../websocket/shared';
-import { creatureTypeOf } from './areaTriggers';
-import { sideOf } from './areaZones';
+import { getSocketInstance } from '../websocket/utils';
+import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { sheetOf, type CombatMember, type CombatOutcomeOf } from './combatEvents';
-import { NAMED, inForce } from './effects';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { NAMED, endRows, inForce, sendEffectsState } from './effects';
 import { markUsedOn, toldOf, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { inLineOfSight } from './stealth';
+import { sheetReadByAll } from './sheetHp';
+import { sidesOf } from './sides';
 import { formOf } from './transform';
 
 const refuse = (error: string) => ({ ok: false as const, error });
@@ -67,6 +72,10 @@ export interface FeatureAsk {
   marks: boolean;
   /** What the DM alone is to know: the player used it on this creature before, naming it another way. */
   tellGm: string | null;
+  /** A failure takes the creature to 0 hit points. */
+  toZero?: true;
+  /** What the use ended is over: its mark. Once the use is written. */
+  after?: () => Promise<void>;
   /** Take the use or the cost from the sheet read afresh; the sheet as written, null where nothing is taken. */
   pay: (tx: Prisma.TransactionClient) => Promise<Character | null>;
 }
@@ -109,8 +118,8 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     extending = attack.condition?.extend === true && await holdsCondition(campaignId, character.id, target, name, gm);
     if (!extending) {
       const feet = tokenDistanceFt(actor, target, map);
-      const refused = (feet > reach.feet && against(`${name} reaches ${reach.feet} feet, and the target is ${feet} feet away`))
-        || null;
+      const bears = !attack.marked || await isMarked(member, character.id, target, name);
+      const refused = (!bears && against(NOT_SET(name))) || (!attack.marked && feet > reach.feet && against(`${name} reaches ${reach.feet} feet, and the target is ${feet} feet away`)) || null;
       if (refused) return refused;
       const safe = attack.immuneRounds ? await isSafe(member, character.id, actor, target, name) : null;
       const stillSafe = `The target succeeded against ${name}: it cannot be used on it again yet`;
@@ -158,13 +167,20 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
   }
 
   const user = { ...actor, characterId: character.id };
+  const ended: EndedRow[] = [];
   return { ok: true, ask: {
     request: {
-      ...request, ability, dc, onSuccess: dice && attack.half ? 'half' : 'none', ...(area && { area }),
+      ...request, ability, dc, onSuccess: attack.toZero ? 'full' : dice && attack.half ? 'half' : 'none', ...(area && { area }),
       ...(dice && { damage: { expression: dice, parts: [{ expression: dice, type }] } }),
     },
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
     name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
+    ...(attack.toZero && { toZero: true as const }),
+    ...(attack.marked && { after: async () => {
+      if (ended.length === 0) return;
+      await sendEffectsState(getSocketInstance(), campaignId);
+      await clearEffectConditions(ended);
+    } }),
     leftOutBy: (token) => (extending ? Promise.resolve(null) : leftOutBy(campaignId, request.mapId, attack, user, token)),
     pay: async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
@@ -178,6 +194,8 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       const again = attack.oncePerTarget && !gm && await Promise.all(others.map((t) => usedOnBefore(campaignId, character.id, name, onceTarget(t), undefined, tx)));
       if (again && again.includes('known')) throw new NotPaid(usedOnceText(name, attack.oncePerTarget!));
       if (attack.oncePerTarget) await markUsedOn(tx, campaignId, { characterId: character.id, userId: member.userId }, name, attack.oncePerTarget, others.map(onceTarget));
+      // Two uses at once: the second finds no mark.
+      if (attack.marked && (await endRows(tx, { ...inForce(campaignId), ...markOf(character.id, others[0], name) }, ended)) === 0 && !gm) throw new NotPaid(NOT_SET(name));
       if ('problem' in after || !after.features) return null;
       const { features: _templates, ...rest } = now;
       return tx.character.update({ where: { id: character.id }, data: { data: toJson({ ...rest, featuresAndTraits: after.features }) } });
@@ -189,12 +207,23 @@ const onceTarget = (token: Token): OnceTarget => ({ characterId: token.character
 
 /** The rows on a creature that this user's feature put there, by the effect's name. */
 const rowsFrom = (campaignId: string, userId: string, target: Token, effectName: string) => prisma.activeEffect.findMany({
-  where: {
-    ...inForce(campaignId), sourceCharacterId: userId, ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }),
-    AND: [{ effect: { path: ['name'], equals: effectName } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }],
-  },
-  select: { hidden: true, effect: true },
+  where: { ...inForce(campaignId), ...markOf(userId, target, effectName) }, select: { hidden: true, effect: true },
 });
+const markOf = (userId: string, target: Token, effectName: string): Prisma.ActiveEffectWhereInput => ({
+  sourceCharacterId: userId, ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }),
+  AND: [{ effect: { path: ['name'], equals: effectName } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }],
+});
+/**
+ * Whether this user's feature left its mark on the creature, as the asker may know: for a player only where they may be told that it is
+ * the creature they named then (oncePerTarget.ts toldOf), and no mark that is hidden.
+ */
+async function isMarked(member: CombatMember, userId: string, target: Token, name: string): Promise<boolean> {
+  const rows = await rowsFrom(member.campaignId, userId, target, name);
+  if (member.role === 'GM') return rows.length > 0;
+  const shown = rows.filter((row) => !row.hidden);
+  return shown.length > 0 && (await toldOf(member.campaignId, onceTarget(target), shown.flatMap((row) => namedIn(row.effect)), member)) === 'known';
+}
+const NOT_SET = (name: string) => `${name} is not set in that creature`;
 
 /** Whether the creature has the condition from this user already, as the asker may know. */
 const holdsCondition = async (campaignId: string, userId: string, target: Token, name: string, gm: boolean): Promise<boolean> =>
@@ -242,7 +271,10 @@ async function isSafe(member: CombatMember, userId: string, actor: Token, target
 
 /** Why the feature does not work on this creature, or null: decided on what the server knows, whatever the asker does. */
 async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveAttack, user: Token, token: Token): Promise<CombatTarget['leftOut'] | null> {
-  if (attack.allies && sideOf(token) === sideOf(user)) return 'ally';
+  if (attack.allies) {
+    const sides = await sidesOf(campaignId, [token, user]);
+    if (allied(sides.get(token.id), sides.get(user.id))) return 'ally';
+  }
   const type = creatureTypeOf(token);
   const among = (types: readonly string[]) => !!type && types.some((t) => t.trim().toLowerCase() === type);
   if ((attack.only && !among(attack.only)) || (attack.notOn && among(attack.notOn))) return 'type';
@@ -257,6 +289,7 @@ async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveA
     if (!(attack.senses === 'hear' ? hears : attack.senses === 'see' ? await sees() : hears || await sees())) return 'senses';
   }
   if (!attack.notCharmImmune) return null;
+  const by = await sheetOf(campaignId, user);
   const applied = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
-  return immuneConditions(['charmed'], { sheet, statBlock: token.statBlock, applied }).length > 0 ? 'charmImmune' : null;
+  return immuneConditions(['charmed'], { sheet, statBlock: token.statBlock, applied, from: knownTypeOf(user, !!by && (await sheetReadByAll(campaignId, by))) }).length > 0 ? 'charmImmune' : null;
 }

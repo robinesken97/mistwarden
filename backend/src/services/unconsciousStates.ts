@@ -6,6 +6,8 @@
  * One that ends as its holder is incapacitated or silenced (Countercharm) goes the same way, by `endStates`: from
  * services/bindingConditions.ts settleIncapacitated, and as a Silence is put on it (services/effects.ts).
  *
+ * One that ends as its holder attacks or harms an enemy with a spell (Sanctuary) is ended by services/wards.ts.
+ *
  * `endStatesOfUnconscious` ends them there and then: the table's rows, and the entries a player keeps by hand on the sheet's
  * active effects. So a creature healed later is not in them again. Called from services/bindingConditions.ts, wherever a
  * character or a token without a sheet falls to 0 hit points or becomes unconscious. A Rage kept by hand with modifiers or an Armor Class of its own is the player's own work: it stays, and
@@ -27,8 +29,8 @@ import { tell } from './effectClock';
 import { endRows, inForce, sendEffectsState } from './effects';
 
 /** What a creature has come to: who falls unconscious is incapacitated too. */
-type Come = 'unconscious' | 'incapacitated' | 'silenced';
-const OVER: Record<Come, string> = { unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced' };
+type Come = 'unconscious' | 'incapacitated' | 'silenced' | 'harming';
+const OVER: Record<Come, string> = { unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced', harming: 'is over: its holder attacked, or cast a spell on an enemy' };
 /** Whether a state's effect ends with it: a Rage only as its holder falls unconscious. */
 const endsWith = (come: Come) => (effect: Pick<Effect, 'name' | 'inState'>): boolean => (come === 'unconscious' ? endsUnconscious(effect) : effect.inState?.ends?.includes(come) === true);
 

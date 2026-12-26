@@ -251,6 +251,11 @@ export function takeRest(
     restored.push(`Overchannel (${out.overchannelUsed})`);
     delete out.overchannelUsed;
   }
+  // Relentless Rage's DC starts anew.
+  if (out.zeroHpSaves) {
+    restored.push(...Object.entries(out.zeroHpSaves).map(([name, made]) => `${name} (${made})`));
+    delete out.zeroHpSaves;
+  }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
 
   // A pool comes back whole on its rest: "Lay on Hands (15)".
