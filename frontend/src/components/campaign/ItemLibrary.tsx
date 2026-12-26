@@ -29,7 +29,7 @@ import { coinsInWords, priceForRow } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { FilterSelect, SourceFilter, metaNodes, useLibrarySources } from './LibraryRow';
+import { FilterSelect, ICON_PART, SourceFilter, marked, metaNodes, useLibrarySources } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { ItemEffects } from './ItemEffects';
 import { SymbolDisc, SymbolGlyph } from './TokenSymbol';
@@ -47,7 +47,7 @@ import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
-import { fromSources, itemDisplayName, itemKindWord, itemMeta, type MetaPart, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
+import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
@@ -388,19 +388,6 @@ export function ItemText({ campaignId, item }: { campaignId: string | null; item
   return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown terms>{full.data.description}</Markdown></div> : null;
 }
 
-const WORD = '[text-box:trim-both_cap_alphabetic]';
-// A part with a symbol or coin: as tall as the capitals, the symbol over both edges, so its word stands on the other parts' line
-// (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
-const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
-/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
-const marked = (Icon: LucideIcon, word: ReactNode, size = 'size-4.5') => (
-  <span className={cn(ICON_PART, 'gap-1.5')}><Icon className={cn(size, 'shrink-0')} aria-hidden="true" /><span className={WORD}>{word}</span></span>
-);
-
-/** Meta parts as line nodes, an armor's AC with its shield. */
-const armorMarked = (kind: string, meta: MetaPart[]) =>
-  metaNodes(meta).map((node, n) => (kind === 'armor' && /^AC \d/.test(meta[n].text) ? marked(Shield, node) : node));
-
 /**
  * A row's second line: its kind's facts (itemMeta), the price with its coin, and "Hidden". Opened, the line drops what the
  * facts under it repeat (damage, AC, attunement, weight, price) and keeps at least the kind's word.
@@ -416,7 +403,7 @@ export function itemLine(i: ItemSummary, showWeight: boolean, open: boolean, /**
   if (i.requiresAttunement && !meta.some((p) => p.text === 'Attunement')) meta.push({ text: 'Attunement' });
   if (showWeight && facts.weightLb) meta.push({ text: pounds(facts.weightLb) });
   return [
-    ...armorMarked(i.kind, meta).map((node, n) => healing(i, meta[n].text, node)),
+    ...metaNodes(meta).map((node, n) => healing(i, meta[n].text, node)),
     ...(price && priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
     ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5')] : []),
   ];
@@ -498,7 +485,7 @@ function variantValue(base: ItemSummary, bonus: number): string | null {
 }
 
 /** A base's meta line (itemMeta), as its row in the Library reads it: "Heavy | AC 16". */
-const baseParts = (base: ItemSummary) => armorMarked(base.kind, itemMeta(libraryItemFacts(base)));
+const baseParts = (base: ItemSummary) => metaNodes(itemMeta(libraryItemFacts(base)));
 
 /** The name a give writes (services/itemGive.ts), as it is shown: "Breastplate +1", "Adamantine Armor (Breastplate)", or the item's own. */
 function givenName({ item, variant }: Giving): string {
@@ -581,7 +568,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
       // The dice or AC, and the weight where the campaign counts it; the kind is the group's head.
-      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...armorMarked(i.kind, itemMeta(libraryItemFacts(i)).slice(-1)), trackEncumbrance && i.weightLb ? pounds(i.weightLb) : null].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
+      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), trackEncumbrance && i.weightLb ? pounds(i.weightLb) : null].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}

@@ -38,7 +38,7 @@ describe('Temporary HP...', () => {
     const { onTake } = open(10);
     grant('12');
     expect(onTake).not.toHaveBeenCalled();
-    expect(screen.getByText(/already has 10 temporary hit points/)).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('already has 10 temporary hit points');
     expect(screen.getByRole('button', { name: 'Keep 10' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take 12' }));
     expect(onTake).toHaveBeenCalledWith(12);

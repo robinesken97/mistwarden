@@ -66,7 +66,7 @@ export function actionRows(data: FifthEditionCharacterData, { extraAttack, casts
     { name: 'Search', symbol: 'search', line: 'Look for something with Perception or Investigation.', field: skill('perception') },
     { name: 'Use an Object', symbol: 'useObject', line: 'Use a second object this turn, or one that takes an action.' },
     { name: 'Grapple', symbol: 'grapple', line: `${versus.line} ${versus.won}, its speed is 0. Needs a free hand.`, field: versus.field },
-    { name: 'Shove', symbol: 'shove', line: `${versus.line} ${versus.won}, it falls prone or moves 5 ft away.`, field: versus.field },
+    { name: 'Shove', symbol: 'shove', line: `${versus.line} ${versus.won}, it falls Prone or moves 5 ft away.`, field: versus.field },
     { name: 'Two-Weapon Fighting', symbol: Swords, mark: 'bonus', line: `When you take the Attack action with a light melee weapon, attack with another in your other hand, ${twoWeapon ? 'with your modifier to the damage.' : 'without a positive modifier to the damage.'}` },
     { name: 'Opportunity Attack', symbol: Sword, mark: 'reaction', line: 'Make one melee attack when a foe you see leaves your reach.' },
     { name: 'Stand Up', symbol: 'standUp', line: 'Costs half your speed. Dropping prone is free.', field: speed ? feet(Math.floor(speed / 2)) : undefined },

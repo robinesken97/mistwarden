@@ -9,11 +9,14 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, PawPrint } from 'lucide-react';
+import { Check, PawPrint, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Hint } from '@/components/ui/Block';
 import { Select } from '@/components/ui/Input';
+import { ELEMENT_SYMBOLS } from '@/components/ui/nameSymbol';
+import { creatureParts } from '@/components/campaign/identityParts';
+import { InlineGlyph } from '@/components/campaign/OptionIcon';
 import Modal from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -81,7 +84,6 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
   const library = useQuery({ queryKey: ['summon-library', campaignId, spell.name], queryFn: () => libraryFor(campaignId, spell.name), staleTime: 60_000, retry: false });
   const rows = creaturesFor(spell, choice, library.data ?? []);
   const creature = rows.find((c) => c.id === picked) ?? rows[0];
-  const title = choice.maxCr === undefined ? spell.title : `${spell.title} up to CR ${crWord(choice.maxCr)}`;
 
   return (
     <Modal mid open onClose={onClose} title={spell.name} icon={PawPrint} size="sm" phoneSheet fitContent
@@ -112,14 +114,15 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
         {options.length > 1 && (
           <ChoiceSegments label="How many" value={String(option)} options={options.map((o, i) => [String(i), String(o.count)] as const)} onChange={(i) => setAt(Number(i))} />
         )}
-        <RowGroup title={title}>
+        <RowGroup title={spell.title}
+          count={choice.maxCr === undefined ? undefined : <span data-head-value=""><InlineGlyph icon={ELEMENT_SYMBOLS.challenge as LucideIcon}>{`up to CR ${crWord(choice.maxCr)}`}</InlineGlyph></span>}>
           {rows.map((c) => {
             const cr = summonCr(c);
             const on = c.id === creature?.id;
             return (
               <Row key={c.id} as="button" className="w-full text-left" aria-pressed={on} onClick={() => setPicked(c.id)}
                 lead={<TokenSymbolAvatar token={{ name: c.name, statBlock: c.statBlock, characterId: null }} type="npc" disposition="friendly" className="size-10" />}
-                title={c.name} line={cr === null ? undefined : `CR ${crWord(cr)}`}
+                title={c.name} line={cr === null ? undefined : creatureParts([`CR ${crWord(cr)}`])[0]}
                 trailing={<Check className={on ? 'size-5 text-brand-ink' : 'size-5 invisible'} aria-hidden="true" />} />
             );
           })}

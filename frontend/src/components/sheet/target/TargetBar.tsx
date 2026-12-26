@@ -4,7 +4,7 @@
  * the result as the log draws it, the question a hit leaves (Divine Smite) and a refusal. The state is stores/targetStore.ts.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowBigDown, ArrowBigUp, Hourglass, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -343,7 +343,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
   const entry = eventEntry(event.id, event, [], viewer);
   const { together, rows } = linesOf(entry, event);
   const asked = event.awaitsForm?.[0];
-  const question = asked !== undefined && <FormQuestion key={asked} event={event} tokenId={asked} name={nameOf(asked)} symbol={result.source.symbol as ReactElement | null} />;
+  const question = asked !== undefined && <FormQuestion key={asked} event={event} tokenId={asked} name={nameOf(asked)} />;
   const names = entry.rows.map((r) => r.name.text + (r.name.hidden ? ' (hidden)' : '')).join(', ');
   const waits = event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage);
   const turns = !!transformSpell(event.spell?.name);

@@ -4,6 +4,7 @@
  * and what it becomes (utils/restRows.ts). What is no number stays a sentence under them. Both sheets ask with it (useSheetActions).
  */
 import { Feather, Flame, FlameKindling, Heart, HeartPlus, Moon, PawPrint, Sparkles } from 'lucide-react';
+import { slotPart } from '@/components/ui/nameSymbol';
 import type { ReactNode } from 'react';
 import { Button, Modal } from '@/components/ui';
 import { Change, ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
@@ -48,7 +49,7 @@ function Recovery({ name, budget, spent, chosen, onChange }: RestRecovery) {
   const picked = chosen.reduce((sum, level) => sum + level, 0);
   return (
     <div role="group" aria-label={name} className="mt-4 flex flex-col gap-2">
-      <p className="text-sm text-ink-secondary">{name}: {picked} of {budget} slot levels chosen</p>
+      <p className="text-sm text-ink-secondary">{name}: {slotPart(`${picked} of ${budget} slot levels chosen`)}</p>
       <div className="flex flex-wrap gap-2">
         {spent.map(({ level, expended }) => {
           const count = chosen.filter((c) => c === level).length;

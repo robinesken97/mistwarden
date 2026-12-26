@@ -5,8 +5,11 @@
  */
 
 import React, { useEffect, useLayoutEffect, useState } from 'react';
-import { Footprints } from 'lucide-react';
-import { Hint } from '@/components/ui/Block';
+import { Footprints, type LucideIcon } from 'lucide-react';
+import { InlineGlyph } from '@/components/campaign/OptionIcon';
+import { creatureParts } from '@/components/campaign/identityParts';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { ELEMENT_SYMBOLS } from '@/components/ui/nameSymbol';
 import { tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import type { FormShapeActions } from '@/components/character/useSheetForm';
 import type { FormOptionsAck } from '@/services/socket';
@@ -19,19 +22,19 @@ import { PickerDialog } from './LibraryPicker';
 
 /** A short list needs no search field. */
 const SEARCH_FROM = 8;
-/** An 18 px symbol before its word, centred on the word's capitals (rules §5); 2 px nearer on a phone, so two movements share a line at 390. */
-const SYMBOL = 'mr-1 max-sm:mr-0.5 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
+/** An 18 px symbol before its word, centred on the word's capitals (rules §5). */
+const SYMBOL = 'mr-1 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 const BARRED_WORD = { fly: 'flying', swim: 'swimming', climb: 'climbing', burrow: 'burrowing' };
 
 type Listed = Extract<FormOptionsAck, { ok: true }>;
 
-/** What the level allows, in one line: "Beasts up to CR 1/4, no flying or swimming speed."; null where the server left the limit out. */
-export function limitLine({ types, maxCr, noSpeeds }: Listed['limit']): string | null {
-  if (maxCr === undefined) return null;
-  const kinds = types.length ? types.map((t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}s`).join(' or ') : 'Creatures';
-  const cr = maxCr === null ? '' : ` up to CR ${crText(maxCr)}`;
-  const barred = noSpeeds.length ? `, no ${noSpeeds.map((s) => BARRED_WORD[s]).join(' or ')} speed` : '';
-  return `${kinds}${cr}${barred}.`;
+/** What the level allows, as parts of the title's second line: "[gauge] up to CR 1/4 | [wing] no flying speed"; none where the server left the limit out. */
+export function limitParts({ maxCr, noSpeeds }: Listed['limit']): React.ReactNode[] {
+  if (maxCr === undefined) return [];
+  return [
+    ...(maxCr === null ? [] : [<InlineGlyph icon={ELEMENT_SYMBOLS.challenge as LucideIcon}>{`up to CR ${crText(maxCr)}`}</InlineGlyph>]),
+    ...noSpeeds.map((speed) => <><ActionIcon name={speed} size={18} className={SYMBOL} />no {BARRED_WORD[speed]} speed</>),
+  ];
 }
 
 export function FormPicker({ title, subtitle, icon, shape, onClose }: {
@@ -60,20 +63,21 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
     const parts = speedParts(speed, SYMBOL, 18);
     return parts.length || !speed ? parts : [<span key="speed"><Footprints className={SYMBOL} strokeWidth={2} aria-hidden="true" />{speed}</span>];
   };
-  const group = answer?.ok && !answer.limit.types.length ? 'Creatures' : 'Beasts';
-  const limit = answer?.ok ? limitLine(answer.limit) : null;
+  const types = answer?.ok ? answer.limit.types : [];
+  const group = types.length ? types.map((t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}s`).join(' or ') : 'Creatures';
+  const limit = answer?.ok ? limitParts(answer.limit) : [];
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
     id: o.id,
     name: o.name,
     group,
     // The creature's own picture, as its page shows it; else its type's symbol.
     symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: tokenRing(tokenKind('npc', null)), ...CREATURE_DISC },
-    parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedsOf(o.speed)],
+    parts: [...creatureParts([...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : [])]), ...speedsOf(o.speed)],
   }));
   return (
     <PickerDialog
       title={title}
-      subtitle={subtitle}
+      subtitle={limit.length ? [...(typeof subtitle === 'string' ? [subtitle] : subtitle ?? []), ...limit] : subtitle}
       icon={icon}
       what={group.toLowerCase()}
       size="lg"
@@ -88,7 +92,6 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
       onClose={onClose}
       action="Use"
       noSearch={listed.length < SEARCH_FROM}
-      summary={limit && <Hint className="lining-nums">{limit}</Hint>}
     />
   );
 }

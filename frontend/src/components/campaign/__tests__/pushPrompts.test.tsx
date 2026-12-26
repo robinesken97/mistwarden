@@ -16,6 +16,12 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import PushDialog from '../map/PushDialog';
 
+/** A sentence whose elements carry symbols stands in several spans: the whole of it. */
+const said = (text: string) => (_: string, el: Element | null) => {
+  const whole = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ') === text;
+  return !!el && whole(el) && ![...el.children].some(whole);
+};
+
 const token = (id: string, name: string, extra: Partial<Token> = {}): Token => ({
   id, name, imageUrl: '', characterId: null, position: { x: 2, y: 3 }, size: { width: 1, height: 1 },
   layer: TokenLayer.TOKEN, visible: true, type: TokenType.NPC, conditions: [], rotation: 0, controlledBy: null,
@@ -92,14 +98,14 @@ describe('PushCard', () => {
     const onDone = vi.fn();
     render(<PushCard candidate={GRANT} push={push} onDone={onDone} />);
     expect(push).toHaveBeenCalledWith({ mapId: 'm', tokenId: 'gob', fromTokenId: 'ilse', feet: 10, direction: 'away', source: 'Thunderwave', eventId: 'ev1', preview: true });
-    expect(await screen.findByText('Push it up to 10 ft away from Ilse.')).toBeTruthy();
-    expect(screen.getByText('It moves 10 ft.')).toBeTruthy();
+    expect(await screen.findByText(said('Push it up to 10 ft away from Ilse.'))).toBeTruthy();
+    expect(screen.getByText(said('It moves 10 ft.'))).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Push' }));
     const dialog = await screen.findByRole('dialog', { name: 'Push Goblin' });
     expect(dialog).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '5' } });
-    await screen.findByText('It moves 5 ft.');
+    await screen.findByText(said('It moves 5 ft.'));
     const pushButtons = screen.getAllByRole('button', { name: 'Push' });
     await act(async () => { fireEvent.click(pushButtons[pushButtons.length - 1]); });
     await waitFor(() => expect(onDone).toHaveBeenCalled());
@@ -132,7 +138,7 @@ describe('TablePushPrompts', () => {
     expect(useTableChrome.getState().waiting).toBe(0);
     await act(async () => { grant(walked(10)); });
     expect(useTableChrome.getState().waiting).toBe(1);
-    expect(document.querySelector('[data-push-card]')?.textContent).toContain('Push it up to 10 ft');
+    expect(document.querySelector('[data-push-card]')?.textContent?.replace(/\u00a0/g, ' ')).toContain('Push it up to 10 ft');
     useCombatEvents.setState({ events: {} });
   });
 });
@@ -141,9 +147,9 @@ describe('PushDialog with a grant', () => {
   it('keeps more feet than the grant from being sent, and says so', async () => {
     const push = vi.fn(async (data: ForcedMoveRequest) => walked(data.feet));
     render(<PushDialog token={GOBLIN} mapId="m" origins={[ILSE]} push={push} grant={GRANT} onClose={vi.fn()} />);
-    await screen.findByText('It moves 10 ft.');
+    await screen.findByText(said('It moves 10 ft.'));
     fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '15' } });
-    expect(await screen.findByText('Thunderwave pushes at most 10 ft.')).toBeTruthy();
+    expect(await screen.findByText(said('Thunderwave pushes at most 10 ft.'))).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Push' }) as HTMLButtonElement).disabled).toBe(true);
     expect(push.mock.calls.every(([data]) => data.feet <= 10 && data.eventId === 'ev1' && data.fromTokenId === 'ilse' && data.direction === 'away')).toBe(true);
   });

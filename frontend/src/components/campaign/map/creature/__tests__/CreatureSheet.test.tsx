@@ -280,7 +280,7 @@ describe('a creature a spell has turned', () => {
       effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true } }] as never });
     fight(17);
     const card = open({ statBlock: snake as never, hp: { current: 2, max: 2, temp: 4 }, turned });
-    expect(card).toHaveTextContent('Polymorph, 18 min left. Ends when the beast has 0 hit points, after 1 hour or with the caster\'s concentration.');
+    expect(card).toHaveTextContent('Polymorph18 min leftEnds when the beast has 0 hit points, after 1 hour or with the caster\'s concentration.');
     const pages = within(within(card).getByRole('group', { name: 'Which sheet' }));
     expect(pages.getByRole('button', { name: /Poisonous Snake/ })).toHaveAttribute('aria-pressed', 'true');
     expect(card).not.toHaveTextContent('CR 14');

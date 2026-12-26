@@ -12,6 +12,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { isPrepared, spellCostKind } from '@/utils/rules/fifthEdition';
 import { castSlots, levelName } from '@/utils/sheetMechanics';
 import { linkRows, spellsRows } from '../tab-spells/model';
+import RuleText from '@/components/ui/RuleText';
 
 export interface ReadySpell { id?: string; name: string; slotLevel?: number }
 
@@ -42,7 +43,7 @@ export default function ReadySpellChoice({ sheet, campaignId, value, onChange }:
           </Select>
         )}
       </span>
-      {value && <Hint>{value.slotLevel === undefined ? 'It is held by concentration' : 'Its slot is spent now and it is held by concentration'} until your next turn.{held ? ` Ends the concentration on ${held}.` : ''}</Hint>}
+      {value && <Hint><RuleText text={`${value.slotLevel === undefined ? 'It is held by concentration' : 'Its slot is spent now and it is held by concentration'} until your next turn.${held ? ` Ends the concentration on ${held}.` : ''}`} /></Hint>}
     </>
   );
 }

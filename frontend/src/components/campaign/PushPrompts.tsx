@@ -26,6 +26,7 @@ import PromptCard from '@/components/ui/PromptCard';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Hint } from '@/components/ui/Block';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import RuleText from '@/components/ui/RuleText';
 
 /** The spells whose event grants a push, by lower-case name, as the server's PUSH_RULES (backend services/pushGrants.ts). */
 export const PUSH_SPELLS: Readonly<Record<string, { source: string; feet: number; direction: 'away' | 'toward'; on: 'fail' | 'hit' }>> = {
@@ -119,7 +120,7 @@ export function PushCard({ candidate, push, onDone, frame = (card) => card }: {
         lead={candidate.on === 'fail'
           ? <><Who>{name}</Who> fails its save against <What>{candidate.source}</What>.</>
           : <><Who>{tokenDisplayName(caster)}</Who> hits <What>{name}</What> with <What>Eldritch Blast</What>.</>}
-        note={`${verb} it up to ${candidate.feet} ft ${candidate.direction === 'away' ? 'away from' : 'toward'} ${tokenDisplayName(caster)}.`}
+        note={<><RuleText text={`${verb} it up to ${candidate.feet}\u00a0ft ${candidate.direction === 'away' ? 'away from' : 'toward'}`} /> {tokenDisplayName(caster)}.</>}
         primary={{ label: verb, onClick: () => setOpen(true) }}
         secondary={{ label: 'Skip', onClick: onDone }}
       >

@@ -96,6 +96,7 @@ import { speciesNamesOf } from '@/utils/featPrerequisite';
 import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
+import RuleText from '@/components/ui/RuleText';
 
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -803,7 +804,7 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, a
   const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
   return (
     <StepColumns halves aside={(
-      <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? `Current hit points rise by ${gained} too.` : undefined}>
+      <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? <RuleText text={`Current hit points rise by ${gained} too.`} /> : undefined}>
         <Gains rows={[
           // The die's value, then everything added to it: the lines add up to what is gained.
           { key: 'die', icon: dieIcon(die), label: mode === 'average' ? `Hit die d${die}, average` : `Hit die d${die}, rolled`, now: mode === 'average' ? averageHitDie(die) : rolled ? roll : '–' },

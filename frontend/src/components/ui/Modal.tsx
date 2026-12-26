@@ -74,7 +74,7 @@ export interface ModalProps {
   /** Buttons before the X of a plain head (HEAD_ACTION). */
   headActions?: React.ReactNode;
   /** A line under the title of the plain, left-aligned head; several parts are set apart by short hairlines. */
-  subtitle?: string | readonly string[];
+  subtitle?: string | readonly React.ReactNode[];
   /** A title of one or two lines, 20 px apart and on the tile's middle (the log sketch's questions). */
   titleCentred?: boolean;
   /** A window with labelled boxes: labels, values and notes stand in the middle (index.css .fields-mid). Lists and switch rows stay left. */
@@ -143,7 +143,7 @@ const headAlign = (tile: unknown, subtitle: unknown, centred?: boolean, titleIco
 export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, centred, titleId, titleIcon, titleRef, baselineRef, as: Heading = 'h2' }: {
   /** 'h1' where the heading is a page's own (the sign-in cards). */
   as?: 'h1' | 'h2';
-  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; titleTip?: string; subtitle?: string | readonly string[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; titleTip?: string; subtitle?: string | readonly React.ReactNode[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
 }) {
   const words = titleTip ? <Tooltip content={titleTip} side="bottom" tap className="inline!">{title}</Tooltip> : title;

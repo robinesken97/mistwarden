@@ -16,9 +16,9 @@ import SmiteIcon from './SmiteIcon';
 export function CastSymbol({ name, className }: { name: string; className: string }) {
   const { src, mark, damage, smite } = spellSymbolPick({ name });
   if (smite !== undefined) return <SmiteIcon sign={smite} className={cn(className, 'text-ink')} />;
-  if (mark || damage) return <span aria-hidden="true" className={cn(className, 'inline-grid text-ink [&>*]:size-full!')}>{mark ? <SpellMarkIcon mark={mark} size={16} /> : damage && <DamageTypeIcon type={damage} size={16} />}</span>;
+  if (mark || damage) return <span aria-hidden="true" className={cn('inline-grid text-ink [&>*]:size-full!', className)}>{mark ? <SpellMarkIcon mark={mark} size={16} /> : damage && <DamageTypeIcon type={damage} size={16} />}</span>;
   const mask = { maskImage: `url("${src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
-  return <span aria-hidden="true" className={cn(className, 'bg-ink')} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;
+  return <span aria-hidden="true" className={cn('bg-current text-ink', className)} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;
 }
 const SYMBOL_CLASS = cn('mr-1 inline-block size-4', ICON_ON_CAPS_16);
 

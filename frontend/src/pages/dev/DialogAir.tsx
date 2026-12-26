@@ -19,21 +19,19 @@ import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { ClassListRow } from '@/types/classes';
-import { Eye, Heart, Images, List, PanelLeftClose } from 'lucide-react';
+import { Eye, Images, List, PanelLeftClose } from 'lucide-react';
 import { Avatar, StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import Button from '@/components/ui/Button';
+import { Revival } from '@/components/sheet/states/HeadDown';
 import { BlockHeader } from '@/components/ui/Block';
 import { PanelHeader } from '@/components/ui/PanelHeader';
-import Modal, { ModalLead } from '@/components/ui/Modal';
+import Modal from '@/components/ui/Modal';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { spellSymbol } from '@/utils/libraryRowContent';
 
 const WHICH = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('c') ?? 'class-icon';
 const noop = () => {};
 
 const PLAYERS = [['Jonas', 'Paladin 5', true], ['Mira', 'Wizard 5', true], ['Tomasz', 'Fighter 5', false], ['Lukas', 'Rogue 5', false]] as const;
-const REVIVALS = [['Revivify', '1 HP', 'No penalty', '1 minute'], ['Raise Dead', '1 HP', '\u22124 penalty', '10 days'], ['Resurrection', 'All HP', '\u22124 penalty', '100 years'], ['True Resurrection', 'All HP', 'No penalty', '200 years']] as const;
 
 // The two sketch samples stand as opened by a click, as the sketches draw them: no focus ring on the X (useFocusTrap).
 if ((WHICH === 'who' || WHICH === 'revive') && typeof document !== 'undefined') document.dispatchEvent(new Event('pointerdown'));
@@ -64,18 +62,7 @@ export default function DialogAir() {
       </div>
     );
   }
-  if (WHICH === 'revive') {
-    return (
-      <Modal open onClose={noop} title="Revive Aldric" icon={Heart} size="sm" footer={<Button variant="soft">Cancel</Button>}>
-        <ModalLead>A penalty falls by 1 after each long rest.</ModalLead>
-        <ul aria-label="Revival spells" className="row-list row-list-ruled border-b border-hairline">
-          {REVIVALS.map(([name, ...parts]) => (
-            <StaticLibraryRow key={name} symbol={<SymbolDisc {...spellSymbol({ name, school: 'necromancy' })} className="size-10" />} name={name} parts={[...parts]} slots={[{ width: 72, node: <Button variant="soft" className="w-full">Use</Button> }]} />
-          ))}
-        </ul>
-      </Modal>
-    );
-  }
+  if (WHICH === 'revive') return <Revival name="Aldric" open onClose={noop} death={{ revive: noop } as never} />;
   if (WHICH === 'import-book') return <ImportBookDialog open onClose={noop} onImported={noop} />;
   if (WHICH === 'shortcuts') return <ShortcutsPanel open onClose={noop} role="GM" />;
   if (WHICH === 'template') return <NewCharacterTemplateModal onClose={noop} onCreated={noop} />;

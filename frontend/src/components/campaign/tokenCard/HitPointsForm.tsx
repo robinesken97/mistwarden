@@ -24,7 +24,10 @@
 // ============================================
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { EyeOff } from 'lucide-react';
+import { EyeOff, Heart } from 'lucide-react';
+import DiceTerm from '@/components/ui/DiceTerm';
+import RuleText from '@/components/ui/RuleText';
+import { InlineGlyph } from '@/components/campaign/OptionIcon';
 import socket from '@/services/socket';
 import api from '@/services/api';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -277,16 +280,18 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             className="input-field input-field-number h-11 w-full rounded-xl border-transparent px-4! text-base tabular-nums"
           />
           {falling
-            ? <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{fallDice && 'expression' in fallDice ? `${fallDice.expression} bludgeoning` : 'Under 10 ft: no damage'}</span>
+            ? <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{fallDice && 'expression' in fallDice
+              ? <DiceTerm size={18} groups={[{ expression: fallDice.expression, type: 'bludgeoning' }]} />
+              : <RuleText text={'Under 10\u00a0ft: no damage.'} />}</span>
             : mode === 'damage'
             ? <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />
             // What the amount does, beside it, so the box does not stand alone in an empty row.
-            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has.` : 'Temporary HP do not add up.'}</span>}
+            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? <InlineGlyph icon={Heart}>{`HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}`}</InlineGlyph> : hp.temp > 0 ? `Replaces the ${hp.temp} it has.` : 'Temporary HP do not add up.'}</span>}
         </div>
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
           <BlockRows>
-            <Row lead={<ActionDisc name="fall" />} title="Fall" line="1d6 per 10 ft, at most 20d6. Lands prone."
+            <Row lead={<ActionDisc name="fall" />} title="Fall" line={<RuleText text={'1d6 per 10\u00a0ft, at most\u00a020d6. Lands Prone.'} />}
               trailing={<OnOff label="Fall" checked={fall} onChange={setFall} />} />
           </BlockRows>
         )}

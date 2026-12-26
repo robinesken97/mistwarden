@@ -173,7 +173,7 @@ describe('the treasure of a roll', () => {
     api.giveLoot.mockResolvedValue({ characterIds: [] });
     const dialog = await rollLoot();
     expect(dialog).toHaveTextContent('5 gp does not divide, one gets 1 gp more.');
-    expect(dialog).toHaveTextContent('+3 gp');
+    expect(dialog).toHaveTextContent('+3 GP');
     expect(dialog).toHaveTextContent('3 things go to nobody yet.');
     chooseOption(within(dialog).getByRole('combobox', { name: 'Who gets Potion of Healing' }), 'maren');
     expect(dialog).toHaveTextContent('1 thing goes to nobody yet.');

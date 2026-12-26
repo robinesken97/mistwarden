@@ -15,6 +15,7 @@ import { Fragment, useId, useState } from 'react';
 import { Heart, ShieldPlus } from 'lucide-react';
 import { Button, Field, Hint, Input, Modal } from '@/components/ui';
 import { grantTemporaryHitPoints, MAX_TEMPORARY_HIT_POINTS } from '@/utils/rules/hitPoints';
+import RuleText from '@/components/ui/RuleText';
 
 interface TemporaryHpDialogProps {
   /** Who gets them, as this viewer may name them. */
@@ -84,8 +85,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
     <Modal mid open onClose={onClose} title="Temporary hit points" icon={ShieldPlus} size="sm" footer={footer}>
       {choice ? (
         <Hint id={questionId} className="text-ink-secondary!">
-          {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
-          {choice.keep} they have, or take the {choice.take} new ones.
+          {name} <RuleText text={`already has ${choice.keep} temporary hit points. Temporary hit points don't add together: keep the ${choice.keep} they have, or take the ${choice.take} new ones.`} />
         </Hint>
       ) : (
         <form id={formId} onSubmit={submit}>
