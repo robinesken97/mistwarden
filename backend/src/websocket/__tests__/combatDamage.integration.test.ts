@@ -19,6 +19,7 @@ import { toJson } from '../../utils/prisma-json';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, getState, setState, startTurn, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import * as websocket from '../utils';
 import { openCombatEvents } from '../../services/combatEvents';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { CLOSING, refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
@@ -250,9 +251,18 @@ describe('the answer', () => {
     expect(await used()).toBe(1);
     await until(() => heard.alice.some(([e]) => e === 'character.updated'), 'her sheet with the slot taken');
 
+    // The table not told of the sheet leaves the paid hit to go on.
+    const told = jest.spyOn(websocket, 'emitCharacterUpdated').mockRejectedValueOnce(new Error('not told'));
+    const untold = await waits(await strike());
+    expect(await answer('alice', untold, [smite({ spend: 1 })])).toEqual({ ok: true });
+    await until(() => gmLast(untold)?.stage === 'resolved', 'the hit gone on');
+    expect(told).toHaveBeenCalled();
+    told.mockRestore();
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+
     await automation({ effects: 'auto', slotsOnCast: 'manual' });
     expect(await answer('gm', await waits(await strike()), [smite({ spend: 1 })])).toEqual({ ok: true });
-    expect(await used()).toBe(1);
+    expect(await used()).toBe(0);
   });
 
   it('doubles the dice of what is added on a critical hit', async () => {

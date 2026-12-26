@@ -292,6 +292,10 @@ describe('a spell cast with Ready', () => {
     expect((await call(player, 'combat.request', request)).error).toBe('A creature in a form cannot cast spells');
     const put = (more: Record<string, unknown> = {}) => call(player, 'effect.apply', { targets: [{ characterId: charId }], sourceCharacterId: charId, effect: { name: 'Rare Burst', source: { kind: 'spell', name: 'Rare Burst' }, modifiers: [], duration: { rounds: 10 } }, ...more });
     expect((await put()).error).toBe('A creature in a form cannot cast spells');
+    // A cast of the spell from before this one is not named again.
+    const { data } = await prisma.combatEvent.findUniqueOrThrow({ where: { id: cast.eventId } });
+    const older = await prisma.combatEvent.create({ data: { campaignId, data: data as object, createdAt: new Date(Date.now() - 60_000) } });
+    expect((await put({ castEventId: older.id })).error).toBe('A creature in a form cannot cast spells');
     expect((await put({ castEventId: cast.eventId })).error).toBeUndefined();
   });
 

@@ -366,7 +366,7 @@ export async function castInFormRefusal(campaignId: string, spell: NonNullable<C
 /**
  * castInFormRefusal for `effect.apply`: why a player may not put on the effect of a spell their own character casts in a form,
  * or null. A spell held since before the form (readied, its casting under way) goes on, and so does the effect of a cast
- * the server accepted in Wild Shape (`castEventId`): a held spell is held no more once let go.
+ * the server accepted in Wild Shape (`castEventId`, the caster's latest of that spell): a held spell is held no more once let go.
  */
 export async function effectInFormRefusal(member: EffectMember, data: EffectApply): Promise<string | null> {
   const { sourceCharacterId: id, effect: { source } } = data;
@@ -378,7 +378,14 @@ export async function effectInFormRefusal(member: EffectMember, data: EffectAppl
   const held = sheet?.concentration;
   if (held?.holding && concentratesOn({ concentration: { ...held, holding: undefined } }, source)) return null;
   const cast = form.mind === 'own' && data.castEventId ? await readEvent(member.campaignId, data.castEventId) : null;
-  if (cast?.actor?.characterId === id && cast.spell && concentratesOn({ concentration: { spell: cast.spell.name, librarySpellId: cast.spell.id } }, source)) return null;
+  if (cast?.actor?.characterId === id && cast.spell && concentratesOn({ concentration: { spell: cast.spell.name, librarySpellId: cast.spell.id } }, source)) {
+    // Only the caster's latest cast of it: an older one, from before the form, is not named again.
+    const latest = await prisma.combatEvent.findFirst({
+      where: { campaignId: member.campaignId, AND: [{ data: { path: ['actor', 'characterId'], equals: id } }, { data: { path: ['spell', 'name'], equals: cast.spell.name } }] },
+      orderBy: { createdAt: 'desc' }, select: { id: true },
+    });
+    if (latest?.id === data.castEventId) return null;
+  }
   return castInFormRefusal(member.campaignId, { name: source.name }, sheet, form.mind, false);
 }
 
@@ -1303,8 +1310,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
 
     await concentrate();
     // The same answer for an area over only creatures the asker is not sent as for one over none (above).
+    // Judged as not waiting: a player is sent nothing of an announced event, and "nobody" would say that somebody can counter it.
     const seesNobody = request.kind === 'save' && !!request.area && !(await viewersFor(campaignId, event, [member])
-      .then((viewerOf) => projectCombatEvent(event, viewerOf(member))?.targets.length)
+      .then((viewerOf) => projectCombatEvent({ ...event, announced: undefined }, viewerOf(member))?.targets.length)
       .catch((err) => { logger.warn('combat event: who the asker sees in the area not read', { err, campaignId, eventId: event.id }); return 1; }));
     const done = { ok: true as const, eventId: event.id, groupId: groupOf, ...(seesNobody && { nobody: true as const }) };
     if (!readsSheet && piece?.offer) void bestEffort('ammo.offer', () => offerShot(io, campaignId, piece.offer!));
@@ -3325,7 +3333,8 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
     if (error instanceof NotPaid) return error.message;
     throw error;
   }
-  if (paid) await emitCharacterUpdated(campaignId, paid, { characterId: paid.id, userId: member.userId, tokensChanged: false });
+  const written = paid;
+  if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
   return null;
 }
 
