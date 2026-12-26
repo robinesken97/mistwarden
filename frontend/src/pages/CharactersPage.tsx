@@ -233,7 +233,7 @@ export default function CharactersPage() {
   return (
     <PageFrame
       icon={UserRound}
-      title="My Characters"
+      title="My characters"
       subtitle="Manage your character library."
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
@@ -253,7 +253,7 @@ export default function CharactersPage() {
     >
       {/* Import and Create stand here for an empty list too, so the empty state below repeats neither. */}
       {!loading && (
-        <div className="flex gap-2 pt-4 max-md:*:flex-1">
+        <div className="flex justify-end gap-2 pt-4 max-md:*:flex-1">
           <Button variant="soft" icon={Upload} onClick={() => setShowImportModal(true)}>Import</Button>
           <Button variant="soft-accent" icon={Plus} onClick={() => setShowChooser(true)}>Create character</Button>
         </div>

@@ -696,7 +696,7 @@ export default function ProfilePage() {
                   />
                   <p className="text-right text-sm text-ink-muted">{displayName.length} of {DISPLAY_NAME_MAX_LENGTH}</p>
                 </SettingsField>
-                <SettingsField label={<>Bio <span className="font-normal text-ink-muted">(optional)</span></>} htmlFor="profile-bio">
+                <SettingsField label={<>Bio <span className="font-normal text-ink-muted">(optional)</span></>} htmlFor="profile-bio" className="fields-mid">
                   <textarea
                     id="profile-bio"
                     value={bio}
