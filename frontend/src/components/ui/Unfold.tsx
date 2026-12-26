@@ -83,6 +83,15 @@ export default function Unfold({ open, className, children, ...rest }: { open: b
     };
   };
 
+  // In a column the two boxes are columns of its gap too, so what stands in them stands as far apart as before (index.css).
+  // Ahead of the next effect, which measures.
+  useLayoutEffect(() => {
+    const parent = outer.current?.parentElement;
+    if (!parent) return;
+    const { display, flexDirection } = getComputedStyle(parent);
+    outer.current!.toggleAttribute('data-column', display.endsWith('flex') && flexDirection === 'column');
+  }, [held]);
+
   useLayoutEffect(() => {
     if (was.current === open) return;
     was.current = open;
@@ -115,8 +124,9 @@ export default function Unfold({ open, className, children, ...rest }: { open: b
       const now = content.getBoundingClientRect().height;
       const before = height.current;
       height.current = now;
-      // Not under someone's fingers: a text field that grows with what is typed must not lag.
-      if (!was.current || Math.abs(now - before) < 1 || content.contains(document.activeElement) || still()) return;
+      // Not under someone's fingers: a text field that grows with what is typed must not lag. Nor while a row opened
+      // inside moves: this box simply takes its height, frame by frame.
+      if (!was.current || Math.abs(now - before) < 1 || content.contains(document.activeElement) || content.querySelector('[data-unfolding]') || still()) return;
       move(now, anim.current?.playState === 'running' ? undefined : before);
     });
     watch.observe(content);

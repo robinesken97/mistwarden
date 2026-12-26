@@ -1155,6 +1155,7 @@ select:not([multiple], [size]) {
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
 /* The same through the two boxes of what a row or a head opens (ui/Unfold). */
+[data-unfold][data-column], [data-unfold][data-column] > div { display: flex; flex-direction: column; gap: inherit; }
 /* A closing one no longer counts, and the head after it eases with it. */
 [data-unfold] + .group-head { transition: margin-top .18s ease-out; }
 [data-unfold]:not([inert]):has(> * > :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > * > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child, > * > :not(.row-list):last-child > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,

@@ -73,6 +73,33 @@ describe('Unfold', () => {
     expect(animate.mock.calls[1][0][1].marginBottom).toBe('-12px');
   });
 
+  it('stands as a column of the same gap in a column, and only there', () => {
+    const view = render(<div style={{ display: 'flex', flexDirection: 'column' }}>{ui(true)}</div>);
+    expect(screen.getByRole('button').closest('[data-unfold]')!.hasAttribute('data-column')).toBe(true);
+    view.unmount();
+    render(<div>{ui(true)}</div>);
+    expect(screen.getByRole('button').closest('[data-unfold]')!.hasAttribute('data-column')).toBe(false);
+  });
+
+  it('follows late content, but leaves a row opened inside to move on its own', () => {
+    const watchers: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(changed: () => void) { watchers.push(changed); } observe() {} disconnect() {} });
+    let height = 100;
+    const measured = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ height }) as DOMRect);
+    const nested = (open: boolean) => <Unfold open>{ui(open)}</Unfold>;
+    const view = render(nested(false));
+    view.rerender(nested(true));
+    expect(animate).toHaveBeenCalledTimes(1);
+    height = 140;
+    watchers[0]();
+    expect(animate).toHaveBeenCalledTimes(1);
+    finish();
+    height = 160;
+    watchers[0]();
+    expect(animate).toHaveBeenCalledTimes(2);
+    measured.mockRestore();
+  });
+
   it('does not move at all for reduced motion', () => {
     reduced(true);
     const view = render(ui(false));
