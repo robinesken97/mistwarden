@@ -48,6 +48,7 @@ import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
+import { canControlToken } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
 import { formOf } from './transform';
@@ -142,6 +143,12 @@ export async function takeThrown(actor: ItemActor, characterId: string, name: st
     if (index === null) return actor.role === 'GM' ? { ok: true, inventory: null, warning: `No ${name} left` } : refuse(`No ${name} left`);
     return spending ? { ok: true, ...afterUse(sheet, useUpOne(inventory, index), index), piece: { characterId, row: inventory[index] } } : { ok: true, inventory: null };
   });
+}
+
+/** Whether this member may act with a token of the character on the current map: what its attack needs is then used up as for its owner. */
+export async function controlsCharacter(actor: ItemActor, characterId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMap: { select: { tokens: true } } } });
+  return readTokens(campaign?.currentMap?.tokens ?? []).some((t) => t.characterId === characterId && t.visible !== false && canControlToken(actor.role, t.controlledBy, actor.userId));
 }
 
 /**

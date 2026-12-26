@@ -9,7 +9,7 @@ import { DiceParserError } from '../../utils/dice-parser';
 import logger from '../../utils/logger';
 import { withinCeiling } from '../shared';
 import { rollForMember } from '../../services/dice';
-import { fireShot, type ItemActor } from '../../services/itemUse';
+import { controlsCharacter, fireShot, type ItemActor } from '../../services/itemUse';
 import { DiceRollSchema } from '../../validators/dice';
 import { spendRefusal } from '../../utils/featureSpend';
 import { canRollDice } from '../../services/permissions';
@@ -20,9 +20,11 @@ async function firedBy(data: unknown, roller: ItemActor) {
   const roll = DiceRollSchema.safeParse(data).data;
   if (roll?.kind !== 'attack' || !roll.shot || roll.extraD20 || roll.dieAction) return {};
   try {
-    if (await spendRefusal(roller, roll.shot.characterId, 'ammunition')) return {};
+    // Whoever controls the character fires its ammunition too, and is not told how much is left of what was taken.
+    const barred = await spendRefusal(roller, roll.shot.characterId, 'ammunition');
+    if (barred && (barred.status === 404 || !(await controlsCharacter(roller, roll.shot.characterId)))) return {};
     const fired = await fireShot(roller, roll.shot.characterId, roll.shot.attack);
-    return fired?.ok ? { ...(fired.warning && { warning: fired.warning }), ...(fired.offer && { ammo: fired.offer }) } : {};
+    return fired?.ok ? { ...(!barred && fired.warning && { warning: fired.warning }), ...(fired.offer && { ammo: fired.offer }) } : {};
   } catch (error) {
     logger.error('dice.roll ammunition failed', { err: error });
     return {};

@@ -944,7 +944,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ? throwOf(request, actorSheet.data, { actor, target: targets[0].token, map: { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }, seen: checked.seen }) : null;
   if (typeof thrown === 'string') return refuse(thrown);
   if (thrown) request = thrown.request;
-  // Whoever does not read the sheet (another who controls the token) learns neither rage nor ammunition from the answer.
+  // Whoever does not read the sheet (another who controls the token) learns neither rage nor how much ammunition is left from the answer; a piece only suggested is offered to who attacked.
   const readsSheet = member.role === 'GM' || actorSheet?.userId === member.userId;
   // A raging caster is told, never refused. Before the empty area's answer, which must read as any other.
   const raging = request.spell && actorSheet && readsSheet ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
@@ -1106,7 +1106,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
   const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
-  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
+  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   const pay = ask?.pay ?? materials?.pay;
