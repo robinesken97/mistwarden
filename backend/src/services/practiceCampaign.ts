@@ -68,7 +68,9 @@ import { CreateItemSchema } from '../validators/items';
 import { CreateSpellSchema } from '../validators/spells';
 import { EffectApplySchema } from '../validators/effects';
 import { srdSpellEffect } from '../utils/rules/effects/srdSpells';
-import { applyEffect } from './effects';
+import { applyEffect, endRows, resendEffects } from './effects';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
@@ -95,7 +97,7 @@ import { rollForMember } from './dice';
 import { addCombatant, setInitiative, startCombat } from './initiative';
 import { areaStored } from './mapAreas';
 import { clearState as clearCombatState } from '../websocket/initiativeState';
-import { sendSystemMessage } from '../websocket/utils';
+import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
 
 /** Where the bundled pictures are: backend/assets/practice, beside src and dist alike. */
 export const PRACTICE_PICTURES_DIR = path.resolve(__dirname, '../../assets/practice');
@@ -984,11 +986,33 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
 export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reason: 'not-found' | 'not-practice' };
 
 /**
+ * End every effect of the campaign and every concentration its sheets hold,
+ * by the paths a table's own end takes, so what they set goes with them:
+ * conditions, a changed form, control handed over. No end hook runs (Haste's
+ * lethargy would be a new effect). Before the content is written again, which
+ * gives Practice Scout its concentration anew; seedPracticeTable then puts the
+ * running effect on.
+ */
+async function endAllEffects(campaignId: string): Promise<void> {
+  const ended: EndedRow[] = [];
+  const count = await endRows(prisma, { campaignId }, ended);
+  await clearEffectConditions(ended, { endHooks: false, spellOver: true });
+  // A spell held with no effect to it: its areas go with the maps.
+  const characters = await prisma.character.findMany({ where: { campaignId }, select: { id: true, data: true } });
+  for (const { id, data } of characters) {
+    if (!(data as { concentration?: unknown } | null)?.concentration) continue;
+    const { character } = await endConcentrationOf(campaignId, { characterId: id }, (sheet) => !!(sheet as { concentration?: unknown } | null)?.concentration);
+    await emitCharacterUpdated(campaignId, character, { characterId: id, userId: character.userId, tokensChanged: false });
+  }
+  if (count > 0) await resendEffects(campaignId);
+}
+
+/**
  * Put a practice campaign back as it was made. Its maps go, and with them
  * their drawings, spell areas and explored memory; its notes, gallery,
  * token templates, own items and spells and ended sessions go (a session still open stays); its
  * dice history is cleared (the watermark the dice panel's clear sets) and
- * its chat, attacks, casts and effects deleted; the atmosphere is set again. The members, their characters and the campaign's
+ * its chat, attacks and casts deleted and its effects ended (endAllEffects); the atmosphere is set again. The members, their characters and the campaign's
  * own pictures and document stay, the document's text put back; the sample
  * character's sheet is put back, or the character made again if it was
  * deleted. The initiative order, chat and dice log are the caller's to set
@@ -1017,6 +1041,7 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
   const stored: StoredPicture[] = [];
   try {
     for (const key of PICTURE_KEYS) if (!kept[key]) stored.push(await storePicture(key, campaignId, gmId));
+    await endAllEffects(campaignId);
     const outcome = await prisma.$transaction(async (tx): Promise<ResetOutcome> => {
       // Under the campaign's row lock, which making a map current and deleting one also take.
       const [row] = await tx.$queryRaw<Array<{ isPractice: boolean }>>`SELECT "isPractice" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
@@ -1034,8 +1059,6 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       await tx.message.deleteMany({ where: { campaignId } });
       // Attacks and casts outlive their map too: one not yet applied would still wait on the table.
       await tx.combatEvent.deleteMany({ where: { campaignId } });
-      // Effects outlive their map, so they are taken off; seedPracticeTable puts the running one on again.
-      await tx.activeEffect.deleteMany({ where: { campaignId } });
       // A session still open (running or paused) stays, so the campaign's status keeps matching it.
       await tx.session.deleteMany({ where: { campaignId, endedAt: { not: null } } });
       if (handbook) await tx.asset.update({ where: { id: handbook.id }, data: { fileSize: handbookText?.length ?? 0, name: PICTURES.handbook.name } });

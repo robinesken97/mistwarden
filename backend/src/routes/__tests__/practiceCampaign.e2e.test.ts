@@ -23,6 +23,9 @@ import { WallSegmentsArraySchema, LightSourcesArraySchema } from '../../validato
 import { ImportFogSchema, CampaignSettingsSchema } from '../../validators/campaignImport';
 import { validateCharacterData } from '../../validators/game-systems';
 import { deriveAttacks } from '../../utils/rules/effects/attacks';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { EffectApplySchema } from '../../validators/effects';
+import { applyEffect } from '../../services/effects';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
@@ -247,6 +250,51 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(after.characters.find((c) => c.id === heroId)!.data).toMatchObject({ darkvisionFeet: 60 });
     // The pictures are used again, not stored anew.
     expect(after.assets.map((a) => a.id).sort()).toEqual(before.assets.map((a) => a.id).sort());
+  });
+
+  describe('effects a reset ends', () => {
+    type Held = { conditions?: string[]; concentration?: unknown };
+    const dataOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as Held;
+    /** A practice campaign, its DM, and two characters of a member's own, who keep their sheets through a reset. */
+    const table = async (name: string) => {
+      const gm = await signIn(`${name} DM`);
+      const player = await signIn(`${name} Player`);
+      const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+      await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+      const own = (label: string, data: object = {}) =>
+        prisma.character.create({ data: { userId: player.id, campaignId, name: label, data, gameSystem: 'FIFTH_EDITION' } });
+      const reset = async () => expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(200);
+      return { member: { campaignId, userId: gm.id, role: 'GM' }, campaignId, own, reset };
+    };
+
+    it('takes a condition off a member’s own character, and ends the concentration that held it', async () => {
+      const { member, campaignId, own, reset } = await table('Practice Held');
+      const caster = await own('Own Caster', { concentration: { spell: 'Hold Person', startedAt: new Date().toISOString() } });
+      const held = await own('Own Held');
+      const applied = await applyEffect(io, member, EffectApplySchema.parse({
+        targets: [{ characterId: held.id }], effect: srdSpellEffect('Hold Person'), sourceCharacterId: caster.id, concentration: true,
+      }));
+      expect(applied).toMatchObject({ ok: true });
+      expect((await dataOf(held.id)).conditions).toEqual(['paralyzed']);
+
+      await reset();
+
+      expect((await dataOf(held.id)).conditions ?? []).toEqual([]);
+      expect((await dataOf(caster.id)).concentration ?? null).toBeNull();
+      expect(await prisma.activeEffect.count({ where: { campaignId, OR: [{ targetCharacterId: held.id }, { concentrationOf: caster.id }] } })).toBe(0);
+    });
+
+    it('ends a spell a member’s own character holds with no effect to it, and runs the practice one again', async () => {
+      const { campaignId, own, reset } = await table('Practice Held Alone');
+      const caster = await own('Own Caster', { concentration: { spell: 'Fog Cloud', startedAt: new Date().toISOString() } });
+
+      await reset();
+
+      expect((await dataOf(caster.id)).concentration ?? null).toBeNull();
+      const scout = await prisma.character.findFirstOrThrow({ where: { campaignId, name: PRACTICE_SCOUT_NAME } });
+      expect((scout.data as Held).concentration).toMatchObject({ spell: PRACTICE_CONCENTRATION });
+      expect(await prisma.activeEffect.findMany({ where: { campaignId } })).toEqual([expect.objectContaining({ concentrationOf: scout.id })]);
+    });
   });
 
   it('refuses a campaign that is not a practice campaign and changes nothing', async () => {
