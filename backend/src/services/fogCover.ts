@@ -8,6 +8,7 @@
  * - A creature that is therefore sent to no player at all counts as hidden wherever the rules read a token's `visible`
  *   (`asHidden`): its rolls are secret, it is unnamed in public, it sets off no player's reaction. Such copies are for reading
  *   only: a write reads the stored tokens again under the map's lock.
+ * - A player's character is known to the party: only its token goes, its place in the order and its open rolls stay (`partyKnown`).
  * What a change of the fog or a move across its edge sends: services/fogChange.ts.
  */
 
@@ -15,6 +16,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { NO_COVER, type FogCover } from '../utils/spirit-layer';
 import { readTokens } from '../utils/prisma-json';
+import { sideOf } from '../utils/rules/effects/aura';
 import { underPaintedFog, type FoggedToken } from '../utils/tokenFog';
 import type { GridFrame } from '../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../validators/maps';
@@ -42,46 +44,68 @@ export function underFogOf(map: FoggedMap): (token: FoggedToken) => boolean {
 
 const charactersOn = (tokens: readonly Token[]): string[] => [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
 
-/** The owner of each of these characters, by its id; read for every token of the map, whether or not one lies under the fog. */
-async function ownersOf(db: Db, campaignId: string, tokens: readonly Token[]): Promise<ReadonlyMap<string, string>> {
-  const rows = await db.character.findMany({ where: { campaignId, id: { in: charactersOn(tokens) } }, select: { id: true, userId: true } });
-  return new Map(rows.map((c) => [c.id, c.userId]));
+/** Whose the tokens of a map are: the owner of each character on it, and which tokens are players' characters. Read for every token, whether or not one lies under the fog. */
+interface Belonging { ownerOf: ReadonlyMap<string, string>; isParty: NonNullable<FogCover['isParty']> }
+async function belongingOf(db: Db, campaignId: string, tokens: readonly Token[]): Promise<Belonging> {
+  const [rows, players] = await Promise.all([
+    db.character.findMany({ where: { campaignId, id: { in: charactersOn(tokens) } }, select: { id: true, userId: true, npc: true } }),
+    db.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } }),
+  ]);
+  const npcs = new Set(rows.flatMap((c) => (c.npc ? [c.id] : [])));
+  const playing = new Set(players.map((p) => p.userId));
+  return {
+    ownerOf: new Map(rows.map((c) => [c.id, c.userId])),
+    // The party's by the one rule for sides (utils/rules/effects/aura.ts sideOf), and a player's kind of token: no pet, no ally of the DM's.
+    isParty: (token) => {
+      const by = { played: !!token.controlledBy && playing.has(token.controlledBy), npc: !!token.characterId && npcs.has(token.characterId) };
+      return (token.type ?? (token.characterId ? 'player' : 'npc')) === 'player' && (by.played || !by.npc) && sideOf(token, by) === 'party';
+    },
+  };
 }
 
-const coverWith = (map: FoggedMap, ownerOf: ReadonlyMap<string, string>): FogCover => {
+const coverWith = (map: FoggedMap, { ownerOf, isParty }: Belonging): FogCover => {
   const under = underFogOf(map);
   return {
     covers: (token, controller, userId) => under(token)
       && !(controller !== undefined && token.controlledBy === controller)
       && !(userId !== undefined && !!token.characterId && ownerOf.get(token.characterId) === userId),
+    isParty,
   };
 };
 
+/**
+ * The cover for what is told of a creature without its place: the turn order, whose turn a roll was made in, an open initiative roll.
+ * The party is known to the party: a player's character stays there for everyone, as one out of sight in the dark does.
+ */
+export const partyKnown = (cover: FogCover): FogCover => ({
+  covers: (token, controller, userId) => cover.covers(token, controller, userId) && cover.isParty?.(token as Token) !== true,
+});
+
 /** The cover of a map's fog, for each reader. Judged by where a token given to it stands, so it answers for a drag's frames too. */
 export async function fogCoverOf(campaignId: string, map: (FoggedMap & { tokens: unknown }) | null | undefined, db: Db = prisma): Promise<FogCover> {
-  return map?.fogEnabled ? coverWith(map, await ownersOf(db, campaignId, readTokens(map.tokens as Prisma.JsonValue))) : NO_COVER;
+  return map?.fogEnabled ? coverWith(map, await belongingOf(db, campaignId, readTokens(map.tokens as Prisma.JsonValue))) : NO_COVER;
 }
 
 /** The covers of one map in two states of its fog or its tokens, the owners read once. */
 export async function fogCoversOf(campaignId: string, tokens: readonly Token[], maps: readonly FoggedMap[], db: Db = prisma): Promise<FogCover[]> {
   if (!maps.some((m) => m.fogEnabled)) return maps.map(() => NO_COVER);
-  const ownerOf = await ownersOf(db, campaignId, tokens);
-  return maps.map((m) => (m.fogEnabled ? coverWith(m, ownerOf) : NO_COVER));
+  const belonging = await belongingOf(db, campaignId, tokens);
+  return maps.map((m) => (m.fogEnabled ? coverWith(m, belonging) : NO_COVER));
 }
 
 /**
  * A map's tokens as the rules read them: one under the fog that is therefore sent to no player (nobody but the DM controls it,
- * and its sheet, if any, is no player's) with `visible` off, as one hidden by hand. Never to be written back.
+ * its sheet, if any, is no player's, and it is no player's character) with `visible` off, as one hidden by hand. Never to be written back.
  */
 export async function asHidden(campaignId: string, map: FoggedMap, tokens: Token[], db: Db = prisma): Promise<Token[]> {
   if (!map.fogEnabled) return tokens;
   const under = underFogOf(map);
-  const [ownerOf, members] = await Promise.all([
-    ownersOf(db, campaignId, tokens),
+  const [{ ownerOf, isParty }, members] = await Promise.all([
+    belongingOf(db, campaignId, tokens),
     db.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
   ]);
   const roleOf = new Map(members.map((m) => [m.userId, m.role]));
-  const somebodys = (t: Token) => roleOf.get(t.controlledBy ?? '') === 'PLAYER' || roleOf.has(ownerOf.get(t.characterId ?? '') ?? '');
+  const somebodys = (t: Token) => roleOf.get(t.controlledBy ?? '') === 'PLAYER' || roleOf.has(ownerOf.get(t.characterId ?? '') ?? '') || isParty(t);
   return tokens.map((t) => (t.visible !== false && under(t) && !somebodys(t) ? { ...t, visible: false } : t));
 }
 

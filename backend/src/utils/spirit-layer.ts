@@ -322,6 +322,8 @@ export async function canActOnTokenPlane(
  */
 export interface FogCover {
   covers(token: Pick<Token, 'position' | 'size' | 'controlledBy' | 'characterId'>, controller: string | undefined, userId: string | undefined): boolean;
+  /** Whether a token is a player's character, whom the party knows wherever it stands (services/fogCover.ts partyKnown). */
+  isParty?(token: Pick<Token, 'type' | 'disposition' | 'controlledBy' | 'characterId'>): boolean;
 }
 /** A map without painted fog, or tokens it has been asked about already. */
 export const NO_COVER: FogCover = { covers: () => false };
@@ -398,7 +400,11 @@ export function filterTokensByLighting(
   globalIllumination = false
 ): Token[] {
   if (!lightingEnabled) return tokens;
-  const sight = playerSightOnLitMap(tokens, playerUserId, walls, map, lights, globalIllumination);
+  return inSight(tokens, playerSightOnLitMap(tokens, playerUserId, walls, map, lights, globalIllumination));
+}
+
+/** The tokens a sight on a lit map sees, each as it is sent then. */
+function inSight(tokens: Token[], sight: PlayerSight): Token[] {
   const seen = tokens.filter((t) => sight.seesToken(t));
   // A rider in sight whose mount is not names no mount, as in filterTokensByRole.
   const seenIds = new Set(seen.map((t) => t.id));
@@ -1043,11 +1049,31 @@ export function tokensSentTo(
   /** As filterTokensByRole's. */
   sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): Token[] {
-  const forRole = filterTokensByRole(cover, map.tokens, userRole, spiritVisible, userId, sheetIdSent);
+  return tokensSentUnder([cover], map, userRole, spiritVisible, userId, sheetIdSent)[0];
+}
+
+/**
+ * tokensSentTo for one map under several states of its fog. The fog takes no wall and none of the member's own creatures, so their
+ * sight is the same under each, but for the lights that the creatures it covers carry: it is worked out once for each set of those.
+ */
+export function tokensSentUnder(
+  covers: readonly FogCover[],
+  map: MapTokenSight,
+  userRole: string,
+  spiritVisible: boolean,
+  userId: string | undefined,
+  sheetIdSent: SheetIdSent = NO_SHEET_IDS
+): Token[][] {
+  const forRole = covers.map((cover) => filterTokensByRole(cover, map.tokens, userRole, spiritVisible, userId, sheetIdSent));
   if (userRole === 'GM' || !map.lightingEnabled || !userId) return forRole;
-  return filterTokensByLighting(
-    forRole, viewerIdFor(userRole, userId), map.wallSegments, map, true, map.lights, map.globalIllumination
-  );
+  const viewer = viewerIdFor(userRole, userId);
+  const sights = new Map<string, PlayerSight>();
+  return forRole.map((tokens) => {
+    const borne = tokens.filter((t) => t.light?.enabled === true).map((t) => t.id).join(' ');
+    const sight = sights.get(borne) ?? playerSightOnLitMap(tokens, viewer, map.wallSegments, map, map.lights, map.globalIllumination);
+    sights.set(borne, sight);
+    return inSight(tokens, sight);
+  });
 }
 
 /**

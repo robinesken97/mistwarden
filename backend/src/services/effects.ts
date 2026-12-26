@@ -47,7 +47,7 @@ import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { filterTokensByRole, getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type FogCover, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentUnder, type FogCover, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -80,7 +80,7 @@ import { holdOwnerCreates } from '../utils/ownerLimit';
 import { emitHitPoints, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
 // A cycle (websocket/shared.ts), used at call time only.
-import { fogCoverOf, FOG_SELECT } from './fogCover';
+import { fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -393,8 +393,13 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
  * to no player. It is what their page holds: for what a message may tell them of a creature ask seenBy.
  */
 export async function seenBy(campaignId: string, players: ReadonlyArray<Player>, /** Another fog than the map's: NO_COVER for what they would be sent without it. */ other?: FogCover): Promise<Map<string, Seen>> {
-  const result = new Map<string, Seen>();
-  if (players.length === 0) return result;
+  return (await seenUnder(campaignId, players, [other]))[0];
+}
+
+/** seenBy under several states of the fog at once, the map read once and each member's sight worked out once; undefined: the map's fog as it is. */
+export async function seenUnder(campaignId: string, players: ReadonlyArray<Player>, covers: ReadonlyArray<FogCover | undefined>): Promise<Array<Map<string, Seen>>> {
+  const results = covers.map(() => new Map<string, Seen>());
+  if (players.length === 0) return results;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
   const map = campaign?.currentMapId
     ? await prisma.map.findFirst({
@@ -406,26 +411,30 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<Player>,
   const shown: MapTokenSight | null = map && await withMagicalDarkness({ ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) });
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
   const [spirit, cover] = await Promise.all([getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId)), fogCoverOf(campaignId, map)]);
-  const fog = other ?? cover;
+  const fogs = covers.map((other) => other ?? cover);
   // Whose the sheets behind a hidden name are; asked only where there is one.
   const behind = [...raw.values()].flatMap((t) => (t.nameHidden === true && t.characterId ? [t.characterId] : []));
   const owners = await campaignCharacters(campaignId, behind);
   for (const { userId, role } of players) {
     const owned = new Set([...owners].flatMap(([id, owner]) => (owner === userId ? [id] : [])));
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), listed: new Set(filterTokensByRole(fog, [...raw.values()], role, spirit.get(userId) ?? false, userId).map((t) => t.id)), ...(owned.size > 0 && { owned }) };
-    for (const t of shown ? tokensSentTo(fog, shown, role, spirit.get(userId) ?? false, userId) : []) {
-      seen.sent.add(t.id);
-      const own = role === 'PLAYER' && t.controlledBy === userId;
-      if (t.obscured === true && !own) continue;
-      seen.tokenIds.add(t.id);
-      // The stored link: the copy sent names an NPC sheet only to who may know it (tokenForRecipient), and this is what decides that.
-      const characterId = raw.get(t.id)?.characterId;
-      if (characterId) seen.characterIds.add(characterId);
-      if (own) seen.controlled.add(t.id);
+    const spiritual = spirit.get(userId) ?? false;
+    const sent = shown ? tokensSentUnder(fogs, shown, role, spiritual, userId) : fogs.map(() => []);
+    for (const [i, fog] of fogs.entries()) {
+      const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), listed: new Set(filterTokensByRole(partyKnown(fog), [...raw.values()], role, spiritual, userId).map((t) => t.id)), ...(owned.size > 0 && { owned }) };
+      for (const t of sent[i]) {
+        seen.sent.add(t.id);
+        const own = role === 'PLAYER' && t.controlledBy === userId;
+        if (t.obscured === true && !own) continue;
+        seen.tokenIds.add(t.id);
+        // The stored link: the copy sent names an NPC sheet only to who may know it (tokenForRecipient), and this is what decides that.
+        const characterId = raw.get(t.id)?.characterId;
+        if (characterId) seen.characterIds.add(characterId);
+        if (own) seen.controlled.add(t.id);
+      }
+      results[i].set(userId, seen);
     }
-    result.set(userId, seen);
   }
-  return result;
+  return results;
 }
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -700,7 +709,7 @@ const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<voi
  * those held for the GM. Who may is in the file's head; a refusal changes
  * nothing, and the rows of one call are created together.
  */
-export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[]) => Promise<void>, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
+export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[], /** Those this call made: none for the same request again. */ created: readonly string[]) => Promise<void>, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
@@ -790,7 +799,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));
     if (targets.length === 0) {
-      await within?.(tx, applied);
+      await within?.(tx, applied, created);
       return { ok: true } as const;
     }
     const replaced = await sameSpellRows(tx, member.campaignId, { sourceCharacterId, sourceTokenId }, effect, targets.filter((t) => !pendingFor(t)).map(onTargetOf));
@@ -832,7 +841,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     kept = await keepTempHp(tx, replaced, (old) => rows.find((r) => r.targetCharacterId === old.targetCharacterId)!.id as string);
     await tx.activeEffect.createMany({ data: rows });
     if (replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
-    await within?.(tx, applied);
+    await within?.(tx, applied, created);
     return { ok: true } as const;
   });
   // A refusal commits the drop too: tell the campaign.

@@ -40,7 +40,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { withMagicalDarkness } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type FogCover, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
-import { fogCoverOf, FOG_SELECT } from './fogCover';
+import { fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canControlToken, canReadMap } from './permissions';
 import { formViewOf } from './transform';
@@ -76,7 +76,7 @@ import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { settleAfterFight } from './heldSpells';
-import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
@@ -115,7 +115,7 @@ async function recipientsSentToken(
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
     prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true, ...FOG_SELECT } }),
   ]);
-  const cover = await fogCoverOf(campaignId, map);
+  const cover = partyKnown(await fogCoverOf(campaignId, map));
   // A token on a map the table is not showing is sent to no player at all.
   if (campaign?.currentMapId !== mapId) return stillInCampaign(recipients, campaignId).filter((r) => r.role === 'GM');
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
@@ -132,14 +132,15 @@ async function recipientsSentToken(
  * character named only where the map sends them that token (tokensSentTo,
  * which the map's own copy asks too): on a lit map, one in their sight, and
  * on any other map, every one the role filter keeps. The order still lists
- * a combatant out of their sight, so its name and picture stay; its
+ * a combatant out of their sight, and a player's character under the
+ * painted fog (services/fogCover.ts partyKnown), so its name and picture stay; its
  * character goes, so the order tells them no more than the map does. Where
  * the map does send it, an NPC sheet is named only as the map names it
  * (`sheetIdSent`, services/sheetHp.ts sheetIdsSentTo).
  */
 function tokensForOrder(cover: FogCover, map: MapTokenSight | undefined, role: string, spiritVisible: boolean, userId: string, sheetIdSent: SheetIdSent): CombatantSource[] {
   if (!map) return [];
-  const forRole = filterTokensByRole(cover, readTokens(map.tokens), role, spiritVisible, userId, sheetIdSent);
+  const forRole = filterTokensByRole(partyKnown(cover), readTokens(map.tokens), role, spiritVisible, userId, sheetIdSent);
   const sent = new Set(tokensSentTo(cover, map, role, spiritVisible, userId).map((t) => t.id));
   return forRole.map((t) => (sent.has(t.id) ? t : { ...t, characterId: null }));
 }
@@ -355,7 +356,7 @@ async function everyPlayersSight(campaignId: string, mapId: string): Promise<(to
     prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
     prisma.map.findUnique({ where: { id: mapId }, select: { tokens: true, ...FOG_SELECT } }),
   ]);
-  const cover = await fogCoverOf(campaignId, map);
+  const cover = partyKnown(await fogCoverOf(campaignId, map));
   if (campaign?.currentMapId !== mapId) return () => new Set();
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
   return (tokens) => {
@@ -978,6 +979,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
+  await dropFlurryMarks(actor.campaignId, state.combatants);
   await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
@@ -1164,6 +1166,7 @@ export async function endCombat(io: Server, actor: InitiativeActor): Promise<Ini
   const { combatants } = getCombatState(actor.campaignId);
   clearCombatState(actor.campaignId);
   clearStealth(actor.campaignId);
+  await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
   await broadcastInitiativeState(io, actor.campaignId);

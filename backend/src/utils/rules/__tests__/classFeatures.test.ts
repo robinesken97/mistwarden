@@ -83,7 +83,7 @@ describe('Purity of Body and Nature\'s Ward', () => {
     expect(immuneTo(sheet('Monk', 10))).toEqual(['disease', 'poisoned']);
     expect(immuneTo(sheet('Monk', 9))).toEqual([]);
     const druid = sheet('Druid', 10, { featuresAndTraits: [{ name: "Nature's Ward" }] });
-    expect(immuneTo(druid)).toEqual(['disease', 'poisoned']);
+    expect(immuneTo(druid)).toEqual(['charmed by elemental, fey', 'disease', 'frightened by elemental, fey', 'poisoned']);
     expect(defendedDamage(druid, undefined, 12, 'poison').amount).toBe(0);
   });
 });

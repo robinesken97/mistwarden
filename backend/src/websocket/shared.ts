@@ -27,7 +27,7 @@ import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
 import { fogCoverOf } from '../services/fogCover';
-import { mapSends } from '../utils/mapTokens';
+import { inSendTurn, type SendTurn } from '../utils/mapTokens';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
@@ -805,8 +805,7 @@ export async function broadcastMapData(
   plane?: 'token' | 'spirit'
 ): Promise<void> {
   // In line with the map's other sends (utils/mapTokens.ts mapSends).
-  const release = await mapSends.turnFor(mapId);
-  const sent = await (async function send(again: number): Promise<number | null> {
+  const sendIn = (turn: SendTurn) => (async function send(again: number): Promise<number | null> {
     const members = await campaignSockets(io, campaignId);
     const visibility = await getSpiritVisibilityBatch(
       campaignId,
@@ -835,6 +834,7 @@ export async function broadcastMapData(
     // A few times at most; each of those writes that sends the map has its own turn after this one.
     const latest = await prisma.map.findUnique({ where: { id: mapId }, select: { updatedAt: true } });
     if (again > 0 && latest?.updatedAt.getTime() !== map.updatedAt.getTime()) return send(again - 1);
+    if (turn.lost) return null;
     let count = 0;
     for (const s of stillInCampaign(members, campaignId)) {
       const member = s as unknown as AuthenticatedSocket;
@@ -847,7 +847,11 @@ export async function broadcastMapData(
       if (member.role !== 'GM') count += 1;
     }
     return count;
-  })(MAP_READ_AGAIN).finally(release);
+  })(MAP_READ_AGAIN);
+  let turnOf: SendTurn | undefined;
+  let sent = await inSendTurn(mapId, (turn) => sendIn(turnOf = turn));
+  // It lost its turn before anything went out: once more, at the end of the line.
+  if (sent === null && turnOf?.lost) sent = await inSendTurn(mapId, sendIn);
   if (sent === null) return;
   // No member's tokens changed, so no area that follows one did.
   if (changed && sent === 0) return;

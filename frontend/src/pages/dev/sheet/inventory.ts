@@ -85,7 +85,7 @@ Object.assign(api, {
   forgetItemSecret: async () => {}, setItemCurse: async () => {}, removeItemCurse: async () => {}, revealItemCurse: async () => {}, liftItemCurse: async () => {},
 });
 const TABLE_SOCKET = { socket: { on: () => {}, off: () => {}, onItemSecretsChanged: () => {}, applyItem: yes, askAboutItem: yes }, status: 'connected' } as unknown as ContextType<typeof WebSocketContext>;
-const atTable = (userRole: 'GM' | 'PLAYER') => (tab: TabProps) => createElement(WebSocketContext.Provider, { value: TABLE_SOCKET },
+export const atTable = (userRole: 'GM' | 'PLAYER') => (tab: TabProps) => createElement(WebSocketContext.Provider, { value: TABLE_SOCKET },
   createElement(CampaignContext.Provider, { value: { campaign: { id: 'dev-table', automation: {}, characters: [] }, userRole } as unknown as ContextType<typeof CampaignContext> }, createElement(InventoryTab, tab)));
 const ownerTab = atTable('PLAYER'), dmTab = atTable('GM');
 

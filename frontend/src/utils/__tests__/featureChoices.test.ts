@@ -1,6 +1,10 @@
 // Added for Mistwarden on 2026-12-25.
 import { describe, expect, it } from 'vitest';
-import { sheetChoices } from '@/utils/rules/effects';
+import { levelUpChoices, sheetChoices } from '@/utils/rules/effects';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { levelUp, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { emptyBuilderState, previewBuild, type BuilderState } from '@/utils/characterBuilder';
+import srd from '@/test/srdClasses.json';
 import { addPicks, toChanges, leftOutNote, withPicks, withoutPicksOf, type FeaturePicks } from '@/utils/featureChoices';
 
 const INVOCATIONS = 'class:warlock:eldritch invocations';
@@ -84,5 +88,31 @@ describe('leftOutNote', () => {
     expect(leftOutNote([])).toBeUndefined();
     expect(leftOutNote(['Mire the Mind is left out. Mire the Mind needs level 5.', 'Archery is kept. It cannot be replaced now.', 'Pact of the Tome is left out. The character has no Pact Boon now.']))
       .toBe('Left out, they no longer fit: Mire the Mind, Pact of the Tome. Archery is kept. It cannot be replaced now.');
+  });
+});
+
+// The Hunter's lists come with the subclass's levels, at a level-up and for a character built higher, multiclass too.
+describe('the Hunter\'s lists', () => {
+  const ranger = (srd as unknown as LibraryClass[]).find((c) => c.name === 'Ranger')!;
+  const hunter = (srd as unknown as Array<{ name: string; subclasses: LibrarySubclass[] }>).find((c) => c.name === 'Ranger')!.subclasses[0];
+  const at = (level: number, other: number) => ({
+    race: 'Human', class: 'Ranger', level: level + other, proficiencyBonus: 2, featuresAndTraits: [],
+    classes: [{ name: 'Ranger', level, subclass: 'Hunter' }, ...(other ? [{ name: 'Fighter', level: other }] : [])],
+    hp: { current: 20, maximum: 20, temporary: 0 }, hitDice: [{ class: 'Ranger', die: 'd10', maximum: level, remaining: level }],
+    stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 14, modifier: 2 }])),
+  }) as unknown as FifthEditionCharacterData;
+
+  it.each([[2, 0, "Hunter's Prey"], [6, 0, 'Defensive Tactics'], [10, 0, 'Multiattack'], [14, 0, "Superior Hunter's Defense"], [6, 3, 'Defensive Tactics'], [10, 5, 'Multiattack']])(
+    'offers it on leaving ranger %i beside %i fighter levels', (level, other, name) => {
+      const before = at(level, other);
+      const after = levelUp(before, { cls: ranger, subclasses: [hunter], subclass: hunter, hp: 'average' }).sheet;
+      const opened = levelUpChoices(before, after, []).map((o) => o.feature);
+      expect(sheetChoices(after, []).filter((v) => opened.includes(v.feature)).map((v) => v.name)).toContain(name);
+    });
+
+  it('offers every list to a Hunter built at 15th level', () => {
+    const state = { ...emptyBuilderState(), name: 'Rhea', cls: { name: 'Ranger', id: 'r', level: 15, hitDie: 10, subclass: 'Hunter' } } as BuilderState;
+    const { sheet } = previewBuild(state, { cls: ranger, subclass: hunter, library: [ranger] });
+    expect(sheetChoices(sheet!, []).map((v) => v.name)).toEqual(expect.arrayContaining(["Hunter's Prey", 'Defensive Tactics', 'Multiattack', "Superior Hunter's Defense"]));
   });
 });

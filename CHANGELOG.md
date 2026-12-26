@@ -6,6 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (creatures under the fog of war)
 - A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.
+- On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.
+- The party is known to the party: a player's character under the fog keeps its place in the turn order, its name and its open rolls for everyone. Only its token on the map is gone for those who do not see it.
+- Pages that are open during the update must be reloaded once, or they miss creatures that come out of the fog.
 - It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size.
 - An opportunity attack on a creature that has just left into the fog counts by where it stood when it left, also where another reaction was answered first.
 
@@ -16,6 +19,32 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
 - The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
 - The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
+
+### Added (buttons for rules the server already has)
+- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
+- **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
+- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**). Over the limit, the item that lost its option is named.
+- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
+- Initiative names the form a creature or character has taken, and the party list shows class and level.
+- **Gagged** is in the condition list.
+- An effect that lasts an hour or more says its hours, a day or more its days, not rounds.
+- The ruler outside a fight knows **Land's Stride**.
+
+### Added (class features from 11th level on)
+- **Relentless Rage**: a raging barbarian who would drop to 0 hit points makes the Constitution save by itself and stands at 1 on a success. The DC goes up by 5 each time until a rest. Where death saves are not automatic, the app says so instead.
+- **Retaliation**: a berserker damaged by a creature within 5 feet is offered a melee attack for the reaction.
+- **Vanish** gives a ranger of 14th level Hide as a bonus action, also where the sheet does not list it. A Hunter's **Uncanny Dodge** is offered as the rogue's is.
+- **Whirlwind Attack** and **Volley**: a switch on the attack makes one attack against each creature near, for the whole action.
+- **Holy Nimbus** has **Use**: for a minute, enemies that start their turn within 30 feet take 10 radiant damage, and the paladin saves with advantage against the spells of fiends and undead.
+- **Purity of Spirit**, and the spell **Protection from Evil and Good**: aberrations, celestials, elementals, fey, fiends and undead attack with disadvantage, and can neither charm nor frighten the creature. **Nature's Ward** keeps off the charm and fear of elementals and fey.
+- **Sanctuary**: whoever attacks the warded creature, or casts a harmful spell at it, makes the Wisdom save first. After a failure it takes a new target or loses the attack. The spell ends when the warded creature attacks or casts at an enemy. **Tranquility** and **Nature's Sanctuary** work the same way.
+- **Quivering Palm** is offered for 3 ki on an unarmed hit, and used later from its row: 0 hit points on a failed save, 10d10 necrotic damage on a success.
+- **Draconic Presence** has **Awe** and **Fear**: 5 sorcery points, concentration, and a Wisdom save for each enemy that starts its turn within 60 feet.
+- Auras tell friend from foe by the token's **disposition**. With none set, a player's character is on the party's side, also while its player is away, and a sheet marked as an NPC is hostile. A neutral creature is reached only by an aura that reaches every creature.
+- **Stand Against the Tide**: a melee attack that misses the hunter can be turned on another creature in reach.
+- **Hurl Through Hell** is offered on a hit in a fight, with its damage at the end of the warlock's next turn. **Fiendish Resilience** is resistance to the type chosen on the sheet.
+- **Cleansing Touch** has **Use** and ends one spell, a harmful one or the one you choose. A thief with **Use Magic Device** reads scrolls of any class.
+- **Archdruid**: druid spells need no spoken words and no material component without a price, in beast shape too.
 
 ### Fixed (small points from a test fight)
 - Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it. A grappler whose token is deleted lets go, and the held side can end a grapple whose grappler is on no map.
@@ -46,6 +75,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (Dodge)
 - Dodge no longer helps against an attacker the dodging creature cannot see, nor while it is incapacitated, grappled or restrained.
+
+### Added (fields for the new rules)
+- The creature editor of the Library has **Grows with its owner**: Armor Class, hit points, attack bonus, save DC, damage and the owner.
+- The item editor's effects offer **On a natural 1**: damage, a condition or a line of text.
+- The level-up says that the College of Lore's Additional Magical Secrets come on top of the spells known.
 
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.

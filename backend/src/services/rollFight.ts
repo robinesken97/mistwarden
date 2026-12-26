@@ -18,7 +18,7 @@ import { filterTokensByRole, getSpiritVisibilityBatch } from '../utils/spirit-la
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import type { StoredFight } from '../utils/logVisibility';
 import { seenBy } from './effects';
-import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
+import { asHidden, fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
 
 /** The fight at this moment, copied: a passing turn changes the state in place. */
 export interface FightMoment {
@@ -62,7 +62,7 @@ export async function storedFight(campaignId: string, moment: FightMoment, by: F
   if (acting && turnMap?.id === campaign?.currentMap?.id) {
     const [spirits, cover] = await Promise.all([getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)), fogCoverOf(campaignId, turnMap)]);
     for (const m of members) {
-      const [sent] = filterTokensByRole(cover, [acting], m.role, spirits.get(m.userId) ?? false, m.userId);
+      const [sent] = filterTokensByRole(partyKnown(cover), [acting], m.role, spirits.get(m.userId) ?? false, m.userId);
       if (sent) toldTurn[m.userId] = tokenDisplayName(sent);
     }
   }

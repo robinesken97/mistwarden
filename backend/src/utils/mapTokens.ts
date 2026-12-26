@@ -14,6 +14,7 @@
 
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import logger from './logger';
 import { createTurnQueue } from './turnQueue';
 import { rescaleTokenSize } from './tokenSize';
 import { cellAt, cellCentre, cellOnMap, isHexGrid, nearestHexOnMap, squareOrigin, tokenCentre, type GridFrame } from './tokenCentre';
@@ -69,22 +70,47 @@ export async function withMapsLocked<T>(
   }
 }
 
-/** Write a map under its lock, then send what came of it: the place in line is taken under the lock, so the sends keep the order of the writes. */
-export async function writeThenSend<T>(mapId: string, write: (tx: Prisma.TransactionClient) => Promise<T>, send: (written: T) => Promise<void>): Promise<T> {
-  let turn: Promise<() => void> | undefined;
+/** How long a send may hold the line of its map: one that never comes back must not keep every later one waiting. */
+export const SEND_TURN_MS = 10_000;
+
+/** A turn to send. `lost`: it took longer than SEND_TURN_MS and the line went on, so what it has read may be older than what went out since. */
+export interface SendTurn { lost: boolean }
+
+/** Send in a map's line. `place`: the place in it, where one is taken already. */
+export async function inSendTurn<T>(mapId: string, send: (turn: SendTurn) => Promise<T>, place: Promise<() => void> = mapSends.turnFor(mapId)): Promise<T> {
+  const release = await place;
+  const turn: SendTurn = { lost: false };
+  const timer = setTimeout(() => {
+    turn.lost = true;
+    logger.warn('A send of a map took too long; the next ones go on without it', { mapId });
+    release();
+  }, SEND_TURN_MS);
+  timer.unref();
   try {
-    const written = await withMapsLocked([mapId], async (tx) => {
+    return await send(turn);
+  } finally {
+    clearTimeout(timer);
+    if (!turn.lost) release();
+  }
+}
+
+/** Write a map under its lock, then send what came of it: the place in line is taken under the lock, so the sends keep the order of the writes. */
+export async function writeThenSend<T>(mapId: string, write: (tx: Prisma.TransactionClient) => Promise<T>, send: (written: T, turn: SendTurn) => Promise<void>): Promise<T> {
+  let place: Promise<() => void> | undefined;
+  let written: T;
+  try {
+    written = await withMapsLocked([mapId], async (tx) => {
       const done = await write(tx);
-      turn = mapSends.turnFor(mapId);
+      place = mapSends.turnFor(mapId);
       return done;
     });
-    await turn;
-    await send(written);
-    return written;
-  } finally {
-    // Also where the write failed after its place was taken.
-    void turn?.then((release) => release());
+  } catch (error) {
+    // The write failed after its place was taken.
+    void place?.then((release) => release());
+    throw error;
   }
+  await inSendTurn(mapId, (turn) => send(written, turn), place);
+  return written;
 }
 
 /**

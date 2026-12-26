@@ -46,7 +46,7 @@ vi.mock('@/contexts/AuthContext', async () => {
   const auth = { user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } };
   return { AuthContext: createContext(auth), useAuth: () => auth };
 });
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }), useOptionalToast: () => ({ showToast: mocks.showToast }) }));
 vi.mock('@/contexts/WebSocketContext', () => {
   const ws = { socket: mocks.socket, status: 'connected', joinedEpoch: 1 };
   return { WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>, useOptionalWebSocket: () => ws, useWebSocket: () => ws };

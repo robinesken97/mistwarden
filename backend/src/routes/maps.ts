@@ -2865,7 +2865,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
 
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
-      await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, tokenId));
+      await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, [tokenId]));
     }
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
@@ -3860,10 +3860,10 @@ router.post('/:id/fog/operation', campaignGM, async (req: AuthenticatedRequest, 
       applyWsFogOperation(fog, op);
       await tx.map.update({ where: { id }, data: { fogData: toJson(fog) } });
       return { done: { fog, change: await fogChange(tx, id, before) } };
-    }, async (written) => {
+    }, async (written, turn) => {
       // Same broadcast as the socket path, so a reveal made here reaches the
       // table at once. No socket server (some tests) means nobody to tell.
-      if ('done' in written) await bestEffort('fog:cells', async () => sendFogChange(getSocketInstance(), campaignId, id, written.done.fog, written.done.change));
+      if ('done' in written) await bestEffort('fog:cells', async () => sendFogChange(getSocketInstance(), campaignId, id, written.done.fog, written.done.change, turn));
     });
     if (!('done' in outcome)) return sendRefusal(res, outcome);
     const { fog, change } = outcome.done;

@@ -28,6 +28,8 @@
 
 import type { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
+import { opposed, type Side } from '../utils/rules/effects/aura';
+import { sidesOf } from './sides';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -69,36 +71,6 @@ export type PerceptionMode = 'normal' | 'advantage' | 'disadvantage';
 export interface Passive { score: number | null; mode: PerceptionMode; unaware?: true }
 /** The same against one hiding creature: `byHearingOnly` where that one stands in darkness to the watcher, which the score does not count. */
 export type PassiveAgainst = Passive & { byHearingOnly?: true; /** The scene's conditions counted in the score, by their labels. */ reasons?: string[] };
-
-// ── The sides ──
-
-export type Side = 'party' | 'hostile' | 'neutral';
-
-/**
- * A token's side for hiding and surprise, its own rule beside the auras' (services/areaZones.ts sideOf): the party's where a
- * player controls it, else as its disposition says. With none set (a player character's token carries none) a player's kind
- * of token is the party's, unless its sheet is marked an NPC's, and any other creature hostile.
- */
-export function stealthSide(token: Pick<Token, 'type' | 'disposition' | 'characterId'>, by: { played: boolean; npc: boolean }): Side {
-  if (by.played) return 'party';
-  if (token.disposition) return token.disposition === 'friendly' ? 'party' : token.disposition;
-  // An older token carries no type: one with a sheet is a player's.
-  const type = token.type ?? (token.characterId ? 'player' : 'npc');
-  return type === 'player' && !by.npc ? 'party' : 'hostile';
-}
-
-/** Whether two sides are a threat to each other: a neutral creature is none to either. */
-export const opposed = (a: Side, b: Side): boolean => a !== b && a !== 'neutral' && b !== 'neutral';
-
-/** The side of each of these tokens, by id. */
-async function sidesOf(campaignId: string, tokens: readonly Token[]): Promise<Map<string, Side>> {
-  const [players, npcs] = await Promise.all([
-    prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } }),
-    prisma.character.findMany({ where: { campaignId, npc: true, id: { in: tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])) } }, select: { id: true } }),
-  ]);
-  const [playing, npc] = [new Set(players.map((p) => p.userId)), new Set(npcs.map((c) => c.id))];
-  return new Map(tokens.map((t) => [t.id, stealthSide(t, { played: !!t.controlledBy && playing.has(t.controlledBy), npc: !!t.characterId && npc.has(t.characterId) })]));
-}
 
 // ── The comparison ──
 

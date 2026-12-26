@@ -11,7 +11,7 @@ export interface FoggedToken { position?: { x: number; y: number } | null; size?
 /**
  * The index of the fog square a token stands in, whatever its size: on a square map the square under its centre, on a hex map the
  * fog square under its hex's centre. Fog squares are counted from the top left, a token's place from the bottom left. Null for
- * a token stored without a place.
+ * a token stored without a place, and for one whose centre lies off the map.
  */
 export function tokenFogCell(token: FoggedToken, frame: GridFrame): number | null {
   const { position } = token;
@@ -20,14 +20,16 @@ export function tokenFogCell(token: FoggedToken, frame: GridFrame): number | nul
   if (isHexGrid(frame)) {
     const at = tokenCentre({ position, size }, frame);
     const from = squareOrigin(frame);
+    if (at.x < 0 || at.y < 0 || at.x > frame.width * frame.gridSize || at.y > frame.height * frame.gridSize) return null;
     const square = (px: number, count: number) => Math.min(Math.max(Math.floor(px / frame.gridSize), 0), count - 1);
     return square(at.y - from.y, frame.height) * frame.width + square(at.x - from.x, frame.width);
   }
   const [col, up] = [Math.ceil(position.x + size.width / 2) - 1, Math.ceil(position.y + size.height / 2) - 1];
+  if (col < 0 || up < 0 || col >= frame.width || up >= frame.height) return null;
   return (frame.height - 1 - up) * frame.width + col;
 }
 
-/** Whether a token lies under the painted fog, `revealed` telling of a square whether it is open. One without a place does: nothing says it stands in the open. */
+/** Whether a token lies under the painted fog, `revealed` telling of a square whether it is open. One without a square does: nothing says it stands in the open. */
 export function underPaintedFog(token: FoggedToken, frame: GridFrame, revealed: (cell: number) => boolean): boolean {
   const cell = tokenFogCell(token, frame);
   return cell === null || !revealed(cell);

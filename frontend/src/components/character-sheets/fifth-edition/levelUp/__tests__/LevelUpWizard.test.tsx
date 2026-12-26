@@ -190,7 +190,7 @@ describe('the level-up wizard', () => {
     await waitFor(() => expect(optionLabels(select)).toContain('Circle of the Land'));
     chooseOption(select, 'Circle of the Land');
     await nextUntil('Spells');
-    expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list')).toBeInTheDocument();
+    expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     expect(await screen.findByRole('button', { name: 'Add Shillelagh' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
@@ -769,7 +769,7 @@ describe('what the steps before hold', () => {
     open(character({ class: 'Bard', level: 9, classes: [{ name: 'Bard', level: 9 }], spellcasting: { class: 'Bard', ability: 'Charisma', cantrips: ['Light'], slots: {} as never, spells: [] } as never }));
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Spells');
-    expect(screen.getByText('Magical Secrets: add 2 spells up to level 5, counted in the spells known')).toBeInTheDocument();
+    expect(screen.getByText('Magical Secrets: add 2 spells up to level 5, counted in the spells known.')).toBeInTheDocument();
     expect(screen.getByText('0 of 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     for (const name of ['Shield', 'Fireball', 'Flame Strike']) expect(await screen.findByRole('button', { name: `Add ${name}` })).toBeInTheDocument();

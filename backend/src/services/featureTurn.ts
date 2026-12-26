@@ -19,6 +19,7 @@ import type { Server } from 'socket.io';
 import type { Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
+import { holdCharacter } from '../utils/memberCharacters';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { combatStartPrompts, rageEndHint, regainAtInitiative, turnStartHealing } from '../utils/rules/effects/turn';
 import { getState as getCombatState } from '../websocket/initiativeState';
@@ -90,6 +91,28 @@ export async function onFeatureCombatStart(io: Server, campaignId: string): Prom
       const character = await fiveE(campaignId, characterId);
       if (!character) continue;
       for (const { name, text } of combatStartPrompts(character.sheet)) await say(io, campaignId, character, name, text);
+    }
+  });
+}
+
+/**
+ * A fight begins or ends: half a Flurry of Blows the sheet noted itself (`riderUses`: real dice, damage by hand) ends with it.
+ * `combatants` left out: a rest the DM passed, for every character of the campaign.
+ */
+export async function dropFlurryMarks(campaignId: string, combatants?: ReadonlyArray<{ characterId?: string | null }>): Promise<void> {
+  await bestEffort('features.flurryMarks', async () => {
+    for (const { characterId } of combatants ?? (await prisma.character.findMany({ where: { campaignId }, select: { id: true } })).map(({ id }) => ({ characterId: id }))) {
+      if (!characterId) continue;
+      const updated = await prisma.$transaction(async (tx) => {
+        if ((await holdCharacter(tx, characterId))?.campaignId !== campaignId) return null;
+        const fresh = await tx.character.findUniqueOrThrow({ where: { id: characterId } });
+        if (fresh.gameSystem !== 'FIFTH_EDITION') return null;
+        const data = sheetAsRead(fresh.gameSystem, fresh.data) as { riderUses?: Array<{ name: string }> };
+        const kept = (data.riderUses ?? []).filter((u) => u.name !== 'Flurry of Blows');
+        if (kept.length === (data.riderUses?.length ?? 0)) return null;
+        return tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...data, riderUses: kept }) } });
+      });
+      if (updated) await emitCharacterUpdated(campaignId, updated, { characterId: updated.id, tokensChanged: false });
     }
   });
 }

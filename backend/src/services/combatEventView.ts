@@ -245,7 +245,10 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     const { announced: _announced, ...rest } = event;
     return { ...rest, stage: 'rolled' };
   }
-  if (viewer.isGm) return event.awaitsDamage ? { ...event, damageQuestion: questionOf(event, viewer) } : event;
+  if (viewer.isGm) {
+    const { redirect: _redirect, redirected: _redirected, ...whole } = event;
+    return whole.awaitsDamage ? { ...whole, damageQuestion: questionOf(event, viewer) } : whole;
+  }
   if (event.secret && !viewer.controlsActor) return null;
   const actor = event.actor && (viewer.controlsActor
     ? { ...stripReal(viewer, event.actor, true), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
@@ -258,11 +261,11 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, redirect, redirected: _redirected, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
-  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
+  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => (t.outcome === 'hit' || !!redirect) && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;

@@ -65,9 +65,9 @@ export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): vo
         applyWsFogOperation(fog, op);
         await tx.map.update({ where: { id: mapId }, data: { fogData: toJson(fog) } });
         return { fog, change: await fogChange(tx, mapId, before) };
-      }, async (written) => {
+      }, async (written, turn) => {
         // Saved: failing to tell the table is logged, not reported as failed.
-        if (!('refused' in written)) await bestEffort('fog:cells', () => sendFogChange(io, campaignId, mapId, written.fog, written.change));
+        if (!('refused' in written)) await bestEffort('fog:cells', () => sendFogChange(io, campaignId, mapId, written.fog, written.change, turn));
       });
       if ('refused' in outcome) {
         socket.emit('error', { message: outcome.refused });

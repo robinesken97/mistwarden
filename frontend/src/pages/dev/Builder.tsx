@@ -118,6 +118,11 @@ const EVOCATION = {
   id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
   progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Sculpt Spells' }] },
 };
+// ?cls=Bard&lv=6: a College of Lore bard, for its Additional Magical Secrets.
+const LORE = {
+  id: 'sc-lore', name: 'College of Lore', className: 'Bard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
+  progression: { features: [{ level: 6, name: 'Additional Magical Secrets' }] },
+};
 
 const spell = (name: string, level: number, school: string, range: string, more: Partial<SpellSummary> = {}) =>
   ({ id: name.toLowerCase().replace(/ /g, '-'), name, level, school, range, classes: ['Wizard'], source: 'srd', campaignId: null, ritual: false, concentration: false, ...more }) as SpellSummary;
@@ -155,7 +160,7 @@ const CHOSEN: BuilderState = {
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
 // ?cls=Fighter&lv=1: a human of that class, for the choices its features bring.
 const asked = q.get('cls');
-if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked] }, classSkills: [], improvements: {}, languages: [], spells: [] });
+if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked], ...(asked === 'Bard' && Number(q.get('lv')) >= 6 ? { subclass: LORE.name } : {}) }, classSkills: [], improvements: {}, languages: [], spells: [] });
 const step = Number(q.get('step') ?? 0);
 const INITIAL = q.has('empty') ? { step } : {
   step,
@@ -172,11 +177,11 @@ const CAMPAIGN = { id: 'c1', name: 'Harbour of Glass', gameSystem: 'FIFTH_EDITIO
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 const fail = async () => { throw new Error('The campaign’s options could not be loaded.'); };
 Object.assign(api, {
-  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION] }),
+  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION, LORE] }),
   getCampaignClass: async (_campaignId: string | null, id: string) => {
     const cls = CLASSES.find((c) => c.id === id)!;
     const wizard = cls.name === 'Wizard';
-    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
+    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
   listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => OPTIONS,
   listFeatureMappings: async () => [],

@@ -6,16 +6,16 @@
  * nothing else, dice come only with a roll, and "against spells" is a save's. What it cannot show stays as it is stored.
  */
 
-import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type Modifier, type RollSelector, type SENSES, type StatTarget, type When } from './rules/effects/model';
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
 
 type Sense = (typeof SENSES)[number];
-export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense';
+export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1';
 /** What the window's first field offers, in the drawing's order. */
 export const EFFECT_KINDS: ReadonlyArray<[EffectKind, string]> = [
-  ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'],
+  ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'], ['natural1', 'On a natural 1'],
 ];
 
 export type Option = [value: string, label: string];
@@ -85,10 +85,13 @@ export interface EffectDraft {
   feet: number;
   /** The tags it waits for, as JSON. */
   when: string;
+  /** What a natural 1 does, and its text. */
+  does: 'damage' | 'condition' | 'text';
+  text: string;
 }
 export const NEW_EFFECT: EffectDraft = {
   what: 'bonus', stat: 'ac', setStat: 'score.str', amount: 1, dice: '', die: '', value: 19, ifHigher: true, roll: rollKey({ kind: 'save' }), mode: 'adv', level: 'resistance', type: 'fire',
-  conditions: [], sense: 'darkvision', feet: 60, when: IN_USE,
+  conditions: [], sense: 'darkvision', feet: 60, when: IN_USE, does: 'damage', text: '',
 };
 export const DICE: readonly string[] = DICE_SIDES.filter((s) => s !== 20).map((s) => `d${s}`);
 
@@ -98,7 +101,7 @@ const hasDice = (d: EffectDraft) => d.what === 'bonus' && takesDice(d.stat) && (
 
 /** When the drafted effect can wait: only what the rules ask for this kind. None for a kind that always holds. */
 export function whenOptions(d: EffectDraft): Option[] {
-  if (d.what === 'conditionImmunity' || d.what === 'sense') return [];
+  if (d.what === 'conditionImmunity' || d.what === 'sense' || d.what === 'natural1') return [];
   const kind = d.what === 'roll' ? rollOf(d.roll).kind : null;
   const tags = [
     // Dice are rolled whatever is worn.
@@ -140,6 +143,7 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
   const { when: _when, ...rest } = (kept ?? {}) as Record<string, unknown>;
   const tags = JSON.parse(d.when) as When;
   const when = tags.length > 0 ? { when: tags } : {};
+  if (d.what === 'natural1') return 'A natural 1 is no modifier.'; // draftNatural1
   switch (d.what) {
     case 'bonus': {
       const dice = takesDice(d.stat) && d.die ? { count: Number(d.dice || 1), sides: Number(d.die.slice(1)) } : null;
@@ -162,6 +166,38 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
     case 'sense': return { ...rest, kind: 'sense', sense: d.sense, feet: d.feet } as Modifier;
   }
 }
+
+// ── On a natural 1: an effect with a trigger and no modifier (model.ts Trigger) ──
+
+/** The fields a stored one fills, or null for an effect the window does not show whole (a save, a duration and the like). */
+export function natural1Draft({ modifiers, trigger, hooks }: Effect): EffectDraft | null {
+  const action = trigger?.on === 'natural1' && Object.keys(trigger).length === 2 ? trigger.action : null;
+  if (!action || modifiers.length > 0 || hooks?.length) return null;
+  const d: EffectDraft = { ...NEW_EFFECT, what: 'natural1' };
+  if ('prompt' in action) return { ...d, does: 'text', text: action.prompt };
+  if ('damage' in action) {
+    const { damage } = action;
+    if (typeof damage !== 'object' || !('sides' in damage)) return null;
+    const { count, sides } = damage;
+    return whole(count) && count <= 99 && DICE.includes(`d${sides}`) ? { ...d, dice: String(count), die: `d${sides}`, type: action.type } : null;
+  }
+  if (!('modifiers' in action)) return null;
+  const conditions = action.modifiers.flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : []));
+  return conditions.length > 0 && conditions.length === action.modifiers.length ? { ...d, does: 'condition', conditions } : null;
+}
+
+/** The drafted trigger, or what is still missing. */
+export function draftNatural1(d: EffectDraft): Trigger | string {
+  const on = (action: Trigger['action']): Trigger => ({ on: 'natural1', action });
+  if (d.does === 'text') return d.text.trim() ? on({ prompt: d.text.trim() }) : 'Write what happens.';
+  if (d.does === 'condition') return d.conditions.length > 0 ? on({ modifiers: d.conditions.map((c) => ({ kind: 'condition', condition: c as EffectCondition })) }) : 'Choose a condition.';
+  if (!d.die) return 'Choose the die.';
+  const count = Number(d.dice || 1);
+  return count > 0 ? on({ damage: { count, sides: Number(d.die.slice(1)) as (typeof DICE_SIDES)[number] }, type: d.type }) : 'Give at least one die.';
+}
+
+/** A new effect of the item that waits for a natural 1. */
+export const newNatural1 = (trigger: Trigger): Effect => ({ name: '', source: { kind: 'item', name: '' }, modifiers: [], trigger });
 
 // ── In words ──
 
@@ -204,12 +240,16 @@ export function modifierLine(m: Modifier): string {
 }
 
 /** One row of the group: a modifier, or a whole effect that has none (a trigger). */
-export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; title: string; line: string }
+export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; title: string; line: string }
 
 /** An item's effects as rows: one for each modifier. What the app has no words for goes by the effect's own name. */
 export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects.flatMap((effect, i): EffectLine[] => {
   const other = { title: effect.name || 'Another effect', line: 'While in use, as it was set.' };
-  if (effect.modifiers.length === 0) return [{ effect: i, modifier: null, m: null, ...other }];
+  if (effect.modifiers.length === 0) {
+    const d = natural1Draft(effect);
+    const does = d && (d.does === 'text' ? d.text : d.does === 'condition' ? capital(d.conditions.join(', ')) : `${d.dice}${d.die} ${d.type} damage`);
+    return [{ effect: i, modifier: null, m: null, ...(d ? { natural1: d, title: does!, line: 'On a natural 1' } : other) }];
+  }
   return effect.modifiers.map((m, j) => {
     const title = modifierTitle(m);
     return { effect: i, modifier: j, m, ...(title ? { title, line: modifierLine(m) } : other) };

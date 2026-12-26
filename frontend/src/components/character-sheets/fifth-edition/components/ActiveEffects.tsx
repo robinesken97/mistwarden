@@ -31,7 +31,7 @@ import { Hourglass, WandSparkles } from 'lucide-react';
 import type { FifthEditionActiveEffect } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { effectUntil, type HandEffectUntil } from '@/utils/sheetMechanics';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { KIND_RING, effectRingKind } from '@/utils/spellKinds';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -88,7 +88,7 @@ function AddEffect({ live, onClose }: { live: SheetLive; onClose: () => void }) 
 }
 
 /** The time a table effect has left, short enough for a row beside two buttons: "8 rounds"; a clockless one as the sheet says it. */
-const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view));
+const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? timeSpan(view.remainingRounds) : effectLeft(view));
 
 /** Whether an effect marks a creature (Hunter's Mark): Move puts the mark on another. */
 const marks = (view: EffectView) => marksTarget(view.effect);

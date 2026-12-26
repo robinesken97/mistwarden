@@ -268,6 +268,29 @@ describe('a change of the fog', () => {
     await inStep();
   });
 
+  it('keeps up with a fast brush on a lit map: twenty strokes in two seconds, a hundred tokens, six members', async () => {
+    const torch = { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffffff' };
+    const eyes = (['alice', 'bob', 'cleo', 'dan'] as const).map((who, i) => npc(`eye${i}`, 2 + 5 * i, 2, { controlledBy: ids[who], type: 'player', light: torch }));
+    const crowd = Array.from({ length: 96 }, (_, i) => npc(`c${i}`, i % 20, 3 + Math.floor(i / 20)));
+    const walls = Array.from({ length: 40 }, (_, i) => ({ id: randomUUID(), x1: (i % 10) * 100, y1: 300 + Math.floor(i / 10) * 150, x2: (i % 10) * 100 + 60, y2: 300 + Math.floor(i / 10) * 150, type: 'wall' }));
+    await lay([...eyes, ...crowd], { ...fogOver(), lightingEnabled: true, wallSegments: toJson(walls) });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'eye0', turnId: randomUUID(), combatants: [...eyes, ...crowd.slice(0, 20)].map((t) => combatant(t.id)) });
+    const began = Date.now();
+    for (let i = 0; i < 20; i++) {
+      const cells = Array.from({ length: 5 }, (_, k) => cell((i * 5 + k) % 20, 3 + Math.floor(i / 4)));
+      sockets.gm.emit('fog:operation', { mapId, operation: { op: 'hide', cells } });
+      await new Promise((r) => setTimeout(r, 105));
+    }
+    const sent = Date.now() - began;
+    await until(() => MEMBERS.every((who) => all(who, 'fog:cells').length === 20), 'the last stroke');
+    const done = Date.now() - began;
+    process.stdout.write(`twenty strokes sent in ${sent} ms, the last one on every page after ${done} ms\n`);
+    // Never a line that grows: the last stroke is out soon after it was painted.
+    expect(done - sent).toBeLessThan(3000);
+    await quiet(); await quiet();
+    await inStep();
+  });
+
   it('and moves crossing each other leave every page with what the map holds', async () => {
     await lay(tokens(), fogOver());
     for (const who of WHO) heard[who] = [];
@@ -349,6 +372,29 @@ describe('a creature that crosses the edge of the fog', () => {
     await inStep();
   });
 
+  it('is put down with no further frame after the fog changed under the hold: no page keeps it where it stood', async () => {
+    // Under the fog where it stands and where it is held, so no page has it; then its own square is opened, and it is dropped under the fog.
+    await lay(tokens(), fogOver([5, 1], [6, 1], [7, 1]));
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move', { tokenId: 'orc', mapId, x: 6, y: 1 });
+    await quiet();
+    expect(holds('orc')).toEqual([]);
+    await reveal([5, 1]);
+    expect(holds('orc')).toEqual(MEMBERS);
+    await after(() => sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 7, y: 1 }), 'token.moved');
+    expect(holds('orc')).toEqual([]);
+    await inStep();
+    // The other way: held in the open where every page has it, its own square covered, and dropped in the open.
+    await lay(tokens(), fogOver());
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move', { tokenId: 'orc', mapId, x: 6, y: 1 });
+    await quiet();
+    await hide([5, 1]);
+    await after(() => sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 7, y: 1 }), 'token.moved');
+    expect(holds('orc')).toEqual(MEMBERS);
+    await inStep();
+  });
+
   it('takes the effects on it along, for the page that asks again', async () => {
     await lay(tokens(), fogOver());
     await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', appliedById: ids.gm, effect: { name: 'Dazed', source: { kind: 'spell', name: 'Dazed' }, modifiers: [] } } });
@@ -361,6 +407,37 @@ describe('a creature that crosses the edge of the fog', () => {
     expect(await rows()).toBe(1);
     await hide([5, 1]);
     expect(await rows()).toBe(0);
+  });
+});
+
+describe('the party under the fog', () => {
+  /** Who of the order each member is told, by name. */
+  const order = (who: Who) => all<{ combatants: Array<{ tokenId: string; name: string }> }>(who, 'initiative.state').at(-1)!.combatants.map((c) => c.name).sort();
+
+  it('keeps its place in the order, its name and its open rolls for everyone; only its token goes, and a villain with a sheet stays covered', async () => {
+    // Placed as the app places every sheet, as a player's kind of token with no disposition: the villain by its sheet's mark alone.
+    const villain = npc('warden', 5, 5, { name: 'Orvane', characterId: wardenId, type: 'player', disposition: null, hp: null });
+    await lay([...tokens().filter((t) => t.id !== 'warden'), villain], fogOver());
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', turnId: randomUUID(), combatants: [combatant('pc'), combatant('warden'), combatant('hound'), combatant('lurker')] });
+    await paint({ op: 'hide_all' });
+    expect(holds('pc')).toEqual(['alice']);
+    expect(holds('warden')).toEqual([]);
+    for (const who of MEMBERS) {
+      sockets[who].emit('initiative.request_state');
+      await until(() => all(who, 'initiative.state').length > 0, 'the order');
+      expect({ who, order: order(who) }).toEqual({ who, order: who === 'bob' ? ['Aldra', 'hound'] : ['Aldra'] });
+      expect(all<{ currentTokenId: string | null }>(who, 'initiative.state').at(-1)!.currentTokenId).toBe('pc');
+    }
+    await after(() => sockets.alice.emit('dice.roll', { expression: '1d20', tokenId: 'pc', mapId, characterName: 'Aldra', kind: 'check', purpose: 'Check' }), 'dice.rolled');
+    for (const who of WHO) expect(all(who, 'dice.rolled')).toMatchObject([{ characterName: 'Aldra' }]);
+    // Before the fight begins a player rolls for their own place in it.
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [{ ...combatant('pc'), initiative: null }] });
+    await after(() => sockets.alice.emit('initiative.roll', { tokenId: 'pc', mapId, expression: '1d20' }), 'dice.rolled');
+    for (const who of WHO) {
+      expect(all(who, 'dice.rolled')).toMatchObject([{ characterName: 'Aldra' }]);
+      if (who !== 'gm') expect(JSON.stringify(heard[who])).not.toMatch(/Orvane|"warden"|lurker/);
+    }
+    await inStep();
   });
 });
 

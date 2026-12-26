@@ -17,9 +17,9 @@ import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
 import { lockedDoorRefusal } from './walls';
-import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange } from '../shared';
+import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition } from '../../utils/mapTokens';
+import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition, type SendTurn } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { fogCoverOf, FOG_SELECT } from '../../services/fogCover';
 import { fogVersionOf } from '../../services/fogChange';
@@ -57,6 +57,8 @@ interface DragAudience {
   holding: Set<string>;
   /** Who is sent the token itself again with the next frame that shows it: the fog changed, which may have taken it from their page. */
   again: Set<string>;
+  /** The state of the map's fog it was decided by (services/fogChange.ts fogVersionOf). */
+  fog: number;
 }
 
 /** Why a socket may not move a token, in the words the client already shows. */
@@ -155,7 +157,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     return deciding;
   }
   async function decideDragAudience(mapId: string, tokenId: string): Promise<DragAudience> {
-    const audience: DragAudience = { recipients: new Map(), holding: new Set(), again: new Set() };
+    const audience: DragAudience = { recipients: new Map(), holding: new Set(), again: new Set(), fog: fogVersionOf(mapId) };
     const campaignId = socket.campaignId;
     if (!campaignId) return audience;
     const map = await prisma.map.findUnique({
@@ -369,7 +371,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const recipient = frameRecipient(cover, s as unknown as AuthenticatedSocket, sightMap, tokens, tokenId, spiritVisibility, sheetIdsOf(s as unknown as AuthenticatedSocket));
           const holds = audience.holding.has(s.id);
           if (recipient?.sees(token)) {
-            if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId: drag.mapId });
+            if (!holds || audience.fog !== fogVersionOf(drag.mapId)) s.emit('token:appeared', { token: recipient.shown(token), mapId: drag.mapId });
             s.emit('token.moved', back);
           } else if (holds) {
             s.emit('token:disappeared', { tokenId, mapId: drag.mapId });
@@ -697,7 +699,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             const recipient = frameRecipient(cover, s as unknown as AuthenticatedSocket, sightMap, now, id, spiritVisibility, sheetIdsOf(s as unknown as AuthenticatedSocket));
             const holds = s.id === socket.id || audience === null || audience.holding.has(s.id);
             if (recipient && recipient.sees(token)) {
-              if (!holds) s.emit('token:appeared', { token: recipient.shown(token), mapId });
+              if (!holds || (audience && audience.fog !== fogVersionOf(mapId))) s.emit('token:appeared', { token: recipient.shown(token), mapId });
               s.emit('token.moved', back);
             } else if (holds && s.id !== socket.id && recipient) {
               s.emit('token:disappeared', { tokenId: id, mapId });
@@ -767,7 +769,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       if (!placeAnyway && getCombatState(campaignId).active) await unchanged.prime(() => resendInitiativeState(io, campaignId, unchanged));
       let spent = false;
       /** The drop to every page, in the map's turn to send. */
-      const tellDrop = async ({ moved, before, stored }: { moved: Token[]; before: Token[]; stored: DroppedOn }): Promise<void> => {
+      const tellDrop = async ({ moved, before, stored }: { moved: Token[]; before: Token[]; stored: DroppedOn }, turn: SendTurn): Promise<void> => {
         const updatedTokens = stored.tokens;
         const movedIds = new Set(moved.map((t) => t.id));
         const currentMapId = stored.campaign.currentMapId;
@@ -792,9 +794,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const quiet = stored.fogEnabled || (sightMap.heavilyObscured?.length ?? 0) > 0;
           const cover = await fogCoverOf(campaignId, stored);
           const dragged = new Map(await Promise.all(moved.map(async (t) => [t.id, await sawTheDrags.get(t.id)?.catch(() => null)] as const)));
+          // The fog changed since the drag's last frame, and its own send gave or took the token by where it stood: what the frames left is not all a page holds.
+          const staleDrag = (id: string): boolean => { const audience = dragged.get(id); return !!audience && audience.fog !== fogVersionOf(mapId); };
           let bearerSeen = false;
           // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
           const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), updatedTokens);
+          // Newer than this may have gone out since: the map as it is now goes in its place.
+          if (turn.lost) return broadcastMapData(io, campaignId, { id: mapId });
           for (const s of stillInCampaign(members, campaignId)) {
             const authedSocket = s as unknown as AuthenticatedSocket;
             if (authedSocket.role === 'GM') {
@@ -837,7 +843,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
               if (!quiet) return true;
               // The drag's last frame that reached them says it, where one did.
               const audience = dragged.get(id);
-              if (audience?.recipients.has(s.id)) return audience.holding.has(s.id);
+              if (audience?.recipients.has(s.id) && (audience.holding.has(s.id) || !staleDrag(id))) return audience.holding.has(s.id);
               return beforeById().has(id);
             };
             const visibleById = new Map(visible.map((t) => [t.id, t]));
@@ -855,7 +861,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
                 // Visible: position update AND the full token (frontend deduplicates),
                 // in case this player did not have it yet; without lighting that is known, and it is sent only then.
                 s.emit('token.moved', { tokenId: t.id, mapId, x: t.position.x, y: t.position.y, movedBy: moverShownTo(t, authedSocket) });
-                if (stored.lightingEnabled || !had(t.id) || changedFor(shown)) s.emit('token:appeared', { token: shown, mapId });
+                if (stored.lightingEnabled || !had(t.id) || staleDrag(t.id) || changedFor(shown)) s.emit('token:appeared', { token: shown, mapId });
                 bearerSeen ||= t.light?.enabled === true;
               } else if (mayHave.has(t.id) && had(t.id)) {
                 bearerSeen ||= t.light?.enabled === true;
@@ -968,12 +974,12 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         }
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
         return { written: moved[0], moved, taken, frightened: closer.told, before: tokens, stored: { ...fresh, tokens: next } };
-      }, async (dropped) => {
+      }, async (dropped, turn) => {
         if ('refused' in dropped) return;
         // Written: the feet are spent, whatever the sends below do.
         spent = reserved !== null;
         reserved = null;
-        await tellDrop(dropped);
+        await tellDrop(dropped, turn);
       });
       if ('refused' in dropped && 'pastSpeed' in dropped) {
         // The GM is asked on a card of their own (Place anyway sends the same drop again), a player reads why.

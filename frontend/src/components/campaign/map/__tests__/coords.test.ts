@@ -88,6 +88,17 @@ describe('fog cell lookup', () => {
     }
   });
 
+  it('counts one off the map as covered, not as in a square of another row', () => {
+    for (const [x, y] of [[20, 3], [-1, 3], [3, -1], [3, MAP_HEIGHT]]) {
+      expect(cellOf(x, y)).toBeNull();
+      expect(underPaintedFog({ position: { x, y } }, square, () => true)).toBe(true);
+    }
+    expect(cellOf(19, 3)).toBe((MAP_HEIGHT - 1 - 3) * 20 + 19);
+    // A hex off the frame has none either.
+    const hex: GridFrame = { ...square, gridType: 'hexPointy' };
+    expect(tokenFogCell({ position: { x: 25, y: 3 } }, hex)).toBeNull();
+  });
+
   it('counts one stored without a place as covered, whatever is open', () => {
     expect(tokenFogCell({ position: null }, square)).toBeNull();
     expect(underPaintedFog({}, square, () => true)).toBe(true);
