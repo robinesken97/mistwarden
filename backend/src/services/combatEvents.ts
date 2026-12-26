@@ -875,6 +875,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // SRD 5.1, Surprise: no action on its first turn, refused as economy.use and contest.start refuse it (services/turnEconomy.ts).
   const fight = getCombatState(campaignId);
   const settings = await campaignSettings(campaignId);
+  // A transforming spell is asked for as its text says (rules/transform.ts): one an unwilling creature saves against with that save, "you assume the form" on its caster.
+  const turns = request.kind === 'cast' ? null : transformSpell(request.spell?.name);
+  if (turns && (request.kind === 'save') !== turns.noEffectAtZero) return refuse(turns.noEffectAtZero ? 'That spell asks its target for a saving throw' : 'That spell asks for no saving throw');
+  if (turns?.self && checked.named.some((t) => t.id !== actor?.id)) return refuse('That spell turns its caster alone');
   const surprised = actor && fight.active && !asReaction ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === actor.id), settings.rules, 'act') : null;
   if (surprised) return refuse(surprised);
   // SRD 5.1, Incapacitated: no action; the DM is told in the answer (`warning`), not refused.

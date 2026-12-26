@@ -1728,6 +1728,44 @@ describe('a form chosen for another\'s cast: what its caster and the others lear
   });
 });
 
+/** A hidden creature's True Polymorph that ran its whole hour (services/transform.ts): the row that lasts is the DM's alone, as the one it follows was. */
+describe('a hidden caster\'s form that lasts', () => {
+  const SPELL = 'True Polymorph';
+  let beast: string;
+  let eventId: string;
+
+  beforeAll(async () => {
+    beast = (await prisma.creatureTemplate.create({ data: { name: `Mire Toad ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '0', creatureType: 'Medium beast', size: { width: 1, height: 1 }, statBlock: { ac: 12, hpMax: 9, speed: '40 ft.', abilities: { str: 14, dex: 12, con: 14, int: 3, wis: 10, cha: 5 } } } })).id;
+    for (const who of WHO) heard[who] = [];
+    ({ eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['pc'], ability: 'wis', dc: 40, spell: { name: SPELL, slotLevel: 9 }, secret: true }) as Reply & { eventId: string });
+    await ask('gm', 'combat.save', { eventId, tokenId: 'pc', choice: 'fail' });
+    await ask('gm', 'combat.apply', { eventId });
+    expect(await ask('gm', 'character.form.start', { cast: { eventId, tokenId: 'pc' }, creatureId: beast })).toEqual({ ok: true });
+    await prisma.activeEffect.updateMany({ where: { campaignId, targetCharacterId: wizardId }, data: { remainingRounds: 1 } });
+    expect(await ask('gm', 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+    const lasting = () => prisma.activeEffect.count({ where: { campaignId, targetCharacterId: wizardId, remainingRounds: null } });
+    for (let i = 0; i < 100 && (await lasting()) === 0; i += 1) await new Promise((r) => { setTimeout(r, 50); });
+    expect(await lasting()).toBe(1);
+    await barrier();
+  });
+
+  afterAll(async () => {
+    await ask('gm', 'character.form.revert', { characterId: wizardId });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+    await prisma.combatEvent.deleteMany({ where: { id: eventId } });
+    await prisma.creatureTemplate.delete({ where: { id: beast } });
+  });
+
+  it('is in the GM\'s list of effects and in no member\'s', () => {
+    expect(JSON.stringify(of('gm', 'effects.state').at(-1))).toContain(SPELL);
+    for (const who of MEMBERS) expect({ who, told: of(who, 'effects.state').filter((state) => JSON.stringify(state).includes(SPELL)) }).toEqual({ who, told: [] });
+  });
+
+  it.each(MEMBERS)('%s is told of no hidden caster', (who) => {
+    for (const text of [HIDDEN_TOKEN, HIDDEN_NAME]) expect(JSON.stringify(heard[who])).not.toContain(text);
+  });
+});
+
 describe('the senses of a character\'s form, on its token', () => {
   let beast: string;
   const sent = (who: Who) => (of(who, 'map.changed') as Array<{ mapData: { tokens: Array<{ id: string; formSight?: unknown }> } }>)

@@ -20,6 +20,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { readTokens, toJson } from '../../utils/prisma-json';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { endConcentrationOf } from '../../services/concentration';
+import { endTokenFormsWithoutRow } from '../../services/transform';
 import { prepareCampaignExport } from '../../services/campaignExporter';
 import type { Token } from '../shared';
 import { clearState } from '../initiativeState';
@@ -79,6 +80,8 @@ const setSheet = (id: string, data: object) => prisma.character.update({ where: 
 const formOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; form?: { name: string; ownScores?: true; effectId?: string } } }).hp;
 const rows = () => prisma.activeEffect.findMany({ where: { campaignId } });
 const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
+
+const stored = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
 
 /** Aldra's Polymorph at the targets, as `who`. */
 const cast = (who: Who, targetTokenIds: string[], over: Record<string, unknown> = {}) => ask(who, 'combat.request', {
@@ -231,7 +234,8 @@ describe('Polymorph cast at the table', () => {
     const eventId = await landed('alice', ['brute']);
     expect(await ask('gm', 'character.form.start', { characterId: brute, creatureId: beasts.wolf.id, source: { kind: 'spell', name: 'True Polymorph' } })).toMatchObject({ ok: true });
     expect(await ask('alice', 'character.form.start', { cast: { eventId, tokenId: 'brute' }, creatureId: beasts.wolf.id })).toEqual({ ok: false, error: 'It cannot take a form now' });
-    expect(waits('alice', eventId)).toEqual(['brute']);
+    // It is the reason itself, so it waits no more.
+    await until('the event told again', () => waits('alice', eventId) === undefined && waits('gm', eventId) === undefined);
     await until('the DM told', () => heard.gm.some(([e, p]) => e === 'effect.hook' && /Vorgath/.test(JSON.stringify(p))));
   });
 
@@ -315,6 +319,63 @@ describe('its kin, and who else casts', () => {
     // One of them down to nothing leaves the others as they are.
     expect(await ask('gm', 'effect.end', { id: (await rows()).find((r) => r.targetCharacterId === brute)!.id })).toMatchObject({ ok: true });
     expect((await formOf(friend)).form).toBeDefined();
+  });
+
+  it('one that cannot be served leaves the others their forms: in a form already, its token gone, a beast that is refused', async () => {
+    await setSheet(caster, holding('Animal Shapes'));
+    const eventId = await given('Animal Shapes', ['bram', 'brute', 'mage']);
+    expect(await ask('gm', 'character.form.start', { characterId: friend, creatureId: beasts.wolf.id, source: { kind: 'spell', name: 'Polymorph' } })).toMatchObject({ ok: true });
+    await put((await stored()).filter((t) => t.id !== 'brute'));
+    expect(await pick('alice', eventId, 'bram', 'ape')).toMatchObject({ ok: false });
+    expect(waits('gm', eventId)).toEqual(['bram', 'brute', 'mage']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toMatchObject({ ok: false });
+    await until('Bram left out', () => !waits('gm', eventId)?.includes('bram'));
+    expect(await ask('alice', 'character.form.options', { cast: { eventId, tokenId: 'brute' } })).toEqual({ ok: false, error: 'It cannot take a form now' });
+    await until('the one gone left out', () => waits('gm', eventId)?.join() === 'mage');
+    await until('the DM told of both', () => heard.gm.filter(([e]) => e === 'effect.hook').length >= 2);
+    expect(await pick('alice', eventId, 'mage', 'wolf')).toEqual({ ok: true });
+  });
+
+  it('Animal Shapes: a form that ends while another is still to be chosen leaves the concentration', async () => {
+    await setSheet(caster, holding('Animal Shapes'));
+    const eventId = await given('Animal Shapes', ['bram', 'brute']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
+    expect(await ask('gm', 'character.hp.update', { characterId: friend, delta: -11 })).toMatchObject({ ok: true });
+    await until('the first form gone', async () => (await rows()).length === 0 && !(await formOf(friend)).form);
+    expect(await pick('alice', eventId, 'brute', 'wolf')).toEqual({ ok: true });
+    expect(await ask('gm', 'effect.end', { id: (await rows())[0].id })).toMatchObject({ ok: true });
+    await until('the concentration ended with the last', async () => !((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: unknown }).concentration);
+  });
+
+  it('is asked for as the spell says: with its save, or on the caster alone', async () => {
+    for (const name of ['Polymorph', 'True Polymorph']) expect(await ask('alice', 'combat.request', without(name, ['brute']))).toMatchObject({ ok: false, error: expect.stringMatching(/saving throw/) });
+    expect(await ask('alice', 'combat.request', without('Shapechange', ['brute']))).toMatchObject({ ok: false, error: expect.stringMatching(/its caster/) });
+    expect(await ask('alice', 'combat.request', { ...without('Polymorph', []), kind: 'heal', targetTokenIds: ['brute'], heal: { expression: '1d4' } })).toMatchObject({ ok: false });
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('the maximum hit points an effect gives come and go under a form', async () => {
+    const aid = () => ask('gm', 'effect.apply', { targets: [{ characterId: friend }], effect: { name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }] } });
+    await setSheet(friend, { ...person('Bram', 3), hp: { maximum: 30, current: 35, temporary: 0 } });
+    expect(await aid()).toMatchObject({ ok: true });
+    await setSheet(friend, { ...person('Bram', 3), hp: { maximum: 30, current: 35, temporary: 0 } });
+    const eventId = await landed('alice', ['bram']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
+    expect(await ask('gm', 'effect.end', { id: (await rows()).find((r) => !r.concentrationOf)!.id })).toMatchObject({ ok: true });
+    await until('its own hit points capped', async () => (await formOf(friend)).current === 30);
+    expect((await formOf(friend)).form).toMatchObject({ current: 11, maximum: 11 });
+    expect(await aid()).toMatchObject({ ok: true });
+    expect((await formOf(friend)).form).toMatchObject({ current: 11, maximum: 11 });
+    expect(await ask('gm', 'character.form.revert', { characterId: friend })).toMatchObject({ ok: true });
+    expect((await formOf(friend)).current).toBe(30);
+  });
+
+  it('Dispel Magic ends the form with its row and the concentration', async () => {
+    const eventId = await landed('alice', ['bram']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
+    expect(await ask('gm', 'effect.dispel', { id: (await rows())[0].id, slotLevel: 9 })).toMatchObject({ ok: true, ended: true });
+    await until('the form gone', async () => !(await formOf(friend)).form);
+    expect(await rows()).toHaveLength(0);
   });
 
   it('a stat block\'s Polymorph: the DM chooses, its concentration holds it', async () => {
@@ -452,6 +513,44 @@ describe('a creature with a stat block and no sheet', () => {
     expect((await mage()).turned).toMatchObject({ permanent: true, effectId: (await rows())[0].id });
     expect(await ask('gm', 'effect.end', { id: (await rows())[0].id })).toMatchObject({ ok: true });
     isItself(await mage(), 40);
+  });
+
+  it('a hidden caster\'s lasting form stays the DM\'s to know', async () => {
+    await with_({});
+    await put([...(await stored()), { ...base, id: 'lich', name: 'Lich', position: { x: 6, y: 1 }, controlledBy: null, type: 'npc', visible: false, hp: { current: 40, max: 40, temp: 0 }, statBlock: block }]);
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'lich', targetTokenIds: ['mage', 'bram'], ability: 'wis', dc: 40, spell: { name: 'True Polymorph', slotLevel: 9 }, secret: true });
+    for (const tokenId of ['mage', 'bram']) await ask('gm', 'combat.save', { eventId, tokenId, choice: 'fail' });
+    await ask('gm', 'combat.apply', { eventId });
+    for (const tokenId of ['mage', 'bram']) expect(await ask('gm', 'character.form.start', { cast: { eventId, tokenId }, creatureId: beasts.wolf.id })).toEqual({ ok: true });
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 1 } });
+    sockets.gm.emit('time.pass', { minutes: 1 }, () => undefined);
+    await until('the lasting rows', async () => (await rows()).filter((r) => r.remainingRounds === null).length === 2);
+    expect((await rows()).map((r) => r.hidden)).toEqual([true, true]);
+  });
+
+  it('a form whose row is gone, the server stopped between the two writes, is over', async () => {
+    await with_({});
+    await turned('wolf');
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await turned('bear');
+    expect((await mage()).turned).toMatchObject({ name: beasts.bear.name, was: { hp: { current: 40, max: 40 }, statBlock: { ac: 13 } } });
+    await endTokenFormsWithoutRow();
+    expect((await mage()).turned).toBeDefined();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await endTokenFormsWithoutRow();
+    isItself(await mage(), 40);
+  });
+
+  it('is limited to a rating below 1 as to any other', async () => {
+    await with_({ statBlock: { ...block, challengeRating: '1/8' } });
+    const rat = await prisma.creatureTemplate.create({ data: { name: `Rat ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1/8', creatureType: 'Tiny beast', size: { width: 1, height: 1 }, statBlock: { ac: 10, hpMax: 1, speed: '20 ft.', abilities: block.abilities } } });
+    try {
+      const eventId = await landed('gm', ['mage']);
+      const { options, limit } = await ask('gm', 'character.form.options', { cast: { eventId, tokenId: 'mage' } });
+      expect(limit).toMatchObject({ maxCr: 0.125 });
+      expect(options!.map((o) => o.id)).toContain(rat.id);
+      for (const { id } of Object.values(beasts)) expect(options!.map((o) => o.id)).not.toContain(id);
+    } finally { await prisma.creatureTemplate.delete({ where: { id: rat.id } }); }
   });
 
   it('cannot take a second form, nor one at 0 hit points since the cast', async () => {

@@ -15,6 +15,10 @@
  * list is limited to, nor why a creature is refused; the list itself is the
  * server's.
  *
+ * A target that cannot take any form (its token gone, in a form already, at 0
+ * hit points) waits no more, so that it never stands before the others of its
+ * cast; one whose chosen creature is refused goes on waiting.
+ *
  * The form is held by the caster's concentration, a sheet's or a stat
  * block's, so a cast whose concentration is over, or that was cast again
  * since, turns nobody any more.
@@ -40,12 +44,14 @@ import { seenBy } from './effects';
 import { tellGms } from './falls';
 import { canControlToken } from './permissions';
 import { sheetReadRule } from './sheetHp';
-import { libraryCreature, optionsFor, titleOf, turnCharacter, turnToken, type FormLimit, type FormMember, type FormOption, type FormOutcome, type FormPlan } from './transform';
+import { endTokenFormsWithoutRow, libraryCreature, optionsFor, titleOf, turnCharacter, turnToken, type FormLimit, type FormMember, type FormOption, type FormOutcome, type FormPlan } from './transform';
 import { campaignSettings } from './turnEconomy';
 
 export interface WaitingCast { eventId: string; tokenId: string }
 
 const NOT_YOURS = 'That form is not yours to choose';
+/** For a chooser who is not told why; the DM is. */
+const NO_FORM = 'It cannot take a form now';
 const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const isOpen = (c: CombatConsequence) => c.kind === 'effect' && c.status === 'proposed';
@@ -88,8 +94,8 @@ function ruleOfBlock(spell: TransformSpell, statBlock: unknown, gm: boolean): Tr
   return limit === null && gm && spell.crAtMost === 'level' ? { ...rule, maxCr: null } : rule;
 }
 
-/** The waiting cast, where this member may choose its form. */
-async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | null> {
+/** The waiting cast, where this member may choose its form; the event alone where its target is no longer there to take one. */
+async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | { gone: CombatEvent } | null> {
   const { campaignId } = member;
   const gm = member.role === 'GM';
   const event = await readEvent(campaignId, cast.eventId);
@@ -97,12 +103,16 @@ async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | n
   if (!event || !spell || !event.awaitsForm?.includes(cast.tokenId)) return null;
   const caster = event.actor ? (await mapOfToken(campaignId, event.actor.tokenId))?.token ?? null : null;
   if (!canControlToken(member.role, caster?.controlledBy, member.userId)) return null;
+  let found = await mapOfToken(campaignId, cast.tokenId);
+  if (!found) return { gone: event };
   if (!gm && !(await seenBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId)?.tokenIds.has(cast.tokenId)) return null;
-  const found = await mapOfToken(campaignId, cast.tokenId);
-  if (!found) return null;
+  if (found.token.turned) {
+    await endTokenFormsWithoutRow({ id: found.mapId });
+    found = (await mapOfToken(campaignId, cast.tokenId)) ?? found;
+  }
   const { mapId, token: target } = found;
   const sheet = await sheetOf(campaignId, target);
-  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: gm } : null;
+  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: gm } : { gone: event };
   const { level } = rec(sheet.data);
   const reader = { userId: member.userId, role: member.role };
   const whole = gm || (await sheetReadRule(campaignId, [sheet], [reader])).whole(reader, sheet);
@@ -138,10 +148,23 @@ async function sendAgain(io: Server, campaignId: string, eventId: string): Promi
   if (event) await sendCombatEvent(io, campaignId, event);
 }
 
+/** A target that can take no form waits no more: the others of its cast are chosen for all the same. The DM reads why. */
+async function letGo(io: Server, campaignId: string, event: CombatEvent, tokenId: string, why: string): Promise<void> {
+  await prisma.$transaction((tx) => closeWaiting(tx, event.id, [tokenId]));
+  await sendAgain(io, campaignId, event.id);
+  const name = titleOf(event.spell!.name);
+  const creature = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
+  await tellGms(campaignId, name, `${name}: ${creature?.realName ?? creature?.name ?? 'A creature'}: ${why}.`, tokenId);
+}
+
 /** The asked cast once it is known to hold still; one that is over stops waiting. */
 async function heldCast(io: Server, member: FormMember, cast: WaitingCast): Promise<Asked | { ok: false; error: string }> {
   const asked = await askedOf(member, cast);
   if (!asked) return refuse(NOT_YOURS);
+  if ('gone' in asked) {
+    await letGo(io, member.campaignId, asked.gone, cast.tokenId, 'it is not on the map any more, or has no stat block to take a form');
+    return refuse(NO_FORM);
+  }
   if (await stillHeld(member.campaignId, asked)) return asked;
   await prisma.$transaction((tx) => closeWaiting(tx, cast.eventId, asked.event.awaitsForm!));
   await sendAgain(io, member.campaignId, cast.eventId);
@@ -179,9 +202,10 @@ export async function startCastForm(io: Server, member: FormMember, cast: Waitin
     const done = spell.noEffectAtZero && (await transformLeftOut(member.campaignId, target)) === 'zeroHp' ? refuse('It has 0 hit points')
       : sheet ? await turnCharacter(io, member, sheet, creature, plan) : await turnToken(io, member, { mapId, tokenId: target.id }, creature, plan);
     if (!done.ok) {
-      if (whole) return done;
-      await tellGms(member.campaignId, name, `${name}: ${target.name}: ${done.error}.`, target.id);
-      return refuse('It cannot take a form now');
+      if (done.error === NOT_YOURS) return done;
+      // The creature chosen was judged above: what is refused here is the target itself.
+      await letGo(io, member.campaignId, event, cast.tokenId, done.error);
+      return whole ? done : refuse(NO_FORM);
     }
     await sendAgain(io, member.campaignId, event.id);
     return { ok: true };

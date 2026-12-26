@@ -265,6 +265,12 @@ export async function endConcentrationOfAreas(campaignId: string, areas: Readonl
   }
 }
 
+/** Whether the cast that gave the form this row timed still has another target's to be chosen (services/castForms.ts). */
+async function castAwaitsForm(campaignId: string, effectId: string): Promise<boolean> {
+  const open = await prisma.combatEvent.findMany({ where: { campaignId, data: { path: ['awaitsForm'], array_contains: [] } }, select: { data: true } });
+  return open.some(({ data }) => (data as unknown as CombatEvent).targets.some((t) => t.consequences?.some((c) => 'effectId' in c && c.effectId === effectId)));
+}
+
 const ROUNDS_PER: Record<string, number> = { round: 1, minute: 10, hour: 600, day: 14400 };
 
 /**
@@ -294,12 +300,12 @@ async function stoodFullDuration(row: Pick<ActiveEffect, 'campaignId' | 'effect'
  * merely a row put on for less than the spell's duration that ran out. Any other spell goes on without its effect, unless
  * its full duration has passed or it is over by what ended the row (`spellOver`: Dispel Magic, a long rest).
  *
- * Not while another effect of the spell stands (a proposal still waiting too) or a main area of it lies, and only the
+ * Not while another effect of the spell stands (a proposal still waiting too, and a form of the same cast still to be chosen) or a main area of it lies, and only the
  * concentration on that cast: one started after the effect, or on another spell, is left alone. A proposal that never came
  * into force ends nothing, nor does a hidden effect on a sheet a player reads: its end would show there.
  * shortcut: a cast is told by its start (the player's clock) against the effect's (ours), 30 seconds of slack; link the row to its cast if two ever fall closer.
  */
-export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveEffect, 'campaignId' | 'concentrationOf' | 'pending' | 'hidden' | 'createdAt' | 'effect'> & { remainingRounds?: number | null }>, spellOver = false): Promise<void> {
+export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveEffect, 'id' | 'campaignId' | 'concentrationOf' | 'pending' | 'hidden' | 'createdAt' | 'effect'> & { remainingRounds?: number | null }>, spellOver = false): Promise<void> {
   for (const row of rows) {
     if (!row.concentrationOf || row.pending) continue;
     const { campaignId, concentrationOf: characterId } = row;
@@ -323,6 +329,7 @@ export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveE
       if (!over || (row.hidden && caster && (await sheetReadByPlayers(campaignId, caster)))) continue;
       const sheet = read(stored);
       if (!state && (await effectsOfConcentration(campaignId, characterId, sheet)).length > 0) continue;
+      if (isFormRow(row) && (await castAwaitsForm(campaignId, row.id))) continue;
       if ((await areasLetGoWhere(campaignId, characterId, sheet, true)).some((a) => !isCompanionArea(a))) continue;
       if (!caster) {
         await endConcentrationOf(campaignId, { tokenId: characterId }, holds);

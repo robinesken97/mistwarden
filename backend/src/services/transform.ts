@@ -560,7 +560,7 @@ async function tokenChanged(io: Server, campaignId: string, mapId: string, token
 }
 
 /** The row `effectId` that made this token another creature has ended: it is what it was again, or stays for good where a True Polymorph ran its whole duration. */
-async function endTokenForm(io: Server, campaignId: string, tokenId: string, effectId: string, reason: FormEndReason): Promise<void> {
+async function endTokenForm(io: Server, campaignId: string, tokenId: string, effectId: string, reason: FormEndReason, hidden = false): Promise<void> {
   const mapId = (await mapOfToken(campaignId, tokenId))?.mapId;
   if (!mapId) return;
   const done = await withMapsLocked([mapId], async (tx) => {
@@ -573,13 +573,25 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
       ? stored.map((t) => (t.id === tokenId ? { ...t, turned: { ...turned, effectId: randomUUID(), permanent: true as const } } : t))
       : backFromCreature(stored, tokenId, map);
     const token = tokens.find((t) => t.id === tokenId)!;
-    if (lasts) await tx.activeEffect.create({ data: { id: token.turned!.effectId, campaignId, targetTokenId: tokenId, effect: lastingEffect(turned) as unknown as Prisma.InputJsonValue } });
+    if (lasts) await tx.activeEffect.create({ data: { id: token.turned!.effectId, campaignId, targetTokenId: tokenId, hidden, effect: lastingEffect(turned) as unknown as Prisma.InputJsonValue } });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     return { token, lasts };
   });
   if (!done) return;
   if (done.lasts) await resendEffects(campaignId, io);
   else await tokenChanged(io, campaignId, mapId, done.token);
+}
+
+/**
+ * End every such form on these maps whose row is gone: the row goes first and the token after it, so a server stopped
+ * between the two leaves a creature that nothing would turn back. Called at the start, and before a spell asks what its target is.
+ */
+export async function endTokenFormsWithoutRow(where: Prisma.MapWhereInput = {}): Promise<void> {
+  const maps = await prisma.map.findMany({ where, select: { campaignId: true, tokens: true } });
+  const turned = maps.flatMap((m) => readTokens(m.tokens).flatMap((t) => (t.turned ? [{ campaignId: m.campaignId, tokenId: t.id, effectId: t.turned.effectId }] : [])));
+  if (turned.length === 0) return;
+  const rows = new Set((await prisma.activeEffect.findMany({ where: { id: { in: turned.map((t) => t.effectId) } }, select: { id: true } })).map((r) => r.id));
+  for (const t of turned) if (!rows.has(t.effectId)) await endTokenForm(getSocketInstance(), t.campaignId, t.tokenId, t.effectId, 'ended');
 }
 
 /** Damage took such a form's hit points to 0 and the creature is itself again (services/creatureCombat.ts creatureBroken, by the caller, who sends the map): its row ends, the concentration with it. Never throws. */
@@ -634,9 +646,9 @@ async function mayRevert(member: FormMember, character: { userId: string; data: 
  * looked, the table told. `onlyRow`: only the form that row times (the row
  * ended; a True Polymorph's that ran its whole duration makes the form
  * permanent instead). `onlyIf`: only where the sheet, read under its lock, still
- * says so. False where there was nothing to end.
+ * says so. `hidden`: the ended row was the DM's alone, so the lasting one is too. False where there was nothing to end.
  */
-export async function endForm(io: Server, campaignId: string, characterId: string, reason: FormEndReason, onlyRow?: string, onlyIf?: (sheet: unknown) => boolean): Promise<boolean> {
+export async function endForm(io: Server, campaignId: string, characterId: string, reason: FormEndReason, onlyRow?: string, onlyIf?: (sheet: unknown) => boolean, hidden = false): Promise<boolean> {
   const rows: EndedRow[] = [];
   const done = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
@@ -646,7 +658,7 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
     if (onlyRow !== undefined && reason === 'duration' && form.permanentAfterFull && !form.permanent) {
       // Held its whole duration: it lasts until dispelled.
       const effectId = randomUUID();
-      await tx.activeEffect.create({ data: { id: effectId, campaignId, targetCharacterId: characterId, effect: lastingEffect(form) as unknown as Prisma.InputJsonValue } });
+      await tx.activeEffect.create({ data: { id: effectId, campaignId, targetCharacterId: characterId, hidden, effect: lastingEffect(form) as unknown as Prisma.InputJsonValue } });
       const s = rec(fresh!.data);
       const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form: { ...form, effectId, permanent: true } } }) } });
       return { form, updated, permanent: true as const };
@@ -814,13 +826,13 @@ async function afterChange(
  * duration's end, which a True Polymorph outlasts. Called from
  * clearEffectConditions; never throws.
  */
-export async function endFormsOfRows(io: Server, rows: ReadonlyArray<{ id: string; campaignId: string; targetCharacterId: string | null; targetTokenId: string | null; effect: unknown; remainingRounds?: number | null }>): Promise<void> {
+export async function endFormsOfRows(io: Server, rows: ReadonlyArray<{ id: string; campaignId: string; targetCharacterId: string | null; targetTokenId: string | null; effect: unknown; hidden: boolean; remainingRounds?: number | null }>): Promise<void> {
   for (const row of rows) {
     if (!isFormRow(row)) continue;
     try {
       const reason: FormEndReason = typeof row.remainingRounds === 'number' && row.remainingRounds <= 0 ? 'duration' : 'ended';
-      if (row.targetCharacterId) await endForm(io, row.campaignId, row.targetCharacterId, reason, row.id);
-      else if (row.targetTokenId) await endTokenForm(io, row.campaignId, row.targetTokenId, row.id, reason);
+      if (row.targetCharacterId) await endForm(io, row.campaignId, row.targetCharacterId, reason, row.id, undefined, row.hidden);
+      else if (row.targetTokenId) await endTokenForm(io, row.campaignId, row.targetTokenId, row.id, reason, row.hidden);
     } catch (err) {
       logger.warn('a form did not end with its effect', { err, campaignId: row.campaignId, effectId: row.id });
     }
