@@ -62,6 +62,7 @@ import { classIcon } from '../utils/tokenIcons';
 import { classesOf } from '../utils/sheetClasses';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
+import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
 import { invitationEmailLimiter } from '../middleware/invitationEmailLimiter';
@@ -193,6 +194,28 @@ router.get('/left/:campaignId/notes', authenticated, leftNotesDownloadLimiter, g
 router.get('/left/:campaignId/notes/:noteId', authenticated, getLeftCampaignNote);
 
 /**
+ * The picture of each campaign's current scene (Mistwarden), by the scene's
+ * id: its thumbnail where it has one, else the picture. A thumbnail is read
+ * by the same rule as its picture (serveThumbnail).
+ */
+async function scenePictures(mapIds: (string | null)[]): Promise<Map<string, string>> {
+  const ids = mapIds.filter((id): id is string => id !== null);
+  if (ids.length === 0) return new Map();
+  const maps = await prisma.map.findMany({ where: { id: { in: ids } }, select: { id: true, imageUrl: true } });
+  const pictured = await prisma.asset.findMany({
+    where: { id: { in: maps.flatMap((m) => extractAssetId(m.imageUrl) ?? []) }, type: 'MAP', thumbnailPath: { not: null } },
+    select: { id: true },
+  });
+  const thumbed = new Set(pictured.map((a) => a.id));
+  return new Map(maps.flatMap((m) => {
+    const assetId = extractAssetId(m.imageUrl);
+    const version = m.imageUrl?.match(/\?.*$/)?.[0] ?? '';
+    const address = assetId && thumbed.has(assetId) ? `/api/assets/maps/${assetId}/thumbnail${version}` : normalizeAssetUrl(m.imageUrl, 'maps');
+    return address ? [[m.id, address] as const] : [];
+  }));
+}
+
+/**
  * GET /api/campaigns
  * Get all campaigns the user is a member of
  * Requires: Authentication
@@ -231,9 +254,12 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
 
     // Another member's NPC sheet ids go to the GM alone (services/sheetHp.ts): per campaign, the ids this member reads.
     const readable = new Map(await Promise.all(memberships.map(async (m) => [m.campaignId, await readableSheetIds(m.campaignId, { userId, role: m.role })] as const)));
+    // The GM's alone, for the dashboard's tile: a player must not see a map without its fog.
+    const scenes = await scenePictures(memberships.filter((m) => m.role === 'GM').map((m) => m.campaign.currentMapId));
     const campaigns = memberships.map((m) => ({
       ...m.campaign,
       memberships: m.campaign.memberships.map((other) => membershipForReader(other, { userId, role: m.role }, readable.get(m.campaignId))),
+      ...(m.role === 'GM' && m.campaign.currentMapId && { currentMapImageUrl: scenes.get(m.campaign.currentMapId) }),
       userRole: m.role,
       characterIds: m.characterIds,
     }));
