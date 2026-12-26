@@ -28,6 +28,7 @@ import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { applyGrants, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
@@ -395,6 +396,13 @@ export interface BuildContext {
 const things = (line: string) => line.replace(/\s*\(if proficient\)/i, '').split(/,\s*(?:and\s+)?|\s+and\s+/)
   .map((t) => t.replace(/^an? /i, '').replace(/^./, (c) => c.toUpperCase()));
 
+/** "Two handaxes" as two rows' worth of handaxe, so the weapon is known by name; any other line stays as written. */
+function itemRow(line: string): { name: string; quantity: number } {
+  const [, count = '', one = ''] = /^(\w+) (.+)s$/.exec(line) ?? [];
+  const quantity = COUNT_WORDS[count.toLowerCase()] ?? Number(count);
+  return quantity && srdWeaponByName(one) ? { name: one.charAt(0).toUpperCase() + one.slice(1), quantity } : { name: line, quantity: 1 };
+}
+
 /** The chosen starting equipment as item names. */
 export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined): string[] {
   const lines = cls?.progression.startingEquipment ?? [];
@@ -488,7 +496,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...languages,
   ])];
   const inventory = withWornArmor([
-    ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
+    ...startingItems(state, ctx.cls, background).map(itemRow),
     ...state.items.map((i) => ({ ...i })),
   ]);
   const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;

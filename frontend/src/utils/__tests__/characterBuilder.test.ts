@@ -180,8 +180,14 @@ describe('buildCharacter', () => {
   it('makes a line that names several things several rows, without the proficiency note', () => {
     const cleric = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Chain mail (if proficient)'], ['Shield and a holy symbol'], ["Leather armor, an explorer's pack, and two daggers"]] } };
     const sheet = buildCharacter(STARTER, { ...choices, equipmentChoices: [] }, { species: ELF, background: ACOLYTE, cls: cleric, library: [cleric] });
-    expect((sheet.inventory ?? []).map((r) => r.name)).toEqual(['Chain mail', 'Shield', 'Holy symbol', 'Leather armor', "Explorer's pack", 'Two daggers', 'A holy symbol', 'Vestments', 'Rope']);
+    expect((sheet.inventory ?? []).map((r) => r.name)).toEqual(['Chain mail', 'Shield', 'Holy symbol', 'Leather armor', "Explorer's pack", 'Dagger', 'A holy symbol', 'Vestments', 'Rope']);
     expect(sheet).toMatchObject({ acMode: 'computed', armorClass: 18 });
+  });
+
+  it('counts a weapon named with its number, so it is known by name', () => {
+    const barbarian = { ...WIZARD, progression: { ...WIZARD.progression, startingEquipment: [['Two handaxes'], ['10 darts'], ['20 arrows'], ['Two martial weapons']] } };
+    const sheet = buildCharacter(STARTER, { ...choices, equipmentChoices: [] }, { species: ELF, background: ACOLYTE, cls: barbarian, library: [barbarian] });
+    expect((sheet.inventory ?? []).slice(0, 4).map((r) => [r.name, r.quantity])).toEqual([['Handaxe', 2], ['Dart', 10], ['20 arrows', 1], ['Two martial weapons', 1]]);
   });
 
   it('keeps a typed Armor Class where the gear holds armor the SRD table does not name', () => {
