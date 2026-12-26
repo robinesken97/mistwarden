@@ -85,6 +85,7 @@ import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
 import { PanelHeader } from '@/components/ui';
+import { HANDLE_BAR_RING, UNDER_HANDLE } from '@/components/ui/PanelHeader';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
@@ -680,10 +681,10 @@ export default function DesktopTable({
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
   const panelHeader = inSheet ? createPortal(foldButton, inSheet) : (
     <PanelHeader
-      className={peek ? 'border-transparent' : 'border-ink/20'}
+      className={cn(peek ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
-      subtitle={wideTabSubtitle(activeTab, isGM)}
+      subtitle={wideTabSubtitle(activeTab, isGM, layout)}
       actions={<>
         <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />
         {foldButton}
@@ -733,9 +734,13 @@ export default function DesktopTable({
         toggleDockSize();
       }}
       // 20 px in the panel; a finger's 44 reach down over the header's middle, clear of its buttons.
+      // A phone's takes 12 px, its bar 6 px down: the rest of its 44 lies in the head's top air (UNDER_HANDLE).
       // The character sheet's head stands 4 px lower than beside the map (bogen-final); its rings leave the grip 20 px, so it is wider.
-      className={cn('relative z-10 mx-auto flex h-5 shrink-0 cursor-grab touch-none items-start justify-center pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-        inSheet && library === null ? '-mb-4 w-48' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11')}
+      className={cn('relative z-10 mx-auto flex shrink-0 cursor-grab touch-none items-start justify-center',
+        layout === 'phone' && !(inSheet && library === null)
+          ? cn('-mb-8 h-11 w-32 pt-1.5', HANDLE_BAR_RING)
+          : cn('h-5 pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            inSheet && library === null ? '-mb-4 w-48' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11'))}
     >
       <span className="h-1 w-9 rounded-full bg-ink/30" aria-hidden="true" />
     </div>

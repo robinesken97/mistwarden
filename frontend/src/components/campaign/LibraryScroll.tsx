@@ -1,19 +1,20 @@
 // Added for Mistwarden on 2026-12-06.
 // ============================================
 // LibraryScroll and LibraryActions: what every Library tab shares under its
-// header and search row
+// header
 //
-// LibraryScroll is the one area that scrolls under the search row: the
-// filters, any open import, and the list, so scrolling down gives the list
-// the panel's whole height. Past one screen down, a round Back to top button
-// shows at its bottom right; the area keeps room under its last row so the
-// button never covers it. Only the area scrolls: a sheet moves by its handle
-// alone (compact/BottomSheet.tsx, DesktopTable's grip).
+// LibraryScroll is the one area that scrolls under the panel's header: the
+// search and filter rows (`head`), any open import and the list, so scrolling
+// down gives the list the panel's whole height. Once the head has gone (a list
+// without one: one screen down), a round Back to top button shows at the bottom
+// right; the area keeps room under its last row so the button never covers it.
+// Only the area scrolls: a sheet moves by its handle alone
+// (compact/BottomSheet.tsx, DesktopTable's grip).
 //
 // On a compact layout (a phone's or a tablet's sheet, where height is short)
 // scrolling the list down also slides the panel's header (title line and tab
-// tiles, SlideOver's PanelCollapseContext) up out of sight, so the search row
-// is the top; the first scroll up brings it back. On the wide layout the
+// tiles, SlideOver's PanelCollapseContext) up out of sight, so the list takes
+// the whole sheet; the first scroll up brings it back. On the wide layout the
 // header stays: the side panel has the height, and 384 or 448 px wide is not
 // narrow enough to call for it. The scroll handler is passive and runs once
 // per frame.
@@ -37,8 +38,8 @@ import { cn } from '@/utils/cn';
 
 /** The round button's drawn size and the room kept under the last row for it. */
 const BACK_TO_TOP =
-  'touch-target absolute right-3 bottom-3 z-10 inline-flex size-11 items-center justify-center rounded-full border border-ink/20 ' +
-  'bg-surface text-ink shadow-md hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+  'touch-target absolute right-4 bottom-4 z-10 inline-flex size-11 items-center justify-center rounded-full border border-float-edge ' +
+  'bg-surface text-ink shadow-md hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 /** How far the list moves, in one direction, before the header follows (px); a finger's wobble stays under it. */
 export const HEADER_SLACK = 8;
@@ -94,17 +95,20 @@ function useHeaderCollapse(area: { current: HTMLDivElement | null }) {
 interface LibraryScrollProps {
   children: ReactNode;
   className?: string;
+  /** The search and filter rows, over the rows of the list and in what scrolls, so they leave with it. */
+  head?: ReactNode;
   /** What the list is of (a category): another one starts at its top. */
   of?: string;
 }
 
 export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProps>(function LibraryScroll(
-  { children, className, of },
+  { children, className, head, of },
   ref,
 ) {
   const area = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => area.current as HTMLDivElement);
   const [away, setAway] = useState(false);
+  const headRow = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
   useHeaderCollapse(area);
   // Before it is painted, so the new list never shows from where the old one was left.
@@ -116,9 +120,16 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
       <div
         ref={area}
         data-library-scroll
-        onScroll={(e) => setAway(e.currentTarget.scrollTop > e.currentTarget.clientHeight)}
+        // Offered once the head has gone; a list without one, once it is a screen down.
+        onScroll={(e) => setAway(headRow.current ? e.currentTarget.scrollTop >= headRow.current.offsetHeight : e.currentTarget.scrollTop > e.currentTarget.clientHeight)}
         className={cn('h-full overflow-y-auto overscroll-contain', className, 'pb-16')}
       >
+        {/* -mx-4: the head's line runs the panel's full width, past the list's own inset (LIST_SCROLL). */}
+        {head && (
+          <div ref={headRow} tabIndex={-1} className="-mx-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
+            {head}
+          </div>
+        )}
         {children}
       </div>
       {away && (
@@ -126,7 +137,11 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
           type="button"
           aria-label="Back to top"
           title="Back to top"
-          onClick={() => area.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })}
+          onClick={() => {
+            // The head's row, not its search field: a finger's press raises no keyboard.
+            headRow.current?.focus({ preventScroll: true });
+            area.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+          }}
           className={BACK_TO_TOP}
         >
           <ArrowUp className="size-5" aria-hidden="true" />

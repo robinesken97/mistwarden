@@ -602,6 +602,14 @@ describe('the panel header', () => {
     return { title: heading.textContent, subtitle: row.querySelector('p')?.textContent, icon: row.querySelector('[aria-hidden="true"] > svg') };
   };
 
+  it('keeps a phone’s head close under its handle and drops the line that only describes', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    expect(header()).toMatchObject({ title: 'Handouts', subtitle: undefined });
+    expect(within(panel()).getByRole('heading', { level: 2 }).closest('.shrink-0')).toHaveClass('pt-1');
+    expect(screen.getByRole('button', { name: 'Panel height' })).toHaveClass('h-11', '-mb-8', 'pt-1.5');
+  });
+
   it('gives Handouts and Log the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
     renderTable();
     fireEvent.click(tab('Handouts'));

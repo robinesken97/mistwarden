@@ -234,11 +234,12 @@ client.defaults.adapter = (config) => {
 function SampleLibrary() {
   const library = useTableChrome((s) => s.library);
   const close = useTableChrome((s) => s.libraryClose);
+  const layout = useTableLayout();
   return (
     <InPanelContext.Provider value>
       <PanelCloseContext.Provider value={close}>
         {!PLAYER && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
-        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', !PLAYER), icon: LibraryBig, tabs: <LibraryTabs isGM={!PLAYER} /> }}>
+        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', !PLAYER, layout), icon: LibraryBig, tabs: <LibraryTabs isGM={!PLAYER} /> }}>
           {!PLAYER && <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />}
           <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
         </PanelTabsContext.Provider>

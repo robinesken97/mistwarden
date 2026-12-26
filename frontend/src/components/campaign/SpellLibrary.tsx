@@ -232,29 +232,30 @@ function SpellLibraryContent() {
       <SlideOverHeader icon={Sparkles} title="Spell Library" />
 
       <LibraryStatus message={message} />
-      <LibrarySearch
-        noun="spells"
-        value={search}
-        onChange={setSearch}
-        add={isGM || isAdmin ? { label: 'New spell', run: () => setEditing({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
-        imports={imports}
-        filters={(
-          <LibraryFilterRow>
-            <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
-              <option value="">All levels</option>
-              {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-            </FilterSelect>
-            <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
-              <option value="">All ranges</option>
-              <option value="touch">Touch</option>
-              <option value="ranged">Ranged</option>
-            </FilterSelect>
-            <SourceFilter campaignId={campaignId} sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
-          </LibraryFilterRow>
-        )}
-      />
 
-      <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
+      <LibraryScroll ref={scrollRef} className={LIST_SCROLL} head={(
+        <LibrarySearch
+          noun="spells"
+          value={search}
+          onChange={setSearch}
+          add={isGM || isAdmin ? { label: 'New spell', run: () => setEditing({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
+          imports={imports}
+          filters={(
+            <LibraryFilterRow>
+              <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+                <option value="">All levels</option>
+                {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+              </FilterSelect>
+              <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+                <option value="">All ranges</option>
+                <option value="touch">Touch</option>
+                <option value="ranged">Ranged</option>
+              </FilterSelect>
+              <SourceFilter campaignId={campaignId} sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
+            </LibraryFilterRow>
+          )}
+        />
+      )}>
         <div {...menuHandlers}>
         {spellsQuery.isLoading && <p className={NONE}>Loading spells.</p>}
         {spellsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}

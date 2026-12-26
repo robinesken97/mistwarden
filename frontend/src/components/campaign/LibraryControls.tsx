@@ -3,9 +3,9 @@
 // LibrarySearchRow, LibraryFilterRow, LibraryEmpty: what every Library tab
 // draws the same, under its header
 //
-// A Library tab's top (LibrarySearch) stays put: the 44 px search field with one
-// "+" for new and imports, under it the filters, then the line the list starts
-// under. LibrarySearchRow (field and square buttons) is Scenes' and keeps its look.
+// A Library tab's top (LibrarySearch) is the first thing in its scrolling list
+// (LibraryScroll's `head`): the 44 px search field with one "+" for new and
+// imports, under it the filters, then the line the list starts under. LibrarySearchRow (field and square buttons) is Scenes' and keeps its look.
 //
 // The filter row (FilterSelect, in LibraryRow.tsx) is one track of equal parts
 // with hairlines between them, a single filter as wide as its word; inside a

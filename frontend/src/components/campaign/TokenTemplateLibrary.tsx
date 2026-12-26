@@ -259,30 +259,31 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       <SlideOverHeader icon={Stamp} title="Token Templates" />
 
       {/* Search & Filters */}
-      <LibrarySearch
-        noun="templates"
-        value={searchQuery}
-        onChange={setSearchQuery}
-        add={{ label: 'New template', run: () => { setEditingTemplate(null); setShowForm(true); } }}
-        filters={bare ? undefined : (
-          <LibraryFilterRow>
-          <FilterSelect
-            widest={['Objects', 'NPCs', 'Players']}
-            short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            aria-label="Token type"
-          >
-            <option value="">All types</option>
-            <option value="object">Objects</option>
-            <option value="npc">NPCs</option>
-            <option value="player">Players</option>
-          </FilterSelect>
-          </LibraryFilterRow>
-        )}
-      />
 
-      <LibraryScroll className={LIST_SCROLL}>
+      <LibraryScroll className={LIST_SCROLL} head={(
+        <LibrarySearch
+          noun="templates"
+          value={searchQuery}
+          onChange={setSearchQuery}
+          add={{ label: 'New template', run: () => { setEditingTemplate(null); setShowForm(true); } }}
+          filters={bare ? undefined : (
+            <LibraryFilterRow>
+            <FilterSelect
+              widest={['Objects', 'NPCs', 'Players']}
+              short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              aria-label="Token type"
+            >
+              <option value="">All types</option>
+              <option value="object">Objects</option>
+              <option value="npc">NPCs</option>
+              <option value="player">Players</option>
+            </FilterSelect>
+            </LibraryFilterRow>
+          )}
+        />
+      )}>
         <div {...menuHandlers}>
           <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
           <LibraryStatus message={error ? { ok: false, text: error } : null} />
@@ -513,7 +514,6 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-
 
 
   const handleSubmit = async () => {

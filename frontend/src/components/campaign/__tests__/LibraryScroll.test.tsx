@@ -42,6 +42,39 @@ describe('LibraryScroll', () => {
     render(<LibraryScroll className="p-4"><p>Rows</p></LibraryScroll>);
     expect(screen.getByText('Rows').parentElement).toHaveClass('pb-16');
   });
+
+  it('scrolls its head away with the rows, then offers the way back and gives the head the focus', () => {
+    render(<LibraryScroll head={<input aria-label="Search spells" />}><p>Rows</p></LibraryScroll>);
+    const area = screen.getByText('Rows').parentElement!;
+    const head = screen.getByRole('textbox', { name: 'Search spells' }).parentElement!;
+    expect(head.parentElement).toBe(area);
+    Object.defineProperty(head, 'offsetHeight', { configurable: true, value: 137 });
+
+    // Not there, and so not in the tab order, while any of the head still shows.
+    scrolled(area, 136);
+    expect(screen.queryByRole('button', { name: 'Back to top' })).toBeNull();
+    scrolled(area, 137);
+    const scrollTo = vi.spyOn(area, 'scrollTo');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to top' }));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    // The head's row, not the field: a finger raises no keyboard.
+    expect(document.activeElement).toBe(head);
+  });
+
+  it('goes to the top at once where motion is reduced', () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    try {
+      render(<LibraryScroll><p>Rows</p></LibraryScroll>);
+      const area = screen.getByText('Rows').parentElement!;
+      scrolled(area, 500);
+      const scrollTo = vi.spyOn(area, 'scrollTo');
+      fireEvent.click(screen.getByRole('button', { name: 'Back to top' }));
+      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
 });
 
 const markdown: MenuAction = { kind: 'command', id: 'markdown', label: 'Import from Markdown', run: vi.fn() };
@@ -135,6 +168,12 @@ describe('the panel header on a scrolling list', () => {
     scrollTo(area, 380);
     expect(header).not.toHaveAttribute('data-collapsed');
     expect(header).not.toHaveAttribute('inert');
+  });
+
+  it('starts 4 px under a phone sheet’s handle, so its tile stands 16 px from the card’s edge', () => {
+    expect(panel(true).header.querySelector('.border-b')).toHaveClass('pt-1');
+    cleanup();
+    expect(panel(false).header.querySelector('.border-b')).not.toHaveClass('pt-1');
   });
 
   it('returns at the top of the list', () => {

@@ -242,25 +242,25 @@ function ItemLibraryContent() {
     <>
       <SlideOverHeader icon={LIBRARY_ICONS.items} title="Item Library" />
 
-      <LibrarySearch noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }} imports={imports}
-        filters={
-          <LibraryFilterRow>
-          <FilterSelect aria-label="Kind" widest={ITEM_KINDS.map(capital)} short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">All kinds</option>
-            {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
-          </FilterSelect>
-          <FilterSelect aria-label="Rarity" widest={[MUNDANE, ...ITEM_RARITIES].map(capital)} short={rarity === '' ? 'Rarity' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
-            <option value="">All rarities</option>
-            {[MUNDANE, ...rarities].map((r) => <option key={r} value={r} data-color={itemType(r === MUNDANE ? null : r).color}>{capital(r)}</option>)}
-          </FilterSelect>
-          <SourceFilter campaignId={campaignId} sources={items.map((i) => i.source)} states={STATES} picks={sources} onPicks={setSources} />
-          </LibraryFilterRow>
-        }
-      />
-
       <LibraryStatus message={message} />
 
-      <LibraryScroll className={LIST_SCROLL} of={kind}>
+      <LibraryScroll className={LIST_SCROLL} of={kind} head={(
+        <LibrarySearch noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }} imports={imports}
+          filters={
+            <LibraryFilterRow>
+            <FilterSelect aria-label="Kind" widest={ITEM_KINDS.map(capital)} short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">All kinds</option>
+              {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
+            </FilterSelect>
+            <FilterSelect aria-label="Rarity" widest={[MUNDANE, ...ITEM_RARITIES].map(capital)} short={rarity === '' ? 'Rarity' : capital(rarity)} value={rarity} onChange={(e) => setRarity(e.target.value)}>
+              <option value="">All rarities</option>
+              {[MUNDANE, ...rarities].map((r) => <option key={r} value={r} data-color={itemType(r === MUNDANE ? null : r).color}>{capital(r)}</option>)}
+            </FilterSelect>
+            <SourceFilter campaignId={campaignId} sources={items.map((i) => i.source)} states={STATES} picks={sources} onPicks={setSources} />
+            </LibraryFilterRow>
+          }
+        />
+      )}>
         <div {...menuHandlers}>
           {itemsQuery.isLoading && <p className={NONE}>Loading items.</p>}
           {itemsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(itemsQuery.error) ?? 'Could not load the items.'}</p>}

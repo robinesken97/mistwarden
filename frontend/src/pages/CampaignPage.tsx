@@ -295,7 +295,7 @@ function CampaignPageContent() {
       <PanelCloseContext.Provider value={libraryClose}>
         {userRole === 'GM' && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
         {/* The Library tab: one header, its sub-tabs under it (LibraryTabs). */}
-        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', userRole === 'GM'), icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
+        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', userRole === 'GM', layout), icon: LibraryBig, tabs: <LibraryTabs isGM={userRole === 'GM'} /> }}>
           {userRole === 'GM' && (
             <>
               <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />

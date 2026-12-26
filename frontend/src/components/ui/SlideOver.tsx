@@ -18,11 +18,11 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { useCompactLayout } from '@/contexts/LayoutContext';
+import { useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
-import { PanelHeader } from './PanelHeader';
+import { PanelHeader, UNDER_HANDLE } from './PanelHeader';
 import { CLOSE_BUTTON } from './Modal';
 
 export interface SlideOverProps {
@@ -57,7 +57,7 @@ export const InPanelContext = createContext(false);
  * place of their own, with its icon and a line under it, and the sub-tabs
  * drawn under it (LibraryTabs).
  */
-export const PanelTabsContext = createContext<{ title: string; subtitle: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
+export const PanelTabsContext = createContext<{ title: string; subtitle?: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
 
 /**
  * A Library panel's header (title line and tab tiles) may slide up out of
@@ -288,6 +288,7 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
 export function SlideOverHeader({ title, icon, count, countLabel }: { title: string; icon?: LucideIcon; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
+  const phone = useTableLayout() === 'phone';
   if (tabbed) {
     return (
       <CollapsibleHeader>
@@ -296,6 +297,7 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           titleId={titleId}
           icon={tabbed.icon}
           subtitle={tabbed.subtitle}
+          className={phone ? UNDER_HANDLE : undefined}
           count={count}
           countLabel={countLabel}
           actions={

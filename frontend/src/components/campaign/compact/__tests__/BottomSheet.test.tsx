@@ -69,6 +69,17 @@ describe('a sheet', () => {
     expect(screen.getByRole('button', { name: 'Close Chat' })).toBeInTheDocument();
   });
 
+  it('puts its handle inside the head’s own air on a phone, not on a tablet', () => {
+    const handle = (layout: 'phone' | 'tablet') => {
+      const { unmount } = render(<LayoutProvider compact layout={layout}><Sheet onHeightChange={() => {}} /></LayoutProvider>);
+      const classes = screen.getByRole('button', { name: 'Make Chat full height' }).className.split(' ');
+      unmount();
+      return classes;
+    };
+    expect(handle('phone')).toEqual(expect.arrayContaining(['h-11', '-mb-8', 'pt-1.5']));
+    expect(handle('tablet')).toEqual(expect.arrayContaining(['h-11', '-mb-4', 'pt-[15px]']));
+  });
+
   it('draws a second line in its head, over the scrolled body', () => {
     render(
       <BottomSheet open title="Hobgoblin" subtitle="Square 3, 4" height="half" onClose={() => undefined}>
