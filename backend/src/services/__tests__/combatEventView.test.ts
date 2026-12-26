@@ -329,12 +329,13 @@ describe('projectCombatEvent', () => {
     expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
   });
 
-  it('says that nobody answered it, never where that would tell of an open reaction, and asks no damage any more', () => {
-    const closed = (event: CombatEvent, viewer = player()) => closedUnanswered(event, projectCombatEvent(event, viewer)!);
+  it('says that nobody answered it, never where that would tell of an open reaction or of a save they are not sent, and asks no damage any more', () => {
+    const closed = (event: CombatEvent, viewer = player()) => closedUnanswered(projectCombatEvent(event, viewer)!, viewer.isGm);
     const waiting: CombatEvent = { ...attack(), stage: 'awaitingReaction', awaitsDamage: true };
     expect(closed(waiting, { ...player(), isGm: true })).toMatchObject({ stage: 'awaitingReaction', unanswered: true });
     expect(closed(waiting, { ...player(), isGm: true })).not.toHaveProperty('awaitsDamage');
-    const masked = closed(waiting);
+    const { awaitsDamage: _asked, ...reacting } = waiting;
+    const masked = closed(reacting);
     expect(masked.stage).toBe('rolled');
     expect(masked).not.toHaveProperty('unanswered');
     expect(closed(attack()).unanswered).toBe(true);

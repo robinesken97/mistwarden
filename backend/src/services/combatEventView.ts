@@ -255,11 +255,12 @@ export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byP
 
 /**
  * A member's copy of an event that closed unanswered (CombatEvent.unansweredAt): nothing of it is asked or drawn any more, and it says so,
- * but not where their copy keeps from them that a reaction was open. A save they were sent as waiting may say so.
+ * but not to a player whose copy shows nothing that waits: that would tell of an open reaction, or of a save they are not sent. Decided
+ * by the copy alone, so that the two look the same. A GM is always told.
  */
-export function closedUnanswered(event: CombatEvent, { area: _area, awaitsDamage: _asked, damageQuestion: _question, ...copy }: CombatEventSent): CombatEventSent {
-  const hides = event.stage === 'awaitingReaction' && copy.stage !== 'awaitingReaction' && !copy.targets.some((t) => t.pending);
-  return { ...copy, ...(!hides && { unanswered: true as const }) };
+export function closedUnanswered({ area: _area, awaitsDamage, damageQuestion: _question, ...copy }: CombatEventSent, isGm = false): CombatEventSent {
+  const nothingWaits = copy.stage === 'rolled' && !awaitsDamage && !copy.targets.some((t) => t.pending);
+  return { ...copy, ...((isGm || !nothingWaits) && { unanswered: true as const }) };
 }
 
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */

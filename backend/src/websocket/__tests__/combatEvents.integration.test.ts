@@ -297,7 +297,10 @@ describe('a player\'s attack', () => {
       const session = await prisma.session.create({ data: { campaignId, sessionNumber: 1, endedAt: new Date() } });
       try {
         const after = await forDm();
+        // One made this minute may still be on its way.
         await closeUnanswered(new Date(), campaignId);
+        expect((await stored(eventId!)).unansweredAt).toBeNull();
+        await closeUnanswered(new Date(Date.now() + 61_000), campaignId);
         await until(() => last('alice', eventId!)?.unanswered === true, 'the closed save');
         expect((await stored(after)).unansweredAt).toBeNull();
         expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: false, error: 'That save is not yours to answer' });
@@ -331,6 +334,22 @@ describe('a player\'s attack', () => {
       expect(await logged('gm', eventId!)).toMatchObject({ actor: { tokenId: 'lurker' }, unanswered: true });
       // What an older version reads stays as it was.
       expect(await stored(eventId!)).toMatchObject({ told, data });
+    });
+
+    it('tells a player whose save is done no more of a save they are not sent than of an open reaction', async () => {
+      await place({ bob: { visible: false } });
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'golem', targetTokenIds: ['pc', 'bob'], ability: 'dex', dc: 12 });
+      expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: true });
+      await until(() => last('alice', eventId!)?.targets[0].roll !== undefined, 'her save');
+      expect(last('gm', eventId!)).toMatchObject({ stage: 'rolled', targets: [{}, { pending: true }] });
+      expect(last('alice', eventId!)!.targets).toHaveLength(1);
+      const count = eventsOf('alice', eventId!).length;
+      await close();
+      await until(() => last('gm', eventId!)?.unanswered === true, 'the closed event');
+      await quiet();
+      expect(eventsOf('alice', eventId!)).toHaveLength(count);
+      expect(await logged('alice', eventId!)).toMatchObject({ stage: 'rolled' });
+      expect(await logged('alice', eventId!)).not.toHaveProperty('unanswered');
     });
 
     it('keeps a player\'s own hit in their line once the table is on another map', async () => {

@@ -7,7 +7,7 @@
 
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
-import type { CombatEvent, CombatEventSent } from '../utils/rules/effects/combatEvent';
+import type { CombatEventSent } from '../utils/rules/effects/combatEvent';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { resolveTrigger } from './areaTriggers';
 import { closedUnanswered } from './combatEventView';
@@ -28,7 +28,7 @@ async function tellClosed(io: Server, campaignId: string, row: { id: string; dat
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as { userId?: string; role?: string };
     const copy = Object.hasOwn(told, userId) ? told[userId] : null;
-    const sent = role === 'GM' ? gms.includes(userId) && whole : copy && closedUnanswered(row.data as unknown as CombatEvent, copy);
+    const sent = role === 'GM' ? gms.includes(userId) && whole : copy && closedUnanswered(copy);
     // Without the mark there is nothing new to tell them.
     if (sent && sent.unanswered) s.emit('combat.event', sent);
   }
@@ -48,8 +48,10 @@ export async function closeUnanswered(now: Date = new Date(), only?: string): Pr
       where: { campaignId: only, unansweredAt: null, createdAt: { gte: since }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
       select: { id: true, campaignId: true, createdAt: true },
     });
+    // One just made may be stored and still on its way to its own step (resolveRequest): it closes with the next sweep.
+    const settled = (row: { createdAt: Date }) => now.getTime() - row.createdAt.getTime() >= 60_000;
     // Each is read on its own: a week of whole events is too much at once.
-    for (const { id, campaignId } of open.filter(past)) {
+    for (const { id, campaignId } of open.filter((row) => past(row) && settled(row))) {
       await bestEffort('combat.event unanswered', () => oneAtATime(id, async () => {
         const event = await readEvent(campaignId, id);
         // Answered meanwhile. One that waits before its roll has no card but the reactions', which time out.

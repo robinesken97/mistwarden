@@ -3654,7 +3654,7 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     const own = rollsOf.get(id)!;
     const copy = told.get(id);
     if (event && copy) {
-      sent.set(id, unansweredAt ? closedUnanswered(event, copy) : copy);
+      sent.set(id, unansweredAt ? closedUnanswered(copy) : copy);
       const named = new Set(rollsNamed(copy));
       for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
       continue;
@@ -3664,7 +3664,7 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     const viewer = event && now && !isGm ? viewerThen(event, now, own, readableIds, member.userId) : now;
     const open = event && viewer ? projectCombatEvent(event, viewer) : null;
     if (!event || !viewer || !open) { for (const rollId of own.keys()) kept.add(rollId); continue; }
-    const shown = unansweredAt ? closedUnanswered(event, open) : open;
+    const shown = unansweredAt ? closedUnanswered(open, isGm) : open;
     sent.set(id, !isGm && event.turn && turnUntold(event, own, member.userId) ? { ...shown, turn: maskedFor(viewer, event.turn) } : shown);
     if (isGm) continue;
     for (const t of event.targets) if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
