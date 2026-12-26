@@ -6,7 +6,7 @@
 //   ?step=class|hp|features|asi|spells|summary  the step to open (default class),
 //          with the choices before it made by pressing the window's own buttons
 //   ?lv=4     Bard 3 to 4: the ability scores step
-//   ?lv=10    Bard 9 to 10: Magical Secrets on the spells step
+//   ?lv=10    Bard 9 to 10: Magical Secrets on the spells step (?lv=6: the College of Lore's)
 //   ?c=multi  Fighter taken as a new class
 //   ?c=split  a sheet that records no levels per class
 //   ?c=pal    Paladin 2 / Sorcerer 1, a Sorcerer level (a spell can be replaced); ?c=third takes Fighter as a third class
@@ -105,8 +105,8 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
 }));
 const LORE = {
   id: 'sc-lore', name: 'College of Lore', className: 'Bard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
-  progression: { features: [{ level: 3, name: 'Bonus Proficiencies' }, { level: 3, name: 'Cutting Words' }] },
-  featureTexts: { 'Bonus Proficiencies': 'You gain proficiency with three skills of your choice.', 'Cutting Words': 'You learn to use your wit to distract, confuse and sap the confidence of others.' },
+  progression: { features: [{ level: 3, name: 'Bonus Proficiencies' }, { level: 3, name: 'Cutting Words' }, { level: 6, name: 'Additional Magical Secrets' }] },
+  featureTexts: { 'Bonus Proficiencies': 'You gain proficiency with three skills of your choice.', 'Cutting Words': 'You learn to use your wit to distract, confuse and sap the confidence of others.', 'Additional Magical Secrets': 'You learn two spells of your choice from any class.' },
 };
 const ABOUT: Record<string, { description: string; featureTexts: Record<string, string> }> = {
   Bard: {
@@ -186,8 +186,10 @@ async function drive(alive: () => boolean) {
   const goal = q.get('c') === 'saving' || q.get('c') === 'fail' ? TITLES.summary : target;
   let last = '';
   for (let i = 0; i < 12 && alive(); i++) {
-    const title = await until(() => { const h = heading(); return h !== last ? h : undefined; });
+    // A level without an ability improvement has a step with no heading: passed with Next.
+    const title = await until(() => { const h = heading(); return h && h !== last ? h : document.body.textContent?.includes('No ability improvement') ? 'none' : undefined; });
     if (!title) break;
+    if (title === 'none') { await press('Next'); continue; }
     last = title;
     await wait();
     if (title === TITLES.class) {

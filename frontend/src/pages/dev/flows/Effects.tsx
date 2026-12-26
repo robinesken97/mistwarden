@@ -6,6 +6,7 @@
 //   set        set a value              advantage  advantage or disadvantage
 //   resist     damage resistance        immunity   condition immunity    sense     a sense
 //   edit       Edit effect, with Remove
+//   natural1   what a natural 1 does, in the group; wielder, wielder2 and wielder3 its window (damage, condition, text)
 // `lasting` is still the drawing: the DM's lasting change has its server on the branch lasting-changes (LastingGiveSchema).
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
@@ -22,7 +23,7 @@ import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import type { ItemSummary } from '@/types/items';
 import { ROLL_TARGETS, type EffectDraft } from '@/utils/itemEffects';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
-import type { DamageType, Effect, Modifier } from '@/utils/rules/effects/model';
+import type { DamageType, Effect, Modifier, Trigger } from '@/utils/rules/effects/model';
 import { nothing } from './kit';
 
 const NAME = 'Ring of Warding';
@@ -35,16 +36,21 @@ const item = (name: string, effects: Effect[]): ItemSummary => ({
   ...EMPTY_STRUCTURE, id: 'i1', name, source: 'custom', gameSystem: null, campaignId: 'dev', kind: 'wondrous', subtype: null, rarity: 'rare', requiresAttunement: true, attunementNote: null, costCp: 500_000,
   weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-25T00:00:00.000Z', effects,
 });
+const natural1 = (action: Trigger['action']): Effect => ({ name: NAME, source: { kind: 'item', name: NAME }, modifiers: [], trigger: { on: 'natural1', action } });
 const ITEMS: Record<string, ItemSummary> = {
   item: item(NAME, THREE),
   builtin: item('Cloak of Protection', []),
   replaced: item('Cloak of Protection', [effect({ kind: 'sense', sense: 'darkvision', feet: 60 }, 'Cloak of Protection')]),
   full: item(NAME, Array.from({ length: 10 }, (_, i) => THREE[i % 3])),
+  natural1: item(NAME, [
+    natural1({ damage: { count: 1, sides: 6 }, type: 'necrotic' }), natural1({ modifiers: [{ kind: 'condition', condition: 'poisoned' }] }), natural1({ prompt: 'The blade stays stuck.' }),
+  ]),
 };
 /** What each window state opens with. */
 const WINDOWS: Record<string, Partial<EffectDraft>> = {
   window: {}, dice: { stat: 'save.all', dice: '1', die: 'd4' }, set: { what: 'set' }, advantage: { what: 'roll', roll: ROLL_TARGETS.find(([, label]) => label === 'Stealth checks')![0], when: '["inDimLight"]' },
   resist: { what: 'resist' }, immunity: { what: 'conditionImmunity', conditions: ['charmed', 'frightened'] }, sense: { what: 'sense' }, edit: {},
+  wielder: { what: 'natural1', dice: '1', die: 'd6', type: 'necrotic' }, wielder2: { what: 'natural1', does: 'condition', conditions: ['poisoned'] }, wielder3: { what: 'natural1', does: 'text', text: 'The blade stays stuck.' },
 };
 
 export default function Effects({ state }: { state: string }) {
