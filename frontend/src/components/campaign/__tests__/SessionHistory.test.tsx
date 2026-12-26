@@ -153,4 +153,27 @@ describe('SessionHistory', () => {
     await open();
     expect(screen.getByLabelText('Notes for session 1')).toHaveValue('half a recap');
   });
+
+  it('counts the played time, not the gap before a reopening', async () => {
+    listSessions.mockResolvedValue({ sessions: [session({ endedAt: '2026-01-08T22:00:00.000Z', closedMs: 7 * 24 * 3_600_000 + 3_600_000 })] });
+    render(<SessionHistory />);
+    expect(await screen.findByText('3 h')).toBeInTheDocument();
+  });
+
+  it('offers to try again when the list cannot be loaded', async () => {
+    listSessions.mockRejectedValueOnce(new Error('nope'));
+    render(<SessionHistory />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Session 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('loads again when a session is reopened', async () => {
+    const view = render(<SessionHistory />);
+    await open();
+    campaignState.activeSession = { id: 's1' };
+    view.rerender(<SessionHistory />);
+    await waitFor(() => expect(listSessions).toHaveBeenCalledTimes(2));
+    campaignState.activeSession = null;
+  });
 });

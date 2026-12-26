@@ -668,6 +668,8 @@ model Session {
 
   startedAt DateTime  @default(now())
   endedAt   DateTime?
+  /// Time between an end and its reopening: not play, so a length leaves it out.
+  closedMs  Float     @default(0)
 
   // Saved State
   savedState Json? // Token positions, map state, etc.

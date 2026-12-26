@@ -51,4 +51,11 @@ describe('EndSessionModal', () => {
     expect(save.getAttribute('aria-describedby')).toBe('end-session-save-hint');
     expect(document.getElementById('end-session-save-hint')?.textContent).toMatch(/tokens of the current map/);
   });
+
+  it('starts a reopened session with its notes, and leaves the gap out of how long it ran', () => {
+    const reopened = { ...session, startedAt: new Date(Date.now() - 7 * 24 * 3_600_000).toISOString(), closedMs: 7 * 24 * 3_600_000 - 95 * 60_000, notes: 'The bridge fell.' };
+    render(<EndSessionModal session={reopened} onConfirm={vi.fn()} onClose={vi.fn()} isSubmitting={false} />);
+    expect(screen.getByLabelText(/Session notes/)).toHaveValue('The bridge fell.');
+    expect(screen.getByText('1 h 35 min')).toBeTruthy();
+  });
 });

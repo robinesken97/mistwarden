@@ -66,6 +66,7 @@ import type {
   CampaignLogPage,
   DiceRolledEvent,
   Session,
+  OpenSession,
   SessionSummary,
   PersonalNote,
   PersonalNoteSummary,
@@ -1150,12 +1151,12 @@ class ApiClient {
   }
 
   /** Open the last ended session again. Refused once a newer one was started. GM only. */
-  async reopenSession(campaignId: string, sessionId: string): Promise<{ message: string; session: Session }> {
+  async reopenSession(campaignId: string, sessionId: string): Promise<{ message: string; session: OpenSession }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/sessions/${sessionId}/reopen`);
     return response.data;
   }
 
-  async resumeSession(campaignId: string): Promise<{ message: string; session: Session }> {
+  async resumeSession(campaignId: string): Promise<{ message: string; session: OpenSession }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/resume`);
     return response.data;
   }

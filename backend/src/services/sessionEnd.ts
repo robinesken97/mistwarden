@@ -42,28 +42,28 @@ export async function announceSessionEnded(
  * moved) or the initiative tracker. An open tab writes none of these.
  */
 async function lastActivity(
-  tx: Prisma.TransactionClient,
+  db: Prisma.TransactionClient,
   campaignId: string,
   startedAt: Date,
 ): Promise<Date> {
   const where = { campaignId };
-  const campaign = await tx.campaign.findUniqueOrThrow({
+  const campaign = await db.campaign.findUniqueOrThrow({
     where: { id: campaignId },
     select: { lastPlayedAt: true, combatChangedAt: true, currentMap: { select: { updatedAt: true } } },
   });
-  const message = await tx.message.aggregate({ where, _max: { createdAt: true } });
-  const roll = await tx.diceRoll.aggregate({ where, _max: { rolledAt: true } });
-  const combat = await tx.combatEvent.aggregate({ where, _max: { updatedAt: true } });
-  const sheet = await tx.character.aggregate({ where, _max: { updatedAt: true } });
+  const message = await db.message.findFirst({ where, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
+  const roll = await db.diceRoll.findFirst({ where, orderBy: { rolledAt: 'desc' }, select: { rolledAt: true } });
+  const combat = await db.combatEvent.findFirst({ where, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } });
+  const sheet = await db.character.findFirst({ where, orderBy: { updatedAt: 'desc' }, select: { updatedAt: true } });
   const times = [
     startedAt,
     campaign.lastPlayedAt,
     campaign.combatChangedAt,
     campaign.currentMap?.updatedAt,
-    message._max.createdAt,
-    roll._max.rolledAt,
-    combat._max.updatedAt,
-    sheet._max.updatedAt,
+    message?.createdAt,
+    roll?.rolledAt,
+    combat?.updatedAt,
+    sheet?.updatedAt,
   ];
   return new Date(Math.max(...times.map((time) => time?.getTime() ?? 0)));
 }
@@ -75,20 +75,26 @@ async function lastActivity(
  * the check to one campaign (tests share a database).
  */
 export async function endForgottenSessions(now: Date = new Date(), only?: string): Promise<void> {
+  const quiet = (last: Date, hours: number) => now.getTime() - last.getTime() >= hours * 3_600_000;
   const open = await prisma.session.findMany({
     where: { campaignId: only, endedAt: null, campaign: { endSessionAfterHours: { gt: 0 } } },
-    select: { campaignId: true },
+    select: { campaignId: true, startedAt: true, campaign: { select: { endSessionAfterHours: true } } },
+    // openSession's pick, should an older version have left two.
+    orderBy: { startedAt: 'desc' },
     distinct: ['campaignId'],
   });
-  for (const { campaignId } of open) {
+  for (const { campaignId, startedAt, campaign } of open) {
     try {
+      // The first look holds nothing: a session in play stops here.
+      if (!quiet(await lastActivity(prisma, campaignId, startedAt), campaign.endSessionAfterHours)) continue;
       const ended = await withSessionsHeld(campaignId, async (tx) => {
         const session = await openSession(tx, campaignId);
-        const campaign = await tx.campaign.findUnique({ where: { id: campaignId }, select: { endSessionAfterHours: true } });
-        const hours = campaign?.endSessionAfterHours;
+        const setting = await tx.campaign.findUnique({ where: { id: campaignId }, select: { endSessionAfterHours: true } });
+        const hours = setting?.endSessionAfterHours;
         if (!session || !hours) return null;
+        // Once more, held: a roll or a message may have come in since.
         const last = await lastActivity(tx, campaignId, session.startedAt);
-        if (now.getTime() - last.getTime() < hours * 3_600_000) return null;
+        if (!quiet(last, hours)) return null;
         const savedState = toJson(await captureGameState(campaignId, session.id, tx));
         await closeSession(tx, campaignId, session.id, { endedAt: last, savedState });
         return { session, hours };

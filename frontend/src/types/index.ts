@@ -703,7 +703,7 @@ export interface Campaign {
   maps?: CampaignMap[];
   characters?: Character[];
   /** Most recent open (non-ended) session, if any — populated by GET /campaigns/:id */
-  activeSession?: { id: string; sessionNumber: number; startedAt: string } | null;
+  activeSession?: OpenSession | null;
 }
 
 export interface VibeSettings {
@@ -959,7 +959,19 @@ export interface SessionSummary {
   sessionNumber: number;
   startedAt: string;
   endedAt: string | null;
+  /** Time between an end and its reopening: no part of the session's length. */
+  closedMs?: number;
   notes: string | null;
+}
+
+/** The session that has started and not ended, running or paused. */
+export interface OpenSession {
+  id: string;
+  sessionNumber: number;
+  startedAt: string;
+  closedMs?: number;
+  /** A reopened session's notes so far. */
+  notes?: string | null;
 }
 
 export interface SessionState {

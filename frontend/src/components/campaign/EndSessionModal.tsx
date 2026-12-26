@@ -16,13 +16,14 @@ import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/u
 import { ModalLead } from '@/components/ui/Modal';
 import { formatDuration } from '@/utils/format';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import type { OpenSession } from '@/types';
 
 const FORM_ID = 'end-session-form';
 const NOTES_ID = 'end-session-notes';
 
-/** How long ago, in milliseconds, the session started. */
-function timeSince(startedAt: string): number {
-  return Date.now() - new Date(startedAt).getTime();
+/** How long, in milliseconds, the session has been open. */
+function timePlayed({ startedAt, closedMs = 0 }: OpenSession): number {
+  return Date.now() - new Date(startedAt).getTime() - closedMs;
 }
 
 // ============================================
@@ -30,11 +31,7 @@ function timeSince(startedAt: string): number {
 // ============================================
 
 interface EndSessionModalProps {
-  session: {
-    id: string;
-    sessionNumber: number;
-    startedAt: string;
-  };
+  session: OpenSession;
   onConfirm: (saveState: boolean, notes: string) => Promise<void>;
   onClose: () => void;
   isSubmitting: boolean;
@@ -54,9 +51,9 @@ export default function EndSessionModal({
   error,
 }: EndSessionModalProps) {
   const [saveState, setSaveState] = useState(true);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(session.notes ?? '');
 
-  const duration = formatDuration(timeSince(session.startedAt), 'words');
+  const duration = formatDuration(timePlayed(session), 'words');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

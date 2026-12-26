@@ -140,7 +140,7 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
  */
 export interface OnlyNote { noteId: string; edit?: boolean; back?: string; stamp?: object | null; onClose: () => void }
 
-export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; headSlot?: HTMLElement | null } = {}) {
+export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const { campaign, userRole } = useCampaign();
   const campaignId = campaign?.id;
   const isGm = userRole === 'GM';
@@ -865,7 +865,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
       <div className="flex h-full min-h-0 flex-col">
         {!only && <HeadTabs id="notes" flush label="Notes" tabs={isGm ? DM_TABS : TABS} active={tab} onSelect={chooseTab} />}
         <div className="flex min-h-0 flex-1 flex-col" {...(only ? {} : { id: 'notes-panel', role: 'tabpanel', 'aria-labelledby': `notes-tab-${tab}` })}>
-          {only ? noteView : tab === 'sessions' ? <SessionHistory headSlot={headSlot} drafts={recapDrafts} /> : tab === 'drafts' && isGm ? <AiDraftsList campaignId={campaignId} /> : selectedId ? noteView : listView}
+          {only ? noteView : tab === 'sessions' ? <SessionHistory drafts={recapDrafts} /> : tab === 'drafts' && isGm ? <AiDraftsList campaignId={campaignId} /> : selectedId ? noteView : listView}
         </div>
       </div>
     </>

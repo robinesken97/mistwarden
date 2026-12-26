@@ -62,8 +62,6 @@ export default function SessionPanels() {
   const activeTab = useGameStore((s) => s.sessionTab);
   // The panel head's place for Handouts' list toggle, while its tab is the one shown.
   const handoutsHead = useTableChrome((s) => (s.panelHeader?.tab === 'handouts' ? s.panelHeader.el : null));
-  // And for the refresh button of Notes' Sessions.
-  const notesHead = useTableChrome((s) => (s.panelHeader?.tab === 'notes' ? s.panelHeader.el : null));
   useUnreadChatCount();
   // The Session tab is the DM's (sessionTabs): no panel for anyone else.
   const isGM = useCampaign().userRole === 'GM';
@@ -108,7 +106,7 @@ export default function SessionPanels() {
         // No padding of its own: the tabs' band runs from edge to edge, and each tab brings its own.
         className={cn('absolute inset-0', clipped, activeTab === 'notes' ? 'animate-fade-in' : 'invisible')}
       >
-        <PersonalNotes headSlot={notesHead} />
+        <PersonalNotes />
       </div>
 
       <div

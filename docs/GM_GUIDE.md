@@ -1334,7 +1334,7 @@ A session you never ended, running or paused, ends by itself once nothing has ha
 
 ### Reopening the last session
 
-Ended too early, or by itself? While no session is open, **Reopen session 12** stands beside **Start session**. It opens the last ended session again, however it ended, with the same number, notes and log, and its timer counts from the original start. Notes you write when you end it again are added under the earlier ones. Once you have started a newer session, the older one stays ended.
+Ended too early, or by itself? While no session is open, **Reopen session 12** stands beside **Start session**. It opens the last ended session again, however it ended, with the same number, notes and log. The time it was closed does not count: its timer and its length are the time you played. When you end it again, the notes box starts with what you wrote before, and what you save there replaces it. Once you have started a newer session, the older one stays ended.
 
 ### Editing or clearing a past session's notes
 

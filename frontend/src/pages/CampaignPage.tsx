@@ -191,9 +191,9 @@ function CampaignPageContent() {
       updateCampaignStatus(CampaignStatus.INACTIVE);
       setActiveSession(null);
     };
-    const handleResumed = (data: { sessionId: string; sessionNumber: number; startedAt: string }) => {
+    const handleResumed = ({ sessionId, ...session }: { sessionId: string; sessionNumber: number; startedAt: string; closedMs?: number; notes?: string | null }) => {
       updateCampaignStatus(CampaignStatus.ACTIVE);
-      setActiveSession({ id: data.sessionId, sessionNumber: data.sessionNumber, startedAt: data.startedAt });
+      setActiveSession({ id: sessionId, ...session });
     };
 
     socket.onSessionStarted(handleStarted);

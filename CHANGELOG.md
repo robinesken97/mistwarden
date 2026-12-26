@@ -4,7 +4,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-- A forgotten session ends by itself after 24 hours without play (set in the Session tab: 12, 24, 48 hours or off), at the time of the last activity, and the last ended session can be reopened.
+- A forgotten session ends by itself after 24 hours without play (set in the Session tab: 12, 24, 48 hours or off), at the time of the last activity, and the last ended session can be reopened; the time in between does not count toward its length.
+- The **Sessions** tab of Notes has no Refresh button any more: the list loads by itself, and offers **Try again** when it could not.
 
 ## [2.0.0] - 2026-12-27
 

@@ -454,7 +454,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
           where: { endedAt: null },
           orderBy: { startedAt: 'desc' },
           take: 1,
-          select: { id: true, sessionNumber: true, startedAt: true },
+          select: { id: true, sessionNumber: true, startedAt: true, closedMs: true, notes: true },
         },
       },
     });
@@ -2682,6 +2682,7 @@ router.get('/:campaignId/sessions', campaignMember, async (req: AuthenticatedReq
         sessionNumber: true,
         startedAt: true,
         endedAt: true,
+        closedMs: true,
         notes: true,
       },
     });
@@ -2736,7 +2737,7 @@ router.put('/:campaignId/sessions/:sessionId/notes', campaignGM, async (req: Aut
 
     const session = await prisma.session.findUnique({
       where: { id: sessionId },
-      select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, notes: true },
+      select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, closedMs: true, notes: true },
     });
 
     return res.status(200).json({ session });
@@ -2892,8 +2893,8 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
       await closeSession(tx, campaignId, sessionId, {
         endedAt: new Date(),
         ...(savedState !== undefined ? { savedState } : {}),
-        // A reopened session has notes already; the new ones follow them.
-        ...(notes ? { notes: [session.notes, notes].filter(Boolean).join('\n\n') } : {}),
+        // For a reopened session the dialog starts with the old ones, so these replace them.
+        ...(notes ? { notes } : {}),
       });
       return { session };
     });
@@ -2937,15 +2938,18 @@ router.post('/:campaignId/sessions/:sessionId/reopen', campaignGM, async (req: A
         return sessionRefusal(400, 'A session is already active or paused. Resume or end it first.');
       }
       if (session.sessionNumber + 1 !== await getNextSessionNumber(campaignId, tx)) {
-        return sessionRefusal(400, 'Only the last session can be reopened');
+        return sessionRefusal(400, 'Only the last session can be reopened.');
       }
-      await tx.session.update({ where: { id: sessionId }, data: { endedAt: null } });
+      const reopened = await tx.session.update({
+        where: { id: sessionId },
+        data: { endedAt: null, closedMs: { increment: Date.now() - (session.endedAt?.getTime() ?? Date.now()) } },
+      });
       // lastPlayedAt also keeps the check for forgotten sessions off it (services/sessionEnd.ts).
       await tx.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE', lastPlayedAt: new Date() } });
-      return { session };
+      return { session: reopened };
     });
     if ('refused' in outcome) return sendSessionRefusal(res, outcome);
-    const { id, sessionNumber, startedAt } = outcome.session;
+    const { id, sessionNumber, startedAt, closedMs, notes } = outcome.session;
 
     await sendSystemMessage(
       campaignId,
@@ -2958,11 +2962,13 @@ router.post('/:campaignId/sessions/:sessionId/reopen', campaignGM, async (req: A
       sessionId: id,
       sessionNumber,
       startedAt: startedAt.toISOString(),
+      closedMs,
+      notes,
     });
 
     return res.status(200).json({
       message: 'Session reopened successfully',
-      session: { id, sessionNumber, startedAt },
+      session: { id, sessionNumber, startedAt, closedMs, notes },
     });
   } catch (error) {
     logger.error('Error reopening session', { err: error });
@@ -3017,6 +3023,8 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
       sessionId: lastSession.id,
       sessionNumber: lastSession.sessionNumber,
       startedAt: lastSession.startedAt.toISOString(),
+      closedMs: lastSession.closedMs,
+      notes: lastSession.notes,
     });
 
     return res.status(200).json({
@@ -3025,6 +3033,8 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
         id: lastSession.id,
         sessionNumber: lastSession.sessionNumber,
         startedAt: lastSession.startedAt,
+        closedMs: lastSession.closedMs,
+        notes: lastSession.notes,
       },
     });
   } catch (error) {

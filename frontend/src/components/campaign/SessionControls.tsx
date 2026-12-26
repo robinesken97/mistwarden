@@ -20,6 +20,7 @@ import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import { SettingsRow } from '@/components/ui/SettingsBlocks';
+import { GHOST_IN_ROW } from './map/cardParts';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 
@@ -27,7 +28,7 @@ import { cn } from '@/utils/cn';
 // Session timer hook
 // ============================================
 
-function useSessionTimer(startedAt: string | null): string {
+function useSessionTimer(startedAt: string | null, closedMs = 0): string {
   const [elapsed, setElapsed] = useState('');
 
   useEffect(() => {
@@ -39,7 +40,7 @@ function useSessionTimer(startedAt: string | null): string {
     const update = () => {
       const start = new Date(startedAt).getTime();
       const now = Date.now();
-      const diffMs = Math.max(0, now - start);
+      const diffMs = Math.max(0, now - start - closedMs);
       const totalSec = Math.floor(diffMs / 1000);
       const h = Math.floor(totalSec / 3600);
       const m = Math.floor((totalSec % 3600) / 60);
@@ -54,7 +55,7 @@ function useSessionTimer(startedAt: string | null): string {
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
-  }, [startedAt]);
+  }, [startedAt, closedMs]);
 
   return elapsed;
 }
@@ -78,7 +79,7 @@ export default function SessionControls() {
   const isPaused = !!activeSession && status === CampaignStatus.PAUSED;
   const isRunning = !!activeSession && !isPaused;
   // The server keeps no time of a pause, so the clock of a paused session goes on from the start, muted.
-  const elapsed = useSessionTimer(activeSession?.startedAt ?? null);
+  const elapsed = useSessionTimer(activeSession?.startedAt ?? null, activeSession?.closedMs);
 
   // The last session, when it has ended and none is open: the one that can be reopened.
   const [lastEnded, setLastEnded] = useState<SessionSummary | null>(null);
@@ -144,11 +145,7 @@ export default function SessionControls() {
       updateCampaignStatus(CampaignStatus.ACTIVE);
       // The timer counts from the session's start, as it does for everyone
       // else and after a reload.
-      setActiveSession({
-        id: result.session.id,
-        sessionNumber: result.session.sessionNumber,
-        startedAt: result.session.startedAt,
-      });
+      setActiveSession(result.session);
       showToast(`Session ${result.session.sessionNumber} resumed!`, 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to resume session.');
@@ -164,11 +161,7 @@ export default function SessionControls() {
     try {
       const result = await api.reopenSession(campaign.id, lastEnded.id);
       updateCampaignStatus(CampaignStatus.ACTIVE);
-      setActiveSession({
-        id: result.session.id,
-        sessionNumber: result.session.sessionNumber,
-        startedAt: result.session.startedAt,
-      });
+      setActiveSession(result.session);
       showToast(`Session ${result.session.sessionNumber} reopened!`, 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to reopen session.');
@@ -264,7 +257,7 @@ export default function SessionControls() {
         )}
 
         <SettingsRow className="mt-3" label="End a forgotten session" hint="After this long without play.">
-          <Select aria-label="End a forgotten session" value={String(campaign?.endSessionAfterHours ?? 24)} onChange={(e) => { void handleEndAfter(Number(e.target.value)); }}>
+          <Select className={GHOST_IN_ROW} aria-label="End a forgotten session" value={String(campaign?.endSessionAfterHours ?? 24)} onChange={(e) => { void handleEndAfter(Number(e.target.value)); }}>
             <option value="0">Off</option>
             <option value="12">12 hours</option>
             <option value="24">24 hours</option>

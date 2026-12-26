@@ -196,15 +196,34 @@ describe('a forgotten session', () => {
       const res = await reopen(id);
 
       expect(res.status).toBe(200);
-      expect(res.body.session).toMatchObject({ id, sessionNumber: 1 });
+      expect(res.body.session).toMatchObject({ id, sessionNumber: 1, notes: 'The bridge fell.' });
       expect(await sessionRow(id)).toMatchObject({ endedAt: null, notes: 'The bridge fell.' });
       expect((await campaignRow()).status).toBe('ACTIVE');
       expect(broadcastToCampaign).toHaveBeenCalledWith(campaignId, 'session.resumed', expect.objectContaining({ sessionId: id }));
       await check(later(23));
       expect((await sessionRow(id)).endedAt).toBeNull();
 
-      expect((await gm.put(sessions(`/${id}/end`)).send({ notes: 'They swam.' })).status).toBe(200);
-      expect((await sessionRow(id)).notes).toBe('The bridge fell.\n\nThey swam.');
+      // The end dialog starts with the old notes, so what it sends replaces them.
+      expect((await gm.put(sessions(`/${id}/end`)).send({ notes: 'The bridge fell. They swam.' })).status).toBe(200);
+      expect((await sessionRow(id)).notes).toBe('The bridge fell. They swam.');
+    });
+
+    it('leaves the gap before the reopening out of the length', async () => {
+      const id = await start();
+      const startedAt = new Date(Date.now() - 8 * 24 * HOUR);
+      const lastPlay = new Date(startedAt.getTime() + 3 * HOUR);
+      await prisma.session.update({ where: { id }, data: { startedAt } });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { lastPlayedAt: lastPlay } });
+      await prisma.message.updateMany({ where: { campaignId }, data: { createdAt: startedAt } });
+      await check();
+
+      expect((await reopen(id)).body.session.closedMs).toBeGreaterThan(7 * 24 * HOUR);
+      expect((await gm.put(sessions(`/${id}/end`)).send({})).status).toBe(200);
+
+      const [sent] = (await gm.get(sessions())).body.sessions;
+      const played = Date.parse(sent.endedAt) - Date.parse(sent.startedAt) - sent.closedMs;
+      expect(Math.abs(played - 3 * HOUR)).toBeLessThan(60_000);
+      expect(sent.startedAt).toBe(startedAt.toISOString());
     });
 
     it('is refused once a newer session was started', async () => {
