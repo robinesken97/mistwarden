@@ -254,6 +254,8 @@ set.
 ## Tools
 
 Read: `list_campaigns`, `get_campaign`, `list_maps`, `get_map`,
+`get_player_view` (what the players are sent of a map, shown or not: tokens, names,
+hit points, areas, texts, doors, light, fog, and warnings; text, no picture),
 `get_map_summary`, `list_tokens`, `list_notes`, `get_note`, `list_gallery`,
 `get_messages`, `get_dice_rolls`, `get_initiative`, `get_music_queue`, `list_sessions`,
 `list_characters`, `get_character`.

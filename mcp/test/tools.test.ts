@@ -25,7 +25,7 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'mistwarden-tools-'));
 });
 
-type Route = (body: Record<string, unknown> | undefined) => unknown;
+type Route = (body: Record<string, unknown> | undefined, url?: string) => unknown;
 
 function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> = {}) {
   const routes: Record<string, Route> = {
@@ -52,7 +52,7 @@ function harness(switches: Partial<Settings> = {}, extra: Record<string, Route> 
       : init?.body instanceof FormData ? Object.fromEntries([...init.body].filter(([, v]) => typeof v === 'string')) : undefined;
     calls.push({ route, body });
     const answer = routes[route] as Route | undefined;
-    const answered = answer?.(body);
+    const answered = answer?.(body, url);
     // A route may answer with its own Response, a refusal for one.
     if (answered instanceof Response) return answered;
     return new Response(JSON.stringify(answer !== undefined ? answered : { message: `no route ${route}` }), { status: answer !== undefined ? 200 : 404, headers: { 'content-type': 'application/json' } });
@@ -826,5 +826,55 @@ describe('difficult terrain', () => {
     expect((await h.call('paint_difficult_terrain', { ...base, rects: [{ x: 8, y: 0, width: 3, height: 1 }] })).text).toMatch(/10 wide and 8 high/);
     expect(() => h.parsed('paint_difficult_terrain', { ...base, cells: [{ x: -1, y: 0 }] })).toThrow();
     expect(h.sent(PUT)).toEqual([]);
+  });
+});
+
+describe('what players see', () => {
+  const [ANN, BEN] = ['00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b2'];
+  const VIEW = `GET /api/campaigns/${C}/maps/${MAP}/player-view`;
+  const guard = { id: TOKEN, name: 'Guard', position: { x: 1, y: 2 }, size: { width: 1, height: 1 }, visible: true, controlledBy: null };
+  const routes = (players: string[]) => ({
+    [`GET /api/campaigns/${C}`]: () => ({
+      campaign: {
+        id: C, name: 'Test', userRole: 'GM', currentMapId: MAP, maps: [],
+        memberships: players.map((userId, i) => ({ userId, role: 'PLAYER', user: { displayName: ['Ann', 'Ben'][i] } })),
+      },
+    }),
+    [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({
+      map: {
+        id: MAP, name: 'Crypt', width: 10, height: 8, gridSize: 50, fogEnabled: true, fogData: null, lightingEnabled: true,
+        tokens: [{ ...guard, nameHidden: true }], lights: [], wallSegments: [{ id: 's1', type: 'door-closed', secret: true }, { id: 's2', type: 'door-open', secret: true }],
+      },
+    }),
+    // Ann controls the token and is sent its name and hit points; Ben is not.
+    [VIEW]: (_body: unknown, url?: string) => ({
+      map: {
+        tokens: [url?.includes(ANN) ? { ...guard, hp: { current: 5, max: 9, temp: 0 } } : { ...guard, name: '' }],
+        wallSegments: [{ id: 's1', type: 'wall' }, { id: 's2', type: 'door-open' }],
+      },
+      areas: [], drawings: [{ id: 'd1', kind: 'text', text: 'Read me' }, { id: 'd2', kind: 'pen', text: null }], globalLight: false,
+    }),
+  });
+
+  it('merges the server\'s answer for each player and warns, with no switch set', async () => {
+    const h = harness({}, routes([ANN, BEN]));
+    const view = JSON.parse((await h.call('get_player_view', { campaignId: C, mapId: MAP })).text);
+    expect(h.sent(VIEW)).toHaveLength(2);
+    expect(view.players).toEqual(['Ann', 'Ben']);
+    expect(view.tokens.map((t: { name: string; seenBy: string[] }) => [t.name, t.seenBy])).toEqual([['Guard', ['Ann']], ['', ['Ben']]]);
+    expect(view.texts).toEqual([{ drawingId: 'd1', text: 'Read me' }]);
+    expect(view.otherDrawings).toBe(1);
+    expect(view.doors).toEqual([{ wallId: 's2', type: 'door-open' }]);
+    expect(view.secretDoors).toEqual({ showing: ['s2'], hidden: 1 });
+    expect(view.fog).toEqual({ enabled: true, revealedPercent: 0 });
+    expect(view.warnings.join(' ')).toMatch(/Nothing is revealed.*no light is switched on.*name kept from them: Guard/);
+  });
+
+  it('asks for a player with no token where none has joined, and refuses a bad user id', async () => {
+    const h = harness({}, routes([]));
+    const view = JSON.parse((await h.call('get_player_view', { campaignId: C, mapId: MAP })).text);
+    expect(view.warnings[0]).toMatch(/No player has joined/);
+    expect((await h.call('get_player_view', { campaignId: C, mapId: MAP, userId: 'x&y' })).text).toMatch(/userId/);
+    expect(h.sent(VIEW)).toHaveLength(1);
   });
 });

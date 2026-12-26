@@ -28,7 +28,7 @@ interface MapRow {
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
   gridColor?: string; gridOpacity?: number; gridLineWidth?: number; gridLinesHidden?: boolean; pictureWidth?: number | null; pictureHeight?: number | null; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
-  nightImageUrl?: string | null; difficultCells?: Cell[] | null;
+  nightImageUrl?: string | null; difficultCells?: Cell[] | null; fogData?: FogState | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -56,9 +56,31 @@ interface Creature {
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
 interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; healing?: string | null; projectiles?: number | null; projectilesPerSlot?: number | null; delayedDamage?: string | null; missEffect?: string | null; hpPool?: string | null; saveEffect?: string | null; noCastDamage?: boolean | null; damageAddsUp?: boolean | null; scaledDamage?: string | null; classes?: string[] }
-interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string }
+interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string; secret?: boolean }
 interface LightRow { id: string; x: number; y: number; brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface FogState { fogCols: number; fogRows: number; revealed: boolean[] }
+
+/** What the server answers for one player (GET .../player-view): its own projection of the map, areas and drawings. */
+interface PlayerView {
+  map: { tokens: Array<TokenRow & { obscured?: boolean }>; wallSegments: WallRow[] };
+  areas: Array<{ id: string; label: string | null; shape: string; sizeFt: number; anchorX: number; anchorY: number; effect: string }>;
+  drawings: Array<{ id: string; kind: string; text: string | null }>;
+  globalLight: boolean;
+}
+
+/** The distinct entries of several players' lists; an entry not all of them are sent says who is (seenBy). */
+function sentToWhom<T extends object>(lists: Array<{ who: string; items: T[] }>): Array<T & { seenBy?: string[] }> {
+  const found = new Map<string, { item: T; who: string[] }>();
+  for (const { who, items } of lists) {
+    for (const item of items) {
+      const key = JSON.stringify(item);
+      const entry = found.get(key) ?? { item, who: [] };
+      entry.who.push(who);
+      found.set(key, entry);
+    }
+  }
+  return [...found.values()].map(({ item, who }) => (who.length === lists.length ? item : { ...item, seenBy: who }));
+}
 
 export interface Context {
   api: Api;
@@ -245,6 +267,55 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
       wallCounts: byType,
       walls: includeWalls ? walls : walls.filter((w) => w.type !== 'wall' && w.type !== 'window'),
       lights: map.lights ?? [],
+    };
+  }, true);
+
+  tool('get_player_view', `What the players are sent of a map, shown or not: the server's own answer for one player (userId) or, without userId, for every player of the campaign (seenBy names who, where they differ). Tokens with the name and hit points sent (an empty name is kept from them; no hp field: not sent), areas, drawings with their texts, doors, secret doors that show, whether the map is lit and fogged and the share revealed, and warnings to read before showing it. Text only, no picture. Tokens are in grid cells (bottom-left origin), areas in map pixels.`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    userId: z.string().optional().describe('One player or spectator of the campaign (user id from get_campaign).'),
+  }, async ({ campaignId, mapId, userId }) => {
+    if (userId !== undefined) assertUuid(userId, 'userId');
+    const { campaign } = await campaignAsGm(ctx, campaignId);
+    const map = await getMap(ctx, campaignId, mapId);
+    const nameOf = (id: string) => campaign.memberships.find((m) => m.userId === id)?.user?.displayName ?? id;
+    const ids = userId ? [userId] : campaign.memberships.filter((m) => m.role === 'PLAYER').map((m) => m.userId);
+    const views: Array<PlayerView & { who: string }> = [];
+    for (const id of ids.length ? ids : [undefined]) {
+      const view = await ctx.api.json<PlayerView>('GET', `/api/campaigns/${campaignId}/maps/${mapId}/player-view${id ? `?userId=${id}` : ''}`);
+      views.push({ ...view, who: id ? nameOf(id) : 'a player with no token' });
+    }
+    const each = <T extends object>(pick: (v: PlayerView) => T[]) => sentToWhom(views.map((v) => ({ who: v.who, items: pick(v) })));
+
+    const tokens = each((v) => v.map.tokens.map((t) => ({
+      tokenId: t.id, name: t.name, x: t.position.x, y: t.position.y, ...(t.hp ? { hp: t.hp } : {}), ...(t.obscured ? { obscured: true } : {}),
+    })));
+    const doors = each((v) => v.map.wallSegments.filter((w) => w.type.startsWith('door')).map((w) => ({ wallId: w.id, type: w.type })));
+    const secret = (map.wallSegments ?? []).filter((w) => w.secret).map((w) => w.id);
+    const shownSecret = secret.filter((id) => doors.some((d) => d.wallId === id));
+    const fog = map.fogEnabled ? (map.fogData?.revealed.filter(Boolean).length ?? 0) / (map.fogData?.revealed.length || 1) : null;
+    const globalLight = views[0].globalLight;
+    const lightsOn = (map.lights ?? []).filter((l) => l.enabled).length + (map.tokens ?? []).filter((t) => t.light?.enabled).length;
+
+    const warnings: string[] = [];
+    if (!ids.length) warnings.push('No player has joined this campaign: this is what a player with no token is sent.');
+    if (fog === 0) warnings.push('Nothing is revealed under the fog: players see no part of the map.');
+    if (map.lightingEnabled && !globalLight && lightsOn === 0) {
+      warnings.push('Dynamic lighting is on, Global light does not apply now and no light is switched on (map or token): players see only what their tokens\' own sight reaches.');
+    }
+    const unnamed = (map.tokens ?? []).filter((t) => (t as TokenRow & { nameHidden?: boolean }).nameHidden && tokens.some((s) => s.tokenId === t.id));
+    if (unnamed.length) warnings.push(`Sent to players with the name kept from them: ${unnamed.map((t) => `${t.name} (${t.id})`).join(', ')}.`);
+
+    return {
+      mapId, players: views.map((v) => v.who), shownNow: map.id === campaign.currentMapId,
+      lighting: { dynamicLighting: map.lightingEnabled ?? false, globalLightNow: globalLight, lightsOn },
+      fog: fog === null ? { enabled: false } : { enabled: true, revealedPercent: Math.round(fog * 1000) / 10 },
+      tokens,
+      areas: each((v) => v.areas.map((a) => ({ areaId: a.id, label: a.label, shape: a.shape, sizeFt: a.sizeFt, x: a.anchorX, y: a.anchorY, ...(a.effect !== 'none' ? { effect: a.effect } : {}) }))),
+      texts: each((v) => v.drawings.filter((d) => d.text).map((d) => ({ drawingId: d.id, text: d.text }))),
+      otherDrawings: each((v) => v.drawings.filter((d) => !d.text).map((d) => ({ drawingId: d.id, kind: d.kind }))).length,
+      doors,
+      secretDoors: { showing: shownSecret, hidden: secret.length - shownSecret.length },
+      warnings,
     };
   }, true);
 
