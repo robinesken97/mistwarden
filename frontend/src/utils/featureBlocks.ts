@@ -145,7 +145,7 @@ export function extraD20Options(sheet: Sheet, kind: RerollRollKind): ExtraD20Opt
 /** The names of the features whose reroll rules the server applies to a roll of `kind` (for a note under the roll button); one for a damage type alone depends on the roll, so it is left out. */
 export function rerollNotes(sheet: Sheet, kind: RerollRollKind, weapon = false): string[] {
   return collectSheetFeatures(sheet).flatMap((f) =>
-    f.reroll?.type === 'reroll' && f.reroll.on.includes(kind) && (kind !== 'damage' || (!f.reroll.damageType && (!f.reroll.weaponOnly || weapon))) ? [f.name] : []
+    f.reroll?.type === 'reroll' && f.reroll.on.includes(kind) && (kind !== 'damage' || (!f.reroll.damageType && !f.reroll.spellOnly && (!f.reroll.weaponOnly || weapon))) ? [f.name] : []
   );
 }
 

@@ -498,6 +498,7 @@
         ],
         "atMost": 1,
         "weaponOnly": true,
+        "spellOnly": true,
         "damageType": "fire"
       },
       "rider": {

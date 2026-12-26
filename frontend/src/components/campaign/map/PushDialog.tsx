@@ -138,10 +138,12 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     return (
       <Modal mid open onClose={onClose} title={`${moves ? 'Move' : direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
         <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
-          {moves && directions}
-          <Field label="Feet" icon={<Ruler />} hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
-            {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
-          </Field>
+          <BlockStack>
+            {moves && directions}
+            <Field label="Feet" icon={<Ruler />} hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
+              {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
+            </Field>
+          </BlockStack>
           {note(preview)}
         </form>
       </Modal>
