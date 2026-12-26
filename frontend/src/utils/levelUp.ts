@@ -476,7 +476,9 @@ export function subclassFeaturesGained<F extends { level: number; name: string }
   sheet: FifthEditionCharacterData, subclass: { name: string; progression: { features: F[] } }, classLevel: number, held: boolean, mappings: readonly MappingRow[] = [],
 ): F[] {
   const listed = readFeatureEntries(sheet.featuresAndTraits).map((f) => baseFeatureName(f.name));
-  const missing = (f: F) => !listed.some((name) => name.startsWith(baseFeatureName(f.name))) && !!resolveMapping({ kind: 'subclass', owner: subclass.name }, f.name, mappings)?.mapping.alwaysSpells;
+  // The name ends at a word: "Domain Spellsword" is not "Domain Spells".
+  const begins = (line: string, name: string) => line.startsWith(name) && !/[\p{L}\p{N}]/u.test(line.charAt(name.length));
+  const missing = (f: F) => !listed.some((line) => begins(line, baseFeatureName(f.name))) && !!resolveMapping({ kind: 'subclass', owner: subclass.name }, f.name, mappings)?.mapping.alwaysSpells;
   return subclass.progression.features.filter((f) => (held ? f.level === classLevel || (f.level < classLevel && missing(f)) : f.level <= classLevel));
 }
 

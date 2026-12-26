@@ -126,8 +126,11 @@ const CHOICE_SENTENCE = /(?:^|, )[^,]*\bof your choice\b(?::(?:[^,]*,)*?\s*or [^
 const tidy = (text: string) => text.replace(/^,\s*/, '');
 /** A box's text without the sentences that offer a choice. */
 const heldText = (text: string) => tidy(text.replace(CHOICE_SENTENCE, ''));
-/** A box's text without the sentences whose choice `name` has made. */
-const settled = (text: string, name: string) => tidy(text.replace(CHOICE_SENTENCE, (sentence) => (boxHas(sentence, name) ? '' : sentence)));
+/**
+ * A box's text without the sentence the choice from `from` has made: the one that names every option of it, so that
+ * another source's open sentence stays (a Dwarf's, when a Monk picks smith's tools for the class).
+ */
+const settled = (text: string, from: readonly string[]) => tidy(text.replace(CHOICE_SENTENCE, (sentence) => (from.every((o) => boxHas(sentence, o)) ? '' : sentence)));
 
 const heldInBox = (sheet: FifthEditionCharacterData, what: GrantWhat, name: string) => {
   const box = BOX[what];
@@ -137,14 +140,13 @@ const heldInBox = (sheet: FifthEditionCharacterData, what: GrantWhat, name: stri
 // ── Writing the sheet ──
 
 /** `sheet` with the names added to the box, as the structured boxes and the flat list the older readers use; the same sheet where nothing is new. */
-function withBoxEntries(sheet: FifthEditionCharacterData, what: GrantWhat, names: readonly string[]): FifthEditionCharacterData {
+function withBoxEntries(sheet: FifthEditionCharacterData, what: GrantWhat, names: readonly string[], chosenFrom?: readonly string[]): FifthEditionCharacterData {
   const box = BOX[what];
   if (!box) return sheet;
   const groups = readProficiencyGroups(sheet);
   const added: string[] = [];
-  let kept = groups[box];
+  const kept = chosenFrom?.length ? settled(groups[box], chosenFrom) : groups[box];
   for (const name of names.map((n) => n.trim()).filter(Boolean)) {
-    kept = settled(kept, name);
     if (!boxHas([heldText(kept), ...added].join(', '), name)) added.push(name);
   }
   if (!added.length && kept === groups[box]) return sheet;
@@ -171,10 +173,10 @@ const heldAs = (sheet: FifthEditionCharacterData, what: GrantWhat, name: string)
   return heldInBox(sheet, what, name);
 };
 
-function give(sheet: FifthEditionCharacterData, what: GrantWhat, name: string, expertise: boolean): FifthEditionCharacterData {
+function give(sheet: FifthEditionCharacterData, what: GrantWhat, name: string, expertise: boolean, chosenFrom?: readonly string[]): FifthEditionCharacterData {
   if (what === 'skill') { const key = skillKeyOf(name); return key ? withRank(sheet, 'skill', key, expertise ? 2 : 1) : sheet; }
   if (what === 'save') { const key = saveKeyOf(name); return key ? withRank(sheet, 'save', key, 1) : sheet; }
-  return withBoxEntries(sheet, what, [name]);
+  return withBoxEntries(sheet, what, [name], chosenFrom);
 }
 
 /** The picks of `ids` that fit `options` (when there is a list): each once, within the count. */
@@ -211,7 +213,7 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
           ? (expertise ? allSkills.filter((s) => { const k = skillKeyOf(s); return !!k && rankOf(skillRows(out)[k]) === 1; }) : (listed ?? allSkills).filter((s) => !heldAs(out, 'skill', s)))
           : grant.what === 'language' ? (listed ?? SRD_LANGUAGES).filter((s) => !heldAs(out, 'language', s)) : listed?.filter((s) => !heldAs(out, grant.what, s));
         const picked = chosen(options);
-        for (const name of picked) out = give(out, grant.what, name, expertise);
+        for (const name of picked) out = give(out, grant.what, name, expertise, picked.length >= grant.pick.count ? grant.pick.from : undefined);
         offers.push({ id, feature: source.feature, what: grant.what, expertise, count: grant.pick.count, ...(options ? { from: options } : {}), chosen: picked });
       });
     }
