@@ -343,13 +343,13 @@ function puddles(d: LookDraw) {
 }
 
 /** The smoke over a Darkness, as the approved picture has it: painted once, then only turned (no gradient per frame). */
-let smoke: HTMLCanvasElement | null = null;
+let smoke: HTMLCanvasElement | null | undefined;
 function smokeLayer(): HTMLCanvasElement | null {
-  if (smoke) return smoke;
+  if (smoke !== undefined) return smoke;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
-  if (!ctx) return null;
+  if (!ctx) return (smoke = null);
   // The picture's own puffs: 15 ft of radius, three squares of 5 ft.
   puffs({ ctx, outline: { kind: 'circle', centre: { x: 128, y: 128 }, radius: 128 }, look: 'darkness', rgb: LOOK_RGB.darkness, t: 0, cell: 128 / 3, zoom: 1, seed: 'darkness' }, '0 0 0', 44, 0.45, 0.9);
   return (smoke = c);
