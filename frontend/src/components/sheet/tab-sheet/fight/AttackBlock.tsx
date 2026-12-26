@@ -49,6 +49,7 @@ import { featureSourceOf } from '@/utils/termElement';
 import { effectState } from '@/utils/tokenStates';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { randomId } from '@/utils/uuid';
+import { spellKey } from '@/utils/spellKinds';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
 import { cn } from '@/utils/cn';
@@ -452,7 +453,12 @@ export default function AttackBlock(p: AttackBlockProps) {
   };
 
   const castable = p.casting && !quiet && !derived?.spellAttack ? castableExtras(sheet, [...shown, ...held].map((r) => r.name), p.casting.edition) : [];
-  const switches = offers.length + (quiet ? 0 : menu.length) + shown.length + held.length + castable.length > 0;
+  // The running and the castable spells in the sheet's spell order, so a row stays where it is when its spell starts or ends; a spell the sheet does not list comes last.
+  const spellOrder = (sheet?.spellcasting?.spells ?? []).map((spell) => spellKey(spell.name ?? ''));
+  const placeOf = ({ name }: { name: string }) => { const at = spellOrder.indexOf(spellKey(name)); return at < 0 ? spellOrder.length : at; };
+  const spellRows = [...[...shown, ...held].map((rider) => ({ name: rider.name, rider, extra: undefined })), ...castable.map((extra) => ({ name: extra.name, rider: undefined, extra }))]
+    .sort((a, b) => placeOf(a) - placeOf(b));
+  const switches = offers.length + (quiet ? 0 : menu.length) + spellRows.length > 0;
   return (
     // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
     <div ref={entry} data-attack-entry={named} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
@@ -502,7 +508,19 @@ export default function AttackBlock(p: AttackBlockProps) {
           onUndo={() => undoPick(o.name)}
           onRestore={() => setAdded(added.map((a) => (a.name === o.name ? { ...a, undone: false } : a)))} />
       ))}
-      {[...shown, ...held].map((rider) => {
+      {spellRows.map(({ rider, extra }) => {
+        // Not running yet: Cast, and the row is the spell's switch.
+        if (extra) return (
+          <CastRow key={extra.name} extra={extra} sheet={sheet!} casting={p.casting!} mods={mods} draw={(button, panel) => (
+            <>
+              <Switch name={extra.name} quiet={quiet} dim={dim} symbol={<SpellMark name={extra.name} sheet={sheet} size="block size-5" />}
+                line={[<DiceTerm key="dice" groups={[{ expression: extra.dice, type: extra.type }]} size={18} tap={false} />, 'Not running']}>
+                <span className="sheet-cast contents [&>button]:touch-hit [&>button]:h-9! [&>button]:text-sm!">{button}</span>
+              </Switch>
+              {panel}
+            </>
+          )} />
+        );
         const view = riderContext.viewOf(rider.effectId!);
         const isHeld = held.includes(rider);
         const on = !isHeld && isOn(rider);
@@ -519,18 +537,6 @@ export default function AttackBlock(p: AttackBlockProps) {
           </Switch>
         );
       })}
-      {/* Not running yet: Cast, and the row is the spell's switch. */}
-      {castable.map((extra) => (
-        <CastRow key={extra.name} extra={extra} sheet={sheet!} casting={p.casting!} mods={mods} draw={(button, panel) => (
-          <>
-            <Switch name={extra.name} quiet={quiet} dim={dim} symbol={<SpellMark name={extra.name} sheet={sheet} size="block size-5" />}
-              line={[<DiceTerm key="dice" groups={[{ expression: extra.dice, type: extra.type }]} size={18} tap={false} />, 'Not running']}>
-              <span className="sheet-cast contents [&>button]:touch-hit [&>button]:h-9! [&>button]:text-sm!">{button}</span>
-            </Switch>
-            {panel}
-          </>
-        )} />
-      ))}
       </div>
       )}
       </SheetRow>
@@ -568,8 +574,9 @@ function Glyph({ name }: { name: string }) {
 
 /** A spell's or effect's own symbol by name, as the Spells tab draws it. */
 function SpellMark({ name, sheet, size = 'inline-block size-4' }: { name: string; sheet?: FifthEditionCharacterData; size?: string }) {
-  const src = (sheet && sheetSpellSymbol(sheet, name)?.src) ?? spellSymbol({ name }).src;
-  return src ? <span className="inline-block" title={name}><SymbolGlyph src={src} className={size} /></span> : null;
+  // A smite's sword, a mark and a damage type come as `icon`, in place of the school's glyph.
+  const { icon: Icon, src } = (sheet && sheetSpellSymbol(sheet, name)) || spellSymbol({ name });
+  return Icon || src ? <span className="inline-block" title={name}>{Icon ? <Icon className={size} strokeWidth={1.8} /> : <SymbolGlyph src={src!} className={size} />}</span> : null;
 }
 
 /** One switch under an attack (sketch `.opt`): ring, name, its facts, the control at the end. */
