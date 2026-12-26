@@ -650,6 +650,18 @@ describe('the DM looking through a player\'s eyes', () => {
     expect(panel.queryByText('Shield of Faith')).toBeNull();
   });
 
+  it('lists no condition that only a hidden effect gives, which the DM\'s own view marks', () => {
+    const poisoned = { ...aldric, conditions: ['Poisoned', 'Deafened'], hiddenConditions: ['poisoned'] };
+    const panel = show(poisoned);
+    expect(panel.queryByText('Poisoned', { ignore: 'option' })).toBeNull();
+    expect(panel.getByText('Deafened',{ ignore: 'option' })).toBeTruthy();
+    cleanup();
+    useTableChrome.setState({ playerPreview: false });
+    const own = show(poisoned);
+    expect(row(own, 'Poisoned').textContent).toContain('Hidden');
+    expect(row(own, 'Deafened').textContent).not.toContain('Hidden');
+  });
+
   it('gives nothing back', async () => {
     useGameStore.setState({ effects: [view('Dominate Person', { canEnd: false, canGiveBack: true } as never)] });
     const panel = show(aldric, {}, null);

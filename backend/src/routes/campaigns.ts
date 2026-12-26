@@ -1297,7 +1297,7 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       // So were the conditions its hidden effects gave (utils/sheetConditions.ts sheetWithoutHiddenConditions elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"
-        SET data = jsonb_set(data::jsonb - 'hiddenConditions', '{conditions}', (data::jsonb -> 'conditions') - ARRAY(SELECT jsonb_array_elements_text(data::jsonb -> 'hiddenConditions'))), "updatedAt" = NOW()
+        SET data = jsonb_set(data::jsonb - 'hiddenConditions', '{conditions}', (SELECT COALESCE(jsonb_agg(c), '[]') FROM jsonb_array_elements(data::jsonb -> 'conditions') c WHERE NOT (data::jsonb -> 'hiddenConditions') @> to_jsonb(lower(btrim(c #>> '{}'))))), "updatedAt" = NOW()
         WHERE "campaignId" = ${campaignId} AND jsonb_typeof(data::jsonb -> 'conditions') = 'array' AND jsonb_typeof(data::jsonb -> 'hiddenConditions') = 'array'`,
       prisma.campaign.delete({
         where: { id: campaignId },
