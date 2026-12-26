@@ -534,7 +534,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
     const innate = request.innate;
     const spends = request.spend && request.slotLevel !== null;
-    const how = innate ? { source: innate.source, ...(innate.level > 0 ? { level: innate.level } : {}) }
+    const how = innate ? { source: innate.source, ...(innate.level ? { level: innate.level } : {}) }
       : request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
     // Casting options (rules/effects/castingOptions.ts): Metamagic's sorcery points go with the slot; Overchannel counts its uses to the long rest.
     // Both follow the slot rule as the slot does: spent in auto, when the player said yes in suggest, never in manual (the line still names them).

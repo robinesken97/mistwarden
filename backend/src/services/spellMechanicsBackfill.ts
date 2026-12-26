@@ -53,7 +53,8 @@ export async function backfillSpellMechanics(
     if (Object.keys(patch).length === 0) continue;
     c.written++;
     onChange?.({ id: row.id, name: row.name, source: row.source, patch, ...(patch.damage !== undefined && row.damage !== null && { damageBefore: row.damage }) });
-    if (!dryRun) await prisma.spellTemplate.update({ where: { id: row.id }, data: { ...patch, updatedAt: row.updatedAt } });
+    // Only the row as read: one edited meanwhile is left to the next run.
+    if (!dryRun) await prisma.spellTemplate.updateMany({ where: { id: row.id, updatedAt: row.updatedAt }, data: { ...patch, updatedAt: row.updatedAt } });
   }
   return counts;
 }

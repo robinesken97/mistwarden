@@ -111,6 +111,16 @@ describe('the controls of a feature', () => {
     expect(tab().getByText('In a form')).toBeTruthy();
   });
 
+  it.each([
+    ['At 0 hit points', { hp: { current: 0, maximum: 20 } }],
+    ['Stunned', { conditions: ['Stunned'] }],
+  ])('offers no form that cannot start: %s', (why, more) => {
+    const shape = { held: false, busy: false, unlimited: false, options: vi.fn(), take: vi.fn() };
+    withPools([{ name: 'Wild Shape', uses: { max: 2, used: 0, recharge: 'short' } }], pools({ shape }), more);
+    expect(tab().getByRole('button', { name: 'Use Wild Shape' })).toHaveProperty('disabled', true);
+    expect(tab().getByText(why)).toBeTruthy();
+  });
+
   it('makes a spell slot from the menu of Font of Magic', async () => {
     const live = pools();
     withPools([{ name: 'Font of Magic', pool: { max: 5, used: 2, recharge: 'long' } }], live, { spellcasting: { slots: { 1: { total: 4, expended: 0 } } } });

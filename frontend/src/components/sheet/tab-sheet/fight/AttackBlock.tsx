@@ -260,7 +260,7 @@ export default function AttackBlock(p: AttackBlockProps) {
 
   /** A damage line's roll with the riders that are on, after a natural 20 every die twice. */
   const rolledLine = ({ roll, label, type }: DamageLine, adds = addedDamage) => {
-    const forRoll = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders] };
+    const forRoll = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders], damageParts: attack.damageParts };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
     return attackDamageRoll(forRoll, { on, critical: crit, critDice, label, added: adds.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })) });
   };

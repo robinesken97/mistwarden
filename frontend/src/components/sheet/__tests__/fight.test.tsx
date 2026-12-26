@@ -260,6 +260,12 @@ describe('Attacks', () => {
     expect(read('1d10 fire', 'slashing')).toEqual({ roll: '1d10 fire', type: 'slashing' });
   });
 
+  it('rolls every part of a transformation\'s "plus" damage from the sheet', async () => {
+    draw({ start: sheetOf({ attacks: [{ name: 'Bite', attackBonus: 4, damageRoll: '1d10 + 2', damageType: 'piercing', range: 5, damageParts: [{ expression: '1d10+2', type: 'piercing' }, { expression: '1d10', type: 'poison' }] }] }) });
+    await userEvent.click(button(/^Roll Bite: damage/));
+    expect(roll.damage.mock.calls[0]![0]).toBe('1d10 + 2+1d10');
+  });
+
   it('marks an off-hand attack on its ring and keeps the words off its line', () => {
     draw({ start: sheetOf({ classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] }) });
     expect(screen.getByText('Dagger (Off-hand)')).toBeTruthy();

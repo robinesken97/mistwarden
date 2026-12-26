@@ -10,6 +10,62 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
 
+### Upgrading from 1.2.0
+
+Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
+
+After the update, once, in this order. A build of `main` newer than 1.2.0 takes the same steps: each can be run twice.
+
+1. Mark which sheets are NPCs. Until then the owner's role says it, so after a hand-over the old GM's NPC sheets would count as player characters.
+
+```bash
+docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js --dry-run
+docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
+```
+
+2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
+3. In the same menu: **Update SRD character options**. A Life cleric's domain spells and the subraces' darkvision come with it.
+
+Steps 2 and 3 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay. SRD creatures have no update: only a first import brings the sentence that heads their legendary actions.
+
+4. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
+5. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
+
+```bash
+docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js
+docker compose exec -u appuser backend node dist/scripts/backfillItemFields.js
+docker compose exec -u appuser backend node dist/scripts/backfillInventoryLibraryData.js
+docker compose exec -u appuser backend node dist/scripts/backfillChargedItems.js
+```
+
+6. On each character sheet: "..." menu, **Update features**.
+7. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
+
+What changes in existing campaigns:
+
+- An area takes in every creature whose square it touches, not only one whose centre is inside (**Rules** tab, **Who is in an area**).
+- Walls and closed doors stop spell areas (**Walls stop spell areas**).
+- Players push or pull only when a spell, a feature or a won Shove lets them (**Players may push or pull creatures**).
+- With **Track encumbrance** on, carrying more than the carrying capacity leaves a speed of 5 feet.
+- A creature that no player controls and that has no disposition is hostile. A player's character stays with the party.
+- With the 2014 rules, exhaustion 4 halves the hit point maximum.
+- A Constitution item whose hit points you typed into the maximum by hand counts twice: set the maximum once without them.
+
+To clean up by hand:
+
+- Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
+- Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
+
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+
+### Fixed (before the update)
+
+- A feature's spell stored without a level (mapped on an older version) is shown at the level the library has for that spell, not as a cantrip. A spell nothing knows stands under "Other spells".
+- The scripts that fill sheets and library rows after an update keep what someone saves while they run.
+- A transformed character's attack rolls every part of its damage from the sheet (the Giant Toad's bite: piercing and poison), not the first alone.
+- On a map with 10-foot squares, a Flaming Sphere burns a creature that ends its turn in the sphere's square. Before, it burned nobody there.
+- "Use" on Wild Shape is off, and says why, for a character who can't take a form: at 0 hit points, dead or incapacitated. Before, the server refused after a beast was picked.
+
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.

@@ -210,6 +210,6 @@ export function weaponInput(attack: Omit<FifthEditionAttack, 'mode'>, derived: D
     name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: [...riders],
     ...(line && { damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || undefined, hands: twoHanded(attack, derived, line.label) ? 2 as const : 1 as const }),
     properties: derived?.properties ?? typedWeaponAttack(attack.name)?.properties, ability: derived?.ability,
-    additionalDamage: attack.additionalDamage, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
+    additionalDamage: attack.additionalDamage, damageParts: attack.damageParts, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
   };
 }

@@ -99,6 +99,9 @@ function originMark(data: FifthEditionCharacterData, row: PrintSpellRow, name: s
   return <FeatureSymbol name={name} group={group} />;
 }
 
+/** Past the 9th, so it sorts last: a feature's spell whose level nothing knows. */
+const NO_LEVEL = 10;
+
 /** The spells and their texts as this reader may read them; `ready` once every read settled. */
 export function usePrintSpells(character: Character): { spells: PrintSpell[]; ready: boolean } {
   const campaignId = character.campaignId ?? null;
@@ -106,11 +109,12 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
   const own = collectPrintSpells(data);
   // The spells a feature gives without a slot, at the level they are cast at; the library knows them by name.
   const innate = innateEntries(data);
-  const rows: Array<PrintSpellRow & { byName?: string; from?: string; uses?: number; per?: string }> = [...own, ...innate.map((i) => ({
+  const named: Array<Omit<PrintSpellRow, 'level'> & { level?: number; byName?: string; from?: string; uses?: number; per?: string }> = [...own, ...innate.map((i) => ({
     name: i.spell!, level: i.level, prepared: true, alwaysPrepared: false, ritual: false, concentration: i.concentration, byName: i.spell!,
     ability: i.ability, class: i.class, from: i.class ?? i.source, uses: i.uses?.max, per: i.uses?.recharge,
-  }))].sort((a, b) => a.level - b.level);
-  const { linked: resolved, loading } = useLinkedSpells(campaignId, rows);
+  }))];
+  const { linked: resolved, loading } = useLinkedSpells(campaignId, named);
+  const rows = named.map((row, i) => ({ ...row, level: row.level ?? resolved[i]?.level ?? NO_LEVEL }));
   const ids = [...new Set(resolved.flatMap((s) => (s ? [s.id] : [])))];
   // Same key as the library's own detail view, so a text read there is reused.
   const texts = useQueries({
@@ -336,10 +340,12 @@ function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: st
   );
 }
 
+const levelName = (level: number) => (level === 0 ? 'Cantrips' : level === NO_LEVEL ? 'Other spells' : `${ORDINAL[level - 1]} level`);
+
 /** A level's head: its name, the slots to tick beside it, a warlock's pact slots apart. */
 function levelTitle(level: number, chips: ReturnType<typeof slotChips>) {
-  if (level === 0) return 'Cantrips';
-  const name = `${ORDINAL[level - 1]} level`;
+  if (level === 0 || level === NO_LEVEL) return levelName(level);
+  const name = levelName(level);
   const count = (pact: boolean) => Math.min(9, chips.filter((c) => c.level === level && (c.label === 'Pact') === pact).reduce((sum, c) => sum + c.total, 0));
   return (
     <span className="pp-level">
@@ -374,7 +380,7 @@ export function spellPart(data: FifthEditionCharacterData, spells: PrintSpell[])
       bare.push(<Head key={level}>{title}</Head>);
       continue;
     }
-    const name = level === 0 ? 'Cantrips' : `${ORDINAL[level - 1]} level`;
+    const name = levelName(level);
     blocks.push({
       head: <>{blocks.length === 0 && casting}{bareLine()}<Head>{title}</Head></>,
       // The slots are ticked once: the head over a next page's rows is without them.

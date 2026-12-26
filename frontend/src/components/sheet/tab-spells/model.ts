@@ -41,11 +41,12 @@ export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArr
     const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
     return {
       spell: {
-        ...own, name: own?.name ?? entry.spell!, level: lib?.level ?? own?.level ?? entry.level, prepared: true, ritual: false,
+        // No level where nothing knows the name: the row then stands under "Other spells".
+        ...own, name: own?.name ?? entry.spell!, level: (lib?.level ?? own?.level ?? entry.level) as number, prepared: true, ritual: false,
         concentration: entry.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id,
         ability: entry.ability, class: entry.class, fromChoice: undefined,
       },
-      linked: lib, index: -1, innate: entry,
+      linked: lib, index: -1, innate: { ...entry, level: entry.level ?? lib?.level ?? own?.level },
     };
   });
   return [

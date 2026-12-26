@@ -22,6 +22,8 @@ import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { actionRolls } from '@/utils/npcRolls';
 import { applyRollMode } from '@/utils/rollModes';
 import { equipSlotUse } from '@/utils/rules/fifthEdition';
+import { formAttacks } from '@/utils/rules/transform';
+import { weaponInput } from '@/components/sheet/tab-sheet/fight/model';
 import { creatureActionRequest, spellRequests, weaponAttackRequest, type RequestContext, type SpellCastInput } from '@/utils/combatRequests';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import type { EffectView } from '@/types/effects';
@@ -95,6 +97,13 @@ describe('what a repeated attack is worked out from', () => {
 });
 
 describe('weaponAttackRequest carries what the attack list rolls', () => {
+  it("takes every part of a transformation's \"plus\" damage, not the first alone", () => {
+    const [bite] = formAttacks({ actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (1d10 + 2) piercing damage plus 5 (1d10) poison damage.' }] });
+    expect(weaponAttackRequest(ctx, 't', weaponInput(bite, undefined, []))).toMatchObject({
+      ok: true, request: { damage: { expression: '1d10 + 2+1d10', parts: [{ expression: '1d10 + 2', type: 'piercing' }, { expression: '1d10', type: 'poison' }] } },
+    });
+  });
+
   it('reads a type typed behind the dice, as the sheet does', () => {
     for (const row of [{ damageRoll: '1d8 + 3 slashing' }, { additionalDamage: [{ label: 'Blade', damageRoll: '1d8 + 3 slashing damage' }] }]) {
       expect(weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2, ...row }))
