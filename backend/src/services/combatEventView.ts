@@ -247,8 +247,8 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
   return { ...(event.hit?.turnId && { turnId: viewer.turnTold?.(event.hit.turnId) ?? event.hit.turnId }), ...(targetType && { targetType }) };
 }
 
-/** The traits as they always went out: that a spell deals the damage only the server reads (rules/effects/res.ts `fromSpells`). */
-const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits => traits;
+/** The traits as they always went out: that a spell or an attack deals the damage only the server reads (rules/effects/res.ts). */
+const withoutSource = ({ spell: _spell, attack: _attack, ...traits }: HitTraits): HitTraits => traits;
 
 /** A player's cast that is only told (`cast`): nothing of it is rolled later, so a line that came late would say that somebody can counter it. */
 export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';
@@ -312,7 +312,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
       ...(options && { options }),
       ...(shape && { area: shape }),
     }),
-    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),
+    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSource(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reacted && { reactions: reacted }),

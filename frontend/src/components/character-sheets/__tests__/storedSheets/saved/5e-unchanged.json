@@ -866,6 +866,7 @@
         "dc": 12,
         "damage": 25,
         "hidden": true,
+        "disadvantage": true,
         "total": 7
       }
     ]

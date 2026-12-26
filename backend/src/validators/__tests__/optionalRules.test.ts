@@ -62,3 +62,17 @@ describe('an attackIgnore modifier', () => {
     expect(modifierSchema.safeParse(({ kind: 'attackIgnore', on: 'ranged' })).success).toBe(false);
   });
 });
+
+describe('the modifiers a feat brings', () => {
+  it.each([
+    { kind: 'concentrationHinder' }, { kind: 'shieldSave' }, { kind: 'weaponDiceTwice' }, { kind: 'offhandAnyMelee' },
+    { kind: 'mediumArmor', dexCap: 3, quiet: true }, { kind: 'terrain', ignores: 'dashing' }, { kind: 'spellMod', mod: { do: 'doubleRange' } },
+    { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsGrappled'] },
+  ])('takes $kind', (modifier) => {
+    expect(modifierSchema.safeParse(modifier).success).toBe(true);
+  });
+
+  it('refuses a medium armor rule that says nothing', () => {
+    expect(modifierSchema.safeParse({ kind: 'mediumArmor' }).success).toBe(false);
+  });
+});
