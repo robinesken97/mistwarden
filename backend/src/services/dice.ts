@@ -507,15 +507,21 @@ export async function rollForMember(
     const refused = await spendRefusal(roller, id, what);
     if (refused) return refused;
   }
-  // Reroll rules spend nothing: a sheet not at this table (its owner left) rolls plainly, another player's is refused.
-  const rerollRefusal = rerollsBy ? await spendRefusal(roller, rerollsBy, 'reroll rules') : null;
+  // Reroll rules spend nothing: a sheet not at this table (its owner left) rolls plainly, another player's is refused, unless the
+  // roll is made for its token and that is this roller's to act with (handed over for an absent player, or by an effect).
+  const actsFor = !!token && canControlToken(roller.role, token.controlledBy, roller.userId) ? token.characterId : null;
+  const ruleRefusal = async (id: string) => {
+    const refused = await spendRefusal(roller, id, 'reroll rules');
+    return refused && refused.status !== 404 && id === actsFor ? null : refused;
+  };
+  const rerollRefusal = rerollsBy ? await ruleRefusal(rerollsBy) : null;
   if (rerollRefusal && rerollRefusal.status !== 404) return rerollRefusal;
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
   // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
   const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
   const dieAlone = (action !== undefined && !dieRollsNone(action.do)) || grantedDie?.alone === true;
-  // A roll for a token bound to a sheet is that character's, where the roller may spend for it: the server's saves and contests, the roll pickers.
-  const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules')) ? token.characterId : null;
+  // A roll for a token bound to a sheet is that character's, where the roller may use its rules: the server's saves and contests, the roll pickers.
+  const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await ruleRefusal(token.characterId)) ? token.characterId : null;
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here

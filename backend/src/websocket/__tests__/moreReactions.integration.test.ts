@@ -579,6 +579,20 @@ describe('Counterspell', () => {
     expect(await rowsNow()).toEqual(concentration ? [] : [expect.objectContaining({ id: older.id, remainingRounds: 3, clockTokenId: 'bob', createdAt: older.createdAt })]);
   });
 
+  it('a character another player controls attacks with a spell once the card is answered', async () => {
+    await captain(counterMage());
+    // Handed over with the Captain in place (setTokens starts from the plain board).
+    const board = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Tok[];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(board.map((t) => (t.id === 'bob' ? { ...t, controlledBy: ids.alice } : t))) } });
+    await setSheet(bobId, casts('Wizard', 'Fire Bolt', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
+    const { eventId, ...answer } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+9', parts: [{ expression: '1d1+9', type: 'fire' }] }, spell: { name: 'Fire Bolt', slotLevel: 1 } });
+    expect(answer).toMatchObject({ ok: true });
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the attack');
+    expect(last('gm', eventId!)).toMatchObject({ roll: { total: 30 }, targets: [{ outcome: 'hit', damage: { amount: 10 } }] });
+  });
+
   it.each(['use', 'skip'])('a creature\'s own effect (Spiritual Weapon) is on at once, and gone again on a counter (%s)', async (choice) => {
     await setSheet(aliceId, counterMage());
     const older = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceTokenId: 'orc', appliedById: ids.gm, remainingRounds: 4, clockTokenId: 'orc', effect: toJson(spellEffectFor('Spiritual Weapon', [], 2)!), createdAt: new Date(Date.now() - 60_000) } });
