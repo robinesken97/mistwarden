@@ -44,4 +44,15 @@ describe('withEffectsOnSave', () => {
     // One gone and the other changed: nobody can say which it was.
     expect(await saved([first, second], [{ name: 'Ring', notes: 'worn' }])).toEqual([{ name: 'Ring', notes: 'worn' }]);
   });
+
+  it('matches equal rows in order when their number is the same, wherever they have moved', async () => {
+    const [first, second] = [{ name: 'Ring', effects: effect('Fire') }, { name: 'Ring', effects: effect('Frost') }];
+    const bare = () => ({ name: 'Ring' });
+    // Something added before them.
+    expect(await saved([first, second], [TORCH, bare(), bare()])).toEqual([TORCH, first, second]);
+    // Something removed before them.
+    expect(await saved([TORCH, first, second], [bare(), bare()])).toEqual([first, second]);
+    // One more than there was: nobody can say which is new.
+    expect(await saved([first, second], [TORCH, bare(), bare(), bare()])).toEqual([TORCH, bare(), bare(), bare()]);
+  });
 });

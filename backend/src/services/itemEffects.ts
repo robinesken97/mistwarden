@@ -57,12 +57,17 @@ export async function withEffectsOnSave<T>(before: unknown, after: T): Promise<T
     if (applied(row, index)) return withItemEffects(row, mappings);
     if (row.effects !== undefined) return row;
     if (isNew(row)) return withItemEffects(row, mappings);
-    // The rows that say the same, else those of its name. Where they have different effects its place tells which it was; where
-    // rows came, went or moved nothing does, and it stays without effects rather than get another's.
+    // The rows that say the same, else those of its name. Where they have different effects its place tells which it was, and
+    // where rows came, went or moved, their order among rows that say the same while their number stands; else it stays without
+    // effects rather than get another's.
     const named = had.filter((r) => keyOf(r) === keyOf(row));
     const equal = named.filter((r) => alike(r, row));
     const could = equal.length > 0 ? equal : named;
-    const was = could.every((r) => isDeepStrictEqual(r.effects, could[0].effects)) ? could[0] : inPlace && could.includes(had[index]) ? had[index] : undefined;
+    // As many rows that say the same as there were: taken in their order.
+    const twins = equal.length > 0 ? sent.filter((r) => r.effects === undefined && alike(r, row)) : [];
+    const was = could.every((r) => isDeepStrictEqual(r.effects, could[0].effects)) ? could[0]
+      : inPlace && could.includes(had[index]) ? had[index]
+        : twins.length === equal.length ? equal[twins.indexOf(row)] : undefined;
     return was?.effects === undefined ? row : { ...row, effects: was.effects };
   });
   return inventory.some((row, i) => row !== sent[i]) ? { ...after, inventory } : after;
