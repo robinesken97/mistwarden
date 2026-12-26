@@ -400,7 +400,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
         })}
       </div>,
     ] : []),
-    section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : []),
+    section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : [], undefined, 1),
     section('allies', 'Allies & Organizations', allies ? [<div key="allies" className="pp-box print-keep"><p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p></div>] : []),
     // Spellcasting stands directly over the spells, never on page one.
     casting,

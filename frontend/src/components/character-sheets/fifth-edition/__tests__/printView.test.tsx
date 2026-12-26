@@ -295,6 +295,18 @@ describe('a feature the sheet holds as a pointer to the library', () => {
   });
 });
 
+describe('a long backstory', () => {
+  it('stands as one box to a block, so that two tall ones never need one page', async () => {
+    const story = [1, 2].map((part) => `Part ${part}. ${'So it went on for a long while. '.repeat(70)}`).join('\n\n');
+    const base = wizard();
+    renderPage('', { ...base, data: { ...(base.data as object), backstory: story } } as unknown as Character);
+    await screen.findByText('Backstory');
+    const boxes = [...document.querySelectorAll('.pp-box.pp-md')];
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]!.closest('.pp-block')).not.toBe(boxes[1]!.closest('.pp-block'));
+  });
+});
+
 describe('Room to write', () => {
   it('is not offered where only the spellbook is printed', async () => {
     renderPage('?show=spells');
