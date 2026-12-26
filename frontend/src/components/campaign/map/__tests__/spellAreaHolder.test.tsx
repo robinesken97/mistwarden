@@ -91,4 +91,13 @@ describe('an area of a cast (the target bar\'s Place area)', () => {
     act(() => { choices.placed(); });
     expect(choices.concentrationOf).toBe('mage-token');
   });
+
+  it('sends the sheet it was cast from for that one area too, concentrating or not', () => {
+    render(<QueryClientProvider client={new QueryClient()}><Card isGM={false} /></QueryClientProvider>);
+    const zone = () => choices.zone('sphere', false);
+    act(() => { choices.applySpell({ element: 'fire', label: 'Fireball', spellId: 'sp1', sheetId: 'char-aria' } as never); });
+    expect(zone()).toMatchObject({ casterCharacterId: 'char-aria', concentrationOf: null });
+    act(() => { choices.placed(); });
+    expect(zone()).not.toHaveProperty('casterCharacterId');
+  });
 });

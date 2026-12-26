@@ -15,6 +15,7 @@ import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/w
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { deleteAccount } from '../../services/accountDeletion';
+import { tell } from '../../services/effectClock';
 import { shownToItsPlayers } from '../../services/effects';
 import { clearOffers, offerOpen, offerReaction } from '../../services/reactions';
 import { loadStandIns } from '../../services/standIn';
@@ -231,6 +232,7 @@ describe('what stays the player\'s', () => {
     }],
     ['take a level', async (who) => save(who, { data: { ...(await stored()), classes: [{ name: 'Fighter', level: 4 }], level: 4 } })],
     ['write another class', async (who) => save(who, { data: { ...(await stored()), class: 'Wizard' } })],
+    ['take a subclass', async (who) => save(who, { data: { ...(await stored()), classes: [{ name: 'Fighter', level: 3, subclass: 'Champion' }] } })],
     ['copy it', (who) => who.agent.post(`/api/characters/${mira}/copy`).send({})],
     ['take it out of the campaign', (who) => who.agent.post(`/api/characters/${mira}/assign`).send({ campaignId: null })],
     ['delete it', (who) => who.agent.delete(`/api/characters/${mira}`)],
@@ -319,6 +321,54 @@ describe('what a stand-in is shown', () => {
     await name(friend);
     for (const who of [owner, friend]) expect(await areas(who)).toMatchObject([{ saveDc: 14, concentrationOf: mira }]);
     expect(await areas(other)).toMatchObject([{ saveDc: null, concentrationOf: null }]);
+  });
+
+  it('the save DC of an area cast without concentration, by the character its placer plays; which character that is goes to the DM alone', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true } });
+    for (const seat of [gm, owner, friend, other]) await online(seat);
+    const seen = [owner, friend, other].map((s) => heard(s.socket!));
+    const area = { shape: 'sphere', sizeFt: 20, anchorX: 300, anchorY: 300, exact: true, element: 'fire', label: 'Fireball', saveAbility: 'dex', saveDc: 14 };
+    const place = async (who: Seat, more: object = {}) => {
+      const { ok, id } = await ask(who, 'area:add', { mapId, area: { ...area, ...more } }) as { ok: boolean; id: string };
+      expect(ok).toBe(true);
+      return (await prisma.mapArea.findUniqueOrThrow({ where: { id } })).casterCharacterId;
+    };
+    const areas = async (who: Seat) => ((await who.agent.get(`/api/campaigns/${campaignId}/maps/${mapId}/areas`)).body as { areas: object[] }).areas;
+    // A character its placer does not play is not theirs to name.
+    expect(await place(other, { casterCharacterId: mira })).toBeNull();
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    expect(await place(owner)).toBe(mira);
+    expect(await areas(friend)).toMatchObject([{ saveDc: null }]);
+    await name(friend);
+    for (const who of [owner, friend]) expect(await areas(who)).toMatchObject([{ saveDc: 14, concentrationOf: null }]);
+    expect(await areas(other)).toMatchObject([{ saveDc: null }]);
+    expect(await areas(gm)).toMatchObject([{ casterCharacterId: mira }]);
+    // Who plays two characters says which one cast it.
+    expect(await place(friend)).toBeNull();
+    expect(await place(friend, { casterCharacterId: mira })).toBe(mira);
+    await settled(other);
+    for (const who of [owner, friend, other]) expect(JSON.stringify(await areas(who))).not.toContain('casterCharacterId');
+    expect(JSON.stringify(seen)).toContain('area:added');
+    expect(JSON.stringify(seen)).not.toContain('casterCharacterId');
+  });
+
+  it('what an effect says on the character\'s turn, and whether a creature saved in its area, as its player is, and no other player', async () => {
+    for (const seat of [gm, owner, friend, other]) await online(seat);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      await miraToken(), tok('orc', { position: { x: 2, y: 1 }, hp: { current: 60, max: 60, temp: 0 }, statBlock: { savingThrows: { dex: 3 }, abilities: { dex: 12 } } }),
+    ]) } });
+    await name(friend);
+    const [byOwner, byFriend, byOther] = [owner, friend, other].map((s) => heard(s.socket!));
+    const words = (all: Array<[string, unknown]>, about: string) => all.filter(([e, p]) => e === 'effect.hook' && (p as { text: string }).text.startsWith(about)).length;
+    await tell(server.io, campaignId, { id: 'row', targetCharacterId: mira, targetTokenId: null, sourceTokenId: null, hidden: false } as never, { name: 'Regeneration', source: { kind: 'spell', name: 'Regeneration' }, modifiers: [] } as never, 'Regeneration: heals 3', owner.id);
+    await until(() => words(byOwner, 'Regeneration') === 1 && words(byFriend, 'Regeneration') === 1, 'the turn notice on both pages');
+    // The cell (6, 6) of the ten by ten map, whose rows are counted from below.
+    await prisma.mapArea.create({ data: { mapId, authorId: gm.id, casterCharacterId: mira, shape: 'sphere', exact: true, effect: 'damage', label: 'Moonlight', anchorX: 325, anchorY: 175, sizeFt: 5, damage: '1d4', damageType: 'radiant', saveAbility: 'dex', saveDc: 14 } });
+    gm.socket!.emit('token.move.start', { tokenId: 'orc', mapId });
+    gm.socket!.emit('token.move.end', { tokenId: 'orc', mapId, x: 6, y: 6 });
+    await until(() => words(byOwner, 'Moonlight') === 1 && words(byFriend, 'Moonlight') === 1, 'the outcome word on both pages');
+    await settled(other);
+    expect(words(byOther, 'Regeneration') + words(byOther, 'Moonlight')).toBe(0);
   });
 
   it('a card names only what everyone who gets it is sent, a spectating owner aside', async () => {

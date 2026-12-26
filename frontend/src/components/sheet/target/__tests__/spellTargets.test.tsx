@@ -678,7 +678,7 @@ describe('a lasting area just cast is offered to be placed', () => {
     await openOnMap(lasting(2));
     await press('Web');
     await userEvent.click(await waitFor(() => button('Place area')));
-    expect(placed).toEqual([expect.objectContaining({ label: 'Web' })]);
+    expect(placed).toEqual([expect.objectContaining({ label: 'Web', sheetId: 'c1' })]);
     expect(placed[0].casterId).toBeUndefined();
   });
 

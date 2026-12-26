@@ -4103,7 +4103,7 @@ describe('a lit map with a creature only Bob is sent', () => {
     const dealt = (when: string) => of('gm', 'area.damage').some((p) => (p as { when?: string }).when === when);
     const { x, y } = tokenCentre({ position: { x: 7, y: 7 }, size: { width: 1, height: 1 } }, FRAME);
     const placed = await ask('gm', 'area:add', {
-      mapId, area: { shape: 'sphere', sizeFt: 5, anchorX: x, anchorY: y, exact: true, element: 'fire', label: ZONE, damage: '2d6', damageType: 'fire', damageWhen: 'turnEnd', saveAbility: 'dex', saveDc: TRIGGER_DC },
+      mapId, area: { shape: 'sphere', sizeFt: 5, anchorX: x, anchorY: y, exact: true, element: 'fire', label: ZONE, damage: '2d6', damageType: 'fire', damageWhen: 'turnEnd', saveAbility: 'dex', saveDc: TRIGGER_DC, casterCharacterId: npcId },
     });
     expect(placed).toMatchObject({ ok: true });
     expect(order('gm') ?? { currentTokenId: 'orc' }).toMatchObject({ currentTokenId: 'orc' });
@@ -4128,6 +4128,11 @@ describe('a lit map with a creature only Bob is sent', () => {
 
   it.each(MEMBERS)('%s receives no event and no field outside their allowlist', (who) => {
     expect(outsideAllowlist(lit[who], ALLOWED_LIT(who))).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is not told whose sheet cast the sphere, which the GM is', (who) => {
+    expect(JSON.stringify(lit.gm)).toContain('"casterCharacterId"');
+    expect(JSON.stringify(lit[who])).not.toContain('casterCharacterId');
   });
 
   it.each(MEMBERS)('%s is sent the sphere\'s DC in no form: its field is null', (who) => {
