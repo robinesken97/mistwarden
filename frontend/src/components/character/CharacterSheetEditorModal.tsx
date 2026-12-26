@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Character Sheet Editor Modal
  */
@@ -155,7 +156,7 @@ export default function CharacterSheetEditorModal({
 
   // Render appropriate character sheet editor based on game system
   const renderCharacterEditor = () => {
-    // A system CozyVTT no longer supports has no editor: its data, read-only.
+    // A system the app no longer supports has no editor: its data, read-only.
     if (!isSupportedOrNoSystem(character.gameSystem)) {
       return <UnsupportedSystemSheet character={character} />;
     }

@@ -155,7 +155,7 @@ if [[ -n "${DATABASE_URL:-}" ]]; then
   DB_PORT=5432
   if [[ "$HOST_PORT" == *:* ]]; then DB_PORT="${HOST_PORT##*:}"; fi
   # This script backs up and restores the public schema. An address ending in
-  # ?schema=<name> keeps CozyVTT's data in a schema of its own, which the
+  # ?schema=<name> keeps the app's data in a schema of its own, which the
   # Admin Panel's Create Backup and Restore handle.
   DB_SCHEMA=public
   if [[ "$DATABASE_URL" == *\?* ]]; then

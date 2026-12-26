@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ============================================
 // Assign Character Modal
 // Assign or reassign character to a campaign
@@ -102,7 +103,7 @@ export default function AssignCharacterModal({
   // Filter compatible campaigns — game systems must match exactly:
   // flexible character → only flexible (null) campaigns
   // typed character → only campaigns with the same game system
-  // A campaign of a system CozyVTT no longer supports takes characters as one with none.
+  // A campaign of a system the app no longer supports takes characters as one with none.
   const compatibleCampaigns = campaigns.filter((campaign) => systemsCompatible(character.gameSystem, playedGameSystem(campaign.gameSystem)));
 
   // Check if selected campaign is compatible

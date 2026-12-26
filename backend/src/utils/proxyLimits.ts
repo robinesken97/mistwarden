@@ -1,7 +1,7 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 /**
  * Helpers for reasoning about the request-body cap of whatever proxy sits in
- * front of CozyVTT.
+ * front of Mistwarden.
  *
  * Upload limits are enforced by the app (MAX_<TYPE>_SIZE_MB), but a reverse
  * proxy can reject a large upload with a 413 long before Express sees it. The

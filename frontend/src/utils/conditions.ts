@@ -1,4 +1,5 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
 /**
@@ -87,7 +88,7 @@ export const FIFTH_EDITION_EFFECTS: readonly string[] = [
  * from hit points (open d100 rules, p. 14, Hit Points and Major Wounds),
  * then the one from Sanity (p. 259, Sanity Mechanics). Major Wound,
  * Unconscious and Temporary Insanity are the rules' terms. Dying is
- * CozyVTT's label for a character at 0 hit points, who by that page dies at
+ * The app's label for a character at 0 hit points, who by that page dies at
  * the end of the following round; the rules name no such condition. The character sheet
  * ticks them by `key`; the token editor offers them by `label`. A token
  * carrying a condition offered before 1.7.0 and not listed here shows it as

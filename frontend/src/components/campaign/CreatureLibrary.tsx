@@ -1,4 +1,5 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
 /**
@@ -103,9 +104,9 @@ const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
 
 /**
  * The sentence the SRD 5.1's licence, CC BY 4.0, asks for wherever its
- * material is shown, and the line saying CozyVTT changed it: beside the
+ * material is shown, and the line saying it was changed: beside the
  * import, and at the foot of the library whenever it may list an SRD
- * creature. GAME_CONTENT_NOTICES.md has the full notices, and About CozyVTT
+ * creature. GAME_CONTENT_NOTICES.md has the full notices, and About Mistwarden
  * shows every system's credits.
  */
 function SrdCredit({ className }: { className?: string }) {
@@ -132,7 +133,7 @@ interface CreatureLibraryProps {
 
 export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProps) {
   const { campaign, viewedMap } = useCampaign();
-  // A campaign stored with a system CozyVTT no longer supports is one with none here.
+  // A campaign stored with a system the app no longer supports is one with none here.
   const campaignSystem = playedGameSystem(campaign?.gameSystem);
 
   // ── Search & filter state ──

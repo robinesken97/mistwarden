@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * PUT /api/assets/:id/picture: Paint's Save writes the painting over the
  * map's drawn picture, the same asset under the same id, so every link to it
@@ -218,7 +219,7 @@ describe('anyone but the DM', () => {
   });
 });
 
-describe('a picture that was not drawn in CozyVTT', () => {
+describe('a picture that was not drawn in the app', () => {
   it.each([
     ['an uploaded picture', async () => upload('drawn-map')],
     ['a drawn picture moved to a personal library', async () => {

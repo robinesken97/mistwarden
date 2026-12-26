@@ -107,7 +107,7 @@ const ImportConditionsSchema = z
 const StatBlockSchema = NpcStatBlockSchema;
 
 /**
- * A game system CozyVTT supports. The importer checks it on its own and
+ * A game system Mistwarden supports. The importer checks it on its own and
  * imports the campaign or creature with none when it is not one, so an
  * unknown name costs nothing else.
  */

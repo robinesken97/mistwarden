@@ -2,7 +2,7 @@
 // Modified for Mistwarden on 2026-12-20: four preset themes instead of seventeen; RETIRED_THEMES reads a retired id as its successor. applyThemeColors makes the light discs' symbol filter.
 // Modified for Mistwarden on 2026-12-04: the Cozy Default theme is shown as Warm Earth; its id stays.
 /**
- * CozyVTT Theme Definitions
+ * Mistwarden Theme Definitions
  *
  * Modified for Mistwarden on 2026-11-24: added the Mistwarden theme and font
  * and made them the first entries, which are the defaults.

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Reading a UVTT file, and noticing when its picture does not cover its walls.
  *
@@ -341,7 +342,7 @@ describe('parseUVTT', () => {
     });
   });
 
-  describe('lights written by CozyVTT', () => {
+  describe('lights written by the app', () => {
     it('reads back a bright radius and a switched-off light', () => {
       const buffer = Buffer.from(
         JSON.stringify({

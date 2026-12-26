@@ -1,5 +1,6 @@
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 # ============================================================================
-# CozyVTT Backend — .dockerignore
+# Mistwarden Backend — .dockerignore
 # The image is built from this folder alone, so this file decides what the build sees.
 # ============================================================================
 

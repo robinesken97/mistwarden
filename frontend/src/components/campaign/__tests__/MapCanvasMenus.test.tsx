@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The two menus a right-click (or a long-press) opens on the map, the token
  * menu and the door menu, as each viewer is shown them: their items in order,
@@ -977,7 +978,7 @@ describe('where a roll picker from the token menu opens', () => {
 
   // A stat block is read as 5E's when the campaign's system gives no other
   // rules, so the picker offers 5E's Roll mode: in a campaign with no system,
-  // or one CozyVTT no longer supports.
+  // or one the app no longer supports.
   it.each([
     ['no system', null],
     ['a system Mistwarden no longer supports', 'SOMETHING_ELSE'],

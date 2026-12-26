@@ -1,5 +1,6 @@
 #!/bin/sh
-# CozyVTT: which addresses may tell the bundled nginx who the visitor is
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
+# Mistwarden: which addresses may tell the bundled nginx who the visitor is
 # (X-Forwarded-For) and whether they arrived over HTTPS (X-Forwarded-Proto).
 #
 # The nginx image's entrypoint sources this file before it renders

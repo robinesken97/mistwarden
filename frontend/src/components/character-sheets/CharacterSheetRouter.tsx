@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Character Sheet Router
  * Routes to appropriate character sheet component based on game system
@@ -63,7 +64,7 @@ export const CharacterSheetRouter: React.FC<CharacterSheetRouterProps> = ({
         return <FlexibleCharacterSheet {...props} />;
 
       default:
-        // A system CozyVTT no longer supports: its data, read-only.
+        // A system the app no longer supports: its data, read-only.
         return <UnsupportedSystemSheet character={character} isTemplate={isTemplate} />;
     }
   };

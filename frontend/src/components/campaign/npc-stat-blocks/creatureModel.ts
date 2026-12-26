@@ -1,4 +1,5 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
 /**
@@ -50,7 +51,7 @@ export function scoreLabel(gameSystem: string | null | undefined, ability: Abili
  * that name to choose the bounds on its scores and skills
  * (statBlockNumberBounds), so a Horror d100 creature may hold STR 60.
  * With no game system, or one this build does not know (the value of a
- * system CozyVTT no longer supports), the stat block keeps the one it has.
+ * system the app no longer supports), the stat block keeps the one it has.
  */
 export function withGameSystem<T extends Partial<NpcStatBlock>>(statBlock: T, gameSystem: string | null | undefined): T {
   return isGameSystem(gameSystem) ? { ...statBlock, gameSystem } : statBlock;

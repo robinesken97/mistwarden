@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The security headers the app page is served with.
  *
@@ -73,7 +74,7 @@ describe('the app page policy', () => {
   });
 
   it('leaves plain-HTTP instances alone', () => {
-    // CozyVTT is commonly served over http on a home network. This directive
+    // Mistwarden is commonly served over http on a home network. This directive
     // would rewrite every request on such an instance to https and break it.
     expect(csp).not.toContain('upgrade-insecure-requests');
   });

@@ -1,4 +1,5 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
 /**
@@ -6,7 +7,7 @@
  *
  * Visual sanity tracker with current/starting/maximum values.
  * Shows danger zones and current status with a progress bar, both judged
- * against the starting value. The four states' names are CozyVTT's own.
+ * against the starting value. The four states' names are the app's own.
  */
 
 import React from 'react';

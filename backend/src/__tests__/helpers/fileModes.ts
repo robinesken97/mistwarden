@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * File modes, where the platform keeps them.
  *
@@ -5,7 +6,7 @@
  * 0o666 or 0o777 whatever was asked, so a test of a mode could only fail
  * there. The modes these tests check are what keep a backup, and the working
  * copies of one, readable by the backend's user alone on the Linux hosts
- * CozyVTT runs on. The rest of each test still runs everywhere.
+ * Mistwarden runs on. The rest of each test still runs everywhere.
  */
 import fs from 'fs/promises';
 

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Campaign archives that try to make the server run out of memory.
  *
@@ -37,7 +38,7 @@ const manifest = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
     formatVersion: 1,
     exportedAt: '2026-10-06T00:00:00.000Z',
-    exportedFrom: 'CozyVTT test',
+    exportedFrom: 'Mistwarden test',
     campaignName: 'Bounded',
     gameSystem: 'FIFTH_EDITION',
     mapCount: 0,

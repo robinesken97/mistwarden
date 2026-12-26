@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * A combatant's sheet and rolls, from the initiative tracker.
  *
@@ -279,7 +280,7 @@ describe("a combatant's menu, as each viewer is shown it", () => {
   });
 
   // A stat block is read as 5E's when the campaign's system gives no other
-  // rules: one with no system, or one CozyVTT no longer supports.
+  // rules: one with no system, or one the app no longer supports.
   it.each([
     ['no system', null],
     ['a system Mistwarden no longer supports', 'SOMETHING_ELSE'],

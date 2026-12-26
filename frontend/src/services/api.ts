@@ -1325,7 +1325,7 @@ class ApiClient {
   }
 
   /**
-   * Write a new picture over a picture drawn in CozyVTT, under the same id:
+   * Write a new picture over a picture drawn in the app, under the same id:
    * Paint's Save. Answers the asset and `imageUrl`, the picture's address
    * with a version new on every save, to give the map. No limit of the
    * page's own, as for an upload.
