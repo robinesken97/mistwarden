@@ -120,7 +120,7 @@ export function PushCard({ candidate, push, onDone, frame = (card) => card }: {
         lead={candidate.on === 'fail'
           ? <><Who>{name}</Who> fails its save against <What>{candidate.source}</What>.</>
           : <><Who>{tokenDisplayName(caster)}</Who> hits <What>{name}</What> with <What>Eldritch Blast</What>.</>}
-        note={<RuleText text={`${verb} it up to ${candidate.feet}\u00a0ft ${candidate.direction === 'away' ? 'away from' : 'toward'} ${tokenDisplayName(caster)}.`} />}
+        note={<><RuleText text={`${verb} it up to ${candidate.feet}\u00a0ft ${candidate.direction === 'away' ? 'away from' : 'toward'}`} /> {tokenDisplayName(caster)}.</>}
         primary={{ label: verb, onClick: () => setOpen(true) }}
         secondary={{ label: 'Skip', onClick: onDone }}
       >

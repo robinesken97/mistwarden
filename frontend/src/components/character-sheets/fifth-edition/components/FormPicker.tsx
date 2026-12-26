@@ -63,7 +63,8 @@ export function FormPicker({ title, subtitle, icon, shape, onClose }: {
     const parts = speedParts(speed, SYMBOL, 18);
     return parts.length || !speed ? parts : [<span key="speed"><Footprints className={SYMBOL} strokeWidth={2} aria-hidden="true" />{speed}</span>];
   };
-  const group = answer?.ok && !answer.limit.types.length ? 'Creatures' : 'Beasts';
+  const types = answer?.ok ? answer.limit.types : [];
+  const group = types.length ? types.map((t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}s`).join(' or ') : 'Creatures';
   const limit = answer?.ok ? limitParts(answer.limit) : [];
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
     id: o.id,

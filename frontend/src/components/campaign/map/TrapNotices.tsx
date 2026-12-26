@@ -154,7 +154,7 @@ export function TrapSenseCard({ casterName, sensed, areas, onClose }: { casterNa
       )) : undefined}
       primary={{ label: 'Done', onClick: onClose }}
     >
-      <p className="hint text-sm text-ink-muted"><RuleText text={`Find Traps, cast by ${casterName}. It reaches 120\u00a0ft and stops at walls.`} /></p>
+      <p className="hint text-sm text-ink-muted">Find Traps, cast by {casterName}. <RuleText text={'It reaches 120\u00a0ft and stops at walls.'} /></p>
     </PromptCard>
   );
 }

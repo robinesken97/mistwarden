@@ -245,12 +245,12 @@ describe('the sheet of a character in a form', () => {
     afterEach(() => useGameStore.setState({ tokens: {}, effects: [] } as never));
 
     it.each([
-      ['the caster by name', under.bind(null, 'Polymorph', {}, { sourceCharacterId: 'c-elowen' }), "Polymorph by Elowen58 min leftConcentrationEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
-      ['a caster this member is not sent', under.bind(null, 'Polymorph', {}, {}), "Polymorph58 min leftConcentrationEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
-      ['a caster whose token is not on the map', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'gone' }), "Polymorph58 min leftConcentrationEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
-      ['a caster whose name is kept back', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'veiled' }), "Polymorph58 min leftConcentrationEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
-      ['cast on oneself', under.bind(null, 'Shapechange', {}, { sourceCharacterId: own }), 'Shapechange58 min leftConcentrationEnds when the creature has 0 hit points, after 1 hour or with your concentration.'],
-      ['a day long', under.bind(null, 'Animal Shapes', {}, { sourceCharacterId: 'c-elowen' }), "Animal Shapes by Elowen58 min leftConcentrationEnds when the beast has 0 hit points, after 24 hours or with the caster's concentration."],
+      ['the caster by name', under.bind(null, 'Polymorph', {}, { sourceCharacterId: 'c-elowen' }), "Polymorph by Elowen58 min leftEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster this member is not sent', under.bind(null, 'Polymorph', {}, {}), "Polymorph58 min leftEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster whose token is not on the map', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'gone' }), "Polymorph58 min leftEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster whose name is kept back', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'veiled' }), "Polymorph58 min leftEnds when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['cast on oneself', under.bind(null, 'Shapechange', {}, { sourceCharacterId: own }), 'Shapechange58 min leftEnds when the creature has 0 hit points, after 1 hour or with your concentration.'],
+      ['a day long', under.bind(null, 'Animal Shapes', {}, { sourceCharacterId: 'c-elowen' }), "Animal Shapes by Elowen58 min leftEnds when the beast has 0 hit points, after 24 hours or with the caster's concentration."],
       ['no concentration holds it', under.bind(null, 'Polymorph', {}, { concentration: false }), 'Polymorph58 min leftEnds when the beast has 0 hit points or after 1 hour.'],
       ['permanent', under.bind(null, 'True Polymorph', { permanent: true }, null), 'True PolymorphEnds when the creature has 0 hit points or when it is dispelled.'],
     ])('%s', (_what, drawn, sentence) => {

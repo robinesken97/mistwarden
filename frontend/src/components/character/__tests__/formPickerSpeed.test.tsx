@@ -15,6 +15,13 @@ describe('the speed of a form', () => {
   });
 });
 
+describe('the kinds that may be taken', () => {
+  it.each([[['beast'], 'Beasts'], [['beast', 'elemental'], 'Beasts or Elementals'], [[], 'Creatures']])('%j head the list as "%s"', async (types, head) => {
+    render(<FormPicker title="Wild Shape" icon={PawPrint} shape={{ options: async () => ({ ...listed, limit: { ...listed.limit, types } }) as never, take: () => {} }} onClose={() => {}} />);
+    expect(await screen.findByText(head)).toBeInTheDocument();
+  });
+});
+
 /** The words of a list of parts, one string each. */
 const words = (parts: React.ReactNode[]) => parts.map((part) => render(<span>{part}</span>).container.textContent);
 
