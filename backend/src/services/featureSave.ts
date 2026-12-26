@@ -256,7 +256,7 @@ async function isSafe(member: CombatMember, userId: string, actor: Token, target
   const rows = await rowsFrom(campaignId, userId, target, mark);
   // shortcut: the newest 50 events that wait; one buried deeper no longer counts until it is applied.
   const waiting = await prisma.combatEvent.findMany({
-    where: { campaignId, AND: [{ data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['feature', 'name'], equals: name } }] },
+    where: { campaignId, unansweredAt: null, AND: [{ data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['feature', 'name'], equals: name } }] },
     select: { data: true }, orderBy: { createdAt: 'desc' }, take: 50,
   });
   const inEvents = waiting.flatMap(({ data }) => {

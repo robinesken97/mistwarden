@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
@@ -21,6 +21,9 @@ import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import { Select } from '@/components/ui/Select';
 import Markdown from '@/components/common/Markdown';
 import SheetRow, { type SheetRowProps } from '@/components/sheet/SheetRow';
+import AreaRow from '@/components/sheet/AreaRow';
+import { actionAoE } from '@/components/sheet/target/reach';
+import { SpellAreaCampaign } from '@/utils/spells';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
 import { holdEarlyPress, justShown, useJustShownOn } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -99,6 +102,8 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
 
 export default function BlockTab({ statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
+  // Place area stands on the block beside a map only: the library's reads.
+  const places = !!useContext(SpellAreaCampaign) && !!onRoll;
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
   const entry = (list: EntryList | 'lairActions' | 'regionalEffects', item: Entry, index: number, kind = 'Action') => {
@@ -201,7 +206,11 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
       onToggle: toggle(key),
       children: dice || extra ? <div className="pb-3">{dice}{extra}</div> : null,
     };
-    return target && start ? <AimedRow key={key} {...row} start={start} aiming={target.aiming} /> : <SheetRow key={key} {...row} />;
+    return (
+      <AreaRow key={key} area={places ? actionAoE(title, item.description) : null}>
+        {target && start ? <AimedRow {...row} start={start} aiming={target.aiming} /> : <SheetRow {...row} />}
+      </AreaRow>
+    );
   };
 
   const actions = statBlock.actions ?? [];

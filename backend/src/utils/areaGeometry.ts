@@ -342,7 +342,7 @@ function plainPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
 
 /**
  * A `turnEnd` area (Flaming Sphere) stands in ONE square of a square grid, the square its anchor lies in, whatever `exact` says and
- * wherever in the square the anchor is: its sphere is that square's inscribed circle (5 ft across), and its dice reach `sizeFt`
+ * wherever in the square the anchor is: its sphere is 5 ft across (that square's inscribed circle on 5-ft squares), and its dice reach `sizeFt`
  * from the square (3 x 3 squares for 5 ft). `withinTurnEndReach` is the rule; the outlines are what is drawn, picked and listed.
  * Null for any other area, and on a hex map (shortcut: there the area keeps `areaPath`'s drawing and the square rule as before).
  */
@@ -365,7 +365,7 @@ export function turnEndStand(
     { x: centre.x - half, y: centre.y - half }, { x: centre.x + half, y: centre.y - half },
     { x: centre.x + half, y: centre.y + half }, { x: centre.x - half, y: centre.y + half },
   ];
-  return { cell, centre, sphere: { kind: 'circle', centre, radius: frame.gridSize / 2 }, reach: { kind: 'polygon', points } };
+  return { cell, centre, sphere: { kind: 'circle', centre, radius: Math.min(0.5, 2.5 / frame.feetPerSquare) * frame.gridSize }, reach: { kind: 'polygon', points } };
 }
 
 /**

@@ -2,6 +2,7 @@
  * The builder's lists (sketch nacht/skizzen/bauen): ruled rows to choose from on the shared Row, the row that adds
  * one of the player's own, and the head of what is chosen.
  */
+import Unfold from '@/components/ui/Unfold';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useState, type ReactNode } from 'react';
@@ -64,7 +65,7 @@ export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDouble
       <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
         className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
         trailing={<span className="grid w-5 place-items-center text-brand-ink">{selected && <Check className="size-5" aria-hidden="true" />}</span>} />
-      {open && <div className="ml-13 flex flex-col gap-4">{open}</div>}
+      <Unfold open={!!open}><div className="ml-13 flex flex-col gap-4">{open}</div></Unfold>
     </div>
   );
 }

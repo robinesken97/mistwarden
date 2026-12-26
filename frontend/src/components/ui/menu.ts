@@ -9,7 +9,7 @@ import type { LucideIcon } from 'lucide-react';
  * offers once and any container draws it: a popover at the pointer, or a
  * list of rows on a phone.
  */
-export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText;
+export type MenuItem = MenuCommand | MenuSeparator | MenuHeading | MenuText | MenuChoice;
 
 /** How a command is coloured, where it is not plain ink: red for what removes something. */
 export type MenuTone = 'danger';
@@ -121,6 +121,18 @@ export interface MenuText {
   value?: string;
   /** As a command's, on a row with a note. */
   icon?: ComponentType<{ className?: string }>;
+}
+
+/** One of a few, as a segmented control across the menu. */
+export interface MenuChoice {
+  kind: 'choice';
+  id: string;
+  /** Names the group to a screen reader; the segments say it themselves. */
+  label: string;
+  value: string;
+  options: readonly (readonly [string, string])[];
+  /** Told of another segment; the menu closes, as after a command. */
+  choose: (value: string) => void;
 }
 
 /** A menu's rows with no submenu, for a menu that draws none (the character menu). */

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Sheet tab's Features group (5d S2): one group per origin, rows that open, "Use" and the pools' and choices' controls. */
 
+import Unfold from '@/components/ui/Unfold';
 import { useLayoutEffect, useRef, useState, type FC, type ReactElement, type ReactNode } from 'react';
 import { Feather, FlameKindling, Moon } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -239,7 +240,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
           : group.kind === 'Other' ? 'Typed by hand' : group.kind === 'Feat' ? 'Feat' : undefined}>
         {title}
       </BlockHeader>
-      {open && chip && <div id={panel} className="mb-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
+      {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div></Unfold>}
     </>
   );
 }

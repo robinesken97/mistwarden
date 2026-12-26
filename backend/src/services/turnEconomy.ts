@@ -85,7 +85,8 @@ import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
-import { applyEffect, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
+import { checkBonus } from './rollRequests';
 import { takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -433,8 +434,10 @@ export function isProne(token: Token): boolean {
 
 /** Stand a prone combatant up: half its speed from its movement while the movement rule is on, then prone off it (the head of this file). */
 async function standUp(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings): Promise<Outcome<{ economy: TurnEconomy }>> {
-  if (!isProne(token)) return refuse('The creature is not prone');
-  const counted = movementRule(settings.automation) === 'auto';
+  const hidden = (token.hiddenConditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
+  if (!isProne(token) || (hidden && actor.role !== 'GM')) return refuse('The creature is not prone');
+  // Every player reads the feet moved: standing up from what only the DM sees counts none.
+  const counted = !hidden && movementRule(settings.automation) === 'auto';
   const mover = counted ? (await readMovers(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
     if (!mover) return null;
@@ -798,10 +801,15 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   const kept = !!sight && !sight.every;
   // A typed total holds its bonus and whatever else counted: the player rolled it.
   const { typed } = data;
-  const { expression, floor } = typed ? { expression: typedExpression(typed), floor: undefined }
-    : await skillCheck(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression!);
+  const ability = data.skill === 'athletics' ? 'str' : 'dex';
+  const { expression, floor, terms: added = [] } = typed ? { expression: typedExpression(typed) }
+    : await skillCheck(actor.campaignId, token, data.skill, ability, data.expression!);
+  // What the page's bonus is made of, for the opened log row; dice.ts drops the list where it does not add up to the expression.
+  const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id };
+  const worked = typed ? null : await checkBonus(actor.campaignId, await tokenSheet(actor.campaignId, token), token, row, { kind: 'skill', skill: data.skill, ability }, false);
   const rolled = await rollForMember(io, actor, {
     expression,
+    terms: worked ? await termsReadBy(actor.campaignId, actor, row, [...worked.terms, ...added]) : undefined,
     characterName: token.name,
     purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})${typed ? typedWords(typed) : ''}`,
     kind: 'check',

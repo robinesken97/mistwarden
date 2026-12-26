@@ -206,6 +206,11 @@ describe('a Flaming Sphere stands in a square (turnEnd)', () => {
     }
   });
 
+  it('stays 5 feet across on squares of 10 feet', () => {
+    const placed = placedAreaPath(sphere(), { ...FRAME, feetPerSquare: 10 });
+    expect(placed.outline).toMatchObject({ kind: 'circle', radius: 12.5 });
+  });
+
   it('lists in its Covers the creatures it hits, a large one by its nearest square, and a plain area by token centres as before', () => {
     const near = tok('near', 11, 9);
     const ogre = tok('ogre', 11, 11, { size: { width: 2, height: 2 } });

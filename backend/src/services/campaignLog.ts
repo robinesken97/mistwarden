@@ -144,7 +144,7 @@ export async function campaignLogPage(campaignId: string, reader: LogReader, lim
           ...(read ? [createdBefore(read)] : []),
         ],
       },
-      select: { id: true, createdAt: true, data: true }, orderBy: order, take: size,
+      select: { id: true, createdAt: true, data: true, unansweredAt: true }, orderBy: order, take: size,
     });
     const past = await pastCombatEvents(campaignId, reader, events);
     for (const { id, createdAt } of events) {
