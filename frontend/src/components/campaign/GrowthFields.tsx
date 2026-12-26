@@ -24,7 +24,7 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
         {GROWTH_FIELDS.map(([key, label]) => (
           <EditorField key={key} label={label} icon={SYMBOLS[key]} htmlFor={`${id}-${key}`}>
             <div className="flex items-center gap-1">
-              <input id={`${id}-${key}`} type="text" maxLength={80} value={drafts[key]} readOnly={drafts[key] === IMPORTED} placeholder={EXAMPLES[key]} onChange={(e) => onChange({ ...drafts, [key]: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0')} />
+              <input id={`${id}-${key}`} type="text" maxLength={80} value={drafts[key]} readOnly={drafts[key] === IMPORTED} placeholder={EXAMPLES[key]} onChange={(e) => onChange({ ...drafts, [key]: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0 placeholder:text-xs', drafts[key] === IMPORTED ? 'px-0!' : 'px-2!')} />
               {drafts[key] === IMPORTED && <IconButton icon={Trash2} label={`Remove ${label}`} onClick={() => onChange({ ...drafts, [key]: '' })} />}
             </div>
           </EditorField>
@@ -37,7 +37,7 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
           </Select>
         </EditorField>
       </div>
-      <Hint>A number such as 11 + PB replaces the printed one. + PB is added to it, at least 20 takes the higher one. With no owner, the summoner or the player's character counts.</Hint>
+      <Hint>A number such as 11 + PB replaces the printed one. +&nbsp;PB is added to it, at least 20 takes the higher one. With no owner, the summoner or the player's character counts.</Hint>
     </Block>
   );
 }
