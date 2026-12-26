@@ -29,14 +29,15 @@ import type { AreaDamageEvent, TriggerFiredEvent, TriggerResolvedEvent } from '@
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
-import { Bomb } from 'lucide-react';
+import { Bomb, Crosshair } from 'lucide-react';
 import PromptCard from '@/components/ui/PromptCard';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
-import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import AbilityWord, { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DcPart from '@/components/ui/DcPart';
+import RuleText from '@/components/ui/RuleText';
 import { DieIcon } from '@/components/ui/DieButton';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, formatModifier } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
@@ -229,14 +230,16 @@ function TrapOutcome({ card, title, gone, dealing: { states, apply }, onClose }:
       }) : undefined}
       primary={{ label: 'Done', onClick: onClose }}
     >
-      {byHand && <Hint>{fired.mode === 'manual' ? `Roll ${attackWords(fired.attack!)}, and the damage of each hit.` : 'No attack was rolled.'}</Hint>}
+      {byHand && <Hint>{fired.mode === 'manual' ? <>Roll {attackWords(fired.attack!)}, and the damage of each hit.</> : 'No attack was rolled.'}</Hint>}
       {rows.some((row) => row.share) && <Hint>Each Apply deals its own damage. Resistances count.</Hint>}
     </PromptCard>
   );
 }
 
-/** "3 attacks at +8" */
-const attackWords = ({ count, bonus }: NonNullable<TriggerFiredEvent['attack']>) => `${count} ${count === 1 ? 'attack' : 'attacks'} at ${formatModifier(bonus)}`;
+/** "3 attacks at +8", the crosshair of an attack before its bonus. */
+const attackWords = ({ count, bonus }: NonNullable<TriggerFiredEvent['attack']>) => (
+  <>{`${count} ${count === 1 ? 'attack' : 'attacks'} at `}<Crosshair aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />{formatModifier(bonus)}</>
+);
 
 /** The spell a glyph holds, as the card says it: "Hold Person (level 3)". */
 function spellWords(spell: NonNullable<TriggerFiredEvent['storedSpell']>): string {
@@ -322,10 +325,10 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
           symbol={<SymbolDisc {...symbol} className="size-10" />}
           name={spell?.name ?? fired.name}
           parts={[
-            fired.attack && attackWords(fired.attack),
+            fired.attack && <span key="attack">{attackWords(fired.attack)}</span>,
             ...triggerParts(fired.dice, fired.damageType, null),
             ...(fired.extra ? triggerParts(fired.extra.dice, fired.extra.damageType, null) : []),
-            fired.fallFt && `Falls ${fired.fallFt} ft`,
+            fired.fallFt && <RuleText key="fall" text={`Falls ${fired.fallFt} ft`} />,
             ...triggerParts(null, null, fired.save ? { ability: fired.save.ability, dc: fired.save.dc } : null),
             (fired.conditionAlways ?? fired.condition) && capital((fired.conditionAlways ?? fired.condition)!),
           ].filter(Boolean)}

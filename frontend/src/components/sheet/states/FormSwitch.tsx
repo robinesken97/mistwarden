@@ -6,7 +6,7 @@
  * to the big figure under it. Only the view changes; Revert ends the form.
  */
 import { useLayoutEffect, useRef, type FC, type ReactNode } from 'react';
-import { Clock, PawPrint } from 'lucide-react';
+import { Hourglass, PawPrint } from 'lucide-react';
 import { InlineGlyph } from '@/components/campaign/OptionIcon';
 import { facts } from '@/components/common/rowParts';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
@@ -109,8 +109,8 @@ export function FormState(props: FormStateProps) {
       <p className="parts-line text-sm text-ink-muted">
         {facts(
           form && <InlineGlyph icon={PawPrint}>{form}</InlineGlyph>,
-          <><CastSymbol name={source} className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />{`${source}${by}`}</>,
-          timeLeft && <InlineGlyph icon={Clock}>{timeLeft}</InlineGlyph>,
+          <><CastSymbol name={source} className={cn('mr-1 inline-block size-4.5 text-ink-muted', ICON_ON_CAPS_18)} />{`${source}${by}`}</>,
+          timeLeft && <InlineGlyph icon={Hourglass}>{timeLeft}</InlineGlyph>,
         )}
       </p>
       <Hint className="mt-3"><RuleText text={formEnds(props)} /></Hint>

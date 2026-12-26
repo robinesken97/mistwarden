@@ -26,6 +26,7 @@ import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
+import { inkRef } from '@/components/ui/inkInset';
 import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
 import { SymbolDisc } from './TokenSymbol';
@@ -141,9 +142,14 @@ const WORD = '[text-box:trim-both_cap_alphabetic]';
 // (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
 export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
 /** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
-export const marked = (Icon: LucideIcon, word: ReactNode, size = 'size-4.5') => (
-  <span className={cn(ICON_PART, 'gap-1.5')}><Icon className={cn(size, 'shrink-0')} aria-hidden="true" /><span className={WORD}>{word}</span></span>
+export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5') => (
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={WORD}>{word}</span></span>
 );
+/** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
+const MARK_INK = {
+  'size-4.5': 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem)]',
+  'size-3.5': 'ml-[calc(var(--ink-lead,0)*-.875rem)] mr-[calc(var(--ink-tail,0)*-.875rem)]',
+} as const;
 
 /** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */
 export interface RowSlot {

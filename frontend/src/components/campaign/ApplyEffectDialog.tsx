@@ -47,6 +47,8 @@ import { SymbolDisc } from './TokenSymbol';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { cn } from '@/utils/cn';
 import { nameOption, slotPart, symbolPart, withSymbol } from '@/components/ui/nameSymbol';
+import SlotGem from '@/components/ui/SlotGem';
+import { abilityCode } from '@/utils/libraryRowMeta';
 
 export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
 export interface Span { unit: DurationUnit; count: number }
@@ -274,7 +276,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             placeholder="Choose a spell"
             name={spell?.name}
             symbol={spell && <SymbolDisc {...spellSymbol(spell)} className="size-10" />}
-            parts={spell ? [spell.level > 0 ? slotPart(levelInWords(spell.level)) : levelInWords(spell.level), ...(spell.saveAbility ? [symbolPart(spell.saveAbility, `${capital(spell.saveAbility)} save`, 'save')] : [])] : []}
+            parts={spell ? [spell.level > 0 ? slotPart(levelInWords(spell.level)) : levelInWords(spell.level), ...(spell.saveAbility ? [symbolPart(spell.saveAbility, <><b className="font-bold tracking-[.05em]">{abilityCode(spell.saveAbility)}</b> save</>, 'save')] : [])] : []}
             onClick={() => setPicking(true)}
           />
           <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control.</Hint>
@@ -299,7 +301,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <FieldLabel htmlFor={ids.slot} icon={<WandSparkles />}>Slot level</FieldLabel>
+            <FieldLabel htmlFor={ids.slot} icon={<span className="inline-flex [--sheet-accent:currentColor]"><SlotGem left /></span>}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>

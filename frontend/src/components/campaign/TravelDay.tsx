@@ -19,6 +19,7 @@ import { usePending } from '@/hooks/usePending';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DcPart from '@/components/ui/DcPart';
+import ElementIcon from '@/components/ui/ElementIcon';
 import Modal from '@/components/ui/Modal';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
@@ -282,7 +283,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
         </div>
         {draft.check !== 'none' && (
           <div className="mt-1">
-            <SettingsRow label="Difficulty" hint={facts(symbolPart('WIS', 'WIS', 'ability'), symbolPart('Survival', 'Survival', 'skill'))}><UnitNumber label="Check DC" value={draft.dc} onChange={(dc) => set({ dc })} before="DC" min={1} max={DC_MAX} /></SettingsRow>
+            <SettingsRow label="Difficulty" hint={facts(symbolPart('WIS', <b className="font-bold tracking-[.05em]">WIS</b>, 'ability'), symbolPart('Survival', 'Survival', 'skill'))}><UnitNumber label="Check DC" symbol={<ElementIcon name="dc" size={18} />} value={draft.dc} onChange={(dc) => set({ dc })} before="DC" min={1} max={DC_MAX} /></SettingsRow>
             <SettingsRow label="Who rolls" stacked>
               <span className="flex flex-wrap gap-1.5">
                 {going.map((c) => <TogglePill key={c.id} on={rollers.includes(c)} onToggle={() => set({ rollers: toggled(rollers.map((r) => r.id), c.id) })}>{c.name}</TogglePill>)}

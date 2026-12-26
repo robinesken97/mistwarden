@@ -64,6 +64,24 @@ function ConditionSelect({ label, value, not, onChange }: { label: string; value
 
 const SYMBOL = { 'aria-hidden': true, className: `mr-1 inline-block size-4 ${ICON_ON_CAPS_16}` } as const;
 
+/** The card row's second line: what is set, as the window's heads say it, else what the window holds. */
+export function TrapRulesLine({ rules: r, saves }: { rules: TrapRules; saves: boolean }) {
+  const conditions = [r.condition, r.always].filter((c) => !!c).map((c) => capitalised(c!));
+  const setOff = r.setOffBy === 'enter' ? '' : setOffWords({ ...r, burstFt: 0 });
+  const parts: ReactNode[] = [
+    r.attacks && <><Crosshair {...SYMBOL} />{attackWords(r)}</>,
+    saves && r.onSave !== 'half' && (r.onSave === 'none' ? 'No damage on a save' : 'Full damage on a save'),
+    !!r.extraDice.trim() && <DiceTerm groups={[{ expression: r.extraDice.trim(), type: r.extraType }]} size={18} tap={false} fontSpace />,
+    ...conditions.map((name) => symbolPart(name, name)),
+    !!conditions.length && !!r.escapeAbility && <DcPart save dc={r.escapeDc} ability={ABILITY_LABELS[r.escapeAbility].toLowerCase() as Ability} />,
+    setOff && capitalised(setOff),
+    hasBurst(r) && r.burstFt > 0 && <RuleText text={`Burst ${r.burstFt}\u00a0ft`} />,
+    r.spellName.trim(),
+  ].filter(Boolean);
+  if (!parts.length) return 'Attack, condition, set off by, stored spell';
+  return <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
+}
+
 /** The head's summary of the condition: each with its symbol, the escape as "[save] DC 12 [ability] STR". */
 function conditionHead(r: TrapRules): ReactNode {
   const names = [r.condition, r.always].filter((c) => !!c).map((c) => c!.charAt(0).toUpperCase() + c!.slice(1));

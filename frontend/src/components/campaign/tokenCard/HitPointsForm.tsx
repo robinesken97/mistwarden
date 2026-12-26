@@ -289,7 +289,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
           <BlockRows>
-            <Row lead={<ActionDisc name="fall" />} title="Fall" line={<RuleText text={'1d6 per 10\u00a0ft, at most\u00a020d6. Lands prone.'} />}
+            <Row lead={<ActionDisc name="fall" />} title="Fall" line={<RuleText text={'1d6 per 10\u00a0ft, at most\u00a020d6. Lands Prone.'} />}
               trailing={<OnOff label="Fall" checked={fall} onChange={setFall} />} />
           </BlockRows>
         )}

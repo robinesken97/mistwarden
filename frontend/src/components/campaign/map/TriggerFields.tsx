@@ -28,8 +28,7 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { levelInWords } from '@/utils/spells';
 import SpellAreaPicker from './SpellAreaPicker';
-import TrapRulesWindow from './TrapRulesWindow';
-import { trapRulesLine } from './trapRules';
+import TrapRulesWindow, { TrapRulesLine } from './TrapRulesWindow';
 import { Seg } from './cardParts';
 import { triggerParts } from './areaWords';
 import { DC_BOX, DICE_BOX, SaveRow, type AreaChoices } from './SpellAreaCard';
@@ -152,7 +151,7 @@ export default function TriggerFields({ campaignId, choices, doors }: { campaign
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
       <SaveRow choices={choices} />
-      <Row as="button" onClick={() => setRulesOpen(true)} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={trapRulesLine(choices.trapRules, !!choices.saveAbility)} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />
+      <Row as="button" onClick={() => setRulesOpen(true)} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={<TrapRulesLine rules={choices.trapRules} saves={!!choices.saveAbility} />} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />
     </BlockRows>
     {rulesOpen && (
       <TrapRulesWindow rules={choices.trapRules} card={{ deals: !!dice, saveAbility: choices.saveAbility, saveDc: choices.saveDc, fallFt: choices.fallFt }} doors={doors} onDone={choices.setTrapRules} onClose={() => setRulesOpen(false)} />

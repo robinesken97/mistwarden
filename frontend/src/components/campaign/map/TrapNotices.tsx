@@ -26,6 +26,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { isBurningSide } from './spellWalls';
 import { PartsLine } from '@/components/ui/TermParts';
 import RuleText from '@/components/ui/RuleText';
+import { symbolPart } from '@/components/ui/nameSymbol';
 
 /** What a trap is called where its label is empty, as in the DM's list of areas. */
 export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trigger';
@@ -52,7 +53,7 @@ function CharacterRow({ character: c }: { character: TrapCharacter }) {
         c.passive === null ? 'No passive Perception' : `Passive ${c.passive}`,
         ...(c.light === 'clear' ? [] : [c.light === 'dim' ? 'Dim light' : 'Darkness']),
         ...(c.reasons ?? []),
-        `${c.distanceFt} ft`,
+        <RuleText key="d" text={`${c.distanceFt} ft`} />,
         ...(c.inSight ? [] : ['Behind a wall']),
       ]} />}
       trailing={<span className={`text-sm font-bold ${ink}`}>{word}</span>}
@@ -150,7 +151,7 @@ export function TrapSenseCard({ casterName, sensed, areas, onClose }: { casterNa
       note={sensed.traps.length > 0 ? 'Read this line out. The traps below are for you alone.' : 'Read this line out.'}
       leadAir
       row={sensed.traps.length > 0 ? sensed.traps.map((t) => (
-        <Row as="li" key={t.areaId} title={trapName(areas.find((a) => a.id === t.areaId))} line={<Parts parts={[t.nature.charAt(0).toUpperCase() + t.nature.slice(1), `${t.distanceFt} ft`]} />} />
+        <Row as="li" key={t.areaId} title={trapName(areas.find((a) => a.id === t.areaId))} line={<Parts parts={[symbolPart(t.nature.replace(/ damage$/, ''), t.nature.charAt(0).toUpperCase() + t.nature.slice(1)), <RuleText key="d" text={`${t.distanceFt} ft`} />]} />} />
       )) : undefined}
       primary={{ label: 'Done', onClick: onClose }}
     >
