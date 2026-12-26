@@ -203,7 +203,9 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true, data: true, gameSystem: true } })
     : null;
-  const tellIt = (text: string, ownerText = text) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, undefined, `${effect.name}: ${ownerText}`);
+  // The library's spell prompts start with the spell's name themselves.
+  const named = (text: string) => (text.startsWith(`${effect.name}: `) ? text : `${effect.name}: ${text}`);
+  const tellIt = (text: string, ownerText = text) => tell(io, campaignId, row, effect, named(text), character?.userId ?? null, undefined, named(ownerText));
   // Only for a creature at 0 hit points (a generic aura's `zeroHpRegain`, effects/aura.ts): nothing above it.
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   if (hook.last && (row.remainingRounds ?? 0) > 1) return;
