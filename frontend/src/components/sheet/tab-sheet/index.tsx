@@ -37,7 +37,7 @@ const SheetTab: FC<TabProps> = (props) => {
     <div data-sheet-col={wide ? 'wide' : 'flat'} className={wide ? cn(COLUMN, className) : 'contents'}>{children}</div>
   );
   return (
-    <div className={wide ? cn('grid [&_.group-head]:[--sub-air:0rem]!', many ? 'grid-cols-2' : four ? 'grid-cols-[1.15fr_1fr_2fr]' : 'grid-cols-3') : 'contents'}>
+    <div className={wide ? cn('grid [&>*>.row-group:first-child>.group-head]:[--sub-air:0rem]!', many ? 'grid-cols-2' : four ? 'grid-cols-[1.15fr_1fr_2fr]' : 'grid-cols-3') : 'contents'}>
       {box(<>
         <Attacks {...props} />
         <Actions {...props} />
@@ -57,7 +57,11 @@ const SheetTab: FC<TabProps> = (props) => {
         {!wide && <Senses {...props} />}
         {/* A viewer's sheet has no "..." and so no Notes window: its content is the last group. */}
         {!column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
-      </>, cn(many && 'col-span-full! grid grid-cols-3 items-start gap-x-12 border-l-0! pl-0!', !many && four && 'grid grid-cols-2 items-start content-start gap-x-12'))}
+      </>, cn(
+        // Its groups run across: each of the first line is a column's top, as the first of the others.
+        many && 'col-span-full! grid grid-cols-3 items-start gap-x-6 border-l-0! pl-0! [&>.row-group:nth-child(-n+3)>.group-head]:[--sub-air:0rem]!',
+        !many && four && 'grid grid-cols-2 items-start content-start gap-x-6 [&>.row-group:nth-child(2)>.group-head]:[--sub-air:0rem]!',
+      ))}
     </div>
   );
 };

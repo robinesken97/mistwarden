@@ -64,11 +64,13 @@ export default function HeadAbilities({ abilities, saves, creature, quiet, flat 
   return (
     <>
       {abilities && (
-        <div data-head-abilities className={flat ? 'pl-16' : creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
+        <div data-head-abilities className={flat ? 'flex' : creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
+          {/* The room of the word "Saves" under it. */}
+          {flat && <span aria-hidden="true" className="w-16 shrink-0" />}
           {!flat && <LinedHead icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>
             Abilities
           </LinedHead>}
-          <div className={cn('flex justify-between', !flat && 'mt-2.75')}>
+          <div className={cn('flex justify-between', flat ? 'flex-1' : 'mt-2.75')}>
             {abilities.map(({ ability, modifier, score, dim, buttonProps }, index) => {
               const last = index === abilities.length - 1;
               const said = `${nameOf(ability)} check ${modifier}${score === undefined ? '' : `, score ${score}`}`;
@@ -79,7 +81,7 @@ export default function HeadAbilities({ abilities, saves, creature, quiet, flat 
                     <InkIcon size={12} cut="all"><AbilityIcon ability={ability} size={14} /></InkIcon>
                     <span ref={last ? endOnInk : undefined} className={INK}>{abilityCode(ability)}</span>
                   </span>
-                  <span className={flat ? 'mt-2 flex items-baseline gap-1' : 'contents'}>
+                  <span className={flat ? 'mt-2 flex items-center gap-1' : 'contents'}>
                     <span className={cn(!flat && 'mt-2 block', 'text-2xl font-bold text-ink', INK)}>{modifier}</span>
                     {score !== undefined && <span className={cn(!flat && 'mt-2 block', 'text-xs text-ink-muted', INK)}>{score}</span>}
                   </span>
@@ -96,14 +98,14 @@ export default function HeadAbilities({ abilities, saves, creature, quiet, flat 
         </div>
       )}
       {saves && (
-        <div data-head-saves className={cn(flat ? 'relative mt-2.5 pl-16' : abilities ? 'mt-[0.78125rem]' : 'mt-3.5')}>
+        <div data-head-saves className={cn(flat ? 'mt-2 flex items-center' : abilities ? 'mt-[0.78125rem]' : 'mt-3.5')}>
           {flat ? (
-            <h3 className="absolute inset-y-0 left-0 flex items-center gap-1.5 font-body text-sm text-ink-muted">
+            <h3 className="flex w-16 shrink-0 items-center gap-1.5 font-body text-sm text-ink-muted">
               <InkIcon size={12} cut="all" line={false}><ShieldCheck className="size-3.5" aria-hidden="true" /></InkIcon>
               <span className={INK}>Saves</span>
             </h3>
           ) : <LinedHead icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}>Saves</LinedHead>}
-          <div className={cn('flex justify-between', !flat && 'mt-2.5')}>
+          <div className={cn('flex justify-between', flat ? 'flex-1' : 'mt-2.5')}>
             {saves.map(({ ability, bonus, proficient, fail, dim, still, buttonProps }) => {
               const said = `${still ? `${abilityCode(ability)} save, ${fail ? 'fails' : `d20 ${bonus}`}` : `${nameOf(ability)} saving throw ${fail ? 'fails' : bonus}`}${proficient ? ', proficient' : ''}`;
               const tile = cn(
