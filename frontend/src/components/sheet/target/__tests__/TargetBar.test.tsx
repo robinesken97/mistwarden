@@ -47,13 +47,14 @@ const sheet = { now: paladin };
 const token = (id: string, x: number, more: object = {}) => ({ id, name: id === 'orc' ? 'Orc' : 'Aldric', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more }) as unknown as Token;
 const roll = { attack: vi.fn(), damage: vi.fn() };
 const spent: RiderSpend[] = [];
+const shifted = vi.fn(async () => true);
 
 function Sheet({ realDice }: { realDice?: boolean }) {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
   const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; } } as unknown as SheetLive;
+  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; }, featurePools: { shift: shifted } } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
   return <>
     <Attacks data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />
@@ -170,6 +171,26 @@ describe('the bar at the sheet\'s foot', () => {
     await act(async () => useGameStore.getState().selectToken('orc'));
     expect(socket.requestCombat).not.toHaveBeenCalled();
     expect(useTargets.getState().choice).not.toBeNull();
+  });
+
+  it('Flurry of Blows: the unarmed strike as the bonus action, 1 ki for its two strikes; none left says so', async () => {
+    const monk = (used: number) => ({ ...paladin, classes: [{ name: 'Monk', level: 5 }], spellcasting: undefined, inventory: [],
+      featuresAndTraits: [{ name: 'Flurry of Blows', description: '' }, { name: 'Ki', description: '', pool: { max: 5, used, recharge: 'short' } }] }) as unknown as FifthEditionCharacterData;
+    sheet.now = monk(0);
+    draw();
+    const strike = async () => { await userEvent.click(button(/^Roll Flurry of Blows: to hit/)); await act(async () => pressTarget('orc')); };
+    await strike();
+    expect(asked()).toMatchObject({ bonus: 'flurry', weapon: { name: 'Unarmed Strike' } });
+    await strike();
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    cleanup();
+    vi.clearAllMocks();
+    sheet.now = monk(5);
+    draw();
+    await strike();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(screen.getByText(/No ki left/)).toBeTruthy();
   });
 
   it('an off-hand weapon goes as the bonus action, the main one as the action\'s', async () => {

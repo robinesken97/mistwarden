@@ -35,6 +35,10 @@ export interface AimedRow {
   turn?: PressSend['turn'];
   /** Uses that count once it has hit. A slot not yet taken is never among them: it is asked for at the hit (HitAsk). */
   once: RiderSpend[];
+  /** Why this row cannot be sent (no ki), said where the press was. */
+  refuse?: string;
+  /** Once the server has taken it, hit or miss: what the press costs is spent. */
+  accepted?: () => void;
   /** Once it has hit: the picks come off and what the hit used up ends. */
   hit: (built: Extract<PressBuilt, { ok: true }>) => void;
 }
@@ -115,6 +119,7 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       ask: place.ask,
       after: (built, [eventId]) => {
         const row = sent;
+        row?.accepted?.();
         if (row) whenHit(eventId, () => {
           if (row.once.length && recordRiders) void recordRiders(row.once);
           row.hit(built);
@@ -126,8 +131,10 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     chooseTargets({
       ...place.ctx, source: from, mode: 'normal',
       need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
-      send: (targets, area, how) => (thrown && place.outOf(targets[0], reach)
-        ? Promise.resolve({ ok: false, error: 'Out of reach.', unsent: true }) : send(targets, area, how)),
+      send: (targets, area, how) => {
+        const refused = rowOf(null).refuse ?? (thrown && place.outOf(targets[0], reach) ? 'Out of reach.' : undefined);
+        return refused ? Promise.resolve({ ok: false, error: refused, unsent: true }) : send(targets, area, how);
+      },
     });
   }, [place, data, recordRiders, props.character.id]);
 

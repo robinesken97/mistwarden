@@ -28,7 +28,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A signed number with a true minus sign, for UI text ("−5 to hit"). */
 const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
 
-const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
+export const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
 
 /** The weapons first, Unarmed Strike last; where the player's own rows put it among others, their order stands. */
 export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, stored: ReadonlyArray<{ name: string }>): T[] {
