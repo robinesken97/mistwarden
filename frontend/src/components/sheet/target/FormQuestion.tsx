@@ -15,13 +15,15 @@ import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { transformSpell } from '@/utils/rules/transform';
 
 /** "Choose a beast", or "a creature" where the spell takes any kind. */
-export const formWord = (event: CombatEventSent): string => `Choose a ${transformSpell(event.spell?.name)?.types[0] ?? 'creature'}`;
+/** What the button and every note call it: "beast" where the spell takes only beasts, else "creature". */
+export const formNoun = (event: CombatEventSent): string => transformSpell(event.spell?.name)?.types[0] ?? 'creature';
+export const formWord = (event: CombatEventSent): string => `Choose a ${formNoun(event)}`;
 
 /** Whose turn it is where several wait: they are chosen one after the other, as the server still has them open. */
 export function FormOrder({ event, nameOf }: { event: CombatEventSent; nameOf: (tokenId: string) => string }) {
   const [first, ...rest] = event.awaitsForm ?? [];
   if (!rest.length) return null;
-  return <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Choose a form for {nameOf(first)}, then for {rest.length === 1 ? nameOf(rest[0]) : `${rest.length} more`}.</p>;
+  return <p className="-mt-1 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{formWord(event)} for {nameOf(first)}, then for {rest.length === 1 ? nameOf(rest[0]) : `${rest.length} more`}.</p>;
 }
 
 export default function FormQuestion({ event, tokenId, name, symbol }: { event: CombatEventSent; tokenId: string; name: string; symbol: ReactElement | null }) {

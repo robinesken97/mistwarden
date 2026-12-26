@@ -240,27 +240,43 @@ describe('the sheet of a character in a form', () => {
       const { unmount } = render(<WideSheet character={character(data)} form={{ ...viewOf('form'), timeLeft: '58 min left' }} onRoll={vi.fn()} />);
       const text = document.querySelector('[data-form-switch]')!.textContent;
       unmount();
-      return text;
+      return text!;
     };
     afterEach(() => useGameStore.setState({ tokens: {}, effects: [] } as never));
 
     it.each([
-      ['the caster by name', under.bind(null, 'Polymorph', {}, { sourceCharacterId: 'c-elowen' }), "Polymorph by Elowen. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
-      ['a caster this member is not sent', under.bind(null, 'Polymorph', {}, {}), "Polymorph. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
-      ['a caster whose token is not on the map', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'gone' }), "Polymorph. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
-      ['a caster whose name is kept back', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'veiled' }), "Polymorph. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
-      ['cast on oneself', under.bind(null, 'Shapechange', {}, { sourceCharacterId: own }), 'Shapechange. Ends at 0 hit points, after 1 hour or with your concentration.'],
-      ['a day long', under.bind(null, 'Animal Shapes', {}, { sourceCharacterId: 'c-elowen' }), "Animal Shapes by Elowen. Ends at 0 hit points, after 24 hours or with the caster's concentration."],
-      ['no concentration holds it', under.bind(null, 'Polymorph', {}, { concentration: false }), 'Polymorph. Ends at 0 hit points or after 1 hour.'],
-      ['permanent', under.bind(null, 'True Polymorph', { permanent: true }, null), 'True Polymorph. Ends at 0 hit points or when it is dispelled.'],
+      ['the caster by name', under.bind(null, 'Polymorph', {}, { sourceCharacterId: 'c-elowen' }), "Polymorph by Elowen. Ends when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster this member is not sent', under.bind(null, 'Polymorph', {}, {}), "Polymorph. Ends when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster whose token is not on the map', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'gone' }), "Polymorph. Ends when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster whose name is kept back', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'veiled' }), "Polymorph. Ends when the beast has 0 hit points, after 1 hour or with the caster's concentration."],
+      ['cast on oneself', under.bind(null, 'Shapechange', {}, { sourceCharacterId: own }), 'Shapechange. Ends when the creature has 0 hit points, after 1 hour or with your concentration.'],
+      ['a day long', under.bind(null, 'Animal Shapes', {}, { sourceCharacterId: 'c-elowen' }), "Animal Shapes by Elowen. Ends when the beast has 0 hit points, after 24 hours or with the caster's concentration."],
+      ['no concentration holds it', under.bind(null, 'Polymorph', {}, { concentration: false }), 'Polymorph. Ends when the beast has 0 hit points or after 1 hour.'],
+      ['permanent', under.bind(null, 'True Polymorph', { permanent: true }, null), 'True Polymorph. Ends when the creature has 0 hit points or when it is dispelled.'],
     ])('%s', (_what, drawn, sentence) => {
       const text = drawn();
-      expect(text).toContain(`58 min leftRevert${sentence}`);
+      // One state line with its Revert; the row that said the name again, and the time left, are gone.
+      expect(text).toContain(`${sentence}Revert`);
+      expect(text).not.toMatch(/You are|58 min left/);
       expect(text).not.toContain('Unknown creature');
     });
 
     it('a Wild Shape has no such line', () => {
-      expect(under('Wild Shape', { source: { kind: 'feature', name: 'Wild Shape' } })).not.toContain('Ends at');
+      expect(under('Wild Shape', { source: { kind: 'feature', name: 'Wild Shape' } })).not.toContain('Ends ');
+    });
+
+    it('says the hit points of the page that shows once: the big figure under the switch, not its segment too', async () => {
+      const data = druid();
+      Object.assign(data.hp!.form!, { source: { kind: 'spell', name: 'Polymorph' }, mind: 'form' });
+      render(<WideSheet character={character(data)} form={viewOf('form')} onRoll={vi.fn()} />);
+      expect([formPage()!.textContent, ownTab().textContent]).toEqual(['Black Bear', 'TTamsin31 / 31']);
+      expect(formPage()!.getAttribute('aria-label')).toBe('Black Bear, 14 / 19 hit points');
+      await userEvent.click(ownTab());
+      expect([formPage()!.textContent, ownTab().textContent]).toEqual(['Black Bear14 / 19', 'TTamsin']);
+      cleanup();
+      // Wild Shape keeps both, as its sketch has them.
+      render(<WideSheet character={character()} form={viewOf()} onRoll={vi.fn()} />);
+      expect(formPage()!.textContent).toBe('Black Bear14 / 19');
     });
   });
 
@@ -282,12 +298,13 @@ describe('the sheet of a character in a form', () => {
     expect(lines().some((l) => /are Tamsin's own/.test(l ?? ''))).toBe(false);
     expect(lines()).toContain('While you are a Black Bear, its AC, Speed, Initiative, STR, DEX and CON count.');
     unmount();
-    // Polymorph: all six scores are the form's, the line says so and the own page names all six. The article follows the name.
+    // Polymorph: all six scores are the form's, the own page names all six. The article follows the name.
     const poly = druid();
     poly.hp!.form!.mind = 'form';
     poly.hp!.form!.name = 'Owlbear';
     render(<WideSheet character={character(poly)} form={viewOf('form')} onRoll={vi.fn()} />);
-    expect(lines()).toContain("All six abilities are the Owlbear's, none are Tamsin's own.");
+    // Polymorph leaves none of the character's own scores: no line says so.
+    expect(lines().some((l) => /All six abilities are/.test(l ?? ''))).toBe(false);
     await userEvent.click(ownTab());
     expect(lines()).toContain('While you are an Owlbear, its AC, Speed, Initiative and all six abilities count.');
   });

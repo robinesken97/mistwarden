@@ -13,6 +13,7 @@ import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
+import Tooltip from '@/components/ui/Tooltip';
 import { PartsLine } from '@/components/ui/TermParts';
 import RolledDie from '@/components/ui/RolledDie';
 import { Select } from '@/components/ui/Select';
@@ -46,7 +47,7 @@ import { Ask } from '../states/FootStrips';
 import type { SheetProps } from '../types';
 import { menuRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import FormQuestion, { FormOrder, formWord } from './FormQuestion';
+import FormQuestion, { FormOrder, formNoun, formWord } from './FormQuestion';
 import { askAgain } from './hits';
 import type { HitAsk } from './request';
 
@@ -136,7 +137,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
     body = <>
       {openHit && (
         <div className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
-          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.awaitsForm ? `${openHit.spell!.name}: form not chosen yet.` : `${openHit.weapon?.name ?? 'Attack'}: damage not rolled yet.`}</p>
+          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.awaitsForm ? `${openHit.spell!.name}: ${formNoun(openHit)} not chosen yet.` : `${openHit.weapon?.name ?? 'Attack'}: damage not rolled yet.`}</p>
           <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, id)}>{openHit.awaitsForm ? formWord(openHit) : 'Damage'}</Button>
         </div>
       )}
@@ -216,16 +217,24 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   if (!mine.length) {
     return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close" />;
   }
-  // Several lines scroll under one Close, as the list of rays does under its Cancel; a single one keeps its own at its end.
+  // Several lines scroll under a head that names the action and holds the one Close; a single one keeps its own at its end.
   const several = mine.length > 1 || linesOf(eventEntry(mine[0].id, mine[0], [], viewer), mine[0]).rows.length > 1;
-  const lines = mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} nameOf={nameOf} closes={!several} />);
+  const lines = mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} nameOf={nameOf} alone={!several} />);
+  const chosenLater = mine.find((event) => event.awaitsForm);
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
       {several ? (
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div role="group" aria-label="Results" tabIndex={0} className="flex max-h-44 min-w-0 flex-1 flex-col gap-4 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{lines}</div>
-          {RESULT_CLOSE}
-        </div>
+        <>
+          {/* 16 px of ink from the bar's edge and to the line: the head's box is taller than its capitals. */}
+          <div className="-my-1 flex items-center gap-1.5">
+            <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center text-brand-ink [&>*]:size-5">{result.source.symbol}</span>
+            <p className={`min-w-0 flex-1 text-base font-bold text-ink [overflow-wrap:anywhere] ${CAPS}`}>{result.source.name}</p>
+            <span className="-my-1.5 -mr-2 flex w-8 shrink-0 justify-center">
+              {closeButton(chosenLater)}
+            </span>
+          </div>
+          <div role="group" aria-label="Results" tabIndex={0} className={`flex max-h-44 min-w-0 flex-col gap-3 overflow-y-auto border-t border-hairline pt-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${ROW_LINES}`}>{lines}</div>
+        </>
       ) : lines}
       {mine.map((event) => <FormOrder key={event.id} event={event} nameOf={nameOf} />)}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
@@ -233,7 +242,14 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   );
 };
 
-const RESULT_CLOSE = <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>;
+/** The hairline between one target's row and the next: 12 px above and under it. */
+const ROW_LINES = '[&>[data-target-row]+[data-target-row]]:border-t [&>[data-target-row]+[data-target-row]]:border-hairline [&>[data-target-row]+[data-target-row]]:pt-3';
+
+/** The bar's Close. Where a form is still to be chosen it only puts the question away, and says so. */
+const closeButton = (later?: CombatEventSent) => {
+  const x = <IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} />;
+  return later ? <Tooltip float content={`Close. Choose the ${formNoun(later)} later from the log.`}>{x}</Tooltip> : x;
+};
 
 /** The key of a target's row in its event's entry (combatEventRows.ts). */
 const rowKey = (entry: ReturnType<typeof eventEntry>, tokenId: string) => `${entry.key}:${tokenId}`;
@@ -275,7 +291,7 @@ function Names({ names, count }: { names: string; count: number }) {
 }
 
 /** The sketch's `.lg`: who was attacked with what, the die with its total, and what was taken or is still to come. */
-const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer; nameOf: (tokenId: string) => string; closes: boolean }> = ({ props, core, result, event, viewer, nameOf, closes }) => {
+const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer; nameOf: (tokenId: string) => string; /** No head over it: the row names the action and holds the Close. */ alone: boolean }> = ({ props, core, result, event, viewer, nameOf, alone }) => {
   // The words, the ring and the figures are the log's own reading of the event.
   const entry = eventEntry(event.id, event, [], viewer);
   const { together, rows } = linesOf(entry, event);
@@ -297,16 +313,16 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
           : word ? { text: word.word, tone: word.tone } : !figure ? null : event.against?.kind === 'ac' ? { text: 'Hit', tone: 'success' as const } : own?.tone === 'success' ? own : null;
         const die = row.middle?.show?.kind === 'die' ? row.middle.show : null;
         return (
-          <div key={row.key} className="flex flex-col gap-3">
+          <div key={row.key} data-target-row="" className="flex flex-col gap-3">
           <div className="flex items-center gap-2 sm:gap-3">
             <LogRing ring={together ? entry.head!.ring : row.ring} name={together ? result.source.name : row.name.text} />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <p className={`text-base font-semibold text-ink [overflow-wrap:anywhere] ${CAPS}`}>{together ? <Names names={names} count={entry.rows.length} /> : <Name name={row.name} />}</p>
               {/* As tall as its capitals: the symbol's box adds nothing to the 12 px under the name. */}
-              <p className={`${INK_ROW} gap-1.5 text-sm text-ink-muted`}>
+              {alone && <p className={`${INK_ROW} gap-1.5 text-sm text-ink-muted`}>
                 <span aria-hidden="true" className="flex size-3.5 shrink-0 items-center justify-center [&>*]:size-3.5">{result.source.symbol}</span>
                 <span className={CAPS}>{result.source.name}</span>
-              </p>
+              </p>}
             </div>
             {(die || caption) && <div className={COLUMN}>
               {die && (
@@ -340,7 +356,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
                 <span className={`text-sm text-ink-muted ${CAPS}`}>Damage</span>
               </div>
             ) : null}
-            {closes && RESULT_CLOSE}
+            {alone && <span className="-mr-2 flex w-8 shrink-0 justify-center">{closeButton(event.awaitsForm ? event : undefined)}</span>}
           </div>
           {asked !== undefined && row.key === rowKey(entry, asked) && question}
           </div>
@@ -348,7 +364,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
       })}
       {/* One whose row does not say which creature it is (its roll was masked) is asked for all the same. */}
       {asked !== undefined && !rows.some((row) => row.key === rowKey(entry, asked)) && question}
-      {(waits || forDm) && <p className={QUIET}>{waits ? 'Waiting for the result.' : turns ? `The ${CAMPAIGN_ROLE_SHORT.GM} applies the result, then you choose the form.` : `Waits for the ${CAMPAIGN_ROLE_SHORT.GM}.`}</p>}
+      {(waits || forDm) && <p className={QUIET}>{waits ? 'Waiting for the result.' : turns ? `The ${CAMPAIGN_ROLE_SHORT.GM} applies the result, then you choose the ${formNoun(event)}.` : `Waits for the ${CAMPAIGN_ROLE_SHORT.GM}.`}</p>}
       {event.awaitsDamage && <HitQuestion props={props} core={core} event={event} ask={result.source.ask} who={entry.rows[0].name.text} />}
     </>
   );

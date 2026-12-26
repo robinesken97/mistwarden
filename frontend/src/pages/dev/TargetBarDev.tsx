@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
 // Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|area|open &w=382&h=724
-// form|forms|pick|formDm: Polymorph took hold and its beast is to be chosen; Animal Shapes on two; the list open; the DM has not applied it.
+// form|forms|pick|formDm: Ilse's Polymorph took hold on the Bandit and its beast is to be chosen; a druid's Animal Shapes on two;
+// the list open; the DM has not applied it. &gm=1: the DM looks, and is sent the list's limit.
 // save|bless|blessed|scorch: the Spells tab's own Cast pressed on Disintegrate, Bless with two marks and with none, Scorching Ray.
 
 import { useEffect, useState } from 'react';
@@ -47,15 +48,23 @@ if (CASTER) {
 if (CASTER) queryClient.setQueryData(['campaign-spell', CASTER.campaignId, 'bless'], (spell: object | undefined) => ({
   ...spell, description: 'You bless up to three creatures of your choice within range. Whenever a target makes an attack roll or a saving throw before the spell ends, the target can roll a d4 and add the number rolled to the attack roll or saving throw.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 2nd level or higher, you can target one additional creature for each slot level above 1st.',
 }));
-const SHOWN = CASTER ?? { ...PALADIN, campaignId: 'k' };
+/** A cast that turns its targets, after its saves. */
+const FORMS = ['form', 'forms', 'pick', 'formDm'].includes(STATE);
+const SEVERAL = STATE === 'forms';
+const GM = Q.has('gm');
+// Polymorph is Ilse the wizard's; Animal Shapes only a druid casts.
+const WIZARD = spellCases.cases!.find((c) => c.id === 'sp-wizard')!.character!;
+const TURNER = !FORMS ? null : !SEVERAL ? WIZARD
+  : { ...WIZARD, id: 'Oriel', name: 'Oriel', data: { ...(WIZARD.data as object), characterName: 'Oriel', class: 'Druid', level: 15, classes: [{ name: 'Druid', level: 15 }], spellcasting: { ability: 'wisdom', slots: { '8': { total: 1, expended: 1 } }, spells: [] } } } as unknown as Character;
+const SHOWN = TURNER ?? CASTER ?? { ...PALADIN, campaignId: 'k' };
 const LIVE = { ...DEV_LIVE, ...fromParts('live'), recordRiders: async () => true };
 const beast = (name: string, challengeRating: string, size: string, speed: string) => ({ id: name, name, challengeRating, creatureType: `${size} beast`, speed });
 const SOCKET = {
   status: 'connected',
   socket: {
     on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }), answerDamage: async () => ({ ok: true }),
-    castFormOptions: async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [
-      // Beasts up to the Bandit's CR 1/8, whose limit a player is not told.
+    // Beasts up to the Bandit's CR 1/8, whose limit a player is not told.
+    castFormOptions: async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [], ...(GM && { maxCr: 0.125 }) }, options: [
       beast('Blood Hawk', '1/8', 'Small', '10 ft., fly 60 ft.'), beast('Cat', '0', 'Tiny', '40 ft., climb 30 ft.'), beast('Frog', '0', 'Tiny', '20 ft., swim 20 ft.'),
       beast('Giant Rat', '1/8', 'Small', '30 ft.'), beast('Giant Weasel', '1/8', 'Medium', '40 ft.'), beast('Mastiff', '1/8', 'Medium', '40 ft.'),
       beast('Poisonous Snake', '1/8', 'Tiny', '30 ft., swim 30 ft.'), beast('Pony', '1/8', 'Medium', '40 ft.'), beast('Rat', '0', 'Tiny', '20 ft.'),
@@ -65,13 +74,14 @@ const SOCKET = {
   },
 } as unknown as React.ContextType<typeof WebSocketContext>;
 const CAMPAIGN = {
-  campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
+  campaign: { automation: { attackDamage: 'auto' } }, userRole: GM ? 'GM' : 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
 } as unknown as React.ContextType<typeof CampaignContext>;
 
 const token = (id: string, name: string, x: number, more: object) => ({
   id, name, characterId: null, imageUrl: '', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more,
 }) as unknown as Token;
-const PC = token('pc', SHOWN.name, 2, { characterId: SHOWN.id, disposition: 'player' });
+const PC = token('pc', SHOWN.name, 2, { characterId: SHOWN.id, type: 'player', disposition: 'friendly' });
+const TAMSIN = token('tamsin', 'Tamsin', 4, { characterId: 'Tamsin', type: 'player', disposition: 'friendly' });
 const BANDIT = token('bandit', 'Bandit', 3, { disposition: 'hostile' });
 
 const ALLY = token('ally', 'Mirelle', 1, { disposition: 'friendly' });
@@ -102,18 +112,15 @@ const EVENT = {
   ...(!done && { awaitsDamage: true, damageQuestion: STATE === 'smite' ? { targetType: 'humanoid' } : {} }),
 } as unknown as CombatEventSent;
 
-/** A cast that turns its targets, after its saves. */
-const FORMS = ['form', 'forms', 'pick', 'formDm'].includes(STATE);
-const SEVERAL = STATE === 'forms';
 const TURNED = {
-  id: 'e2', kind: SEVERAL ? 'effect' : 'cast', stage: STATE === 'formDm' ? 'resolved' : 'applied', groupId: null, actor: { tokenId: 'pc', mapId: 'm', name: 'Aldric' },
+  id: 'e2', kind: SEVERAL ? 'effect' : 'cast', stage: STATE === 'formDm' ? 'resolved' : 'applied', groupId: null, actor: { tokenId: 'pc', mapId: 'm', name: SHOWN.name },
   against: SEVERAL ? null : { kind: 'dc', dc: 15, ability: 'wisdom' }, round: 1, turn: null, secret: false, createdAt: '2026-12-26T20:00:00.000Z', spell: { name: SEVERAL ? 'Animal Shapes' : 'Polymorph', slotLevel: SEVERAL ? 8 : 4 },
-  targets: (SEVERAL ? [['ally', 'Mirelle'], ['pc', 'Aldric']] : [['bandit', 'Bandit']]).map(([tokenId, name]) => ({ creature: { tokenId, mapId: 'm', name }, ...(!SEVERAL && { outcome: 'fail', save: { by: 'dm' } }) })),
-  ...(STATE !== 'formDm' && { awaitsForm: SEVERAL ? ['ally', 'pc'] : ['bandit'] }),
+  targets: (SEVERAL ? [['ally', 'Mirelle'], ['tamsin', 'Tamsin']] : [['bandit', 'Bandit']]).map(([tokenId, name]) => ({ creature: { tokenId, mapId: 'm', name }, ...(!SEVERAL && { outcome: 'fail', save: { by: 'dm' } }) })),
+  ...(STATE !== 'formDm' && { awaitsForm: SEVERAL ? ['ally', 'tamsin'] : ['bandit'] }),
 } as unknown as CombatEventSent;
 
 api.getCharacter = async () => ({ character: SHOWN as typeof PALADIN });
-useGameStore.setState({ effects: CASTER ? [] : EFFECTS, tokens: { pc: PC, bandit: BANDIT, ...(CASTER && { ally: ALLY }) }, tokenOrder: ['pc', 'bandit', ...(CASTER ? ['ally'] : [])] });
+useGameStore.setState({ effects: TURNER ?? CASTER ? [] : EFFECTS, tokens: { pc: PC, bandit: BANDIT, ...(CASTER && { ally: ALLY }), ...(FORMS && { ally: ALLY, tamsin: TAMSIN }) }, tokenOrder: ['pc', 'bandit', ...(CASTER ? ['ally'] : []), ...(FORMS ? ['ally', 'tamsin'] : [])] });
 
 const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
 const later = (run: () => void, ms: number) => window.setTimeout(run, ms);
@@ -127,10 +134,9 @@ export default function TargetBarDev() {
       if (STATE === 'idle') return;
       if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
       if (FORMS) {
-        useGameStore.setState((s) => ({ tokens: { ...s.tokens, ally: ALLY } }));
         useCombatEvents.setState({ events: { e2: TURNED } });
         const name = TURNED.spell!.name;
-        useTargets.setState({ result: { source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: PALADIN.id }, actorTokenId: 'pc', targets: [], eventIds: ['e2'] } });
+        useTargets.setState({ result: { source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: SHOWN.id }, actorTokenId: 'pc', targets: [], eventIds: ['e2'] } });
         if (STATE === 'pick') later(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Choose a beast')?.click(), 100);
         return;
       }

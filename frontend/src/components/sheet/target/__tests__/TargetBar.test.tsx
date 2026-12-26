@@ -440,7 +440,7 @@ describe('the form a cast leaves to choose', () => {
     draw();
     act(() => useTargets.setState({ result: { source: { key: 's', name: 'Polymorph', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: ['e1'] } }));
     arrives(cast({ stage: 'resolved' }));
-    expect(screen.getByRole('status')).toHaveTextContent('The DM applies the result, then you choose the form.');
+    expect(screen.getByRole('status')).toHaveTextContent('The DM applies the result, then you choose the beast.');
     expect(screen.queryByRole('button', { name: 'Choose a beast' })).toBeNull();
     // The bar was put away in between, as by a reload.
     act(() => useTargets.setState({ result: null, sent: {}, aside: [] }));
@@ -460,7 +460,7 @@ describe('the form a cast leaves to choose', () => {
     draw();
     socket.startCastForm.mockResolvedValueOnce({ ok: false, error: 'The spell has ended' } as never);
     arrives(cast({ spell: { name: 'True Polymorph', slotLevel: 9 }, awaitsForm: ['orc', 'pc'] }));
-    expect(screen.getByRole('status')).toHaveTextContent('Choose a form for Orc, then for Aldric.');
+    expect(screen.getByRole('status')).toHaveTextContent('Choose a creature for Orc, then for Aldric.');
     await userEvent.click(button('Choose a creature'));
     await screen.findByRole('dialog');
     await act(() => new Promise((done) => setTimeout(done, 450)));
@@ -468,17 +468,24 @@ describe('the form a cast leaves to choose', () => {
     expect(await screen.findByText('The spell has ended.')).toBeInTheDocument();
   });
 
-  it('gives each creature that waits its own row with its ring, the button under the one in question', () => {
+  it('gives each creature that waits its own row with its ring, the button under the one in question', async () => {
     draw();
     const targets = ['pc', 'orc', 'wolf'].map((tokenId) => ({ creature: { tokenId, mapId: 'm', name: { pc: 'Aldric', orc: 'Orc', wolf: 'Wolf' }[tokenId] } }));
     const animal = (awaitsForm: string[]) => cast({ kind: 'effect', against: null, spell: { name: 'Animal Shapes', slotLevel: 8 }, targets, awaitsForm });
     const order = () => screen.getByRole('status').textContent!.replace(/Animal Shapes/g, '');
     arrives(animal(['orc', 'pc']));
+    // The head names the spell and holds the one Close, for the whole question: no row has one of its own.
+    const bar = screen.getByRole('status');
+    expect(within(bar).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    expect(within(bar).getByRole('group', { name: 'Results' })).not.toContainElement(button('Close'));
+    expect(within(bar).getAllByText('Animal Shapes')).toHaveLength(1);
+    await userEvent.hover(button('Close'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Close. Choose the beast later from the log.');
     // The wolf has its form already.
-    expect(order()).toMatch(/Orc.*Choose a beast.*Aldric.*Choose a form for Orc, then for Aldric\.$/);
+    expect(order()).toMatch(/Orc.*Choose a beast.*Aldric.*Choose a beast for Orc, then for Aldric\.$/);
     expect(order()).not.toContain('Wolf');
     arrives(animal(['orc', 'pc', 'wolf']));
-    expect(order()).toContain('Choose a form for Orc, then for 2 more.');
+    expect(order()).toContain('Choose a beast for Orc, then for 2 more.');
     arrives(animal(['pc']));
     expect(order()).toMatch(/Aldric.*Choose a beast/);
     expect(order()).not.toMatch(/Orc|for Aldric/);
@@ -488,6 +495,12 @@ describe('the form a cast leaves to choose', () => {
     draw();
     arrives(cast({ spell: { name, slotLevel: 9 }, awaitsForm: ['orc'] }));
     expect(button(`Choose a ${word}`)).toBeEnabled();
+    // Put away and brought back by the next action's bar: the strip names the same thing, never a form.
+    act(() => useTargets.setState({ result: null }));
+    choose({ kind: 'one' });
+    const strip = document.querySelector('[data-target-bar]')!.textContent;
+    expect(strip).toContain(`${name}: ${word} not chosen yet.`);
+    expect(strip).not.toMatch(/\bform\b/i);
   });
 });
 

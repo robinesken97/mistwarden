@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // Dev page: a creature's stat block card with SRD 5.1 creatures, the content of nacht/skizzen/karte and statblock-5.
-//   /dev/creature?c=bandit|dragon|vampire|mage|oni&form=mist&fight=1&tab=Info|Effects&spent=1&sketch=1
+//   /dev/creature?c=bandit|dragon|vampire|mage|oni|snake&form=mist&fight=1&tab=Info|Effects&spent=1&sketch=1
+//   c=snake: the Bandit as Ilse's Polymorph leaves it, a Poisonous Snake.
 //   &aim=choice|result: on a map, its first attack pressed (result: at the Cleric too), the bar at the block's foot
 import { useEffect, useState } from 'react';
 import { GameSystem, TokenDisposition, TokenType, type Token } from '@/types';
@@ -37,6 +38,12 @@ const BANDIT = {
     { name: 'Scimitar', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 4 (1d6 + 1) slashing damage.' },
     { name: 'Light Crossbow', description: 'Ranged Weapon Attack: +3 to hit, range 80/320 ft., one target. Hit: 5 (1d8 + 1) piercing damage.' },
   ],
+};
+const SNAKE = {
+  creatureType: 'Tiny beast', challengeRating: '1/8', alignment: 'Unaligned', xp: 25,
+  ac: 13, speed: '30 ft., swim 30 ft.', hpMax: 2, hitDice: '1d4', senses: 'blindsight 10 ft., passive Perception 10',
+  abilities: { str: 2, dex: 16, con: 11, int: 1, wis: 10, cha: 3 },
+  actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 1 piercing damage, and the target must make a DC 10 Constitution saving throw, taking 5 (2d4) poison damage on a failed save, or half as much damage on a successful one.' }],
 };
 const DRAGON = {
   creatureType: 'Huge dragon', challengeRating: '14', alignment: 'Chaotic evil', xp: 11500,
@@ -162,14 +169,19 @@ export default function CreatureBlock() {
   useState(() => {
     const dragon = QUERY.get('c') === 'dragon';
     const vampire = QUERY.get('c') === 'vampire';
-    const caster = QUERY.get('c') === 'mage' ? { name: 'Mage', block: MAGE } : QUERY.get('c') === 'oni' ? { name: 'Oni', block: ONI } : null;
+    // A turned creature keeps its name; block, size and hit points are the beast's.
+    const turned = QUERY.get('c') === 'snake';
+    const caster = QUERY.get('c') === 'mage' ? { name: 'Mage', block: MAGE } : QUERY.get('c') === 'oni' ? { name: 'Oni', block: ONI } : turned ? { name: 'Bandit', block: SNAKE } : null;
     const t: Token = token('c', caster ? caster.name : vampire ? 'Vampire' : dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
       statBlock: (caster ? caster.block : dragon ? (QUERY.get('sketch') ? SKETCH_DRAGON : DRAGON) : vampire ? VAMPIRE : BANDIT) as unknown as NonNullable<Token['statBlock']>,
       creatureTemplateId: 'srd',
       hp: caster ? { current: caster.block.hpMax, max: caster.block.hpMax, temp: 0 } : dragon ? { current: 119, max: 195, temp: 0 } : vampire ? { current: 96, max: 144, temp: 0 } : { current: 11, max: 11, temp: 0 },
     });
     const cleric: Token = token('pc', 'Cleric', TokenType.PLAYER, TokenDisposition.FRIENDLY, { position: { x: t.position.x + t.size.width, y: t.position.y } });
-    useGameStore.setState({ tokens: AIM ? { c: t, pc: cleric } : { c: t }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', mapId: 'map', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
+    useGameStore.setState({ ...(turned && { effects: [{
+      id: 'fx-form', targetTokenId: 'c', remainingRounds: 600, pending: false, concentration: true, canEnd: true, canAccept: false,
+      effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true },
+    }] as never }), tokens: AIM ? { c: t, pc: cleric } : { c: t }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', mapId: 'map', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
     useStatBlockCards.setState({ slots: 2, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
     return null;
   });
