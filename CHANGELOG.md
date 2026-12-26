@@ -64,7 +64,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - With real dice, **Undo last** on the bonus action of a Flurry of Blows gives its ki point back.
 - A light a token carries keeps its radius in feet when the map's feet per square change, or the token moves to a map of another scale.
 - A refused opportunity attack gives back whatever else of the turn it had counted.
-- A player who controls another player's character, handed over by the DM or by an effect, can attack and cast at a target with it. Flurry of Blows, a frenzy, Metamagic and the other uses of a feature stay with the character's owner and the DM.
+- A player who controls another player's character, handed over by the DM or by an effect, can attack and cast at a target with it. Flurry of Blows, a frenzy, Metamagic and the other uses of a feature stay with the character's owner and the DM; what the attack or spell itself needs, such as a thrown flask or spell materials, is used up from the character.
 - A price below zero shows one minus sign before its first coin.
 - The damage or healing rolled for a cast stands in the cast's line for everyone who saw the cast. Who did not see it still reads the roll on its own.
 

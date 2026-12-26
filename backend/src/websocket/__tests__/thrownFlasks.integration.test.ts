@@ -167,6 +167,13 @@ describe('a flask thrown', () => {
     expect(await lob("Alchemist's Fire (flask)", {}, gm)).toMatchObject({ ok: true, warning: "No Alchemist's Fire (flask) left" });
   });
 
+  it('is used up for a player who only controls the character', async () => {
+    await place({ brann: { controlledBy: otherId } });
+    shows(MISSES);
+    expect((await lob('Acid (vial)', {}, other)).ok).toBe(true);
+    expect(await inventory()).toMatchObject({ 'Acid (vial)': 1 });
+  });
+
   it('past 20 feet is refused to a player, told to the DM', async () => {
     await troll('Medium humanoid', { position: { x: 6, y: 1 } });
     expect(await lob('Acid (vial)')).toEqual({ ok: false, error: 'That is 25 ft away, and it is thrown up to 20 ft' });
