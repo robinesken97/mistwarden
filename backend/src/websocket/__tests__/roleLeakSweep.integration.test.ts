@@ -1427,6 +1427,54 @@ describe('a condition of the scene, hidden and then shown', () => {
   });
 });
 
+/**
+ * A companion's hit points may carry `owed`, what a lowered maximum has no room for (utils/companionGrowth.ts). It is part of the
+ * hit points: who is not sent those is sent nothing of it, also once damage or healing keeps it (applyHitPointChange).
+ */
+describe('what a companion still owes of its hit points', () => {
+  const OWED = { mine: 1717, beast: 2929, open: 4141 };
+  const got = {} as Record<Who, string>;
+  let stored: Array<{ id: string; hp: unknown }> = [];
+
+  beforeAll(async () => {
+    const companion = (id: keyof typeof OWED, more: Record<string, unknown>) => ({
+      ...base, id, name: `Companion ${id}`, position: { x: 1, y: 3 }, type: 'npc', controlledBy: null, showHpBar: false,
+      hp: { current: 1, max: 4, temp: 0, owed: { at: 1, lost: OWED[id] } }, ...more,
+    });
+    const placed = [...tokens(), companion('mine', { controlledBy: ids.alice }), companion('beast', {}), companion('open', { showHpBar: true })];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(placed), lightingEnabled: false, wallSegments: toJson([]) } });
+    const entry = (tokenId: string) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type: 'npc' as const, disposition: null, characterId: null });
+    clearState(campaignId);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: Object.keys(OWED).map(entry) });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const id of Object.keys(OWED)) expect((await agents.gm.put(`${url}/tokens/${id}`).send({ hpChange: { delta: 1 } })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) sockets[who].emit('initiative.request_state');
+    await until(() => WHO.every((who) => of(who, 'initiative.state').length > 0), 'the initiative on every socket');
+    await barrier();
+    for (const who of WHO) got[who] = JSON.stringify([heard[who], (await agents[who].get(url).expect(200)).body]);
+    stored = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as typeof stored;
+  });
+  afterAll(() => clearState(campaignId));
+
+  const owedIn = (text: string) => Object.entries(OWED).filter(([, lost]) => text.includes(`"lost":${lost}`)).map(([id]) => id);
+
+  it('stays on the token through the change', () => {
+    for (const [id, lost] of Object.entries(OWED)) expect(stored.find((t) => t.id === id)?.hp).toEqual({ current: 2, max: 4, temp: 0, owed: { at: 1, lost } });
+  });
+
+  it.each([['gm', ['mine', 'beast', 'open']], ['alice', ['mine', 'open']], ['bob', ['open']], ['carl', ['open']], ['spec', ['open']]] as const)('%s is sent it for %s alone, whose hit points they are sent', (who, expected) => {
+    expect(owedIn(got[who])).toEqual(expected);
+  });
+});
+
 /** Saves of a scene's conditions that come due as time passes (services/sceneSaves.ts): the DM's line alone, of a shown one too. */
 describe('saves of the scene that come due', () => {
   const save = { ability: 'con', dc: 27, everyMinutes: 60 };
