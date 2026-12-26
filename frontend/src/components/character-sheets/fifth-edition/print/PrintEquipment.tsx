@@ -28,6 +28,7 @@ import type { ItemSummary } from '@/types/items';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
 import { PrintCard } from './PrintCard';
+import { chunks, Flow } from './PrintFlow';
 import type { PrintBlock, Section } from './PrintPages';
 import { Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType } from './PrintSymbol';
 import { WEAPON_FACTS } from '@/components/ui/TermParts';
@@ -231,6 +232,34 @@ const gearBlock = (three: Entry[], weighs: boolean, attacks: Attacks) => (
   </div>
 );
 
+/** A note this long takes its thing out of Gear's three columns: a row there is never cut, so it moved on as a whole page. */
+const isLong = ({ item }: Entry) => (item.notes?.length ?? 0) > 600;
+
+/**
+ * A thing of Gear with a very long note, over the whole width, in pieces of whole paragraphs that run on a next page.
+ * shortcut: a single paragraph is never split; split by sentences if one ever fills more than a page.
+ */
+function longGear(entry: Entry, weighs: boolean, attacks: Attacks): ReactNode[] {
+  const details = valuesOf(entry, attacks);
+  const text = textOf(entry);
+  const { notes = '' } = entry.item;
+  return chunks(entry.linked ? notes : noSemicolons(notes), 900).map((chunk, i, all) => (
+    <div className={i < all.length - 1 ? 'pp-gear-long print-keep' : 'pp-gear-long pp-inv-item print-keep'}>
+      {i === 0 && <span className="pp-inv-half">{nameOf(entry)}{weighs && <span className="pp-inv-weight">{weightOf(entry.item)}</span>}</span>}
+      <div className="pp-gear-about">
+        {i === 0 && (
+          <>
+            {details.length > 0 && <Parts parts={details} />}
+            {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
+            {about({ ...entry, item: { ...entry.item, notes: '' } })}
+          </>
+        )}
+        <div className="pp-muted pp-md"><Flow text={chunk} always /></div>
+      </div>
+    </div>
+  ));
+}
+
 const tick = (label: string, word: string) => <span className="pp-one"><Circles count={1} label={label} /> {word}</span>;
 
 /** A magic item's card: its rarity, kind and weight under the name, then the circles, the values, and its text in one column. */
@@ -403,7 +432,8 @@ export function equipmentSection(
       // On a next page they stand under their head again, with what follows.
       if (write) rows.push({ over: <>{after}{head(title)}</>, node: kept(own.length < 2 ? keyed([blankCards, blankCards]) : blankCards) });
     } else if (at === 3) {
-      group(title, threes(own), blanks(3, gearBlock([], weighs, attacks)));
+      const long = own.filter(isLong).flatMap((entry) => longGear(entry, weighs, attacks));
+      group(title, [...threes(own.filter((entry) => !isLong(entry))), ...long], blanks(3, gearBlock([], weighs, attacks)));
     } else if (at === 1) {
       group(title, [], blanks(2, blankCards));
     } else {
@@ -425,7 +455,7 @@ export function equipmentSection(
   if (rows.length === 0) rows.push({ over: after, node: <p className="pp-muted">None recorded</p> });
 
   // A short plain list is never cut: a page break would leave one row of it alone on the next page.
-  const whole = !write && entries.length <= 8 && (treasure?.length ?? 0) < 300 && rows.every((row) => 'node' in row);
+  const whole = !write && entries.length <= 8 && !entries.some(isLong) && (treasure?.length ?? 0) < 300 && rows.every((row) => 'node' in row);
   const top = <>{page(false)}{money}</>;
   const lead = rows[0]!;
   // Cards that open the list take its head along, so that it never stays behind at a page's foot.

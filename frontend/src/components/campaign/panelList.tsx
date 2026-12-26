@@ -2,7 +2,7 @@
 // What the side panel's lists share (Handouts, Notes): the search line with its "+" and segments, the folder heads, a
 // row's "..." and the menu by right click, long press or the context menu key.
 
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useState, type InputHTMLAttributes, type ReactNode, useCallback, useRef } from 'react';
 import { ChevronDown, ChevronRight, Ellipsis, Search, X, type LucideIcon } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
@@ -73,7 +73,10 @@ export function useRowMenu(enabled = true) {
       align: at ? 'left' : 'right',
     });
   };
-  const toggleMenu = (from: HTMLElement) => (menu?.key === from.dataset.menu ? setMenu(null) : openMenu(from));
+  // The same function for the list's whole life, so that a memoised row is not drawn again for it.
+  const current = useRef({ menu, openMenu });
+  current.current = { menu, openMenu };
+  const toggleMenu = useCallback((from: HTMLElement) => (current.current.menu?.key === from.dataset.menu ? setMenu(null) : current.current.openMenu(from)), []);
   const press = useLongPress((at, on) => openMenu(on as HTMLElement, { x: at.clientX, y: at.clientY }), { within: '[data-menu]' });
   const menuTarget = (target: EventTarget) => (target as Element).closest<HTMLElement>('[data-menu]');
   const { takeContextMenu, ...pressHandlers } = press;

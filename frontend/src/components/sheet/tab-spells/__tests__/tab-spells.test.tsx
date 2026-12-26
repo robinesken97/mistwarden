@@ -507,7 +507,7 @@ describe('Metamagic in the cast menu', () => {
 });
 
 describe('Place area on the map', () => {
-  it('stands in the "..." of an opened spell that has an area, casts nothing, and is missing for one without', async () => {
+  it('is a button of an opened spell that has an area, casts nothing, and is missing for one without', async () => {
     const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([
       { id: 'ball', name: 'Fireball', source: 'srd', level: 3, area: { shape: 'sphere', sizeFt: 20 }, element: 'fire' },
     ] as SpellSummary[]);
@@ -520,13 +520,12 @@ describe('Place area on the map', () => {
     );
     await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     await userEvent.click(button('Fireball'));
-    expect(screen.queryByRole('button', { name: /Place area/ })).toBeNull();
-    await userEvent.click(await screen.findByRole('button', { name: 'More for Fireball' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Place area' }));
     expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'ball', config: { shape: 'sphere', sizeFt: 20 } });
     expect(l.cast).not.toHaveBeenCalled();
     await userEvent.click(button('Counterspell'));
-    expect(screen.queryByRole('button', { name: 'More for Counterspell' })).toBeNull();
+    // Its own row: the one closing beside it keeps its button for the length of the motion.
+    expect(within(button('Counterspell').closest<HTMLElement>('[data-row-item]')!).queryByRole('button', { name: 'Place area' })).toBeNull();
     window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
     listed.mockRestore();
   });

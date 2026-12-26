@@ -449,6 +449,24 @@ describe('a condition or an effect only the DM knows of', () => {
     expect((await back()).ok).toBe(true);
   });
 
+  it('a hidden Prone shows neither in the feet moved nor in standing up, by the player or the DM', async () => {
+    const told: Record<'gm' | 'player' | 'other', string[]> = { gm: [], player: [], other: [] };
+    const hears = (['gm', 'player', 'other'] as const).map((who) => [{ gm, player, other }[who], (e: { text: string }) => told[who].push(e.text)] as const);
+    for (const [socket, hear] of hears) socket.on('effect.hook', hear);
+    await both(['Prone'], ['Prone']);
+    expect(await drop(player, 'brann', { x: 3, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(10);
+    for (let i = 0; i < 50 && told.gm.length === 0; i++) await sleep(50);
+    expect(told).toEqual({ gm: ['brann moves at double cost by something only you see: no extra feet were counted.'], player: [], other: [] });
+    for (const [socket, hear] of hears) socket.off('effect.hook', hear);
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toEqual({ ok: false, error: 'The creature is not prone' });
+    expect((await call(gm, 'economy.use', { tokenId: 'brann', action: 'standUp' })).ok).toBe(true);
+    expect(moved('brann')).toBe(10);
+    await both(['Prone'], []);
+    expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(20);
+  });
+
   it('refuses a prone one to stand up without its speed of 0', async () => {
     await both(['Prone', 'Restrained'], ['Restrained']);
     expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toEqual({ ok: false, error: 'It cannot stand up now' });

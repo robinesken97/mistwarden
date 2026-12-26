@@ -57,7 +57,7 @@ export const cardKey = (event: CombatEventSent) => `${event.id}:${event.stage}`;
 /** A target's token id; null for a masked one (a creature the viewer is not sent). */
 export const targetTokenId = (target: CombatTargetSent): string | null => ('tokenId' in target.creature ? target.creature.tokenId : null);
 
-const stillPending = (event: CombatEventSent, tokenId: string) => event.targets.some((t) => targetTokenId(t) === tokenId && t.pending === true);
+const stillPending = (event: CombatEventSent, tokenId: string) => !event.unanswered && event.targets.some((t) => targetTokenId(t) === tokenId && t.pending === true);
 
 /**
  * An event only moves forward (rolled, awaitingReaction, resolved, applied): one at an earlier stage than the kept one is
@@ -154,7 +154,7 @@ export const reactionCardsOf = (s: Slice, eventId: string): ReactionOffer[] => o
  * GM: the events resolved and not applied, oldest first: they wait for the GM's `combat.apply` (a player's event, or the
  * campaign's effects automation not on auto). A player is sent the stage too, so it reads the same for them: not applied yet.
  */
-export const eventsAwaitingApply = (s: Slice): CombatEventSent[] => allEvents(s).filter((e) => e.stage === 'resolved');
+export const eventsAwaitingApply = (s: Slice): CombatEventSent[] => allEvents(s).filter((e) => e.stage === 'resolved' && !e.unanswered);
 
 /** The events still waiting for a save or a reaction (`rolled`, `awaitingReaction`): the GM's Resolve now. */
-export const eventsInProgress = (s: Slice): CombatEventSent[] => allEvents(s).filter((e) => e.stage === 'rolled' || e.stage === 'awaitingReaction');
+export const eventsInProgress = (s: Slice): CombatEventSent[] => allEvents(s).filter((e) => (e.stage === 'rolled' || e.stage === 'awaitingReaction') && !e.unanswered);

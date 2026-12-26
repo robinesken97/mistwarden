@@ -31,6 +31,7 @@
  *   way is never refused: the server knows only where it starts and ends. What
  *   a player is not sent never refuses them and costs nobody, since every
  *   player reads the feet moved; the GMs are told instead (`told`, tellMove).
+ * - What makes each foot cost more and only the DM knows (a hidden Prone) adds no feet either, and the GMs are told.
  * - A change of height costs its feet, added to those along the ground.
  * - Each move is of a kind (`economy.moving`; creatureSpeeds.ts moveKinds):
  *   what is left for it is that speed less the feet moved already, and a move
@@ -59,7 +60,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { hexDistance, isHexGrid, straightDirection, type GridFrame } from '../utils/tokenCentre';
 import { targetContext } from '../utils/rules/targetContext';
-import { cellKey, cheapestCostFt, difficultCellSet, movementBudgetFt, movementRule, pathCostFt, straightPath, type MoveMode, type MoveRules } from '../utils/movementCost';
+import { cellKey, cheapestCostFt, difficultCellSet, moveIsSlowed, movementBudgetFt, movementRule, pathCostFt, straightPath, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { coupledIds } from '../utils/mounts';
@@ -282,7 +283,6 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     ...(inTheEnd.length ? [`ends in the space of ${names(inTheEnd)}, which its player does not see: the move was not refused`] : []),
     ...(uncounted.length ? [`crosses the space of ${names(uncounted)}, which not every player sees: no extra feet were counted`] : []),
   ].map((line) => `${tokenDisplayName(token)} ${line}.`).join(' ');
-  const done = (reserved: ReservedMove | null) => ({ reserved, ...(text && { told: { tokenId: token.id, text } }) });
 
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   const areas = strides ? map.areas.filter(areaIsMagical) : map.areas;
@@ -311,13 +311,16 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   let turn = '';
   let kind: MoveMode = 'walk';
   let was: StraightWalk | undefined;
+  let hiddenCost = false;
   // From here on nothing waits: the turn, the feet left and the feet added are one step.
   const counted = changeEconomy(campaignId, token.id, (e) => {
     const state = getState(campaignId);
     // The turn passed while this read: the move is no longer its own.
     if (state.currentTokenId !== token.id) return null;
     const usedOf = ({ speeds, conditions }: Pick<Mover, 'speeds' | 'conditions'>) => {
-      const kinds = moveKinds(speeds, e.moving, conditions).map((k) => {
+      const kinds = moveKinds(speeds, e.moving, conditions).map((real) => {
+        // Every player reads the feet: they cost only what the open conditions and speeds explain.
+        const k = { ...real, slowed: moveIsSlowed(real.kind, mover.told.speeds, mover.told.conditions), hiddenCost: real.slowed };
         const left = k.speed === null ? Infinity : Math.max(0, movementBudgetFt(k.speed, e) - e.movementFt);
         return { ...k, feet: moveCost(k.slowed), left };
       });
@@ -326,6 +329,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     };
     const used = usedOf(mover);
     ({ feet, kind } = used);
+    hiddenCost = used.hiddenCost && !used.slowed;
     if (feet <= 0) return null;
     turn = turnOf(state);
     if (feet > used.left) {
@@ -340,7 +344,11 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     return withWalk({ ...e, movementFt: Math.min(10000, e.movementFt + feet) }, walk(e));
   });
   if (!counted.ok) return getState(campaignId).combatants.some((c) => c.tokenId === token.id) ? { refused: counted.error } : free;
-  return done(turn ? { campaignId, tokenId: token.id, feet, turn, kind, ...(was && { was }) } : null);
+  const told = [text, ...(hiddenCost && turn ? [`${tokenDisplayName(token)} moves at double cost by something only you see: no extra feet were counted.`] : [])].filter(Boolean).join(' ');
+  return {
+    reserved: turn ? { campaignId, tokenId: token.id, feet, turn, kind, ...(was && { was }) } : null,
+    ...(told && { told: { tokenId: token.id, text: told } }),
+  };
 }
 
 /** Tell the GMs what a move that is written now met and its player is not to know (reserveMove's `told`). */

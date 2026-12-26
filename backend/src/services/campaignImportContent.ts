@@ -539,7 +539,7 @@ function prepareAreas(raw: unknown, map: MapGeometry, say: (what: string) => voi
     const door = parsed.data.triggerDoorId ? wallIds.get(parsed.data.triggerDoorId) ?? null : null;
     const warded = parsed.data.triggerOn === 'door' ? { triggerDoorId: door, triggerOn: door ? 'door' as const : 'manual' as const } : {};
     // A concentration names a character of the campaign it came from: the imported area lasts until ended, by hand or its clock.
-    areas.push({ ...parsed.data, ...warded, concentrationOf: null, share });
+    areas.push({ ...parsed.data, ...warded, concentrationOf: null, casterCharacterId: null, share });
   }
   if (left) say(`left out ${count(left, 'spell area')} the app cannot store.`);
   return areas;

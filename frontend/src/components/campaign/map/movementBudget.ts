@@ -16,6 +16,7 @@ import { api } from '@/services/api';
 import type socketClient from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Character, Token } from '@/types';
+import { isHiddenCondition } from '@/utils/conditions';
 import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
@@ -150,9 +151,10 @@ export function useMovePath(
   const y = token?.position.y;
   const size = token?.size;
   // Crawling, and climbing or swimming without the speed, cost double, as the server counts it (services/movement.ts).
+  // A condition only the DM sees counts no feet.
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
   const statSpeed = token?.statBlock?.speed;
-  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions);
+  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions?.filter((c) => !isHiddenCondition(token, c)));
   return useMemo(
     () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed }, movedFt, budgetFt }),
     [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, movedFt, budgetFt],
