@@ -18,7 +18,7 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, withSituation, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
 import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
 import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
 import { tokenCentre } from '@/utils/tokenCentre';
@@ -150,7 +150,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
     extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods, told),
   });
-  const reasons = unique([...ctx.reasons, ...(sheet?.reasons ?? []), ...placed.reasons]);
+  const reasons = unique(withSituation([...ctx.reasons, ...(sheet?.reasons ?? [])], placed.reasons));
   const ruled = targetModeFor({ reasons }, automation);
   const auto = conditionsOnRollsMode(automation) === 'auto';
   const mode = picked ?? ruled.mode;

@@ -50,7 +50,9 @@ export function useHiding({ tokenId, mapId, socket, rollMode = 'normal', say }: 
     roll: () => once(async () => {
       const data = { tokenId, ...(rollMode !== 'normal' && { mode: rollMode }) };
       const thrown = byHand ? await asked.serverRoll(socket.askThrow('stealth.roll', data), 'Stealth', { icon: createElement(ActionIcon, { name: 'hide', size: 20 }) }) : undefined;
-      if (thrown === null || (thrown && !thrown.ok)) return thrown;
+      if (thrown === null) return null;
+      // Asking rolls and spends nothing: a lost one is not `local`, so the action comes back.
+      if (thrown && !thrown.ok) return { ok: false, error: thrown.error };
       const answer = await socket.rollStealth({ ...data, ...(thrown && { typed: thrown.typed }) });
       if (answer.ok) useHidden.setState({ [tokenId]: { mapId, total: answer.total } });
       return answer;

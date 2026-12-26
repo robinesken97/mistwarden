@@ -31,6 +31,13 @@
  *   for what a cast already made goes on doing and the druid's Beast Spells.
  * - waterCombat: what water does to a weapon attack (SRD 5.1 "Underwater
  *   Combat", rules/worldRules.ts underwaterAttack) is suggested. On (SRD).
+ * - waterFire: a creature under water has resistance to fire damage (SRD 5.1 "Underwater
+ *   Combat", services/immersion.ts). On (SRD).
+ * - longCasting: in a fight a casting time of a minute or more takes the action of each
+ *   turn and concentration until it is done (SRD 5.1 "Longer Casting Times",
+ *   services/heldSpells.ts). On (SRD). Off, such a spell is cast with one action.
+ * - longRestLimit: a second long rest within 24 hours is named to the DM and may go on
+ *   (SRD 5.1 "Long Rest", services/longRest.ts). On (SRD); under the normal rest length only.
  * - instantDeath: damage that takes a character to 0 hit points with at least
  *   its hit point maximum left over, or as much at 0, kills it (SRD 5.1 "Instant
  *   Death", effects/relentless.ts killsOutright). Off, the DM decides.
@@ -96,6 +103,12 @@ export interface TableRules {
   castInForm: boolean;
   /** True: an attack under water has its disadvantage or its miss suggested (SRD). */
   waterCombat: boolean;
+  /** True: fire does half its damage to a creature under water (SRD). */
+  waterFire: boolean;
+  /** True: a casting time of a minute or more takes the action of each turn in a fight (SRD). */
+  longCasting: boolean;
+  /** True: the DM is told of a second long rest within 24 hours (SRD). */
+  longRestLimit: boolean;
   /** True: damage with the hit point maximum left over at 0 kills a character (SRD). */
   instantDeath: boolean;
   /** Which material components a cast asks for. */
@@ -113,6 +126,7 @@ export interface TableRules {
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
+  waterFire: true, longCasting: true, longRestLimit: true,
   instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
@@ -132,6 +146,9 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
   if (typeof map.castInForm === 'boolean') out.castInForm = map.castInForm;
   if (typeof map.waterCombat === 'boolean') out.waterCombat = map.waterCombat;
+  if (typeof map.waterFire === 'boolean') out.waterFire = map.waterFire;
+  if (typeof map.longCasting === 'boolean') out.longCasting = map.longCasting;
+  if (typeof map.longRestLimit === 'boolean') out.longRestLimit = map.longRestLimit;
   if (typeof map.instantDeath === 'boolean') out.instantDeath = map.instantDeath;
   if ((MATERIAL_COMPONENTS as readonly unknown[]).includes(map.materialComponents)) out.materialComponents = map.materialComponents as ComponentMode;
   if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;

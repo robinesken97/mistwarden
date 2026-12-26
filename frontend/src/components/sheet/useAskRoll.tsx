@@ -16,6 +16,7 @@ import { choiceSymbol } from '@/utils/optionIcons';
 import type { TypedRoll } from '@/types';
 import type { AskedThrow } from '@/types/effects';
 import { dieForExpression } from '@/utils/rollFormula';
+import { ABILITY_KEYS, ABILITY_LABELS } from '@/utils/rules/fifthEdition';
 
 /** Whose roll it is: the window's title and its own symbol, never a die for it. */
 export interface AskLook {
@@ -65,6 +66,12 @@ export function diceToType(expression: string) {
       : dice === 1 ? 'Roll the die and type what it shows.' : 'Roll the dice and type their sum.';
   return { flat, low, high, note: flat ? `${roll} ${Math.abs(flat)} is ${flat > 0 ? 'added' : 'subtracted'}.` : roll };
 }
+
+/** A window's title says the roll's ability short, "Escape (STR)", "DEX Save"; null where it names none (an attack called "Strength Drain" does not). */
+export const shortAbilities = (title: string) => {
+  const short = ABILITY_KEYS.reduce((t, key) => t.replace(new RegExp(`^${ABILITY_LABELS[key]}(?= (Sav|Check)|$)|(?<=\\()${ABILITY_LABELS[key]}(?=\\))`), key.toUpperCase()), title);
+  return short === title ? null : short;
+};
 
 /** What to type where the total is typed whole, as `expression` (a d20 alone, as ruled) asks for it. */
 function wholeNote(expression: string) {
@@ -134,7 +141,7 @@ export function useAskRoll() {
   const complete = values.every((v) => v !== null);
 
   const dialog: ReactNode = question && (
-    <Modal open onClose={() => close(null)} title={question.title} icon={question.icon} size="sm" layer="overlay"
+    <Modal open onClose={() => close(null)} title={shortAbilities(question.title) ?? question.title} titleTip={shortAbilities(question.title) ? question.title : undefined} icon={question.icon} size="sm" layer="overlay"
       footer={
         <>
           <Button type="button" variant="soft" onClick={() => close(null)}>Cancel</Button>

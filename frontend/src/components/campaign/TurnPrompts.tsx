@@ -41,7 +41,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
-import { useSheetOf } from '@/hooks/useSheetOf';
+import { useSheetOf, useSheetQuery } from '@/hooks/useSheetOf';
 import { useReactionAttack } from '@/components/sheet/target/useReactionAttack';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
@@ -74,7 +74,7 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts';
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
@@ -114,12 +114,14 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const { showToast } = useToast();
   const timeout = useOptionalCampaign()?.campaign?.automation?.reactionTimeout;
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
-  const sheet = useSheetOf(reactor?.characterId);
+  const sheetQuery = useSheetQuery(reactor?.characterId);
+  const sheet = sheetQuery.data;
   const aim = useCreatureAim(offer.reactorTokenId);
   const melee = useReactionAttack(reactor, sheet, offer.triggerTokenId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
   const [weaponPicked, setWeaponPicked] = useState<string | null>(null);
   const asked = useAskRoll();
   const left = useSecondsLeft(offer.expiresAt);
+  const readied = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === offer.reactorTokenId)?.economy?.readied?.spell);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
   const answersHere = !isGm || !reactor?.controlledBy;
   const [open, setOpen] = useState(answersHere && offer.mode === 'auto');
@@ -161,6 +163,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const weapons = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
   // The first stands picked, or the one the offer's own words name.
   const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons.find((w) => option?.name.toLowerCase().includes(w.name.toLowerCase())) ?? weapons[0] ?? null;
+  // Until the reactor's sheet is read "Attack" would spend the reaction without a roll; a failed read says so instead.
+  const unread = melee.unread || (!!reactor?.characterId && sheetQuery.isPending);
+  const unreadable = melee.refused || (sheetQuery.isError && !sheet);
   const answer = async (choice: 'use' | 'skip') => {
     if (!socket) return;
     // With the character's switch for real dice its attack is typed, and asked before the reaction is spent.
@@ -176,6 +181,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
     if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
+    // A readied spell is let go: it is cast from the sheet, without a slot.
+    if (choice === 'use' && offer.kind === 'ready' && readied) showToast(`Cast ${readied.name} from the sheet now. It takes no slot.`, 'info');
     // The attack is rolled as any attack is: from here, for the reactor's token.
     if (attack && weapon) {
       const roll = () => void tableRoll({
@@ -251,16 +258,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       icon={<ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
-      note={opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />Disengage.</span> : undefined}
+      note={attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
       row={(
         <>
           {options.length > 1 && (
-            <li className={cn('list-none pt-3', !shown && 'pb-3')}>
+            <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3')}>
               <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />
             </li>
           )}
           {weapons.length > 1 && (
-            <li className="list-none pt-3">
+            <li className="list-none pt-3 pb-1">
               <ChoiceSegments label="Weapon" hideLabel value={weapon!.name} onChange={setWeaponPicked} disabled={busy} wraps className={TRACK_SEG} options={weapons.map((w) => [w.name, w.name] as const)} />
             </li>
           )}
@@ -274,7 +281,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           )}
         </>
       )}
-      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && melee.unread) }}
+      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && unread) }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
       <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>

@@ -69,5 +69,6 @@ export default function TargetFoot({ className, style, ref }: { className?: stri
     return () => useTableChrome.setState((s) => (s.targetFootSlot === el ? { targetFootSlot: null } : s));
   }, []);
   // Nothing in it (a creature's bar stands in its block): no edge and no card of its own.
-  return <div ref={ref} style={style} className={cn('[&:has(>div:only-child:empty)]:hidden', className)}><div ref={slot} /></div>;
+  // The place has its own top edge: the bar's line under it would make two.
+  return <div ref={ref} style={style} className={cn('[&:has(>div:only-child:empty)]:hidden [&_[data-target-bar]>:first-child]:border-t-0', className)}><div ref={slot} /></div>;
 }

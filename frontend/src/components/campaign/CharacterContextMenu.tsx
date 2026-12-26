@@ -151,7 +151,8 @@ export default function CharacterContextMenu({
             case 'separator':
               return <div key={item.id} className={MENU_ROW_CLASSES.separator} />;
             case 'heading':
-              return <p key={item.id} className={MENU_ROW_CLASSES.heading}>{item.label}</p>;
+              // Only the menu's title is ruled; a group inside it is its word alone.
+              return <p key={item.id} className={cn(MENU_ROW_CLASSES.heading, item !== items[0] && 'border-b-0 pt-3')}>{item.label}</p>;
             case 'text':
               // Said, not pressed: quieter than the commands, and no hover.
               return item.note

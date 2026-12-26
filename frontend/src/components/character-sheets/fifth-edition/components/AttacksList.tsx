@@ -143,7 +143,7 @@ interface AttacksListProps {
 /** A name in a prose entry: bold, upright (no italics in UI text). */
 const NAME = 'font-bold text-ink';
 /** A symbol inline in 13/18 text, on its cap band (as the dice log's type header). */
-const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+const INLINE_SYMBOL = 'ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 

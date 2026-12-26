@@ -101,7 +101,8 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     delete offers[id];
     return { offers };
   }),
-  reset: () => set({ events: {}, prompts: {}, offers: {}, later: new Set() }),
+  // `later` stays: a card the DM put aside must not come back with every reconnect, and its ids are never used again.
+  reset: () => set({ events: {}, prompts: {}, offers: {} }),
   fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
 }));
 

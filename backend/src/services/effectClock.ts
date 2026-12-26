@@ -77,6 +77,8 @@ import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
 import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState } from './effects';
+import { heldSpellTurn } from './heldSpells';
+import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
 import { immuneConditions } from '../utils/sheetConditions';
@@ -498,14 +500,15 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
         mode: { mode: 'normal', modifier: 0, autoFail: fails, autoSuccess: !fails, reasons: [{ label: 'Object', effect: fails ? 'fail' : 'success' }] },
       };
     }
-    const mods = collectModifiers({ applied: live });
+    // Conditions only the GM knows of stay out of a save a player reads, as skillCheck keeps them out of a check.
+    const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
+    const conditions = (Array.isArray(token.conditions) ? token.conditions : []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
+    // The states an effect puts it in end with some of its conditions (Dodge: grappled, stunned).
+    const mods = collectModifiers({ sheet: { conditions }, applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
     const given = [...rollReasons(sel, mods, tags), ...more];
     const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
-    // Conditions only the GM knows of stay out of a save a player reads, as skillCheck keeps them out of a check.
-    const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
-    const conditions = (Array.isArray(token.conditions) ? token.conditions : []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
     const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions, extra: [...given, ...byTrait] });
     return {
       traits: byTrait.map((r) => r.label), bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
@@ -748,7 +751,8 @@ async function npcDamageText(campaignId: string, tokenId: string, amount: number
     prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetTokenId: tokenId }, select: { effect: true } }),
   ]);
   const token = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === tokenId);
-  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token))], [{ amount, type }], traits, { conditions: token?.conditions });
+  const water = await immersedNow(campaignId, { tokenId }, [type]);
+  const hit = defendedNpcHit(token?.statBlock, [...rows.flatMap((r) => readEffects([r.effect]) ?? []), ...formDefenses(formOfToken(token)), ...water], [{ amount, type }], traits, { conditions: token?.conditions });
   const notes = [...defenseLines(hit.parts), ...(hit.unread.length ? [`check by hand: ${hit.unread.join('; ')}`] : [])];
   return `takes ${hit.amount} ${type} damage${notes.length ? ` (${notes.join(', ')})` : ''}`;
 }
@@ -793,6 +797,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     if (ticked.length > 0) await sendEffectsState(io, campaignId);
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
+    // A spell readied and not let go, a long casting its turn did not go on with (services/heldSpells.ts).
+    await heldSpellTurn(io, campaignId, change);
     // A stat block creature's recharges, legendary actions and turn-start heals (services/creatureCombat.ts).
     await onCreatureTurn(io, campaignId, change);
     // What stands near the new combatant asks of it as its turn starts (Stench, a gaze: services/monsterTraits.ts).

@@ -751,6 +751,8 @@ export const CONDITION_ROLL_EFFECTS: Readonly<Record<string, readonly ConditionR
     { applies: 'attackAgainst', mode: 'dis', within5ft: false },
   ],
   restrained: [{ applies: 'attack', mode: 'dis' }, { applies: 'attackAgainst', mode: 'adv' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }],
+  // No condition of the rules' fifteen, but marked on a creature as one is (SRD 5.1, Squeezing into a Smaller Space).
+  squeezing: [{ applies: 'attack', mode: 'dis' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }, { applies: 'attackAgainst', mode: 'adv' }],
   stunned: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
   unconscious: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
 };

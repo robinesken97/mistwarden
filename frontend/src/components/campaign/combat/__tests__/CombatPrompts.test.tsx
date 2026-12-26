@@ -61,6 +61,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
   store().reset();
+  store().setLater(new Set());
   useGameStore.setState({
     effects: [],
     tokens: { orc: { id: 'orc', name: 'Grak', type: 'npc', statBlock: { abilities: { str: 16, dex: 14 }, savingThrows: { dex: 4 } } } as unknown as Token },

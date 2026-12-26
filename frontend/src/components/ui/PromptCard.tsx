@@ -147,7 +147,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
           baseline is 31.5 px above them at 24 px, 33 at 20; it was 24 nominal, 19.5 before that). The lead's own words are semibold full ink (who accent, what bold) over the muted
           14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
       {/* A card held to less than its height (a waiting card on a phone) keeps its title and buttons: a list that scrolls in itself (data-scroll) gives way first, then all between them. The margins the rows reach out with stand here, outside the scroll. */}
-      <div ref={scroller} hidden={folded} className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', scrollFade(more, { axis: 'y' }), !row ? '-mb-1 pb-1' : ruled ? '-mb-1' : '-mb-2.5')}>
+      <div ref={scroller} hidden={folded} className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', scrollFade(more, { axis: 'y' }), !row ? '-mb-1 pb-1' : ruled ? '-mb-1' : '-mb-3')}>
         <div className="mt-2 shrink-0"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
         {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
         {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
@@ -159,7 +159,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
         <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
-      {children && <div hidden={folded} className="-mt-1 flex shrink-0 flex-col gap-3">{children}</div>}
+      {children && <div hidden={folded} className="flex shrink-0 flex-col gap-3">{children}</div>}
     </section>
   );
 }

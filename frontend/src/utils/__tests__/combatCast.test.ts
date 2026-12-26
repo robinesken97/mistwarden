@@ -47,7 +47,6 @@ describe('castWithTargets', () => {
     expect(sheet).toEqual({ slots: 2, sorceryPoints: 4 });
     expect(cast).toHaveBeenCalledTimes(1);
     expect(cast.mock.calls[0][0].damage).toBeUndefined();
-    expect(cast.mock.calls[0][0].onServer).toBe(true);
     expect(send.mock.calls.map(([r]) => (r.kind === 'attack' ? r.groupId : 'save'))).toEqual([undefined, 'g1', 'g1']);
   });
 
@@ -65,7 +64,7 @@ describe('castWithTargets', () => {
     const { cast } = sheetPath();
     const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: null }));
     await castWithTargets(send, cast, spell, [{ kind: 'cast', mapId: 'map-1', actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } }]);
-    expect(cast.mock.lastCall![0]).toEqual(spell);
+    expect(cast.mock.lastCall![0]).toEqual({ ...spell, castEventId: 'e1' });
   });
 
   it('sends the request before it spends', async () => {

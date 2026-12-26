@@ -75,6 +75,7 @@ import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownC
 import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, sheetHitAfterDefenses, type StoredForm } from '../../services/transform';
 import { SHARE_DEALT, claimShare } from '../../services/areaZones';
+import { immersedAgainst } from '../../services/immersion';
 
 /** A form's hit points as `character.hp.updated` carries them beside the character's own; nothing without one. */
 const formHp = (form: StoredForm | null): { form?: { current: number; max: number } } => (form ? { form: { current: form.current, max: form.maximum } } : {});
@@ -546,7 +547,8 @@ async function defendHit(
   acts: boolean,
 ): Promise<{ amount: number; defense: HitDefense | null; secret: boolean }> {
   const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true, hidden: true } });
-  const live = rows.flatMap((row) => readEffects([row.effect]) ?? []);
+  const types = 'parts' in hit ? hit.parts.map((p) => p.type) : [hit.type];
+  const live = [...rows.flatMap((row) => readEffects([row.effect]) ?? []), ...await immersedAgainst(tx, campaignId, { characterId }, types)];
   const secretAmong = (sources: readonly string[]) => {
     // A hidden effect of the GM is never told to the room: where one is a source, the damage still changes but nothing says why.
     const hidden = secretSources(rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden }))));

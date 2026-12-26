@@ -217,6 +217,7 @@ export const SRD_TOKEN_EFFECTS: ReadonlyMap<string, string> = new Map<string, st
   ["Hunter's Mark", `${SRD}, Spells: Hunter's Mark`],
   ['Raging', `${SRD}, Classes: Barbarian (Rage)`],
   ['Slowed', `${SRD}, Spells: Slow`],
+  ['Squeezing', `${SRD}, Combat: Squeezing into a Smaller Space`],
 ]);
 
 /**

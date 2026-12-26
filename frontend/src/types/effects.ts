@@ -72,7 +72,8 @@ export interface EffectHookEvent {
 }
 
 /** What `time.pass` takes. */
-export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long' };
+/** `anyway`: a long rest also where a character finished one within 24 hours. */
+export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true };
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };
@@ -88,6 +89,8 @@ export interface EffectApplyRequest {
   effect: Effect;
   /** The creature an `onlyMarked` rider holds against (Hunter's Mark). */
   markTarget?: CreatureRef;
+  /** The cast this is the caster's own effect of: put on once that cast stands, not at all if it is countered. */
+  castEventId?: string;
   sourceCharacterId?: string;
   /** GM only. */
   sourceTokenId?: string;

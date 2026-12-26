@@ -151,6 +151,13 @@ describe('its check thrown by hand', () => {
     expect(await stands(id)).toBe(true);
   });
 
+  it('asks for no number once the action is used', async () => {
+    fight();
+    const id = await net(40);
+    expect((await escape(player, id)).ok).toBe(true);
+    expect(await escape(player, id, { ask: true })).toEqual({ ok: false, error: 'The action is used this turn.' });
+  });
+
   it('takes the typed total against the DC, and logs it as typed', async () => {
     fight();
     const id = await net(12);

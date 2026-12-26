@@ -86,22 +86,25 @@ export type CastConcentration = { refusal: string } | { begin: () => Promise<voi
  * is what the old concentration held.
  */
 export async function castConcentration(
-  io: Server, { campaignId, gm, actor, spell, row, automation, anyway }: {
+  io: Server, { campaignId, gm, actor, spell, row, automation, anyway, holding }: {
     campaignId: string; gm: boolean; actor: Token; spell: Spell; row: { id: string; name: string; concentration: boolean } | null; automation: unknown; anyway: boolean;
+    /** The spell is only held for now (services/heldSpells.ts), which takes concentration whatever the spell. */
+    holding?: 'readied' | 'casting';
   },
 ): Promise<CastConcentration> {
   const mode = concentrationModeOf(automation);
-  if (!isStatBlockCreature(actor) || mode === 'manual' || !(row?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
+  if (!isStatBlockCreature(actor) || mode === 'manual' || !(holding || row?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
   const cast: Spell = row ?? spell;
   const held = heldBy(actor);
-  const again = !!held && sameSpell(held, cast);
+  // Held anew is no cast again: what the spell held up before ends.
+  const again = !!held && !holding && sameSpell(held, cast);
   const name = tokenDisplayName(actor);
-  if (gm && held && !again && mode === 'suggest' && !anyway) return { refusal: `${name} is concentrating on ${held.spell}. Casting ${cast.name} ends it.` };
+  if (gm && held && !again && mode === 'suggest' && !anyway) return { refusal: `${name} is concentrating on ${held.spell}. ${holding === 'readied' ? 'Readying' : 'Casting'} ${cast.name} ends it.` };
   const old = await heldUp(campaignId, actor.id);
   return {
     begin: () => bestEffort('creature.concentration', async () => {
-      await endConcentrationOf(campaignId, { tokenId: actor.id }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held: await endedByCast(old, again) });
-      if (!gm && held && !again) await tell(io, campaignId, noticeRow(actor.id), notice(held.spell), `${name} casts ${cast.name}: its concentration on ${held.spell} ended.`, null);
+      await endConcentrationOf(campaignId, { tokenId: actor.id }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: { ...begun(campaignId, cast), ...(holding && { holding }) }, held: await endedByCast(old, again) });
+      if (!gm && held && !again) await tell(io, campaignId, noticeRow(actor.id), notice(held.spell), `${name} ${holding === 'readied' ? 'readies' : 'casts'} ${cast.name}: its concentration on ${held.spell} ended.`, null);
     }),
   };
 }
