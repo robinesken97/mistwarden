@@ -322,6 +322,9 @@
   display: inline-block;
   width: 1.15em;
   height: 1.15em;
+  /* Whole pixels: a printed drawing is rounded to them (levelSymbols). */
+  width: round(1.15em, 1px);
+  height: round(1.15em, 1px);
   margin-right: 1.25mm;
   vertical-align: -0.2em;
   color: var(--pp-ink);
@@ -340,6 +343,8 @@
   display: inline-block;
   width: 1.2em;
   height: 1.2em;
+  width: round(1.2em, 1px);
+  height: round(1.2em, 1px);
   margin-right: 0.75mm;
   vertical-align: -0.2em;
 }
@@ -411,12 +416,12 @@
 /* What is ticked or written in by hand: circles, boxes, the two fields of the hit points. */
 .pp-circles {
   display: inline-flex;
-  gap: 0.7mm;
+  gap: 3px;
   vertical-align: -0.1em;
 }
 .pp-circles i {
-  width: 2.8mm;
-  height: 2.8mm;
+  width: 11px;
+  height: 11px;
   border: 0.75pt solid var(--pp-ink);
   border-radius: 50%;
 }
@@ -823,6 +828,9 @@ p.pp-marks-grid {
   display: block;
   height: 6mm;
   border-bottom: 0.5pt solid #999;
+}
+.pp-card > .pp-write-line {
+  height: 7mm;
 }
 .pp-coins[data-write] {
   align-items: flex-start;

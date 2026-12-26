@@ -143,6 +143,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Changed (sheet, spells, items, print)
 - The print page offers **Blank**, a sheet to fill in by hand: six pages with no character's figures, with lines to write on, boxes for the scores and circles to tick, on A4 or Letter, with or without the artwork.
+- Symbols, circles and coins on the printed sheet stand on the middle of their words. The browser rounded each of them by itself, up to 1.7 px off.
 - Versatile shows the two arrows in the Inventory tab, the symbol of the printed sheet, not a hand.
 - The printed sheet keeps the carried things in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. Weapon damage types and properties are symbols, named once under the weapons. With "Room to write" (on by default) it leaves empty rows, coin lines and at least two empty magic item cards to write on (a blank sheet has five weapon rows and four cards), ruled lines for the treasure, and adds a page for notes. A magic item card or a group's heading is never left alone at a page's foot.
 - A character's own page (no campaign) shows its rolls and casts in the same log as the table.

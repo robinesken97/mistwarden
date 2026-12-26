@@ -21,7 +21,7 @@ import { half } from './PrintPages';
 import { actionLists } from './PrintActions';
 import { BlankEquipment, treasureHead, treasureRow } from './PrintEquipment';
 import { TRAITS } from './PrintSheet';
-import { Ability, Circles, evenSymbols, Ico, quietLineStarts } from './PrintSymbol';
+import { Ability, Circles, evenSymbols, Ico, levelSymbols, quietLineStarts } from './PrintSymbol';
 
 const ABILITIES = [['STR', 'strength'], ['DEX', 'dexterity'], ['CON', 'constitution'], ['INT', 'intelligence'], ['WIS', 'wisdom'], ['CHA', 'charisma']] as const;
 const SLOT_LEVELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -171,6 +171,7 @@ export function BlankSheet({ art = true, paper = 'a4', grappleSave = false }: { 
     if (!root.current) return;
     evenSymbols(root.current);
     quietLineStarts(root.current);
+    levelSymbols(root.current);
   });
   const pages = [first(), second(grappleSave), <BlankEquipment key="e" />, fourth(), fifth(), <><Head>Notes</Head><Lines /></>];
   return (

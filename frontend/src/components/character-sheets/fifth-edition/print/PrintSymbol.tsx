@@ -50,6 +50,92 @@ export function evenSymbols(root: ParentNode): void {
   }
 }
 
+/** Where a word's capitals stand under the top of its line, by its font. */
+const fonts = new Map<string, { baseline: number; cap: number }>();
+let pen: CanvasRenderingContext2D | null | undefined;
+function letters(el: Element): { baseline: number; cap: number } | null {
+  const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(el);
+  const font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+  const known = fonts.get(font);
+  if (known) return known;
+  pen ??= document.createElement('canvas').getContext('2d');
+  if (!pen) return null;
+  pen.font = font;
+  const m = pen.measureText('H');
+  const found = { baseline: Math.round(m.fontBoundingBoxAscent), cap: m.actualBoundingBoxAscent };
+  fonts.set(font, found);
+  return found;
+}
+
+/** The word on a mark's line that stands nearest to it. */
+function wordBeside(mark: DOMRect, from: Element, page: Element): { node: Text; box: DOMRect } | null {
+  const middle = (mark.top + mark.bottom) / 2;
+  for (let up = from.parentElement, step = 0; up && up !== page && step < 4; up = up.parentElement, step += 1) {
+    let best: { node: Text; box: DOMRect; far: number } | null = null;
+    const walk = document.createTreeWalker(up, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) {
+      if (!/[\p{L}\p{N}]/u.test(node.data)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const box of range.getClientRects()) {
+        if (box.top > middle || box.bottom < middle) continue;
+        const far = Math.max(box.left - mark.right, mark.left - box.right);
+        if (!best || far < best.far) best = { node, box, far };
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+/**
+ * Every symbol and circle on the middle of its word's capitals. A browser prints
+ * each line of text and each drawing on whole pixels, every one rounded by itself,
+ * so one row was off by up to 1.7 px and the next was not. Here the word's line is
+ * moved onto a whole pixel (by less than one), and so is the drawing, whose view
+ * box takes up what is left: nothing remains to be rounded.
+ */
+export function levelSymbols(root: ParentNode): void {
+  for (const page of root.querySelectorAll<HTMLElement>('.pp-framed')) {
+    const zero = page.getBoundingClientRect().top;
+    // A row goes by its first word: a second one in another size cannot stand on a whole pixel too.
+    const rows = new Set<Element>();
+    const down = (el: HTMLElement | SVGElement, by: number) => {
+      if (Math.abs(by) < 0.02) return;
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      el.style.top = `${(parseFloat(el.style.top) || 0) + by}px`;
+    };
+    for (const mark of page.querySelectorAll<HTMLElement | SVGSVGElement>('.pp-ico > svg, .pp-stat svg, svg.lucide, .pp-circles, .pp-coins .rounded-full')) {
+      const box = mark.getBoundingClientRect();
+      const word = box.height && box.height < 25 ? wordBeside(box, mark, page) : null;
+      const type = word && letters(word.node.parentElement!);
+      let middle: number;
+      if (type) {
+        const line = word!.box.top - zero;
+        let row = word!.node.parentElement!;
+        while (row !== page && getComputedStyle(row).display.startsWith('inline')) row = row.parentElement!;
+        const whole = Math.round(line);
+        if (row !== page && !rows.has(row) && getComputedStyle(row).position !== 'absolute') down(row, whole - line);
+        rows.add(row);
+        middle = whole + type.baseline - type.cap / 2;
+      } else {
+        // No word: a symbol goes by the circle before it, a circle stays, on a whole pixel.
+        const circle = mark.closest('.pp-save')?.querySelector('.pp-circles')?.getBoundingClientRect();
+        if (!circle) continue;
+        middle = Math.round(circle.top - zero) + circle.height / 2;
+      }
+      const { top, height } = mark.getBoundingClientRect();
+      const place = Math.round(middle - height / 2);
+      down(mark, place - (top - zero));
+      if (!(mark instanceof SVGSVGElement)) continue;
+      const view = mark.viewBox.baseVal;
+      mark.dataset.view ??= String(view.y);
+      const y = Number(mark.dataset.view) - ((middle - place - height / 2) * view.height) / height;
+      mark.setAttribute('viewBox', [view.x, y, view.width, view.height].map((n) => +n.toFixed(3)).join(' '));
+    }
+  }
+}
+
 /** A library drawing by the URL the app's symbol helpers give (utils/libraryRowContent). */
 export function PrintPicture({ src }: { src: string | undefined }) {
   const svg = src ? BY_URL.get(src) : undefined;

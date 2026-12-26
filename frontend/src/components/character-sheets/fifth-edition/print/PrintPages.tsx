@@ -12,7 +12,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CARD_WIDTHS, columnLists, deckRows, packPages, shareRoom, type CardWidth, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
-import { evenSymbols, quietLineStarts } from './PrintSymbol';
+import { evenSymbols, levelSymbols, quietLineStarts } from './PrintSymbol';
 
 /** Cards that stand in rows: `head` over the first row, `again` over the rows a next page takes, a card drawn at a width. */
 export type Deck = { head: ReactNode; again: ReactNode; cards: ReadonlyArray<(width: CardWidth) => ReactNode> };
@@ -85,6 +85,7 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
     if (root.current) {
       evenSymbols(root.current);
       quietLineStarts(root.current);
+      levelSymbols(root.current);
     }
     const room = root.current?.querySelector<HTMLElement>('.pp-room')?.offsetHeight ?? 0;
     const of: Record<string, number> = {};

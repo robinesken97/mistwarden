@@ -379,7 +379,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
   const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
   const later = joinSections([
     { blocks: [actionLists(data, { extraAttack: perAction > 1, twoWeapon: mods.some(({ modifier: m }) => m.kind === 'offhandAbility'), grappleSave, casts: casting.blocks.length > 0, speed: Number.parseInt(String(fifthEditionSpeed(data, undefined, mods).value ?? data.speed), 10) || undefined })], heads: new Map() },
-    section('features', 'Features & Traits', featureText),
+    section('features', 'Features & Traits', featureText, undefined, 1),
   ]);
   const carried = equipmentSection(character, linked, itemTexts, write);
   const after = joinSections([
