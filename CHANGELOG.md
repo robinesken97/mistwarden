@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (character builder)
 - Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
+- A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
 
 ### Changed (table windows and cards)
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.

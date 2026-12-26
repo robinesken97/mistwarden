@@ -175,6 +175,8 @@ describe('armor by name', () => {
     expect(srdArmorByName('leather armor')).toEqual({ kind: 'light', base: 11 });
     expect(srdArmorByName('Studded Leather Armor')).toEqual({ kind: 'light', base: 12 });
     expect(srdArmorByName('a Shield')).toEqual({ kind: 'shield', base: 2 });
+    // The druid's starting equipment names it so.
+    expect(srdArmorByName('Wooden shield')).toEqual({ kind: 'shield', base: 2 });
     expect(srdArmorByName('Plate')).toEqual({ kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true });
     expect(srdArmorByName('+1 chain mail')).toBeUndefined();
     expect(srdArmorByName('Shield of Faith')).toBeUndefined();
