@@ -37,6 +37,8 @@ interface PlayLogProps {
   sheetName?: string;
   /** The sheet as it stands: a row's own symbol comes from it. */
   sheet?: Parameters<typeof playLogBlocks>[4];
+  /** The library's spells, for the damage type under a cast's figure. */
+  spells?: Parameters<typeof playLogBlocks>[5];
   /** Whose the sheet is: another who rolled is named in the head; none without one. */
   ownerId?: string | null;
   /** Users who are GMs of the campaign: the role's short label names them. */
@@ -94,7 +96,7 @@ const NO_EVENTS = {};
 const nothing = () => undefined;
 const loaded = async () => {};
 
-export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userId, sheetName, sheet, ownerId, gmUserIds, where, problem, onClear, defaultOpen }: PlayLogProps) {
+export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userId, sheetName, sheet, spells, ownerId, gmUserIds, where, problem, onClear, defaultOpen }: PlayLogProps) {
   const [open, setOpen] = useState(false);
   const items = useMemo(() => playLogItems(entries, events, viewerIsGm), [entries, events, viewerIsGm]);
   // A group keeps its key while the oldest entries drop off.
@@ -110,8 +112,8 @@ export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userI
         said: roll.userId === userId ? '(you rolled)' : gm ? `(${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} rolled)` : `(rolled by ${name})`,
       };
     };
-    return playLogBlocks(items, { isGm: viewerIsGm, lookup: () => null, controls: () => true, players: new Set([userId]), rolledBy }, userId, kept.current, sheet);
-  }, [items, viewerIsGm, userId, ownerId, gmUserIds, sheet]);
+    return playLogBlocks(items, { isGm: viewerIsGm, lookup: () => null, controls: () => true, players: new Set([userId]), rolledBy }, userId, kept.current, sheet, spells);
+  }, [items, viewerIsGm, userId, ownerId, gmUserIds, sheet, spells]);
   const newest = items[items.length - 1];
   // Whose the newest roll is, as this reader is sent it (the log's head): its creature, or another person's name for a plain roll.
   const subject = newest?.kind === 'roll'

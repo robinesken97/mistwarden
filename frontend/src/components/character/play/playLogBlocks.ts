@@ -9,16 +9,20 @@ import type { LogViewer } from '@/components/campaign/log/eventEntry';
 import type { LogBlock, LogRow, LogSystemLine } from '@/components/campaign/log/model';
 import { sheetBlocks } from '@/components/campaign/log/sheetLines';
 import type { FifthEditionCharacterData } from '@/types';
+import type { SpellSummary } from '@/types/spells';
+import { DAMAGE_TYPES } from '@/utils/rules/effects/model';
 import { carriedGlyph, classSymbol, itemSymbol } from '@/utils/libraryRowContent';
+import { linkedSpell } from '@/utils/libraryRows';
 import { choiceSymbol } from '@/utils/optionIcons';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { OVERCHANNEL } from '@/utils/rules/effects/castingOptions';
 import { SRD_FEATURES } from '@/utils/rules/effects/srdFeatures';
+import { damageParts } from '@/utils/spellDice';
 import type { PlayLogItem } from './playLogItems';
 import type { PlayLogEntry } from './usePlayRolls';
 
 type LineEntry = Extract<PlayLogEntry, { kind: 'line' }>;
-type Sheet = Partial<Pick<FifthEditionCharacterData, 'inventory' | 'classes'>>;
+type Sheet = Partial<Pick<FifthEditionCharacterData, 'inventory' | 'classes' | 'spellcasting'>>;
 
 /** A potion's, a carried item's or a class feature's own picture; null where the row's thing is none of them. */
 function ownSymbol(row: LogRow, sheet: Sheet | undefined): string | null {
@@ -36,10 +40,23 @@ function ownSymbol(row: LogRow, sheet: Sheet | undefined): string | null {
   return second.some((t) => t.endsWith('charges left')) ? itemSymbol('').src : null;
 }
 
+/** A cast's own line says no damage type: the sheet's linked library spell says it, else the library by name. */
+function typed(row: LogRow, sheet: Sheet | undefined, spells: readonly SpellSummary[]): LogRow {
+  const { result } = row;
+  if (row.ring.kind !== 'symbol' || row.ring.symbol.kind !== 'spell' || result?.kind !== 'figure' || result.of !== 'total') return row;
+  const name = row.name.text.toLowerCase();
+  const held = sheet?.spellcasting?.spells?.find((s) => s.name.toLowerCase() === name);
+  const spell = (held && linkedSpell(spells, held)) ?? spells.find((s) => s.name.toLowerCase() === name);
+  // shortcut: the first type only; a spell that adds two up (Flame Strike) shows one.
+  const word = damageParts(spell?.damage)[0]?.type.toLowerCase();
+  const type = DAMAGE_TYPES.find((t) => t === word);
+  return type ? { ...row, result: { ...result, of: 'damage', types: [{ type, amount: null }] } } : row;
+}
+
 const sentence = ({ key, text, timestamp }: LineEntry): LogSystemLine => ({ kind: 'system', key, at: timestamp, text: /[.!?]$/.test(text) ? text : `${text}.`, inkNumbers: true });
 
 /** `items` oldest first (playLogItems). `userId`: the viewer, whose lines these are. `kept`: as logBlocks takes it. */
-export function playLogBlocks(items: readonly PlayLogItem[], viewer: LogViewer, userId: string, kept?: Map<string, string>, sheet?: Sheet): LogBlock[] {
+export function playLogBlocks(items: readonly PlayLogItem[], viewer: LogViewer, userId: string, kept?: Map<string, string>, sheet?: Sheet, spells: readonly SpellSummary[] = []): LogBlock[] {
   const said: LogSystemLine[] = [];
   const hitDice = new Set<string>();
   const merged = items.map((item) => {
@@ -58,6 +75,6 @@ export function playLogBlocks(items: readonly PlayLogItem[], viewer: LogViewer, 
     return { ...row, ring: { ...row.ring, tone, symbol: { kind: 'item', src } } };
   };
   return sheetBlocks(merged, viewer, kept, said).map((block) => (block.kind === 'group'
-    ? { ...block, entries: block.entries.map((entry) => ({ ...entry, rows: entry.rows.map(own) })) }
+    ? { ...block, entries: block.entries.map((entry) => ({ ...entry, rows: entry.rows.map((row) => typed(own(row), sheet, spells)) })) }
     : block));
 }

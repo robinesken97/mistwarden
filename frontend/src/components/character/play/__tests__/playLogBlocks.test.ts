@@ -6,6 +6,7 @@ import { lineText } from '@/utils/logLine';
 import { castText } from '@/utils/sheetMechanics';
 import { carriedGlyph, classSymbol, itemSymbol } from '@/utils/libraryRowContent';
 import { choiceSymbol } from '@/utils/optionIcons';
+import type { SpellSummary } from '@/types/spells';
 import { playLogBlocks } from '../playLogBlocks';
 import { playLogItems } from '../playLogItems';
 import { PLAY_LOG_LIMIT, type PlayLogEntry } from '../usePlayRolls';
@@ -171,6 +172,14 @@ describe('playLogBlocks', () => {
     const all = blocks([roll(1, '1d20+3', 17), line(2, castText('Fireball', { level: 3 }, '8d6 = 27')), roll(3, '1d20', 5)]);
     expect(groups(all)).toHaveLength(1);
     expect(rows(all).map((r) => r.key)).toEqual(['r1', 'l2', 'r3']);
+  });
+
+  it('puts the spell\'s damage type under a cast\'s figure, from the sheet\'s link or the library by name', () => {
+    const spells = [{ id: 's1', name: 'Fireball', damage: '8d6 fire' }, { id: 's2', name: 'Vampiric Touch', damage: '3d6 necrotic' }] as SpellSummary[];
+    const sheet = { spellcasting: { spells: [{ name: 'Boom', librarySpellId: 's1' }] } } as never;
+    const entries = [castText('Boom', { level: 3 }, '8d6 = 27'), castText('Vampiric Touch', { level: 3 }, '3d6 = 12 · heals 1d8+3 = 9'), castText('Light', null, '1d4 = 2')].map((t, i) => line(i + 1, t));
+    const results = rows(playLogBlocks(playLogItems(entries, {}, true), viewer, 'u1', undefined, sheet, spells)).map((r) => r.result?.kind === 'figure' && [r.result.of, r.result.types.map((t) => t.type)]);
+    expect(results).toEqual([['damage', ['fire']], ['damage', ['necrotic']], ['heal', []], ['total', []]]);
   });
 
   it('loses nothing of a full log', () => {

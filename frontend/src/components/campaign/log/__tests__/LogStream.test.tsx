@@ -9,7 +9,7 @@ import { rollEntry } from '../rollEntry';
 import { rollDice } from '@/utils/dice-parser';
 import { statesBelow } from '../LogRow';
 import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
-import { Cut } from '../parts';
+import { Cut, LogRing } from '../parts';
 import { EVENING, LONG, STATES, openable } from '@/pages/dev/logRows/samples';
 
 const row = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-log-row="${key}"]`)!;
@@ -299,5 +299,12 @@ describe('a creature\'s own attack in the log', () => {
     // One in each row's ring and one in its second line.
     expect(fangs.length).toBeGreaterThanOrEqual(2);
     expect(container.querySelectorAll('.lucide-sword')).toHaveLength(0);
+  });
+});
+
+describe('a thing\'s own die in the ring', () => {
+  it('is 22 px like the ring\'s other symbols', () => {
+    const { container } = render(createElement(LogRing, { ring: { kind: 'symbol', symbol: { kind: 'die', faces: 8, own: true }, tone: 'plain' }, name: 'Hit Die' }));
+    expect(container.querySelector<SVGElement>('svg[data-die]')?.style.width).toBe('1.375rem');
   });
 });

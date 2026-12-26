@@ -132,7 +132,7 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
             ? <DamageTypeIcon type={symbol.type} size={head ? 14 : 24} />
             : symbol.kind === 'die' && symbol.own && symbol.faces !== null
             // The size and ink of the ring's other symbols, smaller in a narrow log like them.
-            ? <DieIcon face={symbol.faces as DieFace} size={head ? 14 : 24} className={cn('text-inherit', !head && '@max-[23.125rem]/log:size-5!')} />
+            ? <DieIcon face={symbol.faces as DieFace} size={head ? 14 : 22} className={cn('text-inherit', !head && '@max-[23.125rem]/log:size-5!')} />
             : <Icon strokeWidth={1.6} className={iconClass} />}
       </SymbolDisc>
     </span>
