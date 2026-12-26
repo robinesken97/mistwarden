@@ -19,6 +19,16 @@ interface CustomRollFooterProps {
 /** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
 export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
 
+/**
+ * A roll's row; in the compact layout's sheet, 44 px tall or more. Its hover fill is drawn inside it, so that it stays 8 px
+ * clear of the group head over the first row.
+ */
+export const rollRow = (compact: boolean) =>
+  `w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink text-left relative isolate after:absolute after:inset-x-2 after:-z-10 after:rounded-lg after:transition-colors hover:after:bg-fill ${compact ? 'min-h-11 after:inset-y-2' : 'after:inset-y-[.3125rem]'}`;
+
+/** The rows of one group: a hairline between each two, on the text's lines. */
+export const ROLL_ROWS = '[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:inset-x-4 [&>*+*]:before:top-0 [&>*+*]:before:border-t [&>*+*]:before:border-hairline';
+
 /** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
 export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
 
@@ -49,11 +59,11 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
   };
 
-  // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. No line of its own over the head:
-  // the sections fade out above it (PICKER_SCROLL).
+  // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. The line over it ends the list,
+  // so that no group head scrolled out of the list stands on this one.
   return (
-    <div className="fields-mid flex shrink-0 flex-col gap-3 px-4 pb-4">
-      <BlockHeader as="div" tone="sub" className="[--sub-above:1rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
+    <div className="fields-mid flex shrink-0 flex-col gap-3 border-t border-hairline px-4 pb-4">
+      <BlockHeader as="div" tone="sub" className="[--sub-above:.75rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
       {/* One low row, so that it stays pinned and leaves the list its room on a phone. */}
       <div className="flex items-end gap-u8">
         <Field label="Dice" className="min-w-0 flex-1">

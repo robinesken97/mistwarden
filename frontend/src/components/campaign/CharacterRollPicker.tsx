@@ -52,7 +52,7 @@ import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks, useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
-import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL, ROLL_ROWS, rollRow } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -129,10 +129,6 @@ interface SectionProps {
   failsFor?: (option: RollOption) => { reason: string; fail?: () => void } | null;
 }
 
-/** A roll's row; in the compact layout's sheet, 44 px tall or more. */
-const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left';
-const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
-
 /** The choice that rolls in the mode the character's conditions give. */
 const RULES_LABEL = 'As the rules say';
 
@@ -143,32 +139,34 @@ const Section: React.FC<SectionProps> = ({ title, rolls, inventory, mode: _mode,
     // The last row's own air counts to the 28 px over the next head.
     <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
       <BlockHeader tone="sub" as="h4" className={cn('px-4', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
-      {rolls.map((opt, i) => {
-        const fails = failsFor?.(opt);
-        const row = (
-          <button
-            key={i}
-            onClick={() => onRoll(opt)}
-            className={rollRow(compact)}
-            title={fails && !fails.fail ? `Automatic failure: ${fails.reason}` : undefined}
-          >
-            <RollRowSymbol option={opt} inventory={inventory} />
-            <span className="flex-1">{opt.label}</span>
-            {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-sm font-semibold text-danger-ink">fails: {fails.reason}</span>}
-          </button>
-        );
-        if (!fails?.fail) return row;
-        // Suggest: the roll, or Fail as the rules say; the player chooses.
-        return (
-          <div key={i} className="flex items-center">
-            {row}
-            <button type="button" data-autofail-button onClick={fails.fail} title={`Log an automatic failure: ${fails.reason}`}
-              className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-sm font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11' : 'min-h-7'} pointer-coarse:min-h-11 pointer-coarse:text-base`}>
-              <span className="[text-box:trim-both_cap_alphabetic]">Fail</span>
+      <div className={ROLL_ROWS}>
+        {rolls.map((opt, i) => {
+          const fails = failsFor?.(opt);
+          const row = (
+            <button
+              key={i}
+              onClick={() => onRoll(opt)}
+              className={rollRow(compact)}
+              title={fails && !fails.fail ? `Automatic failure: ${fails.reason}` : undefined}
+            >
+              <RollRowSymbol option={opt} inventory={inventory} />
+              <span className="flex-1">{opt.label}</span>
+              {fails && !fails.fail && <span data-autofail-note className="shrink-0 text-sm font-semibold text-danger-ink">fails: {fails.reason}</span>}
             </button>
-          </div>
-        );
-      })}
+          );
+          if (!fails?.fail) return row;
+          // Suggest: the roll, or Fail as the rules say; the player chooses.
+          return (
+            <div key={i} className="flex items-center">
+              {row}
+              <button type="button" data-autofail-button onClick={fails.fail} title={`Log an automatic failure: ${fails.reason}`}
+                className={`mr-3 inline-flex shrink-0 items-center rounded-full border border-danger/50 px-2.5 text-sm font-semibold text-danger-ink hover:bg-danger/10 ${compact ? 'min-h-11' : 'min-h-7'} pointer-coarse:min-h-11 pointer-coarse:text-base`}>
+                <span className="[text-box:trim-both_cap_alphabetic]">Fail</span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };
@@ -367,7 +365,7 @@ export default function CharacterRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
           <Select aria-label="Roll mode" value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn(MODE_SELECT, chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
             {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => <option key={m} value={m}>{m === 'rules' ? RULES_LABEL : modeLabels[m]}</option>)}
@@ -465,7 +463,7 @@ export default function CharacterRollPicker({
   if (compact) {
     return (
       <BottomSheet open icon={Dices} title={`Roll for ${characterName}`} height="full" onClose={onClose}>
-        <div className="flex h-full min-h-0 flex-col">{body}</div>
+        <div className="mt-4 flex h-[calc(100%-1rem)] min-h-0 flex-col border-t border-hairline">{body}</div>
       </BottomSheet>
     );
   }

@@ -143,7 +143,8 @@ describe('the popovers off the compact layout', () => {
     const rows = screen.getAllByRole('button').filter((b) => b.className.includes('px-4 py-1.5'));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.className).toBe('w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left');
+      expect(row.className).toContain('px-4 py-1.5');
+      expect(row.className).not.toContain('min-h-11');
     }
     expect(screen.queryByRole('dialog')).toBeNull();
   });
