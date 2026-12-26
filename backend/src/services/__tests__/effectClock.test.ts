@@ -82,7 +82,7 @@ beforeAll(async () => {
     conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
   });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Crypt', fogEnabled: false, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
     tokens: toJson([tok('tokA', { characterId: charA, controlledBy: playerId, type: 'player' }), tok('gob'), tok('ogre', { statBlock: { damageImmunities: 'poison', damageResistances: 'bludgeoning, piercing, and slashing from nonmagical attacks' } }), tok('bystander'),
       // Saves that cannot miss DC 13, or make DC 30.
       tok('webbed', { statBlock: { savingThrows: { dex: 2, str: 0 } } }), tok('free', { statBlock: { savingThrows: { dex: 2, str: 0 } } }),

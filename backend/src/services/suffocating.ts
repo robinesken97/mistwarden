@@ -15,17 +15,16 @@
  * `suffocating` on the effect is the server's: validators/effects.ts drops it from anything sent, so no `effect.apply` makes one.
  */
 
+import { placedTokens } from './fogCover';
 import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { readTokens } from '../utils/prisma-json';
 import { abilityModifier, sheetAbilityScore } from '../utils/rules/fifthEdition';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { chokingRounds, chokingState, holdBreathSeconds } from '../utils/rules/worldRules';
 import type { BreathOut } from '../validators/suffocating';
-import type { Token } from '../websocket/shared';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
 // Cycles (effectClock.ts runs suffocatingTurns), used at call time only.
@@ -48,17 +47,11 @@ export const isSuffocating = (row: { effect: unknown }): boolean => (row.effect 
 /** A score's modifier, or null where there is no score. */
 const modifierOf = (score: unknown): number | null => (typeof score === 'number' && Number.isFinite(score) ? abilityModifier(score) : null);
 
-/** Every token of the campaign's maps with the map it is on. */
-async function tokensOf(campaignId: string): Promise<Array<{ mapId: string; token: Token }>> {
-  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
-  return maps.flatMap((m) => readTokens(m.tokens).map((token) => ({ mapId: m.id, token: token as Token })));
-}
-
 /** The DM's mark. Answers the rounds it survives, and how long it could have held its breath before. */
 export async function markOutOfBreath(io: Server, member: EffectMember, { tokenId }: BreathOut): Promise<EffectOutcome<{ id: string; hidden: boolean; constitutionModifier: number; rounds: number; holdBreathSeconds: number }>> {
   if (member.role !== 'GM') return refuse('Only the DM can mark a creature as out of breath');
   const { campaignId } = member;
-  const token = (await tokensOf(campaignId)).find((t) => t.token.id === tokenId)?.token;
+  const token = (await placedTokens(campaignId)).find((t) => t.token.id === tokenId)?.token;
   if (!token) return refuse('Token not found');
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } }) : null;
   if (character && character.gameSystem !== 'FIFTH_EDITION') return refuse('Not a 5E character');
@@ -95,7 +88,7 @@ export async function markOutOfBreath(io: Server, member: EffectMember, { tokenI
 
 /** Take the row's creature to 0 hit points as damage does, by the character `by` where one did it (services/combatEvents.ts); what became of it. A form that drops ends and leaves the character standing, as any damage to it does. */
 export async function dropToZero(io: Server, campaignId: string, row: Pick<Row, 'targetCharacterId' | 'targetTokenId'>, by: string | null = null): Promise<'dropped' | 'formEnded' | 'endured' | 'byHand'> {
-  const at = (await tokensOf(campaignId)).find(({ token }) => (row.targetCharacterId ? token.characterId === row.targetCharacterId : token.id === row.targetTokenId));
+  const at = (await placedTokens(campaignId)).find(({ token }) => (row.targetCharacterId ? token.characterId === row.targetCharacterId : token.id === row.targetTokenId));
   const creature = row.targetCharacterId ? { characterId: row.targetCharacterId } : at?.token;
   if (!creature) return 'byHand';
   let kept = false;
@@ -114,7 +107,7 @@ export async function dropToZero(io: Server, campaignId: string, row: Pick<Row, 
     // Relentless Endurance, Undead Fortitude: 1 hit point instead of 0, and not taken again at once.
     if (kept) return 'endured';
   }
-  const after = await hitPointsOf(campaignId, row.targetCharacterId ? creature : (await tokensOf(campaignId)).find(({ token }) => token.id === row.targetTokenId)?.token ?? creature);
+  const after = await hitPointsOf(campaignId, row.targetCharacterId ? creature : (await placedTokens(campaignId)).find(({ token }) => token.id === row.targetTokenId)?.token ?? creature);
   return after && after.hp.current <= 0 ? 'dropped' : 'byHand';
 }
 

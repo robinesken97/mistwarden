@@ -1,9 +1,8 @@
 // Added for Mistwarden on 2026-12-26.
 /**
- * One rule for what a player's screen draws (services/effects.ts drawnBy): a creature under the map's manual fog, which a
- * player's page holds and does not draw, is to every message, card, name and id as one the player is not sent. Each case runs
- * with the creature under the fog and with the fog lifted; a member's own creatures stay theirs, and a map without that fog
- * reads as before. What an unfogged creature tells is the counterpart in each.
+ * One rule for what a player is sent and told (services/effects.ts seenBy): a creature under the map's manual fog is to every
+ * message, card, name and id as one the DM has hidden. Each case runs with the creature under the fog, hidden by hand and with
+ * the fog lifted; a member's own creatures stay theirs, and a map without that fog reads as before. What an unfogged creature tells is the counterpart in each.
  *
  * SRD 5.1: Counterspell, Hellish Rebuke, Opportunity Attacks, Pack Tactics, Hunter's Mark.
  * Requires PostgreSQL at DATABASE_URL.
@@ -21,7 +20,7 @@ import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { pastCombatEvents } from '../../services/combatEvents';
-import { drawnBy, memberToldLevel, resolveTargets, seenBy, sentAndDrawn, type EffectView } from '../../services/effects';
+import { memberToldLevel, resolveTargets, seenBy, type EffectView } from '../../services/effects';
 import { creatureToldTo, sheetNamedTo, tokenNamesSentTo } from '../../services/sheetHp';
 import { everyPlayerSees, playersSeeing } from '../../services/forcedMove';
 import { followSight } from '../../services/mapAreas';
@@ -68,6 +67,12 @@ const fogOver = (...under: Array<[number, number]>) => {
   const revealed = new Array(400).fill(true);
   for (const [x, y] of under) revealed[(19 - y) * 20 + x] = false;
   return prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 20, cellPx: 50, revealed }) } });
+};
+/** As the DM hides these by hand: whoever stands in one of the squares. */
+const hideAt = async (...under: Array<[number, number]>) => {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  const at = (t: Tok) => under.some(([x, y]) => t.position.x === x && t.position.y === y);
+  return prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false, tokens: toJson((map.tokens as unknown as Tok[]).map((t) => (at(t) ? { ...t, visible: false } : t))) } });
 };
 const noFog = () => prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false, fogData: Prisma.DbNull } });
 
@@ -167,9 +172,10 @@ beforeEach(async () => {
   clear();
 });
 
-/** Under the fog, with the fog lifted from it, and on a map without that fog. */
+/** Under the fog, hidden by hand (the same in everything), with the fog lifted from it, and on a map without that fog. */
 const STATES = [
   { state: 'under the fog', drawn: false, set: (...at: Array<[number, number]>) => fogOver(...at) },
+  { state: 'hidden by the DM', drawn: false, set: (...at: Array<[number, number]>) => hideAt(...at) },
   { state: 'with the fog lifted', drawn: true, set: () => fogOver([15, 15]) },
   { state: 'on a map without such fog', drawn: true, set: () => noFog() },
 ] as const;
@@ -187,8 +193,7 @@ describe.each(STATES)('a creature $state', ({ drawn, set }) => {
     else await until(() => all('gm', 'combat.area').length === 1, 'the cast');
     await quiet();
     expect(offers('alice')).toEqual(drawn ? ['Orc casts a spell.'] : []);
-    // The order lists every creature of the fight, one they do not see too.
-    if (!drawn) for (const who of ['alice', 'bob', 'spec'] as const) expect(JSON.stringify(heard[who].filter(([e]) => e !== 'initiative.state'))).not.toMatch(/Orc|"orc"|Fireball|reaction\./);
+    if (!drawn) for (const who of ['alice', 'bob', 'spec'] as const) expect(JSON.stringify(heard[who])).not.toMatch(/Orc|"orc"|Fireball|reaction\./);
   });
 
   it('damages a player\'s creature: the card "damages you" only where it is drawn', async () => {
@@ -203,14 +208,24 @@ describe.each(STATES)('a creature $state', ({ drawn, set }) => {
 
   it('asks for a save: the DM\'s card has its true name, the player\'s only where it is drawn', async () => {
     await cover();
-    const { eventId } = await fireball(['pc']);
+    // Shown to the table by the DM: by itself the cast of one no player knows of is the DM's alone.
+    const { eventId } = await fireball(['pc'], { secret: false });
     await until(() => (['gm', 'alice'] as const).every((who) => all(who, 'combat.save.prompt').length === 1), 'the cards');
     const card = (who: Who) => all<CombatSavePrompt>(who, 'combat.save.prompt')[0];
     expect(card('gm')).toMatchObject({ eventId, by: 'Orc', spell: 'Fireball' });
     expect(card('alice')).toMatchObject({ eventId, by: drawn ? 'Orc' : UNKNOWN, spell: drawn ? 'Fireball' : null });
   });
 
-  it('is the source of an effect and its mark: named only where it is drawn, the row itself stays with the page', async () => {
+  it('casts at a player by itself: the DM\'s alone, unless the table knows of it', async () => {
+    await cover();
+    const { eventId } = await fireball(['pc']);
+    await until(() => !!last('gm', eventId!), 'the event');
+    await quiet();
+    expect(all('alice', 'combat.save.prompt')).toHaveLength(drawn ? 1 : 0);
+    for (const who of ['alice', 'bob', 'spec'] as const) expect(!!last(who, eventId!)).toBe(drawn);
+  });
+
+  it('is the source of an effect and its mark: named, and its own rows sent, only where it is drawn', async () => {
     await cover();
     const put = (payload: object) => ask('gm', 'effect.apply', payload);
     expect(await put({ targets: [{ tokenId: 'pc' }], sourceTokenId: 'orc', effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, spellLevel: 2, modifiers: [{ kind: 'condition', condition: 'poisoned' }] } })).toMatchObject({ ok: true });
@@ -222,8 +237,7 @@ describe.each(STATES)('a creature $state', ({ drawn, set }) => {
       expect(bane.effect.source.name).toBe(drawn ? 'Bane' : 'Unknown');
       expect(bane.sourceTokenId).toBe(drawn ? 'orc' : undefined);
       expect(bane.effect.spellLevel).toBe(drawn ? 2 : undefined);
-      // What the page holds on the token stays in step with it.
-      expect(rows.some((r) => r.targetTokenId === 'orc')).toBe(true);
+      expect(rows.some((r) => r.targetTokenId === 'orc')).toBe(drawn);
     }
     const row = (await prisma.activeEffect.findMany({ where: { campaignId, sourceTokenId: 'orc' } }))[0];
     expect(await memberToldLevel(player('alice'), row)).toBe(drawn);
@@ -270,7 +284,7 @@ describe.each(STATES)('a creature $state', ({ drawn, set }) => {
     expect([...(await followSight(campaignId, [{ followTokenId: 'orc' }]))!.values()].map((s) => s.has('orc'))).toEqual([drawn, drawn, drawn]);
     expect((await storedFight(campaignId, fightMoment(campaignId)!, { userId: ids.gm, tokenId: 'orc' })).toldToken?.sort()).toEqual([ids.gm, ...some(others)].sort());
     expect([...(await shownTo(campaignId, [player('alice')])).get(ids.alice)!].includes('orc')).toBe(drawn);
-    expect((await moveSight(campaignId, mapId, { userId: ids.alice, role: 'PLAYER' }, ['orc']))!.mover!.shown.has('orc')).toBe(drawn);
+    expect((await moveSight(campaignId, mapId, { userId: ids.alice, role: 'PLAYER' }, ['orc']))!.mover!.has('orc')).toBe(drawn);
     expect((await resolveTargets(player('alice'), [{ characterId: wardenId }])).ok).toBe(drawn);
     expect((await resolveTargets(player('alice'), [{ tokenId: 'orc' }])).ok).toBe(drawn);
   });
@@ -283,6 +297,7 @@ describe.each(STATES)('a creature $state', ({ drawn, set }) => {
     expect(await usedOnBefore(campaignId, aliceId, 'Balm', { characterId: wardenId, tokenId: 'warden2' }, { userId: ids.alice, role: 'PLAYER' })).toBe(drawn ? 'known' : 'unknown');
     // The one in the open keeps its name from the players: only the other could tell it.
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...tokens()[3], id: 'warden2', position: { x: 12, y: 12 }, nameHidden: true }]) } });
+    await cover();
     expect(await sheetNamedTo(campaignId, wardenId)).toEqual(drawn ? undefined : { list: [], all: false });
   });
 
@@ -333,11 +348,11 @@ describe('a move out of a reach and into one', () => {
     expect(offers('gm')).toEqual(cards);
   });
 
-  it('leaves the creatures of the DM as they are: the fog is laid over the players\' screens alone', async () => {
+  it('leaves nobody a card where the DM alone knows of both: as for one hidden by hand', async () => {
     await setTokens({ orc: { position: { x: 5, y: 4 }, disposition: 'friendly' } });
     await fogOver([5, 4]);
     await move(12, 4);
-    expect(offers('gm')).toEqual(['Orc leaves your reach.']);
+    expect(offers('gm')).toEqual([]);
     expect(offers('alice')).toEqual([]);
   });
 
@@ -354,6 +369,32 @@ describe('a move out of a reach and into one', () => {
     await fog();
     await move(1, 3);
     expect(offers('alice')).toEqual(cards);
+  });
+});
+
+describe('the attack of an opportunity on one that has left into the fog', () => {
+  const PACK = { name: 'Pack Tactics', description: 'The wolf has advantage on an attack roll against a creature if at least one of its allies is within 5 feet of the creature and the ally isn\'t incapacitated.' };
+  // Bob's hound stands beside the orc, and so does Aldra, its ally; the warden, the orc's, may shield it where `guarded`.
+  it.each([['at once', false], ['after another reaction was asked about first', true]] as const)('%s: judged where it stood when it left', async (_, guarded) => {
+    await setTokens({ orc: { position: { x: 2, y: 1 } }, hound: { position: { x: 3, y: 1 }, statBlock: { ac: 12, traits: [PACK] } }, warden: { position: { x: 2, y: 2 } } });
+    if (guarded) await setSheet(wardenId, { ...plain(), featuresAndTraits: [{ name: 'Fighting Style: Protection' }], inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }] });
+    await fogOver([12, 1]);
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 12, y: 1 });
+    const card = () => all<ReactionOffer>('bob', 'reaction.offer').find((o) => o.reactorTokenId === 'hound');
+    await until(() => !!card(), 'the card');
+    expect((await seenBy(campaignId, members())).get(ids.bob)!.tokenIds.has('orc')).toBe(false);
+    expect(await ask('bob', 'reaction.resolve', { id: card()!.id, choice: 'use' })).toMatchObject({ ok: true });
+    const { ok, eventId, error } = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hound', targetTokenId: 'orc', roll: { expression: '1d20+5' }, damage: { expression: '1d4' } });
+    expect({ ok, error }).toEqual({ ok: true, error: undefined });
+    if (guarded) {
+      const guard = () => all<ReactionOffer>('gm', 'reaction.offer').find((o) => o.reactorTokenId === 'warden' && o.kind === 'event');
+      await until(() => !!guard(), 'the other card');
+      expect(last('gm', eventId!)?.roll ?? null).toBeNull();
+      expect(await ask('gm', 'reaction.resolve', { id: guard()!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    }
+    await until(() => !!last('gm', eventId!)?.roll, 'the roll');
+    expect(last('gm', eventId!)!.roll!.mode).toBe('advantage');
   });
 });
 
@@ -451,7 +492,7 @@ describe('a member\'s own creature under the fog', () => {
     const name = (who: Who) => all<{ characterName: string }>(who, 'dice.rolled')[0].characterName;
     expect([name('gm'), name('bob')]).toEqual(['Hound', 'Hound']);
     expect([name('alice'), name('spec')]).toEqual([UNKNOWN, UNKNOWN]);
-    const drawn = await drawnBy(campaignId, members());
+    const drawn = await seenBy(campaignId, members());
     expect(drawn.get(ids.bob)!.tokenIds).toEqual(new Set(['pc', 'bob', 'orc', 'warden', 'hound']));
     expect(drawn.get(ids.alice)!.tokenIds).toEqual(new Set(['pc', 'orc', 'warden']));
     expect(drawn.get(ids.spec)!.characterIds).toEqual(new Set([aliceId, wardenId]));
@@ -460,7 +501,7 @@ describe('a member\'s own creature under the fog', () => {
   it('counts by its character too, where somebody else moves the token', async () => {
     await setTokens({ bob: { controlledBy: null } });
     await fogOver([8, 1]);
-    const drawn = await drawnBy(campaignId, members());
+    const drawn = await seenBy(campaignId, members());
     expect([ids.alice, ids.bob, ids.spec].map((id) => drawn.get(id)!.tokenIds.has('bob'))).toEqual([false, true, false]);
   });
 
@@ -483,7 +524,7 @@ describe('an outline a member has only from a reload', () => {
     await fogOver(...orc);
     // Applied by hand, so that the outline stands until then.
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
-    const { eventId } = await fireball(['warden']);
+    const { eventId } = await fireball(['warden'], { secret: false });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the event');
     await until(() => (['alice', 'spec'] as const).every((who) => !!last(who, eventId!)), 'the event at the players');
     for (const who of ['alice', 'spec'] as const) expect(last(who, eventId!)).not.toHaveProperty('area');
@@ -498,7 +539,8 @@ describe('an outline a member has only from a reload', () => {
     expect(all('spec', 'combat.event')).toHaveLength(before);
     const rows = await prisma.combatEvent.findMany({ where: { id: eventId } });
     const past = async (who: 'alice' | 'spec') => (await pastCombatEvents(campaignId, { userId: ids[who], role: who === 'spec' ? 'SPECTATOR' : 'PLAYER' }, rows)).sent.get(eventId!);
-    expect(await past('alice')).toMatchObject({ actor: { name: 'Orc' } });
+    // As it was told: cast by one no player knew of, so unnamed since.
+    expect(await past('alice')).toMatchObject({ actor: { name: UNKNOWN } });
     expect(await past('alice')).not.toHaveProperty('area');
   });
 
@@ -525,9 +567,8 @@ describe('what it costs', () => {
       for (const under of [[[5, 1]], []] as Array<Array<[number, number]>>) {
         await fogOver(...under);
         map.mockClear(); characters.mockClear();
-        const { seen, drawn } = await sentAndDrawn(campaignId, members());
-        expect(seen.get(ids.alice)!.tokenIds.has('orc')).toBe(true);
-        expect(drawn.get(ids.alice)!.tokenIds.has('orc')).toBe(under.length === 0);
+        const seen = await seenBy(campaignId, members());
+        expect(seen.get(ids.alice)!.tokenIds.has('orc')).toBe(under.length === 0);
         counts.push([map.mock.calls.length, characters.mock.calls.length]);
       }
       expect(counts).toEqual([[1, 1], [1, 1]]);
@@ -541,11 +582,6 @@ describe('what it costs', () => {
     const { position: _position, ...nowhere } = tokens()[2];
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens().filter((t) => t.id !== 'orc'), nowhere]) } });
     await fogOver([15, 15]);
-    expect((await drawnBy(campaignId, members())).get(ids.alice)!.tokenIds).toEqual(new Set(['pc', 'bob', 'warden', 'hound']));
-  });
-
-  it('leaves seenBy as what the page holds', async () => {
-    await fogOver([5, 1]);
-    expect((await seenBy(campaignId, members())).get(ids.spec)!.tokenIds.has('orc')).toBe(true);
+    expect((await seenBy(campaignId, members())).get(ids.alice)!.tokenIds).toEqual(new Set(['pc', 'bob', 'warden', 'hound']));
   });
 });

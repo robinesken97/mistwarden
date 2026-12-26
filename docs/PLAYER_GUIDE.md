@@ -419,7 +419,7 @@ On a phone or a tablet some controls are bigger than on a computer, at least 44 
 
 ### Two creatures can't stand in the same square
 
-Try to finish a move on a square somebody is already standing in and the move is refused, with a note saying who is in the way, or "Someone" for a creature hidden from you under fog. That matches the rules: you can move *past* another creature, but you can't end your move on top of one.
+Try to finish a move on a square somebody is already standing in and the move is refused, with a note saying who is in the way. That matches the rules: you can move *past* another creature, but you can't end your move on top of one.
 
 A creature at **zero hit points** is the exception. It's drawn faded to show it's down, and you can move onto its square — the body stays there marking where it fell without getting in the way of the fight. That only works when you can see its hit points: another player's character, or a creature whose HP bar the DM has turned on. A creature whose hit points the DM keeps hidden looks standing to you until the DM removes it.
 
@@ -451,7 +451,7 @@ Areas open up as you explore. If your DM is using **dynamic lighting** as well, 
 
 Things worth knowing:
 
-- **Creatures standing in hidden areas are invisible to you** — including their tokens, and including their turn marker during combat. If the initiative tracker shows a creature you can't find on the map, that's deliberate. Something is out there. A creature the DM has hidden is not listed at all until they reveal it, and neither is one on a map the DM hasn't switched to, or on the other plane when your DM uses the spirit realm.
+- **Creatures standing in hidden areas are invisible to you** — including their tokens, and including their place in the initiative tracker, until your DM reveals the square. If the tracker shows a creature you can't find on the map, it stands in the dark, out of your sight. A creature the DM has hidden is not listed until they reveal it either, and neither is one on a map the DM hasn't switched to, or on the other plane when your DM uses the spirit realm.
 - **You can't reveal fog yourself.** Only the DM can, so there's nothing you can accidentally break by moving around.
 - **With dynamic lighting on, you see through the tokens you control.** If you control none on the map, the whole map is black and a line at its foot says **You have no token on this map to see through. Ask your DM for one.** Your DM can give you control of a token, and the line goes. In the spirit realm only a token there counts, so the line says the same about the spirit realm.
 - **You open and close the doors you can see.** Click a door to open or close it, or right-click it for **Open Door** or **Close Door**. With dynamic lighting on, that means a door your character can see: one in the dark, or behind a wall, can't be clicked until you can see it. With fog of war on, it means a door beside a square the DM has revealed to you. A locked door looks like any closed door until you try it, and then you are told it is locked. Nor can you move your token through a locked door: the move is refused. Drag it round the door through an open way and the move is taken. A door your character cannot see is not named: you are only told that something blocks the way. A door your own character shut with Arcane Lock opens for you, and for the creatures you named, as an unlocked one does. To cast Knock on a door, tell the DM: they cast it for you.
@@ -563,7 +563,7 @@ The **Initiative** tab shows the turn order. As the DM adds combatants they appe
 *Screenshot pending — Initiative tracker during combat.*
 
 You'll see:
-- **The combatants in the fight**, in order, highest initiative first. A creature isn't listed while the DM has it hidden, while it stands on a map the DM hasn't switched to, or while it is on the other plane when your DM uses the spirit realm; one that is merely out of your sight, in the dark or under fog, is listed
+- **The combatants in the fight**, in order, highest initiative first. A creature isn't listed while the DM has it hidden, while it is under fog of war (the party's characters stay listed), while it stands on a map the DM hasn't switched to, or while it is on the other plane when your DM uses the spirit realm; one that is merely out of your sight, in the dark, is listed
 - **Current turn** highlighted
 - **HP** for a creature once the DM has turned its HP bar on, and for any creature token you control; it follows the token as the DM changes it. Your own character's hit points are on your sheet and in the **Party** tab, not in the tracker
 

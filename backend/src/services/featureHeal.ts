@@ -24,6 +24,7 @@
  *   shortcut: a creature's room up to half of its maximum is read just before it is healed, not under the same lock.
  */
 
+import { placedTokens } from './fogCover';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -31,7 +32,7 @@ import logger from '../utils/logger';
 import { isPoisonOrDisease, readStateId } from '../utils/afflictions';
 import { rollDice } from '../utils/dice-parser';
 import { collectSheetFeatures } from '../utils/featureEntries';
-import { readTokens, toJson } from '../utils/prisma-json';
+import { toJson } from '../utils/prisma-json';
 import { sheetConditions } from '../utils/sheetConditions';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { featureHealOf, healExpression, healPointsLeft, healsNothing, healSpent } from '../utils/rules/effects/heal';
@@ -52,7 +53,7 @@ import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { drawnBy, endRows, inForce, resolveTargets, sendEffectsState } from './effects';
+import { seenBy, endRows, inForce, resolveTargets, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
@@ -75,12 +76,6 @@ const refuse = (error: string, ask?: 'range' | 'cures') => ({ ok: false as const
 type PlacedToken = { token: Token; mapId: string };
 /** `at`: the tokens it is measured to: those named, else the character's that the asker is sent. */
 interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; at: PlacedToken[]; characterId: string | null; points: number; cures: number; /** The spell it ends, settled before anything is spent (`spellToEnd`); null for none. */ spell?: string | null }
-/** Every token of the campaign's maps, those of the map shown first. */
-async function placedTokens(campaignId: string): Promise<PlacedToken[]> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, maps: { select: { id: true, tokens: true } } } });
-  return (campaign?.maps ?? []).sort((a, b) => Number(b.id === campaign!.currentMapId) - Number(a.id === campaign!.currentMapId))
-    .flatMap((m) => readTokens(m.tokens).map((token) => ({ token, mapId: m.id })));
-}
 
 const once = answeredOnce<HealAnswer>();
 const queues = new Map<string, Promise<unknown>>();
@@ -286,7 +281,7 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
   if (feature.to !== 'several' && targets.length > 1) return refuse('That heals one creature');
   if (feature.points === undefined && targets.some((t) => t.points !== undefined)) return refuse('That heals what its dice give: there are no points to choose');
   if (targets.some((t) => t.cures) && !feature.cure) return refuse('That ends no disease or poison');
-  const sent = member.role === 'GM' ? null : (await drawnBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId)?.tokenIds ?? new Set<string>();
+  const sent = member.role === 'GM' ? null : (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId)?.tokenIds ?? new Set<string>();
   const patients = new Map<string, Patient>();
   for (const { tokenId, characterId, points = 0, cures = 0 } of targets) {
     const resolved = await resolveTargets(member, [tokenId ? { tokenId } : { characterId: characterId! }]);
@@ -320,11 +315,11 @@ async function questions(member: HealMember, feature: FeatureHeal, patients: rea
   return null;
 }
 
-/** The spells on a creature as its user reads them: a player none that is hidden, nor any on a creature not drawn for them (effects.ts drawnBy). */
+/** The spells on a creature as its user reads them: a player none that is hidden, nor any on a creature they are not sent (effects.ts seenBy). */
 async function spellsSeen(member: HealMember, feature: FeatureHeal, patient: Patient): Promise<Ailment[]> {
   const spells = await ailmentsOf(prisma, member.campaignId, feature, patient);
   if (member.role === 'GM') return spells;
-  const seen = (await drawnBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId);
+  const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId);
   const { characterId } = patient;
   const reads = characterId ? seen?.characterIds.has(characterId) === true || !!(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))
     : !!patient.token && seen?.tokenIds.has(patient.token.id) === true;

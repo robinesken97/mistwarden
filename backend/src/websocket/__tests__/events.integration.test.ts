@@ -136,6 +136,7 @@ beforeAll(async () => {
     data: {
       campaignId,
       name: 'WS Test Map',
+      fogEnabled: false,
       imageUrl: '/api/assets/maps/placeholder',
       baseLayerUrl: '/api/assets/maps/placeholder',
       width: 30,
@@ -589,6 +590,7 @@ describe('initiative', () => {
   // who is in the fight, the order, whose turn it is — stays with the GM.
   describe('a player rolling their own initiative', () => {
     it('is allowed once the DM has added their token', async () => {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
       const gm = await server.connectAndAuth(gmCookie, campaignId);
       const player = await server.connectAndAuth(player1Cookie, campaignId);
 
@@ -720,6 +722,7 @@ describe('initiative', () => {
       const heroes = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } }).then((m) => readTokens(m.tokens))).find((t) => t.id === PLAYER_TOKEN_ID)?.initiative;
       const dice = (where: 'app' | 'table') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: where } } });
       const added = async () => {
+        await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
         const gm = await server.connectAndAuth(gmCookie, campaignId);
         const player = await server.connectAndAuth(player1Cookie, campaignId);
         const there = waitForEvent<InitiativeState>(player, 'initiative.state');
@@ -959,6 +962,7 @@ describe('initiative', () => {
     // assign them one — which is the one path where a client expression would
     // otherwise be used. It must not be, or a player could name their own dice.
     it('ignores a player\'s dice expression even when nothing can be derived', async () => {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
       const gm = await server.connectAndAuth(gmCookie, campaignId);
       const player = await server.connectAndAuth(player1Cookie, campaignId);
 
@@ -1223,6 +1227,7 @@ describe('spirit layer filtering', () => {
   });
 
   it('spirit token movement reaches players once the spirit layer is enabled', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { spiritLayerEnabled: true } });
 
     const gm = await server.connectAndAuth(gmCookie, campaignId);

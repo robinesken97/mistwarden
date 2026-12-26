@@ -348,7 +348,7 @@ describe('a zone\'s dice on a lit map, per member', () => {
   });
 
   it('costs the sight pass once for the creature', async () => {
-    const spy = jest.spyOn(effects, 'drawnBy');
+    const spy = jest.spyOn(effects, 'seenBy');
     try {
       await setMap({}, true, 600);
       await orcWalksIn();
@@ -359,7 +359,7 @@ describe('a zone\'s dice on a lit map, per member', () => {
   });
 
   it('costs the sight pass once for the creature, a player\'s zone with its caster told too', async () => {
-    const spy = jest.spyOn(effects, 'drawnBy');
+    const spy = jest.spyOn(effects, 'seenBy');
     try {
       await setMap({}, true, 600);
       await prisma.mapArea.create({ data: { mapId, ...zone(4, 8), authorId: ids.alice } });

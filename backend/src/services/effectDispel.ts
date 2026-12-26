@@ -38,7 +38,7 @@ import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
 import type { EffectDispel } from '../validators/effects';
 import { rollForMember } from './dice';
 import { effectsOn, skillCheck } from './effectClock';
-import { placedTokens } from './escape';
+import { placedTokens } from './fogCover';
 import { clearEffectConditions } from './effectConditions';
 import { memberToldLevel, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
 import { sheetReadByAll } from './sheetHp';

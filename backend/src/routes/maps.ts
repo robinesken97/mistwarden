@@ -36,7 +36,7 @@ import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSo
 import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapFog } from '../utils/remapFog';
-import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
+import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
@@ -73,7 +73,9 @@ import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
-import { areasFor, areaStored, followSentTo, followSight, resendAreas, followedAcrossFog, resendAreasAcrossFog, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
+import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
+import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
+import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
@@ -1152,7 +1154,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
     const reader = { userId, role: membership.role };
     const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
-    const responseMap = filterMapData(membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
+    const responseMap = filterMapData(await fogCoverOf(campaignId, map), membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
 
     return res.status(200).json({ map: responseMap, spiritVisible });
   } catch (error) {
@@ -1184,7 +1186,7 @@ export const MAP_FIELDS_THAT_DO_NOT_RESEND_THE_MAP = {
   createdAt: 'never changes',
   drawnBackground: 'set when a drawn map is made, and never changed',
   updatedAt: 'changes with every edit, and tells a member nothing the edit does not',
-  fogEnabled: 'reaches every reader in map:settings:updated, and decides no token',
+  fogEnabled: 'sends the map again by itself, before its flag goes out',
   explorationEnabled: 'reaches every reader in map:settings:updated, and decides no token',
   gridColor: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
   gridOpacity: 'reaches every reader in map:settings:updated, and only changes how the grid is drawn',
@@ -1220,7 +1222,7 @@ function mapSettingsSent(map: MapRow) {
  */
 const MAP_EDIT_LOCKED_READ = {
   ...(Object.fromEntries(MAP_FIELDS_THAT_RESEND_THE_MAP.map((key) => [key, true])) as Record<(typeof MAP_FIELDS_THAT_RESEND_THE_MAP)[number], true>),
-  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, sceneConditions: true,
+  ...GRID_FRAME_SELECT, wallSegments: true, lights: true, fogEnabled: true, fogData: true, tokens: true, sceneConditions: true,
 } as const satisfies Prisma.MapSelect;
 
 /**
@@ -1628,14 +1630,15 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     // Any per-map flag or grid look change reaches every connected client at
     // once, as one event carrying all of them, so a client never holds a stale one.
+    fogHasChanged(id);
+    // The fog switched on or off decides which tokens a player is sent: the map goes first, with its flag, so no page has the one without the other.
+    if (updatedMap.fogEnabled !== before.fogEnabled) await resendIfCurrent(campaignId, updatedMap);
     const settingsSent = ['lightingEnabled', 'fogEnabled', 'globalIllumination', 'explorationEnabled', 'gridColor', 'gridOpacity', 'gridLineWidth', 'gridLinesHidden'] as const;
     if (settingsSent.some((key) => updateData[key] !== undefined)) {
       try {
         await tellMapReaders(campaignId, id, 'map:settings:updated', mapSettingsSent(updatedMap));
       } catch { /* non-fatal */ }
     }
-    // An area that follows a creature goes and comes with the fog over it.
-    if (updatedMap.fogEnabled !== before.fogEnabled) await resendAreasAcrossFog(campaignId, id, await followedAcrossFog(prisma, id, { ...updatedMap, fogEnabled: before.fogEnabled }, updatedMap));
 
     // Fog switched on: push the fog state at once. A client asks for it when
     // its flag flips, but the flip it sees first is its own optimistic one,
@@ -1654,6 +1657,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
       // nobody's canvas, and map.changed would put every client onto it.
       await resendIfCurrent(campaignId, updatedMap);
     }
+    await bestEffort('what follows an edit of the fog', async () => afterFogEdited(getSocketInstance(), campaignId, id, before, updatedMap));
 
     // Fog and explored ground that followed the picture: a page holds the grid of squares it was sent, which no longer fits.
     if (fogMoved.fog && updatedMap.fogEnabled) {
@@ -2698,8 +2702,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** A concentration save. */ owes: boolean }>> => {
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...FOG_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
@@ -2841,7 +2845,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, owes } };
+      const was = { ...fresh, tokens: before };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), was, across: tokensAcross(was, map), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, owes } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
@@ -2851,8 +2856,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const door = 'door' in written ? written.door : undefined;
       return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
     }
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore, atZero, formEnded, owes } = written.done;
-    resendSoonIfCurrent(campaignId, mapId);
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, owes } = written.done;
+    // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
+    if (across.length > 0) await resendIfCurrent(campaignId, updatedMap);
+    else resendSoonIfCurrent(campaignId, mapId);
+    // By its size alone; a move is followed as every move is (services/fogChange.ts registerFogCrossing).
+    if (across.length > 0 && moves.length === 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
@@ -2870,7 +2879,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
 
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
-      await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, tokenId));
+      await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, [tokenId]));
     }
 
     // Whose side it is on decides whom its auras reach, and whose reach it.
@@ -2920,12 +2929,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const spiritVisible = await getSpiritVisibility(campaignId, userId);
     const reader = { userId, role: membership.role };
     const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(updatedMap.tokens)))(reader);
+    const cover = await fogCoverOf(campaignId, updatedMap);
     return res.status(200).json({
       message: 'Token updated successfully',
       // Picked from the whole list, so a rider keeps its mount where the mount is sent too.
-      token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId, sheetIds).find((t) => t.id === tokenId) ?? null),
+      token: isGM ? updatedToken : (filterTokensByRole(cover, updatedMap.tokens, membership.role, spiritVisible, userId, sheetIds).find((t) => t.id === tokenId) ?? null),
       // Its areas counted, as the map fetch counts them.
-      map: filterMapData(isGM ? updatedMap : await withAreaWalls(updatedMap), membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign), sheetIds),
+      map: filterMapData(cover, isGM ? updatedMap : await withAreaWalls(updatedMap), membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign), sheetIds),
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });
@@ -3858,7 +3868,7 @@ router.post('/:id/fog/operation', campaignGM, async (req: AuthenticatedRequest, 
     }
 
     const op = parsed.data;
-    const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<{ fog: FogState; crossed: string[] }>> => {
+    const outcome = await writeThenSend(id, async (tx): Promise<LockedEdit<{ fog: FogState; change: FogChange }>> => {
       const fresh = await tx.map.findUnique({ where: { id }, select: { ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } });
       if (!fresh) return MAP_GONE;
       // The map's flag is the single source of truth, here as on the socket.
@@ -3868,19 +3878,17 @@ router.post('/:id/fog/operation', campaignGM, async (req: AuthenticatedRequest, 
       const fog: FogState = loadFogState(fresh, fresh.fogData as FogState | null);
       const before = { ...fresh, fogData: { ...fog, revealed: [...fog.revealed] } };
       applyWsFogOperation(fog, op);
-      const crossed = await followedAcrossFog(tx, id, before, { ...fresh, fogData: fog });
       await tx.map.update({ where: { id }, data: { fogData: toJson(fog) } });
-      return { done: { fog, crossed } };
+      return { done: { fog, change: await fogChange(tx, id, before) } };
+    }, async (written, turn) => {
+      // Same broadcast as the socket path, so a reveal made here reaches the
+      // table at once. No socket server (some tests) means nobody to tell.
+      if ('done' in written) await bestEffort('fog:cells', async () => sendFogChange(getSocketInstance(), campaignId, id, written.done.fog, written.done.change, turn));
     });
     if (!('done' in outcome)) return sendRefusal(res, outcome);
-    const { fog, crossed } = outcome.done;
+    const { fog, change } = outcome.done;
 
-    // Same broadcast as the socket path, so a reveal made here reaches the
-    // table at once. No socket server (some tests) means nobody to tell.
-    try {
-      await broadcastFogState(getSocketInstance(), campaignId, id, fog);
-    } catch { /* non-fatal */ }
-    await resendAreasAcrossFog(campaignId, id, crossed);
+    await bestEffort('what follows a change of the fog', async () => afterFogChange(getSocketInstance(), campaignId, id, change));
 
     return res.status(200).json({ fogState: fog });
   } catch (error) {

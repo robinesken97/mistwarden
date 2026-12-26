@@ -58,6 +58,7 @@ beforeAll(async () => {
   npcCharId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Npc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
   // The NPC's token is on the table with its bar on: players may read its sheet's hit points (services/sheetHp.ts), so a hit reaches them.
   const map = await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
     tokens: [{ id: 'npc', name: 'Npc', characterId: npcCharId, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, controlledBy: null, hp: null, showHpBar: true },
     { id: 'own', name: 'Own', characterId: ownCharId, imageUrl: '', position: { x: 2, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, controlledBy: ownerId, hp: null, showHpBar: true }],

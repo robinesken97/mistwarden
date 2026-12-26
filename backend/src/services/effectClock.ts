@@ -77,7 +77,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
-import { applyEffect, campaignEffectsMode, drawnBy, endRows, inForce, sendEffectsState } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState } from './effects';
 import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
@@ -157,7 +157,7 @@ async function auraKeptFrom(campaignId: string, row: HookRow, effect: Effect, us
   const holder = auraHolderOf(effect);
   if (!holder) return false;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } }, select: { role: true } });
-  return member?.role !== 'GM' && !(await drawnBy(campaignId, [{ userId, role: member?.role ?? 'PLAYER' }])).get(userId)?.tokenIds.has(row.sourceTokenId ?? holder);
+  return member?.role !== 'GM' && !(await seenBy(campaignId, [{ userId, role: member?.role ?? 'PLAYER' }])).get(userId)?.tokenIds.has(row.sourceTokenId ?? holder);
 }
 
 /**

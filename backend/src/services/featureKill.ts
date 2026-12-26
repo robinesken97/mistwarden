@@ -29,7 +29,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import type { AuthenticatedFields } from '../websocket/auth';
 import { clockWritesSheets } from './featureTurn';
 import { sheetReadRule, tokenNamesSentTo } from './sheetHp';
-import { drawnBy, nameKept } from './effects';
+import { seenBy, nameKept } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { tableRulesOf } from '../utils/rules/tableRules';
 
@@ -70,12 +70,12 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
     // own): the attacker's owner is told the kill only then (services/sheetHp.ts). A token's own drop shows as `down`
     // to whoever is sent it. The kill hooks below act either way: they are the attacker's own feature.
     const sheet = target.characterId ? await prisma.character.findFirst({ where: { id: target.characterId, campaignId }, select: { id: true, userId: true } }) : null;
-    // A token without a sheet: told to a player only where they are sent that token whole and drawn it (drawnBy `tokenIds`), so the
+    // A token without a sheet: told to a player only where they are sent that token whole and drawn it (seenBy `tokenIds`), so the
     // drop of a creature out of their sight never reaches them, nor that of one they are sent only masked as obscured:
     // the mask carries neither `down` nor its disposition (utils/tokenMask.ts), and "hostile" and the drop would.
     // Of one with a sheet the same read says whether the token keeps its name: then neither the sheet nor its name goes beside it.
     const players = told.map((s) => s as unknown as AuthenticatedFields).filter((r) => r.role !== 'GM' && !!r.userId);
-    const seen = await drawnBy(campaignId, players.map((r) => ({ userId: r.userId!, role: r.role ?? 'PLAYER' })));
+    const seen = await seenBy(campaignId, players.map((r) => ({ userId: r.userId!, role: r.role ?? 'PLAYER' })));
     // The sheet's hit points by the same sight: this is a notice, not the page's copy of them.
     const rule = sheet ? await sheetReadRule(campaignId, [sheet], players, seen) : null;
     for (const s of told) {
@@ -101,7 +101,7 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
     if (attacker.gameSystem !== 'FIFTH_EDITION') return;
     if (target.tokenId && !tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).unseenKillFeatures) {
       const role = (await prisma.campaignMembership.findFirst({ where: { campaignId, userId: attacker.userId }, select: { role: true } }))?.role;
-      if (role !== 'GM' && !(await drawnBy(campaignId, [{ userId: attacker.userId, role: role ?? 'PLAYER' }])).get(attacker.userId)?.tokenIds.has(target.tokenId)) return;
+      if (role !== 'GM' && !(await seenBy(campaignId, [{ userId: attacker.userId, role: role ?? 'PLAYER' }])).get(attacker.userId)?.tokenIds.has(target.tokenId)) return;
     }
     const grants = killTempHp(sheetAsRead(attacker.gameSystem, attacker.data), { hostile: target.hostile });
     if (!grants.length) return;

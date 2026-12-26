@@ -118,6 +118,7 @@ beforeAll(async () => {
     { userId: spectatorId, campaignId, role: 'SPECTATOR', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [],
     tokens: toJson([tok('brann', 1, { controlledBy: playerId, characterId: charId, type: 'player', disposition: null }), tok('gob', 2), tok('ogre', 6)]),
   } })).id;

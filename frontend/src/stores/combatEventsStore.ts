@@ -26,11 +26,11 @@ export interface CombatEventsState {
   prompts: Record<string, CombatSavePrompt>;
   /** The open reaction cards (`reaction.offer`), by id. */
   offers: Record<string, ReactionOffer>;
+  /** The areas going off right now (`combat.area`), by event id, with when they came (Date.now()). */
+  moments: Record<string, CombatAreaMoment & { at: number }>;
   /** The GM's cards put aside with Later, by `cardKey`. */
   later: ReadonlySet<string>;
   setLater: (later: ReadonlySet<string>) => void;
-  /** The areas going off right now (`combat.area`), by event id, with when they came (Date.now()). */
-  moments: Record<string, CombatAreaMoment & { at: number }>;
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
@@ -80,9 +80,9 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   events: {},
   prompts: {},
   offers: {},
+  moments: {},
   later: new Set(),
   setLater: (later) => set({ later }),
-  moments: {},
   eventArrived: (event) => set((s) => {
     if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.

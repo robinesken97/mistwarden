@@ -369,6 +369,8 @@ export interface CombatAnnounced {
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
   behind?: string;
+  /** An opportunity attack on one that has just left: where it stood then, which the attack is judged by. */
+  stood?: { tokenId: string; x: number; y: number; elevation?: number };
   /**
    * What the caster's own effect of this cast (`effect.apply` naming it) changed as it was put on, for a counter to take back:
    * its rows, the rows it took the place of, and the caster's temporary hit points from before with the grant they were (`hp.temporaryFrom`).

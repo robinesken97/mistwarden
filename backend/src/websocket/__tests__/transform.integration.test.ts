@@ -104,7 +104,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [wizard] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(startTokens),
+    campaignId, name: 'Glade', fogEnabled: false, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(startTokens),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   wolf = (await beast(`Wolf ${runId}`, '1/4', 11, '40 ft.', '/api/assets/tokens/wolf')).id;
@@ -835,7 +835,7 @@ describe('a character that leaves its campaign in a form', () => {
     moss = (await prisma.character.create({ data: { userId: leaver, campaignId: table, name: 'Moss', gameSystem: 'FIFTH_EDITION', data: druidSheet(4) } })).id;
     await prisma.campaignMembership.createMany({ data: [{ userId: dm.id, campaignId: table, role: 'GM', characterIds: [] }, { userId: leaver, campaignId: table, role: 'PLAYER', characterIds: [moss] }] });
     glade = (await prisma.map.create({ data: {
-      campaignId: table, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+      campaignId: table, name: 'Glade', fogEnabled: false, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: toJson([{ ...startTokens[0], id: 'moss', name: 'Moss', characterId: moss, ...mossLook }]),
     } })).id;
     [dmAgent, leaverAgent] = [request.agent(app), request.agent(app)];

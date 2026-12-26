@@ -51,9 +51,9 @@ beforeAll(async () => {
   });
   const base = { campaignId, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [] };
   shownId = (await prisma.map.create({
-    data: { ...base, name: 'Shown', tokens: [token(SHADE, { controlledBy: playerId, type: 'player' }), token(WRAITH, { position: { x: 3, y: 3 } })] },
+    data: { fogEnabled: false, ...base, name: 'Shown', tokens: [token(SHADE, { controlledBy: playerId, type: 'player' }), token(WRAITH, { position: { x: 3, y: 3 } })] },
   })).id;
-  otherId = (await prisma.map.create({ data: { ...base, name: 'Elsewhere', tokens: [] } })).id;
+  otherId = (await prisma.map.create({ data: { fogEnabled: false, ...base, name: 'Elsewhere', tokens: [] } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: shownId, spiritLayerEnabled: false } });
   gm = request.agent(app);
   expect((await gm.post('/api/auth/login').send({ email: gmUser.email, password: TEST_PASSWORD })).status).toBe(200);

@@ -47,6 +47,7 @@
  * Square grids only: a hex map's push is moved by hand.
  */
 
+import { asHidden } from './fogCover';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -64,7 +65,7 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
-import { drawnBy, mayName, nameKept, seenBy, type Seen } from './effects';
+import { mayName, nameKept, seenBy, type Seen } from './effects';
 import type { NamedTo } from './dice';
 import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
@@ -189,10 +190,10 @@ const STOPPED_WORDS: Record<Exclude<PushStop, null | 'early'>, string> = {
   edge: 'the edge of the map', wall: 'a wall', creature: 'another creature', origin: 'where it was pulled to',
 };
 
-/** Whether this member is sent the token on the table's map and has it drawn (effects.ts drawnBy): the GM always. */
+/** Whether this member is sent the token on the table's map and has it drawn (effects.ts seenBy): the GM always. */
 export async function memberSees(campaignId: string, member: { userId: string; role?: string }, tokenId: string): Promise<boolean> {
   if (member.role === 'GM') return true;
-  return (await drawnBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.tokenIds.has(tokenId) === true;
+  return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.tokenIds.has(tokenId) === true;
 }
 
 /** Whether this member is sent the token at all, as a shape if it is obscured (seenBy `sent`, the rule combatEvents.ts finds tokens by): the GM always. */
@@ -202,13 +203,13 @@ export async function memberSent(campaignId: string, member: { userId: string; r
 }
 
 /**
- * Which players of the campaign, connected or not, are sent the token on the table's map and have it drawn (effects.ts drawnBy): `full` those who are
+ * Which players of the campaign, connected or not, are sent the token on the table's map and have it drawn (effects.ts seenBy): `full` those who are
  * sent it whole, `unnamed` those of them its name is hidden from, `shape` those sent only its shape (obscured), `every` whether all of them are sent it whole. One sight
  * pass; `seen` is what it read, for a caller that needs more of it.
  */
 export async function playersSeeing(campaignId: string, tokenId: string): Promise<{ every: boolean; full: string[]; unnamed: string[]; shape: string[]; seen: Map<string, Seen> }> {
   const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const seen = await drawnBy(campaignId, players);
+  const seen = await seenBy(campaignId, players);
   const full = players.filter((p) => seen.get(p.userId)?.tokenIds.has(tokenId)).map((p) => p.userId);
   const shape = players.filter((p) => !full.includes(p.userId) && seen.get(p.userId)?.sent.has(tokenId)).map((p) => p.userId);
   return { every: full.length === players.length, full, unnamed: full.filter((userId) => nameKept(seen.get(userId), tokenId)), shape, seen };
@@ -243,9 +244,10 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   });
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   if (isHexGrid(map)) return refuse('Forced movement is counted on square grids: move the token by hand on a hex map');
-  const tokens = readTokens(map.tokens);
+  // For reading: what is written below is read again under the lock.
+  const tokens = await asHidden(actor.campaignId, map, readTokens(map.tokens));
   const token = tokens.find((t) => t.id === data.tokenId);
-  // A token the player is not sent (hidden, or out of their sight on a lit map) or not drawn (the manual fog) is one that is not there: no preview, no push.
+  // A token the player is not sent (hidden, under the painted fog, or out of their sight on a lit map) is one that is not there: no preview, no push.
   const nameable = await mayName(actor, data.tokenId);
   if (!token || !nameable) return refuse('Token not found');
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');
@@ -317,7 +319,9 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
     await broadcastMapData(io, actor.campaignId, row);
     await afterTokenMoved({ campaignId: actor.campaignId, mapId: map.id, tokenId: token.id, from: written.from, to: walked.to, path: walked.path, byUserId: actor.userId, kind: 'push' });
   }
-  const full = pushMessage(token, source, named, walked);
+  // The DM's line names them as they are, whatever the fog keeps from the players.
+  const asStored = readTokens(map.tokens);
+  const full = pushMessage(asStored.find((t) => t.id === token.id) ?? token, source && asStored.find((t) => t.id === source.id), named, walked);
   // Sent to them where it stood and where it stands: one pushed into their sight was no creature of theirs when the spell met it.
   const toPlayers = sentBefore && await everyPlayerSees(actor.campaignId, token.id);
   if (!toPlayers) {

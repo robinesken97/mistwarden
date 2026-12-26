@@ -1913,7 +1913,7 @@ describe('the details of the selected token', () => {
       tap(1, square(4, 19));
       expect(card()).not.toBeNull();
 
-      fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+      fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-wolf'] } });
 
       expect(card()).toBeNull();
     });

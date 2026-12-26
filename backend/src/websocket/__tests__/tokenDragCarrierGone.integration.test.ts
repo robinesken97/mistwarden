@@ -62,6 +62,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Carrier', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 20, height: 20, annotations: [], lightingEnabled: false,
       tokens: [{ id: 'hero', name: 'Hero', imageUrl: '', position: { x: 2, y: 3 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, controlledBy: playerId, rotation: 0, conditions: [], metadata: {} }],

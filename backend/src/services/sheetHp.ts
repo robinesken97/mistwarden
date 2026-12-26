@@ -36,7 +36,7 @@ import { prisma } from '../config/database';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import { resendHiddenNameHp, type Token } from '../websocket/shared';
-import { drawnBy, inForce, nameKept, seenBy, sentTokenHp, type Seen } from './effects';
+import { inForce, nameKept, seenBy, sentTokenHp, type Seen } from './effects';
 import { extractCharacterHp, type CharacterHpInfo } from '../utils/characterHp';
 import { withConcentrationSave } from '../utils/concentrationSaves';
 import { characterForReader } from '../utils/gmNotes';
@@ -199,7 +199,7 @@ export async function tokenNamesSentTo(
   opts: { tokenId?: string; withHp?: boolean; sight?: Map<string, Seen> } = {},
 ): Promise<Map<string, string>> {
   const asking = new Map(readers.flatMap((r) => (r.userId ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
-  const seen = opts.sight ?? await drawnBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
+  const seen = opts.sight ?? await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
   const names = new Map<string, string>();
   for (const userId of asking.keys()) {
     const s = seen.get(userId);
@@ -216,7 +216,7 @@ export async function tokenNamesSentTo(
 export interface CreatureTold {
   /** They may read the sheet. */
   whole: boolean;
-  /** They are sent its token and drawn it (effects.ts drawnBy), as a shape too (`sent`), and by name (`named`). */
+  /** They are sent its token and drawn it (effects.ts seenBy), as a shape too (`sent`), and by name (`named`). */
   sent: boolean;
   named: boolean;
   /** The name of its token as they are sent it (tokenNamesSentTo). */
@@ -226,7 +226,7 @@ export interface CreatureTold {
 /** What each member, GMs aside, may know of the creature acting from this sheet now, under their user id; the map read once for all of it. */
 export async function creatureToldTo(campaignId: string, sheet: HpSheet, tokenId?: string): Promise<Map<string, CreatureTold>> {
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const sight = await drawnBy(campaignId, members);
+  const sight = await seenBy(campaignId, members);
   const rule = await sheetReadRule(campaignId, [sheet], members, sight);
   const names = await tokenNamesSentTo(campaignId, members, sheet.id, { tokenId, sight });
   return new Map(members.map((member) => {
@@ -419,7 +419,7 @@ export async function characterSentTo<C extends { id: string; campaignId: string
 /**
  * Whether every token bound to this sheet keeps its name from a player: those they are sent, or, sent none, those on the map
  * and the ones just gone from it (`gone`). An event that names the sheet as such a token changes would tell whose it is.
- * Never from a GM, the sheet's owner or a controller. `by`: drawnBy for who may read a name; an event that keeps their page
+ * Never from a GM, the sheet's owner or a controller. `by`: seenBy for who may read a name; an event that keeps their page
  * in step goes by what it holds. Mistwarden, 2026-12-25.
  */
 async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: readonly HpReader[], gone: readonly Token[] = [], by = seenBy): Promise<(reader: HpReader) => boolean> {
@@ -445,7 +445,7 @@ export async function sheetNamedTo(campaignId: string, characterId: string): Pro
   const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
   if (!sheet) return undefined;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const kept = await sheetNameKeptFrom(campaignId, sheet, members, [], drawnBy);
+  const kept = await sheetNameKeptFrom(campaignId, sheet, members, [], seenBy);
   const list = members.filter((m) => !kept(m)).map((m) => m.userId);
   return list.length === members.length ? undefined : { list, all: false };
 }
@@ -537,10 +537,10 @@ export async function sheetHpReaders(io: Server, campaignId: string, characterId
  * sent anything: not a player who never read them (the id alone would name an
  * NPC sheet a token does not name to them, sheetIdsSentTo), nor the GM, nor
  * who reads the sheet where every token bound to it keeps its name from them
- * (sheetNameKeptFrom; `gone`: the tokens that left with this change).
+ * (sheetNameKeptFrom; `gone`: the tokens that left with this change). `only`: of them, just these members.
  * shortcut: a token that comes into a player's sight on a lit map, or a map switch, sends nothing here: they see the sheet's hit points from its next change or roster fetch, and keep old ones until then; hook the per-player map send if that ever matters.
  */
-export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = []): Promise<void> {
+export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = [], only?: ReadonlySet<string>): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return;
   const hp = (await hitPointsSent(campaignId, [character]))(characterId, false);
@@ -550,7 +550,7 @@ export async function resendSheetHp(io: Server, campaignId: string, characterId:
   const kept = await sheetNameKeptFrom(campaignId, character, sockets.map(readerOf), gone);
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (reader.role === 'GM' || !reader.userId) continue;
+    if (reader.role === 'GM' || !reader.userId || (only && !only.has(reader.userId))) continue;
     if (may(reader, character)) {
       if (!kept(reader)) s.emit('character.hp.updated', { characterId, hp });
     } else if (sentBefore.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });

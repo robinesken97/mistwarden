@@ -1457,7 +1457,7 @@ describe('a selection the screen does not draw', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
 
     // Now nothing is revealed: Brannoc is under fog, and the player's own token still shows.
-    fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-bran'] } });
     await act(async () => { press('Enter'); });
 
     expect(screen.queryByText('View Character Sheet')).not.toBeInTheDocument();

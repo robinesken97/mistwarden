@@ -57,9 +57,8 @@
 
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { hexDistance, isHexGrid, squareOrigin, straightDirection, tokenCentre, type GridFrame } from '../utils/tokenCentre';
+import { hexDistance, isHexGrid, straightDirection, type GridFrame } from '../utils/tokenCentre';
 import { targetContext } from '../utils/rules/targetContext';
-import type { FogState } from '../types/walls';
 import { cellKey, cheapestCostFt, difficultCellSet, movementBudgetFt, movementRule, pathCostFt, straightPath, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -67,7 +66,7 @@ import { coupledIds } from '../utils/mounts';
 import { currentHpInPlay } from '../utils/characterHp';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { FogTooLargeError, loadFogState, type Token } from '../websocket/shared';
+import { type Token } from '../websocket/shared';
 import { areaDifficultCells, areaIsMagical, areaMovementCosts } from '../utils/areaGeometry';
 import { frameOf } from './areaZones';
 import { economyOf, getState, type CombatState, type StraightWalk, type TurnEconomy } from '../websocket/initiativeState';
@@ -79,7 +78,7 @@ import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
 import { formCreatureOf } from './transform';
 import { forgetFlyers, noticeFalls, tellGms } from './falls';
-import { sentAndDrawn } from './effects';
+import { seenBy } from './effects';
 import type { ReachMap } from './reactions';
 
 /** Feet counted for a move that is about to be written; releaseMove gives them back. */
@@ -104,11 +103,8 @@ function withWalk({ straight: _before, ...e }: TurnEconomy, walk: StraightWalk |
 
 const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
-/**
- * What one player has of the table: `sent` the tokens they are sent, `shown` those of them the map's manual fog leaves on
- * their screen. The fog is laid over the map by their page, which holds the token under it.
- */
-interface Shown { sent: ReadonlySet<string>; shown: ReadonlySet<string> }
+/** The tokens one player is sent (services/effects.ts seenBy): none under the map's painted fog but their own. */
+type Shown = ReadonlySet<string>;
 
 /** What a move is judged by besides the map, read before its lock (moveSight). */
 export interface MoveSight {
@@ -129,30 +125,6 @@ const traitText = (statBlock: unknown): string => {
 const entersSpaces = (statBlock: unknown): boolean => /can (?:enter|occupy) (?:a hostile creature['’]s|another creature['’]s|Large or smaller creatures['’]) space/i.test(traitText(statBlock));
 /** Whether a stat block lets others stop in its creature's space (Swarm, Ooze Cube). */
 const sharesSpace = (statBlock: unknown): boolean => /occupy another creature['’]s space and vice versa|other creatures can enter the space/i.test(traitText(statBlock));
-
-/** The tokens the map's manual fog covers for a player who does not control them, by the square the page asks (frontend map/coords.ts tokenFogCell). */
-export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknown }, tokens: readonly Token[]): Set<string> {
-  if (!map.fogEnabled) return new Set();
-  let revealed: readonly boolean[] = [];
-  try {
-    revealed = loadFogState(map, map.fogData as FogState | null).revealed;
-  } catch (error) {
-    // A map too large for fog has nothing revealed: its players' whole screen is covered.
-    if (!(error instanceof FogTooLargeError)) throw error;
-  }
-  return new Set(tokens.filter((t) => {
-    // Stored without a place: nothing says it stands in the open.
-    if (!t.position) return true;
-    if (isHexGrid(map)) {
-      const [at, o] = [tokenCentre(t, map), squareOrigin(map)];
-      const cell = (px: number, count: number) => Math.min(Math.max(Math.floor(px / map.gridSize), 0), count - 1);
-      return !revealed[cell(at.y - o.y, map.height) * map.width + cell(at.x - o.x, map.width)];
-    }
-    const { width, height } = footprint(t);
-    const [col, up] = [Math.ceil(t.position.x + width / 2) - 1, Math.ceil(t.position.y + height / 2) - 1];
-    return !revealed[(map.height - 1 - up) * map.width + col];
-  }).map((t) => t.id));
-}
 
 type Sheets = ReadonlyMap<string, { hp?: unknown } | null>;
 
@@ -188,11 +160,11 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   const acting = tokens.find((t) => t.id === state.currentTokenId);
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const [{ seen, drawn }, sheets] = await Promise.all([sentAndDrawn(campaignId, members), sheetsOf(campaignId, tokens)]);
+  const [seen, sheets] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens)]);
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
-  const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, { sent: s.sent, shown: drawn.get(userId)!.sent }]));
+  const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, s.sent]));
   return {
-    mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? { sent: new Set(), shown: new Set() },
+    mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? new Set<string>(),
     players: [...shown.values()],
     dead: deadAmong(tokens, sheets),
     enters: entersSpaces(own ? (await formCreatureOf(own))?.statBlock ?? acting.statBlock : acting.statBlock),
@@ -290,7 +262,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   // Other creatures' spaces.
   const others = sight ? standsInTheWay(next, before, after, sight.dead, feetPerSquare) : [];
   const meets = (at: { x: number; y: number }, t: Token) => (hex ? hexDistance(at, t.position, map) === 0 : overlaps(at, footprint(token), t.position, footprint(t)));
-  const shownTo = (player: Shown, t: Token) => t.visible !== false && player.shown.has(t.id);
+  const shownTo = (player: Shown, t: Token) => t.visible !== false && player.has(t.id);
   // One it stood in already is left as it is while the token only rises or sinks.
   const inTheEnd = sight && !sight.enters
     ? others.filter((t) => !sharesSpace(t.statBlock) && !ownTiny(token, t, { feetPerSquare }) && meets(to, t) && (shifted || !sameHeight(token, t, feetPerSquare)))
@@ -298,8 +270,8 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   if (inTheEnd.some((t) => !sight!.mover || shownTo(sight!.mover, t)) && getState(campaignId).currentTokenId === token.id) return { refused: SPACE_TAKEN };
   const way = straightPath(token.position, to);
   const crossed = hex ? [] : others.filter((t) => way.some((cell) => meets(cell, t)));
-  // The feet moved are read by every player who is sent the mover, in the fog too: a creature one of them does not see would show in them.
-  const readers = sight ? [...sight.players.filter((p) => p.sent.has(token.id)), ...(sight.mover ? [sight.mover] : [])] : [];
+  // The feet moved are read by every player who is sent the mover: a creature one of them does not see would show in them.
+  const readers = sight ? [...sight.players.filter((p) => p.has(token.id)), ...(sight.mover ? [sight.mover] : [])] : [];
   const counts = (t: Token) => readers.every((p) => shownTo(p, t));
   const names = (list: Token[]) => list.map((t) => tokenDisplayName(t)).join(', ');
   const uncounted = crossed.filter((t) => !counts(t) && !inTheEnd.includes(t));

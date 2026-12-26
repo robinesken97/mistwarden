@@ -52,6 +52,22 @@ To clean up by hand:
 
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
+### Changed (creatures under the fog of war)
+- A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.
+- On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.
+- The party is known to the party: a player's character under the fog keeps its place in the turn order, its name and its open rolls for everyone. Only its token on the map is gone for those who do not see it.
+- Pages that are open during the update must be reloaded once, or they miss creatures that come out of the fog.
+- It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size.
+- An opportunity attack on a creature that has just left into the fog counts by where it stood when it left, also where another reaction was answered first.
+
+### Fixed (the map on the players' screens)
+- A slow send of the map no longer puts back an older copy over a newer one, with a token on it that the DM has hidden meanwhile.
+
+### Fixed (creatures under the manual fog)
+- A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
+- The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
+- The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
+
 ### Fixed (spells at the table)
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
@@ -250,11 +266,6 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The item editor's effects offer **On a natural 1**: damage, a condition or a line of text.
 - The level-up says that the College of Lore's Additional Magical Secrets come on top of the spells known.
 
-### Fixed (creatures under the manual fog)
-- A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
-- The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
-- The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
-
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 
@@ -305,7 +316,6 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (small server points)
 - A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
-- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
 - A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
 - Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name. Where two items differ in nothing but their effects and one is deleted by a page that does not know of effects, the other is left without any, to be set again.
 

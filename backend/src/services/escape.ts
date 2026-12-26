@@ -21,10 +21,10 @@
 // end by the DM does (services/effects.ts endEffect).
 // ============================================
 
+import { placedTokens } from './fogCover';
 import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
-import { readTokens } from '../utils/prisma-json';
 import { readEffects, type AbilityKey, type Effect } from '../utils/rules/effects/model';
 import { spendRefusal } from '../utils/featureSpend';
 import { ABILITY_LABELS, formatModifier } from '../utils/rules/fifthEdition';
@@ -87,13 +87,6 @@ export async function escapeEffect(io: Server, actor: EconomyActor, data: Effect
   const forget = () => { if (answers.get(key) === answer) answers.delete(key); };
   void answer.then((a) => (a.ok ? void setTimeout(forget, ANSWER_TTL_MS).unref() : forget()), forget);
   return answer;
-}
-
-/** The tokens of the campaign's maps, the map shown first. */
-export async function placedTokens(campaignId: string): Promise<Placed[]> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, maps: { select: { id: true, tokens: true } } } });
-  return (campaign?.maps ?? []).sort((a, b) => Number(b.id === campaign!.currentMapId) - Number(a.id === campaign!.currentMapId))
-    .flatMap((m) => readTokens(m.tokens).map((token) => ({ token, mapId: m.id })));
 }
 
 /** The best of `checks` for this creature by its bonus, the first where they tie; null where nothing gives one. `hiddenToo`: what only the DM knows of counts, in a roll the DMs alone read. */

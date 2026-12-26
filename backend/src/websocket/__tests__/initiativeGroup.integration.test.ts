@@ -97,6 +97,7 @@ beforeAll(async () => {
   [goblin, ogre] = await Promise.all(['Goblin', 'Ogre'].map(async (name) =>
     (await prisma.creatureTemplate.create({ data: { name, campaignId, gameSystem: 'FIFTH_EDITION', source: 'custom', statBlock: {}, size: { width: 1, height: 1 } } })).id));
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Ford', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: [],
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });

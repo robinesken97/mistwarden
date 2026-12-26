@@ -11,8 +11,7 @@
 // (`joinedEpoch`), and again once the set of tokens the page is sent changes
 // (a token comes into view, leaves it, is added or deleted), since which
 // effects a player is sent follows which tokens they are. Moving a token
-// changes no id, so a drag asks for nothing; the map asks where one crosses
-// the edge of the manual fog (MapCanvas.tsx coveredIds).
+// changes no id, so a drag asks for nothing.
 //
 // What a turn hook says (`effect.hook`) is shown as a toast, for the DM with a
 // button where there is one thing to do about it (tableNotices.ts), for its
@@ -31,7 +30,7 @@ import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, Identify
 import { curseText, diedText, endAction, endsToast, SHEET_RAGE, hookAction, identifyText, revealedText, secretsText } from './tableNotices';
 
 /** How long the page waits after the tokens change before it asks again, so a burst of changes asks once. */
-export const ASK_AGAIN_MS = 400;
+const ASK_AGAIN_MS = 400;
 /** How long a notice stands, and one with a button on it. */
 const NOTICE_MS = 8000;
 const NOTICE_WITH_BUTTON_MS = 30_000;

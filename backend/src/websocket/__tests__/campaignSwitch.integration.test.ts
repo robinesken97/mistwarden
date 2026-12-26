@@ -89,6 +89,7 @@ beforeAll(async () => {
   const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, conditions: [] as string[], metadata: {} as Record<string, unknown>, layer: 'token', controlledBy: null };
   const map = await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId: campaignA,
       name: 'Switch Map',
       imageUrl: '/api/assets/maps/placeholder',

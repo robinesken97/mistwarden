@@ -83,7 +83,8 @@ import { byHand, spentElsewhere, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, drawnBy, endRows, mayName, sendEffectsState, type EffectMember } from './effects';
+import { asHidden, FOG_SELECT } from './fogCover';
+import { applyEffect, seenBy, endRows, mayName, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -186,16 +187,19 @@ const combatantOf = (campaignId: string, tokenId: string) => {
 
 type TableMap = Omit<ContextMap, 'tokens'> & { tokens: Token[] };
 
-/** A map's tokens, how many feet a square is and its grid (to measure on), or null where the map is not the campaign's. */
-export async function mapTokens(campaignId: string, mapId: string): Promise<TableMap | null> {
+/**
+ * A map's tokens, how many feet a square is and its grid (to measure on), or null where the map is not the campaign's. One the
+ * painted fog keeps from every player reads as hidden (services/fogCover.ts asHidden); `stored`: as they are written.
+ */
+export async function mapTokens(campaignId: string, mapId: string, stored = false): Promise<TableMap | null> {
   const map = await prisma.map.findUnique({
     where: { id: mapId },
-    select: { campaignId: true, tokens: true, feetPerSquare: true, diagonalRule: true, gridType: true, width: true, height: true, gridSize: true, gridOffsetX: true, gridOffsetY: true },
+    select: { campaignId: true, tokens: true, feetPerSquare: true, diagonalRule: true, ...FOG_SELECT },
   });
   if (!map || map.campaignId !== campaignId) return null;
-  const { campaignId: _own, tokens, feetPerSquare, diagonalRule, gridType, ...grid } = map;
+  const { campaignId: _own, tokens, feetPerSquare, diagonalRule, gridType, fogEnabled: _fog, fogData: _cells, ...grid } = map;
   return {
-    ...grid, tokens: readTokens(tokens), feetPerSquare: feetPerSquare || 5,
+    ...grid, tokens: stored ? readTokens(tokens) : await asHidden(campaignId, map, readTokens(tokens)), feetPerSquare: feetPerSquare || 5,
     diagonalRule: diagonalRule as ContextMap['diagonalRule'], gridType: gridType as ContextMap['gridType'],
   };
 }
@@ -270,8 +274,8 @@ export const HELPED = 'Helped';
 /** Help that names a creature: the effect and who carries it, checked before anything is spent (SRD 5.1, Help). */
 async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
   const map = await mapTokens(actor.campaignId, mapId);
-  // A player names and measures only what they are sent whole and is drawn for them; the answer is the same for a token that is not there.
-  const seen = actor.role === 'GM' ? null : (await drawnBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
+  // A player names and measures only what they are sent whole; the answer is the same for a token that is not there.
+  const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
   const named = (tokenId: string) => (actor.role === 'GM' || seen?.tokenIds.has(tokenId) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
   const helper = map?.tokens.find((t) => t.id === data.tokenId);
   const target = named(data.targetTokenId!);

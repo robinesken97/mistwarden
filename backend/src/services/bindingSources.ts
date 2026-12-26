@@ -41,7 +41,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 // Cycles (each reaches turnEconomy.ts or bindingConditions.ts, which import this file), used at call time only.
 import { harmsItsTarget } from './combatEvents';
 import { effectConditions, secretConditions } from './effectConditions';
-import { drawnBy, inForce, resendEffects } from './effects';
+import { seenBy, inForce, resendEffects } from './effects';
 import { tellGms } from './falls';
 import { mappingRows } from './featureMappings';
 import { canControlToken } from './permissions';
@@ -95,9 +95,9 @@ async function conditionsOf(campaignId: string, creature: Pick<Token, 'character
   return (sheet ? sheetConditions('FIFTH_EDITION', sheet) : creature.conditions ?? []).filter((c): c is string => typeof c === 'string').map((c) => c.trim().toLowerCase());
 }
 
-/** The tokens each of these players is shown whole: drawn for them (effects.ts drawnBy) as more than a shape. `shapes`: those drawn as a shape too, for what stands in a place. */
+/** The tokens each of these players is shown whole: drawn for them (effects.ts seenBy) as more than a shape. `shapes`: those drawn as a shape too, for what stands in a place. */
 export async function shownTo(campaignId: string, players: ReadonlyArray<{ userId: string; role: string }>, shapes = false): Promise<Map<string, ReadonlySet<string>>> {
-  return new Map([...await drawnBy(campaignId, players)].map(([userId, s]) => [userId, shapes ? s.sent : s.tokenIds]));
+  return new Map([...await seenBy(campaignId, players)].map(([userId, s]) => [userId, shapes ? s.sent : s.tokenIds]));
 }
 
 const knownTo = (shown: ReadonlySet<string>) => (s: Source): boolean => !s.secret && !!s.token && shown.has(s.token.id);

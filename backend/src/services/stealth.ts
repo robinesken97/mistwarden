@@ -46,12 +46,13 @@ import {
 import { collectModifiers, formSenses, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
-import { GRID_FRAME_SELECT, type SceneEffect } from '../validators/maps';
+import { type SceneEffect } from '../validators/maps';
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
 import { getState } from '../websocket/initiativeState';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
 import { auraHolderConscious, tokenHolderConscious, withAreaWalls } from './areaZones';
 import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
@@ -323,10 +324,11 @@ const DARKNESS: RollModeReason = { label: 'Darkness', effect: 'fail', conditiona
 async function litMap(campaignId: string, mapId: string, { tokens, evenUnlit = false }: { tokens?: readonly Token[]; evenUnlit?: boolean } = {}) {
   const map = await prisma.map.findFirst({
     where: { id: mapId, campaignId },
-    select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT, campaign: { select: TIME_OF_DAY_SELECT } },
+    select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...FOG_SELECT, campaign: { select: TIME_OF_DAY_SELECT } },
   });
   if (!map || !(map.lightingEnabled || evenUnlit)) return null;
-  return { ...(await withAreaWalls(tokens ? { ...map, tokens: toJson(tokens) as Prisma.JsonValue } : map)), globalIllumination: !map.lightingEnabled || effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
+  const standing = await asHidden(campaignId, map, tokens ? [...tokens] : readTokens(map.tokens));
+  return { ...(await withAreaWalls({ ...map, tokens: toJson(standing) as Prisma.JsonValue })), globalIllumination: !map.lightingEnabled || effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
 }
 /** `ownDarkness: false`: the magical darkness a creature stands in is not counted against what it sees (sightReasons). */
 type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string>; ownDarkness?: false };
@@ -445,7 +447,8 @@ export async function whoSees(campaignId: string, mapId: string, tokens: readonl
  */
 async function sightForPlayer(actor: EconomyActor, map: LitMap, creature: Creature, targetId: string): Promise<PlaceSeen | null> {
   const role = actor.role ?? 'PLAYER';
-  const tokens = filterTokensByRole(map.tokens, role, await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId, undefined, map.sides);
+  const [cover, spirit] = await Promise.all([fogCoverOf(actor.campaignId, map), getSpiritVisibility(actor.campaignId, actor.userId)]);
+  const tokens = filterTokensByRole(cover, map.tokens, role, spirit, actor.userId, undefined, map.sides);
   const [viewer, target] = [creature.token.id, targetId].map((id) => tokens.find((t) => t.id === id));
   if (!viewer) return null;
   const judged = target ?? { ...viewer, controlledBy: null };

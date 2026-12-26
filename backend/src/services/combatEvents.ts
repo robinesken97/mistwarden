@@ -168,7 +168,9 @@ import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, drawnBy, endRows, nameKept, sendEffectsState, sentAndDrawn, sentTokenHp, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
+import { asHidden, FOG_SELECT } from './fogCover';
+import { NO_COVER } from '../utils/spirit-layer';
+import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -192,7 +194,7 @@ import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/cas
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, type Stood, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
@@ -393,14 +395,17 @@ export function makesDeathSaves(_token: Token): boolean {
 // ── Reading the table ──
 
 const MAP_SELECT = {
-  id: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true, wallSegments: true,
+  id: true, campaignId: true, tokens: true, ...FOG_SELECT, feetPerSquare: true, wallSegments: true,
   campaign: { select: { gameSystem: true, currentMapId: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, automation: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 type TableMap = Prisma.MapGetPayload<{ select: typeof MAP_SELECT }>;
 
-export async function tableMap(campaignId: string, mapId: string): Promise<{ map: TableMap; tokens: Token[] } | null> {
+/** The map and its tokens; one the painted fog keeps from every player reads as hidden (services/fogCover.ts asHidden). `stood`: a creature that has just left, taken where it stood then. */
+export async function tableMap(campaignId: string, mapId: string, stood?: { tokenId: string } & Stood): Promise<{ map: TableMap; tokens: Token[] } | null> {
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_SELECT });
-  return map ? { map, tokens: readTokens(map.tokens) } : null;
+  if (!map) return null;
+  const tokens = readTokens(map.tokens).map((t) => (t.id === stood?.tokenId ? { ...t, position: { x: stood.x, y: stood.y }, ...(stood.elevation !== undefined && { elevation: stood.elevation }) } : t));
+  return { map, tokens: await asHidden(campaignId, map, tokens) };
 }
 
 /** A token as the event names it: its public name, and its own for GMs where that differs. */
@@ -560,7 +565,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
   const maps = mapIds.length === 0 ? [] : await prisma.map.findMany({ where: { id: { in: mapIds }, campaignId }, select: MAP_SELECT });
   const tables = new Map(maps.map((map) => [map.id, { map, tokens: readTokens(map.tokens) }]));
   const players = new Map(members.flatMap((m) => (m.userId && m.role !== 'GM' ? [[m.userId, m.role ?? 'SPECTATOR'] as const] : [])));
-  const seen: Map<string, Seen> = await drawnBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
+  const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
     where: { campaignId, id: { in: [...new Set(events.flatMap(eventSheetIds))] } },
     select: { id: true, userId: true },
@@ -777,7 +782,7 @@ interface Asked {
   member: CombatMember;
   table: { map: TableMap; tokens: Token[] };
   actor: Token | null;
-  /** What the asker is sent of the map and drawn (effects.ts drawnBy); null for a GM. */
+  /** What the asker is sent of the map and drawn (effects.ts seenBy); null for a GM. */
   seen: Seen | null;
   /** Words that tell who the actor is (its weapon, its spell and the options it is cast with): its rolls take them out where they take out the actor's name (dice.ts alsoNames). */
   alsoNames?: string[];
@@ -794,14 +799,18 @@ type CastDice = Partial<Pick<Casting, 'empowered' | 'overchannel'>>;
  * walked into the fog: `offered` for the card's own attack, and the mover of an opportunity attack still to make.
  */
 async function checkAsker(member: CombatMember, request: CombatRequest, offered = false): Promise<CombatOutcomeOf<Asked & { named: Token[] }>> {
-  const table = await tableMap(member.campaignId, request.mapId);
+  // The attack a reaction's card gave against one that left: it comes "right before the creature leaves your reach" (SRD 5.1), so everything is judged where it stood then.
+  const chance = request.actorTokenId === null ? null : opportunityOf(member.campaignId, request.actorTokenId);
+  const table = await tableMap(member.campaignId, request.mapId, chance?.from && { tokenId: chance.moverId, ...chance.from });
   if (!table || !canReadMap(member.role, table.map.id, table.map.campaign.currentMapId)) return refuse('Map not found');
   const gm = member.role === 'GM';
   if (!gm && member.role !== 'PLAYER') return refuse('Only a player or the DM can act in a fight');
-  const sight = gm ? null : await sentAndDrawn(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }]);
-  const [sent, seen] = [sight?.seen.get(member.userId)?.sent, sight?.drawn.get(member.userId) ?? null];
+  const me = [{ userId: member.userId, role: member.role ?? 'PLAYER' }];
+  const [mine, without] = gm ? [null, null] : (await Promise.all([seenBy(member.campaignId, me), seenBy(member.campaignId, me, NO_COVER)])).map((all) => all.get(member.userId) ?? null);
   // An id the asker is not sent reads as no token at all, so the answer cannot tell them something is there.
-  const find = (id: string) => table.tokens.find((t) => t.id === id && (gm || sent?.has(id) === true));
+  // What a card named to them stays named, though the painted fog has it since: its own attack, and the one that left.
+  const named = (id: string) => gm || mine?.sent.has(id) === true || ((offered || id === chance?.moverId) && without?.sent.has(id) === true);
+  const find = (id: string) => table.tokens.find((t) => t.id === id && named(id));
   const actorId = request.actorTokenId;
   if (actorId === null && !gm) return refuse('Only the DM rolls a save with no creature behind it');
   const actor = actorId === null ? null : find(actorId) ?? null;
@@ -809,11 +818,11 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   if (actor && !canControlToken(member.role, actor.controlledBy, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
-  const drawn = (id: string) => gm || offered || seen?.sent.has(id) === true;
-  const mover = actorId === null ? undefined : opportunityOf(member.campaignId, actorId)?.moverId;
-  const named = ids.map((id) => (id === mover || drawn(id) ? find(id) : undefined));
-  if (named.some((t) => !t)) return refuse(NOT_FOUND);
-  return { ok: true, member, table, actor, named: named as Token[], seen };
+  const found = ids.map(find);
+  if (found.some((t) => !t)) return refuse(NOT_FOUND);
+  const left = chance && ids.includes(chance.moverId) && without?.tokenIds.has(chance.moverId) ? [chance.moverId] : [];
+  const seen = mine && { ...mine, tokenIds: new Set([...mine.tokenIds, ...left]), sent: new Set([...mine.sent, ...left]) };
+  return { ok: true, member, table, actor, named: found as Token[], seen };
 }
 
 /** The fight's round and whose turn it is, where the event's map has the fight's current token. */
@@ -1170,6 +1179,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const waiting: Omit<CombatAnnounced, 'at'> = {
     request: carried, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' }, ...at,
     ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }), ...(claim?.frenzy && { frenzy: true as const }), ...(piece?.piece && { piece: piece.piece }),
+    ...(onMover && chance?.from && { stood: { tokenId: chance.moverId, ...chance.from } }),
   };
   const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
   /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
@@ -1567,7 +1577,7 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
  * An attack's d20 with the advantage of the actor's stat block traits (Pack Tactics; its form's in a form, as evadesSave
  * reads them), or null where they change nothing: with `conditionsOnRolls` not auto, a d20 the asker `settled` or that has
  * advantage already, a target attacks have no advantage on (Elusive). The allies are those the asker is sent, a player's
- * own answer telling them of no other, and for a GM's attack on a player's creature those that player is drawn (drawnBy: not
+ * own answer telling them of no other, and for a GM's attack on a player's creature those that player is drawn (seenBy: not
  * one obscured, under the manual fog or out of their sight), as a hidden one never counts by itself; an ally's sheet says whether it is down or incapacitated where it has one.
  */
 async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequest, actorSheet: { data: unknown } | null): Promise<{ expression: string; traits: string[] } | null> {
@@ -1579,7 +1589,7 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   if (!traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack')) return null;
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] };
   const player = seen ? null : await playerController(campaignId, token.controlledBy ?? null);
-  const shownTo = seen ?? (player && (await drawnBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId));
+  const shownTo = seen ?? (player && (await seenBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId));
   const sent = table.tokens.filter((t) => !shownTo || t.id === token.id || shownTo.tokenIds.has(t.id));
   const tokens = await Promise.all(sent.map(async (t) => {
     // The GM's own attack counts DM-only conditions too, as autoCritOf does.
@@ -1781,7 +1791,7 @@ async function byFiendOrUndead(campaignId: string, event: CombatEvent, token: To
   const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)));
   if (type !== null && type !== 'fiend' && type !== 'undead') return false;
   const player = await playerController(campaignId, token.controlledBy ?? null);
-  const known = !event.secret && (!player || (await drawnBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId)?.tokenIds.has(caster.id) === true);
+  const known = !event.secret && (!player || (await seenBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId)?.tokenIds.has(caster.id) === true);
   if (type !== null && (known || event.secret)) return true;
   await tellGms(campaignId, by!.source.name, `${by!.source.name}: ${tokenDisplayName(token)} has advantage on this save${type === null ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   return false;
@@ -1823,7 +1833,7 @@ async function promptSave(io: Server, campaignId: string, event: CombatEvent, ta
 async function promptOf(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<(role: string | undefined) => CombatSavePrompt> {
   const against = event.against?.kind === 'dc' ? event.against : null;
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
-  const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
+  const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
   const known = !event.actor || seen?.tokenIds.has(event.actor.tokenId) === true;
   const byFor = (role: string | undefined) => event.actor && (role === 'GM' ? event.actor.realName ?? event.actor.name : known ? event.actor.name : UNKNOWN_CREATURE);
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
@@ -2342,7 +2352,7 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const own = roll.own ?? (plain ? {} : null);
   const sent = { roll, ...(!plain && { note: SENT_FOR_FIRST }) };
   if (!table || !actor || !target) return sent;
-  const seen = userId ? (await drawnBy(campaignId, [{ userId, role: 'PLAYER' }])).get(userId) : null;
+  const seen = userId ? (await seenBy(campaignId, [{ userId, role: 'PLAYER' }])).get(userId) : null;
   // An obscured creature's state is told to nobody but its controller: a die or a critical hit that followed it would tell of it.
   const masked = (t: Token) => t.obscured === true && t.id !== actor.id && (seen ? !seen.tokenIds.has(t.id) : true);
   const copyOf = (t: Token): Token => (masked(t) ? tokenForRecipient(t, userId ?? undefined) : t);
@@ -2427,7 +2437,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
   let offered = 0;
   for (const { target, token, options } of cards) {
     // The attacker by a name the creature's player may know (as a save's prompt names it).
-    const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
+    const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
     const known = !token.controlledBy || (!!event.actor && seen?.tokenIds.has(event.actor.tokenId) === true);
     // What hit: as the creature's player may know it, and for the GMs by its own name. No name: it is not told.
     const wordsOf = (name: string | undefined): OfferWords => ({
@@ -2484,7 +2494,7 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
     const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, actor, attacked || actor) : [];
     if (options.length === 0) continue;
     // A creature its player is not sent is not told of by a card, however near it stands.
-    if (attacked && token.controlledBy && !(await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy)?.tokenIds.has(attacked.id)) continue;
+    if (attacked && token.controlledBy && !(await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy)?.tokenIds.has(attacked.id)) continue;
     found.push({ token, options });
   }
   return found;
@@ -2506,7 +2516,8 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
   if (mode === 'manual') return false;
   const { turnsBegun } = fight;
   for (const on of ANNOUNCED_MOMENTS.slice(ANNOUNCED_MOMENTS.indexOf(from))) {
-    const answerers = await answerersOf(campaignId, event, on, rules);
+    // Read as the event waits: one that set off an opportunity attack where it stood then.
+    const answerers = await answerersOf(campaignId, { ...event, announced: { ...ask, at: on } }, on, rules);
     if (answerers.length === 0) continue;
     const stage = event.stage;
     event.stage = 'awaitingReaction';
@@ -2667,7 +2678,7 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
   });
 }
 
-/** An event that waited before its roll goes on as it was asked, by who asked it, on the map as it is now. A creature that is gone takes no part; without one it needs, the event is closed with nothing rolled. */
+/** An event that waited before its roll goes on as it was asked, by who asked it, on the map as it is now (one that set off an opportunity attack where it stood then). A creature that is gone takes no part; without one it needs, the event is closed with nothing rolled. */
 async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omit<CombatAnnounced, 'at'>, atOnce: boolean): Promise<void> {
   const told = toldAtOnce(event);
   delete event.announced;
@@ -2679,14 +2690,18 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   event.stage = 'rolled';
   const parsed = CombatRequestSchema.safeParse(ask.request);
   const mapId = (event.actor ?? event.targets[0]?.creature)?.mapId;
-  const table = mapId ? await tableMap(campaignId, mapId) : null;
+  const { stood } = ask;
+  const table = mapId ? await tableMap(campaignId, mapId, stood) : null;
   const actor = table?.tokens.find((t) => t.id === event.actor?.tokenId);
   const named = event.targets.length;
   event.targets = event.targets.filter((t) => table?.tokens.some((k) => k.id === t.creature.tokenId));
   const member: CombatMember = { campaignId, userId: ask.by.userId, role: ask.by.role };
   const request = parsed.success ? parsed.data : null;
   if (table && actor && request && (named === 0 || event.targets.length > 0)) {
-    const seen = member.role === 'GM' ? null : (await drawnBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId) ?? null;
+    const me = [{ userId: member.userId, role: 'PLAYER' }];
+    const sight = member.role === 'GM' ? null : (await seenBy(campaignId, me)).get(member.userId) ?? null;
+    const left = sight && stood && (await seenBy(campaignId, me, NO_COVER)).get(member.userId)?.tokenIds.has(stood.tokenId) ? [stood.tokenId] : [];
+    const seen = sight && { ...sight, tokenIds: new Set([...sight.tokenIds, ...left]), sent: new Set([...sight.sent, ...left]) };
     const asked: Asked = { member, table, actor, seen, ...alsoNamesOf(event) };
     const at: CardMoment = { turnId: ask.turnId, turnsBegun: ask.turnsBegun };
     await storeEvent(campaignId, event);
@@ -2697,7 +2712,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
       return;
     }
     logger.warn('a waiting attack or cast could not be rolled', { campaignId, eventId: event.id, error: done.error });
-    if (event.opportunity && request.kind === 'attack' && !request.reaction) giveOpportunityBack(campaignId, actor.id, { moverId: request.targetTokenId, turnId: ask.turnId, spell: false });
+    if (event.opportunity && request.kind === 'attack' && !request.reaction) giveOpportunityBack(campaignId, actor.id, { moverId: request.targetTokenId, turnId: ask.turnId, spell: false, ...(stood && { from: { x: stood.x, y: stood.y, ...(stood.elevation !== undefined && { elevation: stood.elevation }) } }) });
   }
   if (event.targets.length === 0) {
     event.kind = 'cast';
@@ -2806,7 +2821,7 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
   for (const { token, options } of cards) {
     const reactor = creatureOf(token, event.targets[0].creature.mapId);
     // Who asked for the save, as the creature's player may know it (as a hit's card names the attacker).
-    const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
+    const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
     const known = !!event.actor && (!token.controlledBy || seen?.tokenIds.has(event.actor.tokenId) === true);
     const wordsOf = (who: string, name: string | undefined): OfferWords => ({
       triggerTokenId: name ? event.actor!.tokenId : null, triggerName: name ?? (event.actor ? UNKNOWN_CREATURE : null),
@@ -3090,7 +3105,7 @@ export async function redamage(campaignId: string, event: CombatEvent, target: C
 
 export async function eventTokens(campaignId: string, event: CombatEvent): Promise<Token[]> {
   const mapId = event.targets[0]?.creature.mapId ?? event.actor?.mapId;
-  return mapId ? (await tableMap(campaignId, mapId))?.tokens ?? [] : [];
+  return mapId ? (await tableMap(campaignId, mapId, event.announced?.stood))?.tokens ?? [] : [];
 }
 
 /** A pending save answered by its creature's player or the GM. */
