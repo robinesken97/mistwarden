@@ -230,8 +230,8 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const nameOf = (id: string) => (tokens[id] ? tokenDisplayName(tokens[id]) : UNKNOWN_CREATURE);
   const mine = result.eventIds.flatMap((id) => (events[id] ? [events[id]] : []));
   const offer = useTargets((s) => s.offer);
-  // The spell just cast is named by its result; under another attack's or spell's, its offer says which spell it is.
-  const own = offer?.key === result.source.key || (!result.eventIds.length && offer?.name === result.source.name);
+  // The spell just cast is named by its result (without a target by its name alone, useSheetActions castOrTell); under another attack's or spell's, its offer says which spell it is.
+  const own = offer?.key === result.source.key || (result.source.key.startsWith('cast:') && offer?.name === result.source.name);
   const other = offer && !own && (
     // Its X puts the offer away alone: the result over it stays.
     <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet." onClose={() => useTargets.setState({ offer: null })} inResultColumn={!!mine.length}>
