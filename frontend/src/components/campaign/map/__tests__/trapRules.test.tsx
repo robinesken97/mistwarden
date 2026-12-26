@@ -70,7 +70,7 @@ describe('the card row\'s second line', () => {
 
   it('gives each thing set a part of its own, with the heads\' symbols', () => {
     const parts = [...line({ attacks: true, attack: { bonus: 8, count: 2, targets: 'trigger', rangeFt: 20 }, onSave: 'none', condition: 'prone', setOffBy: 'door', spellName: 'Hold Person' }).querySelectorAll('.library-row-parts > span')];
-    expect(parts.map((p) => p.textContent)).toEqual(['+8, 2', 'No damage on a save', 'Prone', 'A door', 'Hold Person']);
+    expect(parts.map((p) => p.textContent)).toEqual(['Attack +8, 2', 'No damage on a save', 'Prone', 'A door', 'Hold Person']);
     expect(parts[0].querySelector('svg')).not.toBeNull();
   });
 });

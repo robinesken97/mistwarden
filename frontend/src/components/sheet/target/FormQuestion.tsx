@@ -42,7 +42,7 @@ export default function FormQuestion({ event, tokenId, name }: { event: CombatEv
   return (
     <>
       <Button variant="soft-accent" className="w-full" disabled={busy} onClick={() => setOpen(true)}>{formWord(event)}</Button>
-      {open && <FormPicker title={event.spell!.name} subtitle={name} icon={<CastSymbol name={event.spell!.name} className="size-5.5" />} shape={shape} onClose={() => setOpen(false)} />}
+      {open && <FormPicker title={event.spell!.name} subtitle={name} icon={<CastSymbol name={event.spell!.name} className="size-6 text-brand-ink!" />} shape={shape} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -69,7 +69,7 @@ export function TrapRulesLine({ rules: r, saves }: { rules: TrapRules; saves: bo
   const conditions = [r.condition, r.always].filter((c) => !!c).map((c) => capitalised(c!));
   const setOff = r.setOffBy === 'enter' ? '' : setOffWords({ ...r, burstFt: 0 });
   const parts: ReactNode[] = [
-    r.attacks && <><Crosshair {...SYMBOL} />{attackWords(r)}</>,
+    r.attacks && <><Crosshair {...SYMBOL} /><span className="sr-only">Attack </span>{attackWords(r)}</>,
     saves && r.onSave !== 'half' && (r.onSave === 'none' ? 'No damage on a save' : 'Full damage on a save'),
     !!r.extraDice.trim() && <DiceTerm groups={[{ expression: r.extraDice.trim(), type: r.extraType }]} size={18} tap={false} fontSpace />,
     ...conditions.map((name) => symbolPart(name, name)),
