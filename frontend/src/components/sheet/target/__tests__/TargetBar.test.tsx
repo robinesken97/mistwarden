@@ -266,6 +266,12 @@ describe('the result after a cast on several targets', () => {
     tall.mockRestore();
   });
 
+  it('counts the targets by the rows, not by the commas in their names', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72);
+    expect(resulted({ kind: 'cast', targets: [on('Orc, the Loud'), on('Wolf')] })).toHaveTextContent('2 targets');
+    tall.mockRestore();
+  });
+
   it('gives each its own strip where each has its own roll or outcome', () => {
     const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['cha'] }, targets: [on('Orc', { outcome: 'fail' }), on('Wolf', { outcome: 'success' })] });
     expect(strip).toHaveTextContent(/Orc.*Fail.*Wolf.*Success/);

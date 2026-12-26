@@ -223,7 +223,7 @@ const COLUMN = 'flex w-18 shrink-0 flex-col items-center justify-center gap-2 se
 const TONES = { success: 'text-success-ink', danger: 'text-danger-ink', critical: 'text-warning-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
 
 /** Every name, or how many there are where two lines do not hold them all. */
-function Names({ names }: { names: string }) {
+function Names({ names, count }: { names: string; count: number }) {
   const all = useRef<HTMLSpanElement>(null);
   const [fits, setFits] = useState(true);
   useLayoutEffect(() => {
@@ -239,7 +239,7 @@ function Names({ names }: { names: string }) {
   return (
     <span className="block">
       <span ref={all} className={fits ? 'line-clamp-2' : 'invisible line-clamp-2 h-0'}>{names}</span>
-      {!fits && `${names.split(', ').length} targets`}
+      {!fits && `${count} targets`}
     </span>
   );
 }
@@ -269,7 +269,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
           <div key={row.key} className="flex items-center gap-2 sm:gap-3">
             <LogRing ring={together ? entry.head!.ring : row.ring} name={together ? result.source.name : row.name.text} />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
-              <p className={`text-base font-semibold text-ink [overflow-wrap:anywhere] ${CAPS}`}>{together ? <Names names={names} /> : <Name name={row.name} />}</p>
+              <p className={`text-base font-semibold text-ink [overflow-wrap:anywhere] ${CAPS}`}>{together ? <Names names={names} count={entry.rows.length} /> : <Name name={row.name} />}</p>
               <p className="flex items-center gap-1.5 text-sm text-ink-muted">
                 <span aria-hidden="true" className="flex size-3.5 shrink-0 items-center justify-center [&>*]:size-3.5">{result.source.symbol}</span>
                 <span className={CAPS}>{result.source.name}</span>
