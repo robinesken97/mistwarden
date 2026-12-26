@@ -3319,13 +3319,13 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   }
   // Kept before its hit points change: a failure after this leaves an event that is neither answered nor resolved again.
   event.stage = 'resolved';
-  let paid: Character | undefined;
+  let spentOn: Character | undefined;
   try {
     await prisma.$transaction(async (tx) => {
       for (const level of slots?.levels ?? []) {
         const taken = await takeSpellSlot(tx, slots!.characterId!, level);
         if (!taken.ok) throw new NotPaid(taken.error);
-        paid = taken.character;
+        spentOn = taken.character;
       }
       await storeEvent(campaignId, event, tx);
     });
@@ -3333,7 +3333,7 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
     if (error instanceof NotPaid) return error.message;
     throw error;
   }
-  const written = paid;
+  const written = spentOn;
   if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
   return null;
 }

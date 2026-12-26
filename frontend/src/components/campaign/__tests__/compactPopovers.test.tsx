@@ -138,12 +138,12 @@ describe("a creature's roll picker on the compact layout", () => {
 });
 
 describe('the popovers off the compact layout', () => {
-  it('keep their rows as they were', () => {
+  it('draw their rows in ink, 16 px', () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
     const rows = screen.getAllByRole('button').filter((b) => b.className.includes('px-4 py-1.5'));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.className).toBe('w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left');
+      expect(row.className).toBe('w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left');
     }
     expect(screen.queryByRole('dialog')).toBeNull();
   });

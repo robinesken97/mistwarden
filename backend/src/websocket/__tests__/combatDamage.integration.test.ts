@@ -251,7 +251,7 @@ describe('the answer', () => {
     expect(await used()).toBe(1);
     await until(() => heard.alice.some(([e]) => e === 'character.updated'), 'her sheet with the slot taken');
 
-    // The table not told of the sheet leaves the paid hit to go on.
+    // The table not told of the sheet leaves the hit to go on, its slot taken.
     const told = jest.spyOn(websocket, 'emitCharacterUpdated').mockRejectedValueOnce(new Error('not told'));
     const untold = await waits(await strike());
     expect(await answer('alice', untold, [smite({ spend: 1 })])).toEqual({ ok: true });
