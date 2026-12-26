@@ -44,13 +44,13 @@ export const TOO_MANY_LIGHTS_MESSAGE = `Maximum ${MAP_LIMITS.maxLightSources} li
 
 /**
  * The most fog cells one map may have: one per grid square of the largest
- * map, 500 by 500. Fog and explored areas are stored as one entry per cell,
- * so this bounds what loading either can allocate.
+ * map, 500 by 500. Fog is stored as one entry per cell, explored areas as
+ * bits per cell, so this bounds what loading either can allocate.
  */
 export const MAX_FOG_CELLS = MAP_LIMITS.maxSide * MAP_LIMITS.maxSide;
 
-/** The most fog cells one report of what a player's vision covered may name. */
-export const MAX_EXPLORATION_REPORT_CELLS = 20000;
+/** The most numbers one report of what a player's vision covered may hold, two a run (utils/exploredParts.ts). */
+export const MAX_EXPLORATION_REPORT_NUMBERS = 20000;
 
 /**
  * The most bytes one live-table message may hold, as the server reads it.

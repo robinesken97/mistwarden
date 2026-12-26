@@ -57,6 +57,7 @@ import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/De
 import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { api } from '@/services/api';
+import { partRaster } from '@/utils/exploredParts';
 import { LibraryBig } from 'lucide-react';
 import MapManager from '@/components/campaign/MapManager';
 import TokenManager from '@/components/campaign/TokenManager';
@@ -150,7 +151,7 @@ const fogState = () => ({
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
-  emit: (ev: string) => { if (ev === 'exploration:request' && SCENE) setTimeout(() => fire('exploration:state', { mapId: 'keep', userId: PLAYER ? 'p1' : null, cells: [] }), 50);
+  emit: (ev: string) => { if (ev === 'exploration:request' && SCENE) setTimeout(() => fire('exploration:state', { mapId: 'keep', userId: PLAYER ? 'p1' : null, whole: true, ...partRaster(SCENE.map), runs: [] }), 50);
     if (ev === 'fog:request_state') setTimeout(() => {
     const state = fogState();
     // As the server sends it: the DM the whole fog grid, a player the grid squares they may see (by their middles).

@@ -13,8 +13,10 @@ import path from 'path';
  * refuses by it, the draw tool offers by it.
  * dice-parser.ts is the dice grammar: the server rolls by it, and a paused
  * table rolls and checks expressions by it in the browser.
+ * exploredParts.ts numbers the parts of a player's explored memory: the
+ * client reports by those numbers, the server stores by them.
  */
-describe.each(['raycasting.ts', 'spatialIndex.ts', 'visibilityRule.ts', 'tokenMask.ts', 'tokenIcons.ts', 'doorFog.ts', 'drawingRules.ts', 'dice-parser.ts', 'lightsDecide.ts', 'movementCost.ts', '__fixtures__/vision-scenarios.json'])('%s', (file) => {
+describe.each(['raycasting.ts', 'spatialIndex.ts', 'visibilityRule.ts', 'tokenMask.ts', 'tokenIcons.ts', 'doorFog.ts', 'drawingRules.ts', 'dice-parser.ts', 'lightsDecide.ts', 'exploredParts.ts', 'movementCost.ts', '__fixtures__/vision-scenarios.json'])('%s', (file) => {
   it('is byte-for-byte identical in backend/src/utils and frontend/src/utils', () => {
     const backendCopy = readFileSync(path.resolve(__dirname, '..', file), 'utf8');
     const frontendCopy = readFileSync(path.resolve(__dirname, '../../../../frontend/src/utils', file), 'utf8');

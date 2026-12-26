@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CoordinateSchema } from './maps';
-import { MAP_LIMITS, MAX_EXPLORATION_REPORT_CELLS, MAX_FOG_CELLS, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from './mapLimits';
+import { MAP_LIMITS, MAX_EXPLORATION_REPORT_NUMBERS, MAX_FOG_CELLS, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from './mapLimits';
+import { MAX_EXPLORED_PARTS } from '../utils/exploredParts';
 
 /** A door lock's limits: a DC as a save DC's, the creatures an Arcane Lock names, Knock's 10 minutes in rounds. */
 export const DOOR_LOCK_LIMITS = { minDc: 1, maxDc: 30, maxPasses: 20, knockRounds: 100 } as const;
@@ -137,12 +138,16 @@ export const FogOperationSchema = z.discriminatedUnion('op', [
 // ── Explored memory ──────────────────────────────────────────────────────────
 
 /**
- * A player's vision covered these fog cells. Bounded so a client cannot push
- * a whole large map every frame; the handler unions it with what is stored.
+ * A player's vision covered these parts of the map's raster, as runs
+ * (utils/exploredParts.ts). Bounded so a client cannot push a whole large map
+ * every frame; the handler checks the raster and unions the parts with what
+ * is stored.
  */
 export const ExplorationRevealSchema = z.object({
   mapId: z.string().uuid(),
-  cells: z.array(z.number().int().nonnegative()).max(MAX_EXPLORATION_REPORT_CELLS),
+  cols: z.number().int().positive(),
+  rows: z.number().int().positive(),
+  runs: z.array(z.number().int().nonnegative().max(MAX_EXPLORED_PARTS)).max(MAX_EXPLORATION_REPORT_NUMBERS),
   /** Whose memory to write. Only a GM may name someone else (Player Preview). */
   userId: z.string().uuid().optional(),
 });

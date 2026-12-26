@@ -2,14 +2,14 @@
 // What the GM's fog box and a viewer's explored ground send the server, in
 // parts it takes. The live table reads no message longer than
 // MAX_SOCKET_MESSAGE_BYTES, which a box of more than about 142,000 squares
-// passes, and refuses a report of explored ground naming more than
-// MAX_EXPLORATION_REPORT_CELLS squares whole.
+// passes, and refuses a report of explored ground of more than
+// MAX_EXPLORATION_REPORT_NUMBERS numbers whole.
 //
 // Pure: no React, no socket.
 // ============================================
 
 import type { FogOperation, FogState } from '@/types/walls';
-import { MAX_EXPLORATION_REPORT_CELLS, MAX_SOCKET_MESSAGE_BYTES } from '@/constants/mapLimits';
+import { MAX_EXPLORATION_REPORT_NUMBERS, MAX_SOCKET_MESSAGE_BYTES } from '@/constants/mapLimits';
 import { fogCellsInRect, type FogRect } from './fogSelection';
 
 /**
@@ -57,11 +57,19 @@ export function fogOperationsForBox(fog: FogState, rect: FogRect, reveal: boolea
   return cellsInParts(fogCellsInRect(fog, rect), CELL_LIST_BYTES).map((cells) => ({ op, cells }));
 }
 
-/** Newly explored squares, in reports of at most MAX_EXPLORATION_REPORT_CELLS each, in order. */
-export function explorationReports(cells: readonly number[]): number[][] {
+/**
+ * Newly explored parts as runs (utils/exploredParts.ts runsOf), in reports of
+ * at most MAX_EXPLORATION_REPORT_NUMBERS each, in order. Each report counts
+ * from the raster's first part again, so it holds without the others.
+ */
+export function explorationReports(runs: readonly number[]): number[][] {
   const reports: number[][] = [];
-  for (let start = 0; start < cells.length; start += MAX_EXPLORATION_REPORT_CELLS) {
-    reports.push(cells.slice(start, start + MAX_EXPLORATION_REPORT_CELLS));
+  let end = 0;
+  for (let start = 0; start < runs.length; start += MAX_EXPLORATION_REPORT_NUMBERS) {
+    const report = runs.slice(start, start + MAX_EXPLORATION_REPORT_NUMBERS);
+    report[0] += end;
+    end = report.reduce((sum, n) => sum + n, 0);
+    reports.push(report);
   }
   return reports;
 }

@@ -3,9 +3,8 @@
 // exploration:reset
 //
 // What each player has seen of a map, kept per user so the client can grey
-// it in when it is out of sight. Stored in the FogState shape, so the fog
-// helpers apply unchanged and a grid resize forgets it exactly as it forgets
-// fog.
+// it in when it is out of sight: a raster finer than the grid's squares
+// (utils/exploredParts.ts), so it keeps the shape of what was seen.
 //
 // The server NEVER reads MapExploration when deciding which tokens to send:
 // exploration only greys in map artwork every client already holds. A forged
@@ -17,69 +16,72 @@ import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import { ExplorationRevealSchema } from '../../validators/walls';
-import { MAX_EXPLORATION_REPORT_CELLS, MAX_FOG_CELLS } from '../../validators/mapLimits';
-import type { FogState } from '../../types/walls';
 import logger from '../../utils/logger';
 import { emitToMapReaders } from '../utils';
-import { explorationRevealLimiter, limiterKey, stateRequestAllowed, withinCeiling, loadFogState, applyWsFogOperation, revealedCellIndices, broadcastExplorationState, fogFits, FogTooLargeError } from '../shared';
+import { explorationRevealLimiter, limiterKey, stateRequestAllowed, withinCeiling, broadcastExplorationState, fogFits, FogTooLargeError } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
+import { addParts, addRuns, emptyParts, newParts, partRaster, type PartRaster } from '../../utils/exploredParts';
+import { readMemory, sentMemory, storedMemory } from '../../utils/exploredMemory';
 import { canReadMap } from '../../services/permissions';
 import { inBackgroundAfter, type WaitingWork } from '../../utils/backgroundWork';
 
 const MAP_SELECT = {
-  campaignId: true, explorationEnabled: true, width: true, height: true, gridSize: true,
+  campaignId: true, explorationEnabled: true, width: true, height: true, gridSize: true, gridOffsetX: true, gridOffsetY: true,
   campaign: { select: { currentMapId: true } },
 } as const;
 
 /**
- * The reports one sight of the largest map is sent in: a page reports what
- * its sight covers in parts of at most MAX_EXPLORATION_REPORT_CELLS.
- */
-const REPORTS_PER_SIGHT = Math.ceil(MAX_FOG_CELLS / MAX_EXPLORATION_REPORT_CELLS);
-
-/**
  * Reports a second, per user, all their tabs together. A page reports at
- * most every 300 ms per tab, a sight of the largest map in REPORTS_PER_SIGHT
- * parts (13), so this is five times one tab's first sight of it: four tabs
- * or devices of one player seeing it at once send 52, and a few more with
- * their next reports. A dropped report's cells are never remembered, since
- * the page does not send them again.
+ * most every 300 ms per tab, in one part unless what it saw takes more than
+ * MAX_EXPLORATION_REPORT_NUMBERS numbers to say, so this leaves room for a
+ * dozen tabs or devices.
+ * shortcut: the parts of a dropped report are remembered only once the page
+ * loads the map again and still sees them; let the page join or repeat reports
+ * when one look can take more than 65 of them.
  */
-export const REVEALS_PER_SECOND = 5 * REPORTS_PER_SIGHT;
+export const REVEALS_PER_SECOND = 65;
 
 /** At most one write of a player's memory of a map in this long. */
 const REVEAL_WRITE_MS = 1000;
 
 /**
- * Cells reported and not yet written, per map and user. Each report used to
- * read and rewrite the whole memory, a boolean per grid cell; now the cells
- * of the reports that arrive within a second are written together.
+ * Parts reported and not yet written, per map and user: the reports that
+ * arrive within a second are written together.
  */
 interface QueuedReveal {
   campaignId: string;
   mapId: string;
   userId: string;
-  cells: Set<number>;
+  raster: PartRaster;
+  /** Null when nothing waits. */
+  parts: Uint8Array | null;
   lastWrite: number;
   timer: WaitingWork | null;
   writing: boolean;
 }
 const queuedReveals = new Map<string, QueuedReveal>();
 
-function queueReveal(io: Server, campaignId: string, mapId: string, userId: string, cells: number[]): void {
+function queueReveal(io: Server, campaignId: string, mapId: string, userId: string, raster: PartRaster, runs: readonly number[]): void {
+  if (runs.length === 0) return;
   const key = `${mapId}:${userId}`;
   let queued = queuedReveals.get(key);
   if (!queued) {
-    queued = { campaignId, mapId, userId, cells: new Set(), lastWrite: 0, timer: null, writing: false };
+    queued = { campaignId, mapId, userId, raster, parts: null, lastWrite: 0, timer: null, writing: false };
     queuedReveals.set(key, queued);
   }
-  for (const cell of cells) queued.cells.add(cell);
+  // The map was resized since: what waited names parts of the old raster.
+  if (queued.raster.cols !== raster.cols || queued.raster.rows !== raster.rows) {
+    queued.raster = raster;
+    queued.parts = null;
+  }
+  queued.parts ??= emptyParts(raster);
+  addRuns(queued.parts, runs, raster.cols * raster.rows);
   scheduleRevealWrite(io, key, queued);
 }
 
 function scheduleRevealWrite(io: Server, key: string, queued: QueuedReveal): void {
-  if (queued.timer || queued.writing || queued.cells.size === 0) return;
+  if (queued.timer || queued.writing || !queued.parts) return;
   const wait = Math.max(0, queued.lastWrite + REVEAL_WRITE_MS - Date.now());
   queued.timer = inBackgroundAfter('explored ground written', wait, () => writeQueuedReveal(io, key, queued));
 }
@@ -88,65 +90,66 @@ async function writeQueuedReveal(io: Server, key: string, queued: QueuedReveal):
   queued.timer = null;
   queued.writing = true;
   queued.lastWrite = Date.now();
-  const cells = [...queued.cells];
-  queued.cells.clear();
-  const { campaignId, mapId, userId } = queued;
+  const { campaignId, mapId, userId, raster, parts: seen } = queued;
+  queued.parts = null;
+  if (!seen) return;
   try {
     // Read again: memory can be turned off, or the map moved or resized past
     // what memory can hold, within the second.
     const map = await prisma.map.findUnique({ where: { id: mapId }, select: MAP_SELECT });
     if (!map || map.campaignId !== campaignId || !map.explorationEnabled || !fogFits(map)) return;
-    // Cells already remembered, which is what the page reports most of the
+    const now = partRaster(map);
+    if (now.cols !== raster.cols || now.rows !== raster.rows) return;
+    // Parts already remembered, which is what the page reports most of the
     // time it moves about known ground, are not worth a lock or a write.
     const held = await prisma.mapExploration.findUnique({ where: { mapId_userId: { mapId, userId } }, select: { explored: true } });
-    const known = loadFogState(map, (held?.explored as FogState | null) ?? null);
-    if (cells.every((cell) => cell >= known.revealed.length || known.revealed[cell])) return;
+    if (!newParts(seen, readMemory(map, held?.explored ?? null))) return;
     // One writer per (map, user) at a time. Two tabs, or two reports in
-    // flight, would each read the row and write back only their own cells;
+    // flight, would each read the row and write back only their own parts;
     // the lock is released when the transaction ends.
-    const cellsNow = await prisma.$transaction(async (tx) => {
+    const fresh = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}), hashtext(${userId}))`;
       const row = await tx.mapExploration.findUnique({
         where: { mapId_userId: { mapId, userId } },
         select: { explored: true },
       });
-      const explored: FogState = loadFogState(map, (row?.explored as FogState | null) ?? null);
-      const before = revealedCellIndices(explored).length;
-      applyWsFogOperation(explored, { op: 'reveal', cells });
-      const after = revealedCellIndices(explored);
-      // Nothing new: nothing to write, and nobody's memory to resend.
-      if (after.length === before) return null;
+      const known = readMemory(map, row?.explored ?? null);
+      const more = newParts(seen, known);
+      // Nothing new: nothing to write, and nothing to send.
+      if (!more) return null;
+      addParts(known, more);
+      const explored = toJson(storedMemory(map, known));
       await tx.mapExploration.upsert({
         where: { mapId_userId: { mapId, userId } },
-        create: { mapId, userId, explored: toJson(explored) },
-        update: { explored: toJson(explored) },
+        create: { mapId, userId, explored },
+        update: { explored },
       });
-      return after;
+      return more;
     });
-    if (cellsNow) await broadcastExplorationState(io, campaignId, mapId, userId, cellsNow);
+    if (fresh) await broadcastExplorationState(io, campaignId, mapId, userId, sentMemory(raster, fresh, false));
   } catch (error) {
     logger.error('exploration:reveal failed', { err: error });
   } finally {
     queued.writing = false;
-    if (queued.cells.size > 0) {
+    if (queued.parts) {
       scheduleRevealWrite(io, key, queued);
     } else {
       // Kept a second after its write, so the next report still waits its turn.
       setTimeout(() => {
-        const idle = queuedReveals.get(key) === queued && !queued.timer && !queued.writing && queued.cells.size === 0;
+        const idle = queuedReveals.get(key) === queued && !queued.timer && !queued.writing && !queued.parts;
         if (idle) queuedReveals.delete(key);
       }, REVEAL_WRITE_MS).unref?.();
     }
   }
 }
 
-/** Drop what is waiting to be written for a map, when the GM forgets its memory. */
-function forgetQueuedReveals(mapId: string): void {
+/** Drop what is waiting to be written for a map, when the GM forgets its memory or its ground moved under the parts. */
+export function forgetQueuedReveals(mapId: string): void {
   for (const [key, queued] of queuedReveals) {
     if (queued.mapId !== mapId) continue;
     queued.timer?.cancel();
     queued.timer = null;
-    queued.cells.clear();
+    queued.parts = null;
     if (!queued.writing) queuedReveals.delete(key);
   }
 }
@@ -157,7 +160,7 @@ function forgetQueuedReveals(mapId: string): void {
  * in the campaign.
  */
 export async function resetExploration(io: Server, campaignId: string, mapId: string): Promise<boolean> {
-  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true } });
+  const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, width: true, height: true } });
   if (!map || map.campaignId !== campaignId) return false;
   forgetQueuedReveals(mapId);
   // Each player's memory under that player's lock, the one a write of it
@@ -171,18 +174,18 @@ export async function resetExploration(io: Server, campaignId: string, mapId: st
     }
     await tx.mapExploration.deleteMany({ where: { mapId } });
   });
-  await emitToMapReaders(io, campaignId, mapId, 'exploration:state', { mapId, userId: null, cells: [] });
+  await emitToMapReaders(io, campaignId, mapId, 'exploration:state', { mapId, userId: null, ...partRaster(map), whole: true, runs: [] });
   return true;
 }
 
 export function registerExplorationHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
-   * exploration:reveal — a player's vision covered these cells; remember them (a GM names a player with userId to record theirs).
+   * exploration:reveal — a player's vision covered these parts of the map's raster (utils/exploredParts.ts), as runs; remember them (a GM names a player with userId to record theirs).
    * Any member; the GM only for a player. Throttled to REVEALS_PER_SECOND per user; over-limit reveals are dropped.
    * Written at most once a second per map and user (queueReveal).
    * A GM may name another member and write that player's memory: Player
    * Preview records what the previewed token has seen, so a table the GM
-   * drives alone still accrues it. The user's whole memory is then sent to
+   * drives alone still accrues it. What was new is then sent to
    * their own sockets and to the GM sockets previewing them, so a preview
    * follows it live (broadcastExplorationState).
    */
@@ -191,16 +194,19 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       if (!socket.campaignId || !socket.userId) return;
       if (!explorationRevealLimiter.check(limiterKey(socket), REVEALS_PER_SECOND, 1000)) return;
 
+      // A page loaded before memory had parts reports whole squares (`cells`), by itself as its player
+      // moves: dropped without an error until it is loaded again.
+      if (typeof data === 'object' && data !== null && 'cells' in data) return;
       const parsed = ExplorationRevealSchema.safeParse(data);
       if (!parsed.success) {
         socket.emit('error', { message: parsed.error.issues[0]?.message ?? 'Invalid exploration data' });
         return;
       }
-      const { mapId, cells, userId: named } = parsed.data;
+      const { mapId, cols, rows, runs, userId: named } = parsed.data;
       const isGM = socket.role === 'GM';
       // The page reports as the GM only for the player Player Preview shows,
       // so a report of the GM's own memory comes from no page; each would
-      // write, and send back, the whole map's memory. Dropped without an
+      // read the whole map's memory, and write it. Dropped without an
       // answer, before anything is read.
       if (isGM && (named === undefined || named === socket.userId)) return;
 
@@ -216,6 +222,9 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       // exploration:request says so; this one is sent by the page as vision
       // moves, so it is dropped without a word.
       if (!fogFits(map)) return;
+      // Seen on a map since resized: its parts lie elsewhere now.
+      const raster = partRaster(map);
+      if (cols !== raster.cols || rows !== raster.rows) return;
 
       let userId = socket.userId;
       if (named !== undefined && named !== socket.userId) {
@@ -238,7 +247,7 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
         if (map.campaign.currentMapId !== mapId) return;
         userId = named;
       }
-      queueReveal(io, socket.campaignId, mapId, userId, cells);
+      queueReveal(io, socket.campaignId, mapId, userId, raster, runs);
     } catch (error) {
       logger.error('exploration:reveal failed', { err: error });
     }
@@ -267,13 +276,14 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       // the map the campaign is showing.
       if (!canReadMap(socket.role, mapId, map.campaign.currentMapId)) return;
       if (!map.explorationEnabled) return;
+      if (!fogFits(map)) throw new FogTooLargeError(map.width, map.height);
 
       const row = await prisma.mapExploration.findUnique({
         where: { mapId_userId: { mapId, userId } },
         select: { explored: true },
       });
-      const explored: FogState = loadFogState(map, (row?.explored as FogState | null) ?? null);
-      emitNewestState(socket, 'exploration:state', { mapId, userId, cells: revealedCellIndices(explored) }, `${mapId}:${userId}`);
+      const memory = sentMemory(partRaster(map), readMemory(map, row?.explored ?? null), true);
+      emitNewestState(socket, 'exploration:state', { mapId, userId, ...memory }, `${mapId}:${userId}`);
     } catch (error) {
       if (error instanceof FogTooLargeError) {
         socket.emit('error', { message: error.message });
