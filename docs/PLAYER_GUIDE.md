@@ -87,7 +87,9 @@ Before you can fully participate in a campaign, you'll want a character. On your
 
 ### Step 1: Start a New Character
 
-Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (species, class, background, abilities, skills, equipment and spells), **Blank sheet** lets you fill in everything yourself for any system, and **Import file** loads a character file. Press **Let's go**. **Blank sheet** asks you to choose a **Game System**, which determines which character sheet you'll fill out.
+Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (species, class, background, abilities, skills, equipment and spells), **Blank sheet** lets you fill in everything yourself for any system, and **Import file** loads a character file. Press **Let's go**.
+
+In **Guided**, the equipment you choose arrives as one inventory row for each thing, with the armor and shield worn. A cleric, druid or wizard who picks no more spells than can be prepared has them prepared; with more, you choose on the sheet. **Blank sheet** asks you to choose a **Game System**, which determines which character sheet you'll fill out.
 
 Ask your DM which system you're playing:
 

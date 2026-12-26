@@ -209,6 +209,13 @@ describe('Channel Divinity', () => {
     expect(setUses).toHaveBeenLastCalledWith(0, 'Channel Divinity', 1);
   });
 
+  it('stands there for a cleric as the builder writes it, under the name of the class table', async () => {
+    show(of('Cleric', 2, [{ name: 'Channel Divinity (1/rest)', ...uses(1), origin: { kind: 'class', owner: 'Cleric', level: 2 } }, { name: 'Channel Divinity: Preserve Life', cost: { from: 'Channel Divinity' }, origin: { kind: 'subclass', owner: 'Life Domain', level: 2 } }]));
+    await userEvent.click(button(/^Channel Divinity \(1\/rest\)/));
+    await userEvent.click(button('Turn Undead'));
+    expect(socket.turnUndead).toHaveBeenCalledTimes(1);
+  });
+
   it('is off without a use left for a player, not for the DM, and absent without a token', () => {
     const spent = of('Cleric', 6, [{ name: 'Channel Divinity', ...uses(2, 2) }, { name: 'Turn Undead' }]);
     show(spent);

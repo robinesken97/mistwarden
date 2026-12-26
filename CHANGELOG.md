@@ -4,6 +4,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (characters from the Character Builder and the level-up)
+- Equipment that names several things, such as a shield and a holy symbol, is one inventory row for each. Armor and a shield are worn and the Armor Class is worked out.
+- A Life cleric has the domain spells. An existing one gets them at the next level-up, once an administrator has imported the SRD classes again.
+- The builder's class step and the level-up's features step list the subclass's features, and a later level writes their texts.
+- Descriptions show as formatted text, tables included, also on the sheet.
+- The builder's spell picker offers the class's own spells.
+- The Dwarf's tool can be chosen.
+- A cleric, druid or wizard who picks no more spells than can be prepared has them prepared.
+- The level-up's hit point step shows the die's value and every feature that adds to it.
+- A new character's row in the list shows its class at once.
+- Headings inside a text on the printed sheet use the sheet's font.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 

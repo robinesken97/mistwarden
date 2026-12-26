@@ -72,7 +72,7 @@ import {
   learnOffers,
   offerFromList,
   offerLine,
-  levelPreview,
+  levelPreview, subclassFeaturesGained, type HpPart,
   pickedLesson,
   prepareLevelUp,
   prepareLevelUpWithOffers,
@@ -277,6 +277,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const current = classRow ? classes.find((c) => sameName(c.name, classRow.name)) : undefined;
   const subclassOptions = classRow ? subclassRows.filter((s) => sameName(s.className, classRow.name)) : [];
   const subclass = detailQuery.data?.subclasses.find((s) => s.name === subclassName);
+  const heldSubclass = detailQuery.data?.subclasses.find((s) => !!current?.subclass && sameName(s.name, current.subclass));
   // A subclass that casts where its class does not (a third caster): the one the sheet has, else the one chosen now.
   const castingSubclass = subclassOptions.find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
   const castCls = cls && withSubclassCasting(cls, castingSubclass);
@@ -309,7 +310,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     lists: listOf,
     ...(needsSplit ? { classes } : {}),
     library,
-    subclasses: subclassRows,
+    // The class's subclasses read whole stand first: the list's rows have no texts, and a later level writes the features' texts from these.
+    subclasses: [...(detailQuery.data?.subclasses ?? []), ...subclassRows],
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
     ...(spellLibrary?.length ? { spellLibrary } : {}),
@@ -337,15 +339,15 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const prepared = (() => {
     if (!choices) return null;
     try {
-      const { entry, offers } = prepareLevelUpWithOffers(sheet, choices);
+      const { entry, offers, hpParts } = prepareLevelUpWithOffers(sheet, choices);
       const levelled = applyLevelUp(sheet, entry);
       const { sheet: after, changes, kept, leftOut } = withPicks(levelled, rows, featurePicks);
       // What the level opens is read without the picks; how it stands, with them.
       const views = sheetChoices(after, rows);
       const opened = levelUpChoices(sheet, levelled, rows).flatMap((o) => views.filter((v) => v.feature === o.feature).map((v) => ({ ...v, swapOffered: o.swapOffered })));
-      return { entry, offers, after, choiceChanges: changes, picks: kept, leftOut, opened, error: null };
+      return { entry, offers, hpParts, after, choiceChanges: changes, picks: kept, leftOut, opened, error: null };
     } catch (err) {
-      return { entry: null, offers: [] as GrantOffer[], after: null, choiceChanges: [] as ChoiceChange[], picks: featurePicks, leftOut: [] as string[], opened: [] as OpenedChoice[], error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
+      return { entry: null, offers: [] as GrantOffer[], hpParts: [] as HpPart[], after: null, choiceChanges: [] as ChoiceChange[], picks: featurePicks, leftOut: [] as string[], opened: [] as OpenedChoice[], error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
     }
   })();
 
@@ -495,10 +497,11 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           />
         )}
         {step === 'hp' && cls && (
-          <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={(n) => { setRoll(n); setRolled(true); }} rolled={rolled} rule={isGm ? 'choose' : table.levelUpHp} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
+          <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={(n) => { setRoll(n); setRolled(true); }} rolled={rolled} rule={isGm ? 'choose' : table.levelUpHp} gain={prepared?.entry?.hpGain} parts={prepared?.hpParts ?? []} after={prepared?.after?.hp?.maximum} />
         )}
         {step === 'features' && cls && preview && (
-          <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
+          <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={heldSubclass ?? subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
+            fromSubclass={heldSubclass ?? subclass ? subclassFeaturesGained(sheet, (heldSubclass ?? subclass)!, preview.classLevel, !!current?.subclass, rows) : []}
             offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
             choices={prepared?.opened ?? []} sheet={prepared?.after} rows={rows} campaignId={campaignId ?? null} onSteps={(feature, steps) => setFeaturePicks((p) => addPicks(prepared?.picks ?? p, feature, steps))} />
         )}
@@ -740,7 +743,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
             <BlockRows>
               {[...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((f) => (
                 <Row key={f} lead={<ClassRing name={selected.name} plain />} title={f}
-                  line={firstSentence(detail ? featureDescription(detail, f)?.replace(/[*_#]/g, '') : undefined) || undefined} />
+                  line={firstSentence(detail ? featureDescription(detail, f) : undefined) || undefined} />
               ))}
             </BlockRows>
           )}
@@ -769,13 +772,13 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   );
 }
 
-function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, rule }: {
+function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, after, rule }: {
   /** The die has been rolled (or entered): until then a rolled choice shows no number and no gain. */
   rolled: boolean;
   sheet: FifthEditionCharacterData; cls: LibraryClass; mode: 'average' | 'roll'; roll: number;
   /** The campaign's hit points on level-up rule: which ways are open, and whether a rolled 1 is rolled again. */
   rule: LevelUpHp;
-  onMode: (m: 'average' | 'roll') => void; onRoll: (n: number) => void; gain?: number; after?: number;
+  onMode: (m: 'average' | 'roll') => void; onRoll: (n: number) => void; gain?: number; /** What the gain is made of. */ parts: HpPart[]; after?: number;
 }) {
   const die = cls.progression.hitDie;
   const con = sheet.stats?.constitution?.modifier ?? 0;
@@ -792,8 +795,10 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, r
     <StepColumns halves aside={(
       <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? `Current hit points rise by ${gained} too.` : undefined}>
         <Gains rows={[
-          { key: 'die', icon: dieIcon(die), label: 'Hit die', now: `d${die}` },
+          // The die's value, then everything added to it: the lines add up to what is gained.
+          { key: 'die', icon: dieIcon(die), label: mode === 'average' ? `Hit die d${die}, average` : `Hit die d${die}, rolled`, now: mode === 'average' ? averageHitDie(die) : rolled ? roll : '–' },
           { key: 'con', icon: ABILITY_ICONS.constitution, label: 'CON modifier', now: signed(con) },
+          ...parts.filter((p) => p.kind === 'conRaised' || p.kind === 'feature').map((p) => ({ key: `hp-${p.name}`, icon: p.kind === 'feature' ? Star : ABILITY_ICONS.constitution, label: p.name, now: signed(p.amount) })),
           { key: 'gain', icon: Heart, label: 'Gained', now: gained === undefined ? '–' : signed(gained) },
           { key: 'max', icon: Heart, label: 'New maximum', was: sheet.hp?.maximum, now: gained === undefined ? '–' : after ?? '–', lilac: true },
         ]} />
@@ -827,12 +832,14 @@ type OpenedChoice = ChoiceView & { swapOffered: boolean };
 
 interface FeatureCard { key: string; name: string; text?: string | null; /** Its choice is the next step's. */ next?: boolean }
 
-function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, loading, offers, onPick, choices, sheet, rows, campaignId, onSteps }: {
+function FeaturesStep({ cls, name, subclass, fromSubclass, preview, existingSubclass, feat, loading, offers, onPick, choices, sheet, rows, campaignId, onSteps }: {
   cls: LibraryClass;
   name: string;
   subclass: (LibraryClass & { name: string }) | undefined | { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null };
   preview: ReturnType<typeof levelPreview>;
   existingSubclass?: string;
+  /** The subclass's features this level brings (utils/levelUp.ts subclassFeaturesGained). */
+  fromSubclass: Array<{ level: number; name: string }>;
   feat?: { name: string; description?: string };
   loading: boolean;
   /** Proficiencies and expertise the new features let the player choose. */
@@ -846,12 +853,11 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   onSteps: (feature: string, steps: ChoiceStep[]) => void;
 }) {
   const sub = subclass && 'features' in subclass.progression ? subclass as { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null } : undefined;
-  const subFeatures = sub ? sub.progression.features.filter((f) => (existingSubclass ? f.level === preview.classLevel : f.level <= preview.classLevel)) : [];
   const own: FeatureCard[] = [
     ...preview.features.map((f) => ({ key: `c-${f}`, name: f, text: featureDescription(cls, f) })),
     ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your DM may allow a feat instead.', next: true }] : []),
   ];
-  const fromSub: FeatureCard[] = subFeatures.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name) }));
+  const fromSub: FeatureCard[] = fromSubclass.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name) }));
   const fromFeat: FeatureCard[] = feat ? [{ key: 'feat', name: feat.name, text: feat.description }] : [];
   // An offer sits under the feature that gives it (the first of that name not served yet); one with no feature (a class's multiclass proficiencies) gets a row of its own.
   // A library may write the name with a curly apostrophe, the choice with a straight one.
@@ -886,7 +892,7 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
     // A feature that is one choice and nothing else is that choice's row.
     const only = choicesOf.get(c.key)!;
     if (only.length === 1 && !offersOf.get(c.key)!.length) return <Fragment key={c.key}>{part(only[0], 0, (line, control, below) => card(c, line, control, below))}</Fragment>;
-    return card(c, firstSentence(c.text?.replace(/[*_#]/g, '')) || undefined, undefined, belowOf(c), true);
+    return card(c, firstSentence(c.text) || undefined, undefined, belowOf(c), true);
   };
   const right = fromSub.length + fromFeat.length === 0 ? undefined : (
     <>

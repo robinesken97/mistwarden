@@ -12,6 +12,10 @@
  * already, a name outside the list) is dropped, so the level-up can prepare on
  * every render.
  *
+ * A sentence that offers a choice ("Artisan's tools of your choice: ..."),
+ * as a species' text may stand in a box, is never a held proficiency, and
+ * goes as the thing is chosen.
+ *
  * Skills and saves are flags with a stored total: the total moves by the
  * proficiency bonus the flag adds, so "Other" does not move. The four boxes
  * (armor, weapons, tools, languages) take names; a name the box holds is
@@ -93,9 +97,17 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Whether a box's text names `name` (case and a plural's s aside): "Battleaxe, handaxe and warhammer" names "Handaxe". */
 export const boxHas = (text: string, name: string): boolean => new RegExp(`(^|[^a-z])${escape(lower(name).replace(/s$/, ''))}(s|es)?($|[^a-z])`).test(lower(text));
 
+/** A sentence of a box that offers a choice, with the options it lists up to their "or". */
+const CHOICE_SENTENCE = /(?:^|, )[^,]*\bof your choice\b(?::(?:[^,]*,)*?\s*or [^,]*)?/gi;
+const tidy = (text: string) => text.replace(/^,\s*/, '');
+/** A box's text without the sentences that offer a choice. */
+const heldText = (text: string) => tidy(text.replace(CHOICE_SENTENCE, ''));
+/** A box's text without the sentences whose choice `name` has made. */
+const settled = (text: string, name: string) => tidy(text.replace(CHOICE_SENTENCE, (sentence) => (boxHas(sentence, name) ? '' : sentence)));
+
 const heldInBox = (sheet: FifthEditionCharacterData, what: GrantWhat, name: string) => {
   const box = BOX[what];
-  return !!box && boxHas(readProficiencyGroups(sheet)[box], name);
+  return !!box && boxHas(heldText(readProficiencyGroups(sheet)[box]), name);
 };
 
 // ── Writing the sheet ──
@@ -106,9 +118,13 @@ function withBoxEntries(sheet: FifthEditionCharacterData, what: GrantWhat, names
   if (!box) return sheet;
   const groups = readProficiencyGroups(sheet);
   const added: string[] = [];
-  for (const name of names.map((n) => n.trim()).filter(Boolean)) if (!boxHas([groups[box], ...added].join(', '), name)) added.push(name);
-  if (!added.length) return sheet;
-  const next: ProficiencyGroups = { ...groups, [box]: [groups[box], ...added].filter((p) => p.trim()).join(', ') };
+  let kept = groups[box];
+  for (const name of names.map((n) => n.trim()).filter(Boolean)) {
+    kept = settled(kept, name);
+    if (!boxHas([heldText(kept), ...added].join(', '), name)) added.push(name);
+  }
+  if (!added.length && kept === groups[box]) return sheet;
+  const next: ProficiencyGroups = { ...groups, [box]: [kept, ...added].filter((p) => p.trim()).join(', ') };
   const own = sheet.proficiencies && !Array.isArray(sheet.proficiencies) ? sheet.proficiencies : {};
   return { ...sheet, proficiencies: { ...own, ...next }, proficienciesAndLanguages: flattenProficiencyGroups(next) };
 }

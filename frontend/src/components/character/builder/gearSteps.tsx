@@ -15,11 +15,11 @@ import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-
 import ListChoice from '@/components/character-sheets/fifth-edition/components/ListChoice';
 import BackstoryHelp from '@/components/ai/BackstoryHelp';
 import { StepColumns } from '@/components/character/StepFrame';
-import { useCampaignItemsQuery } from '@/hooks/queries';
+import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
-import { levelInWords } from '@/utils/spells';
+import { classListSpells, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { lessonSpells, spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
@@ -146,7 +146,8 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [] }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[] }) {
+export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: unknown }) {
+  const library = useCampaignSpellsQuery(campaignId, true).data;
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
   const [level, setLevel] = useState(0);
@@ -157,6 +158,10 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const highest = Math.max(pools?.slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) ?? 0, pools?.pact?.level ?? 0);
   const row = prog?.levels[classLevel - 1];
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
+  // A caster's picker offers its class's list, with what a feature adds to it and the spells on no list; a class no spell
+  // names (one of the player's own) is offered everything.
+  const ownList = caster && library ? classListSpells(library, className, sheet, highest).map((x) => x.spell.id) : [];
+  const only = ownList.length ? new Set([...ownList, ...library!.filter((s) => !s.classes?.length).map((s) => s.id)]) : undefined;
   const add = (s: BuilderState['spells'][number]) => {
     if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return { refused: `${s.name} is chosen already.` };
     set({ spells: [...state.spells, s] });
@@ -212,7 +217,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       ) : groups}
       {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
       {before && (
-        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
+        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </StepColumns>

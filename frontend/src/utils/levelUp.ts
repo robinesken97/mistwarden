@@ -464,11 +464,22 @@ export interface LevelUpResult {
  */
 export type PendingLevelUp = LevelUpEntry;
 
-/** The features this level gains with where each comes from: the class's, the subclass's (all up to it when chosen now), a feat. */
-function gainedFeatures(choices: LevelUpChoices, preview: ReturnType<typeof levelPreview>, className: string, subclassHeld: boolean) {
-  const subclassFeatures = choices.subclass
-    ? choices.subclass.progression.features.filter((f) => (subclassHeld ? f.level === preview.classLevel : f.level <= preview.classLevel))
-    : [];
+/**
+ * The subclass's features a level brings: all up to it when the subclass is chosen now, else the level's own, and with them
+ * an earlier one that gives spells and that the sheet does not list (a character made before the library named it: Domain
+ * Spells), so that its spells come with the next level.
+ */
+export function subclassFeaturesGained<F extends { level: number; name: string }>(
+  sheet: FifthEditionCharacterData, subclass: { name: string; progression: { features: F[] } }, classLevel: number, held: boolean, mappings: readonly MappingRow[] = [],
+): F[] {
+  const listed = new Set(readFeatureEntries(sheet.featuresAndTraits).map((f) => baseFeatureName(f.name)));
+  const missing = (f: F) => !listed.has(baseFeatureName(f.name)) && !!resolveMapping({ kind: 'subclass', owner: subclass.name }, f.name, mappings)?.mapping.alwaysSpells;
+  return subclass.progression.features.filter((f) => (held ? f.level === classLevel || (f.level < classLevel && missing(f)) : f.level <= classLevel));
+}
+
+/** The features this level gains with where each comes from: the class's, the subclass's (subclassFeaturesGained), a feat. */
+function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoices, preview: ReturnType<typeof levelPreview>, className: string, subclassHeld: boolean) {
+  const subclassFeatures = choices.subclass ? subclassFeaturesGained(sheet, choices.subclass, preview.classLevel, subclassHeld, choices.mappings ?? []) : [];
   return {
     subclassFeatures,
     origins: [
@@ -514,7 +525,7 @@ export function learnOffers(sheet: FifthEditionCharacterData, chosen: LevelUpCho
   const { cls } = choices;
   const held = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, cls.name));
   const preview = previewWith(sheet, cls, choices, takenOptional(sheet, choices));
-  const gained = gainedFeatures(choices, preview, held?.name ?? cls.name, !!held?.subclass);
+  const gained = gainedFeatures(sheet, choices, preview, held?.name ?? cls.name, !!held?.subclass);
   return offersOf(gained.origins, choices.mappings ?? []).map((offer) => {
     if (!offer.pick?.castable) return offer;
     // "Of a level you can cast" (Magical Secrets): what the class's own table gives at its new level, not another class's slots.
@@ -609,8 +620,11 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
   return prepareLevelUpWithOffers(sheet, choices).entry;
 }
 
+/** One part of a level's hit points, as the assistant adds them up: the die, Constitution, or what a feature gives, by its name. */
+export interface HpPart { kind: 'die' | 'con' | 'conRaised' | 'feature'; name: string; amount: number }
+
 /** prepareLevelUp, and the choices this level's features offer for proficiencies and expertise (profGrants.ts), with what `choices.grantPicks` chose. */
-export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chosen: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[] } {
+export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chosen: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[]; hpParts: HpPart[] } {
   if (stored.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   const choices = withHeldSubclass(stored, chosen);
   // The optional features taken; a feature one replaces is gone before anything is worked out.
@@ -690,7 +704,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   }
 
   // Features: the class's at its new level, the subclass's at it (all up to it, when chosen now), a feat.
-  const gained = gainedFeatures(choices, preview, levelled.name, !!existing?.subclass);
+  const gained = gainedFeatures(sheet, choices, preview, levelled.name, !!existing?.subclass);
   // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
   const isUnarmored = (name: string) => baseFeatureName(name) === 'unarmored defense';
   const hasUnarmored = !!unarmoredDefenseClass(sheet) || (sheet.featuresAndTraits ?? []).some((f) => isUnarmored(typeof f === 'string' ? f : f.name));
@@ -718,10 +732,24 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
 
   // What the sheet's features add to each level taken (Draconic Resilience, Dwarven Toughness), counting the features just added.
   const listed = { ...out, featuresAndTraits: features };
-  const bonusOf = (data: FifthEditionCharacterData) => hpMaxPerLevelBonus(data, sheetModifiers(data), cls.name);
-  let perLevel = bonusOf(listed);
+  // By the name of what gives it, so that the assistant can say where each point comes from.
+  const bonusesOf = (data: FifthEditionCharacterData) => sheetModifiers(data).reduce((by, mod) => {
+    const amount = hpMaxPerLevelBonus(data, [mod], cls.name);
+    return amount ? by.set(mod.source.name, (by.get(mod.source.name) ?? 0) + amount) : by;
+  }, new Map<string, number>());
+  const bonuses = bonusesOf(listed);
   // A feat taken now counts for the levels held before it too (the last entry listed is the feat's).
-  if (choices.feat) perLevel += (perLevel - bonusOf({ ...listed, featuresAndTraits: features.slice(0, -1) })) * (preview.level - 1);
+  if (choices.feat) {
+    const without = bonusesOf({ ...listed, featuresAndTraits: features.slice(0, -1) });
+    for (const [name, amount] of bonuses) bonuses.set(name, amount + (amount - (without.get(name) ?? 0)) * (preview.level - 1));
+  }
+  const perLevel = [...bonuses.values()].reduce((sum, n) => sum + n, 0);
+  const hpParts: HpPart[] = [
+    { kind: 'die', name: `d${prog.hitDie}`, amount: die },
+    { kind: 'con', name: 'CON modifier', amount: conBefore },
+    ...(conAfter !== conBefore ? [{ kind: 'conRaised' as const, name: 'Constitution raised', amount: (conAfter - conBefore) * preview.level }] : []),
+    ...[...bonuses].map(([name, amount]) => ({ kind: 'feature' as const, name, amount })),
+  ];
   if (perLevel > 0) {
     hpGain += perLevel;
     if (out.hp) out.hp = { ...out.hp, maximum: out.hp.maximum + perLevel, current: out.hp.current + (dead ? 0 : perLevel) };
@@ -818,7 +846,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
     },
     changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...sheetChanges(sheet, result)],
   };
-  return { entry, offers };
+  return { entry, offers, hpParts };
 }
 
 /** An entry with its spent uses and pool points left out, for matching a feature however many are spent. */

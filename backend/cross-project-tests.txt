@@ -15,6 +15,7 @@ src/__tests__/thirdPartyLicences.test.ts
 src/__tests__/tokenEffectNames.test.ts
 src/legacy/__tests__/horrorD100Sheet.test.ts
 src/services/__tests__/spellAreaPresets.test.ts
+src/services/__tests__/srdLibraryFixture.test.ts
 src/utils/__tests__/characterHp.test.ts
 src/utils/__tests__/featureEntries.test.ts
 src/utils/__tests__/gameSystemCompatibility.test.ts
