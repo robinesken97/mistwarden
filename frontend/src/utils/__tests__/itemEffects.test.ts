@@ -2,7 +2,7 @@
 /** An item's effects in words, the window's fields both ways, and that every setting it offers is one the rules count. */
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, type EffectDraft,
+  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, effectRing, type EffectDraft,
 } from '../itemEffects';
 import { collectModifiers, rollDiceTerms, sheetRollReasons, sheetSenses } from '../rules/effects/evaluate';
 import { SRD_FEATURES } from '../rules/effects/srdFeatures';
@@ -129,4 +129,16 @@ it('a list of effects: one changed or taken out, a new one under the item\'s nam
   expect(withModifier(two, { effect: 1, modifier: 0 }, b)).toEqual([effect(a, b), effect(b)]);
   const other = { ...effect(a), name: 'Luck', source: { kind: 'item' as const, name: 'Luck' } };
   expect(withItemName([effect(a), newEffect(b), other], 'Ring', 'Band').map((e) => [e.name, e.source.name])).toEqual([['Band', 'Band'], ['Band', 'Band'], ['Luck', 'Luck']]);
+});
+
+describe('effectRing', () => {
+  it('says whether an effect helps or harms its holder', () => {
+    expect(effectRing({ kind: 'bonus', target: 'ac', amount: 1 })).toBe('helps');
+    expect(effectRing({ kind: 'bonus', target: 'ac', amount: -2 })).toBe('harms');
+    expect(effectRing({ kind: 'resist', damage: ['fire'], level: 'vulnerability' })).toBe('harms');
+    expect(effectRing({ kind: 'roll', on: { kind: 'attack' }, mode: 'dis' } as never)).toBe('harms');
+    expect(effectRing(null)).toBe('plain');
+    expect(effectRing(null, { ...NEW_EFFECT, what: 'natural1', does: 'damage' })).toBe('harms');
+    expect(effectRing(null, { ...NEW_EFFECT, what: 'natural1', does: 'text', text: 'Shout.' })).toBe('plain');
+  });
 });

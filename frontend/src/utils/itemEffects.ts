@@ -10,6 +10,7 @@ import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effe
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
+import type { SpellKind } from './spellKinds';
 
 type Sense = (typeof SENSES)[number];
 export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1';
@@ -239,6 +240,20 @@ export function modifierLine(m: Modifier): string {
 
 /** One row of the group: a modifier, or a whole effect that has none (a trigger). */
 export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; title: string; line: string }
+
+/** A row's ring: what the effect does to its holder (rules §5): helps green, harms red, a free text neither. */
+export function effectRing(m: Modifier | null, natural1?: EffectDraft): SpellKind {
+  if (!m) return natural1 && natural1.does !== 'text' ? 'harms' : 'plain';
+  switch (m.kind) {
+    case 'bonus': return typeof m.amount === 'number' && m.amount < 0 ? 'harms' : 'helps';
+    case 'minusDice': return 'harms';
+    case 'speedScale': return m.factor < 1 ? 'harms' : 'helps';
+    case 'roll': return m.mode === 'dis' || m.mode === 'fail' ? 'harms' : 'helps';
+    case 'resist': return m.level === 'vulnerability' ? 'harms' : 'helps';
+    case 'condition': return m.condition === 'invisible' ? 'plain' : 'harms';
+    default: return 'helps';
+  }
+}
 
 /** An item's effects as rows: one for each modifier. What the app has no words for goes by the effect's own name. */
 export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects.flatMap((effect, i): EffectLine[] => {

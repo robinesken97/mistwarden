@@ -24,7 +24,7 @@ import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import {
-  BONUS_TARGETS, DICE, EFFECT_KINDS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, draftNatural1, effectDraft, effectLines, newEffect, newNatural1, takesDice, targetLabel, whenLabel, whenOptions, withModifier,
+  BONUS_TARGETS, DICE, EFFECT_KINDS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, draftNatural1, effectDraft, effectLines, effectRing, newEffect, newNatural1, takesDice, targetLabel, whenLabel, whenOptions, withModifier,
   type EffectDraft, type EffectKind, type EffectLine, type Option,
 } from '@/utils/itemEffects';
 import { ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
@@ -32,6 +32,7 @@ import { EFFECTS_PER_SOURCE_MAX, EFFECT_CONDITIONS, SENSES, type Effect, type Mo
 import { builtInItemEffects } from '@/utils/rules/effects/resync';
 import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
 import { DiceFields } from './ItemEditor';
+import { RING_TONE } from '@/utils/spellKinds';
 import { AREA_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -63,18 +64,18 @@ export function ItemEffects({ name, effects, onChange }: { name: string; effects
         <EditorHead>Effects</EditorHead>
         <BlockRows>
           {builtIn.map((row, i) => (
-            <Row key={`built-in-${i}`} off={own.length > 0} lead={<RingSymbol grey>{symbolOf(row.m)}</RingSymbol>} title={row.title} tag="Built in"
+            <Row key={`built-in-${i}`} off={own.length > 0} lead={<RingSymbol ring={RING_TONE[effectRing(row.m, row.natural1)]}>{symbolOf(row.m, row.natural1)}</RingSymbol>} title={row.title} tag="Built in"
               line={own.length > 0 ? 'Off while the item has effects of its own.' : row.line} />
           ))}
           {own.map((row) => {
-            const parts = { lead: <RingSymbol grey>{symbolOf(row.m, row.natural1)}</RingSymbol>, title: row.title, line: row.line };
+            const parts = { lead: <RingSymbol ring={RING_TONE[effectRing(row.m, row.natural1)]}>{symbolOf(row.m, row.natural1)}</RingSymbol>, title: row.title, line: row.line };
             const key = `${row.effect}-${row.modifier}`;
             return (row.m && effectDraft(row.m)) || row.natural1
               ? <Row key={key} as="button" className="w-full text-left" onClick={() => setOpen(row)} {...parts} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />
               : <Row key={key} {...parts} trailing={<IconButton icon={Trash2} label={`Remove ${row.title}`} onClick={() => onChange(withModifier(effects, row, null))} />} />;
           })}
           {!full && (
-            <Row as="button" className="w-full text-left" onClick={() => setOpen('new')} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect"
+            <Row as="button" className="w-full text-left" onClick={() => setOpen('new')} lead={<RingSymbol ring="border-dashed border-ink/22 text-ink-secondary"><Plus aria-hidden="true" /></RingSymbol>} title="Add effect"
               line={own.length + builtIn.length === 0 ? 'What the item does while equipped or attuned.' : undefined} />
           )}
         </BlockRows>
