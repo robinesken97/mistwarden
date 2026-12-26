@@ -319,7 +319,6 @@ export default function DashboardPage() {
               />
             ) : (
               <EmptyState
-                icon={<UserRound className="size-10 text-ink-muted" aria-hidden="true" />}
                 title="No characters yet."
                 action={<Button variant="soft-accent" icon={Plus} onClick={() => navigate('/characters')}>Create character</Button>}
               />
