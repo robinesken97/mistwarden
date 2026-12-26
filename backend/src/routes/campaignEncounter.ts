@@ -14,7 +14,7 @@ import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { pricedTokens, recipients, type Skipped } from '../services/encounterParties';
-import { NO_ENCOUNTER_TABLE, readEncounterTable } from '../services/encounterTable';
+import { readEncounterTable } from '../services/encounterTable';
 import { campaignLibrary } from '../services/librarySources';
 import { rateEncounter } from '../utils/encounterRating';
 import logger from '../utils/logger';
@@ -64,7 +64,8 @@ router.post('/rate', campaignGM, gmActionLimiter, async (req: AuthenticatedReque
     const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { gameSystem: true } });
     if (campaign.gameSystem !== 'FIFTH_EDITION') return res.status(400).json(refusal('An encounter is rated in a 5E campaign only.'));
     const stored = await readEncounterTable();
-    if (!stored) return res.status(400).json(refusal(NO_ENCOUNTER_TABLE));
+    // Nothing to rate by is no refusal: a browser logs every 4xx in its console.
+    if (!stored) return res.status(204).end();
 
     const { tokens: askedTokens, creatures: askedCreatures, characterIds } = parsed.data;
     const [{ party, skipped }, { tokens, unknownTokenIds }, library] = await Promise.all([

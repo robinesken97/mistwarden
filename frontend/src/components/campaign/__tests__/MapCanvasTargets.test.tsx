@@ -233,6 +233,21 @@ describe('a press while targets are chosen', () => {
     expect(h.sent.filter(([event]) => event.startsWith('token.move'))).toEqual([]);
   });
 
+  it('opens no card under the pointer it leaves behind, until that has left the creature', async () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf, bandit);
+    choose();
+    mouse.move(surface(), at(3));
+    click(3);
+    await vi.waitFor(() => expect(state().result).not.toBeNull());
+    mouse.move(surface(), at(3));
+    expect(screen.queryByText('Wolf')).toBeNull();
+    mouse.move(surface(), at(8));
+    expect(screen.queryByText('Bandit')).not.toBeNull();
+    mouse.move(surface(), at(3));
+    expect(screen.queryByText('Wolf')).not.toBeNull();
+  });
+
   it('a creature out of reach can be taken too', async () => {
     render(<MapCanvas />, { wrapper });
     show(actor, wolf, bandit);
@@ -349,20 +364,36 @@ describe('what else is up while targets are chosen', () => {
     expect(h.sent.filter(([event]) => event === 'wall:update')).toEqual([]);
   });
 
-  it('a right click takes nothing and opens no menu', () => {
+  const menu = () => document.querySelector('div.fixed.z-50.rounded-xl');
+  const rightClick = (x: number) => {
+    mouse.down(surface(), at(x), 2);
+    fireEvent.contextMenu(surface(), at(x));
+    mouse.up(surface(), at(x), 2);
+  };
+
+  it('a right click takes nothing and opens the menu as ever', () => {
     seat('GM');
     render(<MapCanvas />, { wrapper });
     show(actor, wolf);
     choose();
-    mouse.down(surface(), at(3), 2);
-    fireEvent.contextMenu(surface(), at(3));
-    mouse.up(surface(), at(3), 2);
+    rightClick(3);
     expect(send).not.toHaveBeenCalled();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(menu()).not.toBeNull();
     expect(state().choice).not.toBeNull();
   });
 
-  it('a long press opens no menu; the finger let go takes the creature', async () => {
+  it('a player with no menu for a creature gets its card by right click', () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    choose();
+    rightClick(3);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Close details' })).not.toBeNull();
+    expect(screen.queryByText('Wolf')).not.toBeNull();
+    expect(state().choice).not.toBeNull();
+  });
+
+  it('a long press opens it too, and the finger let go takes nothing', () => {
     seat('GM');
     render(<MapCanvas />, { wrapper });
     show(actor, wolf);
@@ -372,9 +403,10 @@ describe('what else is up while targets are chosen', () => {
     finger.down(surface(), at(3));
     act(() => { vi.advanceTimersByTime(700); });
     vi.useRealTimers();
-    expect(screen.queryByRole('menu')).toBeNull();
+    expect(menu()).not.toBeNull();
     finger.up(surface(), at(3));
-    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+    expect(send).not.toHaveBeenCalled();
+    expect(state().choice).not.toBeNull();
   });
 
   it('two fingers that pinch take nothing, wherever they stand', () => {

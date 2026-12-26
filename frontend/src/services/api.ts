@@ -1984,9 +1984,10 @@ class ApiClient {
   }
 
   /** How hard these creatures are for the campaign's characters, by the administrator's encounter budget. The DM only. */
-  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating> {
+  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating | null> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/encounter/rate`, { tokens: tokenIds.map((tokenId) => ({ tokenId })) });
-    return response.data;
+    // 204 while no encounter table is stored.
+    return response.data || null;
   }
 
   /** The campaign's random tables, oldest first. The DM only. */

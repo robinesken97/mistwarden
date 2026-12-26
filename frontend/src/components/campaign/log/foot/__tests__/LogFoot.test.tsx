@@ -2,6 +2,7 @@
 import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CampaignRole, CampaignStatus, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import LogFoot from '../LogFoot';
 
 // One stable component: a new one per render would remount the dialog under the test's hands.
@@ -244,6 +245,18 @@ it('opens the result window for your own secret roll only, until the foot goes',
   expect(listeners.size).toBe(1);
   unmount();
   expect(listeners.size).toBe(0);
+});
+
+it('keeps the DM\'s card with its Apply free of the result window', () => {
+  foot({ role: CampaignRole.GM });
+  arrive(rolled({}));
+  expect(screen.getByRole('dialog', { name: 'Secret roll' })).toBeInTheDocument();
+  act(() => useCombatEvents.setState({ events: { e1: { id: 'e1', stage: 'resolved', targets: [] } as never } }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  arrive(rolled({}));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  act(() => useCombatEvents.setState({ events: {} }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {

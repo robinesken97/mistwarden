@@ -21,6 +21,8 @@
  *   concentration is a lasting change and adds up.
  * - End: the GM, whoever applied it, the owner of its source, or the
  *   controller or owner of its target. A pending row is declined the same way.
+ *   A grapple in force is let go by the GM and who grapples alone (the one held
+ *   escapes), but for a campaign that keeps standard actions by hand.
  *   The last one a concentration held ends that concentration where it is
  *   the whole spell (areaConcentration.ts endConcentrationOfEffects).
  * - Mark: an effect whose rider holds only against one creature (Hunter's
@@ -234,6 +236,18 @@ function sourceKnownTo(row: SourceIds, viewer: Viewer, seen: Seen, owners: Reado
     || (!!row.sourceCharacterId && (ownedBy(viewer, owners)(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
 }
 
+/** A grapple some creature has hold of: that creature lets go, the one held escapes (services/escape.ts). */
+const isHold = (row: SourceIds & Pick<ActiveEffect, 'pending'>, effect: Effect | undefined): boolean =>
+  !row.pending && (!!row.sourceTokenId || !!row.sourceCharacterId)
+  && effect?.source.kind === 'condition' && effect.source.name.trim().toLowerCase() === 'grapple'
+  && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
+
+/** Whether the campaign keeps standard actions by hand: the side held may end a grapple itself there. */
+async function holdsByHand(campaignId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
+  return (campaign?.automation as { standardActions?: unknown } | null | undefined)?.standardActions === 'manual';
+}
+
 /** Whether `viewer` is told the level a row's spell was cast at, and what follows from it (Dispel Magic's DC); see projectEffects. */
 export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, levels: LevelRule): boolean {
   if (viewer.isGm) return true;
@@ -283,7 +297,7 @@ const tellsOnly = (effect: Effect): boolean => effect.tone === 'harmful' && (eff
  *   does. Weighed among the rows they may be sent, so it tells of no hidden one.
  *   shortcut: a sheet with several bound tokens they are sent is named by the first; send them all only if that ever matters.
  */
-export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: LevelRule = { numbers: false, readsWhole: NO_SHEET_IDS }): EffectView[] {
+export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: LevelRule = { numbers: false, readsWhole: NO_SHEET_IDS }, byHand = false): EffectView[] {
   const out: EffectView[] = [];
   const player = viewer.role === 'PLAYER' && viewer.userId !== undefined;
   const owns = ownedBy(viewer, owners);
@@ -329,7 +343,9 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const sourceKnown = sourceKnownTo(row, viewer, seen, owners);
     // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
     const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
-    const canEnd = player && !byArea && !isSuffocating(row) && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    const grappler = owns(row.sourceCharacterId) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId));
+    const heldSide = mine || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
+    const canEnd = player && !byArea && !isSuffocating(row) && (isHold(row, effect) ? grappler || (byHand && heldSide) : owns(row.sourceCharacterId) || heldSide);
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
     // The DC of an escape: their own creature's, else as any target number.
@@ -477,12 +493,13 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const sheets = rows.flatMap((r) => [r.targetCharacterId, r.sourceCharacterId, readEffects([r.effect])?.[0]?.markTargetId]);
   const [seen, owners, namesOf] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets)]);
   const levelsOf = await levelRules(campaignId, rows, owners, players, seen);
+  const byHand = players.length > 0 && rows.some((r) => isHold(r, readEffects([r.effect])?.[0])) && await holdsByHand(campaignId);
   if (overtaken()) return;
   for (const r of live) {
     if (r.role === 'GM') send(r, projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners));
     else if (r.userId) {
       const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
-      send(r, projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer)));
+      send(r, projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer), byHand));
     }
   }
   if (!only) owedToAll.delete(campaignId);
@@ -900,7 +917,13 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   const effect = readEffects([row.effect])?.[0];
   if (effect?.source.kind === 'area' && !(member.role === 'GM' && readConditionSource(effect.source.id))) return refuse('It ends when the creature leaves the area, or the area ends');
   // The clock of a summoned creature takes its token with it (services/summons.ts): the DM's alone, whoever controls the creature. So is who can breathe (services/suffocating.ts).
-  if (!(await mayEnd(member, row)) || (member.role !== 'GM' && (isSummonClock(row) || isSuffocating(row)))) return refuse('You cannot end that effect');
+  const hold = member.role === 'PLAYER' && isHold(row, effect);
+  const grappler = hold && ((!!row.sourceCharacterId && !!(await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId: member.campaignId, userId: member.userId }, select: { id: true } })))
+    || (!!row.sourceTokenId && (await campaignTokens(member.campaignId)).get(row.sourceTokenId)?.controlledBy === member.userId));
+  if (!grappler) {
+    if (!(await mayEnd(member, row)) || (member.role !== 'GM' && (isSummonClock(row) || isSuffocating(row)))) return refuse('You cannot end that effect');
+    if (hold && !(await holdsByHand(member.campaignId))) return refuse('Only the one who grapples can let go.');
+  }
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
   if (count > 0) await clearEffectConditions([row]);

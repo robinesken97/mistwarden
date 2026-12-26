@@ -705,6 +705,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // An action's targets are chosen on this map (map/useTargetTool.ts).
   const choosing = useChoiceOn(currentMap?.id);
+  /** The creature whose card was asked for by right click or long press while one is chosen. */
+  const [lookedAt, setLookedAt] = useState<string | null>(null);
 
   // The ruler and the AoE template (map/tools/useMeasureTools.ts).
   const {
@@ -3848,6 +3850,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     resultEnds: `${currentTurnTokenId}|${joinedEpoch}`,
     mapControls, markDirty, tokenAt: getHoverTokenAt, setHoverToken, keepInView: (token) => keepInView(token), mapElement: () => layersRef.current,
     onOpen: ({ need }) => {
+      setLookedAt(null);
       if (draggedToken) cancelHold();
       closeTokenMenu();
       setDoorContextMenu(null);
@@ -3917,7 +3920,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     // Right-button while a tool is active: start panning (left-click is reserved for tools).
     // In normal pan mode, right-click is the context menu — handled by handleContextMenu.
-    if (e.button === 2 && inputOwner !== null) {
+    if (e.button === 2 && inputOwner !== null && !(inputOwner === 'target' && choosing === 'creatures')) {
       cancelFogDrag(); // Panning away mid-drag must not reveal anything
       rightPanActiveRef.current = true;
       mapControls.startDrag(e);
@@ -4178,7 +4181,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     gestureHandlerRef.current = handleGesture;
     longPressAllowedRef.current = (x, y) => {
       if (inputOwner === null) return true;
-      if (inputOwner !== 'select') return false;
+      if (inputOwner !== 'select' && !(inputOwner === 'target' && choosing === 'creatures')) return false;
       const at = pointerAt({ clientX: x, clientY: y } as MapPointer, 'tap');
       return !!at && getHoverTokenAt(at.gridPoint.x, at.gridPoint.y) !== null;
     };
@@ -5101,6 +5104,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // the GM's menu for it: the GM previewing is still the GM.
     const gridPoint = mapPxToGridPoint(screenToMapPx(screenX, screenY), gridFrame(currentMap));
     const token = getTokenAtPosition(gridPoint.x, gridPoint.y);
+    const asked = choosing && token && drawnIds.has(token.id) ? token.id : null;
+    if (asked) {
+      setLookedAt(asked);
+      setSelectionDetailsClosedFor(null);
+    }
     if (token && tokenMenuHasItems(token, tokenMenuView(token))) {
       rememberMenuPoint(clientX, clientY);
       // One of several selected tokens keeps them selected: the menu has an action for them all.
@@ -5115,6 +5123,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return true;
     }
     setContextMenu(null);
+    // With no menu for this viewer the card is still asked for.
+    if (asked) {
+      useGameStore.getState().selectToken(asked);
+      return true;
+    }
 
     // Door hit-test: right-click opens the full door state menu (only in pan
     // mode), for a door the map offers this viewer
@@ -5149,7 +5162,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // opens: some browsers send this event as the button goes down, before
     // any drag, so a drag cannot be told from a click here. A finger's
     // long-press does nothing there either, and its press stays free to drag.
-    if (inputOwner !== null) return;
+    if (inputOwner !== null && !(inputOwner === 'target' && choosing === 'creatures')) return;
 
     // A stylus opens no menu by holding, but some browsers turn a stylus
     // held still into a right-click (Windows Ink does). Its barrel button's
@@ -5335,9 +5348,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // while it carries the token.
   // Hovering the selected token keeps its selection card (with its actions) rather than the hover card.
   // Not while targets are chosen: it would lie over the creatures beside it, or the spot an area is placed on.
-  const hoverCardShown = !choosing && !!hoverToken && hoverCoords !== null
+  const hoverCardShown = !choosing && !!hoverToken && hoverToken.id !== targets.picked && hoverCoords !== null
     && !(selectedToken && hoverToken.id === selectedToken.id && selectionDetailsClosedFor !== selectedToken.id && !(lastPressKind === 'mouse' && draggedToken));
-  const drawnSelected = selectedToken && !choosing && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
+  const drawnSelected = selectedToken && (!choosing || lookedAt === selectedToken.id) && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
     && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
@@ -5607,7 +5620,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const heldDistanceCard = heldDistanceText && (compact
     ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
-  const detailsCardShown = (!choosing && hoverToken !== null && hoverCoords !== null) || selectionDetails !== null;
+  const detailsCardShown = hoverCardShown || selectionDetails !== null;
   const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
   const cornerPanelText = (
     <>

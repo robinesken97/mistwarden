@@ -14,7 +14,7 @@ import { useHiding } from '../tab-sheet/hiding';
 
 const socket = { on: vi.fn(), off: vi.fn(), getSocket: () => null, escapeEffect: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, free: true, total: 16, dc: 10 })),
   askThrow: vi.fn(async (_event: string, _data: unknown): Promise<unknown> => ({ ok: true, expression: '1d20+10', purpose: 'Escape (Strength)' })),
-  rollStealth: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, tokenId: 'ogre', total: 15 })), clearStealth: vi.fn() };
+  rollStealth: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, tokenId: 'ogre', total: 15 })), clearStealth: vi.fn(), setEconomy: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }), useWebSocket: () => ({ socket }) }));
 
 const effect = (id: string, effectOf: object, target = 'ogre') => ({ id, targetTokenId: target, remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { modifiers: [], tone: 'harmful', ...effectOf } }) as unknown as EffectView;
@@ -55,6 +55,17 @@ describe('Escape on the turn', () => {
   it('is not there for a creature nothing holds', () => {
     show([]);
     expect(screen.queryByRole('button', { name: /^Escape/ })).toBeNull();
+  });
+});
+
+describe('taking Dodge back', () => {
+  it('goes through the turn, so the action comes back', async () => {
+    socket.setEconomy.mockResolvedValue({ ok: true });
+    useGameStore.setState({ effects: [effect('dodging', { name: 'Dodging', source: { kind: 'feature', name: 'Dodge' } })] });
+    const combatant = { tokenId: 'ogre', name: 'Ogre', mapId: 'm', economy: { action: true, bonus: false, reaction: false, movementFt: 0, taken: [{ action: 'dodge', spent: true }] } } as unknown as CombatantEntry;
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TurnActions characterId="" combatant={combatant} socket={socket as never} /></ToastProvider></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('button', { name: 'Dodge is active. Take it back' }));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'ogre', patch: { undo: { action: 'dodge', of: 1 } } });
   });
 });
 

@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small points from a test fight)
+- Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it.
+- Taking Dodge back gives the action back, as Dash and Disengage do, with Patient Defense its bonus action and ki too.
+- While a target is chosen, pressing a token picks it and leaves no card lying over the map. Right click and long press open the creature.
+- A row opened at the end of the log is scrolled into view with its details.
+- The DM's "Secret roll" window stays away while a card with Apply or a waiting save is up. The roll stands in the log.
+- With no encounter table stored the browser console shows no error at the initiative order.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 

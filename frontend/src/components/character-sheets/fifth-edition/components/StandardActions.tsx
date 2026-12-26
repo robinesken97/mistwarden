@@ -114,6 +114,8 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
     if (key === 'dash') void turn.undo('dash', { dashed: false });
     else if (key === 'disengage') void turn.undo('disengage', { disengaged: false });
     else if (key === 'ready') set({ readied: null });
+    // With the Dodge on record the server ends Dodging and gives back what it took.
+    else if (key === 'dodge' && economy.taken?.some((t) => t.action === 'dodge')) void turn.undo('dodge', {});
     else if (key === 'dodge' && dodging?.canEnd) socket.emitEffectEnd(dodging.id);
   };
 

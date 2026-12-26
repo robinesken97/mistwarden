@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import RolledDie from '@/components/ui/RolledDie';
 import { rollLine } from '@/components/campaign/log/rollEntry';
 import type { DiceRolledEvent } from '@/types';
+import { eventsAwaitingApply, eventsInProgress, useCombatEvents } from '@/stores/combatEventsStore';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
@@ -18,6 +19,9 @@ interface Props {
 
 export default function SecretRollWindow({ socket, userId, gm }: Props) {
   const [roll, setRoll] = useState<DiceRolledEvent | null>(null);
+  const cardUp = useCombatEvents((s) => gm && (eventsAwaitingApply(s).length > 0 || eventsInProgress(s).some((e) => e.targets.some((t) => t.pending))));
+  // The window would cover the DM's save card and its Apply; the roll stands in the log.
+  if (cardUp && roll) setRoll(null);
 
   useEffect(() => {
     if (!socket || !userId) return;

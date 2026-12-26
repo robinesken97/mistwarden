@@ -283,6 +283,32 @@ describe('taking a Dash or Disengage back', () => {
     await sheet({});
   });
 
+  it('gives back what a Dodge took and ends Dodging, ki with it', async () => {
+    await start();
+    await use({}, 'dodge');
+    expect((await undo(1, 'dodge')).economy).toEqual({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    expect(await effects()).toHaveLength(0);
+    expect(await undo(1, 'dodge')).toEqual({ ok: false, error: 'Already taken back.' });
+    // Patient Defense: the bonus action and ki.
+    await use({ slot: 'bonus', ki: true }, 'dodge');
+    expect(await undo(1, 'dodge')).toMatchObject({ ok: true, ki: true, economy: { action: false, bonus: false } });
+    // The slot it did not mark stays as the table set it.
+    await use({ spend: false }, 'dodge');
+    await call(player, 'economy.set', { tokenId: 'brann', patch: { action: true } });
+    expect((await undo(1, 'dodge')).economy).toMatchObject({ action: true });
+  });
+
+  it('ends only the Dodging when a Dodge is taken back on another turn', async () => {
+    await start();
+    await use({ slot: 'bonus', ki: true }, 'dodge');
+    await next();
+    const back = await undo(1, 'dodge');
+    expect(back).toMatchObject({ ok: true, economy: { bonus: true } });
+    expect(back).not.toHaveProperty('ki');
+    expect(back.economy!.taken).toBeUndefined();
+    expect(await effects()).toHaveLength(0);
+  });
+
   it('is the player\'s own token only, and the record goes to nobody else', async () => {
     await start();
     expect((await call(player, 'economy.set', { tokenId: 'cultist', patch: { undo: { action: 'dash', of: 1 } } })).error).toBe('You can only act for your own token');

@@ -15,7 +15,8 @@
 // pans, so no right-click menu opens; a finger's long-press still does.
 //
 // While targets are chosen (stores/targetStore.ts) a press takes a creature or
-// pans, so it selects, opens and moves nothing.
+// pans, so it selects, opens and moves nothing. While creatures are chosen a
+// right click and a long-press open one as with no tool up.
 // ============================================
 
 export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'summon' | 'target' | 'select' | null;

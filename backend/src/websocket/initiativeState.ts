@@ -80,7 +80,7 @@ export interface TurnEconomy {
   moving?: MoveMode;
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
   weaponChanges?: number;
-  /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
+  /** Each Dash, Disengage and Dodge taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
   taken?: TakenMove[];
   /**
    * The Attack action under way (services/turnCosts.ts): the weapon attacks still to make and how many it gave, both null
@@ -152,8 +152,8 @@ export interface CountedAct {
   unlocked?: string;
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
+/** One Dash, Disengage or Dodge: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage' | 'dodge'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });

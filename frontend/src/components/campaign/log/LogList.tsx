@@ -2,12 +2,14 @@
 // ============================================
 // The log's scrolling list around LogStream: what stands there while nothing does, "Load more" over the oldest entry and
 // "Newest" under the last. It follows what arrives only while the reader is at the end, always for their own entry, and keeps
-// them where they read when something above them changes its height or older entries are put in. It takes hooks/useLogStream.ts' answer as it is.
+// them where they read when something above them changes its height or older entries are put in. A row opened at the end is
+// scrolled into view. It takes hooks/useLogStream.ts' answer as it is.
 // ============================================
 
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown } from 'lucide-react';
 import type { useLogStream } from '@/hooks/useLogStream';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Message } from '@/types';
 import { cn } from '@/utils/cn';
 import { useDiceLogOnScreen } from '@/utils/diceLogOnScreen';
@@ -28,6 +30,8 @@ export interface LogListProps extends Pick<Stream,
 
 /** As far from the end as still counts as at it, in px (the chat's). */
 const AT_END = 50;
+/** The fade over the list's cut edges, in px. */
+const FADE = 24;
 const QUIET_LINE = 'text-center text-sm leading-5 text-balance text-ink-muted';
 
 /** What the list can hold the reader by, top to bottom. */
@@ -84,6 +88,7 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
   const [fresh, setFresh] = useState(false);
   const hidden = useRef(false);
   const [fade, setFade] = useState({ top: false, end: false });
+  const reduced = useReducedMotion();
 
   /** Where the reader stands now. */
   const measure = useCallback(() => {
@@ -130,6 +135,16 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
     }
   }, [toEnd]);
 
+  /** Just far enough that the opened row and its details are whole; of one too tall, its top. */
+  const reveal = (row: Element) => {
+    const el = scroller.current;
+    if (!el || !row.querySelector('[aria-expanded="true"]')) return;
+    const box = el.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    const by = Math.min(at.bottom - box.bottom + FADE, at.top - box.top - FADE);
+    if (by > 0) el.scrollTo({ top: el.scrollTop + by, behavior: reduced ? 'auto' : 'smooth' });
+  };
+
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -165,7 +180,7 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
   const older = error?.of === 'older' ? error.text : null;
   const newest = error?.of === 'newest' ? error.text : null;
   const nothing = loading ? 'Loading the log.' : !showSecret && hasSecret ? 'Secret rolls are hidden. Use the eye button to show them.' : 'No messages yet.';
-  const mask = fade.top || fade.end ? `linear-gradient(transparent, #000 ${fade.top ? 24 : 0}px, #000 calc(100% - ${fade.end ? 24 : 0}px), transparent)` : undefined;
+  const mask = fade.top || fade.end ? `linear-gradient(transparent, #000 ${fade.top ? FADE : 0}px, #000 calc(100% - ${fade.end ? FADE : 0}px), transparent)` : undefined;
 
   return (
     <div className={cn('@container/feed flex min-h-0 flex-1 flex-col', className)}>
@@ -178,7 +193,14 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
         // Not the text changes: "6 min ago" would be read out every minute.
         aria-relevant="additions"
         onScroll={measure}
-        onClickCapture={(e) => { if ((e.target as Element).closest('[aria-expanded]')) pressed.current = true; }}
+        onClickCapture={(e) => {
+          const opener = (e.target as Element).closest('[aria-expanded]');
+          if (!opener) return;
+          pressed.current = true;
+          // A reader further up stays where they pressed. The next frame has the details in.
+          const row = opener.closest('[data-log-row]');
+          if (row && atEnd.current) requestAnimationFrame(() => reveal(row));
+        }}
         className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
         style={{ maskImage: mask, WebkitMaskImage: mask }}
       >
