@@ -1,5 +1,5 @@
-import { beforeAll, expect, it } from 'vitest';
-import { fitInkGap, watchInkGaps } from '../inkGap';
+import { beforeAll, expect, it, vi } from 'vitest';
+import { fitInkGaps, watchInkGaps } from '../inkGap';
 
 // jsdom draws nothing: a shield's ink, 3 to 21 of its 24, in an 18 px box.
 beforeAll(() => {
@@ -15,20 +15,20 @@ const SVG = '<svg class="ink-gap" style="width:18px;stroke-width:2"><path/></svg
 
 it('takes the drawing\'s own air off the gap to its word', () => {
   const svg = symbol(`<span>${SVG}DC 14</span>`);
-  expect(fitInkGap(svg)).toBe(true);
+  expect(fitInkGaps([svg])).toEqual([]);
   // 5 px less 3/24 of 18.
   expect(svg.style.marginRight).toBe('0.172rem');
 });
 
 it('leaves the flex line\'s own gap out of the margin', () => {
   const svg = symbol(`<span style="display:flex;column-gap:6px">${SVG}DC</span>`);
-  fitInkGap(svg);
+  fitInkGaps([svg]);
   expect(svg.style.marginRight).toBe('-0.203rem');
 });
 
 it('keeps the margin of a symbol no word follows', () => {
   const svg = symbol(`<span>8 ${SVG}</span>`);
-  fitInkGap(svg);
+  fitInkGaps([svg]);
   expect(svg.style.marginRight).toBe('');
 });
 
@@ -38,4 +38,15 @@ it('fits what is drawn later', async () => {
   document.body.insertAdjacentHTML('beforeend', `<p>${SVG}Fly</p>`);
   await Promise.resolve();
   expect(document.querySelector('svg')!.style.marginRight).toBe('0.172rem');
+});
+
+it('reads all of them before it writes one, so that a long list lays out once', () => {
+  document.body.innerHTML = `<p>${SVG}A</p><p>${SVG}B</p><p>${SVG}C</p>`;
+  const svgs = [...document.querySelectorAll('svg')];
+  const steps: string[] = [];
+  const read = vi.spyOn(SVGElement.prototype as SVGGraphicsElement, 'getBBox').mockImplementation(() => { steps.push('read'); return { x: 4, y: 2, width: 16, height: 20 } as DOMRect; });
+  for (const svg of svgs) Object.defineProperty(svg.style, 'marginRight', { configurable: true, set: () => { steps.push('write'); } });
+  fitInkGaps(svgs);
+  read.mockRestore();
+  expect(steps).toEqual(['read', 'read', 'read', 'write', 'write', 'write']);
 });
