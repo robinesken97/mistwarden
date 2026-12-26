@@ -79,7 +79,8 @@ function priceOf(sheet: unknown, { name, cost }: { name: string; cost?: FeatureC
 
 /** `applyEffect` for a request of a member: a feature's state goes on as the head of this file says. */
 export async function switchOn(io: Server, member: EffectMember, data: EffectApply): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[]; warning?: string }>> {
-  const key = data.effect.inState?.key;
+  // A spell that puts its target into the same state is the spell's own effect.
+  const key = data.effect.source.kind === 'feature' ? data.effect.inState?.key : undefined;
   const holder = key ? await holderOf(member.campaignId, data.targets) : null;
   const state = holder && switchableStates(sheetAsRead(holder.gameSystem, holder.data)).find((s) => s.key === key);
   if (!holder || !state) return applyEffect(io, member, data);
