@@ -189,7 +189,7 @@ export function draftInput(d: Draft): ItemInput | string {
 }
 
 /** The count, the die and, for the damage, its type. `of` tells a screen reader which dice these are. */
-function DiceFields({ value, onChange, of = '', type }: {
+export function DiceFields({ value, onChange, of = '', type }: {
   value: string; onChange: (dice: string) => void; of?: string; type?: ReactNode;
 }) {
   const [count, die] = splitDice(value);

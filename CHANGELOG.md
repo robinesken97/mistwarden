@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (fields for the new rules)
+- The creature editor of the Library has **Grows with its owner**: Armor Class, hit points, attack bonus, save DC, damage and the owner.
+- The item editor's effects offer **On a natural 1**: damage, a condition or a line of text.
+- The level-up says that the College of Lore's Additional Magical Secrets come on top of the spells known.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 
