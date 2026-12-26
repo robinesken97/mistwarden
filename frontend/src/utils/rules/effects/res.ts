@@ -59,7 +59,7 @@ const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hi
 
 /** Whether the modifier holds against a hit of this kind. */
 const holds = (m: Resist, type: DamageType, hit: HitTraits): boolean =>
-  m.damage.includes(type) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
+  m.damage.includes(type) && !(m.notMagicWeapons && hit.attack !== false && !hit.spell && (hit.magical === true || hit.silvered === true)) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
 
 /** What a typed hit of `amount` comes to once the creature's defenses are applied. */
 export function damageAfterDefenses(amount: number, type: DamageType | null | undefined, hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): DefenseResult {
@@ -80,7 +80,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   // What a reader is told beside the numbers: a defense against nonmagical damage only, and one the hit got through.
   const onlyNonmagical = held.find((m) => m.nonmagical && m.level !== 'vulnerability');
   const passed = missed.filter(({ m }) => m.level !== 'vulnerability');
-  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except!);
+  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except ?? 'silvered' as const);
   const notes = {
     ...(onlyNonmagical && { nonmagical: onlyNonmagical.except ? { except: onlyNonmagical.except } : {} }),
     ...(by0 && { bypassed: { by: by0, sources: [...new Set(passed.map((p) => p.name))] } }),
@@ -149,15 +149,16 @@ export function weaponHitTraits(name: string, properties: readonly string[] = []
 /**
  * The conditions (and disease) the creature is immune to, each with the
  * features and effects that make it so, in the order they come: "disease:
- * Divine Health". Lower case, each condition once.
+ * Divine Health". Lower case, each condition once; one that holds only against some creatures' says whose ("charmed by elemental, fey").
  */
 export function conditionImmunities(mods: readonly SourcedModifier[]): Array<{ condition: string; sources: string[] }> {
   const out: Array<{ condition: string; sources: string[] }> = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'conditionImmunity') continue;
     for (const raw of m.conditions) {
-      const condition = raw.trim().toLowerCase();
-      if (!condition) continue;
+      const named = raw.trim().toLowerCase();
+      if (!named) continue;
+      const condition = m.by ? `${named} by ${m.by.join(', ')}` : named;
       const hit = out.find((c) => c.condition === condition);
       if (!hit) out.push({ condition, sources: [source.name] });
       else if (!hit.sources.includes(source.name)) hit.sources.push(source.name);
