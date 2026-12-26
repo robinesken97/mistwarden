@@ -1353,6 +1353,7 @@ describe('drawDynamicLighting', () => {
     const lightHolder = holderFor(lightOnly.ctx, W, H);
     const lightingHolder = holderFor(lighting.ctx, W, H);
     const coverageHolder = holderFor(coverage.ctx, W, H);
+    const edgeHolder = holderFor(edge.ctx, W / 2, H / 2);
     drawDynamicLighting(main.ctx, {
       myTokens,
       enabledLights: opts.withLight ? [light] : [],
@@ -1365,17 +1366,17 @@ describe('drawDynamicLighting', () => {
       coverageCanvas: coverageHolder,
       lightCanvas: lightHolder,
       explored,
-      walls: [],
       terrainCanvas,
-      edgeCanvas: holderFor(edge.ctx, W / 2, H / 2),
+      edgeCanvas: edgeHolder,
       blurCanvas: holderFor(edge.ctx, W / 2, H / 2),
+      wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
       memoryCanvas: holderFor(memory.ctx, W, H),
       dpr: opts.dpr ?? 1,
       compositeCache: { current: null },
       gmPreview: opts.wholeMap,
     }, at);
 
-    return { main, lighting, lightOnly, coverage, memory, edge, explored, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current, lightingCanvas: lightingHolder.current };
+    return { main, lighting, lightOnly, coverage, memory, edge, explored, edgeCanvas: edgeHolder.current, lightCanvas: lightHolder.current, coverageCanvas: coverageHolder.current, lightingCanvas: lightingHolder.current };
   }
 
   // Remembered ground out of sight is dimmed by the memory pass, so it comes
@@ -1383,8 +1384,10 @@ describe('drawDynamicLighting', () => {
   // all of it out left dim light as clear as bright on any map that remembers:
   // the darkness is cut by the remembered ground less what is in sight now.
   it('takes only remembered ground out of sight out of the darkness, so dim light in sight stays dim', () => {
-    const { lighting, explored, lightCanvas } = run({ withLight: false, withMemory: true });
-    const at = lighting.ops.findIndex((c) => c.src === explored!.corners);
+    const { lighting, edge, explored, edgeCanvas, lightCanvas } = run({ withLight: false, withMemory: true });
+    // What hides the ground, twice, and what that leaves.
+    expect(edge.ops.filter((c) => c.src === explored!.corners).map((c) => c.op)).toEqual(['copy', 'lighter']);
+    const at = lighting.ops.findIndex((c) => c.src === edgeCanvas);
     expect(lighting.ops[at].op).toBe('copy');
     const draws = lighting.ops.slice(at + 1).filter((c) => c.method === 'drawImage').map((c) => [c.src, c.op]);
     expect(draws).toEqual([
@@ -1669,10 +1672,10 @@ describe('drawDynamicLighting', () => {
         globalIllumination: false,
         ...holders,
         explored: withMemory ? remembered(cols * 8, rows * 8) : null,
-        walls: [],
         terrainCanvas: { width: 1200, height: 800 } as unknown as HTMLCanvasElement,
         edgeCanvas: { current: null },
         blurCanvas: { current: null },
+        wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
         memoryCanvas: { current: null },
         dpr: 1,
         compositeCache: { current: null },
@@ -1760,10 +1763,10 @@ describe('drawDynamicLighting', () => {
         coverageCanvas: holderFor(coverage.ctx, W, H),
         lightCanvas: holderFor(lightOnly.ctx, W, H),
         explored,
-        walls: [],
         terrainCanvas: { width: W, height: H } as unknown as HTMLCanvasElement,
         edgeCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
         blurCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
+        wideCanvas: holderFor(makeOpRecorder().ctx, W / 2, H / 2),
         memoryCanvas: holderFor(memory.ctx, W, H),
         dpr: 1,
         compositeCache: { current: null },

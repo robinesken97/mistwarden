@@ -116,7 +116,7 @@ const fogFrom = (viewer: Token) => (ctx: CanvasRenderingContext2D, viewport: Vie
   const vision = computeVisionState([viewer], [LIGHT], [], viewport, { globalIllumination: true });
   drawDynamicLighting(ctx, {
     myTokens: [viewer], enabledLights: [LIGHT], ...vision, globalIllumination: true, fog: CLOUD,
-    lightingCanvas: holder(), coverageCanvas: holder(), lightCanvas: holder(), explored: null, walls: [], terrainCanvas: null, edgeCanvas: holder(), blurCanvas: holder(), memoryCanvas: holder(), dpr: 1, compositeCache: { current: null },
+    lightingCanvas: holder(), coverageCanvas: holder(), lightCanvas: holder(), explored: null, terrainCanvas: null, edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), memoryCanvas: holder(), dpr: 1, compositeCache: { current: null },
   }, viewport);
 };
 const outside = fogFrom(token('ilse', 'Ilse', 1, 2));

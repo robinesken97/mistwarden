@@ -87,7 +87,7 @@ import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
 import { cachedTokenImage, glideCentre, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
-import { exploredPartsFromCoverage, memoryPicture } from './map/exploration';
+import { createMemoryPainter, exploredPartsFromCoverage } from './map/exploration';
 import { newParts, partRaster, runsOf } from '@/utils/exploredParts';
 import { explorationReports, cellsInParts, CELL_LIST_BYTES } from './map/fogSends';
 import { createFogHistory, fogChanges } from './map/fogHistory';
@@ -942,6 +942,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Explored memory pass: a screen-sized scratch canvas, allocated on first use.
   const edgeOffscreenRef = useRef<HTMLCanvasElement | null>(null);
   const blurOffscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const wideOffscreenRef = useRef<HTMLCanvasElement | null>(null);
   const memoryOffscreenRef = useRef<HTMLCanvasElement | null>(null);
 
   // Raw map-pixel position from last mousemove — ghost line uses this when snap is off.
@@ -2052,11 +2053,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const sightWalls = useMemo(() => wallSegments.filter(blocksSight), [wallSegments]);
   // The remembered ground as a picture, made again only when it or the walls
   // it ends at change; the lighting layer scales it to the map.
+  const [memoryPicture] = useState(createMemoryPainter);
   const exploredPicture = useMemo(
     () => (explored && exploredWidth && exploredHeight && exploredGrid
       ? memoryPicture(explored, sightWalls, { w: exploredWidth * exploredGrid, h: exploredHeight * exploredGrid })
       : null),
-    [explored, sightWalls, exploredWidth, exploredHeight, exploredGrid]
+    [explored, sightWalls, exploredWidth, exploredHeight, exploredGrid, memoryPicture]
   );
 
   // ============================================
@@ -2708,10 +2710,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           coverageCanvas: lightCoverageOffscreenRef,
           lightCanvas: lightOnlyOffscreenRef,
           explored: null,
-          walls: sightWalls,
           terrainCanvas: null,
           edgeCanvas: edgeOffscreenRef,
           blurCanvas: blurOffscreenRef,
+          wideCanvas: wideOffscreenRef,
           memoryCanvas: memoryOffscreenRef,
           dpr,
           compositeCache: lightingCompositeRef,
@@ -2719,7 +2721,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         }, viewport);
       }
     });
-  }, [lightPreview, sightWalls, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
 
   // What the token layer draws of a choice of targets, set below once its tool is.
   const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
@@ -2930,10 +2932,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             coverageCanvas: lightCoverageOffscreenRef,
             lightCanvas: lightOnlyOffscreenRef,
             explored: explorationEnabled ? exploredPicture : null,
-            walls: sightWalls,
             terrainCanvas: terrainCanvasRef.current,
             edgeCanvas: edgeOffscreenRef,
             blurCanvas: blurOffscreenRef,
+            wideCanvas: wideOffscreenRef,
             memoryCanvas: memoryOffscreenRef,
             dpr,
             compositeCache: lightingCompositeRef,
@@ -3172,7 +3174,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, explored, exploredPicture, sightWalls, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, explored, exploredPicture, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
@@ -5620,7 +5622,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setRailPopover(null);
     // The lighting's map-sized canvases are drawn for a preview alone, and
     // made again when one is next on: their memory goes to the picture.
-    for (const ref of [lightingOffscreenRef, lightCoverageOffscreenRef, lightOnlyOffscreenRef, memoryOffscreenRef]) {
+    const own = ownCanvasesRef.current;
+    for (const ref of [lightingOffscreenRef, lightCoverageOffscreenRef, lightOnlyOffscreenRef, memoryOffscreenRef, edgeOffscreenRef, blurOffscreenRef, wideOffscreenRef, own.lightingCanvas, own.coverageCanvas, own.lightCanvas]) {
       if (ref.current) releaseCanvas(ref.current);
       ref.current = null;
     }

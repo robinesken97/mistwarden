@@ -10,10 +10,10 @@
 
 import type { Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
-import { computeVisionState } from '@/components/campaign/map/vision';
+import { computeVisionState, sightTokens } from '@/components/campaign/map/vision';
 import { drawDynamicLighting, type LightingDrawState } from '@/components/campaign/map/layers/drawLights';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { exploredPartsFromCoverage, memoryPicture, type MemoryPicture } from '@/components/campaign/map/exploration';
+import { createMemoryPainter, exploredPartsFromCoverage, type MemoryPicture } from '@/components/campaign/map/exploration';
 import { addParts, emptyParts, hasPart, partRaster } from '@/utils/exploredParts';
 import { sightTest, type AreaOutline } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
@@ -34,6 +34,8 @@ interface Scene {
   darkness?: AreaOutline[];
   fog?: AreaOutline[];
   globalIllumination?: boolean;
+  /** A second token beside the viewer, without vision but with blindsight, listed before or after it. */
+  companion?: 'first' | 'last';
 }
 
 const A = { x: 425, y: 425 };
@@ -52,6 +54,9 @@ export const SCENES = {
   slanted: { from: [A], torch: { bright: 4, dim: 7 }, walls: [[520, 200, 570, 700]] },
   darkness: { from: [A], torch: { bright: 4, dim: 7 }, darkness: [CIRCLE] },
   fog: { from: [A], torch: { bright: 4, dim: 7 }, fog: [CIRCLE] },
+  /** Who does not see lends its senses to nobody: no disc through the wall, wherever it is listed. */
+  companionFirst: { from: [A], torch: { bright: 4, dim: 7 }, walls: [[525, 0, 525, H]], companion: 'first' },
+  companionLast: { from: [A], torch: { bright: 4, dim: 7 }, walls: [[525, 0, 525, H]], companion: 'last' },
   daylight: { from: [A], globalIllumination: true, walls: [[525, 325, 525, 525], [225, 125, 325, 175]] },
 } satisfies Record<string, Scene>;
 export type SceneName = keyof typeof SCENES;
@@ -73,6 +78,7 @@ function stage(name: SceneName) {
     lightingCanvas: { current: null as HTMLCanvasElement | null }, coverageCanvas: { current: null as HTMLCanvasElement | null }, lightCanvas: { current: null },
     edgeCanvas: { current: null },
     blurCanvas: { current: null },
+    wideCanvas: { current: null },
     memoryCanvas: { current: null },
   };
   const compositeCache: LightingDrawState['compositeCache'] = { current: null };
@@ -83,40 +89,46 @@ function stage(name: SceneName) {
 
   /** The scene from `at`: what is shown, and what the shared visibility rule says of a point. */
   const look = (at: { x: number; y: number }, explored: MemoryPicture | null, gmPreview = false) => {
-    const token = {
-      id: 'viewer', position: { x: (at.x - GRID / 2) / GRID, y: MAP.height - (at.y + GRID / 2) / GRID }, size: { width: 1, height: 1 }, sightRadius: 0, ...scene.senses,
-    } as unknown as Token;
+    const tokenAt = (id: string, x: number, y: number, more?: object) => ({
+      id, position: { x: (x - GRID / 2) / GRID, y: MAP.height - (y + GRID / 2) / GRID }, size: { width: 1, height: 1 }, sightRadius: 0, ...more,
+    } as unknown as Token);
+    const token = tokenAt('viewer', at.x, at.y, scene.senses);
+    const beside = { x: at.x, y: at.y - GRID };
+    const companion = tokenAt('companion', beside.x, beside.y, { visionEnabled: false, blindsightRadius: 5 });
+    const tokens = !scene.companion ? [token] : scene.companion === 'first' ? [companion, token] : [token, companion];
     const lights: LightSource[] = scene.torch
       ? [{ id: 'torch', ...at, brightRadius: scene.torch.bright, dimRadius: scene.torch.dim, color: '#ff8800', enabled: true }]
       : [];
-    const vision = computeVisionState([token], lights, walls, viewport, { globalIllumination: scene.globalIllumination });
+    const vision = computeVisionState(sightTokens(tokens, () => true), lights, walls, viewport, { globalIllumination: scene.globalIllumination });
     const shown = canvas(W, H);
     const ctx = shown.getContext('2d')!;
     ctx.drawImage(ground, 0, 0);
     drawDynamicLighting(ctx, {
-      ...holders, ...vision, myTokens: [token], enabledLights: lights, globalIllumination: scene.globalIllumination ?? false,
-      darkness: scene.darkness, fog: scene.fog, explored, walls, terrainCanvas: ground, dpr: 1, compositeCache, gmPreview,
+      ...holders, ...vision, myTokens: tokens, enabledLights: lights, globalIllumination: scene.globalIllumination ?? false,
+      darkness: scene.darkness, fog: scene.fog, explored, terrainCanvas: ground, dpr: 1, compositeCache, gmPreview,
     }, viewport);
-    const viewer: Viewer = { cx: at.x, cy: at.y, sight: vision.tokenSight[0].poly, selfPx: GRID / 2, ...sensesOf(token, GRID) };
+    const viewers: Viewer[] = [{ cx: at.x, cy: at.y, sight: vision.tokenSight[0].poly, selfPx: GRID / 2, ...sensesOf(token, GRID) }];
+    // It knows its own square and no more.
+    if (scene.companion) viewers.push({ cx: beside.x, cy: beside.y, sight: { points: [] }, selfPx: GRID / 2, darkvisionPx: 0 });
     const lits: Lit[] = lights.map((l, i) => ({ cx: l.x, cy: l.y, reach: vision.lightVision[i].poly, brightPx: l.brightRadius * GRID, dimPx: l.dimRadius * GRID }));
     const dark = sightTest(scene.darkness ?? [], (scene.fog ?? []).map((outline) => ({ outline })));
     const sees = (x: number, y: number) =>
-      isSeen({ x, y }, [viewer], lits, scene.globalIllumination ?? false, (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly), dark);
+      isSeen({ x, y }, viewers, lits, scene.globalIllumination ?? false, (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly), dark);
     return { shown, coverage: holders.coverageCanvas.current!, darkness: holders.lightingCanvas.current!, sees };
   };
   return { scene, walls, look };
 }
 
-/** The nearest wall to a point: how far off it is, how far along it from its nearer end, and the point mirrored in it. */
+/** The nearest wall to a point: how far off it is, how far along it from its nearer end, the point mirrored in it, and the way it runs. */
 function nearestWall(walls: readonly WallSegment[], x: number, y: number) {
-  let nearest = { off: Infinity, along: 0, mirror: [x, y] as const };
+  let nearest = { off: Infinity, along: 0, mirror: [x, y] as const, run: [0, 0] };
   for (const { x1, y1, x2, y2 } of walls) {
     const length = Math.hypot(x2 - x1, y2 - y1);
     const [ux, uy] = [(x2 - x1) / length, (y2 - y1) / length];
     const along = (x - x1) * ux + (y - y1) * uy;
     const off = (x - x1) * -uy + (y - y1) * ux;
     if (along < 0 || along > length || Math.abs(off) >= nearest.off) continue;
-    nearest = { off: Math.abs(off), along: Math.min(along, length - along), mirror: [x + 2 * off * uy, y - 2 * off * ux] };
+    nearest = { off: Math.abs(off), along: Math.min(along, length - along), mirror: [x + 2 * off * uy, y - 2 * off * ux], run: [ux, uy] };
   }
   return nearest;
 }
@@ -147,9 +159,9 @@ export function edge(name: SceneName, gmPreview: boolean) {
     if (dark[i * 4 + 3] > darkest + 3) overdark.push([i % W, Math.floor(i / W), 255 - seen[i * 4 + 3], dark[i * 4 + 3], darkest]);
     const wall = nearestWall(walls, (i % W) + 0.5, Math.floor(i / W) + 0.5);
     if (wall.off >= 3 || wall.along <= GRID / 2) continue;
-    // Blindsight goes on behind the wall: its circle's own edge is soft there too.
-    const [mx, my] = wall.mirror.map(Math.floor);
-    if (seen[(my * W + mx) * 4 + 3] === 0) softenedAtWall += 1;
+    // Where a shape's own edge runs into the wall it is soft up to there.
+    const along = [-10, 10].map((d) => seen[((Math.floor(i / W) + Math.round(d * wall.run[1])) * W + (i % W) + Math.round(d * wall.run[0])) * 4 + 3]);
+    if (along.every((alpha) => Math.abs(alpha - seen[i * 4 + 3]) < 8)) softenedAtWall += 1;
   }
   return { lighter, softened, softenedAtWall, glowing, overdark: overdark.map(String) };
 }
@@ -181,7 +193,7 @@ export function walk(name: SceneName) {
     if ([[2, 0], [-2, 0], [0, 2], [0, -2]].every(([dx, dy]) => sees(x + dx, y + dy) === seen)) wrong.push(i);
   }
 
-  const after = look(AWAY, memoryPicture({ ...raster, parts: memory }, walls, { w: W, h: H }));
+  const after = look(AWAY, createMemoryPainter()({ ...raster, parts: memory }, walls, { w: W, h: H }));
   const shown = pixelsOf(after.shown);
   /** Shown pixels that lie further than a part from anything seen, then or now. */
   let leaked = 0;
@@ -203,4 +215,82 @@ export function walk(name: SceneName) {
     }
   }
   return { remembered, wrong, grey, soft, leaked, behindWall, seen, picture: after.shown };
+}
+
+/** Where a shape's own edge meets a wall: a point of the edge per pixel along it, and the way into what is seen. */
+const JOINS: Partial<Record<SceneName, () => Array<Array<{ x: number; y: number; into: readonly [number, number] }>>>> = {
+  // The circle of 5 squares, where it crosses the wall at x 525.
+  blindsight: () => [1, -1].map((side) => Array.from({ length: 60 }, (_, i) => {
+    const angle = side * (Math.acos(100 / 250) + (i - 30) / 250);
+    const [ux, uy] = [Math.cos(angle), Math.sin(angle)];
+    return { x: A.x + 250 * ux, y: A.y + 250 * uy, into: [-ux, -uy] as const };
+  })),
+  // The shadow's edge from a wall's end.
+  corner: () => [shadowEdge(A, 525, 325, [1, 1]), shadowEdge(A, 525, 525, [1, -1])].map((edge) => edge.map(({ into, ...at }) => ({ ...at, into: [-into[0], -into[1]] as const }))),
+  door: () => [shadowEdge({ x: 475, y: 325 }, 625, 375, [-1, 1]), shadowEdge({ x: 475, y: 325 }, 625, 475, [1, -1])],
+};
+
+function shadowEdge(from: { x: number; y: number }, x: number, y: number, towards: [number, number]) {
+  const length = Math.hypot(x - from.x, y - from.y);
+  const [ux, uy] = [(x - from.x) / length, (y - from.y) / length];
+  const side = Math.sign(-uy * towards[0] + ux * towards[1]);
+  return Array.from({ length: 50 }, (_, i) => ({ x: x + ux * (i + 2), y: y + uy * (i + 2), into: [-uy * side, ux * side] as const }));
+}
+
+/** For each point of those edges, how far in from it the darkness is half gone: 0 where the edge is hard. */
+export function joins(name: SceneName): number[][] {
+  const { scene, look } = stage(name);
+  const { coverage, darkness } = look(scene.from[0], null);
+  const [seen, dark] = [pixelsOf(coverage), pixelsOf(darkness)];
+  const at = (data: Uint8ClampedArray, x: number, y: number) => {
+    const [px, py] = [Math.floor(x - 0.5), Math.floor(y - 0.5)];
+    const [fx, fy] = [x - 0.5 - px, y - 0.5 - py];
+    const value = (dx: number, dy: number) => data[((py + dy) * W + px + dx) * 4 + 3];
+    return (value(0, 0) * (1 - fx) + value(1, 0) * fx) * (1 - fy) + (value(0, 1) * (1 - fx) + value(1, 1) * fx) * fy;
+  };
+  return JOINS[name]!().map((edge) => edge.map(({ x, y, into }) => {
+    for (let off = 12; off > 0; off -= 0.25) {
+      const [px, py] = [x + into[0] * off, y + into[1] * off];
+      const lit = at(seen, px, py);
+      if (at(dark, px, py) - (255 - lit) >= lit / 2) return off;
+    }
+    return 0;
+  }));
+}
+
+/** Pixels of the scene, looked at from AWAY, darker than the ground 5 px off on every side: a line drawn over ground in sight. */
+export function lines(name: SceneName): number {
+  const shown = pixelsOf(stage(name).look(AWAY, null).shown);
+  let count = 0;
+  for (let y = 5; y < H - 5; y++) {
+    for (let x = 5; x < W - 5; x++) {
+      const around = [[5, 0], [4, 4], [0, 5], [-4, 4], [-5, 0], [-4, -4], [0, -5], [4, -4]].map(([dx, dy]) => shown[((y + dy) * W + x + dx) * 4 + 1]);
+      if (shown[(y * W + x) * 4 + 1] < Math.min(...around) - 8) count += 1;
+    }
+  }
+  return count;
+}
+
+/** On a map too big for canvases of its size, with nothing remembered: how many of the pixels far from a torch are not dark. */
+export function bigMap(): { size: number; lit: number } {
+  const [cols, rows] = [130, 100];
+  const viewport: Viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: GRID, mapWidth: cols, mapHeight: rows };
+  const token = { id: 'viewer', position: { x: 10, y: 89 }, size: { width: 1, height: 1 }, sightRadius: 0 } as unknown as Token;
+  const lights: LightSource[] = [{ id: 'torch', x: 525, y: 525, brightRadius: 4, dimRadius: 7, color: '#ff8800', enabled: true }];
+  const holder = () => ({ current: null as HTMLCanvasElement | null });
+  const lightingCanvas = holder();
+  const shown = canvas(cols, rows);
+  const ctx = shown.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, cols, rows);
+  ctx.scale(1 / GRID, 1 / GRID);
+  drawDynamicLighting(ctx, {
+    lightingCanvas, coverageCanvas: holder(), lightCanvas: holder(), edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), memoryCanvas: holder(),
+    ...computeVisionState([token], lights, [], viewport, {}), myTokens: [token], enabledLights: lights, globalIllumination: false,
+    explored: null, terrainCanvas: null, dpr: 1, compositeCache: { current: null },
+  }, viewport);
+  const data = pixelsOf(shown);
+  let lit = 0;
+  for (let i = 0; i < cols * rows; i++) if (Math.hypot((i % cols) + 0.5 - 10.5, Math.floor(i / cols) + 0.5 - 10.5) > 9 && data[i * 4 + 1] > 20) lit += 1;
+  return { size: lightingCanvas.current!.width / (cols * GRID), lit };
 }
