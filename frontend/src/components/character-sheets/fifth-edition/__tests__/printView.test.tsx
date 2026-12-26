@@ -1113,6 +1113,22 @@ describe('the symbols of the printed pages', () => {
   });
 });
 
+describe('the symbol before an item name', () => {
+  it('ends its ink at the same place whatever the drawing’s width', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<span class="pp-inv-name"><span class="pp-ico"><svg></svg></span></span>'.repeat(2);
+    const [wide, narrow] = [...host.querySelectorAll('svg')];
+    for (const [svg, width] of [[wide!, 18], [narrow!, 4]] as const) {
+      Object.assign(svg, { getBBox: () => ({ x: 3, y: 3, width, height: 18 }) });
+      Object.defineProperty(svg, 'viewBox', { value: { baseVal: { width: 24 } } });
+    }
+    evenSymbols(host);
+    // How much of the box stays free behind the ink.
+    const after = (svg: SVGSVGElement, width: number) => { const [x, , side] = svg.getAttribute('viewBox')!.split(' ').map(Number); return +((x! + side! - 3 - width) / side!).toFixed(3); };
+    expect([after(wide!, 18), after(narrow!, 4)]).toEqual([0.05, 0.05]);
+  });
+});
+
 describe('a group on the printed pages', () => {
   it('keeps its head with two rows and says "continued" over the rows a next page takes', () => {
     const made = section('gear', 'Equipment', ['Rope', 'Torch', 'Flint', false]);

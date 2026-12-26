@@ -32,6 +32,8 @@ const INK_SHARE = 0.9;
 /**
  * Every symbol under `root` at one size by eye: the drawings leave unlike air in
  * their boxes, so each view box is set round its ink. A stroke keeps its width.
+ * Before an item's name the ink ends at the box's right side, so that a narrow
+ * drawing stands no further from its word than a wide one.
  */
 export function evenSymbols(root: ParentNode): void {
   for (const svg of root.querySelectorAll<SVGSVGElement>('.pp-ico svg:not([data-even]), svg.lucide:not([data-even])')) {
@@ -42,7 +44,8 @@ export function evenSymbols(root: ParentNode): void {
     const pen = stroke && stroke !== 'none' ? parseFloat(strokeWidth) || 0 : 0;
     const side = (Math.max(ink.width, ink.height) + pen) / INK_SHARE;
     if (pen) svg.style.strokeWidth = String((pen * side) / width);
-    svg.setAttribute('viewBox', `${ink.x + (ink.width - side) / 2} ${ink.y + (ink.height - side) / 2} ${side} ${side}`);
+    const x = svg.closest('.pp-inv-name') ? ink.x + ink.width + pen / 2 - side * (1 + INK_SHARE) / 2 : ink.x + (ink.width - side) / 2;
+    svg.setAttribute('viewBox', `${x} ${ink.y + (ink.height - side) / 2} ${side} ${side}`);
     svg.setAttribute('data-even', '');
   }
 }
