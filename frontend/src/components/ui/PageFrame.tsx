@@ -36,6 +36,10 @@ export interface PageFrameProps {
   tabs?: ReactNode;
   /** Only the board, over a page that stays in view: no top cards, no canvas. The caller's box places it; its head is a panel's. */
   floating?: boolean;
+  /** The board is only as tall as its content, up to the window (draft, the dashboard's ?fit=). */
+  hug?: boolean;
+  /** On a tablet or desktop the night scene behind the page shows round the board (draft, the dashboard's ?fit=). */
+  scene?: boolean;
   children: ReactNode;
 }
 
@@ -58,7 +62,7 @@ export function FrameTop({ name, logo, back, end, className }: Pick<PageFramePro
   );
 }
 
-export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, children }: PageFrameProps) {
+export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, hug, scene, children }: PageFrameProps) {
   // A phone scrolls the whole board, a wider screen only what stands under its head.
   const board = useScrollMore<HTMLElement>(undefined, 'y');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y');
@@ -76,7 +80,7 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
     );
   }
   return (
-    <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas">
+    <div data-page-frame="" className={cn('flex min-h-0 flex-1 flex-col bg-canvas', scene && 'md:bg-transparent')}>
       <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />
       <main
         id="main-content"
@@ -84,7 +88,8 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
         data-page-scroll=""
         className={cn(
           TABLE_CARD,
-          'mx-auto mb-2 flex min-h-0 w-[calc(100%_-_1rem)] max-w-[65rem] flex-1 flex-col md:overflow-hidden',
+          'mx-auto mb-2 flex min-h-0 w-[calc(100%_-_1rem)] max-w-[65rem] flex-col md:overflow-hidden',
+          hug ? 'md:flex-[0_1_auto] max-md:flex-1' : 'flex-1',
           'max-md:mb-0 max-md:w-full max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:pt-7 max-md:shadow-none',
           scrollFade(board.more, { axis: 'y' }),
         )}

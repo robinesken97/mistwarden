@@ -105,6 +105,48 @@
   background: rgb(var(--rgb-ink) / 0.05);
 }
 
+/* The scene cut to a box (NightSceneBox): drawn larger and scaled down so that the tower fits, the
+   tower and the mist moved towards the right so that they stand clear of what is written at the left. */
+.night-scene-box {
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.night-scene-box > .night-scene {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 0;
+  width: 250%;
+  height: 250%;
+  transform: scale(0.4);
+  transform-origin: 0 0;
+}
+
+.night-scene-box .scene-tower {
+  bottom: 4%;
+  left: 62%;
+}
+
+.night-scene-box .scene-window {
+  bottom: calc(4% + 11.25rem);
+  left: calc(62% + 2.2rem);
+}
+
+.night-scene-box .scene-mist {
+  left: 48%;
+}
+
+/* A phone's box is narrow and its words run past the middle: the tower stands higher, over them. */
+@media (max-width: 767px) {
+  .night-scene-box .scene-tower {
+    bottom: 24%;
+  }
+
+  .night-scene-box .scene-window {
+    bottom: calc(24% + 11.25rem);
+  }
+}
+
 .lantern {
   color: rgb(var(--rgb-accent));
   fill: none;

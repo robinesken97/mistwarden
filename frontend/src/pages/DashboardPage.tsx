@@ -45,6 +45,9 @@ import { CAMPAIGN_ROLE_LABEL, CAMPAIGN_ROLE_SHORT, campaignGmName, campaignOwner
 import { gameSystemName } from '@/constants/game-systems';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
+import CampaignTile from '@/components/dashboard/CampaignTile';
+import { NightSceneBox } from '@/components/common/MistwardenArt';
+import { cn } from '@/utils/cn';
 
 /** The symbol of one's own seat in a campaign, as the members list draws it. */
 const SEAT = { [CampaignRole.GM]: Crown, [CampaignRole.PLAYER]: Gamepad2, [CampaignRole.SPECTATOR]: Eye };
@@ -60,7 +63,8 @@ const STATUS: Record<CampaignStatus, string> = {
 
 const lastPlayed = (date: string | null) => (date ? since('Last played', date) : 'Never played');
 
-export default function DashboardPage() {
+/** `fit`: draft layouts, set by the dev page alone (?fit=a|b|c). */
+export default function DashboardPage({ fit }: { fit?: 'a' | 'b' | 'c' }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -153,9 +157,47 @@ export default function DashboardPage() {
       ]
       : null;
 
+  const campaignFacts = (campaign: Campaign) => {
+    const role = getUserRole(campaign);
+    const members = campaign.memberships?.length ?? 0;
+    return {
+      role,
+      Seat: SEAT[role] ?? Gamepad2,
+      // As Campaign Settings' Danger Zone: the owner, or an admin.
+      mayDelete: isCampaignOwner(campaign, user?.id) || user?.platformRole === PlatformRole.ADMIN,
+      line: facts(
+        role !== CampaignRole.GM && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${campaignGmName(campaign)}`,
+        // Only worth saying once owner and DM have come apart.
+        ownerDiffersFromGm(campaign) && `Owner: ${campaignOwnerName(campaign)}`,
+        STATUS[campaign.status] ?? STATUS.PREPARATION,
+        <GameSystemBadge gameSystem={campaign.gameSystem} />,
+        role === CampaignRole.GM && `${members} ${members === 1 ? 'member' : 'members'}`,
+        lastPlayed(campaign.lastPlayedAt),
+      ),
+    };
+  };
+
+  // Draft b shows every campaign as a tile, draft c the one last played; the rest stay rows.
+  const latest = [...campaigns].sort((a, b) => (b.lastPlayedAt ?? '').localeCompare(a.lastPlayedAt ?? ''))[0];
+  const tiled = fit === 'b' ? campaigns : fit === 'c' && latest ? [latest] : [];
+  const listed = campaigns.filter((c) => !tiled.includes(c));
+  const wide = fit === 'b' || fit === 'c';
+
   const isNew = campaigns.length === 0;
   // With no campaign the empty state holds "Create campaign"; the row would be the same button twice.
   const emptyCampaigns = Boolean(campaignsQuery.data) && isNew && !error;
+
+  const files = (
+    <RowGroup title="Files and sheets" icon={Library} headAs="h2">
+      {([
+        ['Asset library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
+        ['Documents', 'Rulebooks and handouts.', FileText, '/documents'],
+        ['Character templates', 'Shared starter sheets.', Copy, '/character-templates'],
+      ] as const).map(([name, line, Icon, path]) => (
+        <OpenRow key={path} lead={<RingSymbol><Icon /></RingSymbol>} title={name} line={line} label={`Open ${name}`} onOpen={() => navigate(path)} trailing={ROW_CHEVRON} />
+      ))}
+    </RowGroup>
+  );
 
   return (
     <PageFrame
@@ -163,6 +205,8 @@ export default function DashboardPage() {
       title="Dashboard"
       subtitle={user?.displayName ? `Welcome back, ${user.displayName}.` : 'Welcome back.'}
       name="Mistwarden"
+      hug={fit === 'a' || fit === 'c'}
+      scene={!!fit}
       logo={<img src={mascotUrl} alt="" className="size-8 object-contain" />}
       actions={(
         <>
@@ -190,8 +234,10 @@ export default function DashboardPage() {
         </>
       )}
     >
-      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
-        <div>
+      {/* Draft b: at least as tall as the board, so the campaigns take what is left and About stands at the foot. */}
+      <div className={fit === 'b' ? 'flex min-h-full flex-col' : undefined}>
+      <div className={wide ? cn('flex flex-col', fit === 'b' && 'flex-1') : 'md:grid md:grid-cols-2 md:items-start md:gap-x-8'}>
+        <div className={wide ? cn('flex flex-col', fit === 'b' && 'flex-1') : undefined}>
           {!invitationsQuery.isPending && invitations.length > 0 && (
             <RowGroup title="Pending invitations" icon={Mail} headAs="h2">
               {invitations.map((invitation) => {
@@ -210,7 +256,7 @@ export default function DashboardPage() {
             </RowGroup>
           )}
 
-          <RowGroup title="Your campaigns" icon={MapIcon} headAs="h2" {...handlers}>
+          <RowGroup title="Your campaigns" icon={MapIcon} headAs="h2" className={fit === 'b' ? 'flex flex-1 flex-col' : undefined} {...handlers}>
             {error && !loading && (
               <>
                 <p role="alert" className="text-sm text-danger-ink">{error}</p>
@@ -237,12 +283,29 @@ export default function DashboardPage() {
                 action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
               />
             )}
-            {campaigns.map((campaign) => {
-              const role = getUserRole(campaign);
-              const Seat = SEAT[role] ?? Gamepad2;
-              const members = campaign.memberships?.length ?? 0;
-              // As Campaign Settings' Danger Zone: the owner, or an admin.
-              const mayDelete = isCampaignOwner(campaign, user?.id) || user?.platformRole === PlatformRole.ADMIN;
+            {tiled.length > 0 && (
+              <div className={cn('grid grid-cols-1 gap-4', fit === 'b' && 'auto-rows-fr', fit === 'b' && tiled.length > 1 && 'md:grid-cols-2', fit === 'b' && 'flex-1')}>
+                {tiled.map((campaign) => {
+                  const { role, Seat, mayDelete, line } = campaignFacts(campaign);
+                  return (
+                    <div key={campaign.id} className="flex flex-col" data-menu={mayDelete ? `campaign:${campaign.id}` : undefined}>
+                      <CampaignTile
+                        campaign={campaign}
+                        role={role}
+                        seat={<RingSymbol grey><Seat /></RingSymbol>}
+                        seatTitle={`Your role: ${CAMPAIGN_ROLE_LABEL[role]}`}
+                        line={line}
+                        more={mayDelete ? more(campaign.name, `campaign:${campaign.id}`) : null}
+                        onOpen={() => navigate(`/campaigns/${campaign.id}`)}
+                        tall={fit === 'b'}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {listed.map((campaign) => {
+              const { role, Seat, mayDelete, line } = campaignFacts(campaign);
               return (
                 <OpenRow
                   key={campaign.id}
@@ -250,15 +313,7 @@ export default function DashboardPage() {
                   lead={<RingSymbol grey><Seat /></RingSymbol>}
                   leadTitle={`Your role: ${CAMPAIGN_ROLE_LABEL[role]}`}
                   title={campaign.name}
-                  line={facts(
-                    role !== CampaignRole.GM && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${campaignGmName(campaign)}`,
-                    // Only worth saying once owner and DM have come apart.
-                    ownerDiffersFromGm(campaign) && `Owner: ${campaignOwnerName(campaign)}`,
-                    STATUS[campaign.status] ?? STATUS.PREPARATION,
-                    <GameSystemBadge gameSystem={campaign.gameSystem} />,
-                    role === CampaignRole.GM && `${members} ${members === 1 ? 'member' : 'members'}`,
-                    lastPlayed(campaign.lastPlayedAt),
-                  )}
+                  line={line}
                   label={`Open ${campaign.name}`}
                   onOpen={() => navigate(`/campaigns/${campaign.id}`)}
                   trailing={mayDelete ? more(campaign.name, `campaign:${campaign.id}`) : <EndMore />}
@@ -284,18 +339,11 @@ export default function DashboardPage() {
             )}
           </RowGroup>
 
-          <RowGroup title="Files and sheets" icon={Library} headAs="h2">
-            {([
-              ['Asset library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
-              ['Documents', 'Rulebooks and handouts.', FileText, '/documents'],
-              ['Character templates', 'Shared starter sheets.', Copy, '/character-templates'],
-            ] as const).map(([name, line, Icon, path]) => (
-              <OpenRow key={path} lead={<RingSymbol><Icon /></RingSymbol>} title={name} line={line} label={`Open ${name}`} onOpen={() => navigate(path)} trailing={ROW_CHEVRON} />
-            ))}
-          </RowGroup>
+          {!wide && files}
         </div>
 
         {/* In one column the first head here follows the left column's last row, whose air counts into the gap. */}
+        <div className={wide ? 'md:grid md:grid-cols-2 md:items-start md:gap-x-8 [&>*>.row-group:first-child>.group-head]:[--sub-air:var(--row-air)]' : 'max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]'}>
         <div className="max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]">
           {/* Also while the list is loading or could not be read: the way to My Characters stays. */}
           <RowGroup title="Your characters" icon={UserRound} headAs="h2">
@@ -334,11 +382,16 @@ export default function DashboardPage() {
           {/* Notes and saved rolls from campaigns the user was removed from */}
           <LeftCampaignNotes />
         </div>
+        {wide && <div>{files}</div>}
+        </div>
       </div>
 
       {/* 24 px of ink under the last row, so the foot stands apart from the list; the row's air and the button's own 44 px count. */}
-      <div className="-mt-1.25 flex justify-center">
+      <div className={cn('-mt-1.25 flex justify-center', fit === 'b' && 'mt-auto')}>
         <AboutButton short />
+      </div>
+      {/* A phone has no room round the board: a strip of the scene under the last group (b and c carry it in the tile). */}
+      {fit === 'a' && <NightSceneBox className="relative -mx-4 h-40 md:hidden" />}
       </div>
 
       {menu && menuItems && (
