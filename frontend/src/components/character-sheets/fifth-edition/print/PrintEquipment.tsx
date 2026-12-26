@@ -10,7 +10,7 @@
 import { createElement, Fragment, type ReactNode } from 'react';
 import { FlameKindling, Hand, Heart, ShieldHalf } from 'lucide-react';
 import Price, { UnitCoin } from '@/components/ui/Price';
-import { armorClassOf, placeFact, pounds, rowWeight, weaponFacts } from '@/components/sheet/tab-inventory/model';
+import { armorClassOf, attackNamed, placeFact, pounds, rowWeight, weaponFacts } from '@/components/sheet/tab-inventory/model';
 import { carriedGlyph, itemDisplayName, KIND_WORDS } from '@/utils/libraryRowContent';
 import { canEquip, inventoryFacts, inventoryParts, noSemicolons } from '@/utils/libraryRows';
 import { showsItemWeight } from '@/utils/encumbrance';
@@ -27,11 +27,12 @@ import { section, type Section } from './PrintPages';
 import { Circles, Damage, FactIcon, Ico, Parts, PrintPicture } from './PrintSymbol';
 import { chunks, Flow } from './PrintFlow';
 
-type Entry = { item: FifthEditionInventoryItem; linked: ItemSummary | null; text: string | null };
+/** `struck`: the sheet has an attack of its name, which makes it something to hold as in the app. */
+type Entry = { item: FifthEditionInventoryItem; linked: ItemSummary | null; text: string | null; struck: boolean };
 
 /** What is worn, held or attuned to changes at the table: ticked by hand, as Prepared is, never printed. */
 const attunes = ({ item, linked }: Entry) => !!(item.attuned || item.requiresAttunement || linked?.requiresAttunement);
-const wearable = ({ item, linked }: Entry) => !!item.equipped || canEquip(item, linked ?? undefined);
+const wearable = ({ item, linked, struck }: Entry) => !!item.equipped || canEquip(item, linked ?? undefined, struck);
 const potionish = (entry: Entry) => {
   const kind = entryKind(entry);
   return kind === 'potion' || kind === 'scroll' || (!kind && /\b(potion|scroll)\b/i.test(entry.item.name));
@@ -146,8 +147,9 @@ export function equipmentSection(
 ): Section<ReactNode> {
   const data = character.data as FifthEditionCharacterData;
   const weighs = showsItemWeight(character.campaign);
+  const attacks = data.attacks ?? [];
   const entries = (data.inventory ?? [])
-    .flatMap((item, at): Entry[] => (item && item.name && item.quantity !== 0 ? [{ item, linked: linked?.[at] ?? null, text: texts?.[at] ?? null }] : []))
+    .flatMap((item, at): Entry[] => (item && item.name && item.quantity !== 0 ? [{ item, linked: linked?.[at] ?? null, text: texts?.[at] ?? null, struck: !!attackNamed(attacks, item.name) }] : []))
     .sort((a, b) => rank(a) - rank(b));
   const treasure = data.treasure?.trim();
   const mods = standingModifiers(data);
@@ -170,7 +172,6 @@ export function equipmentSection(
       {weighs && <span className="pp-inv-weight">Weight</span>}
     </div>
   );
-  const attacks = data.attacks ?? [];
   const loose = entries.filter((entry) => bare(entry, attacks));
   const paired = loose.length >= PAIRED_FROM ? loose : [];
   const items = [
@@ -189,7 +190,7 @@ export function equipmentSection(
 
   const rows = entries.length > 0 || treasure ? [...items, ...after] : [<p className="pp-muted">None recorded</p>];
   // A short plain list is never cut: a page break would leave one row of it alone on the next page.
-  const whole = entries.length <= 8 && !entries.some((entry) => entry.text) && (treasure?.length ?? 0) < 300;
+  const whole = entries.length <= 8 && !entries.some((entry) => entry.text && magic(entry)) && (treasure?.length ?? 0) < 300;
   return section(
     'equipment',
     load ? <span>Equipment <span className="pp-muted pp-small">{load}</span></span> : 'Equipment',

@@ -823,6 +823,22 @@ describe('the printed equipment', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
   });
 
+  it('gives a circle to a thing the sheet has an attack of, as the app lets it be held', () => {
+    const { container } = render(<>{equipmentSection(carrying([{ name: 'Moonblade' }, { name: 'Rope' }], { attacks: [{ name: 'Moonblade', damageRoll: '1d8+4' }] }), undefined).blocks}</>);
+    const ticks = (name: string) => [...container.querySelectorAll('.pp-inv-item .pp-inv')].find((row) => row.querySelector('.pp-inv-name')!.textContent === name)!.children[0]!.childElementCount;
+    expect([ticks('Moonblade'), ticks('Rope')]).toEqual([1, 0]);
+  });
+
+  it('prints of an item hidden from this reader what their own row says, and nothing of the library', async () => {
+    api.listCampaignItems.mockResolvedValue([]);
+    api.getCampaignItem.mockRejectedValue(Object.assign(new Error('Not found'), { response: { status: 404 }, isAxiosError: true }));
+    renderPage('', { ...carrying([{ name: 'Strange ring', kind: 'ring', libraryItemId: 'secret', notes: 'It hums.' }]), campaignId: 'c1' });
+    await waitFor(() => expect(document.body.textContent).toContain('It hums.'));
+    expect(document.body.textContent).toContain('Strange ring');
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
+    expect(api.getCampaignItem).toHaveBeenCalledWith('c1', 'secret');
+  });
+
   it('centres a treasure of one line and frames a longer one', () => {
     const printed = (treasure: string) => render(<>{equipmentSection({ ...wizard(), data: { treasure } } as unknown as Character, undefined).blocks}</>).container;
     expect(printed('A silver locket.').querySelector('p.pp-center')).toHaveTextContent('A silver locket.');
