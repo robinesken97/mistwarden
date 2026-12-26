@@ -151,6 +151,48 @@ describe('Inventory tab', () => {
     expect(panel.textContent).toContain('Fireball, save DC 15');
   });
 
+  describe('a wand whose spell grows with its charges, at a table', () => {
+    const wand = (name: string, used: number, max = 7) => ({ name, charges: { max, used, recharge: 'dawn' }, useRoll: '3d4+3', useRollPerCharge: '1d4+1' });
+    const table = (over: Partial<SheetLive> = {}) => {
+      const cast = vi.fn();
+      return { cast, live: fake({ items: { table: { cast }, busy: null } as unknown as SheetLive['items'], ...over }) };
+    };
+    const levels = (spell: string) => { fireEvent.click(screen.getByRole('combobox', { name: `Charges for ${spell}` })); return screen.getAllByRole('option').map((o) => o.textContent); };
+
+    it('casts its spell with the charges chosen, and has no bare roll beside it', () => {
+      const { cast, live } = table();
+      show({ live, data: { ...gear, inventory: [wand('Wand of Magic Missiles', 4)] } });
+      open('Wand of Magic Missiles');
+      expect(screen.queryByRole('button', { name: /^(Use|Roll) .*Wand of Magic Missiles|3d4/ })).toBeNull();
+      expect(levels('Magic Missile')).toEqual(['1 charge, 1st level', '2 charges, 2nd level', '3 charges, 3rd level']);
+      fireEvent.click(screen.getByRole('option', { name: /^2 charges/ }));
+      fireEvent.click(button('Cast Magic Missile from Wand of Magic Missiles'));
+      expect(cast.mock.calls).toEqual([[0, 'Wand of Magic Missiles', 'Magic Missile', undefined, 2]]);
+    });
+
+    it('asks first under Suggest, for the charges chosen', () => {
+      const { cast, live } = table({ ammoCharges: 'suggest' });
+      show({ live, data: { ...gear, inventory: [wand('Wand of Fireballs', 0)] } });
+      open('Wand of Fireballs');
+      choose('Charges for Fireball', '3 charges');
+      fireEvent.click(button('Cast Fireball from Wand of Fireballs'));
+      expect(cast).not.toHaveBeenCalled();
+      fireEvent.click(button('Just cast'));
+      expect(cast.mock.calls).toEqual([[0, 'Wand of Fireballs', 'Fireball', false, 3]]);
+    });
+
+    it('offers no more than the item casts at, and nothing to choose with one charge left', () => {
+      const { cast, live } = table();
+      show({ live, data: { ...gear, inventory: [wand('Staff of Healing', 0, 10), wand('Wand of Lightning Bolts', 6)] } });
+      open('Staff of Healing');
+      expect(levels('Cure Wounds').slice(-1)[0]).toBe('4 charges, 4th level');
+      open('Wand of Lightning Bolts');
+      expect(screen.queryByRole('combobox', { name: 'Charges for Lightning Bolt' })).toBeNull();
+      fireEvent.click(button('Cast Lightning Bolt from Wand of Lightning Bolts'));
+      expect(cast).toHaveBeenCalledWith(1, 'Wand of Lightning Bolts', 'Lightning Bolt', undefined, 1);
+    });
+  });
+
   it('asks before spending a charge where the rule suggests', () => {
     const live = fake({ ammoCharges: 'suggest' });
     show({ live });

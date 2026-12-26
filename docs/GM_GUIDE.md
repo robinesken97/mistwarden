@@ -1063,6 +1063,8 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 **What's NOT included:**
 - Character sheets (player privacy)
+- Handouts and personal notes
+- Effects in force and the initiative order
 - Chat history
 - Session records
 - SRD creatures (they're re-imported on the target instance)
@@ -1138,7 +1140,7 @@ The roster in the **Party** tab gives you a real-time view of all players and th
 
 The change is saved as soon as you choose, and you are told so, as "Mara is now a spectator". If it is refused, for example because they have just left the campaign, the picker goes back to their role and the message says why.
 
-**It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player.
+**It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player. What a character of theirs has going, such as a held spell or an open reaction card, stays too, and is yours to end or answer meanwhile.
 
 The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner Settings**, deleting the campaign and taking the DM seat back. The DM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
 
@@ -1156,7 +1158,9 @@ dashboard. Deleting a campaign does the same for everyone at its table, with
 **Their characters leave with them.** Each of their characters is taken out of
 the campaign: it stays theirs, but you and the other players can no longer open
 or edit its sheet, and nothing they change on it reaches your table except its
-picture. A token on the map that was bound to one of those characters stays
+picture. What the character had going ends:
+spells it cast on others or held by concentration, their areas and summoned
+creatures, grapples, control it had taken, and its open reaction cards. A token on the map that was bound to one of those characters stays
 where it is, and follows the character's picture if they change it. Whether
 someone at your table can see that picture depends on which campaign the
 character was in when the picture was saved:
@@ -1212,7 +1216,7 @@ The **Handouts** tab holds what you show your players, in one list: pictures, th
 
 Each row says who sees it: **Everyone**, **Players** (a picture or a document, for the players you choose) or **Hidden**. A lore note is for everyone or hidden. What is hidden stays in your list only: a player's list, the document's file and the pictures it names never reach them. A player's list goes by the day they were shown each entry and names no folder.
 
-**+** has four entries: **Upload pictures** (hidden until you show them), **Upload document** (a PDF, text or Markdown file that belongs to the campaign and is shared at once), **Add from library** (one of your own documents, or a global one such as a rulebook an admin uploaded to the Library, shared at once; it stays where it is and is not copied, so if you edit it later the table reads the new version) and **New lore note** (hidden until you share it). A picture shown to a player opens on their screen.
+**+** has four entries: **Upload pictures** (hidden until you show them), **Upload document** (a PDF, text or Markdown file that belongs to the campaign; the window asks who sees it, **Everyone** at once, the **Players** you choose right after the upload, or nobody yet with **Hidden**), **Add from library** (one of your own documents, or a global one such as a rulebook an admin uploaded to the Library, shared at once; it stays where it is and is not copied, so if you edit it later the table reads the new version) and **New lore note** (hidden until you share it). A picture shown to a player opens on their screen.
 
 A row's **⋯** menu has **Open**, **Edit** (lore notes), **Rename** (pictures), **Move to folder** (a `/` in a name makes a subfolder, listed under its full path) and **Remove** (a picture leaves Handouts; its file stays in your library), **Remove from campaign** (a shared-in document: it leaves the campaign and is not deleted) or **Delete** (a lore note, or a document that belongs to the campaign: for everyone and for good, after asking; if something still uses the document, a second window says where and removes it only if you choose **Delete anyway**). Delete is also how to remove a document whose uploader has since deleted their account. A global document hidden from the campaign leaves its list, but the Library file itself stays readable to every account on the instance, as it always was.
 

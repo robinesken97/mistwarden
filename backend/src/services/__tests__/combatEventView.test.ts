@@ -5,7 +5,9 @@
  * event holds, so a player copy that contains one of them has leaked it. Pure: no database.
  */
 
-import { projectCombatEvent, type CombatViewer } from '../combatEventView';
+import fs from 'fs';
+import path from 'path';
+import { PLAYER_EVENT_FIELDS, projectCombatEvent, type CombatViewer } from '../combatEventView';
 import type { Seen } from '../effects';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 
@@ -117,6 +119,24 @@ describe('projectCombatEvent: a cast with neither an attack nor a save', () => {
     const own = projectCombatEvent(plain('heal'), player({ controlsActor: true }))!;
     expect(own.targets.map((t) => t.creature)).toEqual([creature('bob', 'Brannoc'), creature('orc', 'Orc')]);
     expect(projectCombatEvent(plain('effect'), player({ controlsActor: true, seen: seen(['mage'], ['mage']) }))).toBeNull();
+  });
+});
+
+describe('the fields of an event a player is sent', () => {
+  it('lists every field CombatEvent has: decide there whether a new one goes to players', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../../utils/rules/effects/combatEvent.ts'), 'utf8');
+    const body = /export interface CombatEvent \{\n([\s\S]*?)\n\}/.exec(source)![1];
+    const fields = [...body.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1]);
+    expect(fields).toContain('breakdown');
+    expect(Object.keys(PLAYER_EVENT_FIELDS).sort()).toEqual(fields.sort());
+  });
+
+  it('sends no field it does not know, to its actor\'s player neither, and the GM all', () => {
+    const later = { ...attack(), addedLater: 'Orc Captain' } as CombatEvent;
+    for (const viewer of [player(), player({ controlsActor: true })]) {
+      expect(JSON.stringify(projectCombatEvent(later, viewer))).toEqual(JSON.stringify(projectCombatEvent(attack(), viewer)));
+    }
+    expect(projectCombatEvent(later, { ...player(), isGm: true })).toHaveProperty('addedLater');
   });
 });
 

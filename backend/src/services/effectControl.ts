@@ -10,6 +10,7 @@
  *   each token bound to the character) gets `controlledBy`; whoever
  *   controlled the first of them is kept as `returnsTo` unless the GM named
  *   one. The row is marked `held`, in the same transaction as the tokens.
+ *   A controller who is no longer a player by then leaves it to the DM.
  * - Release: when the row ends, by any path (each runs clearEffectConditions,
  *   which calls releaseControl), or when only the control ends (its own
  *   rounds run out on the row's clock, or `effect.giveBack`), the tokens
@@ -142,8 +143,10 @@ export async function takeControl(campaignId: string, ids: readonly string[]): P
     const maps = new Set<string>();
     const handed: Handover[] = [];
     for (const row of rows) {
-      const control = readControl(row.control);
-      if (!control || control.held) continue;
+      const asked = readControl(row.control);
+      if (!asked || asked.held) continue;
+      // Who was named may have left or stopped playing since: then the DM has it, as with releaseControl.
+      const control = { ...asked, controlledBy: asked.controlledBy && (await canHoldTokens(campaignId, asked.controlledBy)) ? asked.controlledBy : null };
       const written = await setControllers(row, () => control.controlledBy, async (tx, first) => {
         // Still in force and not yet taken: an effect ended meanwhile hands over nothing.
         const now = await tx.activeEffect.findFirst({ where: { id: row.id, pending: false }, select: { control: true } });
@@ -201,6 +204,14 @@ export async function endControl(campaignId: string, id: string): Promise<boolea
   await releaseControl([row]);
   await resendEffects(campaignId);
   return true;
+}
+
+/** A member left the campaign: what an effect had handed them goes back, whoever's effect it is; the effect stays. Never throws. */
+export async function releaseControlOf(campaignId: string, userId: string): Promise<void> {
+  await bestEffort('effects.control.left', async () => {
+    const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), control: { path: ['controlledBy'], equals: userId } }, select: { id: true } });
+    for (const { id } of rows) await endControl(campaignId, id);
+  });
 }
 
 /** `effect.giveBack`: the controller (or the GM) hands the creature back now; the effect stays. */

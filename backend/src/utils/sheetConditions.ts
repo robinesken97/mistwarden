@@ -113,6 +113,65 @@ export function tokenConditionsFor(gameSystem: string | null, sheet: unknown, to
   return [...sheetConditions(gameSystem, sheet), ...splitConditions(gameSystem, tokenConditions).others];
 }
 
+// ── What only the DM sees (2026-12-26) ──
+//
+// A 5E sheet's `hiddenConditions` (as ticked, lower case) are those of its conditions that hidden effects alone give.
+// The server keeps them (services/effectConditions.ts settleSecret); a coupled token carries them as its own
+// `hiddenConditions`, so it is sent as any token with DM-only conditions, and no player is sent them on the sheet.
+
+/** The sheet's conditions that only the DM sees, in lower case. */
+export function hiddenSheetConditions(data: unknown): string[] {
+  const marked = (readJsonObject(data as Prisma.JsonValue) ?? {}).hiddenConditions;
+  return Array.isArray(marked) ? marked.filter((c): c is string => typeof c === 'string').map(keyOf) : [];
+}
+
+/** The sheet as anyone but the DM reads it: without the conditions only the DM sees, and without saying so. */
+export function sheetWithoutHiddenConditions<T>(data: T): T {
+  const sheet = readJsonObject(data as Prisma.JsonValue);
+  if (!sheet || !('hiddenConditions' in sheet)) return data;
+  const hidden = new Set(hiddenSheetConditions(sheet));
+  const { hiddenConditions: _dropped, ...rest } = sheet;
+  return (Array.isArray(rest.conditions) ? { ...rest, conditions: rest.conditions.filter((c) => typeof c !== 'string' || !hidden.has(keyOf(c))) } : rest) as T;
+}
+
+/** The sheet with `hidden` as the conditions only the DM sees: those of them it ticks. */
+export function sheetWithHiddenConditions<T>(data: T, hidden: readonly string[]): T {
+  const sheet = readJsonObject(data as Prisma.JsonValue);
+  if (!sheet || (hidden.length === 0 && !('hiddenConditions' in sheet))) return data;
+  const ticked = new Set((Array.isArray(sheet.conditions) ? sheet.conditions : []).filter((c): c is string => typeof c === 'string').map(keyOf));
+  const kept = [...new Set(hidden.map(keyOf))].filter((c) => ticked.has(c));
+  const { hiddenConditions: _dropped, ...rest } = sheet;
+  return (kept.length > 0 ? { ...rest, hiddenConditions: kept } : rest) as T;
+}
+
+/**
+ * The sheet a save stores: which conditions only the DM sees is the server's to say, whatever was sent. Anyone but
+ * the DM was never sent them, so they are put back; one they ticked themselves they know of, and it is seen again.
+ */
+export function sheetKeepingHiddenConditions<T>(incoming: T, stored: unknown, isGm: boolean): T {
+  const sheet = readJsonObject(incoming as Prisma.JsonValue);
+  const hidden = hiddenSheetConditions(stored);
+  if (!sheet || isGm || hidden.length === 0) return sheetWithHiddenConditions(incoming, hidden);
+  const sent = Array.isArray(sheet.conditions) ? sheet.conditions : [];
+  const ticked = new Set(sent.filter((c): c is string => typeof c === 'string').map(keyOf));
+  const back = hidden.filter((c) => !ticked.has(c));
+  return sheetWithHiddenConditions({ ...sheet, conditions: [...sent, ...back] } as T, back);
+}
+
+/** A coupled token with its sheet's conditions and the marks of those only the DM sees. */
+function tokenWithSheet<T extends { conditions?: string[]; hiddenConditions?: string[] }>(token: T, gameSystem: string | null, sheet: unknown): T {
+  const conditions = tokenConditionsFor(gameSystem, sheet, Array.isArray(token.conditions) ? token.conditions : []);
+  const { hiddenConditions: _dropped, ...rest } = token;
+  const hidden = hiddenTokenConditions(sheet);
+  return { ...rest, conditions, ...(hidden.length > 0 && { hiddenConditions: hidden }) } as T;
+}
+
+/** The sheet's hidden conditions as its tokens name them. */
+export function hiddenTokenConditions(sheet: unknown): string[] {
+  const hidden = new Set(hiddenSheetConditions(sheet));
+  return sheetConditions('FIFTH_EDITION', sheet).filter((name) => hidden.has(keyOf(name)));
+}
+
 /**
  * The sheet with exactly `known` (listed names) as its conditions, and
  * everything else on it as it was. In 5E, Exhausted is the exhaustion level:
@@ -129,7 +188,7 @@ export function sheetWithConditions(gameSystem: string | null, data: unknown, kn
     const level = typeof sheet.exhaustionLevel === 'number' ? sheet.exhaustionLevel : 0;
     if (wanted.has(EXHAUSTED) && !(level > 0)) sheet.exhaustionLevel = 1;
     if (!wanted.has(EXHAUSTED) && level > 0) sheet.exhaustionLevel = 0;
-    return withinExhaustion(sheet);
+    return withinExhaustion(sheetWithHiddenConditions(sheet, hiddenSheetConditions(sheet)));
   } else if (gameSystem === 'HORROR_D100') {
     const ticked = { ...(readJsonObject(sheet.conditions as Prisma.JsonValue) ?? {}) };
     for (const { key, label } of HORROR_D100_CONDITION_LABELS) ticked[key] = wanted.has(keyOf(label));
@@ -280,7 +339,7 @@ export async function conditionsThroughSheet(
   character: CoupledCharacter,
   requested: readonly string[],
   options: { merge?: boolean; maySetSheet: boolean; isGm?: boolean }
-): Promise<{ conditions: string[]; written: Character | null } | { refused: true; reason?: string }> {
+): Promise<{ conditions: string[]; hidden: string[]; written: Character | null } | { refused: true; reason?: string }> {
   await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
   const fresh = await tx.character.findUniqueOrThrow({ where: { id: character.id }, select: { data: true } });
   // A Horror d100 sheet still in the shape before 1.7.0 is converted, and stored converted.
@@ -288,7 +347,7 @@ export async function conditionsThroughSheet(
   const before = sheetConditions(character.gameSystem, sheet);
   const { known, others } = splitConditions(character.gameSystem, requested);
   const wanted = options.merge ? [...new Set([...before, ...known])] : known;
-  if (sameConditions(before, wanted)) return { conditions: [...before, ...others], written: null };
+  if (sameConditions(before, wanted)) return { conditions: [...before, ...others], hidden: hiddenTokenConditions(sheet), written: null };
   if (!options.maySetSheet) return { refused: true };
   // A condition the creature is immune to is refused, with the reason (Mind Blank: charmed). Only one it does not have yet.
   const added = wanted.filter((c) => !before.includes(c));
@@ -299,7 +358,7 @@ export async function conditionsThroughSheet(
   }
   const data = sheetWithConditions(character.gameSystem, sheet, wanted);
   const written = await tx.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
-  return { conditions: [...sheetConditions(character.gameSystem, data), ...others], written };
+  return { conditions: [...sheetConditions(character.gameSystem, data), ...others], hidden: hiddenTokenConditions(data), written };
 }
 
 /**
@@ -322,11 +381,10 @@ export async function tokensFollowSheetConditions(characterId: string): Promise<
       let any = false;
       const tokens = readTokens(map.tokens).map((token) => {
         if (token?.characterId !== characterId) return token;
-        const conditions = Array.isArray(token.conditions) ? token.conditions : [];
-        const next = tokenConditionsFor(character.gameSystem, sheet, conditions);
-        if (sameConditions(conditions, next)) return token;
+        const next = tokenWithSheet(token, character.gameSystem, sheet);
+        if (sameConditions(Array.isArray(token.conditions) ? token.conditions : [], next.conditions) && sameConditions(token.hiddenConditions ?? [], next.hiddenConditions ?? [])) return token;
         any = true;
-        return { ...token, conditions: next };
+        return next;
       });
       if (any) await tx.map.update({ where: { id }, data: { tokens: toJson(tokens) } });
       return any;
@@ -365,7 +423,8 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
   const maps = await prisma.map.findMany({ where: { id: { in: mapIds } }, select: { tokens: true } });
   const carried = maps.flatMap((map) => readTokens(map.tokens))
     .filter((token) => token?.characterId === characterId && Array.isArray(token.conditions))
-    .flatMap((token) => splitConditions(character.gameSystem, token.conditions).known);
+    // One only the DM sees was an effect's, which is over.
+    .flatMap((token) => { const hidden = new Set((token.hiddenConditions ?? []).map(keyOf)); return splitConditions(character.gameSystem, token.conditions.filter((c) => !hidden.has(keyOf(c)))).known; });
   if (carried.length > 0) {
     await prisma.$transaction((tx) => conditionsThroughSheet(tx, character, carried, { merge: true, maySetSheet: true }));
   }

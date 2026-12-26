@@ -95,6 +95,8 @@ export const DiceRollSchema = z.object(
     // The attack roll this damage belongs to. Never a reason to refuse the roll: one that is no such roll of this
     // roller's is dropped (services/dice.ts attackOf).
     attackRollId: z.string().max(100).nullish().catch(undefined),
+    // The told cast this damage or healing belongs to, likewise dropped where it does not fit (services/dice.ts castOf).
+    castEventId: z.string().max(100).nullish().catch(undefined),
     // A damage roll's typed parts, in the order of the expression. Never a reason to refuse the roll: the service
     // keeps them where they fit it and drops them otherwise (rules/effects/damageParts.ts).
     damageParts: z.unknown().optional(),

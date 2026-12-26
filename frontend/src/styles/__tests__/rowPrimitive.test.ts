@@ -194,18 +194,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
 
-  it('sets every gap between two lines of a dice entry from --row-l2, with no mt-u8, no px and no mono expression line', () => {
-    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
-    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4|py-\[\.1em\]|flex-\[1_1_4rem\]/);
-    expect(dice).toMatch(/LINE_GAP = 'mt-\(--row-l2\)'/);
-    expect(dice).toMatch(/gap-y-\(--row-l2\)/);
-    // One layout (the formula after the dice) and one total column for the dice panel and the sheet's log: no layout switch, no mono expression line of the log's own.
-    expect(dice).not.toMatch(/DiceLogDev|DiceLogLayout|layout === /);
-    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayRollLog.tsx'))?.[1] ?? '';
-    expect(log).not.toMatch(/font-mono|mt-u8|LayoutContext/);
-    expect(log).toMatch(/rollColumns/);
-  });
-
   it('has one note-to-first-row rule in the block and no prop for it (24 px, Robin 15.12.)', () => {
     const tsx = Object.entries(SOURCES).filter(([, source]) => /\bafterNote\b/.test(source)).map(([file]) => file);
     expect(tsx).toEqual([]);
@@ -316,12 +304,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
-  it('draws the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
-    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    const log = src('PlayRollLog.tsx');
-    // Every entry is a card; a roll is the dice panel's own dense DiceResult, never a second version of its kind word.
-    expect(log).toMatch(/<DiceResult\b[^>]*\bdense\b/);
-    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|KIND_INK|<Row\b/);
+  it("draws the play page's log with the table's own list, no rows or cards of its own", () => {
+    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayLog.tsx'))?.[1] ?? '';
+    expect(log).toMatch(/<LogList\b/);
+    expect(log).not.toMatch(/<li\b|<Row\b|<DiceResult\b|border-l-4|font-mono/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {

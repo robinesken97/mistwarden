@@ -408,7 +408,8 @@ export function validateTokenShapes(
 /**
  * The DM-only conditions a token keeps: those of `hidden` it carries in
  * `conditions` (matched trimmed, in any case), none on a token bound to a
- * character, whose conditions reach its owner through the sheet.
+ * character: which of its conditions only the DM sees is its sheet's to say
+ * (utils/sheetConditions.ts hiddenSheetConditions).
  */
 export function keptHiddenConditions(hidden: readonly string[] | undefined, conditions: readonly string[], characterId: string | null | undefined): string[] {
   if (characterId || !hidden?.length) return [];

@@ -2,7 +2,7 @@
 // ============================================
 // Dev only (/dev/spell-icons, never in a production build): every spell its own
 // icon, as the real components draw it. The sheet's Spells tab (SpellcastingBlock
-// rows) and the play page's roll log (PlayRollLog) take whatever spellSymbol gives;
+// rows) and the play page's roll log (PlayLog) take whatever spellSymbol gives;
 // the Library rows are drawn twice, "today" (the school's glyph, spellSymbol with
 // a school only) and "new" (the whole spell). Sample names are SRD 5.1, except
 // the one fixture (Sample spell).
@@ -15,7 +15,7 @@ import { sheetAccentVariables } from '@/components/character-sheets/fifth-editio
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import LibraryRow from '@/components/campaign/LibraryRow';
-import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import { PlayLog } from '@/components/character/play/PlayLog';
 import { SettingsCard } from '@/components/ui';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
@@ -167,7 +167,7 @@ export default function SpellIcons() {
           {ready && <SpellcastingBlock spellcasting={SHEET.spellcasting as never} character={SHEET} campaignId={CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
         </section>
         <div className="flex flex-col gap-6">
-          <SettingsCard title="Roll log (casts)"><div data-section="log" className="relative min-h-[40rem] [--play-log-max:38rem]"><PlayRollLog entries={LOG} userId="u1" where="This page only." /></div></SettingsCard>
+          <SettingsCard title="Roll log (casts)"><div data-section="log" className="relative min-h-[40rem] [--play-log-max:38rem]"><PlayLog entries={LOG} userId="u1" where="This page only." /></div></SettingsCard>
           <SettingsCard title="Library rows, new"><div data-section="library-new"><LibraryList today={false} /></div></SettingsCard>
           <SettingsCard title="Library rows, today (school glyph)"><div data-section="library-today"><LibraryList today /></div></SettingsCard>
         </div>
