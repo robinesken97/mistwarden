@@ -881,7 +881,7 @@ export default function ProfilePage() {
                   still uses stays on the server with no owner, and the campaign cannot show it again until an
                   administrator moves it there.
                 </p>
-                <p className="pb-6 text-sm leading-6 text-ink-muted">
+                <p className="pt-3 pb-6 text-sm leading-6 text-ink-muted">
                   Character templates you published stay in the shared library, and token templates and creatures
                   you made stay in their campaigns, no longer linked to you. Delete any you want gone first.
                   A campaign you own passes to whoever is running it as DM. One you run yourself has to be handed
@@ -910,7 +910,7 @@ export default function ProfilePage() {
                     autoComplete="current-password"
                   />
                 </SettingsField>
-                <div className="flex gap-2 pt-4 *:flex-1">
+                <div className={cn(DIALOG_ACTIONS, 'pt-4')}>
                   <Button
                     type="button"
                     variant="soft"

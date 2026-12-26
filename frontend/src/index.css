@@ -1047,6 +1047,8 @@ select:not([multiple], [size]) {
 .row.row-off > .row-ring { opacity: .55; }
 /* "and 12 more", a list's last row: one centred line. */
 .row.row-more > .row-text { min-height: 0; }
+/* Nothing trails it, so no empty column whose gap would push the line left of the middle. */
+.row.row-more { grid-template-columns: minmax(0, 1fr); }
 /* The one hairline rule: over every row that follows a row. A list item that holds a row and its opened details (a library
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),

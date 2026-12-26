@@ -20,6 +20,7 @@ import SceneConditions from './SceneConditions';
 import type { GridType } from '@/utils/tokenCentre';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
+import { ScrollBody } from '@/components/ui/Modal';
 import { extractAssetId } from '@/utils/assetUrl';
 import { cn } from '@/utils/cn';
 import MapGridPreview from './MapGridPreview';
@@ -373,7 +374,7 @@ export default function EditMapModal({
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
             {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
-            <div className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
+            <ScrollBody className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
                   {error}
@@ -387,9 +388,9 @@ export default function EditMapModal({
                 tile
                 label="Map image"
                 type={AssetType.MAP}
-                allowUpload={false}
                 searchPlaceholder="Search maps"
-                emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                 selectedAssetId={mapAssetId}
                 onSelect={handleMapAssetSelect}
               />
@@ -399,9 +400,9 @@ export default function EditMapModal({
                 label="Spirit layer image"
                 optional
                 type={AssetType.MAP}
-                allowUpload={false}
                 searchPlaceholder="Search maps"
-                emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
               />
@@ -411,9 +412,9 @@ export default function EditMapModal({
                   label="Night picture"
                   optional
                   type={AssetType.MAP}
-                  allowUpload={false}
                   searchPlaceholder="Search maps"
-                  emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                  emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                   selectedAssetId={nightAssetId}
                   onSelect={(asset) => { nightTouched.current = true; setNightAssetId(asset?.id ?? null); }}
                 />
@@ -655,7 +656,7 @@ export default function EditMapModal({
 
               <SceneConditions campaignId={campaignId} map={map} />
 
-            </div>
+            </ScrollBody>
 
     </Modal>
   );

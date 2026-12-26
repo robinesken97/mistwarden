@@ -253,7 +253,8 @@ export default function CharacterSheetEditorModal({
         {/* Editor Content. A sheet the editor cannot draw fails here, inside
             the dialog, and not across the whole page. Not reset when the
             character is refreshed: that would throw away the edits. */}
-        <div className="flex-1 overflow-y-auto">
+        {/* The 5E editor scrolls inside itself, its buttons under the scroll area; the others scroll here. */}
+        <div className={fifth ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 overflow-y-auto'}>
           <CharacterSheetErrorBoundary>{renderCharacterEditor()}</CharacterSheetErrorBoundary>
         </div>
       </div>

@@ -177,12 +177,13 @@ export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, 
 /**
  * The body of a dialog with a footer that asked for no layout of its own: it alone scrolls, so head and buttons stay in view (the footer
  * is always outside the scroll area), and it fades where there is more. It reaches the card's edges, so no focus ring is cut and the
- * scrollbar lies on no control; the 4 px up and down are room for a ring at its ends.
+ * scrollbar lies on no control; the 4 px up and down are room for a ring at its ends. A window that lays its body out itself
+ * (the scene windows, the sheet editor) draws the same area with its own classes.
  */
-function BodyScroll({ children }: { children: React.ReactNode }) {
+export function ScrollBody({ children, className = '-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1' }: { children: React.ReactNode; className?: string }) {
   // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
-  return <div ref={ref} className={cn('-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1', scrollFade(more, { axis: 'y' }))}>{children}</div>;
+  return <div ref={ref} data-scroll-body="" className={cn(className, scrollFade(more, { axis: 'y' }))}>{children}</div>;
 }
 
 /** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
@@ -463,7 +464,7 @@ export default function Modal({
               )}
 
               {/* Body */}
-              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : footer ? <BodyScroll>{children}</BodyScroll> : children}
+              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : footer ? <ScrollBody>{children}</ScrollBody> : children}
 
               {/* Footer */}
               {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0', footClassName)}>{footer}</div>}

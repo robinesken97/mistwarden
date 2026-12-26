@@ -18,6 +18,7 @@ import { MAP_LIMITS } from '@/constants/mapLimits';
 import { detectedGridForMap, feetPerSquareWithinLimits } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
+import { ScrollBody } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { DRAWN_MAP_BACKGROUND, DRAWN_MAP_GRID_SIZE, drawnPictureSize, drawnSizeNote } from './map/paint/drawnMapSize';
@@ -351,7 +352,7 @@ export default function CreateMapModal({
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
             {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
-            <div className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
+            <ScrollBody className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {/* Error */}
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
@@ -676,7 +677,7 @@ export default function CreateMapModal({
                 </div>
                 )}
               </div>
-            </div>
+            </ScrollBody>
 
     </Modal>
   );

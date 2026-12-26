@@ -142,6 +142,7 @@ export default function AssetPicker({
 
   const round = dir === 'tokens';
   const name = selectedAsset?.name ?? 'Selected asset';
+  const caption = selectedAsset && <p className="text-center text-sm text-ink-muted [overflow-wrap:anywhere]">{selectedAsset.name}</p>;
   return (
     <>
       <Block className="min-w-0">
@@ -170,7 +171,8 @@ export default function AssetPicker({
             <ImageIcon className="size-6 text-ink-muted" aria-hidden="true" />
           )}
         </div>
-        {selectedAsset && <p className="text-center text-sm text-ink-muted [overflow-wrap:anywhere]">{selectedAsset.name}</p>}
+        {/* Beside other pictures the name comes last, so the buttons stand at one height in each. */}
+        {!tile && caption}
         {/* Side by side where there is room, one under the other in a narrow column. */}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
           {allowUpload && (
@@ -187,6 +189,7 @@ export default function AssetPicker({
             Remove
           </Button>
         )}
+        {tile && caption}
         {uploadModal}
       </Block>
       {browse}

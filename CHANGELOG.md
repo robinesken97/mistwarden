@@ -9,6 +9,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Deleting something for good looks the same everywhere: a red button and the name under the title.
 - Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
 - The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
+- Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
 ### Changed (table windows and cards)
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.

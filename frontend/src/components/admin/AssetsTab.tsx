@@ -259,9 +259,9 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
     <>
       <HeadRefresh slot={headSlot} onRefresh={() => void reload()} busy={adminAssetsLoading} />
       <SearchBox well value={adminAssetsSearch} onChange={setAdminAssetsSearch} placeholder="Search by name" aria-label="Search assets by name" />
-      {/* The selects' 44 px reach 16 px under their words: the group head's 28 count from the words. */}
-      <div className="mt-2 -mb-4">
-        <LibraryFilterRow inline>
+      {/* The Asset library's filled track. */}
+      <div className="mt-3">
+        <LibraryFilterRow>
           {filter('Scope', adminAssetsScope, SCOPES, setAdminAssetsScope)}
           {filter('Type', adminAssetsType, TYPES, setAdminAssetsType)}
           {/* An asset whose uploader was deleted, in no campaign, is readable by admins alone. */}

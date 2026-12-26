@@ -154,6 +154,8 @@ export default function DashboardPage() {
       : null;
 
   const isNew = campaigns.length === 0;
+  // With no campaign the empty state holds "Create campaign"; the row would be the same button twice.
+  const emptyCampaigns = Boolean(campaignsQuery.data) && isNew && !error;
 
   return (
     <PageFrame
@@ -229,8 +231,11 @@ export default function DashboardPage() {
                 ))}
               </>
             )}
-            {campaignsQuery.data && isNew && !error && (
-              <EmptyState title="Create a campaign to be its Dungeon Master (DM)." />
+            {emptyCampaigns && (
+              <EmptyState
+                title="Create a campaign to be its Dungeon Master (DM)."
+                action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
+              />
             )}
             {campaigns.map((campaign) => {
               const role = getUserRole(campaign);
@@ -260,7 +265,7 @@ export default function DashboardPage() {
                 />
               );
             })}
-            {campaignsQuery.data && (
+            {campaignsQuery.data && !emptyCampaigns && (
               <OpenRow
                 data-menu={isNew ? undefined : 'create'}
                 lead={<RingSymbol><Plus /></RingSymbol>}
@@ -320,7 +325,7 @@ export default function DashboardPage() {
             ) : (
               <EmptyState
                 title="No characters yet."
-                action={<Button variant="soft-accent" icon={Plus} onClick={() => navigate('/characters')}>Create character</Button>}
+                action={<Button variant="soft" icon={Plus} onClick={() => navigate('/characters')}>Create character</Button>}
               />
             )}
           </RowGroup>
