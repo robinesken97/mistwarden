@@ -102,7 +102,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:barbarian:primal champion': 'Your Strength and Constitution rise by 4, to a maximum of 24.',
 
   // ── Bard ──
-  'class:bard:spellcasting': casts('bard', 'Charisma'),
+  'class:bard:spellcasting': casts('Bard', 'Charisma'),
   'class:bard:bardic inspiration': ({ n }) => `As a bonus action, give a creature in 60 ft a d${n(engine('class:bard:bardic inspiration').grant?.die)} for a check, attack or save.`,
   'class:bard:jack of all trades': 'Add half your proficiency bonus to ability checks that do not include it.',
   'class:bard:song of rest': ({ n }) => {
@@ -117,7 +117,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:bard:superior inspiration': 'If you roll initiative with no Bardic Inspiration left, regain one use.',
 
   // ── Cleric ──
-  'class:cleric:spellcasting': casts('cleric', 'Wisdom'),
+  'class:cleric:spellcasting': casts('Cleric', 'Wisdom'),
   'class:cleric:divine domain': 'Choose a domain of your deity, which gives you spells and features.',
   'class:cleric:channel divinity': ({ n }) => `Create one of your divine effects, ${times(n(engine('class:*:channel divinity').uses?.max))} per short or long rest.`,
   'class:cleric:turn undead': TURN_UNDEAD,
@@ -131,7 +131,7 @@ const LINES: Readonly<Record<string, Line>> = {
 
   // ── Druid ──
   'class:druid:druidic': 'You know the secret language of Druids and can leave hidden messages in it.',
-  'class:druid:spellcasting': casts('druid', 'Wisdom'),
+  'class:druid:spellcasting': casts('Druid', 'Wisdom'),
   'class:druid:wild shape': ({ level }) => {
     const { maxCr = [], noSpeed = [], hoursDivisor = 1 } = engine('class:druid:wild shape').transform ?? {};
     const cr = [...maxCr].reverse().find((step) => step.level <= level)?.cr;
@@ -186,7 +186,7 @@ const LINES: Readonly<Record<string, Line>> = {
   // ── Paladin ──
   'class:paladin:divine sense': 'As an action, sense celestials, fiends and undead within 60 ft.',
   'class:paladin:lay on hands': ({ n }) => `As an action, heal by touch from a pool of ${n(engine('class:paladin:lay on hands').pool?.max)} hit points per long rest.`,
-  'class:paladin:spellcasting': casts('paladin', 'Charisma'),
+  'class:paladin:spellcasting': casts('Paladin', 'Charisma'),
   'class:paladin:divine smite': 'On a melee weapon hit, spend a spell slot for 2d8 radiant damage or more.',
   'class:paladin:divine health': 'You are immune to disease.',
   'class:paladin:sacred oath': chosen('Swear the oath you live by'),
@@ -204,7 +204,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:ranger:favored enemy and natural explorer improvements': 'Choose one more favored enemy and one more favored terrain.',
   'class:ranger:favored enemy improvement': 'Choose one more favored enemy.',
   'class:ranger:natural explorer improvement': 'Choose one more favored terrain.',
-  'class:ranger:spellcasting': casts('ranger', 'Wisdom'),
+  'class:ranger:spellcasting': casts('Ranger', 'Wisdom'),
   'class:ranger:ranger archetype': chosen('Choose the archetype you follow'),
   'class:ranger:primeval awareness': 'As an action, spend a slot to sense if fiends, undead and others are near.',
   'class:ranger:extra attack': attacks('ranger'),
@@ -229,7 +229,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:rogue:stroke of luck': 'Turn a miss into a hit or a failed check into a 20, once per short or long rest.',
 
   // ── Sorcerer ──
-  'class:sorcerer:spellcasting': casts('sorcerer', 'Charisma'),
+  'class:sorcerer:spellcasting': casts('Sorcerer', 'Charisma'),
   'class:sorcerer:sorcerous origin': chosen('Choose where your magic comes from'),
   'class:sorcerer:font of magic': SORCERY_POINTS,
   'class:sorcerer:sorcery points': SORCERY_POINTS,
@@ -289,7 +289,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:warlock:witch sight': 'You see the true form of disguised creatures within 30 ft.',
 
   // ── Wizard ──
-  'class:wizard:spellcasting': casts('wizard', 'Intelligence'),
+  'class:wizard:spellcasting': casts('Wizard', 'Intelligence'),
   'class:wizard:arcane recovery': recovers('class:wizard:arcane recovery'),
   'class:wizard:arcane tradition': chosen('Choose a school of magic'),
   'class:wizard:spell mastery': 'Cast a chosen 1st-level and a chosen 2nd-level spell without a slot.',

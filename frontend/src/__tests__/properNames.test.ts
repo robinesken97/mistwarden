@@ -2,6 +2,7 @@
  * Names of the rules are written with a capital in our own texts (rules §6): classes, "Natural 1" and "Natural 20".
  * Reads every sentence-like string and JSX text of the frontend, the backend and the MCP server. Rules text from the
  * SRD or a book, keys and stored values stay as they are.
+ * It sees written sentences only, not a word passed into one (`casts('Bard', ...)`).
  */
 import { describe, it, expect } from 'vitest';
 import ts from 'typescript';

@@ -253,6 +253,7 @@ describe('a turned creature', () => {
     await until(() => of<{ combatants?: unknown[] }>('gm', 'initiative.state').some((s) => s.combatants?.length === 1), 'the order');
     await onTurnChange(getSocketInstance(), campaignId, { prev: null, next: 'wight', roundWrapped: false });
     await until(() => of<{ text: string }>('gm', 'effect.hook').some((n) => n.text === `Turned: ${TURNED_TEXT}`), 'the DM\'s text');
+    expect(TURNED_TEXT).toContain('away from the Cleric');
     await barrier();
     for (const who of ['alice', 'bob', 'spec'] as const) expect(of(who, 'effect.hook')).toEqual([]);
     sockets.gm.emit('initiative.remove', { tokenId: 'wight', mapId });

@@ -10,6 +10,10 @@ describe('growth drafts', () => {
     expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x Ranger level', attack: '', saveDc: 'Set by an import.', damage: '', owner: 'c1' });
   });
 
+  it('writes a class name with capitals at its words only', () => {
+    expect(formulaText({ class: "hunter's guild", times: 2 })).toBe("2 x Hunter's Guild level");
+  });
+
   it('writes what the importer reads back as the same formula', () => {
     for (const formula of [13, { proficiency: true, times: 2 }, { totalLevel: true }, { ability: 'wis' }, stored.hpMax as Formula] as const) expect(readFormulaText(formulaText(formula)!)).toEqual(formula);
     expect(formulaText(stored.saveDc as Formula)).toBeNull();

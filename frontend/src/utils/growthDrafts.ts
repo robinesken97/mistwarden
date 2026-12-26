@@ -32,7 +32,7 @@ export function formulaText(formula: Formula): string | null {
     const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(formula.ability)];
     return only('ability') ? `${name.replace(/^./, (c) => c.toUpperCase())} modifier` : null;
   }
-  return only('class', 'times') ? `${times(formula.times)}${formula.class === ANY_CLASS ? '' : `${formula.class.replace(/\b[a-z]/g, (c) => c.toUpperCase())} `}level` : null;
+  return only('class', 'times') ? `${times(formula.times)}${formula.class === ANY_CLASS ? '' : `${formula.class.replace(/(^|[ -])[a-z]/g, (c) => c.toUpperCase())} `}level` : null;
 }
 
 /** A field's text for a stored number: with its word, and only where that reads back. */
