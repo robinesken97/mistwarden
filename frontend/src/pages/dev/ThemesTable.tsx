@@ -7,6 +7,7 @@
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
+//   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
@@ -73,6 +74,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
+import { castSheet, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
 const THEME = Q.get('theme') ?? 'mistwarden';
@@ -80,6 +82,9 @@ const GROUND = Q.get('ground') === 'meadow' ? 'meadow' : 'dungeon';
 const TAB = Q.get('tab') ?? 'party';
 const CROWD = Q.has('crowd');
 const RAIL = CROWD ? 'none' : Q.get('rail') ?? 'effects';
+const SCENE = readmeScene(Q.get('scene'));
+const TURN = SCENE?.turn ?? 'aria';
+const [COLUMNS, ROWS] = SCENE ? [SCENE.map.width, SCENE.map.height] : [16, 12];
 const CELL = 70;
 const SKETCH = Q.has('sketch');
 const CASE = Q.get('sketch');
@@ -89,11 +94,12 @@ localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party:
 // ?tab=sheet: whose sheets there are, and the one last open here.
 const SHEET = TAB === 'sheet' ? Q.get('sheet') ?? 'own' : null;
 const hp = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 }, armorClass: 16 });
-const SHEETS = ([
+// A README scene (?scene=) shows the README's cast.
+const SHEETS = (SCENE ? ([['Aldric', 'p1'], ['Maren', 'p2'], ['Odo', 'p3']] as const).map(([name, userId]) => [castSheet(name), userId] as const) : ([
   [paladin(SHEET === 'down' ? 0 : 38), 'p1'],
   [sampleSheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], hp(27, 31)), SHEET === 'two' ? 'p1' : 'p2'],
   [sampleSheet('Odo', 'Rogue', 5, [10, 16, 12, 13, 11, 14], [1, 3], hp(9, 22)), 'p3'],
-] as const).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1' }));
+] as const)).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1' }));
 if (SHEET) {
   const key = `mistwarden.sheet.${CAMPAIGN_ID}.${PLAYER ? 'p1' : 'dm'}`;
   if (SHEET === 'empty' || PLAYER) localStorage.removeItem(key);
@@ -134,19 +140,20 @@ const listen = (key: string, cb: (data: unknown) => void) => { (handlers[key] ??
 const unlisten = (key: string, cb?: (data: unknown) => void) => { handlers[key] = cb ? (handlers[key] ?? []).filter((f) => f !== cb) : []; };
 const fire = (key: string, data: unknown) => (handlers[key] ?? []).forEach((f) => f(data));
 
-const FOG_COLS = Math.ceil((16 * CELL) / 32), FOG_ROWS = Math.ceil((12 * CELL) / 32);
+const FOG_COLS = Math.ceil((COLUMNS * CELL) / 32), FOG_ROWS = Math.ceil((ROWS * CELL) / 32);
 /** The lower right corner and the edge are still hidden. */
 const fogState = () => ({
   fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: 32,
-  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
+  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (SCENE) return true; return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
 });
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
   emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => {
     const state = fogState();
-    // As the server sends it: the DM the whole grid, a player the cells they may see.
-    if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: state.revealed.flatMap((open, i) => (open ? [i] : [])) });
+    // As the server sends it: the DM the whole fog grid, a player the grid squares they may see (by their middles).
+    const seen = (square: number) => state.revealed[Math.floor(((Math.floor(square / COLUMNS) + 0.5) * CELL) / 32) * FOG_COLS + Math.floor((((square % COLUMNS) + 0.5) * CELL) / 32)];
+    if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: Array.from({ length: COLUMNS * ROWS }, (_, i) => i).filter(seen) });
     else fire('fog:updated', { mapId: 'keep', fogState: state });
   }, 50); },
   connected: true,
@@ -217,7 +224,7 @@ client.defaults.adapter = (config) => {
     if (url.endsWith('/notes')) return answer({ notes: handouts().notes, folders: [] });
     if (url.endsWith('/gallery')) return answer({ pictures: handouts().pictures, folders: PLAYER ? undefined : ['Village', 'Chapel'] });
     if (url.endsWith('/documents')) return answer({ documents: handouts().documents });
-    if (url.endsWith('/spells')) return answer({ spells: [] });
+    if (url.endsWith('/spells')) return answer({ spells: SCENE ? SCENE_SPELLS : [] });
     if (url === `/api/campaigns/${CAMPAIGN_ID}/characters`) return answer({ roster: [{ userId: 'dm', userName: 'Arlo', userAvatar: null, role: CampaignRole.GM, joinedAt: '2026-12-01T00:00:00.000Z', characters: [] }, ...ROSTER] });
   }
   return baseAdapter(config);
@@ -249,14 +256,14 @@ const TABLE_TOKENS: Token[] = [
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
   tk('cael', 'Cael', 4, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-cael', conditions: ['Prone'], hp: { current: 6, max: 22, temp: 0 } } as Partial<Token>),
   tk('ogre', 'Ogre', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE, { size: { width: 2, height: 2 }, conditions: ['Poisoned'], hp: { current: 28, max: 59, temp: 0 } } as Partial<Token>),
-  tk('goblin', 'Goblin Boss', 10, 8, TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
+  tk('goblin', 'Goblin', 10, 8, TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
   tk('merchant', 'Merchant', 3, 4, TokenType.NPC, TokenDisposition.NEUTRAL, { hp: { current: 9, max: 9, temp: 0 } } as Partial<Token>),
   tk('guide', 'Old Guide', 7, 4, TokenType.NPC, TokenDisposition.FRIENDLY, { hp: { current: 11, max: 11, temp: 0 } } as Partial<Token>),
   tk('crate', 'Supply crate', 8, 10, TokenType.OBJECT, TokenDisposition.NEUTRAL, { showHpBar: false }),
   tk('wisp', 'Wisp', 13, 9, TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT, showHpBar: false }),
 ];
 /** ?tab=sheet: the three figures are the three sheets. */
-const TOKENS = !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+const TOKENS = SCENE ? SCENE.tokens : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
@@ -271,14 +278,14 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SHEET || Q.has('target') ? [] : [
+const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || Q.has('target') ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
 
 const OFFER: ReactionOffer = {
-  id: 'r2', kind: 'event', eventId: 'ev-1', reactorTokenId: 'aria', mapId: 'keep', reactorName: 'Aria', triggerTokenId: 'goblin', triggerName: 'Goblin Boss',
-  text: "Goblin Boss's attack hits you.", mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
+  id: 'r2', kind: 'event', eventId: 'ev-1', reactorTokenId: 'aria', mapId: 'keep', reactorName: 'Aria', triggerTokenId: 'goblin', triggerName: 'Goblin',
+  text: "Goblin's attack hits you.", mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
 } as ReactionOffer;
 
 const OGRE_BLOCK = {
@@ -291,7 +298,7 @@ const OGRE_BLOCK = {
 };
 /** The second question of ?crowd=1, the newer one: it has a countdown. */
 const SECOND: () => ReactionOffer = () => ({
-  id: 'r3', kind: 'opportunityAttack', reactorTokenId: 'borin', mapId: 'keep', reactorName: 'Borin', triggerTokenId: 'goblin', triggerName: 'Goblin Boss',
+  id: 'r3', kind: 'opportunityAttack', reactorTokenId: 'borin', mapId: 'keep', reactorName: 'Borin', triggerTokenId: 'goblin', triggerName: 'Goblin',
   text: '', mode: 'auto', expiresAt: Date.now() + 24_000, options: [],
 } as unknown as ReactionOffer);
 
@@ -304,15 +311,16 @@ const seed = () => {
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
-    selectedTokenId: 'aria', selectedTokenIds: ['aria'],
+    selectedTokenId: TURN, selectedTokenIds: [TURN],
     combat: {
-      active: true, round: 2, currentTokenId: 'aria',
+      active: true, round: 2, currentTokenId: TURN,
       combatants: TOKENS.filter((t) => t.hp).map((t, i) => ({
         tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: 20 - i, hp: t.hp, type: t.type === TokenType.PLAYER ? 'player' : 'npc', disposition: t.disposition, characterId: t.characterId,
         economy: SHEET ? { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } : { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
       })),
     },
-    ...(SHEET && { effects: [...new Map(EFFECTS.map((e) => [e.id, e])).values()] }),
+    // In a scene the cast has one effect: Bless, which Aldric concentrates on.
+    ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, concentration: true, sourceCharacterId: 'Aldric' } : e])).values()] }),
   } as never);
   useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
@@ -358,7 +366,7 @@ function Inner() {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
-      if (SHEET !== 'reader') useGameStore.getState().selectToken('aria');
+      if (SHEET !== 'reader') useGameStore.getState().selectToken(TURN);
       if (SHEET === 'reader' || SHEET === 'spectator') openSheet({ characterId: PLAYER ? 'Maren' : 'Aldric' });
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
@@ -433,7 +441,7 @@ export default function ThemesTable() {
   const picked = useSyncExternalStore(onResize, pageLayout);
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
   return (
-    <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
+    <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>

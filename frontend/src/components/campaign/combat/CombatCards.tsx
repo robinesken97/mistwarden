@@ -298,7 +298,7 @@ const ROWS = 'my-0! [&>:last-child]:pb-3!';
 
 const effectName = (c: CombatConsequence): string | null => (c.kind === 'condition' ? c.condition : c.kind === 'effect' ? c.name : null);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** The effects of the event's targets that `want` picks, each with who has it: "Paralyzed" → ["Cult Fanatic", "Goblin Boss"]. */
+/** The effects of the event's targets that `want` picks, each with who has it: "Paralyzed" → ["Cult Fanatic", "Hobgoblin"]. */
 function effectsOn(event: CombatEventSent, want: (c: CombatConsequence) => boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const t of event.targets) {

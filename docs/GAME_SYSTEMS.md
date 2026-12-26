@@ -912,7 +912,7 @@ rules check; per-system sanity belongs in the editor.
 A system is a feature self-hosters choose by name, so these change with it, in the same pull request:
 
 - **This guide:** the count of systems in the first paragraph, and the system in the per-system tables (initiative, hit points). `backend/src/__tests__/documentedFacts.test.ts` fails until the count matches `GAME_SYSTEM_OPTIONS`.
-- **`README.md`:** the **Character Sheets** list and the **Game Systems** table.
+- **`README.md`:** the line under **Rules covered**.
 - **`docs/USER_GUIDE.md`:** a section under **Character Sheets by Game System**. **`docs/PLAYER_GUIDE.md`:** the systems table under **Step 1: Start a New Character**, and the table under **Rolling Your Own Initiative**.
 - **`CHANGELOG.md`:** an **Added** entry, and the database change under **Upgrading** (Step 1). **`docs/api-changes/unreleased.md`** (in this cycle `docs/api-changes/1.7.0.md`, named for the release ahead of it): the new value, which a script can now send and receive as a `gameSystem`.
 - **`backend/docs/API_DOCUMENTATION.yaml`:** every place it lists the game systems (search it for `HORROR_D100`), the starter template names, and the per-system sheet limits and name field. `spec-coverage.py` checks routes, not these values, so nothing catches a missed one.
@@ -1028,7 +1028,7 @@ Only the maps typed `Record<GameSystem, …>` fail to compile when a system is m
 
 **Docs (see [Step 13](#step-13-documentation))**
 - [ ] The count in this guide's first paragraph, and its per-system tables
-- [ ] `README.md`: the Character Sheets list and the Game Systems table
+- [ ] `README.md`: the line under Rules covered
 - [ ] `docs/USER_GUIDE.md` and `docs/PLAYER_GUIDE.md`
 - [ ] `CHANGELOG.md`, with the database change under Upgrading; `docs/api-changes/unreleased.md` (in this cycle `docs/api-changes/1.7.0.md`)
 - [ ] `backend/docs/API_DOCUMENTATION.yaml`
