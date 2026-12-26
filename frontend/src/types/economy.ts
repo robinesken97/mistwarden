@@ -59,6 +59,8 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /** This turn's Flurry of Blows strikes, by combat event id (backend websocket/initiativeState.ts). */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn. */

@@ -426,6 +426,57 @@ describe('bonus attacks', () => {
     for (let i = 0; i < 2; i++) expect((await swing({ ...fist, bonus: 'flurry' })).ok).toBe(true);
     expect((await swing({ ...fist, bonus: 'flurry' })).ok).toBe(false);
   });
+
+  const fist = { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5 } };
+  const flurry = async (socket = player, more: Extra = {}) => (await swing({ ...fist, bonus: 'flurry', ...more }, socket)) as Answer & { eventId: string; ki?: boolean };
+  const takeBack = async (event: string) => (await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { event } } })) as Answer & { ki?: true };
+  const monk = async (standardActions = 'suggest') => {
+    await setSheet(classes('Monk', 2));
+    await automation(standardActions);
+    await swing(fist);
+  };
+
+  it.each(['auto', 'suggest', 'manual'])('says at the strike whether a Flurry of Blows begins, and Undo of both gives the ki back once (%s)', async (mode) => {
+    await monk(mode);
+    const one = await flurry();
+    const two = await flurry();
+    expect([one.ki, two.ki]).toEqual([true, false]);
+    expect(economy()?.flurry).toEqual([one.eventId, two.eventId]);
+    expect(await takeBack(one.eventId)).toMatchObject({ ok: true });
+    expect((await takeBack(one.eventId)).ok).toBe(false);
+    const again = await flurry(); // the other strike stays open
+    expect(again.ki).toBe(false);
+    expect((await takeBack(two.eventId)).ki).toBeUndefined();
+    expect((await takeBack(again.eventId)).ki).toBe(true);
+    expect(economy()?.flurry).toBeUndefined();
+  });
+
+  it('pairs a Flurry with the bonus action used already, and with the DM\'s secret rolls', async () => {
+    await monk();
+    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { bonus: true } })).ok).toBe(true);
+    expect([(await flurry()).ki, (await flurry()).ki]).toEqual([true, false]);
+    fight();
+    await swing(fist);
+    expect([(await flurry(gm, { secret: true })).ki, (await flurry(gm, { secret: true })).ki]).toEqual([true, false]);
+    expect(economy()).toMatchObject({ bonus: false, flurry: [expect.any(String), expect.any(String)] });
+    // The DM freeing the bonus action by hand begins anew.
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { bonus: false } });
+    expect((await flurry()).ki).toBe(true);
+  });
+
+  it('refuses a player\'s Flurry off the monk\'s turn, and keeps its count from everyone else', async () => {
+    await monk();
+    orders.player.length = 0;
+    orders.other.length = 0;
+    await flurry();
+    const sent = async (who: 'player' | 'other') => (await until(() => orders[who].at(-1), Boolean))!.combatants.find((c) => c.tokenId === 'brann')!.economy;
+    expect((await sent('player')).flurry).toHaveLength(1);
+    expect(await sent('other')).not.toHaveProperty('flurry');
+    fight('troll');
+    expect((await flurry()).error).toBe('Not your turn');
+    expect([(await flurry(gm)).ki, (await flurry(gm)).ki]).toEqual([true, false]);
+    expect(economy()).toMatchObject({ bonus: false });
+  });
 });
 
 describe('a cast', () => {

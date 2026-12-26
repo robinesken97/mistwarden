@@ -454,7 +454,9 @@ const TAKEN_BACK = 'Already taken back.';
 function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at'], otherTurn?: boolean): { economy: TurnEconomy; ki?: true } | string {
   if ('event' in undo) {
     const economy = giveBack(e, undo.event);
-    return economy ? { economy } : TAKEN_BACK;
+    // Flurry of Blows: its ki comes back once no strike of it is left (a pair costs 1).
+    const ki = !!e.flurry?.includes(undo.event) && e.flurry.length % 2 === 1;
+    return economy ? { economy, ...(ki && { ki: true as const }) } : TAKEN_BACK;
   }
   const { action, of, slot } = undo;
   const taken = e.taken ?? [];

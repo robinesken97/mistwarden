@@ -24,6 +24,8 @@ export interface SheetChoices {
   list: ChoiceView[];
   /** A picker's changes to one choice, saved as one or not at all: throws the server's refusal. None to make (what was sent had arrived after all, its answer lost): the sheet is read again. */
   change: (changes: readonly ChoiceChange[]) => Promise<unknown>;
+  /** A picked option put into an item, or (no `item`) taken out of the one it is in: throws the server's refusal. */
+  imbue: (change: Parameters<typeof api.imbueItem>[1]) => Promise<ChoiceView>;
 }
 
 /**
@@ -47,6 +49,12 @@ export function useCharacterChoices(characterId: string, updatedAt: string | und
   const readSheet = () => api.getCharacter(characterId).then(({ character }) => onChanged(character));
   return {
     list: query.data,
+    imbue: async (change) => {
+      const answer = await api.imbueItem(characterId, change);
+      client?.setQueryData(keys.list(characterId, answer.character.updatedAt), (list: ChoiceView[] | undefined) => (list ?? query.data).map((c) => (c.feature === answer.choice.feature ? answer.choice : c)));
+      onChanged(answer.character);
+      return answer.choice;
+    },
     change: async (changes) => {
       if (changes.length === 0) return readSheet();
       const answer = await api.changeCharacterChoice(characterId, changes).catch((error: unknown) => {
