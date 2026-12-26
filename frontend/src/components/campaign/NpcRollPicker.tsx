@@ -15,7 +15,7 @@ import { Dices, X } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
-import CustomRollFooter, { PICKER_SCROLL } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -123,7 +123,7 @@ export default function NpcRollPicker({
   useEffect(() => {
     if (compact || !pickerRef.current) return;
     const rect = pickerRef.current.getBoundingClientRect();
-    setPos(flipOntoScreen({ x: anchorX, y: anchorY }, rect, { width: window.innerWidth, height: window.innerHeight }));
+    setPos(flipOntoScreen({ x: anchorX, y: anchorY }, rect, { width: window.innerWidth, height: window.innerHeight }, 8));
   }, [anchorX, anchorY, hasAnyRolls, compact]);
 
   // A menu on the screen while it is open, so the tap on the map that
@@ -175,9 +175,9 @@ export default function NpcRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && hasAnyRolls && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-3 py-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
-          <Select value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn('w-auto', mode !== 'normal' && 'text-warning-ink')}>
+          <Select aria-label="Roll mode" value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn(MODE_SELECT, mode !== 'normal' && 'text-warning-ink')}>
             {ROLL_MODES.map((m) => <option key={m} value={m}>{modeLabels[m]}</option>)}
           </Select>
         </div>
@@ -230,8 +230,8 @@ export default function NpcRollPicker({
           top:        pos ? pos.y : anchorY,
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   260,
-          maxWidth:   320,
-          maxHeight:  'min(620px, calc(100dvh - 2rem))',
+          maxWidth:   'min(360px, calc(100vw - 1rem))',
+          maxHeight:  'calc(100dvh - 1rem)',
         }}
       >
         <div className="shrink-0 px-4 pt-4">

@@ -87,6 +87,12 @@ describe('Library › Items', () => {
     expect(letter).toHaveTextContent('Hidden from playersYes');
   });
 
+  it('names a mixed price as its coins, not as one sum of the smallest', async () => {
+    renderLibrary([item({ id: 'c3', name: 'Lamp Oil', campaignId: 'campaign-1', costCp: 1550, weightLb: 1 })]);
+    await open('Lamp Oil');
+    expect(await rowOf('Lamp Oil')).toHaveTextContent('Cost15GP5SP');
+  });
+
   it('opens a row with nothing to read on its facts and actions alone: no placeholder', async () => {
     const bare = item({ weightLb: null });
     api.listCampaignItems.mockResolvedValue([bare]);

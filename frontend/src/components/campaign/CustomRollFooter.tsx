@@ -25,6 +25,9 @@ interface CustomRollFooterProps {
  * rather than their character's.
  */
 /** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
+/** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
+export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
+
 export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
 
 export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {

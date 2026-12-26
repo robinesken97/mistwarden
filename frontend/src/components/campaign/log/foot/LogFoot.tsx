@@ -209,8 +209,8 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Input value={characterName} onChange={(e) => setCharacterName(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Character" placeholder="Character" maxLength={MAX_ROLL_CHARACTER_NAME_LENGTH} className={cn(FIELD, 'text-center')} />
-            <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Purpose" placeholder="Purpose" maxLength={MAX_ROLL_PURPOSE_LENGTH} className={cn(FIELD, 'text-center')} />
+            <Input value={characterName} onChange={(e) => setCharacterName(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Character" placeholder="Character" maxLength={MAX_ROLL_CHARACTER_NAME_LENGTH} className={FIELD} />
+            <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Purpose" placeholder="Purpose" maxLength={MAX_ROLL_PURPOSE_LENGTH} className={FIELD} />
           </div>
           {/* Not "only you": the server sends every secret roll to the GM as well. */}
           <div className="flex items-center gap-3 pt-2">

@@ -50,7 +50,7 @@ import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks, useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
-import CustomRollFooter, { PICKER_SCROLL } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -238,7 +238,7 @@ export default function CharacterRollPicker({
   useEffect(() => {
     if (compact || !pickerRef.current) return;
     const rect = pickerRef.current.getBoundingClientRect();
-    setPos(flipOntoScreen({ x: anchorX, y: anchorY }, rect, { width: window.innerWidth, height: window.innerHeight }));
+    setPos(flipOntoScreen({ x: anchorX, y: anchorY }, rect, { width: window.innerWidth, height: window.innerHeight }, 8));
   }, [rolls, anchorX, anchorY, compact]);
 
   // A menu on the screen while it is open, so the tap on the map that
@@ -359,9 +359,9 @@ export default function CharacterRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-3 py-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
-          <Select value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn('w-auto', chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
+          <Select aria-label="Roll mode" value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn(MODE_SELECT, chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
             {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => <option key={m} value={m}>{m === 'rules' ? RULES_LABEL : modeLabels[m]}</option>)}
           </Select>
         </div>
@@ -472,8 +472,8 @@ export default function CharacterRollPicker({
           top:        pos ? pos.y : anchorY,
           visibility: pos ? 'visible' : 'hidden',
           minWidth:   240,
-          maxWidth:   300,
-          maxHeight:  'min(580px, calc(100dvh - 2rem))',
+          maxWidth:   'min(360px, calc(100vw - 1rem))',
+          maxHeight:  'calc(100dvh - 1rem)',
         }}
       >
         <div className="shrink-0 px-4 pt-4">

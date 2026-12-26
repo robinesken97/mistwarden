@@ -8,6 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The roll menu, the contest card, saved rolls and the opened item show their facts with symbols: no pills, the price with its coin, a real minus on the creature block.
 - On a phone the print preview shows the whole page instead of cutting it off.
 - A picker without a search field stands closer under its head and over its buttons.
+- The roll pickers grow with the screen's height, the saved rolls menu with their names. A price of several coins stands as its coins, and a spell without an area has no **Map area** row (its symbol is the area tool's).
 
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.

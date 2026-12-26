@@ -200,3 +200,10 @@ describe('beside another menu', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the roll mode select', () => {
+  it('has a name for a screen reader', () => {
+    render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    expect(screen.getByRole('combobox', { name: 'Roll mode' })).toBeInTheDocument();
+  });
+});

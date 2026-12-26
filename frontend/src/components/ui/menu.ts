@@ -137,16 +137,19 @@ export const MENU_ROW_CLASSES = {
  * past the left or the top. Every popover menu at a point is placed by it:
  * the map's token and door menus, the character menu of the roster and the
  * initiative tracker, and the Roll... pickers.
+ * `margin`: that far from every edge, for a window as tall as the screen allows.
  */
 export function flipOntoScreen(
   at: { x: number; y: number },
   size: { width: number; height: number },
   screen: { width: number; height: number },
+  margin = 0,
 ): { x: number; y: number } {
-  return {
-    x: at.x + size.width > screen.width ? Math.max(0, at.x - size.width) : at.x,
-    y: at.y + size.height > screen.height ? Math.max(0, at.y - size.height) : at.y,
-  };
+  const x = at.x + size.width > screen.width ? Math.max(0, at.x - size.width) : at.x;
+  const y = at.y + size.height > screen.height ? Math.max(0, at.y - size.height) : at.y;
+  if (!margin) return { x, y };
+  const keep = (v: number, length: number, room: number) => Math.max(margin, Math.min(v, room - margin - length));
+  return { x: keep(x, size.width, screen.width), y: keep(y, size.height, screen.height) };
 }
 
 /** The ⋯ button in a row's 44 px action slot, its 8 px overhang above and below given back: the token roster's and the initiative tracker's rows (CampaignSettings' members rows have the same, one shared token is a follow-up). */

@@ -19,7 +19,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Droplet, EyeOff, Ruler, X, Zap } from 'lucide-react';
+import { Droplet, EyeOff, Ruler, Target, X } from 'lucide-react';
 import type { MapArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
@@ -118,7 +118,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
       className={cn('flex w-[21rem] max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
       <div className="flex min-h-10 items-center gap-3">
-        <TitleTile icon={Zap} />
+        <TitleTile icon={Target} />
         <h2 className={cn('m-0 min-w-0 flex-1 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{areaTitle(area)}</h2>
         <button type="button" aria-label="Close" onClick={onClose} className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
