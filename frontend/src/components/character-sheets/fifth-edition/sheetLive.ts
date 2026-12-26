@@ -74,6 +74,8 @@ export interface ConcentrationCheck {
   spell: string;
   /** `total` null: decided without a roll. */
   result?: { total: number | null; passed: boolean };
+  /** A failed save stored on the sheet or token: an offer in every automation mode, the spell still runs. */
+  offer?: boolean;
 }
 
 /** Death saves at the table (useDeathSaves): the turn's prompt, and the last outcome said back. */

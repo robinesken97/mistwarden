@@ -150,7 +150,7 @@ export interface CreatureUpdateRequest {
   /** A form its Shapechanger trait names; null for its true one. */
   form?: string | null;
   /** Its concentration, sent alone: begun or ended by hand (with all it holds up), or the oldest save it owes rolled by the server or taken off. */
-  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss' };
+  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss'; offer?: true };
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 
@@ -988,8 +988,8 @@ class SocketClient {
     this.socket?.emit('concentration.roll', data);
   }
 
-  /** Takes the oldest concentration save owed off unrolled. */
-  emitConcentrationDismiss(data: { characterId: string }) {
+  /** Takes the oldest concentration save owed off unrolled; `offer`: the failed one offered, and no other. */
+  emitConcentrationDismiss(data: { characterId: string; offer?: true }) {
     this.socket?.emit('concentration.dismiss', data);
   }
 

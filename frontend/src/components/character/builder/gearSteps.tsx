@@ -24,7 +24,7 @@ import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { lessonSpells, spellsByLevel, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
-import { weaponsFor } from '@/utils/startingGear';
+import { picksFor } from '@/utils/startingGear';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
@@ -48,28 +48,32 @@ function Option({ campaignId, name, selected, onClick }: { campaignId: string | 
   return <ChoiceRow radio lead={item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('')} className="size-10" />} title={name} selected={selected} onClick={onClick} />;
 }
 
-/** The weapons of a line that names a kind: one select for each, of the library's. Nothing where it has none. */
+/** The picks of a line that names a kind: one select for each, of the library's weapons or the SRD's instruments. Nothing where there are none. */
 function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: WeaponSlot[] }) {
   const items = useCampaignItemsQuery(campaignId, true).data ?? [];
   const fields = slots.flatMap(({ key, n, kind }) => {
-    const weapons = weaponsFor(items, kind);
-    if (!weapons.length) return [];
-    const name = `${kind.category}${kind.reach ? ` ${kind.reach}` : ''} weapon`;
+    const choices = picksFor(items, kind);
+    if (!choices.length) return [];
+    const name = kind.category === 'instrument' ? 'musical instrument' : `${kind.category}${kind.reach ? ` ${kind.reach}` : ''} weapon`;
     // The line picked above names the kind. The boxes stand under each other: half the column is too narrow for "Crossbow, heavy".
     const label = kind.count > 1 ? `${['First', 'Second'][n] ?? n + 1} weapon` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
     const id = `builder-weapon-${key.replace(/\W+/g, '-')}-${n}`;
-    const pick = (itemId: string) => {
-      const row = weapons.find((w) => w.id === itemId);
+    // By the library item's id, else by name: an instrument the library does not hold.
+    const find = (value: string) => choices.find((c) => (c.item?.id ?? c.name) === value);
+    const picked = state.weaponPicks?.[key]?.[n];
+    const pick = (value: string) => {
+      const choice = find(value);
+      const row = choice?.item;
       const next = Array.from({ length: kind.count }, (_, i) => state.weaponPicks?.[key]?.[i] ?? null);
-      next[n] = row ? { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row) } : null;
+      next[n] = choice ? { name: choice.name, quantity: 1, ...(row && { libraryItemId: row.id, ...libraryRowData(row) }) } : null;
       set({ weaponPicks: { ...state.weaponPicks, [key]: next } });
     };
     return [(
       <EditorField key={`${key}-${n}`} label={label} htmlFor={id}>
-        <Select id={id} aria-label={label} value={state.weaponPicks?.[key]?.[n]?.libraryItemId ?? ''} onChange={(e) => pick(e.target.value)} className={SELECT_BOX}
-          optionIcon={(v, closed) => { const row = weapons.find((w) => w.id === v); return row && <SymbolGlyph src={itemSymbol(row.kind, row).src} className={closed ? 'size-3.5' : 'size-4'} />; }}>
+        <Select id={id} aria-label={label} value={picked?.libraryItemId ?? picked?.name ?? ''} onChange={(e) => pick(e.target.value)} className={SELECT_BOX}
+          optionIcon={(v, closed) => { const c = find(v); return c && <SymbolGlyph src={itemSymbol(c.item?.kind ?? 'gear', c.item ?? { name: c.name }).src} className={closed ? 'size-3.5' : 'size-4'} />; }}>
           <option value="">Choose</option>
-          {weapons.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          {choices.map((c) => <option key={c.name} value={c.item?.id ?? c.name}>{c.name}</option>)}
         </Select>
       </EditorField>
     )];

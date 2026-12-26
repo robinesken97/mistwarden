@@ -390,7 +390,26 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       ...(markTargetId && !markShown && owns(row.sourceCharacterId) && { marked: true as const }),
     });
   }
-  return out;
+  return oneRowPerArea(rows, out);
+}
+
+/**
+ * One area on a creature is one effect: the row that only marks who stands in it goes where the viewer is sent the condition
+ * the same area gave. A proposed condition, and one they are not sent, leave the mark. Read off the stored rows, as a viewer
+ * is not sent every source's id.
+ */
+function oneRowPerArea(rows: readonly ActiveEffect[], views: EffectView[]): EffectView[] {
+  const sent = new Set(views.map((v) => v.id));
+  const stored = rows.flatMap((row) => {
+    const effect = sent.has(row.id) ? readEffects([row.effect])?.[0] : undefined;
+    return effect?.source.kind === 'area' ? [{ row, effect, on: row.targetCharacterId ?? row.targetTokenId }] : [];
+  });
+  const given = new Set(stored.flatMap(({ row, effect, on }) => {
+    const from = row.pending ? null : readConditionSource(effect.source.id);
+    return from ? [`${from.areaId}|${on}`] : [];
+  }));
+  const marks = new Set(stored.flatMap(({ row, effect, on }) => (!effect.modifiers?.length && !effect.hooks?.length && given.has(`${effect.source.id}|${on}`) ? [row.id] : [])));
+  return views.filter((v) => !marks.has(v.id));
 }
 
 /**

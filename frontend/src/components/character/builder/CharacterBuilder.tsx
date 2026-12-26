@@ -113,7 +113,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const itemRows = useCampaignItemsQuery(campaignId, true).data;
   const itemNames = useMemo(() => itemRows?.map((i) => i.name), [itemRows]);
   // Read for the create: what the class itself gives (Domain Spells) is written as the library holds it.
-  const spellLibrary = useCampaignSpellsQuery(campaignId, true).data;
+  const spellQuery = useCampaignSpellsQuery(campaignId, true);
 
   // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
   const preview = useMemo(() => previewBuild(state, {
@@ -151,6 +151,8 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
       const starter = (await api.getStarterSheet(GameSystem.FIFTH_EDITION, 'blank')).data as unknown as FifthEditionCharacterData;
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', joins ? campaignId : null) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
+      // Still on its way, or failed: waited for or read again, never written without it.
+      const spellLibrary = spellQuery.data ?? (await spellQuery.refetch({ throwOnError: true })).data;
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
         species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames, spellLibrary,
       });

@@ -133,6 +133,8 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
           const source = view.effect.source.name;
           // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
           const zone = view.effect.source.kind === 'area';
+          // A condition the area gave names it as `cond:<bond>:<areaId>` (backend areaConditions.ts).
+          const areaId = view.effect.source.id?.replace(/^cond:(inside|bound|free):/, '');
           const step = gmView && interactive && !view.pending ? afflictionStep(view.effect.source.id) : null;
           return (
             <EffectRow
@@ -142,7 +144,7 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
               bare
               name={view.effect.name}
               parts={zone && !view.pending
-                ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
+                ? zoneRowParts(view.effect, by, areas.find((a) => a.id === areaId))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
                 : [view.effect.escape && !view.pending && <DcPart key="escape" dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
               chips={view.hidden ? <HiddenMark /> : undefined}

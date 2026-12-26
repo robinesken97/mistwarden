@@ -161,4 +161,16 @@ describe('a zone or aura the token stands in (p04)', () => {
     expect(within(rowOf('Bless')).getByRole('button', { name: 'End Bless' })).toBeTruthy();
     useAreasOnScreen.setState({ areas: [] });
   });
+
+  it('says what the zone does on the condition it gave, the one row the creature has for it', () => {
+    useGameStore.setState({
+      tokens: {},
+      effects: [effect('c1', 'Restrained', { remainingRounds: null, canEnd: false, effect: { name: 'Restrained', source: { kind: 'area', name: 'Entangle', id: 'cond:inside:a3' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] } })],
+    });
+    useAreasOnScreen.setState({ areas: [{ id: 'a3', effect: 'slowed', damage: null, damageType: null } as MapArea] });
+    show(token(), { onClose: vi.fn() });
+    const row = within(screen.getByRole('list', { name: 'Effects' })).getByText('Restrained').closest('li')!;
+    expect(row.querySelector('.library-row-parts')?.textContent).toBe('Speed halved');
+    useAreasOnScreen.setState({ areas: [] });
+  });
 });

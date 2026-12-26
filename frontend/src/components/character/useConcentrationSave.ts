@@ -41,6 +41,14 @@ export function concentrationJudged(sheet: FifthEditionCharacterData, ends: bool
   return ends ? endConcentration(taken).sheet : taken;
 }
 
+/** What a concentration asks: the failed save it offers to end it for (`total`), else the oldest one owed. */
+export function concentrationCheckOf(held: { spell: string; pendingSaves?: Array<{ dc?: number; damage?: number; total?: number | null }> } | null | undefined): ConcentrationCheck | null {
+  const save = held?.pendingSaves?.find((s) => s.total !== undefined) ?? held?.pendingSaves?.[0];
+  if (!held || !save) return null;
+  const { dc, damage, total } = save;
+  return { ...(dc !== undefined && { dc }), ...(damage !== undefined && { damage }), spell: held.spell, ...(total !== undefined && { result: { total, passed: false }, offer: true }) };
+}
+
 export interface ConcentrationSave {
   /** The oldest save owed, or the last one rolled with how it went; null for none. */
   check: ConcentrationCheck | null;
@@ -70,8 +78,12 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   const startedAt = concentration?.startedAt;
   const lastStarted = useRef(startedAt);
   useEffect(() => { if (startedAt) lastStarted.current = startedAt; }, [startedAt]);
+  // Cleared, not only hidden: it would be back once the new one ends.
+  if (result?.of && startedAt && result.of !== startedAt) setResult(null);
   useSharedClose(`concentration:${characterId}`, () => setResult(null));
-  const owed = concentration?.pendingSaves?.[0] ?? null;
+  const open = concentrationCheckOf(concentration);
+  const offered = !!open?.result;
+  const owed = concentration?.pendingSaves?.find((s) => s.total === undefined) ?? null;
   const spell = concentration?.spell ?? '';
   const table = !!socket && mayRoll;
   const dc = owed?.dc;
@@ -80,6 +92,8 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
     if (!socket) return;
     const said = (event: ConcentrationResultEvent) => {
       if (event.characterId !== characterId) return;
+      // A failure left to somebody to end stands on the sheet (`concentrationCheckOf`), not only on this page.
+      if (!event.passed && event.ended === false) { setResult(null); return; }
       setResult({ dc: event.dc, damage: event.damage, spell: event.spell, result: { total: event.total, passed: event.passed }, of: lastStarted.current });
     };
     socket.on('concentration.result', said);
@@ -110,11 +124,11 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   }, [owedKey, concentration, table, mode, ownsCharacter]);
 
   return {
-    check: owed ? { ...owed, spell } : result && (!startedAt || !result.of || result.of === startedAt) ? result : null,
-    roll: owed ? roll : undefined,
+    check: open ?? result,
+    roll: owed && !offered ? roll : undefined,
     dismiss: () => {
-      if (!owed) { closeEverywhere(`concentration:${characterId}`); return; }
-      if (table) socket!.emitConcentrationDismiss({ characterId });
+      if (!open) { closeEverywhere(`concentration:${characterId}`); return; }
+      if (table) socket!.emitConcentrationDismiss({ characterId, ...(offered && { offer: true as const }) });
       else if (mayRoll) local?.dismiss();
     },
   };

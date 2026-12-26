@@ -23,6 +23,11 @@ export interface PendingConcentrationSave {
   dc: number;
   damage: number;
   hidden?: true;
+  /**
+   * Rolled and failed where the campaign's rule leaves the end to somebody: what the save came to (null where the GM
+   * rolled it secretly from readers of the sheet). No longer owed, but offered until the concentration ends or is kept.
+   */
+  total?: number | null;
 }
 
 /** The most saves a sheet keeps owed; past it the oldest go. */
@@ -77,7 +82,7 @@ function withSaves<T>(sheet: T, change: (saves: Array<Partial<PendingConcentrati
 export const isNumberless = (save: Partial<PendingConcentrationSave> | null): boolean => save?.hidden === true && save.dc === undefined;
 
 /** The sheet as anyone but the GM is sent it: a hidden save is owed, without its numbers. */
-export const sheetHidingSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.map((s) => (s?.hidden ? { hidden: true } : s)));
+export const sheetHidingSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.map((s) => (s?.hidden ? { hidden: true, ...(s.total !== undefined && { total: s.total }) } : s)));
 
 /** The sheet at no table any more (a copy, a character leaving): the hidden saves were that table's GM's. */
 export const sheetWithoutHiddenSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.filter((s) => !s?.hidden));
@@ -100,9 +105,15 @@ export function withoutConcentration<T>(sheet: T): T {
   return out as T;
 }
 
-/** A concentration with its oldest save owed taken off, or `back` put in front again; null where none is owed. */
-export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave): { save: PendingConcentrationSave; held: C } | null {
-  const owed = held.pendingSaves ?? [];
-  if (back) return { save: back, held: { ...held, pendingSaves: [back, ...owed] } };
-  return owed.length === 0 ? null : { save: owed[0], held: { ...held, pendingSaves: owed.slice(1) } };
+/**
+ * A concentration with its oldest save owed taken off, or `back` put in front again; null where there is none. A failed
+ * one offered (`total`) is never rolled again; `keep` (the dismiss) answers it before any owed one. `'offer'`: the answer
+ * was to an offer, so it takes no owed save (a second answer at once finds nothing).
+ */
+export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave, keep: boolean | 'offer' = false): { save: PendingConcentrationSave; held: C } | null {
+  const saves = held.pendingSaves ?? [];
+  if (back) return { save: back, held: { ...held, pendingSaves: [back, ...saves] } };
+  const offered = keep ? saves.findIndex((s) => s.total !== undefined) : -1;
+  const at = offered >= 0 || keep === 'offer' ? offered : saves.findIndex((s) => s.total === undefined);
+  return at < 0 ? null : { save: saves[at], held: { ...held, pendingSaves: saves.filter((_, i) => i !== at) } };
 }

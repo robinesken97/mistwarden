@@ -106,7 +106,7 @@ export interface BuilderState {
   optionalFeatures?: string[];
   /** Per starting-equipment line, the option taken; a missing entry is the first. */
   equipmentChoices: number[];
-  /** The weapons picked for a line that names a kind ("a martial weapon"), by weaponPickKey, one place for each. */
+  /** The weapons or instrument picked for a line that names a kind ("a martial weapon"), by weaponPickKey, one place for each. */
   weaponPicks?: Record<string, Array<BuilderItem | null>>;
   items: BuilderItem[];
   gold: number | null;

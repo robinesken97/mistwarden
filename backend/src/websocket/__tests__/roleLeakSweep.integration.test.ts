@@ -3141,6 +3141,42 @@ describe('a creature a player controls that concentrates, is hurt and lets go', 
   });
 });
 
+describe('a failed concentration save offered on a player\'s sheet, its numbers the DM\'s', () => {
+  let before: Prisma.JsonValue;
+  let automation: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    ({ automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } }));
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { concentration: 'suggest' } } });
+    const concentration = { spell: 'Bless', startedAt: new Date().toISOString(), pendingSaves: [{ dc: 93, damage: 187, hidden: true }] };
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(before as object), concentration }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    heard.alice.length = 0;
+    sockets.gm.emit('concentration.roll', { characterId: wizardId, secret: true });
+    await until(() => of('alice', 'concentration.result').length > 0, 'the save at its player');
+    await barrier();
+  });
+
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation ?? {}) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
+  });
+
+  it('gives no member its DC, its damage or the total of the DM\'s secret roll, live or read again', async () => {
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { concentration: { pendingSaves: unknown[] } };
+    expect(stored.concentration.pendingSaves).toEqual([{ dc: 93, damage: 187, hidden: true, total: null }]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    const read = (await agent.get(`/api/characters/${wizardId}`).expect(200)).body;
+    const text = JSON.stringify([...MEMBERS.map((who) => heard[who]), read]);
+    expect(text).toContain('pendingSaves');
+    for (const number of ['"dc":93', '"damage":187']) expect(text).not.toContain(number);
+    expect(JSON.stringify(read.character?.data?.concentration ?? read.data?.concentration)).toContain('"pendingSaves":[{"hidden":true,"total":null}]');
+  });
+});
+
 /** The lair an import gives a creature (services/statblockMarkdown.ts): the GM's alone, also for one a player controls. */
 describe('a creature with a lair a player controls', () => {
   const LAIR = `Soot falls ${runId}`;
@@ -9363,7 +9399,10 @@ describe('an effect hidden from the players that raises a character\'s hit point
         expect(of(who, 'dice.rolled')[0]).toMatchObject({ label: 'Concentration' });
         expect(found(JSON.stringify(heard[who]), { ...REAL_FORMS, ...numbers([save]) })).toEqual([]);
       }
-      expect(await owed()).toEqual([]);
+      // Failed with the end left to somebody: it stays on the sheet, offered, its numbers still the GM's.
+      const { total } = of('gm', 'concentration.result')[0] as { total: number };
+      expect(await owed()).toEqual([{ ...save, hidden: true, total }]);
+      expect((await sheet('alice')).concentration?.pendingSaves).toEqual([{ hidden: true, total }]);
     });
 
     it.each<[string, () => Promise<unknown>]>([

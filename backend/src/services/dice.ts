@@ -89,7 +89,7 @@ import { canControlToken, canReadMap } from './permissions';
 import { CombatEventSchema } from '../validators/combatEvent';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
-import { missToHit } from './combatEvents';
+import { dieOnAttack, missToHit } from './combatEvents';
 import { seenBy } from './effects';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
@@ -488,6 +488,9 @@ export async function rollForMember(
   const namedTo = namedRead ? [...new Set([...namedRead.list, ...(sheet && !combat ? [sheet.userId] : [])])] : null;
   const namedAll = namedRead?.all ?? true;
 
+  // A given die rolled alone for an attack counts on that attack's card: asked before the die's own roll is stored, which is an 'attack' too.
+  const attacked = grantedDie?.alone && kind === 'attack' ? await missedAttack(roller, parsed.data.attackRollId ?? undefined) : undefined;
+
   const user = await prisma.user.findUnique({
     where: { id: roller.userId },
     select: { displayName: true },
@@ -719,5 +722,8 @@ export async function rollForMember(
   }
   // The sheets open on it show the spent value gone.
   for (const character of spent.values()) await emitCharacterUpdated(roller.campaignId, character, { characterId: character.id, userId: roller.userId, tokensChanged: false });
+  if (grantedDie && attacked?.ok && attacked.event) {
+    await dieOnAttack(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, attacked.event, grantedDie.characterId, { name: grantedDie.featureName, dice: `1d${grantedDie.die}`, total: rollResult.total }, secret);
+  }
   return { ok: true, roll: copyFor(rollerReader) };
 }

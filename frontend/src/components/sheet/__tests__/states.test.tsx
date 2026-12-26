@@ -466,6 +466,13 @@ describe('the states as the old sheet held them', () => {
     expect(dismiss).toHaveBeenCalled();
   });
 
+  it('offers a stored failed save in every mode: the spell still runs', () => {
+    render(<Sheet character={character()} live={live({ concentrationMode: 'auto', concentrationCheck: { dc: 10, damage: 9, spell: 'Bless', offer: true, result: { total: 7, passed: false } } })} />);
+    expect(screen.queryByText(/concentration ended/)).toBeNull();
+    expect(button('End concentration')).toBeTruthy();
+    expect(button('Keep it')).toBeTruthy();
+  });
+
   it('follows the sheet while the hit point panel is open', () => {
     const view = render(<Sheet character={character()} live={live()} />);
     fireEvent.click(button(/^Hit points/));

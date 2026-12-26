@@ -62,12 +62,19 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (spells at the table)
 - A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
-- The result of a concentration save goes once the character concentrates on something new, so its **End concentration** button can no longer end the later spell.
+- A failed concentration save that leaves the spell running (**Concentration saves** not on Auto) is kept: the offer to end it or to keep it is still there after a reload, for the player and the DM, on characters and creatures. Keeping it in two places at once takes no save that is still owed, and it stays an offer after the saves are set to Auto.
+- The result of a concentration save goes once the character concentrates on something new, so its **End concentration** button can no longer end the later spell. That holds on the DM's card for a creature too, also where the same spell is cast again, and the result does not come back when the later spell ends.
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
 - The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
+- Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
+- A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage. In a fight only an attack of the current turn counts.
+- A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it. The token card says on the condition what the zone does.
+- The card with a death save's outcome ("Rolled 7 by hand: 1 failure") goes by itself once the character is back up.
+- A creature whose last round without air was counted with the round clock by hand is named to the DM once the clock is back on automatic, to set to 0 hit points unless it can breathe again, instead of the mark going without a word.
+- The character builder waits for the spell library before it creates, so domain and oath spells are not written as bare names when Create is pressed early.
 
 ### Fixed (before the update)
 
@@ -126,6 +133,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
 - A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
 - A new character's Domain Spells and Oath Spells are linked to the Spell Library, so **Bless** holds concentration like a picked spell.
+- A class line that offers **any other musical instrument** has a pick among the SRD's instruments, so the sheet gets the instrument by name. Left unpicked, the words stay as before.
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
