@@ -32,7 +32,10 @@ export function activeUntil(key: TurnRowKey, economy: TurnEconomy | undefined, d
   if (!economy) return null;
   if (key === 'dash' && economy.dashed) return 'Until your turn ends';
   if (key === 'disengage' && economy.disengaged) return 'This turn';
-  if (key === 'ready' && economy.readied) return economy.readied.trigger;
+  if (key === 'ready' && economy.readied) {
+    const { trigger, spell, released } = economy.readied;
+    return !spell ? trigger : released ? `Cast ${spell.name} now` : `${spell.name}: ${trigger}`;
+  }
   return null;
 }
 

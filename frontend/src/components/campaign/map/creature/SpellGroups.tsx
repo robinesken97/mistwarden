@@ -104,8 +104,9 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     const parts = spellDamage({ damage: inCast.damage, higherLevel: inCast.higherLevel, scaledDamage: inCast.scaledDamage, spellLevel, slotLevel: at(slot), characterLevel });
     return damageAddsUp(inCast.name, inCast.damageAddsUp) ? parts : parts.slice(0, 1);
   };
+  const castingModifier = abilityModifier(statBlock.abilities?.[casting.ability] ?? 10);
   const heal = (slot: number | null) => (inCast?.healing
-    ? spellHeal({ healing: inCast.healing, higherLevel: inCast.higherLevel, spellLevel, slotLevel: at(slot), abilityMod: abilityModifier(statBlock.abilities?.[casting.ability] ?? 10), mods: [], school: school ?? '', classes: inCast.classes })
+    ? spellHeal({ healing: inCast.healing, higherLevel: inCast.higherLevel, spellLevel, slotLevel: at(slot), abilityMod: castingModifier, mods: [], school: school ?? '', classes: inCast.classes })
     : null);
   /** Darts, rays and beams, each with its own dice. */
   const shots = (slot: number | null) => {
@@ -155,7 +156,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     const healed = heal(slot);
     const input: SpellPressInput = {
       spell: { name: title, level: spellLevel, school }, linked, slotLevel: at(slot), characterLevel, mods: [], mappings,
-      attackBonus: casting.attackBonus ?? 0, innate: casting.innate, ...(casting.saveDc !== null && { dc: casting.saveDc }),
+      attackBonus: casting.attackBonus ?? 0, abilityModifier: castingModifier, innate: casting.innate, ...(casting.saveDc !== null && { dc: casting.saveDc }),
       ...(healed && { heal: healed.expression }), targets: spellAimTargets(text, casting.innate),
     };
     const reach = spellReach(linked.range);

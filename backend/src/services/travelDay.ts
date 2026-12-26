@@ -36,6 +36,7 @@ import { passTime, playerController, rollRowSave } from './effectClock';
 import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
+import { passLongRests } from './longRest';
 import { passSceneTime } from './sceneSaves';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
 
@@ -216,7 +217,7 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
 }
 
 /** What follows the first store of a day: its hours pass, its miles are said. True where the time passed. */
-async function afterStore(campaignId: string, request: { passTime?: boolean; announce?: boolean; hours?: number }, miles: number | null, pace?: TravelPace): Promise<boolean> {
+async function afterStore(campaignId: string, userId: string, request: { passTime?: boolean; announce?: boolean; hours?: number }, miles: number | null, pace?: TravelPace): Promise<boolean> {
   const { hours = 0 } = request;
   if (request.announce && pace && miles) {
     await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} at a ${pace} pace.`);
@@ -226,6 +227,7 @@ async function afterStore(campaignId: string, request: { passTime?: boolean; ann
   try {
     await passTime(getSocketInstance(), campaignId, { minutes });
     await passSceneTime(campaignId, minutes);
+    await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, false);
     await passControlTime(campaignId, minutes);
     return true;
   } catch (error) {
@@ -318,7 +320,7 @@ export async function applyTravel(campaignId: string, userId: string, asked: Tra
         }
         results.set(id, { ...result, status: written.status, reasons: written.status === 'applied' ? result.reasons : [...result.reasons, REASON[written.status]] });
       }
-      if (first) timePassed = await afterStore(campaignId, request, group.miles, request.pace);
+      if (first) timePassed = await afterStore(campaignId, userId, request, group.miles, request.pace);
     }
     return { dayId: request.dayId, mode, ...group, characters: [...new Set(request.characterIds)].map((id) => results.get(id)!), timePassed };
   });
@@ -342,6 +344,6 @@ export async function confirmTravel(campaignId: string, userId: string, request:
       if (written.status !== 'changed') kept.delete(keyOf(campaignId, request.dayId, characterId));
       return { characterId, ...(written.status !== 'not-found' && { name: row!.name }), ...written, reasons: written.status === 'applied' ? [] : [REASON[written.status]] };
     });
-    return { dayId: request.dayId, characters, timePassed: first ? await afterStore(campaignId, request, miles, pace) : false };
+    return { dayId: request.dayId, characters, timePassed: first ? await afterStore(campaignId, userId, request, miles, pace) : false };
   });
 }

@@ -14,7 +14,7 @@ import { useHiding } from '../tab-sheet/hiding';
 
 const socket = { on: vi.fn(), off: vi.fn(), getSocket: () => null, escapeEffect: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, free: true, total: 16, dc: 10 })),
   askThrow: vi.fn(async (_event: string, _data: unknown): Promise<unknown> => ({ ok: true, expression: '1d20+10', purpose: 'Escape (Strength)' })),
-  rollStealth: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, tokenId: 'ogre', total: 15 })), clearStealth: vi.fn() };
+  rollStealth: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, tokenId: 'ogre', total: 15 })), clearStealth: vi.fn(), setEconomy: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }), useWebSocket: () => ({ socket }) }));
 
 const effect = (id: string, effectOf: object, target = 'ogre') => ({ id, targetTokenId: target, remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { modifiers: [], tone: 'harmful', ...effectOf } }) as unknown as EffectView;
@@ -47,6 +47,12 @@ describe('Escape on the turn', () => {
     expect(await screen.findByText('Free: 16 against DC 10.')).toBeTruthy();
   });
 
+  it("shows the holding spell's own symbol, not its school's glyph", () => {
+    show([effect('web', { name: 'Web', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], escape: { dc: 12, ability: 'str' } })]);
+    // Web's mark is a drawn icon (spellMarks.ts); the school's glyph, which is only the fallback, is a masked file.
+    expect(screen.getByRole('button', { name: /^Escape/ }).querySelector('svg, [data-symbol]')!.tagName).toBe('svg');
+  });
+
   it('is off once the action is used', () => {
     show([NET], true);
     expect(screen.getByRole('button', { name: 'Escape the net' })).toBeDisabled();
@@ -58,6 +64,17 @@ describe('Escape on the turn', () => {
   });
 });
 
+describe('taking Dodge back', () => {
+  it('goes through the turn, so the action comes back', async () => {
+    socket.setEconomy.mockResolvedValue({ ok: true });
+    useGameStore.setState({ effects: [effect('dodging', { name: 'Dodging', source: { kind: 'feature', name: 'Dodge' } })] });
+    const combatant = { tokenId: 'ogre', name: 'Ogre', mapId: 'm', economy: { action: true, bonus: false, reaction: false, movementFt: 0, taken: [{ action: 'dodge', spent: true }] } } as unknown as CombatantEntry;
+    render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TurnActions characterId="" combatant={combatant} socket={socket as never} /></ToastProvider></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('button', { name: 'Dodge is active. Take it back' }));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'ogre', patch: { undo: { action: 'dodge', of: 1 } } });
+  });
+});
+
 describe('with real dice', () => {
   it('asks for the number of an escape, then sends it with the same try; cancelled, sends nothing', async () => {
     realDice();
@@ -66,9 +83,53 @@ describe('with real dice', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(socket.escapeEffect).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    // The window says the ability short.
+    expect(await screen.findByRole('dialog', { name: 'Escape (STR)' })).toBeTruthy();
     await typeAndDone('5');
     expect(socket.askThrow).toHaveBeenLastCalledWith('effect.escape', { effectId: 'net', tokenId: 'ogre', requestId: expect.any(String) });
     expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'net', tokenId: 'ogre', requestId: expect.any(String), typed: { total: 15 } });
+  });
+
+  it('sends a number whose answer never came again with the same try, without asking for it again', async () => {
+    realDice();
+    socket.escapeEffect.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    show([NET]);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    await typeAndDone('5');
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    expect(screen.queryByLabelText('Total rolled')).toBeNull();
+    expect(socket.askThrow).toHaveBeenCalledTimes(1);
+    expect(socket.escapeEffect).toHaveBeenCalledTimes(2);
+    expect(socket.escapeEffect.mock.calls[1]).toEqual(socket.escapeEffect.mock.calls[0]);
+  });
+
+  it('asks again once the server has forgotten that try', async () => {
+    realDice();
+    socket.escapeEffect.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    show([NET]);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    await typeAndDone('5');
+    const later = Date.now() + 11 * 60_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    expect(await screen.findByRole('dialog', { name: 'Escape (STR)' })).toBeTruthy();
+    clock.mockRestore();
+    expect(socket.askThrow).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives the action of Hide back where the question itself was lost', async () => {
+    realDice();
+    socket.askThrow.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    const say = vi.fn(), done = vi.fn();
+    function Probe() {
+      const hiding = useHiding({ tokenId: 'ogre', mapId: 'm', socket: socket as never, say });
+      return <button type="button" onClick={() => void hiding.roll().then(done)}>Hide</button>;
+    }
+    render(<Probe />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(done).toHaveBeenLastCalledWith(false);
+    expect(say).toHaveBeenCalledWith('No answer from the server.');
+    expect(socket.rollStealth).not.toHaveBeenCalled();
   });
 
   it('asks for the number of Hide; cancelled, it rolls nothing and counts as refused without a word', async () => {

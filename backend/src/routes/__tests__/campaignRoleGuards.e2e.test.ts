@@ -81,6 +81,8 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/library-tables/:source/:key/roll',
   'POST /api/campaigns/:campaignId/library-tables/:source/:key/copy',
   'POST /api/campaigns/:campaignId/loot/give',
+  'POST /api/campaigns/:campaignId/downtime/preview',
+  'POST /api/campaigns/:campaignId/downtime/apply',
   'POST /api/campaigns/:campaignId/travel/preview',
   'POST /api/campaigns/:campaignId/travel/apply',
   'POST /api/campaigns/:campaignId/travel/confirm',

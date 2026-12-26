@@ -47,6 +47,7 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { sheetKeepingTravelFields } from '../utils/travelFields';
+import { tellSecondLongRest } from '../services/longRest';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -1154,6 +1155,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         await clearEffectConditions(ended, { concentration: false });
       }
     }
+
+    // A second long rest within 24 hours is told to the DM (services/longRest.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
 
     if (weaponLetGo && updatedCharacter.campaignId) {
       const { campaignId } = updatedCharacter;

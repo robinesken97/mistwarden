@@ -96,7 +96,7 @@ export const WITHOUT_TARGET = 'Rolled without a target.';
 
 export const MAY_BE_CAST = 'No answer came, so it may have counted. Send it at the same target again, it counts once.';
 /** As long as the server knows a request again by its id (backend services/combatEvents.ts ANSWER_TTL_MS). */
-const LOST_MS = 10 * 60 * 1000;
+export const LOST_MS = 10 * 60 * 1000;
 const turnNow = () => { const { active, round, currentTokenId } = useGameStore.getState().combat; return active ? `${round}:${currentTokenId}` : ''; };
 const isLost = (choice: TargetChoice): boolean => {
   const { lost } = get();

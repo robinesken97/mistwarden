@@ -136,7 +136,7 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
 /** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. The save is its own line under it (SaveParts). */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
   const verb = fired.crossingTurn !== undefined ? 'crossed' : 'set off';
-  const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
+  const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
     return <><Who>{fired.tokenName}</Who> {verb} <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
   }

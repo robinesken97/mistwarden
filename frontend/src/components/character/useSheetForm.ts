@@ -40,7 +40,7 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   effects: unknown;
   reload: () => void;
   warn: (problem: string | null) => void;
-}): { form?: SheetForm; revert?: () => void; shape?: FormShapeActions; /** A held form's page is asked and not answered. */ reading: boolean } {
+}): { form?: SheetForm; revert?: () => void; shape?: FormShapeActions; /** A held form's page is asked and not answered. */ reading: boolean; /** It was asked for and refused. */ refused: boolean } {
   const data = character.data as FifthEditionCharacterData;
   const stored = heldForm(character);
   const heldKey = stored ? `${character.id} ${stored.effectId ?? stored.creatureId}` : null;
@@ -104,5 +104,6 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
     options,
     take: (creatureId) => change(() => socket.startForm({ characterId: character.id, creatureId, source: { kind: 'feature' } })),
   } : undefined;
-  return { form, revert, shape, reading: !!socket && !!stored && !page && failed !== heldKey };
+  const waiting = !!socket && !!stored && !page;
+  return { form, revert, shape, reading: waiting && failed !== heldKey, refused: waiting && failed === heldKey };
 }

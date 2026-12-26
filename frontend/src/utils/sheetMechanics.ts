@@ -16,6 +16,7 @@ import type {
   FifthEditionRiderUse,
   FifthEditionSpellSlot,
 } from '@/types/game-systems/fifthEdition';
+import { sameSpell } from '@/utils/rules/castingTime';
 import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX, SHEET_LIST_MAX } from '@/constants/sheetLimits';
@@ -881,6 +882,10 @@ export const concentrationMode = (automation: { concentration?: SlotAutomation }
 
 /** The Constitution save that keeps concentration after damage (SRD 5.1): 10, or half the damage if more. */
 export const concentrationSaveDc = (damage: number): number => Math.max(10, Math.floor(damage / 2));
+
+/** Whether the sheet concentrates on this spell, whatever it is named there: `id` the library's row it is linked to. */
+export const concentratesOn = (held: FifthEditionConcentration | null | undefined, spell: { id?: string | null; name: string }): boolean =>
+  !!held && sameSpell({ id: held.librarySpellId, name: held.spell }, spell);
 
 /** What a cast does to concentration in each mode: `auto` ends the old and starts the new, `suggest` asks before ending one held, `manual` leaves it. */
 export function concentrationOnCast(mode: SlotAutomation, held: FifthEditionConcentration | null | undefined, spell: string): 'start' | 'ask' | 'leave' {

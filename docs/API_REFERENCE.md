@@ -540,11 +540,40 @@ is a ready body for the `check.request` event.
 The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
+
+### `POST /api/campaigns/:campaignId/downtime/preview` and `POST /api/campaigns/:campaignId/downtime/apply`
+
+The days between adventures by SRD 5.1: lifestyle, downtime activities,
+hirelings and spellcasting services. **DM only**, in a 5E campaign; otherwise `400`.
+
+Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
+`lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
+`{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
+organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
+"researching" }` or `{ kind: "training", name }`. Optional are `hirelings`
+(`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
+`costCp`: the DM's price). Money is in copper pieces.
+
+`preview` writes nothing. Each character is answered with its `costs` (`what`,
+`cp`, `atLeast` where the SRD gives a minimum), `totalCp`, `purseCp`, the `purse`
+after paying, `shortCp` where it holds too little, the `project` the days go into
+(`days` done `of` those it takes, `done`), a `save` after recuperating, `notes`
+and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
+
+`apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
+the coins and keeps the project on the sheet (`downtime`, sent to the owner and
+the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
+`downtimeId` takes nothing twice (`already-applied`). After recuperating the save
+is rolled for the character's player and the DM, and `saved` says the result; what
+a success ends is the DM's to do. With `passTime` the days pass for the campaign
+as `time.pass` does, ending with a long rest, in the request that is the first to
+store the `downtimeId`; `timePassed` says whether they did.
+
 ### `POST /api/campaigns/:campaignId/encounter/rate`
 
 How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
 by a table the admin stored (`PUT /api/admin/encounter-table`); without one
-`400` "No encounter table is stored". It awards and writes nothing.
+it answers `204` with no body. It awards and writes nothing.
 
 It takes `tokens` (`tokenId`, `leftOut?`), `creatures` of the library
 (`creatureId`, `count?`, `leftOut?`), at least one of either, and
