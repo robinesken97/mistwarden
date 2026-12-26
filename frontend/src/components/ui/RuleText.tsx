@@ -20,11 +20,12 @@ import ElementIcon from './ElementIcon';
 import SlotGem from './SlotGem';
 import StateIcon from './StateIcon';
 import { TermPart } from './TermParts';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 
 const SIZE = 18;
 // The 18 px symbol of a row's second line, its middle on the capitals' (AbilityWord ICON_ON_CAPS_18). It hangs 4 px over its place in the
 // line above and below, so a line with a symbol is as tall as one without, also in the 12 px text of a stat block.
-const SYMBOL = 'mr-1 -my-1 inline-block [vertical-align:calc(.35em-5px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.3125rem)]';
+const SYMBOL = 'ink-gap mr-1 -my-1 inline-block [vertical-align:calc(.35em-5px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.3125rem)]';
 
 const lucide = (Icon: LucideIcon, className?: string) => <Icon aria-hidden="true" strokeWidth={1.6} absoluteStrokeWidth className={cn('size-4.5', SYMBOL, className)} />;
 
@@ -53,12 +54,13 @@ function symbolOf(term: RuleTerm): ReactNode {
 }
 
 /** The sheet's own number behind the words that name it: " (WIS +3 | Disciple of Life +3)", set apart from the rule's text by its ink. */
-const Figure = ({ of }: { of: NonNullable<RuleTextPart['figure']> }) => (
+/** What a number is made of, in brackets behind it: in a rules text and in an opened log row. */
+export const Figure = ({ of }: { of: string | readonly RollTerm[] }) => (
   <span data-rule-figure="" className="text-ink">
     {' '}
     {typeof of === 'string' ? <span className="whitespace-nowrap">(<span className="font-semibold">{of}</span>)</span> : of.map((term, i) => (
       // A bracket never stands alone at a line's end or start: it goes with its part.
-      <Fragment key={term.label}>
+      <Fragment key={`${term.label}-${i}`}>
         {i > 0 && <><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-3 w-px bg-hairline align-[-1px]" />{'\u200b'}</>}
         <span className="whitespace-nowrap">{i === 0 && <span className="mr-0.5">(</span>}<TermPart term={term} />{i === of.length - 1 && ')'}</span>
       </Fragment>

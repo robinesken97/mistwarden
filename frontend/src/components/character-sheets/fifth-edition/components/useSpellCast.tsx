@@ -12,6 +12,7 @@ import { CircleStar, Heart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { SpellPressInput } from '@/components/sheet/target/request';
+import { useTargets } from '@/stores/targetStore';
 import { needCount, saidWithoutTarget, type AimedCast, type SpellAim } from '@/components/sheet/target/useSpellAim';
 import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
@@ -23,10 +24,10 @@ import CastMenu, { slotRow, type CastRow } from './castMenu';
 import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
-import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentratesOn, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
+import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
-import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels } from '@/utils/spells';
+import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels, type SpellAoE } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { noDamageOnCast, damageAddsUp, damageParts, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
@@ -36,6 +37,7 @@ import {
   formulaValue, spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { castMaterials } from '@/utils/rules/effects/castMaterials';
+import { castingRounds, sameSpell } from '@/utils/rules/castingTime';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
@@ -72,12 +74,12 @@ export const castingTimeOf = (row: { spell: Spell; linked: SpellSummary | null }
 /** A slot level, a pact slot, the ritual, or nothing to choose (a cantrip, an innate spell). */
 type Choice = CastRow['choice'] | null;
 /** What a cast may still ask after its level, in the order it asks. */
-const STEPS = ['armor', 'material', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
+const STEPS = ['save', 'armor', 'long', 'material', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
 type Step = (typeof STEPS)[number];
 /** What only the cast without a target asks; the rest was answered before the bar opened. */
 const UNAIMED_STEPS: readonly Step[] = ['options', 'effect'];
-/** Where the open window stands; `spend` once a question has answered it (else the automation rule decides). `unaimed`: "Without target" was pressed. */
-interface Flow { choice: Choice; step: Step | 'menu'; spend?: boolean; unaimed?: true }
+/** Where the open window stands; `spend` once a question has answered it (else the automation rule decides). `unaimed`: "Without target" was pressed; `now`: a long casting time was passed over. */
+interface Flow { choice: Choice; step: Step | 'menu'; spend?: boolean; unaimed?: true; now?: boolean }
 /** A description this short stands in the menu's row. */
 const SHORT_TEXT = 90;
 /** Offered only where the cast goes to targets (`aim`): their effect exists only in `combat.request`, so without it the points would buy nothing. */
@@ -122,7 +124,7 @@ export function DamageTypeName({ type }: { type: string }) {
   if (!known) return <span>{type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Damage'}</span>;
   return (
     <span className="whitespace-nowrap">
-      <DamageTypeIcon type={known} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
+      <DamageTypeIcon type={known} size={14} className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
       {damageTypeName(known)}
     </span>
   );
@@ -132,10 +134,14 @@ export function DamageTypeName({ type }: { type: string }) {
  * What a cast still asks after its level, in the same small window: the armor, the casting options and the heal to roll by hand, the innate
  * use, the slot (suggest) and the concentration held. Its buttons stand in a dialog's footer.
  */
-function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, left, armor, material, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
+function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, left, armor, long, material, save, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
   step: Step; choice: Choice; /** The slot's level; null where none is spent. */ level: number | null; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
+  /** Why the spell takes more than this turn, and whether its casting can begin now. */
+  long: { reason: string; begins: boolean } | null;
   /** The material component that is missing, and whether the cast may go on without it. */
   material: { missing: string; refused: boolean } | null;
+  /** A concentration save owed for the spell being finished; `refused` to anyone but the DM. */
+  save: { refused: boolean } | null;
   /** The slot that would be spent is a pact slot; `left` how many of its kind are free at this level. */
   pact: boolean; left: number;
   heal: CastPreview['heal'];
@@ -144,7 +150,7 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
   healsOther: boolean; onHealsOther: (on: boolean) => void; onRollDamage?: SheetRollHandler;
   back: { label: 'Back' | 'Cancel'; go: () => void };
   /** `spend` where the question decides it; `keep` the concentration held. */
-  onAnswer: (answer?: { spend?: boolean; keep?: boolean; effect?: boolean }) => void;
+  onAnswer: (answer?: { spend?: boolean; keep?: boolean; effect?: boolean; now?: boolean }) => void;
 }) {
   const id = useId();
   // Focus goes to the window when it opens, and again when a question replaces what was focused.
@@ -162,6 +168,8 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
   );
   // The window's head names the spell and the level; a question of its own stands under it.
   const question = step === 'armor' ? `${armor}. Cast anyway?`
+    : step === 'save' ? `Roll the concentration save first.${save?.refused ? '' : ' Cast anyway?'}`
+    : step === 'long' ? long?.reason
     : step === 'material' ? `${material?.missing ?? ''}.${material?.refused ? '' : ' Cast anyway?'}`
     : step === 'use' ? `Spend a use of ${spell.name}?`
     : step === 'slot' ? `Spend a ${slotName}?`
@@ -171,8 +179,8 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
   return (
     <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none">
       <BlockStack>
-        {/* The armor's and the material's reasons are sentences, the other questions are sub-headers. */}
-        {step === 'armor' || step === 'material' ? <Hint className="text-ink">{question}</Hint>
+        {/* The armor's, the casting time's and the material's reasons are sentences, the other questions are sub-headers. */}
+        {step === 'save' || step === 'armor' || step === 'long' || step === 'material' ? <Hint className="text-ink">{question}</Hint>
           : question && <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">{question}</p>}
         {step === 'slot' && automation}
         {step === 'options' && (<>
@@ -224,7 +232,10 @@ function CastQuestions({ step, choice, level, spell, held, mode, auto, pact, lef
         </>) : step === 'effect' ? (<>
           <Button variant="soft" onClick={() => onAnswer({ effect: false })}>No effect</Button>
           <Button variant="soft-accent" onClick={() => onAnswer({ effect: true })}>Start it</Button>
-        </>) : step === 'material' && material?.refused ? null : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
+        </>) : step === 'long' ? (<>
+          <Button variant={long?.begins ? 'soft' : 'soft-accent'} onClick={() => onAnswer({ now: true })}>Cast anyway</Button>
+          {long?.begins && <Button variant="soft-accent" onClick={() => onAnswer()}>Begin casting</Button>}
+        </>) : (step === 'material' && material?.refused) || (step === 'save' && save?.refused) ? null : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
       </div>
     </div>
   );
@@ -343,7 +354,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   /** A spell the character has not prepared: never cast on the first press, the menu says so. */
   unprepared?: boolean;
   /** Where the cast can go to targets on the map: the row it stands in the bar as, and the way there (sheet/target/useSpellAim.ts). */
-  aim?: { source: Parameters<SpellAim['start']>[0]; to: SpellAim } | null;
+  aim?: { source: Parameters<SpellAim['start']>[0]; to: SpellAim; /** A lasting spell's area, offered once the cast is taken. */ area?: SpellAoE | null } | null;
 }) {
   // The sheet as it casts this spell: with the ability of the spell's own class.
   const sheet = stored && withSpellAbility(stored, spell, linked?.classes);
@@ -351,6 +362,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
   const mine = single?.mine ?? true;
+  // Readied and let go by its reaction: cast already, so it takes no slot, material or time, and asks only about its effect.
+  const self = { id: linked?.id ?? spell.librarySpellId, name: spell.name };
+  const letGo = live?.letGo && sameSpell(live.letGo, self) ? live.letGo : undefined;
   // One cast at a time, so a double click spends, logs and rolls once.
   const casting = usePending();
   // Closing the window or casting hands the focus back to the row's button, once that is enabled again.
@@ -367,6 +381,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // Blessed Healer: the player says the spell heals another creature (the sheet knows no target).
   const [healsOther, setHealsOther] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
+  /** A casting time of a minute or more in a fight: pressing Cast begins it, and casts once it has had its turns. */
+  const beginsLong = (choice: Choice, now = false) => !now && !!live?.castLong && castingRounds(castingTime, choice === 'ritual') !== null
+    && !(live.castingDone && sameSpell(live.castingDone, self) && !!live.castingDone.ritual === (choice === 'ritual'));
+  const longAt = (choice: Choice) => {
+    const begins = live?.castAnyway?.ownTurn === true;
+    return { begins, reason: `${spell.name} takes the action of ${castingRounds(castingTime, choice === 'ritual')} turns in a row.${begins ? '' : ' Its casting can only begin on the caster\'s own turn.'}` };
+  };
   const duration = linked?.duration ?? spell.duration;
   const innateLeft = innate?.uses ? innate.uses.max - innate.uses.used : null;
   const parsedUpcast = upcastParsed(linked);
@@ -424,7 +445,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
   const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean, options?: CastOptions, aimed?: { healsOther: boolean }): CastRequest => {
     // The level it goes at: the slot's, or for an innate spell the level its feature gives (Hellish Rebuke as a 2nd-level spell).
-    const at = innate ? innate.level : slotLevel;
+    const at = innate ? innate.level ?? null : slotLevel;
     const metamagic = options?.metamagic ?? [];
     const overchannel = options?.overchannel === true;
     // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
@@ -439,7 +460,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // At a target the server rolls it, whatever the rule.
     const healed = (aimed || live?.slotsOnCast === 'auto') && !(linked && noDamageOnCast(linked.name, linked.noCastDamage)) ? healAt(at) : null;
     return {
-      name: spell.name, ...(live?.materials ? { material: { spell, row: linked } } : {}), spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
+      name: spell.name, ...(self.id && { id: self.id }), ...(live?.materials && !letGo ? { material: { spell, row: linked } } : {}), spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
       // Quickened Spell makes it a bonus action; a ritual takes 10 minutes more, no action of the turn.
       ...(metamagic.includes('Quickened Spell') ? { cost: 'bonus' as const } : !innate && slotLevel === null && spell.level > 0 ? {} : spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
       ...(metamagic.length ? { metamagic } : {}), ...(overchannel ? { overchannel: true } : {}),
@@ -468,16 +489,18 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const noSlot = !slotless && !free.length && !ritual;
   const noUseLeft = !!innate?.uses && innateLeft === 0 && mode === 'spend';
   const innateAsks = !!innate?.uses && mode === 'ask';
-  const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
+  // The concentration that holds this very spell ends with its cast, unasked.
+  const otherHeld = held?.holding && concentratesOn(held, self) ? null : held;
+  const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, concentratesOn(held, self) ? null : held, spell.name) === 'ask';
 
   // The cast as the map's bar sends it (sheet/target/request.ts spellPress).
   const pressAt = (slotLevel: number | null): SpellPressInput => {
     const level = innate ? innate.level || null : slotLevel;
     // Whether they are down is asked of the creatures chosen there, not of the one selected on the map.
-    const [heal, healDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down)?.expression);
+    const [healed, healedDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down));
     return {
       spell, linked, slotLevel: level, characterLevel, sheet, mods, attackBonus: fifthEditionSpellAttackBonus(sheet), dc: fifthEditionSpellSaveDC(sheet), innate: !!innate,
-      ...(heal !== undefined && { heal, healDown }), targets: aimTargets,
+      ...(healed && { heal: healed.expression, healDown: healedDown?.expression, healTerms: [...(abilityKey && healed.abilityMod ? [abilityTermOf(abilityKey, healed.abilityMod)] : []), ...healed.terms] }), targets: aimTargets,
     };
   };
   /** What the cast would ask of the map; null where it is cast as without one. */
@@ -488,7 +511,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
 
   // Casting options (castingOptions.ts): the sheet's Metamagic that fits the spell at this level, and Overchannel; only fitting ones are offered.
   // A ritual takes 10 minutes more, so it is no casting time of 1 action (nothing for Quickened Spell).
-  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area });
+  // Where the cast rolls no damage there is none to reroll or maximise, and the server refuses such an option at a target.
+  const rollsDamage = !!linked?.damage && !noDamageOnCast(linked.name, linked.noCastDamage);
+  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: rollsDamage, area: !!linked?.area });
   /** Why the sorcery points do not pay for these options; null where they do. */
   const pointsShort = (options: readonly Metamagic[], level: number) => {
     const cost = metamagicTotal(options, level);
@@ -502,7 +527,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const need = !unaimed && known.some((o) => NEEDS_TARGETS.has(o)) ? needAt(choice) : null;
     // Twinned Spell only where the spell takes one creature at this level, Careful Spell only where it may take more.
     const fitting = known.filter((o) => !NEEDS_TARGETS.has(o) || (need && (o === 'Twinned Spell' ? need.kind === 'one' : o !== 'Careful Spell' || need.kind !== 'one')));
-    const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { name: spell.name, level, damage: !!linked?.damage, classes: linked?.classes });
+    const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { name: spell.name, level, damage: rollsDamage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };
   // The menu wherever there is a choice (a level, a Metamagic option), and where one press must not cast: only a higher slot is free, or the
@@ -517,7 +542,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const hasMenu = !levelsInBar && (ritual || usable.length > 1 || (usable.length === 1 && (unprepared || usable[0].level !== spell.level || castingOptions(choiceOf(usable[0])).fitting.length > 0)));
   // The material component the campaign asks for and the caster lacks (rules/effects/castMaterials.ts): refused in auto but to the DM,
   // asked about in suggest, said with the cast by hand.
-  const missing = live?.materials && sheet ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
+  const missing = live?.materials && sheet && !letGo ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
   const lacks = missing && live?.materials && live.materials.rule !== 'manual' ? { missing, refused: live.materials.rule === 'auto' && !live.materials.dm } : null;
   /** Why the sheet could not pay for this cast (slot, use, points, material): the one check before it goes to the server, which does not know. */
   const problem = (request: CastRequest): string | null => {
@@ -525,17 +550,25 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     try { if (stored) sheetAfterSpend(stored, request); } catch (error) { return (error as Error).message; }
     return null;
   };
-  const asks = (step: Step, choice: Choice, keep = false, unaimed = false) => {
+  // The long casting this press finishes waits for the save its holding concentration owes (backend services/heldSpells.ts saveOwed).
+  const owed = live?.castingDone && sameSpell(live.castingDone, self) && held?.holding === 'casting' && held.pendingSaves?.length ? { refused: !live.castingDone.dm } : null;
+  const asks = (step: Step, choice: Choice, keep = false, unaimed = false, now = false) => {
     if (unaimed && !UNAIMED_STEPS.includes(step)) return false;
+    if (step === 'save') return !!owed && !beginsLong(choice, now);
+    if (letGo && step !== 'effect') return false;
     if (step === 'armor') return castBlock?.mode === 'suggest';
+    if (step === 'long') return beginsLong(choice) && !!live?.castAnyway;
     if (step === 'material') return !!lacks;
+    // A long casting needs concentration, whatever the spell; what the spell itself takes is asked once it is cast.
+    if (beginsLong(choice, now)) return step === 'concentration' && (asksToEnd || (!!otherHeld && live?.concentrationMode === 'suggest'));
     if (step === 'use') return innateAsks;
     if (step === 'slot') return mode === 'ask' && slotLevelOf(choice) !== null;
     if (step === 'concentration') return asksToEnd;
     // A concentration kept starts nothing (castEffect.ts), so it is not asked about.
     // At a target the server rolls the healing and puts the effect in force.
     const aimed = !unaimed && !keep && !!needAt(choice);
-    if (step === 'effect') return !aimed && !!live?.effectAsks?.(build(slotLevelOf(choice), false, keep));
+    // The caster's own effect also at a target: the server puts none of it in force (effectAsks is true for no other).
+    if (step === 'effect') return !!live?.effectAsks?.(build(slotLevelOf(choice), false, keep));
     if (slotless) return false;
     const { fitting, overchannels } = castingOptions(choice, unaimed);
     const heal = aimed ? null : healAt(slotLevelOf(choice));
@@ -545,50 +578,69 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // With a menu, Metamagic is picked over its rows and not asked again.
     return (!hasMenu && fitting.length > 0) || overchannels || (!!heal && (!auto || heal.selfTerms.length > 0));
   };
-  const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true, unaimed = false) => {
+  const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true, unaimed = false, now = false) => {
+    // The offer to place the last cast's area goes with the next cast.
+    useTargets.setState({ offer: null });
+    if (beginsLong(choice, now)) {
+      close();
+      // Kept: the other spell goes on, and this one is not begun.
+      if (!keep) void casting.run('cast', () => live!.castLong!({ ...(self.id && { id: self.id }), name: spell.name, slotLevel: slotLevelOf(choice), ritual: choice === 'ritual' }));
+      return;
+    }
     // The bar takes over; the concentration kept starts nothing (castEffect.ts), so that cast has no target to give it.
-    if (aim && !unaimed && !keep && needAt(choice)) return toTargets(aim, choice, spend);
+    if (aim && !unaimed && !keep && needAt(choice)) return toTargets(aim, choice, spend, effect);
     // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
     const { picked, overchanneled } = castingOptions(choice, true);
     refocus.current = true;
     setFlow(null);
     // Also where no window opened: the second tap of a double tap casts nothing more.
     justShown();
-    if (aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing)) {
-      const decision = aim.to.look(pressAt(slotLevelOf(choice)));
-      if (decision.way === 'plain' && decision.hint) saidWithoutTarget();
-    }
-    void casting.run('cast', () => live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }) }));
+    const decision = aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing) ? aim.to.look(pressAt(slotLevelOf(choice))) : null;
+    void casting.run('cast', async () => {
+      // Not where another concentration was kept: this spell then puts nothing on the map.
+      const taken = await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }), ...(aim?.area && !keep && { takenLater: offerArea }) });
+      if (taken !== false && !keep) offerArea();
+      // After the cast, which puts away what the bar said.
+      if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
+    });
   };
+  /** A lasting area is offered to be placed once its cast is taken (Web). */
+  const offerArea = () => { if (aim?.area) aim.to.offer(aim.source, aim.area, fifthEditionSpellSaveDC(sheet)); };
   /** Which kind of slot goes, where the sheet has both at this level. */
   const poolOf = (choice: Choice): Pick<CastRequest, 'slotPool'> => { const pool = slotAt(choice)?.pool; return pool === undefined ? {} : { slotPool: pool }; };
   /** A ritual spends no slot, but the sorcery points and Overchannel use picked for it are spent (by hand: by the player). */
   const spendsAt = (choice: Choice, picked: readonly Metamagic[], overchanneled: boolean) =>
     (choice === 'ritual' ? mode !== 'leave' && (picked.length > 0 || overchanneled) : (slotLevelOf(choice) !== null || !!innate) && mode === 'spend');
   /** All is answered but whom it is for: the bar asks that, and the sheet casts once the server has taken it. */
-  const toTargets = ({ source, to }: NonNullable<typeof aim>, choice: Choice, spend: boolean | undefined) => {
+  const toTargets = ({ source, to }: NonNullable<typeof aim>, choice: Choice, spend: boolean | undefined, effect: boolean) => {
     const { picked, overchanneled } = castingOptions(choice);
     setFlow(null);
     justShown();
     const asChosen = (level: number | null): Choice => (level === null || level === slotLevelOf(choice) ? choice : level);
+    const asked = !!live?.effectAsks?.(build(slotLevelOf(choice), false, false));
     const cast: AimedCast = {
       level: slotLevelOf(choice), levels: levelsInBar && !picked.length && !overchanneled ? usable.map(({ level }) => level) : [],
-      metamagic: picked, overchannel: overchanneled, agreed: !!lacks,
+      metamagic: picked, overchannel: overchanneled, agreed: !!lacks || !!owed,
       ...(choice === 'ritual' ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
       press: pressAt,
-      request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)) }),
-      run: (request) => latest.current.live?.cast(request),
+      request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)), ...(!effect && { noEffect: true }) }),
+      run: async (request) => {
+        const taken = await latest.current.live?.cast(request);
+        if (taken !== false) offerArea();
+        return taken;
+      },
       problem: (request) => latest.current.problem(request),
-      today: (level) => latest.current.advance(asChosen(level), null, spend, false, true),
+      // The effect asked about before the target is not asked about again.
+      today: (level) => (asked ? latest.current.finish(asChosen(level), spend, false, effect, true, true) : latest.current.advance(asChosen(level), null, spend, false, true, true)),
     };
     to.start(source, cast);
   };
   /** On to the next question after `after`, or the cast. */
-  const advance = (choice: Choice, after: Step | null, spend?: boolean, keep = false, unaimed = false) => {
-    const next = STEPS.slice(after ? STEPS.indexOf(after) + 1 : 0).find((step) => asks(step, choice, keep, unaimed));
-    if (!next) return finish(choice, spend, keep, true, unaimed);
+  const advance = (choice: Choice, after: Step | null, spend?: boolean, keep = false, unaimed = false, now = false) => {
+    const next = STEPS.slice(after ? STEPS.indexOf(after) + 1 : 0).find((step) => asks(step, choice, keep, unaimed, now));
+    if (!next) return finish(choice, spend, keep, true, unaimed, now);
     single?.claim();
-    setFlow({ choice, step: next, spend, ...(unaimed && { unaimed: true }) });
+    setFlow({ choice, step: next, spend, now, ...(unaimed && { unaimed: true }) });
   };
   const toMenu = () => setFlow({ choice: null, step: 'menu' });
   const pressCast = () => {
@@ -605,14 +657,15 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     }
     setMetamagic([]);
     setOverchannel(false);
+    if (letGo) return advance(letGo.slotLevel, null, false, false, false, true);
     if (!hasMenu) return advance(slotless ? null : usable.length ? choiceOf(usable[0]) : spell.level, null);
     single?.claim();
     toMenu();
   };
 
   // What the bar calls back later runs on the sheet as it is then.
-  const latest = useRef({ live, advance, problem, press: pressCast });
-  useLayoutEffect(() => { latest.current = { live, advance, problem, press: pressCast }; });
+  const latest = useRef({ live, advance, finish, problem, press: pressCast });
+  useLayoutEffect(() => { latest.current = { live, advance, finish, problem, press: pressCast }; });
 
   // A level spent elsewhere while its question stood open goes back to the menu; with nothing left to choose the window closes.
   let at = mine ? flow : null;
@@ -673,15 +726,16 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   };
 
   const questions = (step: Step, choice: Choice) => {
-    const unaimed = flow?.unaimed === true;
+    const { unaimed = false, now = false } = flow ?? {};
     const { level, fitting, overchannels: canOverchannel, picked, overchanneled } = castingOptions(choice, unaimed);
     const overchannels = canOverchannel && !unaimed;
     const asked = hasMenu || unaimed ? [] : fitting;
     const cost = hasMenu ? 0 : metamagicTotal(picked, level);
     const selfDice = overchanneled ? overchannelSelfDamage(level, sheet?.overchannelUsed ?? 0) : null;
-    const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice, false, unaimed));
+    const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice, false, unaimed, now));
     return (
-      <CastQuestions step={step} choice={choice} level={slotLevelOf(choice)} spell={spell} held={held} mode={mode} auto={auto} {...slotSpent(choice)} armor={castBlock?.reason ?? ''} material={lacks}
+      <CastQuestions step={step} choice={choice} level={slotLevelOf(choice)} spell={spell} held={held} mode={mode} auto={auto} {...slotSpent(choice)} armor={castBlock?.reason ?? ''} material={lacks} save={owed}
+        long={step === 'long' ? longAt(choice) : null}
         heal={step === 'options' && (unaimed || !needAt(choice)) ? healAt(slotLevelOf(choice)) : null}
         options={step === 'options' && (asked.length > 0 || overchannels) ? {
           fitting: asked, picked, overchannels, overchannel,
@@ -695,8 +749,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
           ].filter(Boolean).join(' '),
         } : null}
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage}
-        back={before ? { label: 'Back', go: () => setFlow({ choice, step: before, spend: flow?.spend, ...(unaimed && { unaimed: true }) }) } : hasMenu && !unaimed ? { label: 'Back', go: toMenu } : { label: 'Cancel', go: close }}
-        onAnswer={(answer) => (answer?.effect === false ? finish(choice, flow?.spend, false, false, unaimed) : advance(choice, step, answer?.spend ?? flow?.spend, answer?.keep, unaimed))} />
+        back={before ? { label: 'Back', go: () => setFlow({ choice, step: before, spend: flow?.spend, now: now && STEPS.indexOf(before) > STEPS.indexOf('long'), ...(unaimed && { unaimed: true }) }) } : hasMenu && !unaimed && !letGo ? { label: 'Back', go: toMenu } : { label: 'Cancel', go: close }}
+        onAnswer={(answer) => (answer?.effect === false ? finish(choice, flow?.spend, false, false, unaimed, now) : advance(choice, step, answer?.spend ?? flow?.spend, answer?.keep, unaimed, answer?.now ?? now))} />
     );
   };
 
@@ -744,7 +798,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     );
   };
 
-  const off = noSlot || noUseLeft;
+  const off = !letGo && (noSlot || noUseLeft);
   const button = live ? (
     <button ref={trigger} type="button" aria-haspopup={hasMenu ? 'dialog' : undefined} aria-expanded={hasMenu ? !!at : undefined} aria-label={`Cast ${spell.name}`} className={CAST_BUTTON}
       disabled={castBlock?.mode === 'auto' || casting.pending('cast')} aria-disabled={off || undefined} title={noUseLeft ? 'No use left' : noSlot ? 'No spell slot left.' : undefined} aria-describedby={castBlock?.id}

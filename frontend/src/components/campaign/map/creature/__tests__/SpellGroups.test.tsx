@@ -6,12 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TokenLayer, TokenType, type NpcStatBlock, type Token } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
-import { cancelTargets, pressTarget, useTargets } from '@/stores/targetStore';
+import { cancelTargets, pressTarget, sendTargets, useTargets } from '@/stores/targetStore';
 import type { CreatureCasting, CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
 
-const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(async () => ({ ok: true })), emitEffectApply: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
   campaign: { id: 'c', gameSystem: 'FIFTH_EDITION', automation: {} as Record<string, string> },
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
@@ -26,6 +26,8 @@ const library = vi.hoisted(() => [
   { id: 'is', name: 'Ice Storm', level: 4, school: 'Evocation', castingTime: '1 action', range: '300 feet', saveAbility: 'dexterity', damage: '2d8 bludgeoning;4d6 cold' },
   { id: 'cc', name: 'Cone of Cold', level: 5, school: 'Evocation', castingTime: '1 action', range: 'Self', area: { shape: 'cone', sizeFt: 60 }, saveAbility: 'constitution', damage: '8d8 cold', concentration: true },
   { id: 'ma', name: 'Mage Armor', level: 1, school: 'Abjuration', castingTime: '1 action', range: 'Touch', duration: '8 hours' },
+  { id: 'sw', name: 'Spiritual Weapon', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: '60 feet', attackType: 'melee' },
+  { id: 'fb', name: 'Flame Blade', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: 'Self', attackType: 'melee', damage: '3d6 fire', concentration: true },
   { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
@@ -131,6 +133,41 @@ describe('a creature\'s spells in its block', () => {
     await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
   });
 
+  // No sheet to derive the weapon from: 1d8 + the trait's ability modifier (WIS 12, +1; INT 17, +3), one die more per two slot levels above 2nd.
+  it.each([[2, 'wis', '1d8+1'], [3, 'int', '1d8+3'], [4, 'int', '2d8+3'], [6, 'str', '3d8-1']] as const)('sends the first attack of Spiritual Weapon from a slot of level %i with its damage (%s)', async (level, ability, expression) => {
+    show({ ...list('spiritual weapon', level), ability });
+    await press('Cast Spiritual Weapon');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ kind: 'attack', damage: { expression, parts: [{ expression, type: 'force' }] } }), expect.anything()));
+  });
+
+  it.each([['auto', 1], ['suggest', 1], ['manual', 0]] as const)('keeps Spiritual Weapon on the creature once the cast is taken, at its slot (effects %s)', async (effects, times) => {
+    campaign.campaign.automation = { effects };
+    show(list('spiritual weapon', 4));
+    await press('Cast Spiritual Weapon');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(stepSlot).toHaveBeenCalled());
+    expect(socket.emitEffectApply).toHaveBeenCalledTimes(times);
+    if (times) expect(socket.emitEffectApply).toHaveBeenCalledWith({
+      targets: [{ tokenId: 'mage' }], sourceTokenId: 'mage', castEventId: 'e1',
+      effect: expect.objectContaining({ name: 'Spiritual Weapon', duration: { rounds: 10 }, modifiers: [{ kind: 'attack', attack: expect.objectContaining({ die: { count: 2, sides: 8 } }) }] }),
+    });
+  });
+
+  it('keeps no effect of another spell on the creature', async () => {
+    show(first);
+    await press('Cast Guiding Bolt');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(stepSlot).toHaveBeenCalled());
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+  });
+
+  const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });
+
   it('asks for the target first and spends once the server took the cast', async () => {
     show(first);
     await press('Cast Guiding Bolt');
@@ -234,7 +271,6 @@ describe('a creature\'s spells in its block', () => {
     expect(document.body.textContent).toContain('AC 15');
   });
 
-  const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });
   const without = async () => { await waitFor(() => expect(useTargets.getState().choice).toBeTruthy()); await act(async () => { useTargets.getState().choice!.without!(); }); };
 
   it('rolls each dart of Magic Missile, and says so on its line', async () => {
@@ -251,6 +287,13 @@ describe('a creature\'s spells in its block', () => {
     await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(4, 1));
     expect(onRoll).not.toHaveBeenCalled();
     expect(useTargets.getState().refusal?.text).toBe('Cast Fire Shield, nothing to roll.');
+  });
+
+  it('makes no attack at the cast of Flame Blade: it strikes later', async () => {
+    show(list('flame blade', 2));
+    await press('Cast Flame Blade');
+    await waitFor(() => expect(useTargets.getState().refusal?.text).toBe('Cast Flame Blade, nothing to roll.'));
+    expect(onRoll).not.toHaveBeenCalled();
   });
 
   it('rolls every entry of damage that adds up', async () => {
@@ -287,5 +330,58 @@ describe('a creature\'s spells in its block', () => {
   it('says that a spell list could not be read', () => {
     show({}, { unread: true });
     expect(screen.getByText('A spell list of this stat block could not be read. Count it by hand.')).toBeTruthy();
+  });
+
+  const toldFog = expect.objectContaining({ kind: 'cast', mapId: 'm', actorTokenId: 'mage', targetTokenIds: [], spell: { name: 'Fog Cloud', slotLevel: 1, id: 'fo' } });
+
+  it.each(['auto', 'suggest', 'manual'])('tells the server of a cast without a target, once, and leaves concentration and turn to it: %s', async (mode) => {
+    campaign.campaign.automation = { attackDamage: mode, concentration: mode };
+    useGameStore.getState().setTokens([{ ...token('mage', 1), creatureState: { concentration: { spell: 'Bane' } } } as Token, token('orc', 2)], 'm');
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalledWith('fog cloud', 1));
+    expect(socket.requestCombat.mock.calls.map((c) => (c as unknown[])[0])).toEqual([toldFog]);
+    expect(stepSpell).toHaveBeenCalledTimes(1);
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+    expect(useTargets.getState().refusal?.text).toBe('Cast Fog Cloud, nothing to roll.');
+  });
+
+  it('tells it too of a readied spell let go, whose concentration of holding it is over by then', async () => {
+    useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)], 'm');
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat, active: true, combatants: [{ tokenId: 'mage', economy: { action: true, reaction: true, readied: { released: true, spell: { name: 'Fog Cloud', slotLevel: 1 } } } }] as never } });
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(socket.requestCombat).toHaveBeenCalledTimes(1));
+    expect(socket.requestCombat).toHaveBeenCalledWith(toldFog, expect.anything());
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+  });
+
+  it('spends and rolls nothing where the server refuses, and "Cast anyway" does it all once', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Concentrating on Bane', anyway: true } as never);
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(useTargets.getState().refusal).toMatchObject({ text: 'Concentrating on Bane', anyway: true }));
+    expect(stepSpell).not.toHaveBeenCalled();
+    await act(async () => { await sendTargets(true); });
+    expect(socket.requestCombat).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'cast', anyway: true }), expect.anything());
+    expect(stepSpell).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells it too where "Without target" is pressed on the choice, so that Counterspell is asked', async () => {
+    show(first);
+    await press('Cast Guiding Bolt');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    await act(async () => { useTargets.getState().choice!.without!(); });
+    await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ kind: 'cast', actorTokenId: 'mage', targetTokenIds: [] }), expect.anything());
+  });
+
+  it('keeps a reaction on its card: nothing is told', async () => {
+    show(first);
+    await press('Cast Shield');
+    await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
+    expect(socket.requestCombat).not.toHaveBeenCalled();
   });
 });

@@ -72,7 +72,7 @@ export async function readDrag(actor: EconomyActor, mapId: string, grapplerId: s
     const [own, theirs] = await Promise.all([sizeOf(actor.campaignId, grappler, t, map), sizeOf(actor.campaignId, t, grappler, map)]);
     if (!own || !theirs || SIZE_ORDER.indexOf(own) - SIZE_ORDER.indexOf(theirs) < 2) heavy.add(t.id);
   }
-  const shown = player ? (await shownTo(actor.campaignId, mapId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }], true)).get(actor.userId) ?? new Set<string>() : null;
+  const shown = player ? (await shownTo(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }], true)).get(actor.userId) ?? new Set<string>() : null;
   return { ids, heavy, walls, map, frame, shown, dead: await deadTokens(actor.campaignId, map.tokens) };
 }
 

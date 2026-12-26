@@ -55,6 +55,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -108,12 +110,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({

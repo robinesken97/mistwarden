@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
-  SRD_TRANSFORM_SPELLS, featureRule, formCreatureCopy, formDamage, formHealing, formRefusal, formView, limitsAtLevel, spellRule, widestLimits,
+  SRD_TRANSFORM_SPELLS, featureRule, formCreatureCopy, formDamage, formHealing, formRefusal, formView, limitsAtLevel, spellRule, transformSpell, widestLimits,
   type FormCreature,
 } from '../transform';
 import { SRD_FEATURES, type TransformLimits } from '../effects/srdFeatures';
@@ -313,6 +313,28 @@ describe('durations', () => {
     expect(spellRule(SRD_TRANSFORM_SPELLS.polymorph, 3)).toMatchObject({ rounds: 600, concentration: true, permanentAfterFull: false, mind: 'form' });
     expect(spellRule(SRD_TRANSFORM_SPELLS['true polymorph'], 3)).toMatchObject({ permanentAfterFull: true });
   });
+
+  it('Shapechange: any kind but a construct or an undead up to the level, the mind and proficiencies their own', () => {
+    const rule = spellRule(transformSpell('Shapechange')!, 17);
+    expect(rule).toMatchObject({ rounds: 600, concentration: true, mind: 'own', maxCr: 17 });
+    const of = (creatureType: string, challengeRating: string) => formRefusal(beast({ creatureType, challengeRating }), rule);
+    expect(of('Large dragon', '17')).toBeNull();
+    expect(of('Large dragon', '18')).toMatch(/challenge/i);
+    expect(of('Medium undead', '1')).toBeTruthy();
+    expect(of('Medium Construct', '1')).toBeTruthy();
+  });
+
+  it('Animal Shapes: a beast of rating 4 and Large at most whatever the target\'s level, the scores of the mind their own', () => {
+    const rule = spellRule(transformSpell(' animal shapes ')!, 1);
+    expect(rule).toMatchObject({ rounds: 14400, concentration: true, mind: 'form', ownScores: true, maxCr: 4 });
+    const of = (creatureType: string, challengeRating: string) => formRefusal(beast({ creatureType, challengeRating }), rule);
+    expect(of('Large beast', '4')).toBeNull();
+    expect(of('Large beast', '5')).toBeTruthy();
+    expect(of('Huge beast', '4')).toMatch(/Huge|Large/);
+    expect(formView({ stats: { intelligence: { score: 15, modifier: 2 } } }, beast(), rule, 3).abilities.int).toMatchObject({ from: 'own' });
+  });
+
+  it('knows no other spell', () => { for (const name of ['Fireball', '', null, 'constructor']) expect(transformSpell(name)).toBeNull(); });
 });
 
 describe('parity with the frontend copy', () => {

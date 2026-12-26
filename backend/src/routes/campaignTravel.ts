@@ -12,6 +12,7 @@ import { Router, Response } from 'express';
 import type { z } from 'zod';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
+import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { applyTravel, confirmTravel, previewTravel } from '../services/travelDay';
 import { TravelApplySchema, TravelConfirmSchema, TravelPreviewSchema } from '../validators/travel';
@@ -38,8 +39,8 @@ const answer = <T>(schema: z.ZodType<T>, work: (campaignId: string, userId: stri
     }
   };
 
-router.post('/preview', campaignGM, answer(TravelPreviewSchema, (campaignId, _userId, body) => previewTravel(campaignId, body)));
-router.post('/apply', campaignGM, answer(TravelApplySchema, applyTravel));
-router.post('/confirm', campaignGM, answer(TravelConfirmSchema, confirmTravel));
+router.post('/preview', campaignGM, gmActionLimiter, answer(TravelPreviewSchema, (campaignId, _userId, body) => previewTravel(campaignId, body)));
+router.post('/apply', campaignGM, gmActionLimiter, answer(TravelApplySchema, applyTravel));
+router.post('/confirm', campaignGM, gmActionLimiter, answer(TravelConfirmSchema, confirmTravel));
 
 export default router;

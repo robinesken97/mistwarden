@@ -39,8 +39,10 @@ import {
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { MISS_HITS, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
 import { holds, sheetStates, sheetTags } from '@/utils/rules/effects/evaluate';
-import { settleStates } from '@/utils/rules/effects/states';
+import { isStateTag, settleStates, statesHold } from '@/utils/rules/effects/states';
 import type { Effect } from '@/utils/rules/effects/model';
+import { attackFits, baseFeatureName, canSneakAttack, countsForWeapon, markedWeapons, UNARMED_STRIKE, type DerivedAttack } from '@/utils/rules/effects';
+import type { EffectView } from '@/types/effects';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -236,7 +238,10 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
   const tags = sheetTags(sheet);
   const states = sheetStates(sheet, options.applied);
   return collectSheetFeatures(sheet).flatMap(({ rider: stored, ...feature }: FeatureEntry, index) => {
-    const f = { ...feature, rider: stored && settleStates(srdRider(feature.name, stored), states) };
+    const settled = stored && settleStates(srdRider(feature.name, stored), states);
+    // On from the start only while its state is on (Rage), else a switch as any other.
+    const always = settled && isStateTag(settled.always) ? (statesHold([settled.always], states) || undefined) : settled?.always;
+    const f = { ...feature, rider: settled && { ...settled, always } };
     if (!f.rider || !holds(f.rider.when, tags)) return [];
     // Pact slots count at their level, as a cast spends them.
     const slotLevels = f.rider.slot ? castLevels(sheet, f.rider.slot.fromLevel).filter((l) => l.left > 0).map((l) => l.level) : [];
@@ -257,6 +262,24 @@ export function alwaysPicks<P extends { name: string; id: string }>(picks: P[], 
   const added = options.filter((o) => o.rider.always && !picks.some((p) => p.name === o.name)).map((o) => ({ name: o.name, id: `always:${o.name}` }) as P);
   return added.length ? [...picks, ...added] : picks;
 }
+
+/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */
+export const menuRiders = (sheet?: FifthEditionCharacterData, /** The table's effects on it: a state one of them carries (Rage). */ applied: readonly EffectView[] = []) => (sheet ? damageRiderOptions(sheet, { applied: applied.filter((v) => !v.pending && !v.effect.off).map((v) => v.effect) }).filter((o) => 'expression' in o.damage || o.rider.slot) : []);
+
+/**
+ * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
+ * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
+ * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
+ */
+export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'> & Partial<Pick<DerivedAttack, 'derivedFrom'>>, sheet?: FifthEditionCharacterData, applied?: readonly EffectView[]) => menuRiders(sheet, applied).filter((o, i, all) => {
+  const name = baseFeatureName(o.name);
+  // A feature the sheet lists twice adds its dice once.
+  return all.findIndex((x) => baseFeatureName(x.name) === name) === i && countsForWeapon(o.rider.onWeapon, a.derivedFrom?.inventoryIndex, markedWeapons(sheet)) && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
+});
+
+/** The parts of the riders that are on by themselves at this attack (Improved Divine Smite; Rage while it is on), as attackDamageRoll takes them. */
+export const standingRiders = (attack: Parameters<typeof addableRiders>[0], sheet?: Sheet, applied?: readonly EffectView[]) =>
+  addableRiders(attack, sheet, applied).flatMap(({ name, rider, damage }) => (rider.always && 'expression' in damage ? [{ label: name, expression: damage.expression.slice(1), type: damage.type ?? null }] : []));
 
 /**
  * A damage roll with riders added: the expression, the purpose naming them
@@ -307,7 +330,7 @@ const sorcererLevel = (sheet: Sheet) => (sheet.classes ?? []).filter((c) => /^so
 export function createSlotFromPoints(sheet: Sheet, index: number, name: string, level: number, edition?: string): Sheet {
   if (!Number.isInteger(level) || level < 1 || level > 5) throw new Error('A created spell slot is of 1st to 5th level.');
   const cost = CREATED_SLOT_COST[level - 1];
-  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
+  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs Sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
   if (poolRemaining(poolAt(sheet, index, name), sheet) < cost) throw new Error(`A level ${level} slot costs ${cost} ${name.toLowerCase()}.`);
   const key = String(level) as CreatedLevel;
   const slot = sheet.spellcasting?.slots?.[key] ?? { total: 0, expended: 0 };

@@ -20,6 +20,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { clearOffers } from '../../services/reactions';
+import { CAST_SAVE_MS } from '../../services/areaConcentration';
+import { onAreaTurn } from '../../services/areaZones';
 
 jest.setTimeout(30000);
 
@@ -87,7 +89,7 @@ beforeAll(async () => {
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
-  for (const [name, concentration] of [['Bless', true], ['Bane', true], ['Web', true], ['Shield of Faith', true], ['Hold Person', true], ['Mage Armor', false]] as const) {
+  for (const [name, concentration] of [['Bless', true], ['Bane', true], ['Web', true], ['Shield of Faith', true], ['Hold Person', true], ['Entangle', true], ['Mage Armor', false]] as const) {
     spells[name] = (await prisma.spellTemplate.create({ data: { name, campaignId, level: 1, concentration } })).id;
   }
   mapId = (await prisma.map.create({ data: {
@@ -198,6 +200,25 @@ describe('a cast through combat.request', () => {
     expect(await cast('Bane', { anyway: true })).toMatchObject({ ok: true });
     expect(await held()).toMatchObject({ spell: 'Bane' });
     expect((await rowsHeld()).map(nameOf)).toEqual(['Bane', 'Bane']);
+  });
+
+  it('suggest: asks in the same words whatever the cast is aimed at, and changes nothing until the yes', async () => {
+    await automation({ concentration: 'suggest' });
+    await cast('Bless');
+    const spell = { id: spells.Web, name: 'Web', slotLevel: 2 };
+    const at = { mapId, actorTokenId: 'mage', spell };
+    const asks: Record<string, object> = {
+      nothing: { ...at, kind: 'cast', targetTokenIds: [] },
+      creature: { ...at, kind: 'effect', targetTokenIds: ['gob'] },
+      attack: { ...at, kind: 'attack', targetTokenId: 'gob', roll: { expression: '1d20+5' } },
+      save: { ...at, kind: 'save', targetTokenIds: ['gob'], ability: 'dex', dc: 12 },
+      area: { ...at, kind: 'save', targetTokenIds: [], ability: 'dex', dc: 12, area: { shape: 'cube', anchorX: 175, anchorY: 75, sizeFt: 20 } },
+      'empty area': { ...at, kind: 'save', targetTokenIds: [], ability: 'dex', dc: 12, area: { shape: 'cube', anchorX: 850, anchorY: 850, sizeFt: 5 } },
+    };
+    const question = { ok: false, error: 'mage is concentrating on Bless. Casting Web ends it.', anyway: true };
+    for (const [what, payload] of Object.entries(asks)) expect({ what, ...(await call(gm, 'combat.request', payload)) }).toEqual({ what, ...question });
+    expect(await held()).toMatchObject({ spell: 'Bless' });
+    expect(await rowsHeld()).toHaveLength(2);
   });
 
   it('a player who controls it is answered the same whether it holds a spell or none; the GM is told what ended', async () => {
@@ -342,16 +363,72 @@ describe('an area placed for it', () => {
     expect((await held())!.startedAt).toBe(begun!.startedAt);
     await say('Web');
     expect(await areasHeld()).toHaveLength(1);
+    // And a `start` of the spell held already, as a cast without a target sends it.
+    expect(await change({ start: { spell: 'Web', librarySpellId: spells.Web } })).toMatchObject({ ok: true });
+    expect(await areasHeld()).toHaveLength(1);
   });
 
-  it('auto: takes the place of another spell; suggest: refused while one is held', async () => {
+  it('a start of the spell held already ends the older casting and keeps what the area just placed put on', async () => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === 'gob2' ? { ...t, position: { x: 12, y: 1 } } : t))) } });
+    const entangle = (anchorX: number) => place('Entangle', { shape: 'cube', anchorX, anchorY: 925, saveAbility: 'str', saveDc: 30 });
+    const on = async (id: string) => (await tokenOf(id)).conditions;
+    const old = await entangle(175);
+    await until(async () => (await on('gob')).includes('Restrained'));
+    await prisma.mapArea.update({ where: { id: old.id! }, data: { createdAt: new Date(Date.now() - CAST_SAVE_MS - 1000) } });
+    const fresh = await entangle(625);
+    await until(async () => (await on('gob2')).includes('Restrained'));
+    const begun = await held();
+    expect(await change({ start: { spell: 'Entangle', librarySpellId: spells.Entangle } })).toMatchObject({ ok: true });
+    await until(async () => !(await on('gob')).length);
+    expect((await areasHeld()).map((a) => a.id)).toEqual([fresh.id]);
+    expect([await on('gob'), await on('gob2')]).toEqual([[], ['Restrained']]);
+    expect((await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => r.targetTokenId)).toEqual(['gob2']);
+    expect((await held())!.startedAt).not.toBe(begun!.startedAt);
+  });
+
+  it.each([['Entangle', 'str'], ['Web', 'dex']] as const)('%s cast again over the same creature holds it on, until the new area ends too', async (name, saveAbility) => {
+    const cube = (anchorX: number) => place(name, { shape: 'cube', anchorX, anchorY: 925, saveAbility, saveDc: 30 });
+    const on = async (id: string) => (await tokenOf(id)).conditions;
+    const rows = () => prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: { in: ['gob', 'gob2'] }, effect: { path: ['modifiers', '0', 'kind'], equals: 'condition' } } });
+    // Both creatures stand in the first area, only gob in the second.
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === 'gob2' ? { ...t, position: { x: 5, y: 1 } } : t))) } });
+    const old = await cube(225);
+    if (name === 'Web') {
+      // It saves as its turn starts.
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'gob', combatants: [combatant('gob', 5), combatant('gob2', 4)], turnId: 'one' });
+      await onAreaTurn(server.io, campaignId, { prev: null, next: 'gob', roundWrapped: false });
+      await onAreaTurn(server.io, campaignId, { prev: 'gob', next: 'gob2', roundWrapped: false });
+    }
+    await until(async () => (await on('gob')).includes('Restrained') && (await on('gob2')).includes('Restrained'));
+    expect([await on('gob'), await on('gob2')]).toEqual([['Restrained'], ['Restrained']]);
+    await prisma.mapArea.update({ where: { id: old.id! }, data: { createdAt: new Date(Date.now() - CAST_SAVE_MS - 1000) } });
+    const fresh = await cube(125);
+    expect(await say(name)).toMatchObject({ ok: true });
+    await until(async () => !(await on('gob2')).length);
+    await sleep(300);
+    expect((await areasHeld()).map((a) => a.id)).toEqual([fresh.id]);
+    expect([await on('gob'), await on('gob2')]).toEqual([['Restrained'], []]);
+    expect((await rows()).map((r) => (r.effect as { source: { id: string } }).source.id)).toEqual([expect.stringContaining(fresh.id!)]);
+    await change({ end: true });
+    await until(async () => !(await on('gob')).length);
+    expect([await on('gob'), await rows()]).toEqual([[], []]);
+  });
+
+  it('auto: takes the place of another spell; suggest: asks while one is held', async () => {
     await cast('Bless');
     await place('Web');
     expect(await held()).toMatchObject({ spell: 'Web' });
     expect(await rowsHeld()).toHaveLength(0);
     await automation({ concentration: 'suggest' });
-    expect(await place('Bane')).toMatchObject({ ok: false, error: 'mage is concentrating on Web. End that first' });
-    expect(await areasHeld()).toHaveLength(1);
+    // Asked as for a cast, in the same words, and placed on a yes.
+    expect(await place('Bane')).toMatchObject({ ok: false, error: 'mage is concentrating on Web. Casting Bane ends it.', anyway: true });
+    expect((await areasHeld()).map((a) => a.label)).toEqual(['Web']);
+    expect(await held()).toMatchObject({ spell: 'Web' });
+    expect(await call(gm, 'area:add', { mapId, anyway: true, area: { shape: 'sphere', anchorX: 300, anchorY: 300, sizeFt: 20, label: 'Bane', spellId: spells.Bane, concentrationOf: 'mage' } })).toMatchObject({ ok: true });
+    expect((await areasHeld()).map((a) => a.label)).toEqual(['Bane']);
+    expect(await held()).toMatchObject({ spell: 'Bane' });
   });
 
   it('a player is answered as for an id that is nobody', async () => {
@@ -490,7 +567,16 @@ describe('damage', () => {
     await change({ save: 'roll' });
     await until(() => results().length > 0);
     expect(results()[0]).toMatchObject({ passed: false, ended: false });
-    expect(await held()).toMatchObject({ spell: 'Bless' });
+    // The offer is kept on the token until it is answered; no roll takes it again.
+    expect(await held()).toMatchObject({ spell: 'Bless', pendingSaves: [{ dc: 10, damage: 8, total: results()[0].total }] });
+    expect(await change({ save: 'roll' })).toMatchObject({ ok: false, error: 'It owes no concentration save' });
+    // Answered twice at once (two windows): the second answer finds no offer and leaves the next save owed.
+    await hurt(8);
+    await change({ save: 'dismiss', offer: true });
+    expect(await change({ save: 'dismiss', offer: true })).toMatchObject({ ok: true });
+    expect((await held())!.pendingSaves).toEqual([{ dc: 10, damage: 8 }]);
+    await change({ save: 'dismiss' });
+    expect((await held())!.pendingSaves).toBeUndefined();
   });
 
   it('auto: rolls by itself, and a failure ends the spell', async () => {

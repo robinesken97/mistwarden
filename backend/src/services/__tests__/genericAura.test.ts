@@ -9,6 +9,7 @@
 
 import type { ActiveEffect } from '@prisma/client';
 import { featureAuraAreas, featureAuraId, tokenHolderConscious, zoneEffect, zoneTargets, type AuraArea, auraHolderConscious } from '../areaZones';
+import { sideOf } from '../../utils/rules/effects/aura';
 import { projectEffects, type Seen } from '../effects';
 import type { Effect } from '../../utils/rules/effects/model';
 import type { AreaFrame } from '../../utils/areaGeometry';
@@ -31,7 +32,8 @@ const far = tok('far', 10, 2, { disposition: 'friendly' });
 const foe = tok('foe', 2, 3, { disposition: 'hostile' });
 const tokens = [priest, near, far, foe];
 const applied = (effect: Effect) => new Map([['t:priest', [effect]]]);
-const reached = (areas: AuraArea[]) => zoneTargets(areas, tokens, frame, new Set()).map((t) => t.tokenId).sort();
+const sidesOf = (all: typeof tokens) => new Map(all.flatMap((t) => { const side = sideOf(t, { played: !!t.controlledBy, npc: false }); return side ? [[t.id, side] as const] : []; }));
+const reached = (areas: AuraArea[]) => zoneTargets(areas, tokens, frame, new Set(), sidesOf(tokens)).map((t) => t.tokenId).sort();
 
 describe('a generic aura on its holder\'s token', () => {
   it('is a sphere of its reach on the token, following it, with its grants', () => {
@@ -49,7 +51,7 @@ describe('a generic aura on its holder\'s token', () => {
   it('reaches every creature in its radius with reach all, never one out of it nor an object', () => {
     const crate = tok('crate', 2, 1, { type: 'object' });
     const areas = featureAuraAreas('m', [...tokens, crate], new Map(), frame, applied(spell('all')));
-    expect(zoneTargets(areas, [...tokens, crate], frame, new Set()).map((t) => t.tokenId).sort()).toEqual(['foe', 'near', 'priest']);
+    expect(zoneTargets(areas, [...tokens, crate], frame, new Set(), sidesOf([...tokens, crate])).map((t) => t.tokenId).sort()).toEqual(['foe', 'near', 'priest']);
   });
 
   it('is none while its holder is unconscious (0 hit points, or the condition), or with no effect giving it', () => {
@@ -124,5 +126,30 @@ describe('what a player is sent of a feature aura\'s row', () => {
     const [area] = featureAuraAreas('m', tokens, new Map(), frame, applied(spell('enemies', { speed: 0 })));
     expect(zoneEffect(area, 0, area.grant)).toMatchObject({ tone: 'harmful', name: 'Warding Ring', source: { name: 'Warding Ring' } });
     expect(zoneEffect(area, 0, area.grant, false, true)).toMatchObject({ name: 'Warding Ring', source: { name: 'Aura' } });
+  });
+});
+
+describe('one area on a creature is one effect', () => {
+  const row = (id: string, sourceId: string, over: Partial<ActiveEffect> = {}, modifiers: Effect['modifiers'] = []) => ({
+    id, campaignId: 'c', targetTokenId: 'near', targetCharacterId: null, sourceTokenId: null, sourceCharacterId: null, appliedById: null, hidden: false, pending: false,
+    concentrationOf: null, clockTokenId: null, remainingRounds: null, control: null, controlRounds: null, setConditions: [], createdAt: new Date(0),
+    effect: { name: 'Web', source: { kind: 'area', name: 'Web', id: sourceId }, modifiers, tone: 'harmful' }, ...over,
+  }) as unknown as ActiveEffect;
+  const restrained: Effect['modifiers'] = [{ kind: 'condition', condition: 'restrained' }];
+  const gm = { isGm: true, userId: 'gm', role: 'GM' };
+  const player = { isGm: false, userId: 'u1', role: 'PLAYER' };
+  const seen: Seen = { tokenIds: new Set(['near']), sent: new Set(['near']), characterIds: new Set(), controlled: new Set(), raw: new Map() };
+  const ids = (rows: ActiveEffect[], viewer: typeof gm) => projectEffects(rows, viewer, viewer.isGm ? null : seen, new Map()).map((v) => v.id);
+
+  it('leaves out the mark of the area whose condition the creature holds', () => {
+    const rows = [row('mark', 'a1'), row('held', 'cond:bound:a1', {}, restrained)];
+    expect(ids(rows, gm)).toEqual(['held']);
+    expect(ids(rows, player)).toEqual(['held']);
+  });
+
+  it('keeps it beside another area\'s condition, a proposal, and a condition the viewer is not sent', () => {
+    expect(ids([row('mark', 'a1'), row('held', 'cond:bound:a2', {}, restrained)], gm)).toEqual(['mark', 'held']);
+    expect(ids([row('mark', 'a1'), row('held', 'cond:bound:a1', { pending: true }, restrained)], gm)).toEqual(['mark', 'held']);
+    expect(ids([row('mark', 'a1'), row('held', 'cond:bound:a1', { hidden: true }, restrained)], player)).toEqual(['mark']);
   });
 });

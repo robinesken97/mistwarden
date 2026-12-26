@@ -101,7 +101,7 @@ beforeAll(async () => {
       { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [] },
     ],
   });
-  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } });
+  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } });
   mapId = (await map('Hall')).id;
   otherMapId = (await map('Prepared')).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -241,7 +241,7 @@ describe('a line in the chat said for a sheet', () => {
       const log = await visibleLog(campaignId, ids[who], false, from, new Date());
       expect(log).toContain(`Warden ${line}`);
       expect(log).not.toMatch(TELLS);
-      expect((await linesOf(who, id))[0].metadata).toBeNull();
+      expect((await linesOf(who, id))[0].metadata).toEqual({ sheetName: 'Warden' });
     }
     expect(await visibleLog(campaignId, ids.gm, true, from, new Date())).toContain(`${NPC} ${line}`);
   });
@@ -294,7 +294,8 @@ describe('a line in the chat said for a sheet', () => {
         const as = reader === 'gm' || (reader === 'alice' && characterId === companionId) ? name : UNKNOWN;
         expect(await read(reader, id)).toEqual(both(`${as} ${line} ${as}`));
         expect(await visibleLog(campaignId, ids[reader], reader === 'gm', from, new Date())).toContain(`${as} ${line} ${as}`);
-        expect(JSON.stringify((await linesOf(reader, id))[0].metadata)).not.toContain(name);
+        // Kept with it: the name this reader's line starts with, and nothing else.
+        expect((await linesOf(reader, id))[0].metadata).toEqual({ sheetName: as });
       }
     }
   });

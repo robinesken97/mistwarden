@@ -134,7 +134,7 @@ const NOTE_TEXT = [
   '- The storehouse door is open; the cellar door is closed; the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
   '- A lantern burns by the storehouse door. Lights are in the light tools.',
   '- A fight is under way: the initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
-  '- The log holds one roll of each kind, among them a natural 20, a roll with advantage and a secret roll only you see, and a few sample messages.',
+  '- The log holds one roll of each kind, among them a Natural 20, a roll with advantage and a secret roll only you see, and a few sample messages.',
   '- Show the Practice notice to your players from Handouts.',
   '- Practice Hero is a sample 5E character with darkvision. On the sheet, the Moonwater Flask in the inventory comes from the campaign\'s Item Library, which changed since: the sheet offers to apply the change. The Hearth Spark spell comes from the campaign\'s Spell Library.',
   '- Library › Items holds the campaign\'s own items: the Ferry Lantern (mundane), the Moonwater Flask (magic, uncommon) and the Sealed Letter, hidden from players until a character of theirs holds it. Library › Spells holds the Hearth Spark.',

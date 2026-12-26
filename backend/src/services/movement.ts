@@ -57,10 +57,8 @@
 
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { hexDistance, isHexGrid, squareOrigin, straightDirection, tokenCentre, type GridFrame } from '../utils/tokenCentre';
+import { hexDistance, isHexGrid, straightDirection, type GridFrame } from '../utils/tokenCentre';
 import { targetContext } from '../utils/rules/targetContext';
-import type { FogState } from '../types/walls';
-import { GRID_FRAME_SELECT } from '../validators/maps';
 import { cellKey, cheapestCostFt, difficultCellSet, movementBudgetFt, movementRule, pathCostFt, straightPath, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -68,13 +66,13 @@ import { coupledIds } from '../utils/mounts';
 import { currentHpInPlay } from '../utils/characterHp';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { FogTooLargeError, loadFogState, type Token } from '../websocket/shared';
+import { type Token } from '../websocket/shared';
 import { areaDifficultCells, areaIsMagical, areaMovementCosts } from '../utils/areaGeometry';
 import { frameOf } from './areaZones';
 import { economyOf, getState, type CombatState, type StraightWalk, type TurnEconomy } from '../websocket/initiativeState';
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
-import { moveKinds, readMovers, turnSpeed } from './creatureSpeeds';
+import { moveKinds, readMovers, turnSpeed, type Mover } from './creatureSpeeds';
 import { changeEconomy, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
@@ -105,11 +103,8 @@ function withWalk({ straight: _before, ...e }: TurnEconomy, walk: StraightWalk |
 
 const turnOf = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
 
-/**
- * What one player has of the table: `sent` the tokens they are sent, `shown` those of them the map's manual fog leaves on
- * their screen. The fog is laid over the map by their page, which holds the token under it.
- */
-interface Shown { sent: ReadonlySet<string>; shown: ReadonlySet<string> }
+/** The tokens one player is sent (services/effects.ts seenBy): none under the map's painted fog but their own. */
+type Shown = ReadonlySet<string>;
 
 /** What a move is judged by besides the map, read before its lock (moveSight). */
 export interface MoveSight {
@@ -130,37 +125,6 @@ const traitText = (statBlock: unknown): string => {
 const entersSpaces = (statBlock: unknown): boolean => /can (?:enter|occupy) (?:a hostile creature['’]s|another creature['’]s|Large or smaller creatures['’]) space/i.test(traitText(statBlock));
 /** Whether a stat block lets others stop in its creature's space (Swarm, Ooze Cube). */
 const sharesSpace = (statBlock: unknown): boolean => /occupy another creature['’]s space and vice versa|other creatures can enter the space/i.test(traitText(statBlock));
-
-/** The tokens the map's manual fog covers for a player who does not control them, by the square the page asks (frontend map/coords.ts tokenFogCell). */
-export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknown }, tokens: readonly Token[]): Set<string> {
-  if (!map.fogEnabled) return new Set();
-  let revealed: readonly boolean[] = [];
-  try {
-    revealed = loadFogState(map, map.fogData as FogState | null).revealed;
-  } catch (error) {
-    // A map too large for fog has nothing revealed: its players' whole screen is covered.
-    if (!(error instanceof FogTooLargeError)) throw error;
-  }
-  return new Set(tokens.filter((t) => {
-    if (isHexGrid(map)) {
-      const [at, o] = [tokenCentre(t, map), squareOrigin(map)];
-      const cell = (px: number, count: number) => Math.min(Math.max(Math.floor(px / map.gridSize), 0), count - 1);
-      return !revealed[cell(at.y - o.y, map.height) * map.width + cell(at.x - o.x, map.width)];
-    }
-    const { width, height } = footprint(t);
-    const [col, up] = [Math.ceil(t.position.x + width / 2) - 1, Math.ceil(t.position.y + height / 2) - 1];
-    return !revealed[(map.height - 1 - up) * map.width + col];
-  }).map((t) => t.id));
-}
-
-/** `underFog` of the map the campaign is showing, the only one a player is sent. */
-export async function underFogNow(campaignId: string): Promise<Set<string>> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
-  const map = campaign?.currentMapId
-    ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } })
-    : null;
-  return map ? underFog(map, readTokens(map.tokens)) : new Set();
-}
 
 type Sheets = ReadonlyMap<string, { hp?: unknown } | null>;
 
@@ -191,17 +155,16 @@ export const deadTokens = async (campaignId: string, tokens: readonly Token[]): 
 export async function moveSight(campaignId: string, mapId: string, by: { userId?: string; role?: string }, moving: readonly string[]): Promise<MoveSight | null> {
   const state = getState(campaignId);
   if (!state.active || !state.currentTokenId) return null;
-  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true, campaign: { select: { automation: true } } } });
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, campaign: { select: { automation: true } } } });
   const tokens = readTokens(map?.tokens);
   const acting = tokens.find((t) => t.id === state.currentTokenId);
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const [seen, sheets] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens)]);
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
-  const fogged = underFog(map, tokens);
-  const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, { sent: s.sent, shown: new Set([...s.sent].filter((id) => s.controlled.has(id) || !fogged.has(id))) }]));
+  const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, s.sent]));
   return {
-    mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? { sent: new Set(), shown: new Set() },
+    mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? new Set<string>(),
     players: [...shown.values()],
     dead: deadAmong(tokens, sheets),
     enters: entersSpaces(own ? (await formCreatureOf(own))?.statBlock ?? acting.statBlock : acting.statBlock),
@@ -242,6 +205,8 @@ function cellsOf(t: Token): string[] {
 export interface MoveNotice { tokenId: string; text: string }
 
 export const SPACE_TAKEN = 'Another creature stands there: a move cannot end in its space';
+/** What a player reads where only something the DM keeps to themselves stops the move (as services/turnEconomy.ts `It cannot act now`). */
+const MOVE_STOPPED = 'It cannot move there now';
 
 /**
  * Check the acting combatant's move against its budget and count it, in one
@@ -292,14 +257,15 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     });
     return kept.ok && own ? { reserved: { campaignId, tokenId: token.id, feet: 0, turn: turnOf(getState(campaignId)), kind: 'walk', ...(was && { was }) } } : free;
   }
-  const { speeds, strides } = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
+  const mover = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
+  const { strides } = mover;
   const feetPerSquare = map.feetPerSquare || 5;
   const hex = isHexGrid(map);
 
   // Other creatures' spaces.
   const others = sight ? standsInTheWay(next, before, after, sight.dead, feetPerSquare) : [];
   const meets = (at: { x: number; y: number }, t: Token) => (hex ? hexDistance(at, t.position, map) === 0 : overlaps(at, footprint(token), t.position, footprint(t)));
-  const shownTo = (player: Shown, t: Token) => t.visible !== false && player.shown.has(t.id);
+  const shownTo = (player: Shown, t: Token) => t.visible !== false && player.has(t.id);
   // One it stood in already is left as it is while the token only rises or sinks.
   const inTheEnd = sight && !sight.enters
     ? others.filter((t) => !sharesSpace(t.statBlock) && !ownTiny(token, t, { feetPerSquare }) && meets(to, t) && (shifted || !sameHeight(token, t, feetPerSquare)))
@@ -307,8 +273,8 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   if (inTheEnd.some((t) => !sight!.mover || shownTo(sight!.mover, t)) && getState(campaignId).currentTokenId === token.id) return { refused: SPACE_TAKEN };
   const way = straightPath(token.position, to);
   const crossed = hex ? [] : others.filter((t) => way.some((cell) => meets(cell, t)));
-  // The feet moved are read by every player who is sent the mover, in the fog too: a creature one of them does not see would show in them.
-  const readers = sight ? [...sight.players.filter((p) => p.sent.has(token.id)), ...(sight.mover ? [sight.mover] : [])] : [];
+  // The feet moved are read by every player who is sent the mover: a creature one of them does not see would show in them.
+  const readers = sight ? [...sight.players.filter((p) => p.has(token.id)), ...(sight.mover ? [sight.mover] : [])] : [];
   const counts = (t: Token) => readers.every((p) => shownTo(p, t));
   const names = (list: Token[]) => list.map((t) => tokenDisplayName(t)).join(', ');
   const uncounted = crossed.filter((t) => !counts(t) && !inTheEnd.includes(t));
@@ -350,19 +316,25 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     const state = getState(campaignId);
     // The turn passed while this read: the move is no longer its own.
     if (state.currentTokenId !== token.id) return null;
-    const kinds = moveKinds(speeds, e.moving, token.conditions).map((k) => {
-      const left = k.speed === null ? Infinity : Math.max(0, movementBudgetFt(k.speed, e) - e.movementFt);
-      return { ...k, feet: moveCost(k.slowed), left };
-    });
-    // The first that reaches; where none does, the one that comes nearest is the one refused.
-    const used = kinds.find((k) => k.feet <= k.left) ?? kinds.reduce((best, k) => (k.left - k.feet > best.left - best.feet ? k : best));
+    const usedOf = ({ speeds, conditions }: Pick<Mover, 'speeds' | 'conditions'>) => {
+      const kinds = moveKinds(speeds, e.moving, conditions).map((k) => {
+        const left = k.speed === null ? Infinity : Math.max(0, movementBudgetFt(k.speed, e) - e.movementFt);
+        return { ...k, feet: moveCost(k.slowed), left };
+      });
+      // The first that reaches; where none does, the one that comes nearest is the one refused.
+      return kinds.find((k) => k.feet <= k.left) ?? kinds.reduce((best, k) => (k.left - k.feet > best.left - best.feet ? k : best));
+    };
+    const used = usedOf(mover);
     ({ feet, kind } = used);
     if (feet <= 0) return null;
     turn = turnOf(state);
     if (feet > used.left) {
+      // A player reads the feet they know of; where only something the DM hides stops the move, no more than that.
+      const said = sight?.mover ? usedOf(mover.told) : used;
+      if (said.feet <= said.left) return MOVE_STOPPED;
       const dragging = times > 1 ? '. Dragging a creature costs double' : '';
-      const around = feet > cost(used.slowed, new Set(), new Map()) * times ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
-      return `That is ${feet} ft, ${used.left} ft left this turn${dragging}${around}`;
+      const around = said.feet > cost(said.slowed, new Set(), new Map()) * times ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
+      return `That is ${said.feet} ft, ${said.left} ft left this turn${dragging}${around}`;
     }
     was = e.straight;
     return withWalk({ ...e, movementFt: Math.min(10000, e.movementFt + feet) }, walk(e));
@@ -382,8 +354,10 @@ export function releaseMove(move: ReservedMove | null): void {
   changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
-/** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed. Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
-export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>> | undefined> {
+type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>;
+
+/** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
+export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<{ gm: Budgets; told: Budgets } | undefined> {
   if (!state.active || movementRule(settings?.automation) === 'manual') {
     forgetFlyers(campaignId);
     return undefined;
@@ -392,11 +366,13 @@ export async function budgetsOf(campaignId: string, state: CombatState, tokens: 
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
-  return new Map([...movers].map(([id, { speeds: s, strides }]) => {
+  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides'>): Budgets => new Map([...movers].map(([id, mover]) => {
+    const { speeds: s, strides } = of(mover);
     const economy = economyOf(entries.get(id)!);
     const speed = turnSpeed(s, economy.moving);
     return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(strides && { strides: true as const }) }];
   }));
+  return { gm: budgets((m) => m), told: budgets((m) => m.told) };
 }
 
 let unhook: (() => void) | null = null;

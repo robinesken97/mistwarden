@@ -27,7 +27,8 @@ import {
 } from '../validators/game-systems';
 import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/characters';
-import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
+import { effectsLeft, endEffectsLeaving } from '../services/characterLeaving';
+import { afterLifecycle, clearEffectConditions, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { effectsOn } from '../services/effectClock';
 import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
@@ -35,8 +36,8 @@ import { tellDeath } from '../services/deathNotice';
 import { endSacredWeapon, sacredWeaponLetGo, withoutSacredWeapon } from '../services/weaponStates';
 import { cursesOnSave, tellCurses, type CursesOnSave } from '../services/itemCurses';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
-import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
-import { endAreas } from '../services/areaZones';
+import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../services/areaConcentration';
+import { endAreas, zonesAfterMark } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
 import { sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
@@ -47,6 +48,7 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { sheetKeepingTravelFields } from '../utils/travelFields';
+import { tellSecondLongRest } from '../services/longRest';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
@@ -58,12 +60,13 @@ import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { isRaging } from '../utils/rules/effects/turn';
+import { hitPointsFell, stirred } from '../services/idleTurn';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { attunementFullReason, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
 import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
-import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, sheetWithoutHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
@@ -305,7 +308,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // older version exported among them, is converted to the rebuilt sheet.
     // A sheet in the shape of a version before 1.3.0 has its older fields
     // moved where the sheet reads them first, since validation drops them.
-    const sent = sheetAsSent(finalGameSystem, data);
+    // The conditions only the DM saw go while the sheet still says which they are: validation drops the marks.
+    const sent = sheetWithoutHiddenConditions(sheetAsSent(finalGameSystem, data));
     const dataWithIdentity = applyIdentityToSheet(
       finalGameSystem,
       migrateLegacySheetFields(finalGameSystem, sent) as Record<string, unknown> | undefined,
@@ -421,7 +425,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
     return res.status(201).json({
       message: 'Character created successfully',
-      character: characterForReader(character, isGm),
+      // With its classes, as the list gives each row, so the list is right without reading again.
+      character: { ...characterForReader(character, isGm), ...classesOf(character.gameSystem, character.data) },
     });
   } catch (error) {
     if (error instanceof CharacterLimitReached) {
@@ -1006,7 +1011,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
-      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingTravelFields(withRecord, storedData) : withRecord;
+      // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
+      const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;
       return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, whole, storedData) : whole;
     };
     if (data !== undefined) {
@@ -1154,6 +1160,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
 
+    // A second long rest within 24 hours is told to the DM (services/longRest.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
+
     if (weaponLetGo && updatedCharacter.campaignId) {
       const { campaignId } = updatedCharacter;
       await bestEffort('states.sacredWeapon', () => endSacredWeapon(getSocketInstance(), campaignId, id));
@@ -1166,6 +1175,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const before = await areasOfRecast(campaignId, id, character.data, sheetData);
         if (before.length) await endAreas(getSocketInstance(), campaignId, before);
       });
+    }
+
+    // Hit points a save lowered are damage (services/idleTurn.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      if (hitPointsFell(character.data, updatedCharacter.data)) stirred(updatedCharacter.campaignId, { characterId: id });
     }
 
     // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.
@@ -1321,7 +1335,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (
       data !== undefined &&
       updatedCharacter.campaignId &&
-      !sameConditions(sheetConditions(sheetSystem, sheetAsRead(sheetSystem, character.data)), sheetConditions(sheetSystem, updatedCharacter.data))
+      !(sameConditions(sheetConditions(sheetSystem, sheetAsRead(sheetSystem, character.data)), sheetConditions(sheetSystem, updatedCharacter.data))
+        && sameConditions(hiddenSheetConditions(character.data), hiddenSheetConditions(updatedCharacter.data)))
     ) {
       try {
         if ((await tokensFollowSheetConditions(updatedCharacter.id)).length > 0) {
@@ -1428,6 +1443,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
       // Whom its tokens name it to changed too (services/sheetHp.ts sheetIdsSentTo).
       await resendSheetNames(sheetCampaignId);
+      await bestEffort('zones after a changed NPC mark', () => zonesAfterMark(getSocketInstance(), sheetCampaignId, updatedCharacter.id));
     }
 
     return res.status(200).json({
@@ -1712,17 +1728,16 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
 
     // Off every member's list as it goes, so no list names a character that
     // is not there, and the campaign's open pages take it off their roster.
-    const ended: EndedRow[] = [];
-    const deletedFrom = await prisma.$transaction(async (tx) => {
+    const { deletedFrom, effects } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       await removeFromEveryMemberCharacters(tx, id);
       // The effects on it would go with it (the database's cascade), and the casters who held them would never hear.
-      await endRows(tx, { targetCharacterId: id }, ended);
+      const effects = await endEffectsLeaving(tx, { id });
       await tx.character.delete({ where: { id } });
-      return held?.campaignId ?? null;
+      return { deletedFrom: held?.campaignId ?? null, effects };
     });
     if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
-    await endConcentrationOfEffects(ended);
+    await effectsLeft(effects);
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1821,14 +1836,13 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     if (unassigning) {
       // Out of the campaign the character is in as it stands under its lock,
       // and off the owner's list there, whoever asked.
-      const ended: EndedRow[] = [];
-      const { updatedCharacter, leftCampaignId, effectsEnded, forms } = await prisma.$transaction(async (tx) => {
+      const { updatedCharacter, leftCampaignId, effects, forms } = await prisma.$transaction(async (tx) => {
         const held = await holdCharacter(tx, id);
         const leftCampaignId = held?.campaignId ?? null;
         const forms = await endFormsLeaving(tx, { id });
         if (leftCampaignId) await removeFromMemberCharacters(tx, ownerId, leftCampaignId, id);
         // What was on it, and what it cast, belongs to the campaign it leaves.
-        const effectsEnded = leftCampaignId ? await endEffectsOfCharacter(id, leftCampaignId, tx, ended) : 0;
+        const effects = await endEffectsLeaving(tx, { id });
         const updatedCharacter = await tx.character.update({
           where: { id },
           data: { campaignId: null, levelUpApproved: false },
@@ -1842,12 +1856,11 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
             },
           },
         });
-        return { updatedCharacter, leftCampaignId, effectsEnded, forms };
+        return { updatedCharacter, leftCampaignId, effects, forms };
       });
 
       if (leftCampaignId) await announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
-      if (leftCampaignId) await afterLifecycle(leftCampaignId, 'character unassigned', effectsEnded);
-      await clearEffectConditions(ended);
+      await effectsLeft(effects);
       await formsLeft(forms);
 
       return res.status(200).json({
@@ -1907,13 +1920,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
     // from another campaign, or from none, it leaves the GM's Notes
     // behind: they are the last GM's, and the owner may be this
     // campaign's GM.
-    const ended: EndedRow[] = [];
-    const { updatedCharacter, fromCampaignId, effectsEnded, forms } = await prisma.$transaction(async (tx) => {
+    const { updatedCharacter, fromCampaignId, effects, forms } = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       const fromCampaignId = held?.campaignId ?? null;
       if (fromCampaignId && fromCampaignId !== campaignId) await removeFromMemberCharacters(tx, userId, fromCampaignId, id);
       const forms = fromCampaignId !== campaignId ? await endFormsLeaving(tx, { id }) : [];
-      const effectsEnded = fromCampaignId && fromCampaignId !== campaignId ? await endEffectsOfCharacter(id, fromCampaignId, tx, ended) : 0;
+      const effects = fromCampaignId !== campaignId ? await endEffectsLeaving(tx, { id }) : [];
       await addToMemberCharacters(tx, userId, campaignId, id);
       if (fromCampaignId !== campaignId) {
         await clearGmNotes(tx, id);
@@ -1934,13 +1946,12 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
           },
         },
       });
-      return { updatedCharacter, fromCampaignId, effectsEnded, forms };
+      return { updatedCharacter, fromCampaignId, effects, forms };
     });
 
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) await announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
-    if (fromCampaignId && fromCampaignId !== campaignId) await afterLifecycle(fromCampaignId, 'character moved', effectsEnded);
-    await clearEffectConditions(ended);
+    await effectsLeft(effects);
     await formsLeft(forms);
     await announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps

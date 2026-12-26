@@ -3,6 +3,9 @@
  * written by hand after backend/src/services/combatEventView.ts, as pages/dev/eventSample.ts writes its own.
  */
 
+import { sheetBlocks, type SheetLine } from '../sheetLines';
+import { lineText } from '@/utils/logLine';
+import { castText } from '@/utils/sheetMechanics';
 import { describe, expect, it } from 'vitest';
 import { sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
 import type { DiceRolledEvent, Token } from '@/types';
@@ -14,7 +17,7 @@ import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { eventEntry, type LogViewer } from '../eventEntry';
 import { logBlocks } from '../logBlocks';
 import type { LogBlock, LogGroup, LogRow, LogSaid } from '../model';
-import { rollEntry, savedRollSymbol } from '../rollEntry';
+import { namedIn, rollEntry, savedRollSymbol } from '../rollEntry';
 
 const token = (id: string) => ({ id }) as Token;
 const DM: LogViewer = { isGm: true, lookup: token, controls: () => false };
@@ -66,6 +69,16 @@ describe('an attack', () => {
     const roll = { rollId: null, total: 20, face: 15, dice: [{ name: 'Bless', dice: '1d4', total: 3 }, { name: 'Bane', dice: '-1d4', total: -2 }, { dice: '1d4', total: 1 }] };
     const { details } = eventEntry('k', event({ roll, targets: [target('bandit', { outcome: 'hit' })] }), [], PLAYER).rows[0];
     expect(details?.kind === 'attack' && details.toHit?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
+  });
+
+  it('says what a roll is made of in place of the sentence that names the same', () => {
+    const bless = { label: 'Bless', amount: 0, kind: 'spell' as const, dice: '1d4' };
+    const terms = [{ label: 'Strength', amount: 3, kind: 'ability' as const, key: 'strength' }, { label: 'Proficiency', amount: 2, kind: 'proficiency' as const }, bless];
+    const more = { roll: { rollId: 'hit', total: 25, face: 17, mode: 'advantage' as const, dice: [{ name: 'Bless', dice: '1d4', total: 3 }, { name: 'Bane', dice: '-1d4', total: -2 }] } };
+    const hit = (r: DiceRolledEvent) => { const { details } = one(attack({ outcome: 'hit' }, more), [r, bladeRoll]); return details?.kind === 'attack' ? details.toHit : null; };
+    expect(hit({ ...attackRoll, terms })).toMatchObject({ parts: terms, added: [{ text: 'Bane -2' }] });
+    expect(hit(attackRoll)?.parts).toBeUndefined();
+    expect(hit(attackRoll)?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
   });
 
   it('opens to a ledger whose dice are the equation, a dropped die marked', () => {
@@ -328,6 +341,55 @@ describe('healing, effects, casts', () => {
     expect(step.rows).toMatchObject([{ name: { text: 'Misty Step' }, second: [{ kind: 'text', text: 'Cast' }], middle: { show: null, caption: { text: '2nd level' } }, result: null, details: null }]);
   });
 
+  it('says what a told cast came from and was cast with, to everybody, once', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fog Cloud', slotLevel: 1, from: 'Relic', ritual: true }, options: ['Overchannel'] });
+    for (const viewer of [PLAYER, DM]) {
+      const [row] = eventEntry('k', cast, [], viewer).rows;
+      expect(row.second.map((p) => 'text' in p && p.text)).toEqual(['Cast', 'Relic', 'Ritual', 'Overchannel']);
+      expect(row.details).toBeNull();
+    }
+  });
+
+  it('stands a told cast and the damage and healing rolled for it in one entry', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 } });
+    const damage = roll('d', '2d6', [[4, 6], [5, 6]], { kind: 'damage', purpose: 'Fireball damage', combatEventId: 'e' }, [{ expression: '2d6', type: 'fire' }]);
+    const heal = roll('h', '1d8+3', [[5, 8]], { kind: 'heal', purpose: 'Fireball healing (3rd level)', combatEventId: 'e' });
+    const entry = eventEntry('k', cast, [heal, damage], PLAYER);
+    expect(entry.dmOnly).toBe(false);
+    expect(entry.rows).toMatchObject([
+      { name: { text: 'Fireball' }, second: [{ text: 'Cast' }], middle: { caption: { text: '3rd level' } }, result: { value: 9, of: 'damage', types: [{ type: 'fire' }] }, details: { kind: 'roll', of: 'damage', roll: { total: 9 } } },
+      { name: { text: 'Fireball' }, second: [{ text: 'Healing' }], result: { value: 8, of: 'heal' }, details: { kind: 'roll', of: 'heal' } },
+    ]);
+    expect(entry.rows.map((r) => r.key)).toEqual(['k:head', 'k:head:2']);
+    // A roll nobody else was sent keeps its mark, the cast being public.
+    expect(eventEntry('k', cast, [{ ...damage, secret: true }], DM).dmOnly).toBe(true);
+  });
+
+  it('puts a total typed from real dice into its told cast\'s row', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 } });
+    const line: SheetLine = { kind: 'line', key: 'l', who: 'Brann', text: `Brann ${lineText('rolls', 'Fireball', 'typed', '8d6 = 27')}`, at: '2026-12-22T20:16:30.000Z', userId: 'u' };
+    const entries = sheetBlocks([{ key: 'e', kind: 'event', event: cast, rolls: [] }, line], DM).flatMap((b) => (b.kind === 'group' ? b.entries : []));
+    expect(entries).toHaveLength(1);
+    expect(entries[0].rows).toMatchObject([{ second: [{ text: 'Cast' }, { text: 'typed' }], middle: { show: { expression: '8d6' }, caption: { text: '3rd level' } }, result: { value: 27 } }]);
+  });
+
+  it('gives a typed total to the cast before it, never to one made after', () => {
+    const cast = (key: string, at: string) => ({ key, kind: 'event' as const, event: event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 }, createdAt: at }), rolls: [] });
+    const typedAt = (key: string, total: number, at: string): SheetLine => ({ kind: 'line', key, who: 'Brann', text: `Brann ${lineText('rolls', 'Fireball', 'typed', `8d6 = ${total}`)}`, at, userId: 'u' });
+    const all = [cast('first', '2026-12-22T20:00:00.000Z'), typedAt('a', 27, '2026-12-22T20:00:20.000Z'), cast('second', '2026-12-22T20:02:00.000Z'), typedAt('b', 14, '2026-12-22T20:02:20.000Z')];
+    const totals = (until: number) => sheetBlocks(all.slice(0, until), DM).flatMap((b) => (b.kind === 'group' ? b.entries : []))
+      .map((e) => [e.key, ...e.rows.map((r) => (r.result?.kind === 'figure' ? r.result.value : null))]);
+    expect(totals(2)).toEqual([['first', 27]]);
+    expect(totals(3)).toEqual([['first', 27], ['second', null]]);
+    expect(totals(4)).toEqual([['first', 27], ['second', 14]]);
+  });
+
+  it('words a cast\'s second roll by its kind', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 } });
+    const damage = (id: string) => roll(id, '2d6', [[4, 6], [5, 6]], { kind: 'damage', purpose: 'Fireball damage', combatEventId: 'e' });
+    expect(eventEntry('k', cast, [damage('a'), damage('b')], PLAYER).rows.map((r) => r.second)).toMatchObject([[{ text: 'Cast' }], [{ text: 'Damage' }]]);
+  });
+
   it('puts an effect beside its target', () => {
     const row = one(event({ kind: 'effect', against: null, spell: { id: null, name: 'Bless' }, targets: [target('odo', { consequences: [{ kind: 'effect', name: 'Bless', status: 'applied' }] })] }), [], PLAYER);
     expect(row).toMatchObject({ states: [{ kind: 'effect', text: 'Bless', status: 'set' }], middle: null, result: null });
@@ -349,7 +411,7 @@ describe('a plain roll', () => {
   it('shows a check\'s die, what is added and the total', () => {
     expect(plain(roll('r', '1d20+5', [[12, 20]], { kind: 'check', label: 'Perception' }))).toMatchObject({
       ring: { symbol: { kind: 'skill', name: 'Perception' } }, name: { text: 'Perception' }, second: [{ kind: 'text', text: 'Check' }],
-      middle: { show: { kind: 'die', die: { value: 12 }, figure: '+5' }, caption: { text: 'bonus' } }, result: { value: 17, of: 'total' }, tint: null,
+      middle: { show: { kind: 'die', die: { value: 12 }, figure: '+5' }, caption: null }, result: { value: 17, of: 'total' }, tint: null,
     });
   });
 
@@ -383,15 +445,15 @@ describe('a plain roll', () => {
     expect(plain(roll('r', '1d6*3', [[4, 6]])).details).toMatchObject({ roll: { terms: [], total: 12 } });
   });
 
-  it('calls nothing a bonus where the formula is no plain sum or takes the die off', () => {
+  it('shows what is added without a word under the die', () => {
     const middle = (expression: string, ...faces: Array<[number, number]>) => plain(roll('r', expression, faces)).middle;
     const term = (expression: string) => ({ show: { kind: 'term', expression }, caption: null, mode: null });
     expect(middle('1d6*3', [4, 6])).toEqual(term('1d6*3'));
     expect(middle('1d6/2', [4, 6])).toEqual(term('1d6/2'));
     expect(middle('10-1d4', [3, 4])).toEqual(term('-1d4 + 10'));
     expect(middle('1d8-1d4', [6, 8], [3, 4])).toEqual(term('1d8 - 1d4'));
-    expect(middle('1d6+3', [4, 6])).toEqual({ show: { kind: 'die', die: { faces: 6, value: 4 }, figure: '+3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null });
-    expect(middle('1d20-1d4', [12, 20], [3, 4])).toEqual({ show: { kind: 'die', die: { faces: 20, value: 12 }, figure: '-3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null });
+    expect(middle('1d6+3', [4, 6])).toEqual({ show: { kind: 'die', die: { faces: 6, value: 4 }, figure: '+3' }, caption: null, mode: null });
+    expect(middle('1d20-1d4', [12, 20], [3, 4])).toEqual({ show: { kind: 'die', die: { faces: 20, value: 12 }, figure: '-3' }, caption: null, mode: null });
   });
 
   it('failed by a condition has no dice', () => {
@@ -402,7 +464,7 @@ describe('a plain roll', () => {
   it('takes a slot from the label alone', () => {
     const cure = (label: string) => plain(roll('r', '1d8+3', [[6, 8]], { kind: 'heal', label }));
     expect(cure('Cure Wounds (1st level, WIS +3)')).toMatchObject({ ring: { symbol: { kind: 'spell', name: 'Cure Wounds' }, tone: 'helps' }, middle: { caption: { text: '1st level', slot: true } }, details: { roll: { added: [{ text: 'WIS +3' }] } } });
-    expect(cure('Cure Wounds').middle?.caption).toEqual({ text: 'bonus', tone: 'muted' });
+    expect(cure('Cure Wounds').middle?.caption).toBeNull();
   });
 
   it('never says whether an attack hit, and calls its damage rolled', () => {
@@ -591,5 +653,99 @@ describe('a try to break free', () => {
   it('is a check with its total where no DC is told, a grapple with its skill', () => {
     expect(tried(7, 'Escape').result).toMatchObject({ kind: 'figure', value: 7, of: 'total' });
     expect(tried(7, 'Escape', 'Escape (Athletics)')).toMatchObject({ ring: { symbol: { kind: 'skill', name: 'Athletics' } }, middle: { caption: { text: 'Athletics check' } } });
+  });
+});
+
+describe('a sheet line among rolls and events', () => {
+  const line = (who: string, text: string, more: Partial<SheetLine> = {}): SheetLine => ({ kind: 'line', key: 'l', who, text: `${who} ${text}`, at: '2026-12-22T20:14:30.000Z', userId: 'u', ...more });
+  const said = (l: SheetLine): LogSaid => ({ kind: 'system', key: l.key, at: l.at, text: l.text });
+  const ofGoblin = (more: Partial<DiceRolledEvent> = {}) => roll('r', '1d20', [[5, 20]], { characterName: 'Goblin', fight: { round: 2, turn: { tokenId: 'gob', name: 'Goblin' }, tokenId: 'gob' }, ...more });
+  const draw = (r: DiceRolledEvent, l: SheetLine) => sheetBlocks([{ key: 'r', kind: 'roll', roll: r }, l], DM, undefined, [said(l)]);
+  const groupsOf = (all: LogBlock[]) => all.filter((b): b is LogGroup => b.kind === 'group');
+  const roundsOf = (all: LogBlock[]) => all.flatMap((b) => (b.kind === 'round' ? [b.round] : []));
+
+  it('takes a turn over only where it names the caster', () => {
+    const all = draw(ofGoblin(), line('Mira', castText('Shield', { level: 1 })));
+    expect(groupsOf(all).map((g) => g.head?.name.text)).toEqual(['Goblin', 'Mira']);
+    expect(roundsOf(all)).toEqual([2]);
+    expect(groupsOf(draw(ofGoblin(), line('Goblin', castText('Shield', { level: 1 }))))).toHaveLength(1);
+  });
+
+  it('takes no fight over after the gap', () => {
+    const all = draw(ofGoblin(), line('Goblin', castText('Shield', { level: 1 }), { at: '2026-12-23T00:14:00.000Z' }));
+    expect(roundsOf(all)).toEqual([2, null]);
+  });
+
+  it('keeps one head over a cast and the check that follows it', () => {
+    const viewer = { ...DM, rolledBy: () => ({ shown: null, said: '' }) };
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Bless', slotLevel: 1 } });
+    const check = roll('c', '1d20', [[5, 20]], { timestamp: '2026-12-22T20:14:10.000Z', fight: { round: 2, turn: { tokenId: 'brann', name: 'Brann' }, tokenId: 'brann' } });
+    expect(groupsOf(logBlocks([{ key: 'e', kind: 'event', event: cast, rolls: [] }, { key: 'c', kind: 'roll', roll: check }], viewer))).toHaveLength(1);
+  });
+
+  it('is as secret as the line it stands for', () => {
+    const [group] = groupsOf(draw(ofGoblin({ secret: true }), line('Goblin', castText('Shield', { level: 1 }), { secret: true })));
+    expect(group.entries).toHaveLength(2);
+    expect(group.head?.dmOnly).toBe(true);
+  });
+
+  it('draws only the roll the server has none of', () => {
+    const served = roll('h', '8d6', Array.from({ length: 8 }, () => [3, 6] as [number, number]), { characterName: 'Brann', purpose: 'Vampiric Touch Damage (3rd level)', kind: 'damage', label: 'Vampiric Touch', timestamp: '2026-12-22T20:14:30.000Z' });
+    const all = draw(served, line('Brann', castText('Vampiric Touch', { level: 3 }, `8d6 = ${served.result} · heals 1d8+3 = 9`), { keep: true }));
+    expect(all.filter((b) => b.kind === 'system')).toEqual([]);
+    expect(groupsOf(all).flatMap((g) => g.entries.flatMap((e) => e.rows.map((r) => r.result?.kind === 'figure' && r.result.value)))).toEqual([served.result, 9]);
+  });
+
+  it('draws a typed total as a row where the server has no roll for it', () => {
+    const l = line('Brann', castText('Fireball', { level: 3 }, '8d6 = 27', ['typed']), { keep: true });
+    const all = sheetBlocks([l], DM, undefined, [said(l)]);
+    expect(all.filter((b) => b.kind === 'system')).toEqual([]);
+    expect(groupsOf(all)).toHaveLength(1);
+  });
+});
+
+describe('what a roll is made of', () => {
+  const wisdom = { label: 'Wisdom', amount: 3, kind: 'ability' as const, key: 'wisdom' };
+  const parts = (purpose: string, label: string, terms: DiceRolledEvent['terms']) => {
+    const { details } = plain(roll('t', '1d20+3', [[14, 20]], { kind: 'check', purpose, label, terms }));
+    return details?.kind === 'roll' ? details.roll?.parts : 'no roll';
+  };
+
+  it('leaves out what the row says already, what has no name and what adds nothing', () => {
+    expect(parts('Perception Check', 'Perception', [wisdom])).toEqual([wisdom]);
+    expect(parts('Perception Check', 'Perception', [wisdom, { label: 'Proficiency', amount: 0, kind: 'proficiency' }])).toEqual([wisdom]);
+    expect(parts('Wisdom Check', 'Wisdom', [wisdom])).toBeUndefined();
+    expect(parts('Perception Check', 'Perception', [{ label: 'Other', amount: 3 }])).toBeUndefined();
+    expect(parts('Perception Check', 'Perception', undefined)).toBeUndefined();
+  });
+
+  it('reads a stored roll whose key or effect name would be a broken pattern', () => {
+    const odd = { ...wisdom, key: '(' };
+    expect(parts('Wisdom Check', 'Wisdom', [odd])).toEqual([odd]);
+    const { details } = plain(roll('t', '1d8+4', [[8, 5]], { kind: 'heal', purpose: 'Cure Wounds healing (WIS +3, +1 Banner +1)', label: 'Cure Wounds (WIS +3, +1 Banner +1)', terms: [wisdom, { label: '+1 Banner', amount: 1, kind: 'item', key: 'wondrous' }] }));
+    expect(details).toMatchObject({ roll: { parts: [wisdom, { label: '+1 Banner' }] } });
+    expect(namedIn([wisdom], '+1 Banner +1')).toBe(false);
+    expect(namedIn([wisdom], 'WIS +3')).toBe(true);
+  });
+
+  const die = (label: string, dice: string) => ({ label, amount: 0, kind: 'effect' as const, dice });
+  const listed = (entry: DiceRolledEvent) => { const { details } = plain(entry); return details?.kind === 'roll' ? details.roll?.parts : 'no roll'; };
+
+  it('gives each source its own die, from the last one back, with what it showed', () => {
+    const terms = [wisdom, die('Bless', '1d4'), die('Guidance', '1d4'), die('Bane', '-1d4')];
+    expect(listed(roll('t', '1d20+1d4+1d4-1d4+3', [[14, 20], [3, 4], [1, 4], [2, 4]], { kind: 'check', label: 'Perception', terms })))
+      .toEqual([wisdom, { ...terms[1], rolled: 3 }, { ...terms[2], rolled: 1 }, { ...terms[3], rolled: -2 }]);
+    // The weapon's own d4 stands first: the effect's is the one after it.
+    expect(listed(roll('t', '1d4+1d4+3', [[4, 4], [1, 4]], { kind: 'damage', terms: [wisdom, die('Hex', '1d4')] }))).toEqual([wisdom, { ...die('Hex', '1d4'), rolled: 1 }]);
+  });
+
+  it('names a damage type only where the damage has several, and a flat number\'s only where one type has any', () => {
+    const smite = die('Divine Smite', '2d8');
+    const several = (expression: string, types: Array<'slashing' | 'radiant'>) => listed(roll('t', expression, [[5, 8], [6, 8], [3, 8]], { kind: 'damage', terms: [wisdom, smite] },
+      expression.split(/\+(?=2d8)/).map((e, i) => ({ expression: e, type: types[i] }))));
+    expect(several('1d8+3+2d8', ['slashing', 'radiant'])).toEqual([{ ...wisdom, type: 'slashing' }, { ...smite, rolled: 9, type: 'radiant' }]);
+    expect(several('1d8+3+2d8', ['slashing', 'slashing'])).toEqual([wisdom, { ...smite, rolled: 9 }]);
+    expect(listed(roll('t', '1d8+1+2', [[5, 8]], { kind: 'damage', terms: [wisdom, { label: 'Rage', amount: 0, dice: '9d9' }] }, [{ expression: '1d8+1', type: 'slashing' }, { expression: '2', type: 'fire' }])))
+      .toEqual([wisdom, { label: 'Rage', amount: 0, dice: '9d9' }]);
   });
 });

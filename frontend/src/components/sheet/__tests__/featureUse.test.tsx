@@ -16,7 +16,7 @@ import { aldric, character } from './fixtures';
 const table = vi.hoisted(() => ({ on: true, role: 'PLAYER', automation: {} as object, map: { id: 'm1' } as object | null }));
 const socket = vi.hoisted(() => ({
   healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
-  setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(),
+  setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => (table.on ? { socket } : null) }));
 vi.mock('@/contexts/CampaignContext', async (real) => ({ ...(await real<object>()), useOptionalCampaign: () => (table.on ? { campaign: { id: 'k1', automation: table.automation }, userRole: table.role, viewedMap: table.map } : null) }));
@@ -139,6 +139,50 @@ describe('healing by a feature', () => {
     expect(socket.healByFeature.mock.lastCall![0].requestId).not.toBe(first.requestId);
   });
 
+  it('Cleansing Touch asks whom and no points; none left, no Use', async () => {
+    show(of('Paladin', 14, [{ name: 'Cleansing Touch', ...uses(4, 1) }]));
+    await openWindow('Use Cleansing Touch');
+    const dialog = within(screen.getByRole('dialog', { name: 'Cleansing Touch' }));
+    expect(dialog.queryByRole('textbox')).toBeNull();
+    await userEvent.click(dialog.getByRole('button', { name: 'Use' }));
+    expect(socket.healByFeature).toHaveBeenCalledWith({ requestId: expect.any(String), characterId: 'c1', featureIndex: 0, featureName: 'Cleansing Touch', targets: [{ characterId: 'c1' }] });
+    expect(setUses).not.toHaveBeenCalled();
+    cleanup();
+    show(of('Paladin', 14, [{ name: 'Cleansing Touch', ...uses(4, 4) }]));
+    expect(button('Use Cleansing Touch')).toBeDisabled();
+  });
+
+  it('Cleansing Touch: which spell ends is picked by name where the server asks, with the answer given before it', async () => {
+    const spells = [{ id: 'e1', name: 'Bless' }, { id: 'e2', name: 'Longstrider' }];
+    show(of('Paladin', 14, [{ name: 'Cleansing Touch', ...uses(4, 1) }]));
+    await openWindow('Use Cleansing Touch');
+    socket.healByFeature.mockResolvedValueOnce({ ok: false, ask: 'range', error: 'It may be out of reach' })
+      .mockResolvedValueOnce({ ok: false, ask: 'spell', error: 'No spell to be seen harms the target: choose the one to end', spells });
+    await userEvent.click(button('Use'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Use anyway' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('choose the one to end.');
+    expect(screen.queryByRole('button', { name: 'Use anyway' })).toBeNull();
+    const [asked] = socket.healByFeature.mock.lastCall!;
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Longstrider' }));
+    await userEvent.click(button('End spell'));
+    expect(socket.healByFeature).toHaveBeenLastCalledWith({ ...asked, anyway: true, spell: 'e2', requestId: expect.any(String) });
+    expect(socket.healByFeature.mock.lastCall![0].requestId).not.toBe(asked.requestId);
+  });
+
+  it('Draconic Presence has a button for awe and one for fear, off with too few points; its cost is the server\'s to take', async () => {
+    const sorcerer = (used: number) => of('Sorcerer', 18, [{ name: 'Draconic Presence' }, { name: 'Sorcery Points', ...pool(18, used) }], { classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }] });
+    socket.emitEffectApply.mockResolvedValue({ ok: true });
+    show(sorcerer(0));
+    expect(button('Use Draconic Presence (Awe)')).toHaveTextContent('Awe');
+    await userEvent.click(button('Use Draconic Presence (Fear)'));
+    expect(socket.emitEffectApply).toHaveBeenCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', dice: 'screen', effect: expect.objectContaining({ name: 'Draconic Presence (Fear)', concentration: true }) });
+    expect(setUses).not.toHaveBeenCalled();
+    cleanup();
+    show(sorcerer(14));
+    expect(button('Use Draconic Presence (Awe)')).toBeDisabled();
+  });
+
   it('says a refusal, and sends the same id again where no answer came', async () => {
     socket.healByFeature.mockResolvedValue({ ok: false, error: 'No answer from the server.', local: true });
     show(fighter);
@@ -207,6 +251,13 @@ describe('Channel Divinity', () => {
     expect(socket.turnUndead).toHaveBeenCalledTimes(1);
     await userEvent.click(button('Use Channel Divinity'));
     expect(setUses).toHaveBeenLastCalledWith(0, 'Channel Divinity', 1);
+  });
+
+  it('stands there for a cleric as the builder writes it, under the name of the class table', async () => {
+    show(of('Cleric', 2, [{ name: 'Channel Divinity (1/rest)', ...uses(1), origin: { kind: 'class', owner: 'Cleric', level: 2 } }, { name: 'Channel Divinity: Preserve Life', cost: { from: 'Channel Divinity' }, origin: { kind: 'subclass', owner: 'Life Domain', level: 2 } }]));
+    await userEvent.click(button(/^Channel Divinity \(1\/rest\)/));
+    await userEvent.click(button('Turn Undead'));
+    expect(socket.turnUndead).toHaveBeenCalledTimes(1);
   });
 
   it('is off without a use left for a player, not for the DM, and absent without a token', () => {
@@ -451,5 +502,136 @@ describe('Update features', () => {
     show(fighter, { onChoicesChanged: undefined });
     fireEvent.click(button('Sheet menu'));
     expect(screen.queryByRole('menuitem', { name: 'Update features' })).toBeNull();
+  });
+});
+
+describe('the states of features', () => {
+  const holy = (used = 0) => of('Paladin', 20, [{ name: 'Holy Nimbus', ...uses(1, used) }]);
+  const barbarian = (used = 0, more: object = {}) => of('Barbarian', 5, [{ name: 'Rage', ...uses(3, used) }], more);
+  /** The table's effect a state is on by, as the server sends it. */
+  const on = (key: string, name: string, more: object = {}) => ({
+    id: `on-${key}`, targetCharacterId: 'c1', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { name, source: { kind: 'feature', name }, modifiers: [], duration: { rounds: 10 }, inState: { key } }, ...more,
+  });
+  const withEffects = (...effects: object[]) => act(() => useGameStore.setState({ effects: effects as never }));
+  beforeEach(() => {
+    socket.emitEffectApply.mockReset().mockResolvedValue({ ok: true, applied: ['e'], pending: [] });
+    socket.emitEffectEnd.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  it('Use starts it at the table and leaves the use to the server; a refusal and what the rules say are told', async () => {
+    socket.emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'Too many effects' });
+    show(holy());
+    await userEvent.click(button('Use Holy Nimbus'));
+    expect(showToast).toHaveBeenLastCalledWith('Too many effects', 'error');
+    socket.emitEffectApply.mockResolvedValueOnce({ ok: true, applied: ['e'], pending: [], warning: 'The action is used this turn' });
+    await userEvent.click(button('Use Holy Nimbus'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', dice: 'screen', effect: expect.objectContaining({ name: 'Holy Nimbus', duration: { rounds: 10 }, inState: { key: 'holy-nimbus' } }) });
+    expect(showToast).toHaveBeenLastCalledWith('The action is used this turn.', 'info');
+    expect(setUses).not.toHaveBeenCalled();
+    cleanup();
+    show(holy(1));
+    expect(button('Use Holy Nimbus')).toBeDisabled();
+  });
+
+  it('Use says where the dice are rolled, so the server ends no rage it cannot see kept up', async () => {
+    for (const [realDice, dice] of [[false, 'screen'], [true, 'hand']] as const) {
+      localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice }));
+      show(barbarian(0));
+      await userEvent.click(button('Use Rage'));
+      expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ dice }));
+      cleanup();
+    }
+    localStorage.clear();
+  });
+
+  it('Rage: Use, then Undo while it can be taken back, then End, whatever uses are left', async () => {
+    show(barbarian(0));
+    await userEvent.click(button('Use Rage'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Rage', inState: { key: 'rage', ends: ['unconscious', 'idle'] } }) }));
+    cleanup();
+    withEffects(on('rage', 'Rage', { canUndo: true }));
+    show(barbarian(3));
+    expect(screen.getByText(/^On, /)).toBeTruthy();
+    await userEvent.click(button('Undo Rage'));
+    expect(socket.emitEffectEnd).toHaveBeenLastCalledWith('on-rage', true);
+    withEffects(on('rage', 'Rage', { remainingRounds: 7 }));
+    await userEvent.click(button('End Rage'));
+    expect(socket.emitEffectEnd).toHaveBeenLastCalledWith('on-rage', undefined);
+  });
+
+  it('kept by hand on the sheet it is on, and ended in the Effects tab', () => {
+    show(barbarian(1, { activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }] }));
+    expect(button('Use Rage')).toBeDisabled();
+    expect(button('Use Rage')).toHaveTextContent('On');
+  });
+
+  it('where the campaign keeps effects by hand, and away from a table, Use only ticks the use off', async () => {
+    table.automation = { effects: 'manual' };
+    show(barbarian());
+    await userEvent.click(button('Use Rage'));
+    expect(setUses.mock.calls).toEqual([[0, 'Rage', 1]]);
+    cleanup();
+    table.on = false;
+    show(barbarian());
+    await userEvent.click(button('Use Rage'));
+    expect(setUses).toHaveBeenCalledTimes(2);
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+  });
+
+  it('one that costs another feature\'s uses and has no row of its own stands in that one\'s opened row', async () => {
+    const paladin = (used = 0) => of('Paladin', 5, [{ name: 'Channel Divinity', ...uses(1, used) }], { classes: [{ name: 'Paladin', level: 5, subclass: 'Oath of Devotion' }] });
+    show(paladin());
+    await userEvent.click(screen.getByText('Channel Divinity'));
+    await userEvent.click(button('Sacred Weapon'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Sacred Weapon' }) }));
+    withEffects(on('sacred-weapon', 'Sacred Weapon', { canUndo: true }));
+    expect(button('Undo Sacred Weapon')).toBeTruthy();
+    cleanup();
+    withEffects();
+    show(paladin(1));
+    await userEvent.click(screen.getByText('Channel Divinity'));
+    expect(button('Sacred Weapon')).toBeDisabled();
+  });
+
+  it('a price the sheet counts nowhere is not none left: Use works, and the server says what it took', async () => {
+    const oath = { classes: [{ name: 'Paladin', level: 5, subclass: 'Oath of Devotion' }] };
+    show(of('Paladin', 5, [{ name: 'Channel Divinity: Sacred Weapon', ...uses(1) }], oath));
+    await userEvent.click(button(/^Use .*Sacred Weapon/));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Sacred Weapon' }) }));
+    cleanup();
+    show(of('Paladin', 5, [{ name: 'Channel Divinity: Sacred Weapon', ...uses(1, 1) }], oath));
+    expect(button(/^Use .*Sacred Weapon/)).toBeDisabled();
+    cleanup();
+    show(of('Monk', 18, [{ name: 'Empty Body' }]));
+    expect(screen.queryByText('Too few points left')).toBeNull();
+    await userEvent.click(button('Use Empty Body'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Empty Body' }) }));
+    cleanup();
+    // Counted and too few: off, as before.
+    show(of('Monk', 18, [{ name: 'Empty Body' }, { name: 'Ki', pool: { max: 18, used: 16, recharge: 'short' } }]));
+    expect(button('Use Empty Body')).toBeDisabled();
+  });
+
+  it('Countercharm counts nothing and has its Use all the same', async () => {
+    show(of('Bard', 6, [{ name: 'Countercharm' }]));
+    await userEvent.click(button('Use Countercharm'));
+    expect(socket.emitEffectApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('a rage of the table is named on the Spells tab', async () => {
+    withEffects(on('rage', 'Rage'));
+    show(of('Paladin', 5, [], { spellcasting: aldric.spellcasting }));
+    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    expect(screen.getByText(/^Raging: .* until the rage ends\.$/)).toBeTruthy();
+  });
+
+  it('while Rage is on its damage is on at the attack by itself, else a switch that is off', () => {
+    const axe = { inventory: [{ name: 'Greataxe', equipped: true, quantity: 1 }], features: undefined, stats: { ...aldric.stats, strength: { score: 18, modifier: 4 } } };
+    const raging = of('Barbarian', 5, [{ name: 'Rage', ...uses(3), rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }] }, when: ['noHeavyArmor'] } }], axe);
+    show(raging);
+    expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).not.toBeChecked();
+    withEffects(on('rage', 'Rage'));
+    expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).toBeChecked();
   });
 });

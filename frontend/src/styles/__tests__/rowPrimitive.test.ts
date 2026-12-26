@@ -163,7 +163,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(own('/ui/Field.tsx')).toMatch(/className="hint text-sm /);
     expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; text-wrap: pretty; \}/);
     // Two notes under a prompt card's buttons keep the 12 px between them.
-    expect(own('/ui/PromptCard.tsx')).toMatch(/-mt-1 flex shrink-0 flex-col gap-3">\{children\}/);
+    expect(own('/ui/PromptCard.tsx')).toMatch(/className="flex shrink-0 flex-col gap-3">\{children\}/);
     // The Safari 17 fallback is layered, so a caller's margin utility still wins.
     expect(STYLESHEETS['/src/index.css']).toMatch(/@layer components \{ @supports not \(text-box: trim-both cap alphabetic\) \{ \.hint \{ margin-block/);
     // No hand-drawn 12 px note beside the Hint in the pass-time card.
@@ -194,18 +194,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
 
-  it('sets every gap between two lines of a dice entry from --row-l2, with no mt-u8, no px and no mono expression line', () => {
-    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
-    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4|py-\[\.1em\]|flex-\[1_1_4rem\]/);
-    expect(dice).toMatch(/LINE_GAP = 'mt-\(--row-l2\)'/);
-    expect(dice).toMatch(/gap-y-\(--row-l2\)/);
-    // One layout (the formula after the dice) and one total column for the dice panel and the sheet's log: no layout switch, no mono expression line of the log's own.
-    expect(dice).not.toMatch(/DiceLogDev|DiceLogLayout|layout === /);
-    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayRollLog.tsx'))?.[1] ?? '';
-    expect(log).not.toMatch(/font-mono|mt-u8|LayoutContext/);
-    expect(log).toMatch(/rollColumns/);
-  });
-
   it('has one note-to-first-row rule in the block and no prop for it (24 px, Robin 15.12.)', () => {
     const tsx = Object.entries(SOURCES).filter(([, source]) => /\bafterNote\b/.test(source)).map(([file]) => file);
     expect(tsx).toEqual([]);
@@ -224,7 +212,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
     const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
     expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);
-    for (const name of ['FeatureGroups', 'AttacksList', 'ActiveEffects', 'SpellcastingBlock', 'SkillsList']) {
+    for (const name of ['FeatureGroups', 'AttacksList', 'SpellcastingBlock', 'SkillsList']) {
       const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
       for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
     }
@@ -236,17 +224,16 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   });
 
   it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {
-    for (const name of ['RideSheet', 'ActTurn']) {
+    for (const name of ['ActTurn']) {
       const source = Object.entries(SOURCES).find(([path]) => path.endsWith(`/dev/${name}.tsx`))?.[1];
       if (source !== undefined) expect(source, name).not.toMatch(/flex flex-col gap-4/);
     }
   });
 
-  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under its group head', () => {
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/px-3 pb-4/);
+    expect(footer).toMatch(/px-4 pb-4/);
     expect(footer).not.toMatch(/border-t/);
-    expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
   it('keeps the GM dialogs on the shared blocks (groups, rows, notes, the Modal footer): no hand hairline, stat tile, radio card or note', () => {
@@ -317,12 +304,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
-  it('draws the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
-    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    const log = src('PlayRollLog.tsx');
-    // Every entry is a card; a roll is the dice panel's own dense DiceResult, never a second version of its kind word.
-    expect(log).toMatch(/<DiceResult\b[^>]*\bdense\b/);
-    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|KIND_INK|<Row\b/);
+  it("draws the play page's log with the table's own list, no rows or cards of its own", () => {
+    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayLog.tsx'))?.[1] ?? '';
+    expect(log).toMatch(/<LogList\b/);
+    expect(log).not.toMatch(/<li\b|<Row\b|<DiceResult\b|border-l-4|font-mono/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {

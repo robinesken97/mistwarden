@@ -201,7 +201,7 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
   const readOnly = !rollHandler && !actions.sheetProps.live;
   return (
     <div className="flex h-full min-h-0 flex-col" onClickCapture={host.onClickCapture}>
-      {actions.sheetProblem && <p role="alert" className="px-4 pt-4 text-sm text-danger-ink [text-box:trim-both_cap_alphabetic]">{actions.sheetProblem}</p>}
+      {actions.sheetProblem && <p role="alert" className="p-4 text-sm text-danger-ink [text-box:trim-both_cap_alphabetic]">{actions.sheetProblem}</p>}
       <div className="min-h-0 flex-1">
         <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
           <Sheet
@@ -210,6 +210,7 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
             onEdit={host.onEdit}
             onRoll={rollHandler}
             onRollForResult={host.onRollForResult}
+            rollTerms={host.rollTerms}
             {...actions.sheetProps}
             tokenId={shown.ref.tokenId}
             viewerId={user?.id}

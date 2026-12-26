@@ -65,7 +65,7 @@ export function LeaveCampaignDialog({ campaign, onClose, onLeft }: {
       <ListGroup
         name="Goes with you"
         rows={[
-          { id: 'characters', symbol: <Users aria-hidden="true" />, title: 'Your characters', parts: ['Back to My Characters'] },
+          { id: 'characters', symbol: <Users aria-hidden="true" />, title: 'Your characters', parts: ['Back to My characters'] },
           { id: 'notes', symbol: <NotebookPen aria-hidden="true" />, title: 'Notes and saved rolls', parts: ['On your dashboard, under Campaigns you have left'] },
         ]}
       />

@@ -22,6 +22,8 @@ import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { actionRolls } from '@/utils/npcRolls';
 import { applyRollMode } from '@/utils/rollModes';
 import { equipSlotUse } from '@/utils/rules/fifthEdition';
+import { formAttacks } from '@/utils/rules/transform';
+import { weaponInput } from '@/components/sheet/tab-sheet/fight/model';
 import { creatureActionRequest, spellRequests, weaponAttackRequest, type RequestContext, type SpellCastInput } from '@/utils/combatRequests';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import type { EffectView } from '@/types/effects';
@@ -83,7 +85,25 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
+describe('what a repeated attack is worked out from', () => {
+  it('the attacker\'s own part of the mode goes with the d20', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2 }, { situation: { mode: 'disadvantage', own: { dis: true } } });
+    expect(built.ok && built.request.roll).toEqual({ expression: '2d20kl1+2', own: { dis: true } });
+  });
+  it('the reach goes with an attack that rolls no damage', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Glaive', attackBonus: 2, range: 10, properties: ['reach'] });
+    expect(built.ok && [built.request.damage, built.request.weaponAttack]).toEqual([undefined, { range: 10, properties: ['reach'] }]);
+  });
+});
+
 describe('weaponAttackRequest carries what the attack list rolls', () => {
+  it("takes every part of a transformation's \"plus\" damage, not the first alone", () => {
+    const [bite] = formAttacks({ actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (1d10 + 2) piercing damage plus 5 (1d10) poison damage.' }] });
+    expect(weaponAttackRequest(ctx, 't', weaponInput(bite, undefined, []))).toMatchObject({
+      ok: true, request: { damage: { expression: '1d10 + 2+1d10', parts: [{ expression: '1d10 + 2', type: 'piercing' }, { expression: '1d10', type: 'poison' }] } },
+    });
+  });
+
   it('reads a type typed behind the dice, as the sheet does', () => {
     for (const row of [{ damageRoll: '1d8 + 3 slashing' }, { additionalDamage: [{ label: 'Blade', damageRoll: '1d8 + 3 slashing damage' }] }]) {
       expect(weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2, ...row }))
@@ -104,7 +124,9 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     const heavy = offersOf(attack, fighter).filter((o) => o.name === 'Heavy Swing');
     const built = weaponAttackRequest(ctx, 'tok-orc', attack, { options: heavy });
     expect(built.ok && built.request.roll.expression).toBe(roll[0]);
-    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true });
+    // What the option adds, for the log: the sheet's own terms join it where it is sent (sheetRollTerms.ts requestWithTerms).
+    expect(built.ok && built.request.roll.terms).toMatchObject([{ label: 'Heavy Swing', amount: -5 }]);
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true, terms: [expect.objectContaining({ label: 'Heavy Swing', amount: 10 })] });
     expect(roll[0]).toBe('1d20+1');
     expect(damage[0]).toBe('2d6+3+10');
   });
@@ -114,7 +136,7 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     const { attack, roll, damage } = await rolledByList(fighter, 'Longbow', { applied, target: { tokenId: 'tok-wight' } });
     const built = weaponAttackRequest(ctx, 'tok-wight', attack);
     expect(built.ok && built.request.roll.expression).toBe(roll[0]);
-    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2] });
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], terms: [expect.objectContaining({ amount: 0, dice: '1d6' })] });
     expect(damage[0]).toBe('1d8+4+1d6');
     expect(built.ok && built.spent).toEqual([]);
     // Switched off by the player: the dice are not in the request.
@@ -208,6 +230,14 @@ describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `
     return { weapon: built.request.damage?.weapon, twoHanded: built.request.weaponAttack?.twoHanded, range: built.request.weaponAttack?.range, notCarried: built.notCarried };
   };
   const vest = (expression: string, label = 'Divine Smite') => ({ name: label, damage: { expression, dice: 2, sides: 8, bonus: 0, label }, effectName: label, on: true, type: 'radiant' as const, effectId: 'fx-1' });
+  it('a sweep switched on goes by its name with the attack; the option changes no number', () => {
+    const sweep = { name: 'Whirlwind Attack', toHit: 0, damage: 0, reckless: false, sweep: { ofSelf: 5 } } as AttackOptionOffer;
+    const [plain, swept] = [{}, { options: [sweep] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
+    if (!plain.ok || !swept.ok) throw new Error('not built');
+    expect(plain.request).not.toHaveProperty('sweep');
+    expect(swept.request).toEqual({ ...plain.request, sweep: 'Whirlwind Attack' });
+  });
+
   const heavySwingOn = { options: [{ name: 'Heavy Swing', toHit: -5, damage: 10 } as AttackOptionOffer] };
 
   it('a two-handed melee weapon: both, also with a flat option beside it; a one-handed melee weapon with the same option keeps its crit dice', () => {
@@ -293,6 +323,7 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
     const smite = { name: 'Divine Smite', damage: { expression: '+2d8', dice: 2, sides: 8, bonus: 0, label: 'Divine Smite' }, effectName: 'Divine Smite', on: true, type: 'radiant' as const, effectId: 'fx-1' };
     expect(sent({ ...longsword, hands: 2, riders: [smite] }).damage).toEqual({
       expression: '1d10+3+2d8', parts: [{ expression: '1d10+3', type: 'slashing' }, { expression: '2d8', type: 'radiant' }], weapon: true,
+      terms: [expect.objectContaining({ label: 'Divine Smite', amount: 0, dice: '2d8' })],
     });
   });
 });
@@ -346,6 +377,7 @@ describe('a versatile weapon held in both hands: the two-handed dice in melee, t
     expect(sent(weaponAttackRequest(ctx, 't', input))).toMatchObject({ damage: { expression: '1d8+3', weapon: true }, weaponAttack: { range: 5, twoHanded: true } });
     expect(sent(weaponAttackRequest(ctx, 't', { ...input, riders: [vest] })).damage).toEqual({
       expression: '1d8+3+2d8', parts: [{ expression: '1d8+3', type: 'piercing' }, { expression: '2d8', type: 'radiant' }], weapon: true,
+      terms: [expect.objectContaining({ label: 'Divine Smite', dice: '2d8' })],
     });
     expect(sent(weaponAttackRequest(ctx, 't', input, { reaction: true }))).toMatchObject({ reaction: true, damage: { expression: '1d8+3', weapon: true }, weaponAttack: { twoHanded: true } });
   });
@@ -528,7 +560,7 @@ describe('spellRequests', () => {
       ok: true, notCarried: [],
       requests: [{
         kind: 'save', mapId: 'map-1', actorTokenId: 'tok-pc', targetTokenIds: ['a', 'b', 'c'], ability: 'dex',
-        damage: { expression: sent.expression, parts: sent.damageParts }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
+        damage: { expression: sent.expression, parts: sent.damageParts, terms: [expect.objectContaining({ label: 'Empowered Evocation', amount: 5 })] }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
       }],
     });
     expect(sent.expression).toBe('9d6+5');

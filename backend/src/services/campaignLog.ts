@@ -8,7 +8,7 @@
  * GET dice-rolls and GET messages too (routes/campaigns.ts).
  *
  * An event stands at its row's `createdAt` and brings its rolls, so no page border cuts one in two; a roll linked to an
- * event never stands alone. An event kept from the reader leaves no trace: it takes no place on the page, moves no
+ * event never stands alone, but for a player's own damage or healing of a cast this reader has no copy of (freeCastRolls). An event kept from the reader leaves no trace: it takes no place on the page, moves no
  * cursor and is not behind `hasMore`. Only events are judged after they are read, so only they are read on in rounds
  * (EVENT_ROUNDS), until the page is full or the history ends.
  */
@@ -19,7 +19,7 @@ import type { CombatEventSent } from '../utils/rules/effects/combatEvent';
 import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import { encodeMessageCursor } from '../utils/messageCursor';
 import { gmLineFor } from '../websocket/utils';
-import { pastCombatEvents } from './combatEvents';
+import { freeCastRolls, pastCombatEvents } from './combatEvents';
 import { rollSheetsRead } from './sheetHp';
 
 /** The account fields a chat message carries for its author. */
@@ -112,7 +112,7 @@ export async function campaignLogPage(campaignId: string, reader: LogReader, lim
   // One more than the page of each kind: whichever is left over says that there is more.
   const take = limit + 1;
   const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
-  const [rolls, messages] = await Promise.all([
+  const [rolls, messages, untold] = await Promise.all([
     prisma.diceRoll.findMany({
       where: { ...rollWhere, combatEventId: null, AND: cursor ? [rolledBefore(cursor)] : [] },
       include: ROLL_INCLUDE, orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], take,
@@ -121,7 +121,10 @@ export async function campaignLogPage(campaignId: string, reader: LogReader, lim
       where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), ...(cursor ? [createdBefore(cursor)] : [])] },
       include: MESSAGE_INCLUDE, orderBy: order, take,
     }),
+    isGm ? [] : freeCastRolls(campaignId, userId, take, cursor, cleared),
   ]);
+  // Without the cast: nothing of the roll tells of it.
+  if (untold.length) rolls.push(...(await prisma.diceRoll.findMany({ where: { ...rollWhere, id: { in: untold } }, include: ROLL_INCLUDE })).map((r) => ({ ...r, combatEventId: null })));
   type Found = LogPosition & ({ kind: 'roll'; row: RollRow } | { kind: 'event'; event: CombatEventSent } | { kind: 'message'; row: MessageRow });
   let found: Found[] = [
     ...rolls.map((row) => ({ kind: 'roll' as const, createdAt: row.rolledAt, id: row.id, row })),

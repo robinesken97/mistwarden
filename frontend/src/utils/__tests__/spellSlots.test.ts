@@ -303,7 +303,7 @@ describe('casting and rests', () => {
     expect(made.featuresAndTraits?.[0]).toMatchObject({ pool: { used: 3 } });
     expect(() => createSlotFromPoints(made, 0, 'Sorcery Points', 2)).toThrow('costs 3');
     // 2024: a 4th-level slot needs sorcerer level 7.
-    expect(() => createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 4, '2024')).toThrow('sorcerer level 7');
+    expect(() => createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 4, '2024')).toThrow('Sorcerer level 7');
     // A 1st-level slot spent for one point back.
     const back = slotToPoints(made, 0, 'Sorcery Points', 1);
     expect(back.spellcasting?.slots?.['1']).toEqual({ total: 4, expended: 1 });

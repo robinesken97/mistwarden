@@ -26,10 +26,10 @@ import { abilityTermOf,
   fifthEditionOtherSpeeds,
   fifthEditionSaveBreakdown,
   fifthEditionSpeed,
-  loadedSpeed,
   formatModifier,
   rollModeFor,
   speedZeroCondition,
+  typedSpeed,
   type BreakdownTerm,
   type EffectiveStat,
   type OtherSpeedKind,
@@ -142,7 +142,8 @@ function identityOf(data: SheetCore['data'], campaignId: string | null | undefin
 function formLine({ form, formView }: SheetCore): string[] {
   // The creature's type holds its size word ("Large beast").
   const { creatureType, challengeRating }: Partial<NpcStatBlock> = formView?.printed ?? {};
-  return [form?.name, creatureType, challengeRating && `CR ${challengeRating}`].filter((part): part is string => !!part);
+  // With the form's page given, the switch under the line says the name.
+  return [formView ? undefined : form?.name, creatureType, challengeRating && `CR ${challengeRating}`].filter((part): part is string => !!part);
 }
 
 /** A figure to read, with a true minus sign as the sketches set it; a roll's expression keeps the hyphen. */
@@ -170,7 +171,8 @@ function stateRings({ data, mods, down, held }: SheetCore): HeadRing[] {
   const spell = down ? undefined : data.concentration?.spell;
   if (spell) rings.push({ key: 'concentration', label: `Concentrating on ${spell}`, tone: 'concentration', state: conditionState('Concentrating') });
   // The form's ring stands on both pages; it has no pictogram of a state (the head draws its paw).
-  if (held) rings.push({ key: 'form', label: `${held.source?.name ?? 'Wild Shape'}: ${held.name}`, tone: 'plain' });
+  // The paw is Wild Shape's: a spell's form says itself in its own line under the switch.
+  if (held && held.source?.kind !== 'spell') rings.push({ key: 'form', label: `${held.source?.name ?? 'Wild Shape'}: ${held.name}`, tone: 'plain' });
   for (const condition of mods.conditions) {
     const state = conditionState(condition);
     rings.push({ key: `condition:${condition}`, label: condition, tone: stateRingKind(state), state });
@@ -234,15 +236,12 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     out.push({ id: 'ac', figure: String(ac), word: 'AC', ...told });
   }
   const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
-  const speed = form ? formView?.speeds.walk
-    : worked.value === undefined ? undefined
-    : worked.mode === 'manual' ? loadedSpeed(worked.value, load) : worked.value;
+  // The load and exhaustion count on a typed speed too.
+  const typed = !form && worked.mode === 'manual' && worked.value !== undefined ? typedSpeed(worked.value, data, exhaustionRule, load) : null;
+  const speed = form ? formView?.speeds.walk : typed?.total ?? worked.value;
   if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) {
-    // The load takes its feet off a typed speed too.
-    const loaded = load.over ? 'Over the carrying capacity' : load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered';
-    const typed = worked.value ?? speed;
     const told = form ? { parts: parts([{ label: form.name, amount: speed, base: true }]) }
-      : statParts(worked, 'speed', [{ label: 'Set by hand', amount: typed, base: true }, ...(speed !== typed ? [{ label: loaded, amount: speed - typed }] : [])]);
+      : statParts(worked, 'speed', typed?.terms ?? []);
     // A typed or a form's speed does not know the conditions, nor does the sum one that only the token carries.
     const left = conditionSpeed(speed, mods.conditions);
     if (stop && speed > left && told.parts) told.parts = { ...told.parts, terms: [...told.parts.terms, { label: stop, amount: left - speed, kind: 'condition' }] };

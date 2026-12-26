@@ -43,7 +43,7 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
       if (!withinCeiling(socket, event, ack)) return;
       const outcome = await run(actorOf(data));
       if (!outcome.ok) {
-        refuse(outcome.error);
+        refuseRequest(socket, ack, outcome.error, outcome.anyway);
         return;
       }
       ack?.({ ...outcome, ...echoedOpId(data) });
@@ -61,7 +61,7 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
    */
   socket.on('area:add', (data: unknown, ackArg?: unknown) => answer('area:add', data, ackArg, async (actor) => {
     const parsed = AreaAddEventSchema.safeParse(data);
-    return parsed.success ? addArea(actor, parsed.data.mapId, parsed.data.area) : refusedBy(parsed.error.issues, 'Invalid area');
+    return parsed.success ? addArea(actor, parsed.data.mapId, parsed.data.area, parsed.data.anyway) : refusedBy(parsed.error.issues, 'Invalid area');
   }, 'Failed to place the area'));
 
   /**

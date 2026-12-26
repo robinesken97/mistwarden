@@ -14,6 +14,7 @@ import { WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetCh
 import type { Metamagic } from '@/utils/rules/effects';
 import { charismaCount } from '@/utils/rules/effects/castingOptions';
 import type { CombatCasting } from '@/utils/rules/effects/combatEvent';
+import { requestSpellArea, type SpellAoE } from '@/utils/spells';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 import { reachFtOf, spellReach } from './reach';
@@ -46,6 +47,8 @@ export interface SpellAim {
   /** What this cast would ask of the map; `way: 'plain'` where it stays as it was. */
   look: (press: SpellPressInput) => Decision;
   start: (source: TargetChoice['source'], cast: AimedCast) => void;
+  /** The bar offers to place a cast's lasting area, its concentration and save DC the caster's. */
+  offer: (source: TargetChoice['source'], area: SpellAoE, saveDc: number | null) => void;
   /** Ends this row's open choice; false where it has none. */
   cancel: (key: string) => boolean;
   /** A spell's text, which alone says how many creatures it takes; empty where it is withheld. */
@@ -119,6 +122,12 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
     return {
       look: (press) => decide(spellPress(ctx, { ...press, mappings }, NOBODY)),
       start,
+      offer: (from, area, saveDc) => {
+        const zone = area.zone && saveDc !== null ? { ...area.zone, saveDc: area.zone.saveDc ?? saveDc } : area.zone;
+        const holds = area.concentration ? { id: area.spellId, name: area.label } : undefined;
+        // The caster is named only where their sheet holds it: with the rule by hand the server refuses the area otherwise.
+        useTargets.setState({ offer: { ...from, sheet, holds, place: (held) => requestSpellArea({ ...area, zone, casterId: held ? sheet : undefined }) } });
+      },
       cancel: (key) => {
         if (useTargets.getState().choice?.source.key !== key) return false;
         cancelTargets();
@@ -130,5 +139,5 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
   }, [place, mappings, client, campaignId, sheet, data]);
 }
 
-/** Said once a spell that rolls was cast as before though a map was there: no event can say it. */
-export const saidWithoutTarget = () => useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
+/** Said once a spell that rolls was cast as before though a map was there: no event can say it. Not over a cast the server refused, which stays open. */
+export const saidWithoutTarget = () => { if (!useTargets.getState().choice) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } }); };

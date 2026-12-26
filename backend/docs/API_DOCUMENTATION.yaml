@@ -6629,7 +6629,8 @@ paths:
         `skipped`. All sheets are written in one transaction, then sent as
         `character.updated`. Nobody is levelled up. The same `requestId` sent
         again within an hour answers as the first time, with `repeated`, and
-        adds nothing (kept in memory).
+        adds nothing (kept in memory). The creature tokens of `tokenIds` are
+        marked as awarded, and a preview names them with `awarded`.
       operationId: awardExperiencePoints
       security:
         - cookieAuth: []
@@ -6645,6 +6646,7 @@ paths:
                 characterIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
                 pointsEach: { type: integer, minimum: 1, maximum: 10000000 }
                 total: { type: integer, minimum: 1, maximum: 10000000 }
+                tokenIds: { type: array, maxItems: 200, items: { type: string } }
       responses:
         '200':
           description: "`each`, `rest`, `awarded` (`characterId`, `name`, `experiencePoints`, `reachesLevel`) and `skipped`, and `repeated: true` where this requestId was awarded before and nothing was added"
@@ -6655,7 +6657,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: That requestId was used for another award
+          description: That requestId was used for another award, or XP was awarded for one of `tokenIds` already
 
   /api/campaigns/{campaignId}/travel/preview:
     parameters:
@@ -6785,6 +6787,70 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/downtime/preview:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Work out the days between adventures
+      description: >-
+        GM only, in a 5E campaign. What the days cost each character and bring it. Writes nothing.
+      operationId: previewDowntime
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days, characters]
+              properties:
+                days: { type: integer, minimum: 1, maximum: 365 }
+                characters: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: "Each `characterId`, `lifestyle`, `activity`, and optionally `hirelings` and `spellService`" }
+      responses:
+        '200':
+          description: "`days` and `characters`, each with its `status`, `costs`, `totalCp`, `purseCp`, `purse`, `project`, `save` and `notes`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/downtime/apply:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Apply the days between adventures
+      description: >-
+        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice.
+      operationId: applyDowntime
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [downtimeId, days, characters]
+              properties:
+                downtimeId: { type: string, maxLength: 64 }
+                days: { type: integer, minimum: 1, maximum: 365 }
+                characters: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: "As in preview" }
+                passTime: { type: boolean }
+      responses:
+        '200':
+          description: "`downtimeId`, `days`, `characters` (each with its `status`, and `saved` after recuperating) and `timePassed`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/encounter/rate:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -6793,7 +6859,7 @@ paths:
       summary: Rate how hard an encounter is for the party
       description: >-
         GM only, in a 5E campaign (a milestone one too), by the table an
-        administrator stored (`PUT /api/admin/encounter-table`); 400 without
+        administrator stored (`PUT /api/admin/encounter-table`); 204 without
         one. Creature tokens of the campaign's maps and library creatures with
         counts are worth what `xp/preview` says. `leftOut` leaves a creature
         out of the number the factor is read by, not out of the XP. One without
@@ -6845,8 +6911,10 @@ paths:
             `rest` of the raw XP), `day` (`budget`, `share`; null where the
             table has none), `creatures`, `party`, `skipped`, `withoutXp`,
             `partyTokenIds`, `unknownTokenIds`, `unknownCreatureIds`
+        '204':
+          description: No encounter table is stored, so there is nothing to rate by
         '400':
-          description: Invalid body, not a 5E campaign, no table stored, or no character with a level (with `skipped`)
+          description: Invalid body, not a 5E campaign, or no character with a level (with `skipped`)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

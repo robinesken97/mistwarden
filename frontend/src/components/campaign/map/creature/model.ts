@@ -3,6 +3,7 @@
 
 import { abilityModifier, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
+import { DAMAGE_TERM } from '@/utils/npcRolls';
 import { readDamageType } from '@/utils/rules/effects/res';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { NpcStatBlock } from '@/types';
@@ -54,7 +55,7 @@ export const said = (text: string | undefined) => (text && text.trim() && text.t
 
 /** The dice an attack's prose names, each with the damage type written after it ("5 (1d6 + 2) slashing damage"). */
 export function damageGroups(description: string): Array<{ expression: string; type?: string }> {
-  return [...description.matchAll(/(\d+d\d+(?:\s*[+-]\s*\d+)?)\)?\s*(?:([a-z]+) damage)?/gi)].map((found) => {
+  return [...description.matchAll(new RegExp(String.raw`(${DAMAGE_TERM})\)?\s*(?:([a-z]+) damage)?`, 'gi'))].map((found) => {
     const type = readDamageType(found[2]);
     return { expression: found[1]!.replace(/\s+/g, ' '), ...(type && { type }) };
   });
@@ -62,7 +63,7 @@ export function damageGroups(description: string): Array<{ expression: string; t
 
 /** Dice the prose joins by "plus" are one damage roll (a Bite's 2d10+6 and its 1d8 acid); anything else ("or") keeps a die of its own. */
 export function damageRolls(description: string, damage: RollOption[]): RollOption[] {
-  const between = description.split(/\b\d+d\d+(?:\s*[+-]\s*\d+)?/i);
+  const between = description.split(new RegExp(DAMAGE_TERM, 'i'));
   return damage.reduce<RollOption[]>((rolls, option, i) => {
     const last = rolls[rolls.length - 1];
     if (!last || !/\bplus\b/i.test(between[i] ?? '')) return [...rolls, option];

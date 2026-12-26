@@ -269,6 +269,17 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(screen.getByTestId('overview-card-char-2')).queryByText('Down')).toBeNull();
   });
 
+  it('says "Dead" instead for a character whose death saves failed', async () => {
+    const base = makeCharacter();
+    const data = { ...(base.data as Record<string, unknown>), hp: { current: 0, maximum: 44, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } };
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [{ ...base, data }] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+
+    const card = await screen.findByTestId('overview-card-char-1');
+    expect(within(card).getByText('Dead')).toBeInTheDocument();
+    expect(within(card).queryByText('Down')).toBeNull();
+  });
+
   it('gives every card the same rows, with "No spell slots" and "None" where there is nothing', async () => {
     getCampaignCharacterOverview.mockResolvedValue({ characters: [makeCharacter(), makeWizard()] });
     render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);

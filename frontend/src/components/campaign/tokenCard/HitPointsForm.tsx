@@ -63,7 +63,7 @@ const MODES = [['damage', 'Damage'], ['heal', 'Heal'], ['temp', 'Temp HP']] as c
 const TRAIT_NAME: Record<Trait, string> = { magical: 'Magical', silvered: 'Silvered', adamantine: 'Adamantine' };
 const NO_TRAITS: Record<Trait, boolean> = { magical: false, silvered: false, adamantine: false };
 /** A damage type's symbol inside running text, on the cap band of the line (as the log's, mock `.itx`). */
-const INLINE_ICON = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+const INLINE_ICON = 'ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
 /** The hit points the GM changes here: a creature's on its token, a character's from the roster (a form's beside its own). Null: none to change. */
 export function useTokenHp(token: Token): CharacterHpInfo | null {
@@ -279,12 +279,12 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             : mode === 'damage'
             ? <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />
             // What the amount does, beside it, so the box does not stand alone in an empty row.
-            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has` : 'Temporary HP do not add up'}</span>}
+            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has.` : 'Temporary HP do not add up.'}</span>}
         </div>
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
           <BlockRows>
-            <Row lead={<ActionDisc name="fall" />} title="Fall" line="1d6 per 10 ft, at most 20d6. Lands prone"
+            <Row lead={<ActionDisc name="fall" />} title="Fall" line="1d6 per 10 ft, at most 20d6. Lands prone."
               trailing={<OnOff label="Fall" checked={fall} onChange={setFall} />} />
           </BlockRows>
         )}

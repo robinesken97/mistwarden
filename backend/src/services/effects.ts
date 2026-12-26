@@ -21,6 +21,9 @@
  *   concentration is a lasting change and adds up.
  * - End: the GM, whoever applied it, the owner of its source, or the
  *   controller or owner of its target. A pending row is declined the same way.
+ *   A grapple in force is let go by the GM and who grapples alone (the one held
+ *   escapes), but for a campaign that keeps standard actions by hand, or once
+ *   the grappler is on no map.
  *   The last one a concentration held ends that concentration where it is
  *   the whole spell (areaConcentration.ts endConcentrationOfEffects).
  * - Mark: an effect whose rider holds only against one creature (Hunter's
@@ -37,6 +40,8 @@
  * the state is sent, a proposal is made or one is accepted (no timer).
  */
 
+// A cycle (transform.ts reaches this file), used at call time only.
+import { isSpellForm } from './transform';
 import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import type { Server } from 'socket.io';
@@ -44,22 +49,23 @@ import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { filterTokensByRole, getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentUnder, type FogCover, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
-import { GRID_FRAME_SELECT } from '../validators/maps';
 import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
 // A cycle (unconsciousStates.ts imports this file), used at call time only.
 import { endStates } from './unconsciousStates';
 import { isSilence } from '../utils/rules/effects/states';
 import { readConditionSource } from './areaConditions';
 import type { EffectApply } from '../validators/effects';
+import type { CombatAnnounced } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { playerSource } from '../utils/afflictions';
 import { auraHolderOf } from '../utils/rules/effects/aura';
+import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -67,18 +73,20 @@ import type { ChangedOnly } from '../websocket/changedOnly';
 import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
+import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, hideEffectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 // A cycle (summons.ts imports this file), used at call time only.
 import { isSummonClock } from './summons';
 // As above.
 import { isSuffocating } from './suffocating';
+// As above (featureStates.ts imports this file).
+import { canUndoSwitch } from './featureStates';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { emitHitPoints, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
-// A cycle (movement.ts imports this file), used at call time only.
-import { underFogNow } from './movement';
+// A cycle (websocket/shared.ts), used at call time only.
+import { fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -145,11 +153,18 @@ export interface EffectView {
    * the effect), and whether damage owes the save. `returnsTo` GM only.
    */
   control?: { controlledBy: string | null; remainingRounds: number | null; endsOnDamage: boolean; returnsTo?: string | null };
+  /** A feature's state that whoever may end it can still take back (`effect.end` with `undo`, services/featureStates.ts). */
+  canUndo?: true;
   /** This recipient may hand the creature back (effect.giveBack): its controller, or the GM. */
   canGiveBack?: true;
+  /** May try to get free, of a DC they are not sent (a spell's save DC). */
+  canEscape?: true;
   /** To the player whose character the effect comes from alone: it carries a mark, on a creature they are not sent. Never whose. */
   marked?: true;
 }
+
+/** Who is asked about: a member and their role. */
+type Player = { userId: string; role: string };
 
 /** What one player is sent of the table, as the map sends it (seenBy). */
 export interface Seen {
@@ -234,6 +249,24 @@ function sourceKnownTo(row: SourceIds, viewer: Viewer, seen: Seen, owners: Reado
     || (!!row.sourceCharacterId && (ownedBy(viewer, owners)(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
 }
 
+/** A grapple some creature has hold of: that creature lets go, the one held escapes (services/escape.ts). */
+const isHold = (row: SourceIds & Pick<ActiveEffect, 'pending'>, effect: Effect | undefined): boolean =>
+  !row.pending && (!!row.sourceTokenId || !!row.sourceCharacterId)
+  && effect?.source.kind === 'condition' && effect.source.name.trim().toLowerCase() === 'grapple'
+  && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
+
+/** Whether the creature that has hold is on none of `tokens`, those of every map. */
+const grapplerGone = (row: SourceIds, tokens: ReadonlyArray<{ id: string; characterId?: string | null }>): boolean =>
+  !tokens.some((t) => (row.sourceTokenId ? t.id === row.sourceTokenId : t.characterId === row.sourceCharacterId));
+
+/** Which holds the side held may end itself: all where the campaign keeps standard actions by hand, else those whose grappler is on no map. */
+async function heldSideEnds(campaignId: string): Promise<(row: SourceIds) => boolean> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
+  if ((campaign?.automation as { standardActions?: unknown } | null | undefined)?.standardActions === 'manual') return () => true;
+  const tokens = [...(await campaignTokens(campaignId)).values()];
+  return (row) => grapplerGone(row, tokens);
+}
+
 /** Whether `viewer` is told the level a row's spell was cast at, and what follows from it (Dispel Magic's DC); see projectEffects. */
 export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, levels: LevelRule): boolean {
   if (viewer.isGm) return true;
@@ -283,7 +316,7 @@ const tellsOnly = (effect: Effect): boolean => effect.tone === 'harmful' && (eff
  *   does. Weighed among the rows they may be sent, so it tells of no hidden one.
  *   shortcut: a sheet with several bound tokens they are sent is named by the first; send them all only if that ever matters.
  */
-export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: LevelRule = { numbers: false, readsWhole: NO_SHEET_IDS }): EffectView[] {
+export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: LevelRule = { numbers: false, readsWhole: NO_SHEET_IDS }, heldEnds: (row: SourceIds) => boolean = () => false): EffectView[] {
   const out: EffectView[] = [];
   const player = viewer.role === 'PLAYER' && viewer.userId !== undefined;
   const owns = ownedBy(viewer, owners);
@@ -292,8 +325,11 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
   const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
   const outweighed = viewer.isGm ? null : outweighedRows(rows);
   for (const row of rows) {
-    const effect = readEffects([row.effect])?.[0];
-    if (!effect) continue;
+    const read = readEffects([row.effect])?.[0];
+    if (!read) continue;
+    // What a state took of the sheet is the server's to keep.
+    const { switched: _switched, ...effect } = read;
+    const undo = canUndoSwitch(row) && { canUndo: true as const };
     const control = readControl(row.control);
     const controlView = control && { controlledBy: control.controlledBy, remainingRounds: row.controlRounds, endsOnDamage: control.endsOnDamage };
     const base = {
@@ -308,7 +344,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     if (viewer.isGm) {
       out.push({
         // A condition an area's save gave is the DM's to end: a creature breaks free (services/areaConditions.ts).
-        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect,
+        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect, ...undo,
         ...(controlView && { control: { ...controlView, returnsTo: control.returnsTo ?? null } }),
         ...(control?.held && { canGiveBack: true as const }),
         ...(row.hidden && { hidden: true as const }),
@@ -329,11 +365,14 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const sourceKnown = sourceKnownTo(row, viewer, seen, owners);
     // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
     const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
-    const canEnd = player && !byArea && !isSuffocating(row) && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    const grappler = owns(row.sourceCharacterId) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId));
+    const theirCreature = owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
+    const heldSide = mine || theirCreature;
+    const canEnd = player && !byArea && !isSuffocating(row) && (isSpellForm(row) ? grappler : isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
-    // The DC of an escape: their own creature's, else as any target number.
-    const escapeTold = !!escape && (levels.numbers || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    // The DC of an escape: their own creature's, else as any target number; a spell's save DC only as one.
+    const escapeTold = !!escape && (levels.numbers || (!escape.ofSave && theirCreature));
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     // A marked sheet they are not named goes as its token they are sent.
@@ -341,21 +380,46 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     // A source sheet they are not named goes as its token they are sent, unless the row names its token already.
     const sourceSheet = sourceKnown && row.sourceCharacterId ? row.sourceCharacterId : null;
     const besideName = !!sourceSheet && !!row.sourceTokenId && named(sourceSheet) && nameKept(seen, row.sourceTokenId);
-    const sourceToken = sourceKnown && !besideName ? row.sourceTokenId ?? (sourceSheet && !named(sourceSheet) ? boundTokenOf(sourceSheet) : undefined) : undefined;
+    // The very token where they are sent it, else the one of the same sheet that they are.
+    const ownToken = row.sourceTokenId && seen.tokenIds.has(row.sourceTokenId) ? row.sourceTokenId : undefined;
+    const sourceToken = sourceKnown && !besideName ? ownToken ?? (sourceSheet && (row.sourceTokenId || !named(sourceSheet)) ? boundTokenOf(sourceSheet) : undefined) : undefined;
+    // What a spell made of a creature whose name is hidden is as hidden.
+    const boundToken = row.targetTokenId ?? (row.targetCharacterId ? boundTokenOf(row.targetCharacterId) : undefined);
+    const formNameKept = isSpellForm(row) && !theirCreature && !!boundToken && nameKept(seen, boundToken);
     // A target sheet they are not named goes as its token they are sent.
     const target = row.targetCharacterId && !named(row.targetCharacterId) ? { targetTokenId: boundTokenOf(row.targetCharacterId) ?? '' } : stored;
     out.push({
-      ...base, ...target, canEnd, canAccept: false,
+      ...base, ...target, canEnd, canAccept: false, ...(owns(row.targetCharacterId) && undo),
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), ...(formNameKept && { name: effect.source.name }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
       ...(control?.held && player && control.controlledBy === viewer.userId && { canGiveBack: true as const }),
+      ...(escape && !escapeTold && theirCreature && { canEscape: true as const }),
       ...(markTargetId && !markShown && owns(row.sourceCharacterId) && { marked: true as const }),
     });
   }
-  return out;
+  return oneRowPerArea(rows, out);
+}
+
+/**
+ * One area on a creature is one effect: the row that only marks who stands in it goes where the viewer is sent the condition
+ * the same area gave. A proposed condition, and one they are not sent, leave the mark. Read off the stored rows, as a viewer
+ * is not sent every source's id.
+ */
+function oneRowPerArea(rows: readonly ActiveEffect[], views: EffectView[]): EffectView[] {
+  const sent = new Set(views.map((v) => v.id));
+  const stored = rows.flatMap((row) => {
+    const effect = sent.has(row.id) ? readEffects([row.effect])?.[0] : undefined;
+    return effect?.source.kind === 'area' ? [{ row, effect, on: row.targetCharacterId ?? row.targetTokenId }] : [];
+  });
+  const given = new Set(stored.flatMap(({ row, effect, on }) => {
+    const from = row.pending ? null : readConditionSource(effect.source.id);
+    return from ? [`${from.areaId}|${on}`] : [];
+  }));
+  const marks = new Set(stored.flatMap(({ row, effect, on }) => (!effect.modifiers?.length && !effect.hooks?.length && given.has(`${effect.source.id}|${on}`) ? [row.id] : [])));
+  return views.filter((v) => !marks.has(v.id));
 }
 
 /**
@@ -363,41 +427,51 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
  * campaign is showing that the role, spirit plane and lighting filters keep
  * for them (tokensSentTo, as the initiative order and the map itself ask),
  * less an obscured token they do not control. Another map's tokens are sent
- * to no player.
+ * to no player. It is what their page holds: for what a message may tell them of a creature ask seenBy.
  */
-export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId: string; role: string }>): Promise<Map<string, Seen>> {
-  const result = new Map<string, Seen>();
-  if (players.length === 0) return result;
+export async function seenBy(campaignId: string, players: ReadonlyArray<Player>, /** Another fog than the map's: NO_COVER for what they would be sent without it. */ other?: FogCover): Promise<Map<string, Seen>> {
+  return (await seenUnder(campaignId, players, [other]))[0];
+}
+
+/** seenBy under several states of the fog at once, the map read once and each member's sight worked out once; undefined: the map's fog as it is. */
+export async function seenUnder(campaignId: string, players: ReadonlyArray<Player>, covers: ReadonlyArray<FogCover | undefined>): Promise<Array<Map<string, Seen>>> {
+  const results = covers.map(() => new Map<string, Seen>());
+  if (players.length === 0) return results;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
   const map = campaign?.currentMapId
     ? await prisma.map.findFirst({
       where: { id: campaign.currentMapId, campaignId },
-      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT },
+      select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...FOG_SELECT },
     })
     : null;
   // Magical darkness counts for what a player is sent (services/areaZones.ts).
   const shown: MapTokenSight | null = map && await withMagicalDarkness({ ...map, globalIllumination: effectiveGlobalIllumination(map.globalIllumination, campaign) });
   const raw = new Map((map ? readTokens(map.tokens) : []).map((t) => [t.id, t]));
-  const spirit = await getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId));
+  const [spirit, cover] = await Promise.all([getSpiritVisibilityBatch(campaignId, players.map((p) => p.userId)), fogCoverOf(campaignId, map)]);
+  const fogs = covers.map((other) => other ?? cover);
   // Whose the sheets behind a hidden name are; asked only where there is one.
   const behind = [...raw.values()].flatMap((t) => (t.nameHidden === true && t.characterId ? [t.characterId] : []));
   const owners = await campaignCharacters(campaignId, behind);
   for (const { userId, role } of players) {
     const owned = new Set([...owners].flatMap(([id, owner]) => (owner === userId ? [id] : [])));
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), listed: new Set(filterTokensByRole([...raw.values()], role, spirit.get(userId) ?? false, userId).map((t) => t.id)), ...(owned.size > 0 && { owned }) };
-    for (const t of shown ? tokensSentTo(shown, role, spirit.get(userId) ?? false, userId) : []) {
-      seen.sent.add(t.id);
-      const own = role === 'PLAYER' && t.controlledBy === userId;
-      if (t.obscured === true && !own) continue;
-      seen.tokenIds.add(t.id);
-      // The stored link: the copy sent names an NPC sheet only to who may know it (tokenForRecipient), and this is what decides that.
-      const characterId = raw.get(t.id)?.characterId;
-      if (characterId) seen.characterIds.add(characterId);
-      if (own) seen.controlled.add(t.id);
+    const spiritual = spirit.get(userId) ?? false;
+    const sent = shown ? tokensSentUnder(fogs, shown, role, spiritual, userId) : fogs.map(() => []);
+    for (const [i, fog] of fogs.entries()) {
+      const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), listed: new Set(filterTokensByRole(partyKnown(fog), [...raw.values()], role, spiritual, userId).map((t) => t.id)), ...(owned.size > 0 && { owned }) };
+      for (const t of sent[i]) {
+        seen.sent.add(t.id);
+        const own = role === 'PLAYER' && t.controlledBy === userId;
+        if (t.obscured === true && !own) continue;
+        seen.tokenIds.add(t.id);
+        // The stored link: the copy sent names an NPC sheet only to who may know it (tokenForRecipient), and this is what decides that.
+        const characterId = raw.get(t.id)?.characterId;
+        if (characterId) seen.characterIds.add(characterId);
+        if (own) seen.controlled.add(t.id);
+      }
+      results[i].set(userId, seen);
     }
-    result.set(userId, seen);
   }
-  return result;
+  return results;
 }
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -416,6 +490,22 @@ async function ownersOf(campaignId: string, rows: readonly ActiveEffect[]): Prom
   if (ids.length === 0) return new Map();
   const characters = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, userId: true } });
   return new Map(characters.map((c) => [c.id, c.userId]));
+}
+
+/**
+ * The terms of a roll the server worked out (rules/effects/rollTerms.ts) as its roller may read them. A GM reads them all. A player
+ * reads those of their own character's sheet, and none at all where one is named after an effect on it that they are not told of
+ * (projectEffects): the roll then shows its total alone, as a stat block's does.
+ */
+export async function termsReadBy(campaignId: string, by: { userId: string; role?: string | null }, target: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, terms: RollTerm[] | undefined): Promise<RollTerm[] | undefined> {
+  if (!terms || by.role === 'GM') return terms;
+  if (!target.targetCharacterId || !(await prisma.character.findFirst({ where: { id: target.targetCharacterId, campaignId, userId: by.userId }, select: { id: true } }))) return undefined;
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: target.targetCharacterId } });
+  if (rows.length === 0) return terms;
+  const [seen, owners] = await Promise.all([seenBy(campaignId, [{ userId: by.userId, role: 'PLAYER' }]), ownersOf(campaignId, rows)]);
+  const told = new Map(projectEffects(rows, { isGm: false, role: 'PLAYER', userId: by.userId }, seen.get(by.userId) ?? null, owners).map((v) => [v.id, v.effect.source.name]));
+  const unnamed = new Set(rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((e) => e.source.name).filter((name) => told.get(row.id) !== name)));
+  return terms.some((t) => unnamed.has(t.label)) ? undefined : terms;
 }
 
 /** The LevelRule of each of these readers for these rows, read once. */
@@ -477,12 +567,13 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const sheets = rows.flatMap((r) => [r.targetCharacterId, r.sourceCharacterId, readEffects([r.effect])?.[0]?.markTargetId]);
   const [seen, owners, namesOf] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets)]);
   const levelsOf = await levelRules(campaignId, rows, owners, players, seen);
+  const heldEnds = players.length > 0 && rows.some((r) => isHold(r, readEffects([r.effect])?.[0])) ? await heldSideEnds(campaignId) : undefined;
   if (overtaken()) return;
   for (const r of live) {
     if (r.role === 'GM') send(r, projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners));
     else if (r.userId) {
       const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
-      send(r, projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer)));
+      send(r, projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer), heldEnds));
     }
   }
   if (!only) owedToAll.delete(campaignId);
@@ -532,8 +623,8 @@ export async function resendEffects(campaignId: string, io?: Server, changed?: C
 type Target = { characterId: string; controlled: boolean } | { tokenId: string; controlled: boolean };
 
 /** Every token on the campaign's maps, as stored (GM only: a player is sent the current map's alone). */
-async function campaignTokens(campaignId: string): Promise<Map<string, { characterId?: string | null; controlledBy?: string | null }>> {
-  const maps = await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } });
+async function campaignTokens(campaignId: string, tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<Map<string, { id: string; characterId?: string | null; controlledBy?: string | null }>> {
+  const maps = await tx.map.findMany({ where: { campaignId }, select: { tokens: true } });
   return new Map(maps.flatMap((m) => readTokens(m.tokens)).map((t) => [t.id, t]));
 }
 
@@ -544,25 +635,10 @@ async function campaignCharacters(campaignId: string, ids: string[]): Promise<Ma
   return new Map(found.map((c) => [c.id, c.userId]));
 }
 
-/**
- * Which of the tokens a player is sent are drawn for them: not those under the map's manual fog, which their page holds and
- * does not show (movement.ts underFog), save the ones they control and those of their own characters. What they may name.
- */
-export async function drawnFor(member: { campaignId: string; userId: string }, seen: Seen | null | undefined): Promise<(tokenId: string) => boolean> {
-  const [fogged, own] = await Promise.all([
-    underFogNow(member.campaignId),
-    prisma.character.findMany({ where: { campaignId: member.campaignId, userId: member.userId }, select: { id: true } }),
-  ]);
-  const mine = new Set(own.map((c) => c.id));
-  return (tokenId) => !fogged.has(tokenId) || seen?.controlled.has(tokenId) === true || mine.has(seen?.raw.get(tokenId)?.characterId ?? '');
-}
-
-/** Whether a member may name this token of the map shown: the GM any, anyone else one they are sent, as a shape too, and drawn. The same work whatever the id is. */
+/** Whether a member may name this token of the map shown: the GM any, anyone else one they are sent, as a shape too. The same work whatever the id is. */
 export async function mayName(member: EffectMember, tokenId: string): Promise<boolean> {
   if (member.role === 'GM') return true;
-  const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId);
-  const drawn = await drawnFor(member, seen);
-  return seen?.sent.has(tokenId) === true && drawn(tokenId);
+  return (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.sent.has(tokenId) === true;
 }
 
 /**
@@ -570,7 +646,6 @@ export async function mayName(member: EffectMember, tokenId: string): Promise<bo
  * to one of this campaign's (an effect on a character shows on every token of
  * it), else the token. For a player, only what they are sent: each target
  * must be a token they see whole or a character they own or see a token of.
- * One under the manual fog is not drawn for them (drawnFor), and is answered as one that is not there.
  * `controlled` is whether the person acting controls it. `by` 'sent': every token they are sent, an obscured one too.
  */
 export async function resolveTargets(member: EffectMember, targets: EffectApply['targets'], by: 'tokenIds' | 'sent' = 'tokenIds'): Promise<EffectOutcome<{ targets: Target[] }>> {
@@ -581,22 +656,20 @@ export async function resolveTargets(member: EffectMember, targets: EffectApply[
   const rawTokens = gm ? (tokenIds.length ? await campaignTokens(member.campaignId) : new Map()) : seen?.raw ?? new Map();
   const bound = tokenIds.flatMap((id) => (rawTokens.get(id)?.characterId ? [rawTokens.get(id)!.characterId as string] : []));
   const owners = await campaignCharacters(member.campaignId, [...new Set([...characterIds, ...bound])]);
-  const drawn = gm ? () => true : await drawnFor(member, seen);
-  const drawnOf = (characterId: string) => !!seen && [...seen.tokenIds].some((id) => seen.raw.get(id)?.characterId === characterId && drawn(id));
 
   const out = new Map<string, Target>();
   for (const t of targets) {
     if ('characterId' in t) {
       const owner = owners.get(t.characterId);
       // A player is told the same of a character that is not there and one they are not sent.
-      if (!gm && (owner === undefined || (owner !== member.userId && !drawnOf(t.characterId)))) return refuse('You cannot see that character');
+      if (!gm && (owner === undefined || (owner !== member.userId && !seen?.characterIds.has(t.characterId)))) return refuse('You cannot see that character');
       if (owner === undefined) return refuse('Character not found');
       out.set(`c:${t.characterId}`, { characterId: t.characterId, controlled: gm || owner === member.userId });
       continue;
     }
     const token = rawTokens.get(t.tokenId);
     // The same answer for a token that is not there, one on another map and one they are not sent.
-    if (!gm && (!token || !seen?.[by].has(t.tokenId) || !drawn(t.tokenId))) return refuse('You cannot see that token');
+    if (!gm && (!token || !seen?.[by].has(t.tokenId))) return refuse('You cannot see that token');
     if (!token) return refuse('Token not found');
     const characterId = token.characterId && owners.has(token.characterId) ? token.characterId : null;
     if (characterId) {
@@ -684,12 +757,15 @@ const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<voi
     for (const sheet of sheets) await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, tokensChanged: false });
   });
 
+/** What runs in the transaction that puts an effect on: with the ids in force, those this call made (none for the same request again) and the rows they took the place of. */
+export type WithinApply = (tx: Prisma.TransactionClient, applied: readonly string[], created: readonly string[], replaced: readonly ActiveEffect[]) => Promise<void>;
+
 /**
  * Put an effect on its targets. Answers the ids of the rows in force and of
  * those held for the GM. Who may is in the file's head; a refusal changes
  * nothing, and the rows of one call are created together.
  */
-export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[]) => Promise<void>, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
+export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: WithinApply, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
@@ -779,7 +855,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));
     if (targets.length === 0) {
-      await within?.(tx, applied);
+      await within?.(tx, applied, created, []);
       return { ok: true } as const;
     }
     const replaced = await sameSpellRows(tx, member.campaignId, { sourceCharacterId, sourceTokenId }, effect, targets.filter((t) => !pendingFor(t)).map(onTargetOf));
@@ -821,7 +897,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     kept = await keepTempHp(tx, replaced, (old) => rows.find((r) => r.targetCharacterId === old.targetCharacterId)!.id as string);
     await tx.activeEffect.createMany({ data: rows });
     if (replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
-    await within?.(tx, applied);
+    await within?.(tx, applied, created, replaced);
     return { ok: true } as const;
   });
   // A refusal commits the drop too: tell the campaign.
@@ -840,16 +916,59 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 /** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts); a Silence ends the states it silences. */
 const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
   if (ids.length === 0) return;
-  const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } });
-  for (const { targetCharacterId, targetTokenId, effect } of rows) {
+  const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true, hidden: true } });
+  for (const { targetCharacterId, targetTokenId, effect, hidden } of rows) {
     if (!isSilence((effect ?? {}) as { name?: unknown })) continue;
-    await endStates(io, campaignId, targetCharacterId ? { characterId: targetCharacterId } : { tokenId: targetTokenId! }, 'silenced');
+    await endStates(io, campaignId, targetCharacterId ? { characterId: targetCharacterId } : { tokenId: targetTokenId! }, 'silenced', hidden);
   }
   await aurasAfterEffects(io, campaignId, rows);
 });
 
 /** What only the replaced rows had put on their targets comes off; no end hook runs (Haste's lethargy), as the spell goes on. */
 const clearReplaced = (ended: readonly EndedRow[]): Promise<void> => (ended.length > 0 ? clearEffectConditions(ended, { endHooks: false, concentration: false }) : Promise.resolve());
+
+/**
+ * The caster's own effect of a countered cast goes, as if it had never been put on: the rows it took the place of come back,
+ * fewer the rounds gone by, and the caster keeps the lower of the temporary hit points it has now and had before. Nothing
+ * comes back for a row that ended meanwhile (its concentration lost, taken off, cast again). `concentrates`: the caster still
+ * concentrates on the spell, which this cast began anew, so what the older concentration held stays gone. `characterId` null:
+ * a stat block creature's, whose rows alone go and come back.
+ */
+export async function takeBackCastEffect(io: Server, campaignId: string, characterId: string | null, cast: NonNullable<CombatAnnounced['castEffect']>, concentrates: boolean): Promise<void> {
+  const ended: EndedRow[] = [];
+  const back: string[] = [];
+  const sheet = await prisma.$transaction(async (tx) => {
+    await holdOwnerCreates(tx, 'activeEffect', campaignId);
+    if (characterId) await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const data = (characterId ? await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }) : null)?.data as { hp?: { temporary?: unknown; temporaryFrom?: unknown } } | undefined;
+    const own = characterId !== null && cast.rows.includes(tempHpGrantOf(data?.hp)?.effectId ?? '');
+    const { temporaryFrom: _mark, ...hp } = data?.hp ?? {};
+    const written = own && (await tx.character.update({
+      where: { id: characterId },
+      data: { data: toJson({ ...data, hp: { ...hp, temporary: Math.min(Number(hp.temporary) || 0, cast.temporary), ...(cast.grant && { temporaryFrom: cast.grant }) } }) },
+    }));
+    const standing = await tx.activeEffect.findMany({ where: { campaignId, id: { in: cast.rows } } });
+    for (const { control: _control, ...old } of cast.replaced as unknown as ActiveEffect[]) {
+      const now = standing.find((r) => r.targetCharacterId === old.targetCharacterId && r.targetTokenId === old.targetTokenId);
+      if (!now || (concentrates && old.concentrationOf)) continue;
+      const { duration } = now.effect as unknown as Effect;
+      const gone = duration && 'rounds' in duration ? duration.rounds - (now.remainingRounds ?? duration.rounds) : 0;
+      if (old.remainingRounds !== null && old.remainingRounds <= gone) continue;
+      await tx.activeEffect.create({ data: { ...old, effect: old.effect as Prisma.InputJsonValue, setConditions: [], remainingRounds: old.remainingRounds === null ? null : old.remainingRounds - gone } });
+      back.push(old.id);
+    }
+    await endRows(tx, { campaignId, id: { in: cast.rows } }, ended);
+    return written || null;
+  });
+  if (sheet && characterId) {
+    await sendKept(campaignId, [sheet]);
+    await emitHitPoints(io, campaignId, characterId);
+  }
+  await resendEffects(campaignId, io);
+  await clearReplaced(ended);
+  await setEffectConditions(io, campaignId, back);
+  await startAuras(io, campaignId, back);
+}
 
 // ── Mark ──
 
@@ -883,10 +1002,19 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
 
 // ── End ──
 
+/** Whether the row is this player's own doing: their character's, or a creature's whose token they control. */
+export async function isSource(member: EffectMember, row: Pick<ActiveEffect, 'sourceCharacterId' | 'sourceTokenId'>): Promise<boolean> {
+  if (member.role !== 'PLAYER') return false;
+  return (!!row.sourceCharacterId && !!(await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId: member.campaignId, userId: member.userId }, select: { id: true } })))
+    || (!!row.sourceTokenId && (await campaignTokens(member.campaignId)).get(row.sourceTokenId)?.controlledBy === member.userId);
+}
+
 /** Whether `member` may end (decline, for a pending one) this row. */
 export async function mayEnd(member: EffectMember, row: ActiveEffect): Promise<boolean> {
   if (member.role === 'SPECTATOR') return false;
-  if (member.role === 'GM' || row.appliedById === member.userId) return true;
+  if (member.role === 'GM') return true;
+  if (isSpellForm(row)) return isSource(member, row);
+  if (row.appliedById === member.userId) return true;
   const characterIds = [row.sourceCharacterId, row.targetCharacterId].filter((id): id is string => !!id);
   if (characterIds.length && (await prisma.character.findFirst({ where: { id: { in: characterIds }, campaignId: row.campaignId, userId: member.userId }, select: { id: true } }))) return true;
   if (row.targetTokenId) return (await campaignTokens(row.campaignId)).get(row.targetTokenId)?.controlledBy === member.userId;
@@ -900,7 +1028,12 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   const effect = readEffects([row.effect])?.[0];
   if (effect?.source.kind === 'area' && !(member.role === 'GM' && readConditionSource(effect.source.id))) return refuse('It ends when the creature leaves the area, or the area ends');
   // The clock of a summoned creature takes its token with it (services/summons.ts): the DM's alone, whoever controls the creature. So is who can breathe (services/suffocating.ts).
-  if (!(await mayEnd(member, row)) || (member.role !== 'GM' && (isSummonClock(row) || isSuffocating(row)))) return refuse('You cannot end that effect');
+  const hold = member.role === 'PLAYER' && isHold(row, effect);
+  const grappler = hold && (await isSource(member, row));
+  if (!grappler) {
+    if (!(await mayEnd(member, row)) || (member.role !== 'GM' && (isSummonClock(row) || isSuffocating(row)))) return refuse('You cannot end that effect');
+    if (hold && !(await heldSideEnds(member.campaignId))(row)) return refuse('Only the one who grapples can let go.');
+  }
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
   if (count > 0) await clearEffectConditions([row]);
@@ -959,7 +1092,8 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
   // The hit points a player is told leave out what a hidden effect gives (services/sheetHp.ts hitPointsSent).
-  const row = await prisma.activeEffect.findUnique({ where: { id }, select: { targetCharacterId: true } });
+  const row = await prisma.activeEffect.findUnique({ where: { id }, select: ENDED_ROW_SELECT });
+  if (row && !row.pending) await hideEffectConditions(row);
   if (row?.targetCharacterId) await emitHitPoints(io, member.campaignId, row.targetCharacterId);
   return { ok: true };
 }
@@ -988,10 +1122,18 @@ export async function endConcentration(campaignId: string, holderId: string, tx:
   return endRows(tx, { campaignId, concentrationOf: holderId }, ended);
 }
 
-/** Tokens that are deleted take with them the effects on them and those their concentration held. */
-export async function endEffectsOfTokens(campaignId: string, tokenIds: string[], tx: Prisma.TransactionClient | typeof prisma = prisma, ended?: EndedRow[]): Promise<number> {
-  if (tokenIds.length === 0) return 0;
-  return endRows(tx, { campaignId, OR: [{ targetTokenId: { in: tokenIds } }, { concentrationOf: { in: tokenIds } }] }, ended);
+/**
+ * Tokens that are deleted take with them the effects on them, those their concentration held and the grapples they had
+ * (a player's stands under their character: once that is on no map). Called with the tokens already off their maps.
+ */
+export async function endEffectsOfTokens(campaignId: string, gone: ReadonlyArray<{ id: string; characterId?: string | null }>, tx: Prisma.TransactionClient | typeof prisma = prisma, ended?: EndedRow[]): Promise<number> {
+  if (gone.length === 0) return 0;
+  const ids = gone.map((t) => t.id);
+  const characterIds = gone.flatMap((t) => t.characterId ?? []);
+  const sourced = await tx.activeEffect.findMany({ where: { campaignId, OR: [{ sourceTokenId: { in: ids } }, { sourceCharacterId: { in: characterIds } }] } });
+  const left = sourced.length ? [...(await campaignTokens(campaignId, tx)).values()] : [];
+  const holds = sourced.filter((r) => isHold(r, readEffects([r.effect])?.[0]) && grapplerGone(r, left)).map((r) => r.id);
+  return endRows(tx, { campaignId, OR: [{ targetTokenId: { in: ids } }, { concentrationOf: { in: ids } }, { id: { in: holds } }] }, ended);
 }
 
 /** A character that leaves its campaign takes every effect with it: on it, and those its concentration held or it cast. */

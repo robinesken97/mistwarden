@@ -149,7 +149,7 @@ function Library() {
 
 function Picker() {
   const [selected, setSelected] = useState<string | null>(STATE === 'empty' ? null : FILLED[1].id);
-  usePress(OPEN === 'browse' ? [{ name: 'Browse Assets' }] : null);
+  usePress(OPEN === 'browse' ? [{ name: 'Browse assets' }] : null);
   return (
     <div className="mx-auto w-full max-w-md rounded-xl border border-ink/12 bg-surface p-4">
       <AssetPicker label="Token picture" type={AssetType.TOKEN} selectedAssetId={selected} onSelect={(a) => setSelected(a?.id ?? null)} />

@@ -609,7 +609,10 @@ export async function clearDeletedCampaignFromLiveSockets(campaignId: string): P
 export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean, viewerId: string): M {
   const meta = message.metadata;
   if (!meta || typeof meta !== 'object' || Array.isArray(meta) || !('gmContent' in meta)) return message;
-  const { gmContent, told, sentTo, ...rest } = meta as Record<string, unknown>;
-  const own = isGm ? gmContent : told && Object.hasOwn(told, viewerId) ? (told as Record<string, unknown>)[viewerId] : undefined;
-  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: sentTo ? null : rest };
+  const { gmContent, told, sentTo, gmName, toldNames, ...rest } = meta as Record<string, unknown>;
+  const toViewer = (all: unknown) => (all && Object.hasOwn(all, viewerId) ? (all as Record<string, unknown>)[viewerId] : undefined);
+  const own = isGm ? gmContent : toViewer(told);
+  // The name the line this reader gets starts with; `sheetName` as stored is that of the line for anyone else.
+  const sheetName = (isGm ? gmName : toViewer(toldNames)) ?? rest.sheetName;
+  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: !sentTo ? rest : typeof sheetName === 'string' ? { sheetName, ...(rest.secret === true && { secret: true }) } : null };
 }

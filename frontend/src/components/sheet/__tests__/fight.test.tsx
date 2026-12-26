@@ -18,6 +18,7 @@
 import { useState, type FC } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { cancelTargets, useTargets } from '@/stores/targetStore';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -41,8 +42,9 @@ import horns from '../tab-sheet/fight/bull-horns.svg?raw';
 import Attacks from '../tab-sheet/Attacks';
 import Reactions from '../tab-sheet/Reactions';
 import { sheetCore } from '../model/core';
+import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import type { TabProps } from '../types';
-import { character } from './fixtures';
+import { bear, character } from './fixtures';
 
 const socket = vi.hoisted(() => ({
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
@@ -50,6 +52,8 @@ const socket = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 const showToast = vi.hoisted(() => vi.fn());
+const table = vi.hoisted(() => ({ campaign: null as object | null }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => table.campaign }));
 vi.mock('@/contexts/ToastContext', async (original) => ({ ...(await original<object>()), useToast: () => ({ showToast }) }));
 
 const stats = { strength: { score: 16 }, dexterity: { score: 12 } };
@@ -69,16 +73,16 @@ const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() 
 /** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
 const held: ((ok: boolean) => void)[] = [];
 let picks: Record<string, { name: string; id: string }[]> = {};
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; hold?: () => boolean };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
   picks = riderPicks[0];
-  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice };
+  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice, form };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
+  const live = { slotsOnCast: 'auto', ammoCharges: ammo, cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
     roll.record(uses);
     if (refuse) return false;
     setSheet((now) => recordRiderUses(now, uses));
@@ -88,7 +92,7 @@ function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, cri
     return ok;
   }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
-  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
+  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={controlled ? undefined : live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
 const draw = (props: React.ComponentProps<typeof Tab>) => {
   // The turn's moves read the sheet through the query, as in a session.
@@ -102,9 +106,22 @@ beforeEach(() => {
   cleanup();
   for (const f of [...Object.values(socket), ...Object.values(roll)]) f.mockClear();
   useGameStore.getState().clearGameState();
+  table.campaign = null;
 });
 
 describe('Attacks', () => {
+  it('says on a row that its ammunition is gone, unless the table counts none', () => {
+    const archer = (arrows: number) => sheetOf({ inventory: [{ name: 'Longbow', equipped: true }, { name: 'Arrows', quantity: arrows }, { name: 'Greatsword', equipped: true }] });
+    draw({ start: archer(0), ammo: 'suggest' });
+    expect(screen.getAllByText('No arrows left for Longbow')).toHaveLength(1);
+    cleanup();
+    draw({ start: archer(3), ammo: 'auto' });
+    expect(screen.queryByText(/No arrows/)).toBeNull();
+    cleanup();
+    draw({ start: archer(0), ammo: 'manual' });
+    expect(screen.queryByText(/No arrows/)).toBeNull();
+  });
+
   it('lists the weapons first and Unarmed Strike last, unless the stored rows say their own order', () => {
     const titles = () => [...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'));
     draw({ start: fighter });
@@ -256,6 +273,12 @@ describe('Attacks', () => {
     expect(read('1d10 fire', 'slashing')).toEqual({ roll: '1d10 fire', type: 'slashing' });
   });
 
+  it('rolls every part of a transformation\'s "plus" damage from the sheet', async () => {
+    draw({ start: sheetOf({ attacks: [{ name: 'Bite', attackBonus: 4, damageRoll: '1d10 + 2', damageType: 'piercing', range: 5, damageParts: [{ expression: '1d10+2', type: 'piercing' }, { expression: '1d10', type: 'poison' }] }] }) });
+    await userEvent.click(button(/^Roll Bite: damage/));
+    expect(roll.damage.mock.calls[0]![0]).toBe('1d10 + 2+1d10');
+  });
+
   it('marks an off-hand attack on its ring and keeps the words off its line', () => {
     draw({ start: sheetOf({ classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] }) });
     expect(screen.getByText('Dagger (Off-hand)')).toBeTruthy();
@@ -292,6 +315,27 @@ describe('Attacks', () => {
   it('keeps the die drawing of a viewer at its own height: the air under the attack is the air above it', () => {
     draw({ start: fighter, view: true });
     expect(document.querySelector('[data-attack-entry] .h-6.w-10')).toBeTruthy();
+  });
+});
+
+describe('Flurry of Blows', () => {
+  // A sweep takes the whole action, so the bonus action's unarmed strikes never offer it.
+  const whirlwind = { name: 'Whirlwind Attack', effects: [{ name: 'Whirlwind Attack', source: { kind: 'feature', name: 'Whirlwind Attack' }, modifiers: [{ kind: 'attackOption', on: 'melee', sweep: { ofSelf: 5 } }] }] };
+  const monk = sheetOf({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [whirlwind, { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' } }] });
+
+  it('is not offered to a player who only controls the character', () => {
+    draw({ start: monk, controlled: true });
+    const names = [...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'));
+    expect(names).toContain('Unarmed Strike');
+    expect(names).not.toContain('Flurry of Blows');
+  });
+
+  it('offers no switch of an attack that takes the whole action', () => {
+    draw({ start: monk });
+    expect([...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'))).toContain('Flurry of Blows');
+    const row = (name: string) => within(document.querySelector<HTMLElement>(`[data-attack-entry="${name}"]`)!);
+    expect(row('Unarmed Strike').getByRole('switch', { name: /Whirlwind/ })).toBeInTheDocument();
+    expect(row('Flurry of Blows').queryByRole('switch', { name: /Whirlwind/ })).not.toBeInTheDocument();
   });
 });
 
@@ -377,6 +421,39 @@ describe('Actions', () => {
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
   });
 
+  it('readies a spell of one action with its slot, and says what that takes', async () => {
+    fight();
+    const spell = (name: string, level: number, castingTime: string) => ({ name, level, castingTime, prepared: true, ritual: false, concentration: false });
+    draw({ part: Actions, start: sheetOf({
+      classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Haze' },
+      spellcasting: { ability: 'intelligence', cantrips: [], slots: { '1': { total: 2, expended: 0 }, '2': { total: 2, expended: 0 } }, spells: [spell('Spark Volley', 1, '1 action'), spell('Quick Step', 1, '1 bonus action'), spell('Slow Rite', 1, '1 minute')] },
+    }) });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Ready'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell to ready' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['No spell', 'Spark Volley']);
+    await userEvent.click(screen.getByRole('option', { name: 'Spark Volley' }));
+    expect(screen.getByText('Its slot is spent now and it is held by concentration until your next turn. Ends the concentration on Haze.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot for the readied spell' }));
+    await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens', spell: { name: 'Spark Volley', slotLevel: 2 }, endsConcentration: true });
+  });
+
+  it('goes on with a long casting turn by turn, stops it, and says when it is done', async () => {
+    const casting = { spell: { name: 'Slow Rite', slotLevel: 1 }, rounds: 10, done: 3, at: 1 };
+    fight({ casting });
+    draw({ start: fighter, part: Actions });
+    expect(screen.getByText('3 of 10 turns')).toBeTruthy();
+    await userEvent.click(button('Go on casting Slow Rite'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'castOn' });
+    await userEvent.click(button('Stop casting Slow Rite'));
+    expect(socket.setEconomy).toHaveBeenLastCalledWith({ tokenId: 't', patch: { casting: null } });
+    fight({ casting: { ...casting, done: 10 } });
+    expect(screen.getByText('Done, cast it now')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Go on casting Slow Rite' })).toBeNull();
+  });
+
   it('dims the one line out of a fight too', () => {
     draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
     expect(screen.getByText('Use an Object').closest('.text-ink-muted')).toBeTruthy();
@@ -391,6 +468,31 @@ describe('Actions', () => {
     expect(showToast).toHaveBeenCalledWith('Select the creature on the map first.', 'info');
   });
 
+  // Robin's rule for choosing a target: the map rings who is in reach and dims the rest, which can still be pressed.
+  it('chooses whom to grapple or shove on the map shown, as an attack does', async () => {
+    table.campaign = { campaign: {}, viewedMap: { id: 'm1' } };
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).not.toHaveBeenCalled();
+    const choice = useTargets.getState().choice!;
+    expect([choice.source.name, choice.actorTokenId, choice.mapId, choice.self, choice.reachFt]).toEqual(['Grapple', 't', 'm1', false, { near: 5 }]);
+    await act(() => choice.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'grapple' });
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    await act(() => useTargets.getState().choice!.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+    // The other way while the choice stands switches it, it does not end it.
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/5 feet away$/));
+    await act(() => useTargets.getState().choice!.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'push' });
+    cancelTargets();
+  });
+
   it('takes a readied action back: it stands open with its Active button', async () => {
     fight({ action: true, readied: { trigger: 'x' } as never });
     draw({ start: fighter, part: Actions });
@@ -403,6 +505,25 @@ describe('Actions', () => {
     draw({ start: sheetOf({ level: 2, classes: [{ name: 'Rogue', level: 2 }], featuresAndTraits: [{ name: 'Cunning Action', description: '', ...srdFeatureBlocks('Cunning Action') }] }), part: Actions });
     await userEvent.click(screen.getByRole('combobox', { name: 'Use Dash' }));
     expect(screen.getByRole('option', { name: /^Bonus action/ })).toBeTruthy();
+  });
+
+  it('gives Fast Hands Sleight of Hand and thieves\' tools as bonus actions, and no one else', async () => {
+    fight();
+    draw({ start: sheetOf({ level: 3, classes: [{ name: 'Rogue', level: 3 }], featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] }), part: Actions });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Sleight of Hand'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'sleightOfHand', slot: 'bonus' });
+    await userEvent.click(button('Use Thieves\' Tools'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'thievesTools', slot: 'bonus' });
+    cleanup();
+    fight({ bonus: true });
+    draw({ start: sheetOf({ level: 3, classes: [{ name: 'Rogue', level: 3 }], featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] }), part: Actions });
+    await userEvent.click(button('More'));
+    expect((button('Use Sleight of Hand') as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('More'));
+    expect(screen.queryByRole('button', { name: 'Use Sleight of Hand' })).toBeNull();
   });
 });
 
@@ -588,6 +709,17 @@ describe('with real dice', () => {
     expect(Object.values(picks).flat().map((p) => p.id)).toEqual([saved]);
   });
 
+  it('says the slots left in the entry, and that a higher slot with the same dice has the same effect', async () => {
+    fight();
+    const high = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 4: { total: 1, expended: 0 }, 5: { total: 1, expended: 0 } } as never } };
+    draw({ start: high });
+    // In the text of the entry, which touch and a screen reader get, not only in a title.
+    expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }).closest('[data-attack-switch]')!.textContent).toContain('2 slots left');
+    await userEvent.click(button('Slot level for Divine Smite'));
+    expect(document.querySelector('[data-cast-row="5"]')!.textContent).toContain('same effect');
+    expect(document.querySelector('[data-cast-row="4"]')!.textContent).not.toContain('same effect');
+  });
+
   it('has no second smite where the level chosen is out of slots and no other is left', async () => {
     fight();
     const last = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 } } as never } };
@@ -688,7 +820,39 @@ describe('with real dice', () => {
     expect(screen.getAllByText('Used this turn').length).toBeGreaterThan(0);
   });
 
-  it('only marks the action for a grapple, with the roll beside it', async () => {
+  it('starts the contest with real dice too: the contest card asks the typed roll', async () => {
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions, realDice: true });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'grapple' });
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+  });
+
+  // The 2024 grapple is a saving throw: the server refuses the contest (turnEconomy.ts startContest), whoever rolls the dice.
+  it.each([true, false])('says the 2024-save refusal for Grapple and Shove and marks no action (real dice: %s)', async (realDice) => {
+    const error = 'This campaign uses the 2024 grapple, a saving throw: roll it by hand';
+    socket.startContest.mockResolvedValueOnce({ ok: false, error } as never).mockResolvedValueOnce({ ok: false, error } as never);
+    table.campaign = { campaign: { rules: { grapple: '2024-save' } } };
+    showToast.mockClear();
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions, realDice });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    expect(socket.startContest.mock.calls).toHaveLength(2);
+    expect(showToast.mock.calls).toEqual([[error, 'error'], [error, 'error']]);
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+  });
+
+  it('only marks the action for a grapple by hand, with the roll beside it', async () => {
+    table.campaign = { campaign: { automation: { standardActions: 'manual' } } };
     fight();
     draw({ start: fighter, part: Actions, realDice: true });
     await userEvent.click(button('More'));
@@ -730,6 +894,29 @@ describe('Reactions', () => {
     draw({ start: fighter, part: Reactions, view: true });
     expect(screen.getByText('Opportunity Attack')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Opportunity Attack with/ })).toBeNull();
+  });
+});
+
+describe('a running spell in a form', () => {
+  const formed = (mind: 'own' | 'form') => sheetOf({
+    classes: [{ name: 'Cleric', level: 5 }], stats: { wisdom: { score: 16 } }, spellcasting: { ability: 'wisdom', slots: {}, spells: [] },
+    hp: { current: 20, maximum: 20, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind } },
+  });
+  const row = () => screen.queryByRole('button', { name: /^Roll Spiritual Weapon: to hit/ });
+
+  it('keeps its attack row in a form with a mind of its own, and makes no Opportunity Attack with it', () => {
+    effects(running('Spiritual Weapon'));
+    draw({ start: formed('own'), form: bear });
+    expect(row()).not.toBeNull();
+    cleanup();
+    draw({ start: formed('own'), form: bear, part: Reactions });
+    expect(screen.queryByText('Opportunity Attack')).toBeNull();
+  });
+
+  it('has none after Polymorph', () => {
+    effects(running('Spiritual Weapon'));
+    draw({ start: formed('form'), form: bear });
+    expect(row()).toBeNull();
   });
 });
 

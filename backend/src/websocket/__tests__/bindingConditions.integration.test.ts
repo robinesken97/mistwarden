@@ -351,8 +351,12 @@ describe('a character at 0 hit points copied, or gone from its campaign', () => 
     await changeCharacterHitPoints(getSocketInstance(), doomed, traveller, 10);
     await changeCharacterHitPoints(getSocketInstance(), doomed, traveller, -10);
     expect(await conditions(traveller)).toEqual(DOWN);
+    // Nor with a condition its hidden effects gave, however the sheet spells it.
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: traveller } });
+    await prisma.character.update({ where: { id: traveller }, data: { data: { ...(data as object), conditions: ['Poisoned', ...DOWN], hiddenConditions: ['poisoned'] } } });
     expect((await gmWeb.delete(`/api/campaigns/${doomed}`)).status).toBe(200);
     expect(await conditions(traveller)).toEqual(['prone']);
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: traveller } })).data).not.toHaveProperty('hiddenConditions');
   });
 });
 
@@ -497,6 +501,12 @@ describe('an incapacitated creature acts no more', () => {
     expect(await call(player, 'economy.use', { tokenId: 'mira', action: 'dodge' })).toEqual({ ok: false, error: 'It cannot act now' });
   });
 
+  it('one the player sees is named, though a hidden effect gives it too', async () => {
+    await put(cleric, { conditions: ['paralyzed'] });
+    await call(gm, 'effect.apply', { targets: [{ characterId: cleric }], effect: condition('Secret Hold', 'paralyzed'), hidden: true });
+    expect(await call(player, 'economy.use', { tokenId: 'mira', action: 'dodge' })).toEqual({ ok: false, error: 'Paralyzed: no actions' });
+  });
+
   it('a death save and a saving throw stay possible; standing up fails on the speed of 0', async () => {
     await automation({ effects: 'auto', movement: 'auto', deathSaves: 'auto' });
     await damage(cleric, 20);
@@ -535,6 +545,25 @@ describe('a rage', () => {
     await call(gm, 'effect.apply', { targets: [{ characterId: fighter }], effect: condition('Sleep', 'unconscious') });
     await until('the end of the rage', async () => (await sheetEffects()).length === 1);
     expect(await sheetEffects()).toEqual(['Bless']);
+  });
+
+  const numbered = [{ id: 'r', name: 'Rage', modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] }];
+  const byHand = '. It has numbers of its own, so it is still on the sheet: take it off by hand';
+  it.each([
+    ['', 'an open unconsciousness', false, raging.activeEffects, ''],
+    [', numbers of its own', 'an open unconsciousness', false, numbered, byHand],
+    ['', 'a hidden one, and not why', true, raging.activeEffects, ''],
+    [', numbers of its own', 'a hidden one, and not why', true, numbered, byHand],
+  ])('is over%s: its player is told of %s', async (_which, _how, hidden, activeEffects, more) => {
+    await put(fighter, { activeEffects });
+    // Seen awake first: a fall is told once.
+    await call(gm, 'effect.apply', { targets: [{ characterId: fighter }], effect: condition('Stunning Strike', 'stunned') });
+    await quiet();
+    expect((await call(gm, 'effect.apply', { targets: [{ characterId: fighter }], hidden, effect: condition('Sleep', 'unconscious') })).ok).toBe(true);
+    const of = (who: 'gm' | 'player') => notices(who).filter((t) => t.startsWith('Rage'));
+    await until('the end of the rage', async () => of('gm').length > 0);
+    await quiet();
+    expect([of('gm'), of('player')]).toEqual([[`Rage: is over: its holder fell unconscious${more}`], [`Rage: is over${hidden ? '' : ': its holder fell unconscious'}${more}`]]);
   });
 
   it('with numbers of its own stays on the sheet, and its player is told once for each time it falls', async () => {

@@ -19,6 +19,7 @@ import { alwaysPicks } from '@/utils/featureBlocks';
 import type { Character, Token } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { sheetCore } from '../model/core';
+import { useSheetRollTerms } from '../useSheetRollTerms';
 import { riderAdds, weaponInput } from '../tab-sheet/fight/model';
 import { sendPress, weaponPress } from './request';
 import { useAimPlace } from './useWeaponAim';
@@ -38,10 +39,11 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     [campaign, tokenConditions, reactor?.visible],
   );
   // With its campaign, so that a form counts (sheetForm.ts heldForm): the form's page is read as the sheet reads it.
-  const character = useMemo(() => ({ id: characterId, campaignId: campaign?.id, data: sheet ?? {} }) as unknown as Character, [characterId, campaign?.id, sheet]);
-  const { form, reading: unread } = useSheetForm({ character, socket, canEdit: false, effects, reload: nothing, warn: nothing });
+  const character = useMemo(() => ({ id: characterId, campaignId: campaign?.id, gameSystem: 'FIFTH_EDITION', data: sheet ?? {} }) as unknown as Character, [characterId, campaign?.id, sheet]);
+  const { form, reading: unread, refused } = useSheetForm({ character, socket, canEdit: false, effects, reload: nothing, warn: nothing });
   const core = useMemo(() => (characterId && sheet ? sheetCore({ character, form, rollRules }, effects) : null), [characterId, sheet, character, form, rollRules, effects]);
-  const place = useAimPlace({ character: { id: characterId }, rollRules, realDice }, core);
+  const rollTerms = useSheetRollTerms(character);
+  const place = useAimPlace({ character, rollRules, rollTerms, realDice }, core);
   // In a form the creature's attacks alone, as on the sheet (useSheetAttacks); none until its page is read, never the character's own.
   const held = !!sheet && !!heldForm(character);
   const data = core?.data ?? sheet;
@@ -58,7 +60,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
   const worked = sheet && !held ? sheetDerivedAttacks({ ...sheet, attacks: stored.filter((attack) => able.has(attack.name)) }, linked, { applied, target }) : [];
   const rows: { attack: Omit<FifthEditionAttack, 'mode'>; derived?: DerivedAttack }[] = [
     ...stored.filter((attack) => able.has(attack.name)).map((attack) => ({ attack })),
-    ...worked.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => ({ attack: d, derived: d })),
+    ...worked.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND && !d.spellAttack).map((d) => ({ attack: d, derived: d })),
   ];
   // A bare fist (no damage die) is no choice beside a weapon; a monk's or a brawler's strike is.
   const armed = rows.filter(({ attack }) => attack.name !== UNARMED_STRIKE || /d/.test(attack.damageRoll ?? ''));
@@ -73,7 +75,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     const item = row.derived?.derivedFrom.inventoryIndex;
     // Improved Divine Smite is on without a press. shortcut: no other pick (Sneak Attack, a slot's smite) from the card, only the sheet's row asks them.
     const known = row.derived ?? typedWeaponAttack(name);
-    const menu = known ? addableRiders(known, data) : [];
+    const menu = known ? addableRiders(known, data, applied) : [];
     const added = alwaysPicks([] as { name: string; id: string }[], menu).flatMap((pick) => {
       const damage = riderAdds(menu.find((o) => o.name === pick.name)!, data, undefined, target?.creatureType);
       return 'expression' in damage ? [{ label: pick.name, expression: damage.expression.slice(1), type: damage.type ?? null }] : [];
@@ -90,6 +92,6 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     })([targetId]);
   };
 
-  // `unread`: a form's page is under way, so its attacks are not known yet.
-  return { weapons, strike, unread };
+  // `unread`: a form's page is under way, so its attacks are not known yet; `refused`: it will not come.
+  return { weapons, strike, unread, refused };
 }

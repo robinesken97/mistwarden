@@ -81,20 +81,24 @@ import { campaignSockets, emitCharacterUpdated } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
-import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibility, PLAIN_PLAYER } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { attackMade, byHand } from './idleTurn';
 import { readerOf, creatureToldTo, hasToken, sheetReadByAll, sheetReadRule, type CreatureTold, type HpReader } from './sheetHp';
-import { canReadMap } from './permissions';
+import { canControlToken, canReadMap } from './permissions';
+import { CombatEventSchema } from '../validators/combatEvent';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
-import { missToHit } from './combatEvents';
+import { dieOnAttack, missToHit } from './combatEvents';
 import { seenBy } from './effects';
+import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { MISS_HITS } from '../utils/rules/effects/dice';
 import { soundDamageParts, typesOfDice, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
+import { soundRollTerms } from '../utils/rules/effects/rollTerms';
 import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -154,6 +158,29 @@ export interface CombatRoll {
   alsoNames?: string[];
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
   reroll?: (sides: number, value: number, at: { term: number }) => string | null;
+}
+
+/** How long after a cast its own damage or healing still stands with it. */
+const CAST_ROLL_MS = 5 * 60_000;
+
+/**
+ * The told cast (services/combatEvents.ts, kind 'cast') whose damage or healing this roll is, so both make one log entry:
+ * a recent one of this sheet's creature, which this roller may act with, no more open than the roll, and with no roll
+ * of this kind yet (a second one would disappear inside the row). Anything else is dropped and the roll stands alone.
+ * Judged for each member: who has a copy of the cast (CombatEvent.told) or is a GM is sent the roll with the cast's id, everyone
+ * else (`untold`) the same roll as a free one. The history does the same by the roll's `ofCast` mark (combatEvents.ts pastCombatEvents).
+ */
+async function castOf(roller: DiceRoller, id: string, roll: { sheetId: string; kind: 'damage' | 'heal'; secret: boolean }): Promise<{ id: string; untold: (reader: HpReader) => boolean } | undefined> {
+  const row = await prisma.combatEvent.findFirst({
+    where: { id, campaignId: roller.campaignId, createdAt: { gte: new Date(Date.now() - CAST_ROLL_MS) } }, select: { data: true, told: true },
+  });
+  const event = row ? CombatEventSchema.safeParse(row.data).data : undefined;
+  if (event?.kind !== 'cast' || event.actor?.characterId !== roll.sheetId || (event.secret && !roll.secret)) return undefined;
+  const actor = (await rolledToken(roller, event.actor.tokenId, event.actor.mapId))?.token;
+  if (!actor || !canControlToken(roller.role, actor.controlledBy, roller.userId)) return undefined;
+  if (await prisma.diceRoll.count({ where: { combatEventId: id, kind: roll.kind } })) return undefined;
+  const told = (row!.told ?? {}) as Record<string, unknown>;
+  return { id, untold: ({ userId, role }) => role !== 'GM' && !told[userId && Object.hasOwn(told, userId) ? userId : PLAIN_PLAYER.userId] };
 }
 
 /**
@@ -231,22 +258,22 @@ export async function rolledToken(roller: DiceRoller, tokenId: string | null | u
   if (!tokenId || !mapId) return undefined;
   const map = await prisma.map.findUnique({
     where: { id: mapId },
-    select: { campaignId: true, tokens: true, campaign: { select: { currentMapId: true } } },
+    select: { campaignId: true, tokens: true, ...FOG_SELECT, campaign: { select: { currentMapId: true } } },
   });
   if (!map || map.campaignId !== roller.campaignId || !canReadMap(roller.role, mapId, map.campaign.currentMapId)) return undefined;
-  const token = readTokens(map.tokens).find((t) => t.id === tokenId);
+  const token = (await asHidden(roller.campaignId, map, readTokens(map.tokens))).find((t) => t.id === tokenId);
   if (!token) return undefined;
   const found = { token, shown: mapId === map.campaign.currentMapId };
   if (roller.role === 'GM') return found;
-  const spiritVisible = await getSpiritVisibility(roller.campaignId, roller.userId);
-  return filterTokensByRole([token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? found : undefined;
+  const [spiritVisible, cover] = await Promise.all([getSpiritVisibility(roller.campaignId, roller.userId), fogCoverOf(roller.campaignId, map)]);
+  return filterTokensByRole(cover, [token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? found : undefined;
 }
 
 /** The members (GMs aside) sent a creature by name, and whether that is every member now. */
 export interface NamedTo { list: string[]; all: boolean }
 
 /**
- * The members, GMs aside, the map sends this token by name now (services/effects.ts seenBy `tokenIds`: an obscured one
+ * The members, GMs aside, the map sends and draws this token by name now (services/effects.ts seenBy `tokenIds`: an obscured one
  * only to its controller), as a combat event judges who may read its actor's name.
  */
 async function namedToOf(campaignId: string, tokenId: string): Promise<NamedTo> {
@@ -293,8 +320,9 @@ async function creatureNamed({ campaignId, userId, role }: DiceRoller, name: str
   const bearing = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id FROM "Map" WHERE "campaignId" = ${campaignId}
       AND EXISTS (SELECT 1 FROM jsonb_path_query(tokens, '$[*].name') AS n WHERE lower(n #>> '{}') = lower(${name}))`;
-  const maps = await prisma.map.findMany({ where: { id: { in: bearing.map((m) => m.id) } }, select: { id: true, tokens: true, campaign: { select: { currentMapId: true } } } });
-  const known = maps.some((m) => m.id === m.campaign.currentMapId && readTokens(m.tokens).some((t) => t.name.toLowerCase() === name.toLowerCase() && tokenPublicName(t) !== UNKNOWN_CREATURE));
+  const maps = await prisma.map.findMany({ where: { id: { in: bearing.map((m) => m.id) } }, select: { id: true, tokens: true, ...FOG_SELECT, campaign: { select: { currentMapId: true } } } });
+  const shown = maps.find((m) => m.id === m.campaign.currentMapId);
+  const known = !!shown && (await asHidden(campaignId, shown, readTokens(shown.tokens))).some((t) => t.name.toLowerCase() === name.toLowerCase() && tokenPublicName(t) !== UNKNOWN_CREATURE);
   if (known) return { sheet: null, kept: false };
   return rows.length ? { sheet: rows[0], kept: false } : { sheet: null, kept: maps.length > 0 };
 }
@@ -462,6 +490,9 @@ export async function rollForMember(
   const namedTo = namedRead ? [...new Set([...namedRead.list, ...(sheet && !combat ? [sheet.userId] : [])])] : null;
   const namedAll = namedRead?.all ?? true;
 
+  // A given die rolled alone for an attack counts on that attack's card: asked before the die's own roll is stored, which is an 'attack' too.
+  const attacked = grantedDie?.alone && kind === 'attack' ? await missedAttack(roller, parsed.data.attackRollId ?? undefined) : undefined;
+
   const user = await prisma.user.findUnique({
     where: { id: roller.userId },
     select: { displayName: true },
@@ -482,15 +513,21 @@ export async function rollForMember(
     const refused = await spendRefusal(roller, id, what);
     if (refused) return refused;
   }
-  // Reroll rules spend nothing: a sheet not at this table (its owner left) rolls plainly, another player's is refused.
-  const rerollRefusal = rerollsBy ? await spendRefusal(roller, rerollsBy, 'reroll rules') : null;
+  // Reroll rules spend nothing: a sheet not at this table (its owner left) rolls plainly, another player's is refused, unless the
+  // roll is made for its token and that is this roller's to act with (handed over for an absent player, or by an effect).
+  const actsFor = !!token && canControlToken(roller.role, token.controlledBy, roller.userId) ? token.characterId : null;
+  const ruleRefusal = async (id: string) => {
+    const refused = await spendRefusal(roller, id, 'reroll rules');
+    return refused && refused.status !== 404 && id === actsFor ? null : refused;
+  };
+  const rerollRefusal = rerollsBy ? await ruleRefusal(rerollsBy) : null;
   if (rerollRefusal && rerollRefusal.status !== 404) return rerollRefusal;
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
   // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
   const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
   const dieAlone = (action !== undefined && !dieRollsNone(action.do)) || grantedDie?.alone === true;
-  // A roll for a token bound to a sheet is that character's, where the roller may spend for it: the server's saves and contests, the roll pickers.
-  const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules')) ? token.characterId : null;
+  // A roll for a token bound to a sheet is that character's, where the roller may use its rules: the server's saves and contests, the roll pickers.
+  const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await ruleRefusal(token.characterId)) ? token.characterId : null;
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
@@ -519,6 +556,9 @@ export async function rollForMember(
   const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
 
   const facts: StoredRollFacts = {};
+  // Judged by what was rolled: a granted die or an extra d20 keeps the bonus, a dice action rolls none.
+  const terms = soundRollTerms(parsed.data.terms, expression);
+  if (terms) facts.terms = terms;
   // The character the roll is made for, where its roller may spend for it (checked above).
   const madeFor = (rerollRefusal ? null : rerollsBy) ?? foretold?.characterId ?? dieAction?.characterId ?? extraD20?.characterId ?? grantedDie?.characterId ?? tokenSheet;
   // A combat event says itself whether its attack is a critical hit (services/combatEvents.ts).
@@ -528,6 +568,11 @@ export async function rollForMember(
     if (d20 !== null && isCriticalHit(d20, critMin)) facts.critical = true;
     if (critMin < 20) facts.critMin = critMin;
   }
+  // An attack rolled from the sheet, with no target named (services/idleTurn.ts).
+  const who = { tokenId: token?.id, characterId: madeFor };
+  if (kind === 'attack' && !combat) attackMade(roller.campaignId, who, parsed.data.expression);
+  // A check, a save or an initiative that is a bare number was rolled at the table and typed in (services/typedRolls.ts).
+  else if ((kind === 'check' || kind === 'save' || kind === 'initiative') && !/d\d/i.test(parsed.data.expression)) byHand(roller.campaignId, who);
   if (moment) facts.fight = await storedFight(roller.campaignId, moment, {
     userId: roller.userId, tokenId: token?.id, characterId: madeFor, namedTo: (namedRead ?? (token && combat?.audience.namedTo?.(token.id)))?.list,
   });
@@ -539,6 +584,9 @@ export async function rollForMember(
     if (attackRollId) facts.attackRollId = attackRollId;
   }
 
+  const cast = !combat && own && !lost && parsed.data.castEventId && (kind === 'damage' || kind === 'heal')
+    ? await castOf(roller, parsed.data.castEventId, { sheetId: own.id, kind, secret }) : undefined;
+
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
   const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
@@ -548,14 +596,14 @@ export async function rollForMember(
       expression,
       result: rollResult.total,
       // Store full RollResult, and who it was sent to (read back by rollsVisibleTo, never sent on).
-      breakdown: toJson({ ...breakdown, ...audienceKept, ...facts }),
+      breakdown: toJson({ ...breakdown, ...audienceKept, ...facts, ...(cast && { ofCast: true }) }),
       characterName: storedName || null,
       realName,
       purpose: purpose || null,
       kind,
       label,
       secret, // Mark as secret for visibility filtering
-      combatEventId: combat?.combatEventId ?? null,
+      combatEventId: combat?.combatEventId ?? cast?.id ?? null,
     },
   });
   // Each spend locks its row and reads it afresh, so two in one roll from one sheet see each other's change.
@@ -638,7 +686,7 @@ export async function rollForMember(
   // one sent only as a shape names neither the creature nor who controls it (utils/logVisibility.ts rollAsSentTo).
   const toMembers = secret && !!audience && audience.sentTo.length > 0;
   const copyFor = (reader: HpReader): RollSent => {
-    const copy = { ...(reader.role === 'GM' ? gmData : rollData), ...rollFactsSentTo({ userId: roller.userId, breakdown: facts }, reader.userId, reader.role === 'GM') };
+    const copy = { ...(reader.role === 'GM' ? gmData : rollData), ...(cast && !cast.untold(reader) && { combatEventId: cast.id }), ...rollFactsSentTo({ userId: roller.userId, breakdown: facts }, reader.userId, reader.role === 'GM') };
     const named = { ...copy, ...wordsFor?.(reader) };
     if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName, sheet?.name, ...(combat?.alsoNames ?? [])]);
     if (!toMembers || reader.role === 'GM') return named;
@@ -675,7 +723,7 @@ export async function rollForMember(
       const reader = readerOf(s);
       if (reader.role === 'GM' || combat.audience(reader.userId, reader.role)) s.emit('dice.rolled', copyFor(reader));
     }
-  } else if (!realName && !wordsFor && (!namedTo || namedAll) && !facts.fight && !facts.critMin) {
+  } else if (!realName && !wordsFor && !cast && (!namedTo || namedAll) && !facts.fight && !facts.critMin && !facts.terms) {
     // Normal roll - broadcast to all campaign members, who all read the same of it
     io.to(roller.campaignId).emit('dice.rolled', copyFor({ userId: undefined, role: undefined }));
   } else {
@@ -685,5 +733,8 @@ export async function rollForMember(
   }
   // The sheets open on it show the spent value gone.
   for (const character of spent.values()) await emitCharacterUpdated(roller.campaignId, character, { characterId: character.id, userId: roller.userId, tokensChanged: false });
+  if (grantedDie && attacked?.ok && attacked.event) {
+    await dieOnAttack(io, { campaignId: roller.campaignId, userId: roller.userId, role: roller.role }, attacked.event, grantedDie.characterId, { name: grantedDie.featureName, dice: `1d${grantedDie.die}`, total: rollResult.total }, secret);
+  }
   return { ok: true, roll: copyFor(rollerReader) };
 }

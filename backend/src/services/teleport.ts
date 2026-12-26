@@ -31,12 +31,14 @@ import { cellOnMap, hexDistance, isHexGrid, tokenCentre, type GridFrame } from '
 import { gridFeet } from '../utils/movementCost';
 import { sightLineBlocked } from '../utils/raycasting';
 import { uncouple } from '../utils/mounts';
-import { canActOnTokenPlane } from '../utils/spirit-layer';
+import { canActOnTokenPlane, viewerIdFor, type FogCover } from '../utils/spirit-layer';
+import { fogCoverOf, FOG_SELECT } from './fogCover';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import logger from '../utils/logger';
 import type { WallSegment } from '../types/walls';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { afterTokenMoved } from './tokenMoved';
+import { memberSent } from './forcedMove';
 import { withinReach, type ReachMap } from './reactions';
 import { resendInitiativeState } from './initiative';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -99,9 +101,9 @@ export function checkTeleport(token: Token, to: { x: number; y: number }, map: G
 }
 
 /** Why a creature cannot come along, or null when it can. */
-function takeAlongRefusal(actor: EconomyActor, token: Token, other: Token | undefined, grid: ReachMap): string | null {
+function takeAlongRefusal(actor: EconomyActor, token: Token, other: Token | undefined, grid: ReachMap, cover: FogCover): string | null {
   const gm = actor.role === 'GM';
-  if (!other || other.id === token.id || (!gm && other.visible === false)) return 'Token not found';
+  if (!other || other.id === token.id || (!gm && (other.visible === false || cover.covers(other, viewerIdFor(actor.role, actor.userId), actor.userId)))) return 'Token not found';
   if (other.layer !== token.layer) return `${tokenPublicName(other)} is on another plane`;
   if (!gm && other.disposition === 'hostile') return `${tokenPublicName(other)} is not willing: the DM can take it along`;
   if (!withinReach(token, other, TAKE_ALONG_REACH_FT, grid)) return `${tokenPublicName(other)} is not within ${TAKE_ALONG_REACH_FT} feet`;
@@ -125,8 +127,10 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   const tokens = readTokens(map.tokens);
   const token = tokens.find((t) => t.id === data.tokenId);
-  if (!token) return refuse('Token not found');
-  if (!canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse('You can only teleport your own token');
+  // One a player is not sent is answered as one that is not there, after the same work.
+  if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) {
+    return refuse(!gm && (await memberSent(actor.campaignId, actor, data.tokenId)) ? 'You can only teleport your own token' : 'Token not found');
+  }
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');
 
   const size = token.size ?? { width: 1, height: 1 };
@@ -143,11 +147,13 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
   }
   const takeAlong = data.takeAlong ?? [];
   if (takeAlong.length > reach.takeAlong) return refuse(reach.takeAlong === 0 ? `${data.spell} takes no one along` : `${data.spell} takes along at most ${reach.takeAlong}`);
+  for (const otherId of takeAlong) if (!(await memberSent(actor.campaignId, actor, otherId))) return refuse('Token not found');
   const fight = getState(actor.campaignId);
   if (data.vanish && !(fight.active && fight.combatants.some((c) => c.tokenId === token.id))) return refuse('Vanishing lasts until the next turn: only in a fight, for a creature in it');
 
   const written = await withMapsLocked([map.id], async (tx) => {
-    const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true } });
+    const fresh = await tx.map.findUniqueOrThrow({ where: { id: map.id }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
+    const cover = await fogCoverOf(actor.campaignId, fresh, tx);
     let next = readTokens(fresh.tokens);
     const self = next.find((t) => t.id === token.id);
     if (!self) return { refused: 'Token not found' };
@@ -155,7 +161,7 @@ export async function teleportToken(io: Server, actor: EconomyActor, data: Telep
     const moves: Array<{ id: string; from: { x: number; y: number }; to: { x: number; y: number } }> = [{ id: self.id, from: self.position, to: data.to }];
     for (const otherId of takeAlong) {
       const other = next.find((t) => t.id === otherId);
-      const why = takeAlongRefusal(actor, self, other, { ...fresh, gridType: fresh.gridType as ReachMap['gridType'], feetPerSquare: fresh.feetPerSquare || 5 });
+      const why = takeAlongRefusal(actor, self, other, { ...fresh, gridType: fresh.gridType as ReachMap['gridType'], feetPerSquare: fresh.feetPerSquare || 5 }, cover);
       if (why) return { refused: why };
       const to = { x: other!.position.x + shift.x, y: other!.position.y + shift.y };
       if (!fitsOnMap(to, other!.size, fresh)) return { refused: `There is no room for ${tokenPublicName(other!)} beside the destination` };

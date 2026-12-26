@@ -11,6 +11,7 @@ import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
 import type { TokenSummon } from '../validators/tokens';
 import type { TokenObject } from '../utils/rules/worldRules';
+import type { FormSight } from '../utils/visibilityRule';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -26,9 +27,23 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
+import { fogCoverOf, FOG_SELECT } from '../services/fogCover';
+import { inSendTurn, wholeMapSent, type SendTurn } from '../utils/mapTokens';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
+
+/** `Token.turned`. */
+export interface TurnedToken {
+  effectId: string;
+  /** The creature it is now. */
+  name: string;
+  source: { kind: 'spell' | 'feature'; name: string };
+  spellLevel?: number;
+  permanentAfterFull?: boolean;
+  permanent?: true;
+  was: Pick<Token, 'statBlock' | 'hp' | 'size' | 'imageUrl' | 'creatureTemplateId' | 'creatureState'>;
+}
 
 /**
  * A token as stored in the `Map.tokens` JSON column.
@@ -75,13 +90,15 @@ export interface Token {
   mountedOn?: string | null;
   /** The symbol drawn without a picture (utils/tokenIcons.ts); null works it out. GM-only on write. */
   icon?: string | null;
+  /** XP was awarded for this creature, so it is not awarded again (routes/campaignXp.ts). Sent to no player. */
+  xpPaid?: boolean;
   /** The name is sent to nobody but the controller; see utils/tokenMask.ts. GM-only on write. */
   nameHidden?: boolean;
   /** False: the token gives its controller no sight (playerSightOnLitMap); absent is true. GM-only on write. */
   visionEnabled?: boolean;
   /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
   revealedTo?: string[];
-  /** The conditions of `conditions` only the GM sees, never on a token bound to a character; see utils/tokenMask.ts. GM-only on write. */
+  /** The conditions of `conditions` only the GM sees; on a token bound to a character those its sheet marks (utils/sheetConditions.ts); see utils/tokenMask.ts. GM-only on write. */
   hiddenConditions?: string[];
   /** How high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;
@@ -90,6 +107,8 @@ export interface Token {
   truesightRadius?: number;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  /** The special senses of the form its character is in, in place of its own (utils/visibilityRule.ts formSensed). */
+  formSight?: FormSight;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
   /**
@@ -98,6 +117,11 @@ export interface Token {
    * and written only by the server and the GM's `token.creature.update`, never by a token update.
    */
   creatureState?: CreatureCombatState | null;
+  /**
+   * Mistwarden, 2026-12-26: a stat block creature a spell turned into another (services/transform.ts turnToken): the effect that times it and
+   * what the creature was, back at its end. The GM's alone: not in PLAYER_TOKEN_FIELDS. Written only by the server.
+   */
+  turned?: TurnedToken | null;
   /** Mistwarden, 2026-12-25: the spell that summoned it (services/summons.ts); its controller is sent part of it, nobody else any (utils/tokenMask.ts). GM-only on write. */
   summon?: TokenSummon | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
@@ -157,6 +181,11 @@ export class RateLimiter {
     if (recentEvents.length > 0) this.events.set(key, recentEvents);
     else this.events.delete(key);
     return within;
+  }
+
+  /** Forget everything counted (tests). */
+  clear(): void {
+    this.events.clear();
   }
 
   /**
@@ -249,6 +278,8 @@ const gmEvent = (what: string): SocketCeiling => ({
   windows: [{ limit: 50, windowMs: SECOND }],
   refusal: `Too many ${what} at once. Wait a moment, then try again.`,
 });
+/** A roll of its own kind (a check, Stealth): as many a minute as `dice.roll`, each a line in the dice log. */
+const rolls = (what: string): SocketCeiling => ({ ...gmEvent(what), windows: [{ limit: 50, windowMs: SECOND }, { limit: 200, windowMs: MINUTE }] });
 /** Clearing drawings: a click and a confirmation each. */
 const drawingClears: SocketCeiling = {
   windows: [{ limit: 5, windowMs: 10 * SECOND }],
@@ -472,7 +503,7 @@ export const SOCKET_CEILINGS = {
   },
   // Reads the whole creature library: once as the list opens.
   'character.form.options': {
-    windows: [{ limit: 5, windowMs: SECOND }],
+    windows: [{ limit: 5, windowMs: SECOND }, { limit: 20, windowMs: MINUTE }],
     refusal: 'Too many requests for forms at once. Wait a moment, then try again.',
   },
   'time.pass': gmEvent('time passes'),
@@ -482,9 +513,13 @@ export const SOCKET_CEILINGS = {
   'economy.equip': gmEvent('equipment changes'),
   'contest.start': gmEvent('contests'),
   'contest.roll': gmEvent('contest rolls'),
-  'effect.escape': gmEvent('tries to break free'),
+  // An action each, so one a turn: it reads every map of the campaign.
+  'effect.escape': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many tries to break free at once. Wait a moment, then try again.',
+  },
   // Hiding and surprise (services/stealth.ts).
-  'stealth.roll': gmEvent('Stealth rolls'),
+  'stealth.roll': rolls('Stealth rolls'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
@@ -492,7 +527,7 @@ export const SOCKET_CEILINGS = {
   'check.request': gmEvent('checks asked for'),
   'check.answer': gmEvent('checks rolled'),
   'check.close': gmEvent('requests closed'),
-  'check.roll': gmEvent('checks'),
+  'check.roll': rolls('checks'),
   'reaction.resolve': gmEvent('reaction answers'),
   'ready.fire': gmEvent('readied triggers'),
   // Item use (Mistwarden, C4): a shot, a search after the battle, a spell from a wand or staff, a scroll read, gear used.
@@ -501,7 +536,11 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
-  'item.identify.ask': gmEvent('questions about items'),
+  // A tap on an item, and a card on the DM's screen.
+  'item.identify.ask': {
+    windows: [{ limit: 5, windowMs: 10 * SECOND }],
+    refusal: 'Too many questions about items at once. Wait a few seconds, then ask again.',
+  },
   // A feature that heals (services/featureHeal.ts): it rolls dice and writes sheets.
   'feature.heal': {
     windows: [{ limit: 10, windowMs: SECOND }],
@@ -582,6 +621,8 @@ export function withinSocketBudget(budget: EventBudget, now = Date.now()): boole
 }
 
 const ceilingLimiter = new RateLimiter();
+/** Every user starts anew under each ceiling (tests). */
+export const clearCeilings = (): void => ceilingLimiter.clear();
 /** One refusal notice per socket and event in this long; the rest are refused quietly. */
 const REFUSAL_NOTICE_MS = 10 * SECOND;
 const refusalNotices = new RateLimiter();
@@ -779,6 +820,67 @@ export interface HandlerContext {
   socket: import('./auth').AuthenticatedSocket;
 }
 
+/** How often a send of the map starts over because the map was written while it was made ready. */
+const MAP_READ_AGAIN = 3;
+
+/** To whom a send of the map goes, as broadcastMapData says. */
+interface MapSend { audience?: 'everyone' | 'players'; changed?: Pick<ChangedOnly, 'passes'>; plane?: 'token' | 'spirit' }
+
+/** broadcastMapData's own send, in the map's turn: how many players it went to, null where it did not go out. */
+async function sendMap(io: Server, campaignId: string, mapId: string, turn: SendTurn, { audience, changed, plane }: MapSend = {}, again = MAP_READ_AGAIN): Promise<number | null> {
+  const members = await campaignSockets(io, campaignId);
+  const visibility = await getSpiritVisibilityBatch(
+    campaignId,
+    members.map((s) => (s as unknown as AuthenticatedSocket).userId).filter((id): id is string => !!id)
+  );
+  // map.changed puts every page onto the map it carries, so it only ever
+  // carries the table's. Asked here, after the reads above, as well as by
+  // each caller: a resend that passed its caller's check can still be under
+  // way when the GM switches maps, and would put the table back. The time
+  // of day is read with it, the last read before sending, so a period
+  // switched meanwhile counts here (its own re-send follows).
+  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
+  // Read beside the campaign, so the send waits no longer than it did.
+  // The map itself is read here too, never taken from the caller, whose row may be older than a send that went out since.
+  const [campaign, map] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+    prisma.map.findUnique({ where: { id: mapId } }),
+  ]);
+  if (campaign?.currentMapId !== mapId || !map) return null;
+  const cover = await fogCoverOf(campaignId, map);
+  const forPlayers = await withAreaWalls(map);
+  const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
+  // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
+  // Written while this was made ready: read again, or what the write told the table would be undone by an older copy.
+  // A few times at most; each of those writes that sends the map has its own turn after this one.
+  const latest = await prisma.map.findUnique({ where: { id: mapId }, select: { updatedAt: true } });
+  if (again > 0 && latest?.updatedAt.getTime() !== map.updatedAt.getTime()) return sendMap(io, campaignId, mapId, turn, { audience, changed, plane }, again - 1);
+  if (turn.lost) return null;
+  let count = 0;
+  for (const s of stillInCampaign(members, campaignId)) {
+    const member = s as unknown as AuthenticatedSocket;
+    if (audience === 'players' && member.role === 'GM') continue;
+    const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
+    if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
+    const mapData = filterMapData(cover, member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
+    if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
+    s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
+    if (member.role !== 'GM') count += 1;
+  }
+  return count;
+}
+
+/** The map and its fog, whole and to everyone, in a turn held already: what a send that lost its turn owes the pages (utils/mapTokens.ts SendTurn). */
+export async function sendWholeMap(io: Server, campaignId: string, mapId: string, turn: SendTurn): Promise<number | null> {
+  const sent = await sendMap(io, campaignId, mapId, turn);
+  if (turn.lost) return sent;
+  const map = await prisma.map.findUnique({ where: { id: mapId }, select: FOG_SELECT });
+  if (map?.fogEnabled && fogFits(map)) await broadcastFogState(io, campaignId, mapId, loadFogState(map, map.fogData as FogState | null));
+  if (!turn.lost) wholeMapSent(mapId);
+  return sent;
+}
+
 /**
  * Send every connected member the map as they are allowed to see it: the GM
  * everything, each player only what their role, plane and sight permit. One
@@ -794,47 +896,23 @@ export interface HandlerContext {
 export async function broadcastMapData(
   io: Server,
   campaignId: string,
-  map: MapRow,
+  { id: mapId }: Pick<MapRow, 'id'>,
   audience: 'everyone' | 'players' = 'everyone',
   changed?: Pick<ChangedOnly, 'passes'>,
   plane?: 'token' | 'spirit'
 ): Promise<void> {
-  const members = await campaignSockets(io, campaignId);
-  const visibility = await getSpiritVisibilityBatch(
-    campaignId,
-    members.map((s) => (s as unknown as AuthenticatedSocket).userId).filter((id): id is string => !!id)
-  );
-  // map.changed puts every page onto the map it carries, so it only ever
-  // carries the table's. Asked here, after the reads above, as well as by
-  // each caller: a resend that passed its caller's check can still be under
-  // way when the GM switches maps, and would put the table back. The time
-  // of day is read with it, the last read before sending, so a period
-  // switched meanwhile counts here (its own re-send follows).
-  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
-  // Read beside the campaign, so the send waits no longer than it did.
-  const [campaign, forPlayers] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
-    withAreaWalls(map),
-  ]);
-  if (campaign?.currentMapId !== map.id) return;
-  const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
-  // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
-  let sent = 0;
-  for (const s of stillInCampaign(members, campaignId)) {
-    const member = s as unknown as AuthenticatedSocket;
-    if (audience === 'players' && member.role === 'GM') continue;
-    const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
-    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
-    if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
-    s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
-    if (member.role !== 'GM') sent += 1;
-  }
+  const mine: MapSend = { audience, changed, plane };
+  // In line with the map's other sends (utils/mapTokens.ts mapSends).
+  const sendIn = (turn: SendTurn) => (turn.owed ? sendWholeMap(io, campaignId, mapId, turn) : sendMap(io, campaignId, mapId, turn, mine));
+  let turnOf: SendTurn | undefined;
+  let sent = await inSendTurn(mapId, (turn) => sendIn(turnOf = turn));
+  // It lost its turn before anything went out: once more, at the end of the line.
+  if (sent === null && turnOf?.lost) sent = await inSendTurn(mapId, sendIn);
+  if (sent === null) return;
   // No member's tokens changed, so no area that follows one did.
   if (changed && sent === 0) return;
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
-  await resendFollowingAreas(campaignId, map.id, plane);
+  await resendFollowingAreas(campaignId, mapId, plane);
 }
 
 /**

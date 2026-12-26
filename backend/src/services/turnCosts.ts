@@ -38,6 +38,8 @@ export type TurnCost =
     loading?: { weapon: string; shots: number };
     /** Haste is on the creature: its extra action may pay. `haste`: the player asks for it before the action is used up. */
     hasted?: boolean; haste?: boolean;
+    /** One of the attacks of a feature that takes the whole action for one against each creature near (Whirlwind Attack, Volley), and on which creature. */
+    sweep?: { feature: string; target: string };
   }
   /** Part of the Multiattack that is no attack ("can use its Frightful Presence"): it opens the action and takes no attack. */
   | { kind: 'multiattackUse'; count: number | null; multi: true }
@@ -100,6 +102,12 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   return cost.hasted && !e.hasteUsed ? byHaste() : null;
 }
 
+/** The creatures the sweep under way was made against, null where `feature` has none under way: Action Surge's action begins another. */
+export function sweepTargets(e: TurnEconomy | undefined, feature: string): string[] | null {
+  const made = (e?.counted ?? []).flatMap((p) => (p.sweep?.feature === feature && p.took && !!p.second === !!e!.surged ? [p.sweep.target] : []));
+  return made.length > 0 ? made : null;
+}
+
 const walkedStraight = (walk: StraightWalk | undefined, e: TurnEconomy, at: UnlockedWish['at']): boolean =>
   !!walk && walk.feet >= STRAIGHT_FT && walk.acts === (e.counted?.length ?? 0) && (!at || (at.x === walk.at.x && at.y === walk.at.y));
 
@@ -140,16 +148,21 @@ function bonusNeeds(counted: readonly CountedAct[], by: BonusAttack, light: bool
     if (!light) return 'Two-weapon fighting needs a light melee weapon in the other hand';
     return attacks.some((p) => p.light) ? null : 'Two-weapon fighting comes after an attack with a light melee weapon this turn';
   }
-  if (by === 'martialArts') return attacks.some((p) => p.monk) ? null : 'The bonus unarmed strike comes after an attack with an unarmed strike or a monk weapon this turn';
+  if (by === 'martialArts') return attacks.some((p) => p.monk) ? null : 'The bonus unarmed strike comes after an attack with an unarmed strike or a Monk weapon this turn';
   if (by === 'flurry') return attacks.length > 0 ? null : 'Flurry of Blows comes after the Attack action';
   return null;
 }
 
+const BONUS_SPELL_BEFORE = 'After a bonus action spell, only a cantrip with a casting time of 1 action can be cast this turn';
+const BONUS_SPELL_AFTER = 'With a bonus action spell, the turn\'s only other spell is a cantrip with a casting time of 1 action';
+/** A turn rule told where the cast went through all the same: said as a warning, never read as a refusal. */
+export const castAnyway = (problem: string): string => (problem === BONUS_SPELL_BEFORE || problem === BONUS_SPELL_AFTER ? `Cast anyway. ${problem}` : problem);
+
 /** SRD 5.1, Bonus Action: with a spell cast as one, no other spell the same turn but a cantrip with a casting time of 1 action. */
 function spellRule(counted: readonly CountedAct[], spell: NonNullable<CountedAct['spell']>): string | null {
   const before = counted.flatMap((p) => p.spell ?? []);
-  if (spell === 'bonus' && before.some((s) => s !== 'cantrip')) return 'With a bonus action spell, the turn\'s only other spell is a cantrip with a casting time of 1 action';
-  if (spell === 'other' && before.includes('bonus')) return 'After a bonus action spell, only a cantrip with a casting time of 1 action can be cast this turn';
+  if (spell === 'bonus' && before.some((s) => s !== 'cantrip')) return BONUS_SPELL_AFTER;
+  if (spell === 'other' && before.includes('bonus')) return BONUS_SPELL_BEFORE;
   return null;
 }
 
@@ -170,6 +183,14 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
 
   switch (cost.kind) {
     case 'attack': {
+      if (cost.sweep) {
+        // No Attack action: no bonus attack follows it (`attack` stays off).
+        const { sweep } = cost;
+        const made = sweepTargets(e, sweep.feature);
+        if (!spend) return pay(e, { sweep });
+        if (made) return pay(e, { sweep, took: 'attack', ...second(e) }, made.includes(sweep.target) ? `${sweep.feature} makes one attack against each creature` : null, cost.loading && made.length >= cost.loading.shots ? LOADED_ONCE : null);
+        return e.action ? pay(e, { sweep }, USED.action) : pay(opened(e, { count: 1 }, 1), { sweep, took: 'attack', ...second(e) });
+      }
       const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }) };
       if (!spend) return pay(e, facts);
       const taken = takeAttack(e, cost);
@@ -214,6 +235,13 @@ export const giveRayBack = (e: TurnEconomy, group: string): TurnEconomy =>
 
 /** The turn without the attack or cast `id`, and with what it took; null where it is not on record (taken back already, or an earlier turn's). */
 export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
+  // A Flurry strike is listed apart, counted or not (by hand, the DM's secret one).
+  if (e.flurry?.includes(id)) {
+    const { flurry, ...others } = e;
+    const kept = flurry.filter((strike) => strike !== id);
+    const without = { ...others, ...(kept.length > 0 && { flurry: kept }) };
+    return giveBack(without, id) ?? without;
+  }
   const act = e.counted?.find((p) => p.id === id);
   if (e.events?.some((event) => event.id === id)) {
     const { events, ...others } = e;
@@ -262,7 +290,10 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
     (patch.action === false && (took === 'attack' || took === 'action')) || (patch.bonus === false && took === 'bonus') || (patch.reaction === false && took === 'reaction');
   const next = { ...e };
   if (patch.action === false) delete next.attacks;
-  if (patch.bonus === false) delete next.bonusAttacks;
+  if (patch.bonus === false) {
+    delete next.bonusAttacks;
+    delete next.flurry;
+  }
   if (next.counted) next.counted = next.counted.map(({ took, unlocked, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }) }));
   return next;
 }

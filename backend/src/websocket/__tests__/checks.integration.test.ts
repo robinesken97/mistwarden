@@ -180,6 +180,40 @@ describe('check.roll and the light', () => {
   });
 });
 
+describe('senses in magical darkness', () => {
+  /** A Darkness of 10 feet about square 6 (325 px) or square 1 (75 px). */
+  const darknessAt = (anchorX: number) => prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'circle', effect: 'magicalDarkness', element: 'none', anchorX, anchorY: 225, sizeFt: 10, widthFt: 5, angle: 0 } });
+  const lit = () => prisma.map.update({ where: { id: mapId }, data: { globalIllumination: true } });
+  const sense = (name: 'truesight' | 'blindsight') => prisma.activeEffect.create({ data: {
+    campaignId, targetCharacterId: charId, effect: toJson({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'sense', sense: name, feet: 60 }] }),
+  } });
+
+  it('gives a DM\'s public roll no reason from the darkness its creature stands in, a secret one does', async () => {
+    await lit();
+    await darknessAt(325);
+    const looks = { tokenId: 'goblin', targetTokenId: 'brann' };
+    expect((await look(gm, looks)).reasons).toEqual([]);
+    expect((await look(gm, { ...looks, secret: true })).reasons).toEqual(['Darkness']);
+  });
+
+  it.each(['truesight', 'blindsight'] as const)('counts %s an effect gives in a Perception check', async (name) => {
+    await lit();
+    await darknessAt(325);
+    expect((await look(gm)).reasons).toEqual(['Darkness']);
+    await sense(name);
+    expect((await look(gm)).reasons).toEqual([]);
+  });
+
+  it('counts a form\'s blindsight for who is in it and stands in the dark', async () => {
+    await lit();
+    await darknessAt(75);
+    expect((await look(gm)).reasons).toEqual(['Darkness']);
+    const hp = { current: 9, maximum: 9, temporary: 0, form: { name: 'Giant Bat', current: 22, maximum: 22, mind: 'own', creature: { statBlock: { senses: 'blindsight 60 ft., passive Perception 11' } } } };
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet({ hp })) } });
+    expect((await look(gm)).reasons).toEqual([]);
+  });
+});
+
 describe('Devil\'s Sight', () => {
   const warlock = { class: 'Warlock', level: 3, classes: [{ name: 'Warlock', level: 3 }], features: [{ name: "Devil's Sight" }] };
   const asWarlock = (extra: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson(sheet({ ...warlock, ...extra })) } });

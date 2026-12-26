@@ -9,9 +9,11 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import * as dice from '../../services/dice';
 import { toJson } from '../../utils/prisma-json';
+import { clearCeilings } from '../shared';
+import * as prismaJson from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
@@ -71,6 +73,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
   } })).id;
   await settings({ currentMapId: mapId });
@@ -81,6 +84,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  clearCeilings();
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await settings({ automation: {}, playersSeeTargetNumbers: false });
@@ -149,6 +153,13 @@ describe('its check thrown by hand', () => {
     expect(await rolls()).toEqual([]);
     expect(action()).toBe(false);
     expect(await stands(id)).toBe(true);
+  });
+
+  it('asks for no number once the action is used', async () => {
+    fight();
+    const id = await net(40);
+    expect((await escape(player, id)).ok).toBe(true);
+    expect(await escape(player, id, { ask: true })).toEqual({ ok: false, error: 'The action is used this turn.' });
   });
 
   it('takes the typed total against the DC, and logs it as typed', async () => {
@@ -255,12 +266,14 @@ describe('who may ask', () => {
   it('is the DM and who controls the token; anyone else hears the plain not found, as of an effect they may not see', async () => {
     const id = await net(40);
     const hidden = await net(40, { hidden: true });
+    // More tries than one user has a second.
+    const fresh = () => { clearCeilings(); return true; };
     const elsewhere = await net(40, { targetCharacterId: null, targetTokenId: 'ogre' });
     expect(await escape(other, id)).toEqual(gone);
     expect(await escape(player, hidden)).toEqual(gone);
     expect(await escape(player, elsewhere)).toEqual(gone);
     expect(await escape(player, elsewhere, { tokenId: 'ogre' })).toEqual(gone);
-    expect(await escape(player, randomUUID())).toEqual(gone);
+    expect(fresh() && await escape(player, randomUUID())).toEqual(gone);
     expect(await escape(player, id, { tokenId: 'nobody' })).toEqual(gone);
     expect(await rolls()).toHaveLength(0);
     // The DM tries for it: the DMs' roll alone, and no player hears of it.
@@ -286,9 +299,79 @@ describe('who may ask', () => {
     expect((await rolls()).map((r) => [r.userId, r.secret])).toEqual([[gmId, true], [gmId, true]]);
   });
 
+  it('reads no map for an effect that is not there, nor for one hidden from the player', async () => {
+    const hidden = await net(40, { hidden: true });
+    const read = jest.spyOn(prismaJson, 'readTokens');
+    try {
+      expect(await escape(player, randomUUID())).toEqual(gone);
+      expect(await escape(player, hidden)).toEqual(gone);
+      expect(await escape(gm, randomUUID())).toEqual(gone);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('is refused past five tries in a second', async () => {
+    const tries = await Promise.all(Array.from({ length: 6 }, () => escape(player, randomUUID())));
+    expect(tries.filter((t) => /at once/.test(t.error ?? ''))).toHaveLength(1);
+  });
+
   it('refuses a proposal, an effect that says nothing of it, and a malformed request', async () => {
     expect(await escape(player, await net(10, { pending: true }))).toEqual(gone);
     expect(await escape(player, await held({}))).toMatchObject({ ok: false, error: 'Nothing says how to get free of that' });
     expect((await call(player, 'effect.escape', { effectId: 'x', tokenId: 'brann' })).ok).toBe(false);
+  });
+});
+
+describe('letting go of a grapple', () => {
+  const end = (socket: ClientSocket, id: string) => call(socket, 'effect.end', { id });
+  const letGo = { ok: false, error: 'Only the one who grapples can let go.' };
+  const notTheirs = { ok: false, error: 'You cannot end that effect' };
+  /** What `socket` is told it may end of `id` after the table is sent the effects again. */
+  const told = async (socket: ClientSocket, id: string) => {
+    const sent = waitForEvent<{ effects: Array<{ id: string; canEnd: boolean }> }>(socket, 'effects.state');
+    await end(gm, await net(10));
+    return (await sent).effects.find((e) => e.id === id)?.canEnd;
+  };
+
+  it('is for who grapples and the DM: the one held escapes, whoever applied the row', async () => {
+    await place({}, { controlledBy: otherId });
+    const id = await grapple({ sourceTokenId: 'ogre', appliedById: playerId });
+    expect(await told(player, id)).toBe(false);
+    expect(await told(other, id)).toBe(true);
+    expect(await end(player, id)).toEqual(letGo);
+    expect((await end(other, id)).ok).toBe(true);
+    expect(await stands(id)).toBe(false);
+  });
+
+  it('says no more of a grappler the player is not sent', async () => {
+    await place({}, { visible: false });
+    const id = await grapple();
+    expect(await end(player, id)).toEqual(letGo);
+    expect(await end(other, id)).toEqual(notTheirs);
+    expect((await end(gm, id)).ok).toBe(true);
+  });
+
+  it("holds for a character that grapples a creature another player controls", async () => {
+    await place({}, { controlledBy: otherId });
+    const id = await grapple({ sourceCharacterId: charId, targetCharacterId: null, targetTokenId: 'ogre' });
+    expect(await told(other, id)).toBe(false);
+    expect(await end(other, id)).toEqual(letGo);
+    expect((await end(player, id)).ok).toBe(true);
+  });
+
+  it('leaves the side held free to end it once the grappler is on no map', async () => {
+    const id = await grapple({ sourceTokenId: 'long-gone' });
+    expect(await told(player, id)).toBe(true);
+    expect((await end(player, id)).ok).toBe(true);
+    expect(await stands(id)).toBe(false);
+  });
+
+  it('leaves the side held free to end it where standard actions are kept by hand', async () => {
+    await settings({ automation: { standardActions: 'manual' } });
+    const id = await grapple();
+    expect(await told(player, id)).toBe(true);
+    expect((await end(player, id)).ok).toBe(true);
   });
 });

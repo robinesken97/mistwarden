@@ -5,8 +5,11 @@
  *
  * - `item.ammo.spend`: one attack with a weapon that has the ammunition
  *   property fires a piece, from the row named or the one the rules pick;
- *   none left is a warning, not a refusal. The roll is not made here: the
- *   attack roll's own path calls this once per attack.
+ *   none left is a warning, not a refusal. The roll is not made here: an
+ *   attack roll's own path (combat.request, dice.roll with `shot`) fires by
+ *   `fireShot`, for whoever controls the character. The piece suggest mode offers
+ *   there goes to the character's player and the GM (the attack's answer, or
+ *   `ammo.offer` where another attacked), and this event takes it.
  * - `item.ammo.recover`: the minute's search after the battle, half of what
  *   each row fired since its last recovery back.
  * - `item.charges.cast`: a spell cast from a wand or staff, its charges
@@ -28,8 +31,9 @@
  * A scroll, a Manual or a Tome is used up whatever the rule says: reading it is what uses it.
  *
  * Every change is made under the character's row lock, read afresh, and goes
- * out as `character.updated`. Who may (checked by websocket/handlers/itemUse.ts):
- * the GM, or the character's owner; never a spectator.
+ * out as `character.updated`. Who may send these events (checked by websocket/handlers/itemUse.ts):
+ * the GM, or the character's owner; never a spectator, nor who only controls the
+ * character: what their attack fires or throws is taken by the attack itself.
  *
  * shortcut: the scroll's check is rolled before the scroll is taken under the lock, so two reads of the last one at once roll twice; the second is refused after its roll is logged.
  */
@@ -42,24 +46,27 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
-import { rollForMember } from './dice';
+import { rolledToken, rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
+import { canControlToken } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
+import { formOf } from './transform';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
+import { hasFeature } from '../utils/rules/effects/castingOptions';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
-  itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
+  ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
-  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook,
+  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -123,8 +130,10 @@ function rowAt(inventory: readonly UseRow[], index: number, name: string | undef
   return { ok: true, row };
 }
 
-/** What a throw took of the inventory (`piece`: the row it was of, as it stood), for giveThrownBack. */
-export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow } }
+/** A piece suggest mode offers for an attack already rolled: `item.ammo.spend` with its `characterId` and `attack` takes it. */
+export interface AmmoOffer { characterId: string; attack: string; ammoName: string; left: number }
+/** What a throw or a shot took of the inventory (`piece`: the row it was of, as it stood; `ammo`: fired, so counted to be recovered), for giveThrownBack. */
+export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow; ammo?: true }; offer?: AmmoOffer }
 
 /** One piece of the row named `name` taken for a throw (services/thrownFlasks.ts), by the mode that rules ammunition. A player is refused where none is left; the DM throws on, told so. */
 export async function takeThrown(actor: ItemActor, characterId: string, name: string, spend: boolean | undefined): Promise<Outcome<ThrownPiece>> {
@@ -139,15 +148,58 @@ export async function takeThrown(actor: ItemActor, characterId: string, name: st
   });
 }
 
-/** The piece of a throw that was not rolled back in the inventory: onto its row, found by its name as carriedFlask finds it, else as a row of its own. */
-export async function giveThrownBack(actor: ItemActor, { characterId, row }: NonNullable<ThrownPiece['piece']>): Promise<void> {
+/** Whether this member may act with a token of the character on the current map, one they are sent: what its attack needs is then used up as for its owner. */
+export async function controlsCharacter(actor: ItemActor, characterId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMap: { select: { id: true, tokens: true } } } });
+  const map = campaign?.currentMap;
+  for (const t of map ? readTokens(map.tokens) : []) {
+    if (t.characterId === characterId && canControlToken(actor.role, t.controlledBy, actor.userId) && (await rolledToken(actor, t.id, map!.id))) return true;
+  }
+  return false;
+}
+
+/** The piece suggested for an attack by who only controls the character: offered to its player and the GMs, as `ammo.offer`. */
+export async function offerShot(io: Server, campaignId: string, offer: AmmoOffer): Promise<void> {
+  const character = await prisma.character.findUnique({ where: { id: offer.characterId }, select: { userId: true } });
+  await emitToTokenPeople(io, campaignId, [character?.userId], 'ammo.offer', offer);
+}
+
+/**
+ * The piece an attack roll of the sheet's `attack` fires, by the ammunition rule: auto takes it (`piece`), suggest offers it
+ * (`offer`), manual does neither. Magic ammunition is never taken unasked: auto offers it too. None left is said, never refused. Null where nothing is fired: no 5E character, a form,
+ * a weapon without ammunition. Who may is the caller's to check (the attack's own path).
+ */
+export async function fireShot(actor: ItemActor, characterId: string, attack: string, properties?: readonly string[]): Promise<Outcome<ThrownPiece> | null> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId, gameSystem: 'FIFTH_EDITION' } });
+  if (!character) return null;
+  const mode = await ammoChargesMode(actor.campaignId);
+  if (mode === 'manual' || formOf(character.data) || !ammoWeapon(character.data, attack, properties)) return null;
+  return changeInventory<ThrownPiece>(actor, character, (sheet) => {
+    const inventory = inventoryOf(sheet);
+    const weapon = ammoWeapon(sheet, attack, properties);
+    const shot = weapon && spendAmmunition(inventory, weapon);
+    if (!shot?.ok) return { ok: true, inventory: null };
+    if (shot.index === null) return { ok: true, inventory: null, warning: shot.warning };
+    const row = inventory[shot.index]!;
+    if (mode === 'suggest' || isMagic(row)) return { ok: true, inventory: null, offer: { characterId, attack, ammoName: row.name, left: shot.left + 1 } };
+    return { ok: true, inventory: shot.inventory, piece: { characterId, row, ammo: true }, ...(shot.warning && { warning: shot.warning }) };
+  });
+}
+
+/** The piece of an attack that was not rolled back in the inventory: onto its row, found by its name as carriedFlask finds it, else as a row of its own. */
+export async function giveThrownBack(actor: ItemActor, { characterId, row, ammo }: NonNullable<ThrownPiece['piece']>): Promise<void> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId } });
   if (!character) return;
   await changeInventory(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
     const same = (r: UseRow) => typeof r.name === 'string' && lower(r.name) === lower(row.name);
     const index = inventory.findIndex(same);
-    return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: quantityOf(r) + 1 } : r)) : [...inventory, { ...row, quantity: 1 }] };
+    const back = (r: UseRow): UseRow => {
+      const { ammoSpent, ...rest } = { ...r, quantity: quantityOf(r) + 1 };
+      const fired = (ammoSpent ?? 0) - (ammo ? 1 : 0);
+      return fired > 0 ? { ...rest, ammoSpent: fired } : rest;
+    };
+    return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? back(r) : r)) : [...inventory, { ...row, quantity: 1 }] };
   });
 }
 
@@ -158,9 +210,17 @@ export async function spendAmmo(actor: ItemActor, character: Character, data: Am
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   return changeInventory<AmmoAnswer>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
-    const weapon = rowAt(inventory, data.weaponIndex, data.weaponName);
-    if (!weapon.ok) return weapon;
-    const shot = spendAmmunition(inventory, data.weaponIndex, data.ammoIndex);
+    let at: number | UseRow;
+    if (data.attack !== undefined) {
+      const weapon = ammoWeapon(sheet, data.attack);
+      if (!weapon) return refuse(`${data.attack} does not fire ammunition`);
+      at = weapon;
+    } else {
+      const weapon = rowAt(inventory, data.weaponIndex!, data.weaponName);
+      if (!weapon.ok) return weapon;
+      at = data.weaponIndex!;
+    }
+    const shot = spendAmmunition(inventory, at, data.ammoIndex);
     if (!shot.ok) return shot;
     const row = shot.index !== null ? inventory[shot.index]! : null;
     const warning = shot.warning ? { warning: shot.warning } : {};
@@ -244,12 +304,14 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (level === null) return refuse(`The level of ${spellName} is not known: add it to the scroll or the Spell Library`);
 
   // On the reader's class list: the library's lists say; the GM's word wins, and decides where the library says nothing.
-  const listed = library ? onClassList(spellLists(sheet, { name: spellName, classes: library.classes }), readerClasses(sheet)) : null;
+  // Use Magic Device (Thief, 13th level): "You ignore all class, race, and level requirements on the use of magic items." The check for a spell of a level the reader cannot cast stays.
+  const listed = hasFeature(sheet, 'Use Magic Device') ? true : library ? onClassList(spellLists(sheet, { name: spellName, classes: library.classes }), readerClasses(sheet)) : null;
   const gmWord = actor.role === 'GM' ? data.onClassList : undefined;
   const onList = gmWord ?? listed ?? data.onClassList ?? true;
   const warning = gmWord === undefined && listed === null ? { warning: `The library does not say which class lists hold ${spellName}: read as on the reader's` } : {};
   const input = { level, onClassList: onList, highestSlot: highestSlotLevel(sheet) };
   let reading = readScroll(input);
+  if (data.look) return { ok: true, ...reading, spell: spellName, level, usedUp: false, ...warning };
   let check: { total: number; dc: number } | undefined;
   if (reading.outcome === 'check') {
     if (data.byHand && !data.typed) return { ok: true, ...reading, spell: spellName, level, usedUp: false, ...warning };

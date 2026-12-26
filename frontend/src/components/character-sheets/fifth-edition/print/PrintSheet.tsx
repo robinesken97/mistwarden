@@ -12,7 +12,7 @@ import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import { Ability, Circles, Damage, FactIcon, Ico, Parts, PrintPicture, symbolType } from './PrintSymbol';
+import { Ability, Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType } from './PrintSymbol';
 import { actionLists } from './PrintActions';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
@@ -53,7 +53,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { printFeatures, standingModifiers, toldBySpellcasting } from '@/utils/printFeatures';
+import { printFeatures, standingModifiers, toldBySpellcasting, isRulesWording } from '@/utils/printFeatures';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -92,7 +92,7 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 /** Seven tiles (darkvision) are too narrow for these words. */
 const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency: 'Prof.' };
 
-const TRAITS = [['traits', 'Traits', Smile], ['ideals', 'Ideals', Scale], ['bonds', 'Bonds', Link], ['flaws', 'Flaws', HeartCrack]] as const;
+export const TRAITS = [['traits', 'Traits', Smile], ['ideals', 'Ideals', Scale], ['bonds', 'Bonds', Link], ['flaws', 'Flaws', HeartCrack]] as const;
 
 /** One row per class's hit dice, from three classes on one per die size, the largest first. */
 function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ die: string; max: number; of?: string }> {
@@ -104,7 +104,7 @@ function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ 
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
+export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false, write = true }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[]; /** Empty rows, coin lines and a notes page. */ write?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
@@ -335,12 +335,7 @@ export function PrintSheet({ character, derived, linked, texts = [], itemTexts, 
                   ))}
                 </tbody>
               </table>
-              {types.length + named.length > 0 && (
-                <p className="pp-marks pp-marks-grid" aria-hidden="true">
-                  {types.map((type) => <span key={type} data-damage={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
-                  {named.map((word) => <span key={word}><FactIcon word={word} />{word}</span>)}
-                </p>
-              )}
+              <Legend types={types} words={named} />
               </>
             ) : (
               <p className="pp-muted">None recorded</p>
@@ -370,8 +365,8 @@ export function PrintSheet({ character, derived, linked, texts = [], itemTexts, 
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
-    // The Spellcasting block replaces the rules' own text alone: one the player typed stays.
-    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!feature.origin || !!parseFeaturePointer(feature.description));
+    // The Spellcasting block replaces the rules' own text alone (the library's wording, an older one too): one the player wrote stays.
+    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!parseFeaturePointer(feature.description) || isRulesWording(feature.description, rulesTexts[idx]));
     return !text.trim() || told || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
         <Flow terms text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
@@ -384,8 +379,10 @@ export function PrintSheet({ character, derived, linked, texts = [], itemTexts, 
   const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
   const later = joinSections([
     { blocks: [actionLists(data, { extraAttack: perAction > 1, twoWeapon: mods.some(({ modifier: m }) => m.kind === 'offhandAbility'), grappleSave, casts: casting.blocks.length > 0, speed: Number.parseInt(String(fifthEditionSpeed(data, undefined, mods).value ?? data.speed), 10) || undefined })], heads: new Map() },
-    section('features', 'Features & Traits', featureText),
-    equipmentSection(character, linked, itemTexts),
+    section('features', 'Features & Traits', featureText, undefined, 1),
+  ]);
+  const carried = equipmentSection(character, linked, itemTexts, write);
+  const after = joinSections([
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [
       <div key="traits" className="pp-quad print-keep">
@@ -403,12 +400,20 @@ export function PrintSheet({ character, derived, linked, texts = [], itemTexts, 
         })}
       </div>,
     ] : []),
-    section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : []),
+    section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : [], undefined, 1),
     section('allies', 'Allies & Organizations', allies ? [<div key="allies" className="pp-box print-keep"><p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p></div>] : []),
     // Spellcasting stands directly over the spells, never on page one.
     casting,
   ]);
 
-  // One flow: every block right under the one before, a new page only where the old one is full.
-  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={probe} offFirst={casting.blocks[0]} />;
+  const heads = joinSections([later, carried, after]).heads;
+  // One flow: every block right under the one before, a new page only where the old one is full. With room to write,
+  // the Equipment has pages of its own, filled to their frame, and a page of ruled lines ends the print.
+  const groups = !write ? [[...first, ...later.blocks, ...carried.blocks, ...after.blocks]] : [
+    [...first, ...later.blocks],
+    carried.blocks,
+    after.blocks,
+    [<h2 key="notes" className="pp-h print-heading">Notes</h2>, { fill: <div className="pp-note-line" /> }],
+  ];
+  return <PrintPages art={art} paper={paper} groups={groups} heads={heads} probe={probe} offFirst={casting.blocks[0]} />;
 }

@@ -7,6 +7,9 @@ import { aldric, bear, character, inForm } from './fixtures';
 // The Attacks group asks the Item Library for its items: these renders have no query client.
 vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedItems: () => ({ linked: [] }) }));
 
+// Nor the Spell Library, for Place area in a row's menu.
+vi.mock('@/hooks/queries', async (original) => ({ ...(await original<object>()), useCampaignSpellsQuery: () => ({ data: undefined }) }));
+
 // The stub draws nothing; these two buttons are what it will have.
 vi.mock('../states/FormSwitch', () => ({
   default: ({ onPage }: { onPage: (own: boolean) => void }) => (

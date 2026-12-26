@@ -168,6 +168,17 @@ describe('the tracker from the keyboard', () => {
     expect(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' })).toHaveFocus();
   });
 
+  it('replaces the old value with what is typed, not appends to it', async () => {
+    seat.role = 'GM';
+    threeReady();
+    render(<InitiativeTracker />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
+    await userEvent.keyboard('18');
+
+    expect(screen.getByRole('spinbutton', { name: 'Initiative for Goblin' })).toHaveValue(18);
+  });
+
   it('moves a combatant one place down with the arrow key, and says where it went', () => {
     seat.role = 'GM';
     threeReady();
@@ -264,5 +275,20 @@ describe("a combatant's second line", () => {
     expect(parts('Goblin')).toEqual(['7 +5 / 7']);
     expect(row('Hero').querySelector('.row-title')).toHaveTextContent('HeroDown');
     expect(row('Goblin')).not.toHaveTextContent('Down');
+  });
+
+  it("marks a dead character with the sheet's skull instead of Down", () => {
+    useGameStore.getState().setTokens([token('h', 'Hero')]);
+    useGameStore.getState().setCharacterHp('c-h', { current: 0, max: 22, temp: 0, dead: true });
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: null,
+      combatants: [{ ...entry('h', 'Hero', 18), characterId: 'c-h', hp: { current: 0, max: 22, temp: 0 } }],
+    });
+    render(<InitiativeTracker />);
+
+    const title = screen.getByText('Hero').closest('.row')!.querySelector<HTMLElement>('.row-title')!;
+    expect(within(title).getByRole('img', { name: 'Dead' })).toBeInTheDocument();
+    expect(title).not.toHaveTextContent('Down');
+    useGameStore.getState().setCharacterHp('c-h', null);
   });
 });

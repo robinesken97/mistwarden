@@ -28,6 +28,8 @@
 
 import type { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
+import { opposed, type Side } from '../utils/rules/effects/aura';
+import { sidesOf } from './sides';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -35,27 +37,28 @@ import { filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, TIME_OF_D
 import { shortOf } from '../utils/raycasting';
 import { cellAt, cellCentre, tokenCentre } from '../utils/tokenCentre';
 import { sceneWith } from '../utils/sceneConditions';
-import { sightSquares } from '../utils/visibilityRule';
+import { formSensed, sightSquares } from '../utils/visibilityRule';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import {
-  ABILITY_LABELS, abilityModifier, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
-  findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
+  ABILITY_LABELS, abilityModifier, breakdown, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
+  findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type Breakdown, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
 } from '../utils/rules/fifthEdition';
-import { collectModifiers, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, formSenses, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
-import { GRID_FRAME_SELECT, type SceneEffect } from '../validators/maps';
+import { type SceneEffect } from '../validators/maps';
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
 import { getState } from '../websocket/initiativeState';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { auraHolderConscious, tokenHolderConscious, withAreaWalls } from './areaZones';
 import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
 import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
-import { inForce, mayName } from './effects';
+import { inForce, mayName, termsReadBy } from './effects';
 import { canControlToken } from './permissions';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -68,36 +71,6 @@ export type PerceptionMode = 'normal' | 'advantage' | 'disadvantage';
 export interface Passive { score: number | null; mode: PerceptionMode; unaware?: true }
 /** The same against one hiding creature: `byHearingOnly` where that one stands in darkness to the watcher, which the score does not count. */
 export type PassiveAgainst = Passive & { byHearingOnly?: true; /** The scene's conditions counted in the score, by their labels. */ reasons?: string[] };
-
-// ── The sides ──
-
-export type Side = 'party' | 'hostile' | 'neutral';
-
-/**
- * A token's side for hiding and surprise, its own rule beside the auras' (services/areaZones.ts sideOf): the party's where a
- * player controls it, else as its disposition says. With none set (a player character's token carries none) a player's kind
- * of token is the party's, unless its sheet is marked an NPC's, and any other creature hostile.
- */
-export function stealthSide(token: Pick<Token, 'type' | 'disposition' | 'characterId'>, by: { played: boolean; npc: boolean }): Side {
-  if (by.played) return 'party';
-  if (token.disposition) return token.disposition === 'friendly' ? 'party' : token.disposition;
-  // An older token carries no type: one with a sheet is a player's.
-  const type = token.type ?? (token.characterId ? 'player' : 'npc');
-  return type === 'player' && !by.npc ? 'party' : 'hostile';
-}
-
-/** Whether two sides are a threat to each other: a neutral creature is none to either. */
-export const opposed = (a: Side, b: Side): boolean => a !== b && a !== 'neutral' && b !== 'neutral';
-
-/** The side of each of these tokens, by id. */
-async function sidesOf(campaignId: string, tokens: readonly Token[]): Promise<Map<string, Side>> {
-  const [players, npcs] = await Promise.all([
-    prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } }),
-    prisma.character.findMany({ where: { campaignId, npc: true, id: { in: tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])) } }, select: { id: true } }),
-  ]);
-  const [playing, npc] = [new Set(players.map((p) => p.userId)), new Set(npcs.map((c) => c.id))];
-  return new Map(tokens.map((t) => [t.id, stealthSide(t, { played: !!t.controlledBy && playing.has(t.controlledBy), npc: !!t.characterId && npc.has(t.characterId) })]));
-}
 
 // ── The comparison ──
 
@@ -180,11 +153,7 @@ export function blockSkill(statBlock: unknown, { key, ability }: Pick<SkillDefin
 }
 
 /** How far a stat block says its creature senses, in feet; 0 for none. */
-export function blockSenses(statBlock: unknown): Record<'darkvision' | 'blindsight' | 'truesight', number> {
-  const senses = fifthBlock(statBlock)?.senses;
-  const feet = (sense: string) => Number((typeof senses === 'string' ? new RegExp(`\\b${sense}\\s+(\\d{1,4})\\s*(?:ft|feet)\\b`, 'i').exec(senses) : null)?.[1] ?? 0);
-  return { darkvision: feet('darkvision'), blindsight: feet('blindsight'), truesight: feet('truesight') };
-}
+export const blockSenses = (statBlock: unknown): Record<'darkvision' | 'blindsight' | 'truesight', number> => printedSenses(fifthBlock(statBlock)?.senses);
 
 /** Whether a 5E sheet says anything of a skill: its ability's score or the skill's own bonus. */
 export function sheetHas(sheet: unknown, ability: FifthEditionAbilityName, skill: string): boolean {
@@ -265,15 +234,15 @@ export async function passivePerception(creature: Creature, table: CampaignSetti
 }
 
 /** A creature's bonus with a skill, its effects' numbers in it, or null where neither its sheet nor its stat block gives one. */
-async function skillBonus({ token, character, applied }: Creature, skill: SkillDefinition): Promise<number | null> {
+async function skillBonus({ token, character, applied }: Creature, skill: SkillDefinition): Promise<Breakdown | null> {
   if (character && character.gameSystem !== 'FIFTH_EDITION') return null;
   const sheet = character?.data;
   const form = character ? formOf(sheet) : null;
   const mods = collectModifiers({ sheet, applied, mind: form?.mind });
-  if (character && !form) return sheetHas(sheet, ABILITY_LABELS[skill.ability].toLowerCase() as FifthEditionAbilityName, skill.key) ? fifthEditionSkillBreakdown(sheet, skill.key, mods).total : null;
+  if (character && !form) return sheetHas(sheet, ABILITY_LABELS[skill.ability].toLowerCase() as FifthEditionAbilityName, skill.key) ? fifthEditionSkillBreakdown(sheet, skill.key, mods) : null;
   const base = form?.mind === 'own' ? (await formViewOf(sheet))?.skills[skill.key]?.bonus ?? null
     : blockSkill(form ? (await formCreatureOf(sheet))?.statBlock : token.statBlock, skill);
-  return base === null ? null : base + total([`skill.${skill.key}` as StatTarget, `check.${skill.ability}`, 'check.all'], mods, sheet ?? {});
+  return base === null ? null : breakdown([{ label: 'Stat block', amount: base }, ...statTerms([`skill.${skill.key}` as StatTarget, `check.${skill.ability}`, 'check.all'], mods, sheet ?? {})]);
 }
 
 // ── The totals ──
@@ -340,7 +309,7 @@ export const NOT_YOURS = 'You can only do that for your own token on the map sho
 async function ownToken(actor: EconomyActor, tokenId: string): Promise<Outcome<{ token: Token; mapId: string }>> {
   const map = await shownMap(actor.campaignId);
   const token = map?.tokens.find((t) => t.id === tokenId);
-  if (actor.role === 'GM') return token ? { ok: true, token, mapId: map!.mapId } : refuse('That token is not on the map the table is on');
+  if (actor.role === 'GM') return token ? { ok: true, token: await asHiddenOn(actor.campaignId, map!.mapId, token), mapId: map!.mapId } : refuse('That token is not on the map the table is on');
   if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId) || !(await rolledToken(actor, tokenId, map!.mapId))) return refuse(NOT_YOURS);
   return { ok: true, token, mapId: map!.mapId };
 }
@@ -355,12 +324,14 @@ const DARKNESS: RollModeReason = { label: 'Darkness', effect: 'fail', conditiona
 async function litMap(campaignId: string, mapId: string, { tokens, evenUnlit = false }: { tokens?: readonly Token[]; evenUnlit?: boolean } = {}) {
   const map = await prisma.map.findFirst({
     where: { id: mapId, campaignId },
-    select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...GRID_FRAME_SELECT, campaign: { select: TIME_OF_DAY_SELECT } },
+    select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...FOG_SELECT, campaign: { select: TIME_OF_DAY_SELECT } },
   });
   if (!map || !(map.lightingEnabled || evenUnlit)) return null;
-  return { ...(await withAreaWalls(tokens ? { ...map, tokens: toJson(tokens) as Prisma.JsonValue } : map)), globalIllumination: !map.lightingEnabled || effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
+  const standing = await asHidden(campaignId, map, tokens ? [...tokens] : readTokens(map.tokens));
+  return { ...(await withAreaWalls({ ...map, tokens: toJson(standing) as Prisma.JsonValue })), globalIllumination: !map.lightingEnabled || effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
 }
-type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string> };
+/** `ownDarkness: false`: the magical darkness a creature stands in is not counted against what it sees (sightReasons). */
+type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string>; ownDarkness?: false };
 
 /** Magical darkness doesn't impede a devil's darkvision (SRD 5.1, Monsters: Devils); the warlock's invocation of that name does more (`normalInDark`). */
 const seesThroughDarkness = (statBlock: unknown): boolean => {
@@ -382,13 +353,24 @@ function withBlockSenses(token: Token, feetPerSquare: number | null): Token {
  */
 function sightOf(map: LitMap, token: Token, { character, applied }: Pick<Creature, 'character' | 'applied'>, tokens: Token[]): (place: { x: number; y: number }) => PlaceSeen {
   const sheet = character?.gameSystem === 'FIFTH_EDITION' ? character.data : undefined;
-  const senses = collectModifiers({ sheet, applied, mind: sheet ? formOf(sheet)?.mind : undefined }).flatMap(({ modifier: m }) => (m.kind === 'sense' && m.sense === 'darkvision' ? [m] : []));
+  const sensing = sensingSheet(sheet);
+  // In a form, the form's special senses stand in place of the token's and the sheet's own (utils/visibilityRule.ts formSensed).
+  const own = formSensed(token);
+  const given = collectModifiers({ sheet: sensing, applied }).flatMap(({ modifier: m }) => (m.kind === 'sense' ? [m] : []));
+  const senses = given.filter((m) => m.sense === 'darkvision');
   const squares = (feet: Array<number | null>) => Math.max(0, ...feet.map((f) => f ?? 0)) / (map.feetPerSquare || 5);
   const normal = squares(senses.filter((m) => m.normalInDark).map((m) => m.feet));
-  const eyes = normal > 0 && sightSquares(token) <= normal
-    ? { ...token, effectSightRadius: 0, sightRadius: squares([num(rec(sheet).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
-    : token;
-  return tokenSightOnLitMap(eyes, [...tokens.filter((t) => t.id !== token.id), eyes], map.wallSegments, map, map.lights, map.globalIllumination, normal);
+  const eyes = normal > 0 && sightSquares(own) <= normal
+    ? { ...own, effectSightRadius: 0, sightRadius: squares([num(rec(sensing).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
+    : own;
+  // A form's senses, True Seeing and the like (effects/evaluate.ts liveSenses): beside what the token carries, the farthest counting.
+  const live = liveSenses(sheet, applied);
+  const farther = (own: number | undefined, feet: number) => Math.max(own ?? 0, squares([feet]));
+  const all = {
+    ...eyes, truesightRadius: farther(eyes.truesightRadius, live.truesight), blindsightRadius: farther(eyes.blindsightRadius, live.blindsight),
+    sightRadius: farther(eyes.sightRadius, formSenses(sheet).darkvision),
+  };
+  return tokenSightOnLitMap(all, [...tokens.filter((t) => t.id !== token.id), all], map.wallSegments, map, map.lights, map.globalIllumination, normal, map.ownDarkness !== false);
 }
 
 /** How a creature sees places on the map, for the DM. Lights are carried by the tokens shown on its plane, as the map draws them, and by those of `judged`, hidden or not. */
@@ -420,7 +402,7 @@ function isBlinded({ token, character, applied }: Creature): boolean {
 /** Whether a place is within a creature's blindsight, which is not sight: neither light nor what hinders the eyes counts there. For what the DM alone reads. */
 function feltBy(map: LitMap, creature: Creature): (place: { x: number; y: number }) => boolean {
   const viewer = readTokens(map.tokens).find((t) => t.id === creature.token.id);
-  const reach = viewer ? (withBlockSenses(viewer, map.feetPerSquare).blindsightRadius ?? 0) * map.gridSize : 0;
+  const reach = viewer ? (formSensed(withBlockSenses(viewer, map.feetPerSquare)).blindsightRadius ?? 0) * map.gridSize : 0;
   if (!viewer || reach <= 0) return () => false;
   const eye = tokenCentre(viewer, map);
   return (place) => Math.hypot(place.x - eye.x, place.y - eye.y) <= reach;
@@ -458,6 +440,47 @@ export async function whoSees(campaignId: string, mapId: string, tokens: readonl
   return new Set(creatures.filter((c) => ['clear', 'dim'].includes(sightForDm(map, c, new Set([target.id]), !!c.token.controlledBy)(target.id))).map((c) => c.token.id));
 }
 
+/** The middle of a creature's space and a point near each of its corners: one that looks round a corner with a part of it is no unseen one. */
+const spaceOf = (token: Token, map: LitMap): Array<{ x: number; y: number }> => {
+  const middle = tokenCentre(token, map);
+  const [dx, dy] = [token.size?.width ?? 1, token.size?.height ?? 1].map((side) => side * map.gridSize * 0.4);
+  return [middle, ...[[-dx, -dy], [dx, -dy], [-dx, dy], [dx, dy]].map(([x, y]) => ({ x: middle.x + x, y: middle.y + y }))];
+};
+
+/** Who does not see whom in an attack. */
+export interface AttackSight { targetUnseen: boolean; attackerUnseen: boolean }
+
+/**
+ * Whether the attacker and its target see each other (SRD 5.1, Unseen Attackers and Targets): walls, light, magical darkness and
+ * fog, each by its own senses, with the map's lighting off the walls and areas alone. What a condition says (Blinded, Invisible) is the asker's to count.
+ *
+ * Whoever reads the roll reads its mode, so nothing the DM hides counts but in an attack the GMs alone read (`secret`): not an area
+ * for the DM alone, nor the light of a hidden creature or an effect a player is not sent, nor, as in sightReasons, whether a DM's creature sees out of
+ * the magical darkness it stands in. Null where one of the two is itself hidden or shown as a mere shape in an open attack.
+ */
+export async function attackSight(actor: EconomyActor, mapId: string, attackerId: string, targetId: string, secret: boolean): Promise<AttackSight | null> {
+  const map = await litMap(actor.campaignId, mapId, { evenUnlit: true });
+  if (!map) return null;
+  // One under the painted fog stands hidden there already (litMap).
+  const all = readTokens(map.tokens);
+  const [attacker, target] = [attackerId, targetId].map((id) => all.find((t) => t.id === id));
+  if (!attacker || !target || attacker.id === target.id) return null;
+  // A secret attack's roll goes to the attacker's player too.
+  const gmsAlone = secret && actor.role === 'GM' && !attacker.controlledBy;
+  if (!gmsAlone && [attacker, target].some((t) => t.visible === false || t.obscured === true)) return null;
+  const sent: Token[] = actor.role === 'GM' ? all.filter((t) => gmsAlone || t.visible !== false)
+    : filterTokensByRole(await fogCoverOf(actor.campaignId, map), map.tokens, actor.role ?? 'PLAYER', await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId, undefined, map.sides);
+  const creatures = await creaturesOf(actor.campaignId, [attacker, target], gmsAlone);
+  const sees = ([creature, other]: [Creature, Token]): boolean => {
+    const viewer = creature.token;
+    const bearers = new Set(sent.filter((t) => t.layer === viewer.layer).map((t) => t.id));
+    const read: LitMap = { ...map, bearers, ...(!gmsAlone && !viewer.controlledBy && { ownDarkness: false as const }) };
+    const place = sightOf(read, withBlockSenses(viewer, map.feetPerSquare), creature, sent.filter((t) => t.layer === viewer.layer));
+    return spaceOf(other, map).some((at) => ['clear', 'dim'].includes(place(at)));
+  };
+  return { targetUnseen: !sees([creatures[0], target]), attackerUnseen: !sees([creatures[1], attacker]) };
+}
+
 /**
  * The same for a player's token, from what that player is sent alone. Null for a target they are not sent or whose square none of
  * their tokens makes out (their own in the dark): nothing about it, not even that it is there. The same is worked out before either
@@ -465,7 +488,8 @@ export async function whoSees(campaignId: string, mapId: string, tokens: readonl
  */
 async function sightForPlayer(actor: EconomyActor, map: LitMap, creature: Creature, targetId: string): Promise<PlaceSeen | null> {
   const role = actor.role ?? 'PLAYER';
-  const tokens = filterTokensByRole(map.tokens, role, await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId);
+  const [cover, spirit] = await Promise.all([fogCoverOf(actor.campaignId, map), getSpiritVisibility(actor.campaignId, actor.userId)]);
+  const tokens = filterTokensByRole(cover, map.tokens, role, spirit, actor.userId, undefined, map.sides);
   const [viewer, target] = [creature.token.id, targetId].map((id) => tokens.find((t) => t.id === id));
   if (!viewer) return null;
   const judged = target ?? { ...viewer, controlledBy: null };
@@ -504,7 +528,9 @@ async function sightReasons(actor: EconomyActor, mapId: string, viewer: Token, t
     if (target && feltBy(map, creature)(tokenCentre(target, map))) return [];
     if (!map.lightingEnabled) return scene;
   }
-  const seen = isGm ? sightForDm(map, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
+  // The DM's creature in a public roll: whether it sees out of the darkness it stands in would tell of its senses, so that is not judged there.
+  const read: LitMap = isGm && !secret && !viewer.controlledBy ? { ...map, ownDarkness: false } : map;
+  const seen = isGm ? sightForDm(read, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
   return seen === 'dim' ? [DIM_LIGHT, ...scene] : seen === 'dark' ? [DARKNESS] : scene;
 }
 
@@ -516,10 +542,12 @@ async function skillThrow(
   campaignId: string, token: Token, skill: SkillDefinition, asked: Pick<StealthRoll, 'mode' | 'bonus'>, hiddenToo: boolean, more?: readonly RollModeReason[], rolling = true,
 ): Promise<Outcome<Awaited<ReturnType<typeof skillCheck>>>> {
   const [creature] = await creaturesOf(campaignId, [token], hiddenToo);
-  const bonus = (await skillBonus(creature, skill)) ?? asked.bonus ?? null;
+  const worked = await skillBonus(creature, skill);
+  const bonus = worked?.total ?? asked.bonus ?? null;
   if (bonus === null) return refuse(`This creature has no ${skill.label} bonus to read: the DM can give one`);
   const d20 = asked.mode === 'advantage' ? '2d20kh1' : asked.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-  return { ok: true, ...await skillCheck(campaignId, token, skill.key, skill.ability, `${d20}${formatModifier(bonus)}`, hiddenToo, more, rolling) };
+  const made = await skillCheck(campaignId, token, skill.key, skill.ability, `${d20}${formatModifier(bonus)}`, hiddenToo, more, rolling);
+  return { ok: true, ...made, terms: worked ? [...worked.terms, ...(made.terms ?? [])] : undefined };
 }
 
 async function rollSkill(
@@ -528,12 +556,13 @@ async function rollSkill(
 ): Promise<Outcome<{ total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[] }>> {
   // A typed total holds its bonus and whatever else counted: the player rolled it.
   const { typed } = asked;
-  const thrown = typed ? { ok: true as const, expression: typedExpression(typed), floor: undefined, ruled: undefined }
+  const thrown = typed ? { ok: true as const, expression: typedExpression(typed), floor: undefined, ruled: undefined, terms: undefined }
     : await skillThrow(actor.campaignId, token, skill, asked, hiddenToo, more);
   if (!thrown.ok) return thrown;
-  const { expression, floor, ruled } = thrown;
+  const { expression, floor, ruled, terms } = thrown;
   const rolled = await rollForMember(io, actor, {
     expression,
+    terms: await termsReadBy(actor.campaignId, actor, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, terms),
     characterName: token.name,
     purpose: `${skill.label}${typed ? typedWords(typed) : ''}`,
     kind: 'check',

@@ -17,7 +17,7 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { useAskRoll } from '../useAskRoll';
 import { useSheetView } from '../useSheetView';
 import { dispelCastLeft, forgetDispelCast } from '@/utils/spellTurn';
-import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { creatureNameOf } from '@/utils/effectView';
 import type { dispelOptions } from './model';
 
 export function useEffectActions(characterId: string, dispel: ReturnType<typeof dispelOptions>) {
@@ -34,10 +34,7 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
   const asked = useAskRoll();
 
   /** The creature a token or character id names, as the map shows it. */
-  const nameOf = (id: string) => {
-    const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
-    return token ? tokenDisplayName(token) : undefined;
-  };
+  const nameOf = (id: string) => creatureNameOf(tokens, id);
   const end = (view: EffectView) => void inFlight.run(`end:${view.id}`, () => socket?.emitEffectEnd(view.id));
   const accept = (view: EffectView) => void inFlight.run(`accept:${view.id}`, () => socket?.emitEffectAccept(view.id));
   const hide = (view: EffectView) => socket?.emitEffectHide(view.id, !view.hidden);

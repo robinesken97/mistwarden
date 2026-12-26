@@ -16,9 +16,9 @@ import { poolRemaining, readFeaturePool, restoreToPool } from '../fifthEdition';
 import { readFeatureUses } from '../../featureEntries';
 import { collectModifiers } from './evaluate';
 import { formulaValue } from './formula';
-import type { FeatureTurnHook } from './model';
+import type { Effect, FeatureTurnHook } from './model';
 import { baseFeatureName } from './srdFeatures';
-import { isRageName } from './states';
+import { isRageName, RAGE_STATE, statesOn } from './states';
 import { readFormHp } from '../../characterHp';
 
 type TurnHookOf<D extends FeatureTurnHook['do']> = Extract<FeatureTurnHook, { do: D }>;
@@ -43,17 +43,20 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
   });
 }
 
-/** Whether the sheet lists a Rage among its active effects, by name as a player puts the state on. */
-export const isRaging = (sheet: unknown): boolean =>
-  Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => isRageName(rec(e).name));
+/** Whether the sheet lists a Rage among its active effects, by name as a player puts the state on, or one of the table's effects on it (`applied`) is one. */
+export const isRaging = (sheet: unknown, applied: readonly Effect[] = []): boolean =>
+  (Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => isRageName(rec(e).name))) || statesOn({ sheet, applied }).has(RAGE_STATE);
 
 /** What a raging character is told where it casts a spell (SRD 5.1, Rage: "you can't cast them or concentrate on them while raging"), or null. A hint, never a lock. */
-export const rageCastingHint = (sheet: unknown): string | null =>
-  (isRaging(sheet) ? 'Raging: by the rules it can neither cast a spell nor concentrate on one until the rage ends' : null);
+export const rageCastingHint = (sheet: unknown, applied?: readonly Effect[]): string | null =>
+  (isRaging(sheet, applied) ? 'Raging: by the rules it can neither cast a spell nor concentrate on one until the rage ends' : null);
+
+/** Whether the holder's rage "ends early only if you fall unconscious or if you choose to end it" (Persistent Rage). */
+export const ragePersists = (sheet: unknown): boolean => turnHooks(sheet, 'rage').some(({ hook }) => hook.persistent);
 
 /** The line (after "Rage: ") for the end of a raging character's turn, or null: not raging, or a rage that only ends by choice. */
-export function rageEndHint(sheet: unknown): string | null {
-  if (!isRaging(sheet) || turnHooks(sheet, 'rage').some(({ hook }) => hook.persistent)) return null;
+export function rageEndHint(sheet: unknown, applied?: readonly Effect[]): string | null {
+  if (!isRaging(sheet, applied) || ragePersists(sheet)) return null;
   return 'ends now unless you attacked a hostile creature or took damage since your last turn';
 }
 

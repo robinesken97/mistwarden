@@ -7,8 +7,14 @@ import Button from '@/components/ui/Button';
 import RolledDie from '@/components/ui/RolledDie';
 import { rollLine } from '@/components/campaign/log/rollEntry';
 import type { DiceRolledEvent } from '@/types';
+import { cardKey, eventsAwaitingApply, eventsInProgress, useCombatEvents } from '@/stores/combatEventsStore';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+/** The GM's cards with their Apply or their saves that stand: those not put away with Later, in the order shown. */
+const standingCards = (s: ReturnType<typeof useCombatEvents.getState>) =>
+  [...eventsAwaitingApply(s), ...eventsInProgress(s).filter((e) => e.targets.some((t) => t.pending))].filter((e) => !s.later.has(cardKey(e)));
+const cardStands = (s: ReturnType<typeof useCombatEvents.getState>) => standingCards(s).length > 0;
 
 interface Props {
   socket: Pick<typeof socketClient, 'onDiceRolled' | 'off'> | null;
@@ -18,26 +24,34 @@ interface Props {
 
 export default function SecretRollWindow({ socket, userId, gm }: Props) {
   const [roll, setRoll] = useState<DiceRolledEvent | null>(null);
+  // The window would cover the DM's save card and its Apply: the roll waits until the card is gone.
+  const cardUp = useCombatEvents((s) => gm && cardStands(s));
+  // A save the shown card lists has been seen: it does not come back once the card is gone. A queued card's has not.
+  const onCard = useCombatEvents((s) => gm && !!roll && !!standingCards(s)[0]?.targets.some((t) => !!t.roll && t.roll.rollId === roll.id));
+  if (onCard) setRoll(null);
 
   useEffect(() => {
     if (!socket || !userId) return;
     const show = (data: DiceRolledEvent) => {
-      if (data.secret && data.userId === userId) setRoll(data);
+      if (data.userId !== userId) return;
+      if (data.secret) setRoll(data);
+      // An open roll of one's own since: the one that waited is old news.
+      else if (gm && cardStands(useCombatEvents.getState())) setRoll(null);
     };
     socket.onDiceRolled(show);
     return () => socket.off('dice.rolled', show);
-  }, [socket, userId]);
+  }, [socket, userId, gm]);
 
   const line = roll && rollLine(roll);
   const close = () => setRoll(null);
 
   return (
     <Modal
-      open={roll !== null}
+      open={roll !== null && !cardUp}
       onClose={close}
       title="Secret roll"
       icon={EyeOff}
-      subtitle={line ? [line.expression, roll.characterName, roll.purpose].filter((p): p is string => !!p) : undefined}
+      subtitle={line ? [line.expression, roll.realName || roll.characterName, roll.purpose].filter((p): p is string => !!p) : undefined}
       panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
       footer={<Button type="button" variant="soft-accent" className="w-full" onClick={close}>Close</Button>}
     >

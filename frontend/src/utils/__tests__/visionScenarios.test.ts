@@ -12,6 +12,7 @@ import { computeVisibility, isPointVisible } from '../raycasting';
 import { tierAt, isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '../visibilityRule';
 import { tokenCentre, type GridFrame } from '../tokenCentre';
 import { hiddenByInvisibility } from '../tokenMask';
+import type { Side } from '../rules/effects/aura';
 import type { CarriedLight, WallSegment } from '@/types/walls';
 import { areaLights, areaSightTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
 
@@ -19,7 +20,7 @@ const { width, height, gridSize } = fixture.map;
 const mapW = width * gridSize;
 const mapH = height * gridSize;
 type ScenarioArea = AreaSpec & { id: string; effect: string; audience: string; kind: string };
-type Scenario = (typeof fixture.scenarios)[number] & { grid?: Partial<GridFrame>; areas?: ScenarioArea[] };
+type Scenario = (typeof fixture.scenarios)[number] & { grid?: Partial<GridFrame>; areas?: ScenarioArea[]; sides?: Record<string, string> };
 const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
 
 type ScenarioToken = (typeof fixture.scenarios)[number]['tokens'][number] & {
@@ -38,6 +39,8 @@ const centre = (t: ScenarioToken, s: Scenario) => {
 describe('vision scenarios (client: tiers and what is seen)', () => {
   it.each((fixture.scenarios as Scenario[]).map((s) => [s.name, s] as const))('%s', (_name, s) => {
     const walls = s.walls as WallSegment[];
+    // What the page knows of their sides besides the tokens (tokenSides.ts).
+    const sides = new Map(Object.entries(s.sides ?? {}) as Array<[string, Side]>);
     // What the browser holds: the server never sends a player a hidden token.
     const held = (s.tokens as ScenarioToken[]).filter((t) => t.visible !== false);
     const mine = held.filter((t) => t.controlledBy === fixture.viewer);
@@ -71,7 +74,7 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
     for (const t of held) {
       if (t.light?.enabled !== true) continue;
       const c = centre(t, s);
-      if (!carriedLightCounts(t.controlledBy === fixture.viewer, c, viewers, inside, hiddenByInvisibility(t), dark)) continue;
+      if (!carriedLightCounts(t.controlledBy === fixture.viewer, c, viewers, inside, hiddenByInvisibility(t, sides), dark)) continue;
       lits.push({
         cx: c.x, cy: c.y,
         reach: computeVisibility({ x: c.x, y: c.y }, walls, mapW, mapH, t.light.dimRadius * gridSize),
@@ -86,7 +89,7 @@ describe('vision scenarios (client: tiers and what is seen)', () => {
     }
     for (const t of s.tokens as ScenarioToken[]) {
       const c = centre(t, s);
-      const seen = t.visible !== false && (t.controlledBy === fixture.viewer || isSeenToken({ x: c.x, y: c.y }, hiddenByInvisibility(t), viewers, lits, s.globalIllumination, inside, dark));
+      const seen = t.visible !== false && (t.controlledBy === fixture.viewer || isSeenToken({ x: c.x, y: c.y }, hiddenByInvisibility(t, sides), viewers, lits, s.globalIllumination, inside, dark));
       expect({ token: t.id, seen }).toEqual({ token: t.id, seen: s.expectVisible.includes(t.id) });
     }
   });

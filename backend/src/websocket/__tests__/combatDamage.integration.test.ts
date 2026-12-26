@@ -242,6 +242,21 @@ describe('the answer', () => {
     }
   });
 
+  it('names what is added by its dice in the roll\'s terms, doubled on a critical hit', async () => {
+    const terms = [{ label: 'Strength', amount: 19, kind: 'ability', key: 'strength' }];
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.99999);
+    try {
+      const id = await waits(await strike('orc', 0, { roll: { expression: '1d20' }, damage: { ...PLAIN, terms } }));
+      expect(await answer('alice', id, [smite({ expression: '2d1+3' })])).toEqual({ ok: true });
+      await until(() => gmLast(id)?.stage === 'resolved', 'the resolved event');
+      const sent = () => heard.alice.filter(([e, p]) => e === 'dice.rolled' && (p as { combatEventId?: string; kind?: string }).combatEventId === id && (p as { kind?: string }).kind === 'damage').map(([, p]) => (p as { terms?: unknown }).terms).at(0);
+      await until(() => !!sent(), 'her damage roll with its terms');
+      expect(sent()).toEqual([terms[0], expect.objectContaining({ label: 'Divine Smite', amount: 3 }), expect.objectContaining({ label: 'Divine Smite', amount: 0, dice: '4d1' })]);
+    } finally {
+      dice.mockRestore();
+    }
+  });
+
   it('is refused past the limits of one roll, and the hit goes on waiting', async () => {
     const id = await waits(await strike('orc', 50, { damage: { expression: '1d1+1d1', parts: [{ expression: '1d1', type: 'slashing' }, { expression: '1d1', type: 'fire' }] } }));
     expect(await answer('alice', id, Array.from({ length: 7 }, () => smite()))).toEqual({ ok: false, error: 'A damage roll has at most 8 parts' });

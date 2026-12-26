@@ -51,8 +51,8 @@ export default function ConditionSource({ token, condition, before }: { token: T
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {before}
       <div className="flex min-w-0 items-center gap-3">
-        {before}
         <FieldLabel as="div">From</FieldLabel>
         <Select aria-label={`From, ${condition}`} value={from} disabled={busy} onChange={(e) => void set(e.target.value)} className="min-w-0">
           <option value="">Nobody</option>

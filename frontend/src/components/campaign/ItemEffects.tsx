@@ -7,7 +7,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import { dieOption } from '@/components/ui/DieButton';
-import { nameOption, withSymbol } from '@/components/ui/nameSymbol';
+import { nameOption, nameSymbol, withSymbol } from '@/components/ui/nameSymbol';
 import { ChevronRight, Dices, Eye, Footprints, Heart, Plus, Shield, ShieldCheck, Sparkles, Swords, Trash2, Zap } from 'lucide-react';
 import { RingSymbol } from '@/components/common/ChangeList';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -15,6 +15,7 @@ import { Block, BlockRows, Hint } from '@/components/ui/Block';
 import { Button } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import IconButton from '@/components/ui/IconButton';
 import { Select } from '@/components/ui/Input';
@@ -24,18 +25,23 @@ import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import {
-  BONUS_TARGETS, DICE, EFFECT_KINDS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, newEffect, takesDice, targetLabel, whenLabel, whenOptions, withModifier,
+  BONUS_TARGETS, DICE, EFFECT_KINDS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, draftNatural1, effectDraft, effectLines, newEffect, newNatural1, takesDice, targetLabel, whenLabel, whenOptions, withModifier,
   type EffectDraft, type EffectKind, type EffectLine, type Option,
 } from '@/utils/itemEffects';
 import { ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
-import { EFFECTS_PER_SOURCE_MAX, EFFECT_CONDITIONS, SENSES, type Effect, type Modifier } from '@/utils/rules/effects/model';
+import { EFFECTS_PER_SOURCE_MAX, EFFECT_CONDITIONS, SENSES, type Effect, type Modifier, type Trigger } from '@/utils/rules/effects/model';
 import { builtInItemEffects } from '@/utils/rules/effects/resync';
 import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
-import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import { DiceFields } from './ItemEditor';
+import { RING_TONE } from '@/utils/spellKinds';
+import { AREA_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function symbolOf(m: Modifier | null): ReactNode {
+function symbolOf(m: Modifier | null, on1?: EffectDraft): ReactNode {
+  if (on1?.does === 'damage') return <DamageTypeIcon type={on1.type} size={20} />;
+  if (on1?.does === 'condition') return nameSymbol(capital(on1.conditions[0]), { size: 20 });
+  if (on1) return <Dices aria-hidden="true" />;
   if (m?.kind === 'resist' && m.damage.length === 1) return <DamageTypeIcon type={m.damage[0]} size={20} />;
   if (m?.kind === 'resist' || m?.kind === 'conditionImmunity') return <ShieldCheck aria-hidden="true" />;
   if (m?.kind === 'sense') return <Eye aria-hidden="true" />;
@@ -59,26 +65,32 @@ export function ItemEffects({ name, effects, onChange }: { name: string; effects
         <EditorHead>Effects</EditorHead>
         <BlockRows>
           {builtIn.map((row, i) => (
-            <Row key={`built-in-${i}`} off={own.length > 0} lead={<RingSymbol grey>{symbolOf(row.m)}</RingSymbol>} title={row.title} tag="Built in"
+            <Row key={`built-in-${i}`} off={own.length > 0} lead={<RingSymbol ring={RING_TONE[row.ring]}>{symbolOf(row.m, row.natural1)}</RingSymbol>} title={row.title} tag="Built in"
               line={own.length > 0 ? 'Off while the item has effects of its own.' : row.line} />
           ))}
           {own.map((row) => {
-            const parts = { lead: <RingSymbol grey>{symbolOf(row.m)}</RingSymbol>, title: row.title, line: row.line };
+            const title = row.damage ? <DiceTerm groups={[row.damage]} size={18} tap={false} /> : row.title;
+            const parts = { lead: <RingSymbol ring={RING_TONE[row.ring]}>{symbolOf(row.m, row.natural1)}</RingSymbol>, title, line: row.line };
             const key = `${row.effect}-${row.modifier}`;
-            return row.m && effectDraft(row.m)
+            return (row.m && effectDraft(row.m)) || row.natural1
               ? <Row key={key} as="button" className="w-full text-left" onClick={() => setOpen(row)} {...parts} trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} />
               : <Row key={key} {...parts} trailing={<IconButton icon={Trash2} label={`Remove ${row.title}`} onClick={() => onChange(withModifier(effects, row, null))} />} />;
           })}
           {!full && (
-            <Row as="button" className="w-full text-left" onClick={() => setOpen('new')} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect"
+            <Row as="button" className="w-full text-left" onClick={() => setOpen('new')} lead={<RingSymbol ring="border-dashed border-ink/22 text-ink-secondary"><Plus aria-hidden="true" /></RingSymbol>} title="Add effect"
               line={own.length + builtIn.length === 0 ? 'What the item does while equipped or attuned.' : undefined} />
           )}
         </BlockRows>
         {full && <Hint>{`An item has at most ${EFFECTS_PER_SOURCE_MAX} effects.`}</Hint>}
       </Block>
       {open && (
-        <EffectWindow itemName={name} was={edited?.m ?? undefined} onClose={() => setOpen(null)}
-          onSave={(m) => { onChange(edited ? withModifier(effects, edited, m) : [...effects, newEffect(m)]); setOpen(null); }}
+        <EffectWindow itemName={name} was={edited?.m ?? undefined} wasNatural1={edited?.natural1} onClose={() => setOpen(null)}
+          onSave={(made) => {
+            // What waits for a natural 1 is a trigger, and everything else a modifier; an edit never turns one into the other.
+            if ('kind' in made) onChange(edited ? withModifier(effects, edited, made) : [...effects, newEffect(made)]);
+            else onChange(edited ? effects.map((e, i) => (i === edited.effect ? { ...e, trigger: made } : e)) : [...effects, newNatural1(made)]);
+            setOpen(null);
+          }}
           onRemove={edited ? () => { onChange(withModifier(effects, edited, null)); setOpen(null); } : undefined} />
       )}
     </>
@@ -101,17 +113,19 @@ function Pick({ label, hint, list, value, other, onChange }: { label: string; hi
 const SET_LIMITS = (stat: string): [min: number, max: number] => (stat.startsWith('speed.') ? [5, 300] : [1, 30]);
 
 /** One effect: what, how much and when. `was`: the one edited. It is part of the item's form, which saves it. */
-export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }: {
+export function EffectWindow({ itemName, was, wasNatural1, start, onSave, onRemove, onClose }: {
   itemName: string;
   was?: Modifier;
+  /** The natural 1 entry edited. */
+  wasNatural1?: EffectDraft;
   /** The fields a new one opens with (the dev page's states). */
   start?: Partial<EffectDraft>;
-  onSave: (m: Modifier) => void;
+  onSave: (made: Modifier | Trigger) => void;
   onRemove?: () => void;
   onClose: () => void;
 }) {
   const id = useId();
-  const [draft, setDraft] = useState<EffectDraft>(() => (was && effectDraft(was)) ?? { ...NEW_EFFECT, ...start });
+  const [draft, setDraft] = useState<EffectDraft>(() => wasNatural1 ?? (was && effectDraft(was)) ?? { ...NEW_EFFECT, ...start });
   const stored = was && effectDraft(was);
   // A choice that takes the picked "When" away sets it back: it would never count. One stored that the list does not offer stays with what it was stored for.
   const set = (patch: Partial<EffectDraft>) => setDraft((d) => {
@@ -119,7 +133,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
     const asStored = !!stored && (['what', 'stat', 'roll', 'dice', 'die', 'when'] as const).every((key) => next[key] === stored[key]);
     return asStored || next.what === 'conditionImmunity' || next.what === 'sense' || whenOptions(next).some(([v]) => v === next.when) ? next : { ...next, when: '[]' };
   });
-  const made = draftModifier(draft, was);
+  const made = draft.what === 'natural1' ? draftNatural1(draft) : draftModifier(draft, was);
   const missing = typeof made === 'string' ? made : null;
   const when = whenOptions(draft);
   const dice = takesDice(draft.stat);
@@ -129,10 +143,25 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
     </EditorField>
   );
   return (
-    <EditorWindow icon={Sparkles} title={was ? 'Edit effect' : 'New effect'} subtitle={itemName.trim() || undefined} verb={was ? 'Save' : 'Add'} values={draft} canSubmit={!missing} busy={false}
+    <EditorWindow icon={Sparkles} title={was || wasNatural1 ? 'Edit effect' : 'New effect'} subtitle={itemName.trim() || undefined} verb={was || wasNatural1 ? 'Save' : 'Add'} values={draft} canSubmit={!missing} busy={false}
       onSubmit={() => { if (typeof made !== 'string') onSave(made); }} onClose={onClose}>
-      <EditorHead>Effect</EditorHead>
-      <Pick label="What" list={EFFECT_KINDS} value={draft.what} onChange={(v) => set({ what: v as EffectKind })} />
+      <EditorHead>{wasNatural1 ? 'On a Natural 1' : 'Effect'}</EditorHead>
+      {!wasNatural1 && <Pick label="What" list={was ? EFFECT_KINDS.filter(([kind]) => kind !== 'natural1') : EFFECT_KINDS} value={draft.what} onChange={(v) => set({ what: v as EffectKind })} />}
+      {draft.what === 'natural1' && (<>
+        <Block>
+          <ChoiceSegments label="Does" value={draft.does} onChange={(does) => set({ does })} className={SCENE_SEG} options={[['damage', 'Damage'], ['condition', 'Condition'], ['text', 'Text']]} />
+          <Hint>It happens to the holder on a Natural 1. A weapon counts its own attacks, a worn item any weapon attack.</Hint>
+        </Block>
+        {draft.does === 'damage' && (
+          <DiceFields value={`${draft.dice}${draft.die}`} onChange={(v) => { const [, dice, die = ''] = /^(\d*)(d\d+)?$/.exec(v)!; set({ dice, die }); }}
+            type={<EditorField label="Damage type"><DamageTypeSelect aria-label="Damage type" value={draft.type} onChange={(type) => type && set({ type })} className={SELECT_BOX} /></EditorField>} />
+        )}
+        {draft.does === 'text' && (
+          <EditorField label="Text" htmlFor={`${id}-text`}>
+            <textarea id={`${id}-text`} rows={3} maxLength={200} value={draft.text} onChange={(e) => set({ text: e.target.value })} className={AREA_BOX} />
+          </EditorField>
+        )}
+      </>)}
       {draft.what === 'bonus' && (<>
         <Pick label="To" list={BONUS_TARGETS} value={draft.stat} other={targetLabel} onChange={(stat) => set({ stat, ...(!takesDice(stat) && { dice: '', die: '' }) })} />
         <Block>
@@ -168,7 +197,7 @@ export function EffectWindow({ itemName, was, start, onSave, onRemove, onClose }
           options={[['resistance', 'Resistance'], ['immunity', 'Immunity'], ['vulnerability', 'Vulnerability']]} />
         <EditorField label="Damage type"><DamageTypeSelect aria-label="Damage type" value={draft.type} onChange={(type) => type && set({ type })} className={SELECT_BOX} /></EditorField>
       </>)}
-      {draft.what === 'conditionImmunity' && (
+      {(draft.what === 'conditionImmunity' || (draft.what === 'natural1' && draft.does === 'condition')) && (
         <EditorField label="Conditions">
           <Select multiple menuColumns={2} optionIcon={nameOption()} aria-label="Conditions" value={draft.conditions} display={draft.conditions.map(capital).join(', ') || 'None'} className={SELECT_BOX}
             onChange={(e) => set({ conditions: Array.from(e.target.selectedOptions, (o) => o.value) })}>

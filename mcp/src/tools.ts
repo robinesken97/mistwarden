@@ -34,7 +34,7 @@ interface Campaign { id: string; name: string; userRole: string; currentMapId: s
 interface CarriedLight { brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface TokenRow {
   id: string; name: string; position: { x: number; y: number }; size: { width: number; height: number };
-  visible: boolean; controlledBy: string | null; sightRadius?: number; type?: string; disposition?: string | null; layer?: string;
+  visible: boolean; controlledBy: string | null; sightRadius?: number; effectSightRadius?: number; formSight?: { darkvision: number }; type?: string; disposition?: string | null; layer?: string;
   mountedOn?: string | null; visionEnabled?: boolean;
   hp?: { current: number; max: number; temp: number } | null; conditions?: string[]; initiative?: number | null; rotation?: number;
   light?: CarriedLight | null; showHpBar?: boolean; displayMode?: string; creatureTemplateId?: string | null; characterId?: string | null;
@@ -156,7 +156,8 @@ function tokenSummary(t: TokenRow, map: MapRow) {
     id: t.id, name: t.name, x: t.position.x, y: t.position.y,
     // Rows from the top are squares; a hex map's rows are not the map's height.
     topRow: isHexMap(map) ? null : topRowOf(t.position.y, t.size.height, map.height),
-    size: t.size.width, visible: t.visible, controlledBy: t.controlledBy, darkvision: t.sightRadius ?? 0, type: t.type, layer: t.layer,
+    size: t.size.width, visible: t.visible, controlledBy: t.controlledBy, // What holds now, as the map draws it: in a form the form's, and what an effect on the creature gives.
+    darkvision: Math.max(t.formSight?.darkvision ?? t.sightRadius ?? 0, t.effectSightRadius ?? 0), type: t.type, layer: t.layer,
     mountedOn: t.mountedOn ?? null, visionEnabled: t.visionEnabled !== false,
   };
 }
@@ -1243,7 +1244,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return character;
   };
 
-  tool('get_character', 'One character of the campaign with its whole sheet (data) and updatedAt, which update_character needs. A 5E sheet keeps its spell slots by level in data.spellcasting.slots and a warlock\'s pact slots apart in data.spellcasting.pactSlots ({ total, expended, level }): count both. What a feature does to numbers and rolls is its effects (data.featuresAndTraits[].effects: { name, source, modifiers[] }, with origin and blocksMode), an active effect\'s is data.activeEffects[].modifiers, and data.inventory[].effectsOff switches off an item\'s SRD effect (a Ring of Protection\'s +1).', {
+  tool('get_character', 'One character of the campaign with its whole sheet (data) and updatedAt, which update_character needs. A 5E sheet keeps its spell slots by level in data.spellcasting.slots and a Warlock\'s pact slots apart in data.spellcasting.pactSlots ({ total, expended, level }): count both. What a feature does to numbers and rolls is its effects (data.featuresAndTraits[].effects: { name, source, modifiers[] }, with origin and blocksMode), an active effect\'s is data.activeEffects[].modifiers, and data.inventory[].effectsOff switches off an item\'s SRD effect (a Ring of Protection\'s +1).', {
     campaignId: campaignIdArg, characterId: id('Character id (from list_characters).'),
   }, async ({ campaignId, characterId }) => {
     await campaignAsGm(ctx, campaignId);

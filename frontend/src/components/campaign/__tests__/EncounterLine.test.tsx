@@ -20,7 +20,7 @@ it('names the step and the adjusted XP, and who has none', async () => {
   api.rateEncounter.mockResolvedValue({ ...RATING, withoutXp: [{ name: 'Thing' }] });
   show();
   expect(await screen.findByText('Rough')).toBeInTheDocument();
-  expect(screen.getByText('1,200 adjusted XP. 1 without XP.')).toBeInTheDocument();
+  expect(screen.getByText('1200 adjusted XP. 1 without XP.')).toBeInTheDocument();
   expect(api.rateEncounter).toHaveBeenCalledWith('c1', ['g', 'h']);
 });
 
@@ -31,7 +31,7 @@ it('says when it is below the first step', async () => {
 });
 
 it.each([
-  ['no table is stored', () => api.rateEncounter.mockRejectedValue(refusal('No encounter table is stored'))],
+  ['no table is stored', () => api.rateEncounter.mockResolvedValue(null)],
   ['the server cannot be asked', () => api.rateEncounter.mockRejectedValue(refusal('Too many table actions at once.', 429))],
   ['only the party is in the order', () => api.rateEncounter.mockResolvedValue({ ...RATING, creatures: [] })],
 ])('is absent where %s', async (_why, answer) => {

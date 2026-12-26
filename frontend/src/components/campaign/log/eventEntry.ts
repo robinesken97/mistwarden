@@ -9,10 +9,11 @@ import type { DiceRolledEvent, Token } from '@/types';
 import { combatEventRows, eventWord, notSetOn, rowCreature, type CombatEventHead, type CombatTargetRow, type RowCreature } from '@/utils/combatEventRows';
 import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
+import { rollKindLabel } from '@/utils/rollKinds';
 import { spellKind } from '@/utils/spellKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
-import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogState } from './model';
-import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollLine, slotCaption } from './rollEntry';
+import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRoller, LogRow, LogState } from './model';
+import { d20Middle, figureTypes, muted, namedIn, naturalSave, rolledMiddle, rollEntry, rollLine, slotCaption } from './rollEntry';
 
 export interface LogViewer {
   isGm: boolean;
@@ -22,6 +23,8 @@ export interface LogViewer {
   controls: (token: Token) => boolean;
   /** The members who play, by user id. */
   players?: ReadonlySet<string>;
+  /** The play page: who pressed this roll, said in the head. The table says none. */
+  rolledBy?: (roll: DiceRolledEvent) => LogRoller | null;
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });
@@ -48,7 +51,7 @@ function source(event: CombatEventSent, head: CombatEventHead): { ring: LogRing;
 }
 
 function stateOf(event: CombatEventSent, c: CombatConsequence): LogState {
-  const status = c.status === 'applied' ? 'set' : notSetOn(event.stage, c) ? 'notSet' : 'proposed';
+  const status = c.status === 'applied' ? 'set' : notSetOn(event, c) ? 'notSet' : 'proposed';
   const rest = { status, dmOnly: c.hidden === true || status !== 'set' } as const;
   switch (c.kind) {
     case 'down': case 'killed': return { kind: c.kind, text: c.kind === 'down' ? 'Down' : 'Killed', ...rest };
@@ -145,9 +148,12 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
   // '' (not told) and a cantrip show nothing.
   const slot = head.spell && head.spell.slotLevel ? slotCaption(head.spell.level) : null;
   const saveParts: LogPart[] = dc ? [{ kind: 'save', dc: dc.dc, abilities: dc.abilities }] : [];
+  // Only told: its row says what the chat line of a cast says, to everybody.
+  const told = event.kind === 'cast' && rows.length === 0;
+  const castParts = [event.spell?.from, event.spell?.ritual && 'Ritual', ...(told ? head.options : [])].flatMap((text): LogPart[] => (text ? [{ kind: 'text', text }] : []));
   const ownNotes: LogNote[] = [
     ...(dc && head.damage && event.onSuccess ? [{ kind: 'onSuccess', damage: event.onSuccess.damage, abilities: dc.abilities } as const] : []),
-    ...(viewer.isGm ? head.options : []).map((text) => ({ kind: 'option', text }) as const),
+    ...(viewer.isGm && !told ? head.options : []).map((text) => ({ kind: 'option', text }) as const),
   ];
   // The source's own row: over several targets, over a save's damage, and alone where the event has no target.
   const alone = rows.length === 0;
@@ -164,7 +170,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
       ring: from.ring,
       name: { text: from.name },
       states: [],
-      second: saveParts.length > 0 ? saveParts : head.spell ? [{ kind: 'text', text: 'Cast' }] : [],
+      second: saveParts.length > 0 ? saveParts : head.spell ? [{ kind: 'text', text: 'Cast' }, ...castParts] : [],
       middle: (roll && rolledMiddle(roll, slot)) ?? (slot && { show: null, caption: slot, mode: null }),
       result: sent && { kind: 'figure', value: sent.total, of, basis: 'rolled', applied: true, types: figureTypes(head.damage?.parts ?? [], true) },
       tint: null,
@@ -198,7 +204,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
       const line = lineOf(rolls, head.roll, state);
       // The effects whose dice the server added, those this viewer is told of: "Bless +3".
       const dice = (event.roll?.dice ?? []).flatMap((d) => (d.name ? [{ text: `${d.name} ${d.total < 0 ? '-' : '+'}${Math.abs(d.total)}`, tone: 'brand' as const }] : []));
-      const toHit = line && { ...line, added: [...line.added, ...dice] };
+      const toHit = line && { ...line, added: [...line.added, ...dice.filter((d) => !namedIn(line.parts, d.text))] };
       const damage = lineOf(rolls, head.damage);
       return {
         ...common,
@@ -226,15 +232,31 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     return { ...common, middle, tint: natural?.tint ?? null, details };
   };
 
+  // What was rolled for a told cast is stored with it (backend services/dice.ts castOf): its numbers stand in the cast's rows.
+  const castRolls = told ? (['damage', 'heal'] as const).flatMap((kind) => rolls.filter((r) => rollKindLabel(r).kind === kind)) : [];
+  const castRow = (roll: DiceRolledEvent, i: number): LogRow => {
+    const cast = headRow();
+    const { result, details } = rollEntry(key, roll).rows[0];
+    return {
+      ...cast,
+      ...(i > 0 && { key: `${cast.key}:${i + 1}`, second: [{ kind: 'text', text: rollKindLabel(roll).kind === 'heal' ? 'Healing' : 'Damage' }] }),
+      middle: rolledMiddle(roll, i === 0 ? slot : null),
+      result,
+      details,
+    };
+  };
+
   const targets = rows.map((row, i) => targetRowOf(row, event.targets[i]));
+  const caster = event.kind === 'cast' && head.spell?.slotLevel && event.actor && !('masked' in event.actor) ? event.actor.characterId : undefined;
   return {
     key,
     at: event.createdAt,
     who: null,
-    dmOnly: head.secret,
+    dmOnly: head.secret || castRolls.some((r) => r.secret === true),
     joined: false,
     status: statusOf(head, viewer),
     head: headed && !alone ? headRow() : null,
-    rows: alone ? [headRow()] : targets,
+    rows: castRolls.length > 0 ? castRolls.map(castRow) : alone ? [headRow()] : targets,
+    ...(caster && { cast: { characterId: caster, spell: head.spell!.name, slotLevel: Number(event.spell!.slotLevel) } }),
   };
 }

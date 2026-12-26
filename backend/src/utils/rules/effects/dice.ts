@@ -21,6 +21,7 @@ import {
   dieRollsNone,
   type DieAction,
   type RerollRollKind,
+  restoreToPool,
 } from '../fifthEdition';
 import { baseFeatureName } from './srdFeatures';
 
@@ -95,6 +96,18 @@ export function namedCostAfter(features: readonly FeatureEntry[], names: readonl
   if (!charged) return { problem: `${payer.name} counts no uses` };
   if ('problem' in charged) return charged;
   return { features: features.map((f, i) => (i === payer.at ? charged : f)), spent: { from: payer.name, amount } };
+}
+
+/** The features with `amount` given back to what `name` took it from (namedCostAfter's `spent`): its pool, else its uses, never above what they hold. */
+export function namedCostBack(features: readonly FeatureEntry[], name: string, amount: number): FeatureEntry[] {
+  const at = features.findIndex((f) => baseFeatureName(f.name) === baseFeatureName(name));
+  return features.map((f, i) => {
+    if (i !== at) return f;
+    const pool = readFeaturePool(f.pool);
+    if (pool) return { ...f, pool: restoreToPool(pool, amount).pool };
+    const uses = readFeatureUses(f.uses);
+    return uses ? { ...f, uses: { ...uses, used: Math.max(0, uses.used - amount) } } : f;
+  });
 }
 
 /** What the first of `names` on the sheet has left to pay with (the sorcery points); undefined where it is not on the sheet or counts nothing. */

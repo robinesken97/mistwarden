@@ -27,7 +27,7 @@ const orders: Record<'gm' | 'player' | 'other', Array<{ combatants: Array<{ toke
 const hooks: Array<{ to: string; text: string }> = [];
 
 type Extra = Record<string, unknown>;
-type Answer = { ok: boolean; error?: string; eventId?: string; groupId?: string | null; warning?: string; economy?: TurnEconomy };
+type Answer = { ok: boolean; error?: string; id?: string; eventId?: string; groupId?: string | null; warning?: string; economy?: TurnEconomy };
 const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
   const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
   if (!answer.error?.startsWith('Too many')) return answer;
@@ -177,6 +177,8 @@ describe('a weapon with the loading property', () => {
   });
 
   it('is warned of in suggest, and not looked at by hand', async () => {
+    // With bolts: a shot with none left is warned of too (Ammunition and charges).
+    await setSheet({ inventory: [{ name: 'Crossbow bolts', quantity: 20 }] });
     await automation('suggest');
     await bolt();
     expect(await bolt()).toMatchObject({ ok: true, warning: LOADED });
@@ -426,6 +428,78 @@ describe('bonus attacks', () => {
     for (let i = 0; i < 2; i++) expect((await swing({ ...fist, bonus: 'flurry' })).ok).toBe(true);
     expect((await swing({ ...fist, bonus: 'flurry' })).ok).toBe(false);
   });
+
+  const fist = { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5 } };
+  const flurry = async (socket = player, more: Extra = {}) => (await swing({ ...fist, bonus: 'flurry', ...more }, socket)) as Answer & { eventId: string; ki?: boolean };
+  const takeBack = async (event: string) => (await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { event } } })) as Answer & { ki?: true };
+  const monk = async (standardActions = 'suggest') => {
+    await setSheet(classes('Monk', 2));
+    await automation(standardActions);
+    await swing(fist);
+  };
+
+  it.each(['auto', 'suggest', 'manual'])('says at the strike whether a Flurry of Blows begins, and Undo of both gives the ki back once (%s)', async (mode) => {
+    await monk(mode);
+    const one = await flurry();
+    const two = await flurry();
+    expect([one.ki, two.ki]).toEqual([true, false]);
+    expect(economy()?.flurry).toEqual([one.eventId, two.eventId]);
+    expect(await takeBack(one.eventId)).toMatchObject({ ok: true });
+    expect((await takeBack(one.eventId)).ok).toBe(false);
+    const again = await flurry(); // the other strike stays open
+    expect(again.ki).toBe(false);
+    expect((await takeBack(two.eventId)).ki).toBeUndefined();
+    expect((await takeBack(again.eventId)).ki).toBe(true);
+    expect(economy()?.flurry).toBeUndefined();
+  });
+
+  it('pairs a Flurry with the bonus action used already, and with the DM\'s secret rolls', async () => {
+    await monk();
+    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { bonus: true } })).ok).toBe(true);
+    expect([(await flurry()).ki, (await flurry()).ki]).toEqual([true, false]);
+    fight();
+    await swing(fist);
+    expect([(await flurry(gm, { secret: true })).ki, (await flurry(gm, { secret: true })).ki]).toEqual([true, false]);
+    expect(economy()).toMatchObject({ bonus: false, flurry: [expect.any(String), expect.any(String)] });
+    // The DM freeing the bonus action by hand begins anew.
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { bonus: false } });
+    expect((await flurry()).ki).toBe(true);
+  });
+
+  it.each([['flurry', 'Monk'], ['frenzy', 'Barbarian']])('refuses %s to a player who only controls the character, with nothing taken', async (bonus, name) => {
+    const rage = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } };
+    const ready = async (controlledBy: string) => {
+      await setSheet(classes(name, 5, { subclass: 'Berserker' }));
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      if (bonus === 'frenzy') await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, effect: rage } });
+      await place({ brann: { controlledBy } });
+      fight();
+      expect((await swing(fist, gm)).ok).toBe(true);
+    };
+    await ready(otherId);
+    const before = economy();
+    // An attack without a use is theirs to make.
+    expect(await swing({ ...fist, bonus }, other)).toEqual({ ok: false, error: 'You may spend feature uses of your own character only' });
+    expect(economy()).toEqual(before);
+    expect((await swing(fist, other)).ok).toBe(true);
+    expect((await swing({ ...fist, bonus }, gm)).ok).toBe(true);
+    await ready(playerId);
+    expect((await swing({ ...fist, bonus })).ok).toBe(true);
+  });
+
+  it('refuses a player\'s Flurry off the monk\'s turn, and keeps its count from everyone else', async () => {
+    await monk();
+    orders.player.length = 0;
+    orders.other.length = 0;
+    await flurry();
+    const sent = async (who: 'player' | 'other') => (await until(() => orders[who].at(-1), Boolean))!.combatants.find((c) => c.tokenId === 'brann')!.economy;
+    expect((await sent('player')).flurry).toHaveLength(1);
+    expect(await sent('other')).not.toHaveProperty('flurry');
+    fight('troll');
+    expect((await flurry()).error).toBe('Not your turn');
+    expect([(await flurry(gm)).ki, (await flurry(gm)).ki]).toEqual([true, false]);
+    expect(economy()).toMatchObject({ bonus: false });
+  });
 });
 
 describe('a cast', () => {
@@ -448,7 +522,7 @@ describe('a cast', () => {
     fight();
     await automation('suggest');
     await castSpell('Step');
-    expect((await castSpell('Blast')).warning).toMatch(/only a cantrip/);
+    expect((await castSpell('Blast')).warning).toMatch(/^Cast anyway\. After a bonus action spell, only a cantrip/);
   });
 
   it('of several rays costs once and counts them, one more for each slot level above', async () => {
@@ -537,6 +611,48 @@ describe('a cast', () => {
     expect((await on()).ok).toBe(true);
   });
 
+  it('that runs on a stat block\'s creature is gone on with as a bonus action, and the DM is told where it does not run', async () => {
+    fight('troll');
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    const strike = () => claw({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {} });
+    expect((await strike()).warning).toBe('Spiritual Weapon does not run on this creature');
+    fight('troll');
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: 'troll' }], sourceTokenId: 'troll', effect: weapon })).toMatchObject({ ok: true });
+    const struck = await strike();
+    expect([struck.ok, struck.warning]).toEqual([true, undefined]);
+    expect(economy('troll')).toMatchObject({ action: false, bonus: true });
+    expect((await claw()).ok).toBe(true);
+    expect(await prisma.activeEffect.findMany({ where: { campaignId } })).toEqual([expect.objectContaining({ targetTokenId: 'troll', remainingRounds: 10, clockTokenId: 'troll', concentrationOf: null })]);
+  });
+
+  it('gone on with as a reaction the server refuses takes nothing of the turn', async () => {
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, sourceTokenId: 'brann', effect: weapon } });
+    const before = economy();
+    // `opportunityAttacks` is not by hand here: the card spends the reaction.
+    expect(await swing({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {}, reaction: true })).toMatchObject({ ok: false, error: 'The opportunity attack card spends the reaction: answer it there' });
+    expect(economy()?.bonus ?? false).toBe(false);
+    expect(economy()?.counted ?? []).toEqual(before?.counted ?? []);
+  });
+
+  it('gone on with works in a form with a mind of its own (Wild Shape), but casts nothing new and not after Polymorph', async () => {
+    const formed = (mind: 'own' | 'form') => setSheet({
+      ...classes('Druid', 5),
+      hp: { maximum: 40, current: 40, temporary: 0, form: { creatureId: 'wolf', name: 'Wolf', current: 11, maximum: 11, source: mind === 'own' ? { kind: 'feature', name: 'Wild Shape' } : { kind: 'spell', name: 'Polymorph' }, mind, looks: [] } },
+    });
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    const on = (extra: Extra = {}) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {}, ...extra });
+    const refused = 'A creature in a form cannot cast spells';
+    await formed('own');
+    expect((await on()).error).toBe(refused); // nothing runs yet
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, sourceTokenId: 'brann', effect: weapon } });
+    expect((await on({ goesOn: undefined })).error).toBe(refused);
+    expect((await on()).ok).toBe(true);
+    fight();
+    await formed('form');
+    expect((await on()).error).toBe(refused);
+  });
+
   it('that makes one attack has no second one in its group, but for Twinned Spell and the beams of Eldritch Blast', async () => {
     const shot = (name: string, extra: Extra = {}) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name }, ...extra });
     const first = await shot(`Bolt ${runId}`);
@@ -579,6 +695,46 @@ describe('a cast', () => {
     // A second class that knows its spells.
     await wizard([row('Blast', { class: 'Sorcerer' })], { level: 6, classes: [{ name: 'Wizard', level: 3 }, { name: 'Sorcerer', level: 3 }] } as never);
     expect((await castSpell('Blast')).ok).toBe(true);
+  });
+});
+
+describe('the damage or healing of a told cast', () => {
+  const told = async (extra: Extra = {}, socket = player) => (await castSpell('Blast', extra, socket)).eventId!;
+  /** A roll of Brann's sheet as the sheet sends it for a cast, and the event its stored row stands with. */
+  const rolled = async (castEventId: string, extra: Extra = {}, socket = player) => {
+    const answer = await call(socket, 'dice.roll', { expression: '8d6', purpose: 'Blast damage', kind: 'damage', sheetId: charId, castEventId, ...extra });
+    expect(answer.ok).toBe(true);
+    return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: answer.id! }, select: { combatEventId: true } })).combatEventId;
+  };
+
+  it('stands with the cast, one roll of each kind', async () => {
+    const eventId = await told();
+    expect(await rolled(eventId)).toBe(eventId);
+    // A second damage roll is a roll of its own: it must not vanish inside the row.
+    expect(await rolled(eventId)).toBeNull();
+    expect(await rolled(eventId, { purpose: 'Blast healing (1st level)', kind: 'heal' })).toBe(eventId);
+  });
+
+  it('stands alone for anyone but the caster, for another sheet, and for no damage or healing', async () => {
+    const eventId = await told();
+    expect(await rolled(eventId, {}, other)).toBeNull();
+    expect(await rolled(eventId, { sheetId: undefined })).toBeNull();
+    expect(await rolled(eventId, { purpose: 'Blast check', kind: 'check' })).toBeNull();
+    expect(await rolled('no-such-event')).toBeNull();
+    expect(await rolled(eventId)).toBe(eventId);
+  });
+
+  it('stands alone beside an old cast, beside an attack, and public beside a secret cast', async () => {
+    const old = await told();
+    await prisma.combatEvent.update({ where: { id: old }, data: { createdAt: new Date(Date.now() - 6 * 60_000) } });
+    expect(await rolled(old)).toBeNull();
+    fight();
+    const attack = (await swing()).eventId!;
+    expect(await rolled(attack)).toBeNull();
+    fight();
+    const hidden = await told({ secret: true }, gm);
+    expect(await rolled(hidden, {}, gm)).toBeNull();
+    expect(await rolled(hidden, { secret: true }, gm)).toBe(hidden);
   });
 });
 

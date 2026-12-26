@@ -10,9 +10,8 @@ import { Hint } from '@/components/ui/Block';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import TurnLine from './TurnLine';
+import { formatCount } from '@/utils/format';
 
-/** The server's words for a missing table (backend services/encounterTable.ts NO_ENCOUNTER_TABLE), its only sign of it. */
-const NO_TABLE = 'No encounter table is stored';
 /** The most tokens one rating takes (backend validators/xp.ts). */
 const TOKENS_MAX = 200;
 
@@ -26,8 +25,7 @@ export default function EncounterLine({ campaignId, tokenIds }: { campaignId: st
         return await api.rateEncounter(campaignId, ids);
       } catch (err) {
         if ((err as { response?: { status?: number } }).response?.status !== 400) throw err;
-        const problem = apiErrorMessage(err);
-        return { problem: problem === NO_TABLE ? null : problem };
+        return { problem: apiErrorMessage(err) };
       }
     },
     retry: false,
@@ -36,13 +34,13 @@ export default function EncounterLine({ campaignId, tokenIds }: { campaignId: st
     gcTime: 0,
   });
   if (!data) return null;
-  if ('problem' in data) return data.problem ? <Hint role="status" className="mb-4 text-center">{data.problem}</Hint> : null;
+  if ('problem' in data) return <Hint role="status" className="mb-4 text-center">{data.problem}</Hint>;
   if (data.creatures.length === 0) return null;
   const without = data.withoutXp.length;
   return (
     <TurnLine
       ring={<span className="grid size-8 place-items-center"><Swords className="size-6" /></span>}
-      sub={`${data.adjustedXp.toLocaleString()} adjusted XP.${without > 0 ? ` ${without} without XP.` : ''}`}
+      sub={`${formatCount(data.adjustedXp)} adjusted XP.${without > 0 ? ` ${without} without XP.` : ''}`}
     >
       {data.step ? data.step.name : `Below ${data.thresholds[0].name}`}
     </TurnLine>

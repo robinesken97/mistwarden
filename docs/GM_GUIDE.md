@@ -370,15 +370,15 @@ A save never deletes a picture: the drawn picture is written over, and an upload
 
 **Deleting a drawn map.** The scene the table is on cannot be deleted. For any other, the **Delete scene** question in the Scenes panel asks, for a scene you drew (never for one whose picture you uploaded), "Its picture in the Asset Library" with **Keep** or **Delete**. **Keep** is chosen at first. **Delete** takes the picture with the scene, unless something else still uses it: then it stays, and the panel says so. With **Keep**, the picture stays in the Asset Library for you to delete there.
 
-### Switching Maps
+### Switching scenes
 
 Open the **Scenes** panel and choose **Set active** in the **⋯** menu of the scene you want, or click **Show** on its row under **Pinned** if it is pinned (see [Pinned scenes](#pinned-scenes)). This immediately updates the view for all connected players — no need to coordinate. When there are tokens on the map the table is on, you are first asked which to bring along. If they cannot be read (a dropped connection, say), the switch stops and the panel says why; choose **Set active** again. **Set active** always takes your own screen with the table, so if you were preparing another map (below), you stop preparing it.
 
-*GIF pending — Switching maps, showing player view update.*
+*GIF pending — Switching scenes, showing player view update.*
 
 When you choose a new picture for the map on screen in **Edit scene**, everyone keeps the old picture until the new one has loaded, then changes at once. If it cannot be loaded, the old one stays with "Failed to load map image" over it, and the map can still be used.
 
-Plan your map order loosely in advance (forest → cave entrance → dungeon interior), but don't worry about locking anything in. You can switch maps freely during a session.
+Plan the order of your scenes loosely in advance (forest → cave entrance → dungeon interior), but don't worry about locking anything in. You can switch scenes freely during a session.
 
 ### Preparing a map while the table plays
 
@@ -413,21 +413,21 @@ Pin the scenes you switch between most, up to six, and they stand near the top o
 
 Pins are kept on the server, so they are the same on every device you use as the DM, and a pin made on one shows on your other open pages at once. Players never see them. A campaign export keeps them (at most six, in the same order). Through the API, send `pinned: true` or `false` to `PUT /api/campaigns/:id/maps/:mapId`; the MCP server's `update_map_settings` takes `pinned` and `list_maps` says which scenes are pinned.
 
-### Duplicating a map
+### Duplicating a scene
 
-A copy of a map starts a new scene from one already built: the same picture, grid and grid look, settings, walls and doors (open, closed or locked as they are), lights, spell areas, and unless you leave them out its tokens, its fog and its drawings. Tokens get new ids and keep everything else, hidden ones still hidden, a rider still on its mount, a torch still lit. What your players explored on the original is not copied, nor the initiative order or a token's initiative. The copy is named "Crypt (copy)", "Crypt (copy 2)" and so on unless you name it, and it is a prepared map: it is not made active, and your players are sent nothing of it until you switch to it.
+A copy of a scene starts a new one from one already built: the same picture, grid and grid look, settings, walls and doors (open, closed or locked as they are), lights, spell areas, and unless you leave them out its tokens, its fog and its drawings. Tokens get new ids and keep everything else, hidden ones still hidden, a rider still on its mount, a torch still lit. What your players explored on the original is not copied, nor the initiative order or a token's initiative. The copy is named "Crypt (copy)", "Crypt (copy 2)" and so on unless you name it, and it is a prepared scene: it is not made active, and your players are sent nothing of it until you switch to it.
 
 To make one, open the **⋯** menu on the scene's row in the Scenes panel and choose **Duplicate**. The **Duplicate scene** dialog asks for a **Name** ("Crypt (copy)" at first) and, as two-segment choices, **Tokens**: **Leave out** or **Copy**, **Fog**: **Reset** or **Copy**, and **Drawings**: **Leave out** or **Copy**. All three are on **Copy** at first. The picture, grid, walls and lights are always copied. **Duplicate** makes the copy and opens it on your screen only; the table stays where it is. Or use `POST /api/campaigns/:id/maps/:mapId/duplicate` (see the [API reference](API_REFERENCE.md)) or the MCP server's `duplicate_scene`.
 
 ### Scene templates
 
-A scene template is a map you keep to make scenes from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates** tab, beside **Scenes** and **Tokens**. A template's row has one button, **Use**, which makes a fresh scene copy and opens it to prepare. A template's **⋯** menu has **Move to folder**, **Edit**, **Duplicate** (the copy stays a template) and **Delete**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
+A scene template is a scene you keep to make others from: an inn, a crossroads, a cave you use again and again. In the Scenes panel, choose **Save as template** in a scene's **⋯** menu (the dialog has the same shape as **Duplicate scene**, and the name starts as the scene's name) and a copy is kept as a template of this campaign. Templates are listed in the panel's **Templates** tab, beside **Scenes** and **Tokens**. A template's row has one button, **Use**, which makes a fresh scene copy and opens it to prepare. A template's **⋯** menu has **Move to folder**, **Edit**, **Duplicate** (the copy stays a template) and **Delete**. Through the API: save any map as a template (`POST /api/campaigns/:id/maps/:mapId/save-as-template`, or the MCP server's `save_scene_as_template`) and make a scene from it whenever you need one (`.../create-from-template`, or `create_scene_from_template`); both copy as duplicating does, and keep the name, adding "(copy)" only when it is taken. A template is never shown to your players: it cannot be made the active map (making it active is refused), and nothing of it reaches them. Your campaign export keeps your templates as templates.
 
 ### Folders and search
 
 In the Scenes panel, **Move to folder** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Scenes in no folder come first, under **No folder** where folders or pinned scenes stand beside them. The **All scenes in one list** button beside the search (a list icon) shows every scene once in one list by name instead, each with its folder, and this device remembers the choice; moving scenes is for the folder view, so their **⋯** menus leave it out there. Players never see your folders.
 
-Your notes have folders of the same kind, listed as in the Scenes: each folder, nested and foldable, then the notes in no folder under **No folder** (only when there are any), with a search field above. Tap a note to open it: it reads laid out, **Edit** (a pencil) edits it and **Preview** (an eye) reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** makes a note or a session note in the folder you last opened or used; a folder's **⋯** makes one in that folder and moves the folder; a note's **⋯** moves it.
+Your notes have folders of the same kind, listed as scenes are: each folder, nested and foldable, then the notes in no folder under **No folder** (only when there are any), with a search field above. Tap a note to open it: it reads laid out, **Edit** (a pencil) edits it and **Preview** (an eye) reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** makes a note or a session note in the folder you last opened or used; a folder's **⋯** makes one in that folder and moves the folder; a note's **⋯** moves it.
 
 ### Creature size
 
@@ -470,6 +470,8 @@ Click **New token** above the list, or **+** (**New token**) on the **Tokens** t
 - **Darkvision** — How far the token sees with no light, in grid squares (0 = none; at the usual 5 ft a square, 12 = 60 ft, and the hint works it out for the map's own scale); not offered for Objects
 - **Carries a light** — A torch or lantern the token carries (see [Carried Lights](#carried-lights))
 - **Controlled by** — Which player may move it
+
+**Whose side a creature is on** decides whom auras reach, who gets opportunity attacks, who counts as an ally beside a target and whether players see an invisible creature. A token a player controls, or a friendly one, is on the party's side; hostile and neutral count as set. With no disposition, a player's character is on the party's side and any other creature is hostile. Your own character sheets count as NPCs: set the token of one that travels with the party to **Friendly**.
 
 *Screenshot pending — Token creation form.*
 
@@ -698,7 +700,7 @@ Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the 
 
 ### SRD Creature Seeding
 
-The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD creatures** in the empty list, or **+** beside the search and then **Import 5E SRD**, to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
+The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD creatures** in the empty list, or **+** beside the search and then **Import SRD creatures**, to fetch the full 5E SRD bestiary from Open5e. This populates the library with hundreds of ready-to-use creatures, for every campaign on the server. Once they are in, the same menu offers **Update SRD creatures**.
 
 **Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a DM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
 
@@ -706,7 +708,7 @@ The first time you open the Creature Library on a new server, it may be empty. A
 - Seeding takes a few seconds, and the button says so while it runs. If Open5e cannot be reached, or takes more than 15 seconds over a page, the import stops, says why, and adds nothing; try again later
 - SRD creatures are **global** (shared across all campaigns on the instance) and **read-only**
 - You can duplicate any SRD creature to create an editable custom version
-- The button is offered only while no SRD creatures have been imported, so it disappears once they are in. An import that runs again adds no creature twice, and on a library seeded before CozyVTT 1.1.1 it fills in each SRD creature's hit points; custom creatures are never modified
+- **Update SRD creatures** rewrites the SRD entries from Open5e. Pictures, favourites and links from tokens stay, and custom creatures and imported books are never modified. Creatures already on maps, and your own copies, keep their old stat block: place them again
 
 ### Importing Stat Blocks from Markdown
 
@@ -727,7 +729,7 @@ A text can also say what the app is to do with the feature. Write a paragraph of
 |---|---|
 | `**Always prepared:** Bless, Aid; 5th level: Haste` | These spells are always prepared, from the level named |
 | `**Added to the spell list:** Light; 5th level: Fly` | These spells can be learned or prepared with the class's own |
-| `**Uses:** PB per long rest` | A count of uses. A number, `PB`, `level`, `2 x druid level`, `Wisdom modifier`, or a sum with `+` |
+| `**Uses:** PB per long rest` | A count of uses. A number, `PB`, `level`, `2 x Druid level`, `Wisdom modifier`, or a sum with `+` |
 | `**Die:** add d6 to your checks; 5th level: d8` | A die for attacks, checks, saves or damage. `take d6 off another's attacks` lowers a roll |
 | `**Heals:** 2d6 + Wisdom modifier, one creature, 30 feet, bonus action` | Healing with **Use** on the sheet |
 | `**Once per creature:** until a long rest` | The healing in the same text works once on each creature until it rests |
@@ -735,7 +737,7 @@ A text can also say what the app is to do with the feature. Write a paragraph of
 | `**In items at once:** 2; 6th level: 3` | The chosen options go into items, so many at once |
 | `**In an item:** weapon or armor, +1, attunement, resistance to cold` | In the text of such an option: what the item gains |
 
-In the text of a magic weapon, `**On a natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class 11 + PB; hit points 5 + 5 x level; attack bonus PB; save DC 8 + PB; damage PB`. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level.
+In the text of a magic weapon, `**On a Natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class + PB; hit points at least 4 x Ranger level; attack bonus + PB; save DC + PB; damage + PB`. A number such as `11 + PB` replaces the printed one, `+ PB` is added to it (each attack and damage keeps its own number), and `at least 20` takes the higher of the two. Damage is the hit's own: `1 piercing damage` grows too, and so does the damage with two hands, extra damage after it does not. The editor refuses a class that neither the rules nor your library has. The import keeps it and warns, and the number counts 0 until the library has the class. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level. The editor of a grown stat block shows the printed numbers: a number typed there is the printed one and grows from there.
 
 What you or an administrator set for a feature before is never written over, and rules set by an import stay when the book is deleted. Players' sheets take them with **Update features**.
 
@@ -970,7 +972,7 @@ What is read: a heading per spell (any level), its level and school in italics (
 - Importing a file again updates its spells in place. A spell of the same name as an SRD one is kept beside it, and a character sheet uses the imported one
 - **Delete book** in the book's **...** menu in **Administration › Library** removes its spells with the rest of what it brought
 
-**Placing a spell's area.** In the **Spell area** card, **From spell** opens a picker that searches the library by name and level. Choosing a spell sets the shape and size, the look and the label, and turns on **Place for everyone** where you may place areas. The picker lists the spells with an area, and **Any spell** in its **Area** filter lists the others too. On a 5E character sheet, the open row of a spell the library knows by name, in any case, and has an area for has a **Place area** button while the campaign shows a map: it opens the **Spell area** tool with that spell, and a sheet that lies over the map folds away. A placed area keeps its own copy of the shape, size, look and label, so changing or deleting the spell later changes nothing on the map. Players place areas for everyone only while **Players may draw** is on.
+**Placing a spell's area.** In the **Spell area** card, **From spell** opens a picker that searches the library by name and level. Choosing a spell sets the shape and size, the look and the label, and turns on **Place for everyone** where you may place areas. The picker lists the spells with an area, and **Any spell** in its **Area** filter lists the others too. On a 5E character sheet, a spell the library knows by name, in any case, and has an area for, has **Place area** in its row's "..." menu while the campaign shows a map (open the row, or right-click or long-press it); an item that makes an area has it too. It casts nothing and spends nothing: it opens the **Spell area** tool with that spell, and a sheet that lies over the map folds away. A placed area keeps its own copy of the shape, size, look and label, so changing or deleting the spell later changes nothing on the map. Players place areas for everyone only while **Players may draw** is on; for them **Place for everyone** is on at first, and they can delete their own areas. A player needs no character sheet or token to use the tool.
 
 The SRD credit its licence asks for is shown at the foot of the library whenever it may list an SRD spell.
 
@@ -1061,6 +1063,8 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 **What's NOT included:**
 - Character sheets (player privacy)
+- Handouts and personal notes
+- Effects in force and the initiative order
 - Chat history
 - Session records
 - SRD creatures (they're re-imported on the target instance)
@@ -1136,7 +1140,7 @@ The roster in the **Party** tab gives you a real-time view of all players and th
 
 The change is saved as soon as you choose, and you are told so, as "Mara is now a spectator". If it is refused, for example because they have just left the campaign, the picker goes back to their role and the message says why.
 
-**It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player.
+**It takes effect at once**, even if they are in the session: their page changes its controls without a reload, and the map, the initiative order and the drawings are sent to them again as their new role sees them. A spectator watches: they see the map as a player with no token does, chat, whisper and ping, but cannot roll dice or initiative, move or edit tokens, draw, or edit a character (see **Spectators** under [Inviting Players](#inviting-players)). Their characters stay in the roster, and a token that names them stays theirs: they cannot move it while they are a spectator, and can again once they are a player. What a character of theirs has going, such as a held spell or an open reaction card, stays too, and is yours to end or answer meanwhile.
 
 The picker is beside everyone but you, the campaign's owner included. An owner you make a spectator keeps what owning the campaign gives them: **Owner Settings**, deleting the campaign and taking the DM seat back. The DM's own role does not change here: to step down, hand the seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)).
 
@@ -1154,7 +1158,9 @@ dashboard. Deleting a campaign does the same for everyone at its table, with
 **Their characters leave with them.** Each of their characters is taken out of
 the campaign: it stays theirs, but you and the other players can no longer open
 or edit its sheet, and nothing they change on it reaches your table except its
-picture. A token on the map that was bound to one of those characters stays
+picture. What the character had going ends:
+spells it cast on others or held by concentration, their areas and summoned
+creatures, grapples, control it had taken, and its open reaction cards. A token on the map that was bound to one of those characters stays
 where it is, and follows the character's picture if they change it. Whether
 someone at your table can see that picture depends on which campaign the
 character was in when the picture was saved:
@@ -1210,7 +1216,7 @@ The **Handouts** tab holds what you show your players, in one list: pictures, th
 
 Each row says who sees it: **Everyone**, **Players** (a picture or a document, for the players you choose) or **Hidden**. A lore note is for everyone or hidden. What is hidden stays in your list only: a player's list, the document's file and the pictures it names never reach them. A player's list goes by the day they were shown each entry and names no folder.
 
-**+** has four entries: **Upload pictures** (hidden until you show them), **Upload document** (a PDF, text or Markdown file that belongs to the campaign and is shared at once), **Add from library** (one of your own documents, or a global one such as a rulebook an admin uploaded to the Library, shared at once; it stays where it is and is not copied, so if you edit it later the table reads the new version) and **New lore note** (hidden until you share it). A picture shown to a player opens on their screen.
+**+** has four entries: **Upload pictures** (hidden until you show them), **Upload document** (a PDF, text or Markdown file that belongs to the campaign; the window asks who sees it, **Everyone** at once, the **Players** you choose right after the upload, or nobody yet with **Hidden**), **Add from library** (one of your own documents, or a global one such as a rulebook an admin uploaded to the Library, shared at once; it stays where it is and is not copied, so if you edit it later the table reads the new version) and **New lore note** (hidden until you share it). A picture shown to a player opens on their screen.
 
 A row's **⋯** menu has **Open**, **Edit** (lore notes), **Rename** (pictures), **Move to folder** (a `/` in a name makes a subfolder, listed under its full path) and **Remove** (a picture leaves Handouts; its file stays in your library), **Remove from campaign** (a shared-in document: it leaves the campaign and is not deleted) or **Delete** (a lore note, or a document that belongs to the campaign: for everyone and for good, after asking; if something still uses the document, a second window says where and removes it only if you choose **Delete anyway**). Delete is also how to remove a document whose uploader has since deleted their account. A global document hidden from the campaign leaves its list, but the Library file itself stays readable to every account on the instance, as it always was.
 
@@ -1248,6 +1254,10 @@ Otherwise templates snap to your map's grid, so a shape covers whole squares rat
 **Who is in a placed area.** By default a square counts when the area covers any part of it; a square that only shares an edge or a corner with the area does not. A creature is in the area when any square it stands on counts, whatever its size, so a Huge creature with one of its nine squares in a Fireball is caught. A line counts a square by **Who is in a line** in the Rules tab: **Middle** (the default) when it covers the square's middle, **Third** or **Quarter** when it covers at least that much of the square, **Touched** when it covers any part. On a hex map the same goes for each creature's hex; a token placed between squares counts by the squares it covers where it stands. Changing either setting updates who is in each zone at once; nobody takes an area's damage for it. This decides who rolls a spell's save, who a zone acts on, the feet a creature walks inside Spike Growth and the squares an area makes difficult terrain. An aura ("within 10 feet of you") keeps counting by the centre of a creature's space. To count every area that way, as before, set **Who is in an area** in the Rules tab from **Touched squares** to **Centre**; lines then count that way too, and their row is off.
 
 **Walls and spell areas.** On a map with walls, a spell's area does not reach a square that lies wholly behind a wall or a closed door, seen from where the area starts. A wall a spell raised stops it too if nothing can pass that wall: a Wall of Force does, a Wall of Fire does not. An open door and a window stop nothing. A cube is traced from the creature that casts it; one placed on the map by hand is not stopped. Spells whose text says that they spread around corners, such as Fireball or Fog Cloud, reach round it. An area you draw by hand, without a spell, reaches through walls. A player who names a creature behind a wall is told that the wall keeps the area from it. You can still name one as a target yourself. The squares that count as difficult terrain are not cut at walls. To play without it, switch off **Walls stop spell areas** in the Rules tab.
+
+**A cast on the map.** A spell or feature with an area, cast from a sheet or a stat block with its targets on the map, shows its shape to everyone who can see its caster: it bursts once, then stands as an outline until its damage is applied, or is gone at once when it deals none. Undoing the cast or countering it takes the shape away. A creature in it that a player cannot see stays unknown to them. A template you place by hand stays until you delete it.
+
+**Darkness and Fog Cloud.** Players see them as an opaque area that covers other creatures' tokens; their own stay on top. You see through it. On a map with dynamic lighting players are not sent a creature their characters cannot see in there. On a map without it the cover is only a picture: every token that is not hidden is still sent to the players' browsers. Hide a token whose place must stay secret.
 
 > Sizes use the map's **feet per square** setting (**Grid scale** in Edit scene), which defaults to 5 ft. If your templates look twice or half the size you expect, check that value first.
 
@@ -1452,7 +1462,7 @@ Combatants are the tokens already on your map — you don't type names in by han
 - Click **Add combatant** at the end of the list in the Initiative tab and pick a token from the list. It lists only tokens players can see, so add a hidden creature the second way.
 - Right-click a token on the map and choose **Add to Initiative**.
 
-Each combatant shows its token's name, portrait and HP, and follows the token: change any of them on the token and every tracker updates. A player sees a creature's HP there only when its **HP bar for players** is on or they control the token (a character's token carries no HP of its own, so a player's own hit points stay on the sheet and roster card), and never sees a hidden creature listed at all, nor one standing on a map you have not switched to, nor one on the other plane from them, so an ambusher you add to the order before revealing it stays your secret; rolling its initiative shows in your log alone. A creature that is merely out of a player's sight, in the dark or under fog, is still listed, so hide a token to keep it out of the order. A combatant joins with its token's details but **not an initiative value** — a die stands in its place until something rolls for it (players see **–** beside a combatant that is not theirs). Joining the fight and having a place in it are separate steps, so a token added to tonight's fight never arrives carrying last week's result. Press the die on the row to roll a value, or choose **Set initiative** in the row's menu to type one (right-click the row, or press and hold it on a touch screen).
+Each combatant shows its token's name, portrait and HP, and follows the token: change any of them on the token and every tracker updates. A player sees a creature's HP there only when its **HP bar for players** is on or they control the token (a character's token carries no HP of its own, so a player's own hit points stay on the sheet and roster card), and never sees a hidden creature listed at all, nor one standing on a map you have not switched to, nor one on the other plane from them, nor one under fog of war (a player's character stays listed), so an ambusher you add to the order before revealing it stays your secret; rolling its initiative shows in your log alone. A creature that is merely out of a player's sight, in the dark, is still listed, so hide a token to keep it out of the order. A combatant joins with its token's details but **not an initiative value** — a die stands in its place until something rolls for it (players see **–** beside a combatant that is not theirs). Joining the fight and having a place in it are separate steps, so a token added to tonight's fight never arrives carrying last week's result. Press the die on the row to roll a value, or choose **Set initiative** in the row's menu to type one (right-click the row, or press and hold it on a touch screen).
 
 **Roll for all as groups.** In the **...** menu beside **Start combat**: every creature that still has no value is rolled for at once, with one roll for identical ones. The players' own characters are left out. Values already rolled or typed stay.
 
@@ -1526,9 +1536,9 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 - **Legendary actions left**: one line after each turn, for the creatures that still have some.
 - **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed; players are told of the creatures they see.
 
-- **A creature's concentration**: a creature with a stat block that takes damage while it concentrates has a card with its name, the damage and the DC. **Roll CON save** rolls it in secret with the creature's own bonus; **Dismiss** closes it for a save rolled by hand. After a failure **End concentration** ends the spell. With **Concentration saves** on Auto the roll and the end come by themselves.
+- **A creature's concentration**: a creature with a stat block that takes damage while it concentrates has a card with its name, the damage and the DC. **Roll CON save** rolls it in secret with the creature's own bonus; **Dismiss** closes it for a save rolled by hand. After a failure the card offers **End concentration** or **Keep concentration**, and stays until one is pressed, after a reload too; a character's card does the same for its player. With **Concentration saves** on Auto the roll and the end come by themselves.
 
-A creature with a stat block starts to concentrate when a concentration spell is cast with it on the map, or when you place a spell area and choose the creature under **Concentration**. If it already concentrates on another spell, you are asked before the cast ends that one; on Auto the old spell ends at once. The **Effects** tab of its stat block shows what it concentrates on, and **End concentration** there ends the spell with every effect and area it holds up. It also ends with a long rest and when the creature's token is removed. Players are never told what a creature concentrates on beyond the effects they already see.
+A creature with a stat block starts to concentrate when a concentration spell is cast with it on the map, or when you place a spell area and choose the creature under **Concentration**. If it already concentrates on another spell, you are asked before the cast or the placed area ends that one; on Auto the old spell ends at once. The **Effects** tab of its stat block shows what it concentrates on, and **End concentration** there ends the spell with every effect and area it holds up. It also ends with a long rest and when the creature's token is removed. Players are never told what a creature concentrates on beyond the effects they already see.
 
 Some notices at the top of the screen carry a button: **Apply fall damage** when a flying creature falls, and **End concentration** when a creature can no longer concentrate.
 
@@ -1585,6 +1595,32 @@ The **...** menu at the foot of the **Initiative** tab has three more windows in
 
 Choose **End combat** in the **...** menu beside **Next turn** and confirm with **End combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
 
+### Rare Rules in a Fight
+
+- **A readied spell.** A player picks the spell with **Ready**. When its trigger happens, press **Fire** on the creature's Ready row as for any readied action. Once they use the reaction they cast the spell from the sheet, without a slot. You are told when a readied spell is lost. A creature without a sheet concentrates on the spell it holds as a character does: readying one ends its old concentration, and with the concentration the spell is lost. Mark its slot yourself.
+- **Long casting times.** In a fight a spell that takes a minute or more needs the action of ten turns a minute. With **Standard actions** on **Auto** a player cannot cast it with one action; on **Suggest**, and for you always, **Cast** asks: **Begin casting** starts it, **Cast anyway** casts the spell at once, on another creature's turn too. A casting begun as a ritual counts for the ritual only. Switch it off with **Long casting times** in the Rules tab. When the fight ends, a casting under way ends too: outside a fight the spell is simply cast.
+- **Under water.** A creature that moves by swimming, or stands in an area of water, takes half damage from fire. Water a spell made and water hidden from the players do not count. **Fire under water** in the Rules tab switches it off.
+- **Squeezing.** Give a creature in a space one size too small the **Squeezing** mark, in the list under the conditions. Its movement costs double, its attacks and Dexterity saves have disadvantage, and attacks against it have advantage. The map does not set it by itself, as it does not know how wide a gap is.
+- **Dodge** does not count against an attacker the creature cannot see, nor while it is incapacitated, grappled or restrained. When your own creature attacks out of the dark, only you are told that the Dodge would not count, and you choose the roll.
+- **Unseen attackers and targets.** With **Conditions on rolls** on Auto the server adds disadvantage to an attack on a target the attacker cannot see, and advantage where the target cannot see the attacker: walls, light, magical darkness and fog count, each creature by its own senses. Where both hold, the roll is normal. Nothing you hide counts in an open roll, and a roll mode somebody chose by hand stands.
+
+The first time long casting times, fire under water or the limit on long rests acts in your campaign, a notice tells you so and where to switch it off.
+
+### One Long Rest in 24 Hours
+
+A character's sheet keeps how much of the campaign's time has passed since its last long rest. **Long rest** in **Pass time** asks you first if a character finished one too recently, and **Rest anyway** goes on. If a player takes a second one from the sheet, you are told and the rest stands. The app only knows the time you let pass, so nothing is said if you pass none. The rule holds for the normal length of rests; **One long rest a day** in the Rules tab switches it off.
+
+### Days Between Adventures
+
+**Pass time** in a 5E campaign also has **Days of downtime**. Set the days, the lifestyle and what the characters do, and the window lists what each one pays.
+
+1. **Craft an item** asks for its market value: half of it goes into materials when it is begun, and each crafter makes 5 gp of it a day. **Train a language or tool** takes 250 days at 1 gp a day. Both go on under the same name where they stopped.
+2. **Practice a profession** pays for the lifestyle, **Research** costs 1 gp a day more, and after three days of **Recuperate** the save is rolled for the player and you. What a success ends is yours to do.
+3. **Services** adds hirelings for all the days, and a spell cast for the character at your price.
+4. **Characters** says for whom. If they do different things, apply the days for one after the other and let the time pass only once, under **Afterwards**.
+
+**Apply** takes the coins. A purse that holds too little pays nothing and gets nothing. The days end with a long rest for the effects on the table; the sheets' own rests are the players'.
+
 ### A Day of Travel
 
 **Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
@@ -1604,7 +1640,7 @@ If the connection is lost on the way, close the window, reload the page or not: 
 
 Fog of war covers your map and lets you reveal it a piece at a time, so players discover a dungeon room by room instead of seeing the whole floor plan at once. You control it by hand — nothing is revealed until you say so.
 
-**Under fog, players' screens show nothing at all**: not the map artwork, not the tokens standing there, not the walls, doors or light glows. The one exception is a player's own token, which is always drawn wherever it stands. You see fogged areas as a translucent tint instead, so you can keep working under it. A player cannot choose a creature under fog as a target either, and the turn order shows no state symbols for it. Fog hides things on the screen; it does not keep them from the player's browser. [What players' browsers receive](#what-players-browsers-receive) below says exactly what does reach it.
+**Under fog, players' screens show nothing at all**: not the map artwork, not the tokens standing there, not the walls, doors or light glows. The one exception is a player's own token, which is always drawn wherever it stands. You see fogged areas as a translucent tint instead, so you can keep working under it. A player cannot choose a creature under fog as a target either, and the turn order does not list it. The creatures under fog do not reach a player's browser at all. The picture and the walls do: [What players' browsers receive](#what-players-browsers-receive) below says exactly what.
 
 > 💡 **Fog of war and dynamic lighting are two different things.** Fog is manual: you decide what has been revealed, and it stays revealed. Dynamic lighting (the next section) is automatic and depends on where each character is standing and what walls block their view. You can use either on its own, or both together.
 
@@ -1654,16 +1690,20 @@ A token standing in an unrevealed area is hidden from players entirely, even if 
 
 **Entirely** means the details panel too. Pointing at an unrevealed square tells a player nothing — no name, no picture, no hit points, no conditions. A player's own token is the one exception, and is always shown to them wherever it stands.
 
-Worth knowing what fog does *not* do: it hides tokens from view, but the map still sends them to the player's browser, because revealing a square has to be instant. A token you want kept secret from a determined player should be set **hidden** rather than merely left in the dark — a hidden token is never sent at all.
+The table's messages keep to the same rule: a creature under fog is to the players as one you have **hidden**. Its rolls and what it casts show in your log alone unless you say otherwise, no reaction card asks about it, the turn order leaves it out, an effect it put on a character names no source, and a spell area that follows it is not shown. Once you reveal its square it is there, in the order too.
+
+The party is known to the party. A player's character under fog keeps its place in the turn order, its name and its open rolls for everyone, a screen that joins as a spectator included. Only its token is missing from the maps of those who do not see it. On a map whose fog is on and was never revealed, players see only their own creatures: reveal the squares the party stands on first.
+
+This follows the fog and the creature at once. Reveal or hide a square, switch fog on or off, move a creature over the edge or make it larger, and it appears or disappears on the players' screens in the same moment. A large creature counts by the one square under its middle.
 
 ### What players' browsers receive
 
-Fog is drawn over the map in each player's browser, so everything under it has already arrived there. A determined player can read what their browser was sent, with the browser's developer tools, even where their screen shows nothing. For the map you are showing, each player and spectator receives:
+Fog is drawn over the map in each player's browser, so the picture and the walls under it have already arrived there. A determined player can read what their browser was sent, with the browser's developer tools, even where their screen shows nothing. For the map you are showing, each player and spectator receives:
 
 | What | What they receive |
 |---|---|
 | **The map picture** | The whole picture, fogged areas included. |
-| **Tokens** | Every token on the plane they are on that is not **hidden**, fog or no fog. With dynamic lighting on, only the tokens their own characters can see. Never your token notes or stat blocks, a creature's hit points only when its HP bar is on, and an obscured token only as a shape. |
+| **Tokens** | Every token on the plane they are on that is not **hidden** and not under fog; their own always. With dynamic lighting on, only the tokens their own characters can see. Never your token notes or stat blocks, a creature's hit points only when its HP bar is on, and an obscured token only as a shape. |
 | **Walls, windows and doors** | Every one, because their browser works out what their characters can see from them. Each door arrives open or closed. A **locked** door arrives as an ordinary closed door, so the lock is not given away, and locking or unlocking a closed door sends them nothing at all, whether you change one door or the type of a whole selection; a player who tries it is told it is locked. |
 | **Lights** | Every light that is on: where it is, how far it reaches and its colour. A light you have switched off is not sent until you switch it on, and adding, moving or deleting one that is off sends them nothing at all, **Clear all** included when every light left is off. |
 | **Fog** | Only which squares are revealed to them. |
@@ -1991,7 +2031,7 @@ Switch to **Select** mode to click on a light. You can then drag it to repositio
 
 #### Carried Lights
 
-A token can carry its own light, a torch or a lantern that moves with it. Open **Light and facing** in the token editor (or set it in the **Add token** window when placing it), switch on **Carries a light**, and pick a preset, radii and a colour as for a map light. Only you can give a token a light or change it; players cannot. The light is lit at the token's centre. While the token is dragged, the light follows it on every screen that sees the drag; switch off **Lights follow while dragging** in **Display on this device** to have it move only when the token is put down, as its sight does.
+A token can carry its own light, a torch or a lantern that moves with it. Open **Light and facing** in the token editor (or set it in the **Add token** window when placing it), switch on **Carries a light**, and pick a preset, radii and a colour as for a map light. Only you can give a token a light or change it; players cannot. The radii are kept in feet: when you change the map's feet per square, they are worked out again. The light is lit at the token's centre. While the token is dragged, the light follows it on every screen that sees the drag; switch off **Lights follow while dragging** in **Display on this device** to have it move only when the token is put down, as its sight does.
 
 A carried light lights things for a player only while they can see the token carrying it: their own token's light always, another's only while one of their characters has it in line of sight. Light from a torchbearer round a corner, out of their sight, lights nothing on their screen, even where it would spill into what they can see, so a light never gives away where an unseen creature is. A hidden token's light lights nothing for any player.
 

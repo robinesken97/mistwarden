@@ -120,7 +120,7 @@ describe('a weapon with a drawback on a natural 1', () => {
     await sheet({ inventory: [blade({})] });
     await swing('Cinder Blade');
     expect((await heroNow()).hp.current).toBe(59);
-    expect(hooks('alice')).toEqual(['Cinder Blade: natural 1: 1d4 fire damage (1 fire)']);
+    expect(hooks('alice')).toEqual(['Cinder Blade: Natural 1: 1d4 fire damage (1 fire)']);
     expect(hooks('gm')).toEqual(hooks('alice'));
     expect(hooks('bob')).toEqual([]);
   });
@@ -150,13 +150,13 @@ describe('a weapon with a drawback on a natural 1', () => {
     await automation({ effects: 'suggest' });
     await swing('Cinder Blade');
     expect((await heroNow()).hp.current).toBe(60);
-    expect(hooks('alice')).toEqual(['Cinder Blade: natural 1: 1d4 fire damage (apply it by hand)', 'Cinder Blade: natural 1: 1d4 fire damage (1 fire) (apply it by hand)']);
+    expect(hooks('alice')).toEqual(['Cinder Blade: Natural 1: 1d4 fire damage (apply it by hand)', 'Cinder Blade: Natural 1: 1d4 fire damage (1 fire) (apply it by hand)']);
   });
 
   it('says a line that is only text', async () => {
     await sheet({ inventory: [blade({ action: { prompt: 'The blade goes dark until dawn' } })] });
     await swing('Cinder Blade');
-    expect(hooks('alice')).toEqual(['Cinder Blade: natural 1: The blade goes dark until dawn']);
+    expect(hooks('alice')).toEqual(['Cinder Blade: Natural 1: The blade goes dark until dawn']);
   });
 
   it('leaves a push, and a choice between several things, to the table: nothing moves and nothing goes on', async () => {
@@ -174,7 +174,7 @@ describe('a weapon with a drawback on a natural 1', () => {
     await sheet({ inventory: [blade({})] });
     await swing('Cinder Blade', true, { secret: true });
     expect((await heroNow()).hp.current).toBe(60);
-    expect([hooks('gm'), hooks('alice'), hooks('bob')]).toEqual([['Cinder Blade: natural 1: 1d4 fire damage (apply it by hand)'], [], []]);
+    expect([hooks('gm'), hooks('alice'), hooks('bob')]).toEqual([['Cinder Blade: Natural 1: 1d4 fire damage (apply it by hand)'], [], []]);
   });
 
   it('skips a stored trigger that does not read, and keeps the one that does', async () => {
@@ -348,6 +348,23 @@ describe('a companion whose numbers grow with its owner', () => {
     expect((await read(left)).ac).toBe(14);
     const lost = await add({ controlledBy: ids.bob, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: randomUUID() } } });
     expect((await read(lost)).ac).toBe(11);
+  });
+
+  it('is saved as printed while the GM types, its hit points left alone, and grows from there', async () => {
+    const growth = { ac: { add: { proficiency: true } }, hpMax: { atLeast: { totalLevel: true, times: 6 } }, attack: { add: { proficiency: true } } };
+    const id = await add({ statBlock: { ...MOTH, growth } });
+    expect(await read(id)).toEqual({ ac: 14, hp: [30, 30], hit: '+5 to hit' });
+    const save = async (description: string) => {
+      const res = await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send({ statBlock: { ...MOTH, growth, actions: [{ name: 'Bite', description }] } });
+      expect(res.status).toBe(200);
+    };
+    const { description } = MOTH.actions[0];
+    await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send({ hp: { current: 12, max: 40, temp: 0 } });
+    await save(description.replace('to hit', 'to hi'));
+    await save(description);
+    expect(await read(id)).toEqual({ ac: 14, hp: [12, 40], hit: '+5 to hit' });
+    await levelled(9, 4);
+    await eventually(id, { ac: 15, hp: [26, 54], hit: '+6 to hit' });
   });
 
   it('that is hidden grows without a word to the players', async () => {

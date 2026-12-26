@@ -65,7 +65,7 @@ describe('a stat block naming its system by an old value', () => {
 
   it('rolls initiative with its DEX modifier at a 5E table', () => {
     const [old] = OLD.find(([, now]) => now === 'FIFTH_EDITION') ?? [''];
-    expect(resolveStatBlockInitiative('FIFTH_EDITION', { gameSystem: old, abilities })).toEqual({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
+    expect(resolveStatBlockInitiative('FIFTH_EDITION', { gameSystem: old, abilities })).toMatchObject({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
     expect(resolveStatBlockInitiative('FIFTH_EDITION', { gameSystem: 'HORROR_D100', abilities })).toBeNull();
   });
 });

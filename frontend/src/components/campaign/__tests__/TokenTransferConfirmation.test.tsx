@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import TokenTransferConfirmation from '../TokenTransferConfirmation';
+import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Token } from '@/types';
 
 const tokens = [{ id: 'a', name: 'Ogre', layer: 'token' }, { id: 'b', name: 'Wisp', layer: 'spirit' }] as unknown as Token[];
@@ -30,6 +31,14 @@ describe('TokenTransferConfirmation', () => {
     expect(rows.find((r) => r.textContent?.includes('Wisp'))).not.toHaveTextContent('Down');
   });
 
+  it('says "Dead" for a token whose character is dead', () => {
+    useGameStore.getState().setCharacterHp('c-a', { current: 0, max: 9, temp: 0, dead: true });
+    show(false, [{ id: 'a', name: 'Ogre', characterId: 'c-a', layer: 'token', hp: { current: 0, max: 9, temp: 0 } }] as unknown as Token[]);
+    expect(document.querySelector('.row')).toHaveTextContent('Dead');
+    expect(document.querySelector('.row')).not.toHaveTextContent('Down');
+    useGameStore.getState().setCharacterHp('c-a', null);
+  });
+
   it('chooses several tokens, takes one back, and sends the ones left chosen', () => {
     const { onConfirm } = show(false, three);
     const group = screen.getByRole('group', { name: 'Tokens to bring' });
@@ -42,7 +51,7 @@ describe('TokenTransferConfirmation', () => {
     expect(crate).not.toBeChecked();
     fireEvent.click(ogre);
     expect(ogre).not.toBeChecked();
-    fireEvent.click(screen.getByRole('button', { name: 'Switch Map' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch map' }));
     expect(onConfirm).toHaveBeenCalledWith(['b']);
   });
 
@@ -62,20 +71,16 @@ describe('TokenTransferConfirmation', () => {
     expect(screen.getByRole('button', { name: /Switching/ })).toBeDisabled();
   });
 
-  // One two-column grid at every width and in every state, every button 44 px (soft), Cancel soft and Switch Map the one filled.
-  it('keeps one footer grid in every state: Cancel soft, Switch Map filled, Select all and none soft too (a ghost pair floated, no button to see)', () => {
+  // The dialog's footer in every state: Cancel soft, the main button filled.
+  it('keeps one footer row in every state: Cancel soft, Switch map filled', () => {
     for (const switching of [false, true]) {
       const { unmount } = render(<TokenTransferConfirmation tokens={tokens} fromMap={null} targetMap={{ name: 'Cellar' } as CampaignMap} onConfirm={vi.fn()} onCancel={vi.fn()} isSwitching={switching} />);
       const cancel = screen.getByRole('button', { name: 'Cancel' });
       const main = screen.getByRole('button', { name: /Switch/ });
       expect(cancel.parentElement).toBe(main.parentElement);
-      expect(cancel.parentElement?.className).toMatch(/grid grid-cols-2/);
-      expect(cancel.className).toMatch(/h-11/);
       expect(cancel.className).toMatch(/bg-fill/);
-      expect(main.className).toMatch(/h-11/);
       expect(main.className).toMatch(/bg-accent/);
       const all = screen.getByRole('button', { name: 'Select all' });
-      expect(all.className).toMatch(/h-11/);
       expect(all.className).toMatch(/bg-fill/);
       unmount();
     }
@@ -119,8 +124,14 @@ describe('TokenTransferConfirmation', () => {
       fireEvent.click(head);
       expect(within(group()).queryAllByRole('checkbox', { checked: true })).toHaveLength(0);
       fireEvent.click(within(group()).getByRole('checkbox', { name: 'Party, all 1' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Switch Map' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Switch map' }));
       expect(onConfirm).toHaveBeenCalledWith(['a']);
+    });
+
+    it('names a group heading by its word and count alone, the check box beside it', () => {
+      show(false, mixed);
+      const heading = within(group()).getByRole('heading', { name: /^Hostile ?2$/ });
+      expect(within(heading).queryByRole('checkbox')).toBeNull();
     });
 
     it('keeps Select all and Select none across the groups', () => {

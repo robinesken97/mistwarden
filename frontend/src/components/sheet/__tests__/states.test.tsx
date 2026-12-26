@@ -350,7 +350,8 @@ describe('a character in a form', () => {
     const polymorphed = inForm();
     const data = polymorphed.data as { hp: { form: { mind: string } } };
     const changed = render(<Sheet character={{ ...polymorphed, data: { ...data, hp: { ...data.hp, form: { ...data.hp.form, mind: 'form' } } } as never }} form={bear} />);
-    expect(changed.container.textContent).toContain('none are Aldric\'s own.');
+    // Polymorph leaves none of the character's own scores: no line says so.
+    expect(changed.container.textContent).not.toContain('abilities are');
   });
 
   it('lists the form\'s own senses and traits, on its page only', () => {
@@ -360,6 +361,19 @@ describe('a character in a form', () => {
     expect(screen.getByText(/Darkvision 60 ft\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Aldric, 38 / }));
     expect(screen.queryByText('Keen Smell')).toBeNull();
+  });
+
+  it('lists the form\'s bonus actions, legendary actions and languages', () => {
+    const printed = {
+      languages: 'Common, Sylvan', bonusActions: [{ name: 'Quick Hop', description: 'It moves 10 feet.' }],
+      legendaryActions: [{ name: 'Tail Sweep', description: 'One creature is knocked over.' }],
+    };
+    render(<Sheet character={inForm()} form={{ ...bear, printed: printed as typeof bear.printed }} />);
+    for (const name of ['Quick Hop', 'Tail Sweep']) expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByText('Sylvan')).toBeTruthy();
+    // A dash is the library's "none".
+    fireEvent.click(screen.getByRole('button', { name: /^Aldric, 38 / }));
+    expect(screen.queryByText('Quick Hop')).toBeNull();
   });
 });
 
@@ -451,6 +465,13 @@ describe('the states as the old sheet held them', () => {
     none('End concentration');
     fireEvent.click(button('Dismiss'));
     expect(dismiss).toHaveBeenCalled();
+  });
+
+  it('offers a stored failed save in every mode: the spell still runs', () => {
+    render(<Sheet character={character()} live={live({ concentrationMode: 'auto', concentrationCheck: { dc: 10, damage: 9, spell: 'Bless', offer: true, result: { total: 7, passed: false } } })} />);
+    expect(screen.queryByText(/concentration ended/)).toBeNull();
+    expect(button('End concentration')).toBeTruthy();
+    expect(button('Keep it')).toBeTruthy();
   });
 
   it('follows the sheet while the hit point panel is open', () => {

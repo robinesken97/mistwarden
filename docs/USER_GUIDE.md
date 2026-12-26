@@ -702,7 +702,7 @@ If the person leaves the campaign, the list keeps them, the line says they are n
 
 ### Rolling Dice
 
-The dice stand in the **Log** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls, the **Character** and **Purpose** boxes and the **Secret roll** switch. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A natural 20 says **Critical** and a natural 1 **Natural 1**.
+The dice stand in the **Log** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls, the **Character** and **Purpose** boxes and the **Secret roll** switch. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A Natural 20 says **Critical** and a Natural 1 **Natural 1**.
 
 *GIF pending — Rolling dice and seeing the result in the log.*
 
@@ -842,11 +842,11 @@ Mistwarden saves as you play: token positions, fog, walls, lights, drawings, cha
 
 Ending a session records it, with the DM's notes, on the **Sessions** tab of **Notes**.
 
-### Multi-Map Support
+### Several scenes
 
-A campaign can have multiple maps loaded at once. The DM can switch the active map at any time, and all players are taken to the new map immediately. Great for transitions between locations without stopping the action.
+A campaign can have several scenes, each with its own map. The DM can set another scene active at any time, and all players are taken to its map immediately. Great for transitions between locations without stopping the action.
 
-*GIF pending — DM switching maps mid-session.*
+*GIF pending — DM switching scenes mid-session.*
 
 ### The Spirit Layer
 

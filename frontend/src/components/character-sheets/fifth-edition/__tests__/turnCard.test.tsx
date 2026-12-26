@@ -22,11 +22,12 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { activeUntil, checkExpression, contestBonus } from '@/utils/turnActions';
 import { api } from '@/services/api';
 import { formView } from '@/utils/rules/transform';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 
 const ok = vi.fn(async () => ({ ok: true }));
 const socket = {
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
-  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), viewForm: vi.fn(async (): Promise<unknown> => ({ ok: false, error: 'none' })), emitEffectEnd: vi.fn(), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), viewForm: vi.fn(async (): Promise<unknown> => ({ ok: false, error: 'none' })), emitEffectEnd: vi.fn(), escapeEffect: vi.fn(async () => ({ ok: true, free: true, total: 15 })), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
 };
 const table = vi.hoisted(() => ({ automation: {} as Record<string, string>, optionalRules: undefined as Record<string, boolean> | undefined, map: undefined as { id: string; gridSize: number; [key: string]: unknown } | undefined }));
 vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { id: 'camp', automation: table.automation, optionalRules: table.optionalRules }, userRole: 'PLAYER', viewedMap: table.map }) }));
@@ -157,12 +158,59 @@ describe('the contest and reaction cards', () => {
     expect(socket.rollContest).toHaveBeenCalledWith({ contestId: 'c1', side: 'target', skill: 'acrobatics', expression: '1d20+2' });
   });
 
+  it('names a creature hidden from the table for the DM alone', () => {
+    useGameStore.setState({ tokens: { ...useGameStore.getState().tokens, fanatic: token('fanatic', 'Ogre', { nameHidden: true }) } });
+    const veiled: Contest = { ...contest, target: { ...contest.target, name: 'Unknown creature' } };
+    wrap(<ContestCard contest={veiled} isGm userId="gm" onDone={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Roll Athletics for Ogre' })).toBeTruthy();
+    expect(screen.queryByText(/Unknown creature/)).toBeNull();
+    cleanup();
+    wrap(<ContestCard contest={veiled} isGm={false} userId="u1" onDone={vi.fn()} />);
+    expect(screen.queryByText(/Ogre/)).toBeNull();
+  });
+
+  it('offers Release to who grapples and Escape to who is held', async () => {
+    const won: Contest = { ...contest, result: { winner: 'attacker', effect: 'applied', text: '' } };
+    const hold = (canEnd: boolean) => useGameStore.setState({ effects: [{ id: 'hold', targetTokenId: 'fanatic', pending: false, canEnd, effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] } }] } as never);
+    useGameStore.setState({ tokens: { ...useGameStore.getState().tokens, fanatic: token('fanatic', 'Cult Fanatic', { controlledBy: 'u2' }) } });
+    hold(true);
+    wrap(<ContestCard contest={won} isGm={false} userId="u1" onDone={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Release Cult Fanatic' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Escape/ })).toBeNull();
+    cleanup();
+    // By hand the one held may end it too: the card still says Escape.
+    for (const canEnd of [false, true]) {
+      hold(canEnd);
+      wrap(<ContestCard contest={won} isGm={false} userId="u2" onDone={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: /^Release/ })).toBeNull();
+      // On the grappler's turn it waits.
+      fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Escape the grapple of Brann' })).toBeDisabled());
+      cleanup();
+      useGameStore.setState({ combat: { ...useGameStore.getState().combat, active: false } });
+    }
+    wrap(<ContestCard contest={won} isGm={false} userId="u2" onDone={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the grapple of Brann' }));
+    expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'hold', tokenId: 'fanatic', requestId: expect.any(String) });
+    expect(socket.emitEffectEnd).not.toHaveBeenCalled();
+  });
+
   it('spends the reaction and rolls the weapon on Attack', async () => {
     const offer: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
     wrap(<ReactionCard offer={offer} isGm={false} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     expect(socket.resolveReaction).toHaveBeenCalledWith('r1', 'use');
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
+  });
+
+  it('holds Attack back until the reactor\'s sheet is here, and says where to roll it after a failed read', async () => {
+    const offer: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
+    let fail!: (error: Error) => void;
+    vi.spyOn(api, 'getCharacter').mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ReactionCard offer={offer} isGm={false} /></ToastProvider></QueryClientProvider>);
+    expect(await screen.findByRole('button', { name: 'Attack' })).toBeDisabled();
+    await act(async () => fail(new Error('gone')));
+    expect(await screen.findByText('Roll it from the sheet.')).toBeTruthy();
   });
 
   // On the map the attack is a combat event, as a row of the sheet sends it: the server takes it for the opportunity attack.
@@ -203,6 +251,13 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(within(choice).getByRole('radio', { name: 'Dagger' }));
     await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
     expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ weapon: { name: 'Dagger' }, targetTokenId: 'fanatic' }), true);
+  });
+
+  it('offers no spell attack: a running Spiritual Weapon strikes with the bonus action alone', async () => {
+    useGameStore.setState({ effects: [{ id: 'sw', targetCharacterId: 'char-brann', pending: false, effect: srdSpellEffect('Spiritual Weapon')! }] as never });
+    wrap(<ReactionCard offer={passing} isGm={false} />, { ...SHEET, spellcasting: { ability: 'wisdom' }, attacks: [...SHEET.attacks!, { name: 'Dagger', attackBonus: 4, range: 5, damageRoll: '1d4+2', damageType: 'piercing' }] } as unknown as FifthEditionCharacterData);
+    const choice = await screen.findByRole('radiogroup', { name: 'Weapon' });
+    expect(within(choice).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Longsword', 'Dagger']);
   });
 
   it.each([

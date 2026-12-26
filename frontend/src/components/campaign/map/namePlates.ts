@@ -43,6 +43,8 @@ export const UNDER_TOKEN_GAP = 3;
 export const UNDER_FLYING_TOKEN_GAP = 12;
 /** The room between the HP bar and the token under it: the plate's, so the bar and the plate stand equally far off. */
 export const OVER_TOKEN_GAP = UNDER_TOKEN_GAP;
+/** How far the aim's target ring reaches past a token, in screen px: the bar and the name plate of a ringed token clear it. */
+export const AIM_RING_REACH = 7;
 
 /**
  * How big a token's bar, plate and badges are drawn: the mock's sizes where
@@ -66,6 +68,8 @@ export const PLATE_INK = '#eceae8';
 export const plateFont = (px: number): string => `600 ${px}px 'Inter', system-ui, -apple-system, sans-serif`;
 /** A plate's height for a label in `size` px of text. */
 export const plateHeight = (size: number): number => size * 1.75;
+/** And its room left and right of the text. */
+export const platePadX = (size: number): number => size * 0.75;
 
 /** A plate's pill at x, y, w, h; `unit` is one screen pixel in the current units. Leaves the pill as the path. */
 export function fillPlate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, unit: number): void {
@@ -103,7 +107,7 @@ export function drawLabelPlate(
 ): number {
   ctx.save();
   ctx.font = plateFont(textSize);
-  const padX = textSize * 0.75;
+  const padX = platePadX(textSize);
   const dot = options.accent ? textSize * 0.5 : 0;
   const gap = options.accent ? textSize * 0.45 : 0;
   const w = ctx.measureText(text).width + padX * 2 + dot + gap;

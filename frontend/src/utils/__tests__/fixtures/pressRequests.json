@@ -20,6 +20,15 @@
           "type": "bludgeoning"
         }
       ],
+      "terms": [
+        {
+          "label": "Sneak Attack",
+          "amount": 0,
+          "kind": "feature",
+          "key": "class:rogue",
+          "dice": "3d6"
+        }
+      ],
       "weapon": true
     },
     "cover": "half",

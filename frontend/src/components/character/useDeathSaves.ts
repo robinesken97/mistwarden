@@ -31,6 +31,8 @@ export interface DeathSavePending {
   text: string;
   /** Present for a proposal: applies it. */
   accept?: () => void;
+  /** It was said of a character at 0 hit points or dead: gone again once the character is back. */
+  down?: boolean;
   /** A proposal for a d20 rolled: what it is ("14 is a success") and what more there is to say, for a sheet's two lines. */
   title?: string;
   line?: string;
@@ -67,7 +69,7 @@ export function outcomeText(change: Pick<DeathSaveChange, 'reason' | 'dead' | 's
 
 /** A rolled d20's proposal in two lines; `byHand` as the server's result said it (unknown after a reload, then left out). */
 function rolledWords(d20: number, change: Pick<DeathSaveChange, 'reason' | 'dead' | 'stable'>, byHand: boolean): { title: string; line: string } {
-  const what = change.reason === 'success' || change.reason === 'failure' ? `a ${change.reason}` : change.reason === 'nat20' ? 'a natural 20' : 'two failures';
+  const what = change.reason === 'success' || change.reason === 'failure' ? `a ${change.reason}` : change.reason === 'nat20' ? 'a Natural 20' : 'two failures';
   const after = change.reason === 'nat20' ? ' Back up with 1 hit point.' : change.dead ? ' That is death.' : change.stable ? ' That makes you stable.' : '';
   return { title: `${d20} is ${what}`, line: `Death save${byHand ? ', rolled by hand' : ''}.${after}` };
 }
@@ -103,12 +105,14 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
       const rolled = `Rolled ${result.d20}${result.byHand ? ' by hand' : ''}`;
       setByHand(result.byHand ? result.d20 : null);
       // Suggest's proposal comes as `deathSave.proposals`.
-      if (result.mode === 'auto') setPending({ text: `${rolled}: ${outcomeText(result)}` });
-      else if (result.mode === 'manual') setPending({ text: `${rolled}: mark ${outcomeText(result)} by hand` });
+      // A natural 20 is what brings them back, so its card stays; as the healing's own does below.
+      const down = result.reason !== 'nat20' || undefined;
+      if (result.mode === 'auto') setPending({ text: `${rolled}: ${outcomeText(result)}`, down });
+      else if (result.mode === 'manual') setPending({ text: `${rolled}: mark ${outcomeText(result)} by hand`, down });
     };
     const onHp = (update: CharacterHpUpdatedBroadcast) => {
       if (update.characterId !== characterId || !update.deathSave || update.deathSave.d20 !== undefined) return;
-      if (update.deathSave.mode === 'manual') setPending({ text: `${hpCause(update.deathSave.reason)}: mark ${outcomeText(update.deathSave)} by hand` });
+      if (update.deathSave.mode === 'manual') setPending({ text: `${hpCause(update.deathSave.reason)}: mark ${outcomeText(update.deathSave)} by hand`, down: update.deathSave.reason !== 'healed' || undefined });
     };
     const onProposals = (event: DeathSaveProposalsEvent) => { if (event.characterId === characterId) setProposals(event.proposals); };
     // Asked for on every join: what is stored is what shows, after a reload or a restart too.
@@ -123,6 +127,9 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
       socket.off('deathSave.proposals', onProposals); socket.off('authenticated', ask);
     };
   }, [socket, characterId, mayRoll]);
+
+  const back = (data?.hp?.current ?? 0) > 0;
+  useEffect(() => { if (back) setPending((said) => (said?.down ? null : said)); }, [back]);
 
   const can = mayRoll && !!socket;
   const proposeLocal = useCallback((change: DeathSaveChange, apply: () => void, manual = false) => {

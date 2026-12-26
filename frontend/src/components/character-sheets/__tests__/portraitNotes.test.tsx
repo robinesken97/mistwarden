@@ -27,7 +27,7 @@ describe('the notes under a portrait', () => {
   it('stand one under the other in one box under the portrait', () => {
     render(<PortraitNotes error="That picture is not a token picture." personal errorClassName="text-danger-ink" noteClassName="text-warning-ink" />);
     const error = screen.getByText('That picture is not a token picture.');
-    const note = screen.getByText('Saves as personal token');
+    const note = screen.getByText('Saves as personal token.');
     const box = error.parentElement!;
     expect(note.parentElement).toBe(box);
     for (const line of [error, note]) expect(classes(line)).not.toContain('sm:absolute');
@@ -37,7 +37,7 @@ describe('the notes under a portrait', () => {
 
   it('stay in the flow at every width, so they wrap within the portrait\'s column', () => {
     render(<PortraitNotes error="That picture is not a token picture." personal errorClassName="" noteClassName="" />);
-    const box = screen.getByText('Saves as personal token').parentElement!;
+    const box = screen.getByText('Saves as personal token.').parentElement!;
     for (const list of [classes(box), ...[...box.children].map(classes)]) {
       for (const utility of ['absolute', 'fixed', 'whitespace-nowrap', 'w-max', 'w-fit']) {
         expect(atSomeWidth(list, utility), `${utility} in "${list.join(' ')}"`).toBe(false);

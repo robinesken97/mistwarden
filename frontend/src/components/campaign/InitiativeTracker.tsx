@@ -13,6 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
 import {
@@ -80,6 +81,8 @@ import type { SurpriseSuggestAck } from '@/types/initiativeTools';
 import { CampaignRole, TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
+import { creatureRollTerms } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
@@ -87,7 +90,7 @@ import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import type { TypedRoll } from '@/types';
 import { playedGameSystem } from '@/constants/game-systems';
-import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantPicture';
+import CombatantPicture, { combatantDown, DownMark, tokenPictureEntry } from './CombatantPicture';
 import { PartsLine } from '@/components/ui/TermParts';
 
 // ---------------------------------------------------------------------------
@@ -486,22 +489,24 @@ function CombatantRow({
                 },
               })
               : <span className={NAME_TRIM}>{name}</span>}
-          {down && <span className={cn('text-sm font-semibold text-danger-ink', TRIM)}>Down</span>}
+          <DownMark entry={entry} className={TRIM} />
           <StateMarks states={states} />
         </span>
       )}
-      line={(shown || hidden || controller) && (
+      line={(shown || hidden || controller || entry.form) && (
         <span className="library-row-parts">
           {shown && (
-            <span title={entry.hp!.form ? 'Hit points of the Wild Shape form.' : undefined}>
+            <span title={entry.hp!.form ? `Hit points ${entry.form ? `as ${entry.form}` : 'of the form'}.` : undefined}>
               {entry.hp!.form && <PawPrint aria-hidden="true" className="mr-1.5 inline-block size-3.5 align-[-0.125rem]" />}
               <span aria-hidden="true" className={cn('mr-1.5 inline-block size-2.5 rounded-full', TIER_DOT[hpTier(shown.max > 0 ? shown.current / shown.max : 0)])} />
               {shown.current}{entry.hp!.temp > 0 && <span className="font-semibold text-info-ink"> +{entry.hp!.temp}</span>} / {shown.max}
             </span>
           )}
+          {/* A form taken (Wild Shape, Polymorph, a Shapechanger's); the server sends it only where this viewer may know it. */}
+          {entry.form && <span>as {entry.form}</span>}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
           {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
-          {hidden && <span>Hidden</span>}
+          {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
         </span>
       )}
@@ -512,6 +517,7 @@ function CombatantRow({
               ref={inputRef}
               type="number"
               value={inputVal}
+              onFocus={(e) => e.target.select()}
               onChange={(e) => setInputVal(e.target.value)}
               onBlur={commitEdit}
               onKeyDown={(e) => {
@@ -793,8 +799,8 @@ export default function InitiativeTracker() {
    * alone: its name, or what it rolls, would tell the players of a map
    * being prepared. As the server does with its initiative roll.
    */
-  const rollFor = (tokenId: string) => (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) =>
-    tableRoll({ expression, purpose, characterName, damageParts, ...tokenRollFields(tokenId, mapOf(tokenId)), ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
+  const rollFor = (tokenId: string) => (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[], terms?: RollTerm[]) =>
+    tableRoll({ expression, purpose, characterName, damageParts, terms: terms ?? creatureRollTerms(tokenOf(tokenId), expression, purpose), ...tokenRollFields(tokenId, mapOf(tokenId)), ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
 
   const handleSetInitiative = useCallback((tokenId: string, value: number | null) => {
     const onMap = mapOf(tokenId);
@@ -1024,15 +1030,14 @@ export default function InitiativeTracker() {
   // A player's own turn: the token whose turn it is is theirs (the server checks the same, canControlToken).
   const currentToken = currentCombatant ? tokenOf(currentCombatant.tokenId) : undefined;
   const ownTurn = !isGM && combatState.active && !!combatState.turnId && !!currentToken && controlsToken(currentToken, user?.id, userRole);
-  // The DM's Previous turn brings a turn back under its own id: it can be ended again.
-  useEffect(() => { setEndingTurnId((ending) => (ending === combatState.turnId ? ending : null)); }, [combatState.turnId]);
+  // Off only while the request is open: a turn that passed has another id by the time of the answer, and one held at the
+  // lair's count may stay the player's (the DM's Previous turn), who is never told of the hold.
   const handleEndTurn = () => {
     if (!socket || !currentCombatant || !combatState.turnId) return;
     const turnId = combatState.turnId;
     setEndingTurnId(turnId);
-    void socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId }).then((answer) => {
-      if (!answer.ok) setEndingTurnId((ending) => (ending === turnId ? null : ending));
-    });
+    void socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId })
+      .finally(() => setEndingTurnId((ending) => (ending === turnId ? null : ending)));
   };
 
   // ── Render ───────────────────────────────────────────────────────────────
@@ -1263,7 +1268,7 @@ export default function InitiativeTracker() {
                   // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
                   lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
                   // "Down" behind the name, as in the list: the dimmed picture says why.
-                  title={combatantDown(c) ? <span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<span className="text-sm font-semibold text-danger-ink">Down</span></span> : tokenDisplayName(c)}
+                  title={<span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<DownMark entry={c} /></span>}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
                   line={surpriseReason(c)}
                   trailing={(

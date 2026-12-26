@@ -19,7 +19,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { Droplet, EyeOff, Ruler, X, Zap } from 'lucide-react';
+import { Droplet, EyeOff, Ruler, Target, X } from 'lucide-react';
 import type { MapArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
@@ -45,7 +45,7 @@ import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** A symbol in the line of parts, 18 px on the capitals of its 14 px words (the same as the party overview's conditions line). */
-const SYMBOL = 'mr-1.5 inline-block shrink-0 [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
+const SYMBOL = 'ink-gap mr-1.5 inline-block shrink-0 [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
 
 type AreaFacts = Pick<MapArea, 'label' | 'shape' | 'sizeFt' | 'widthFt' | 'element' | 'damage' | 'damageType' | 'audience'>;
 
@@ -101,9 +101,8 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
   const rows = covers.map((t) => (
     <Row
       key={t.id}
-      title={<span className="text-brand-ink">{tokenDisplayName(t)}</span>}
+      title={tokenDisplayName(t)}
       lead={<CombatantPicture entry={tokenPictureEntry(t)} token={t} down={false} slot decorative />}
-      // The name in the accent ink, as the combat list's (rules §2).
     />
   ));
   // Armed: the map waits for a pick, so the card keeps to what the pick needs.
@@ -118,7 +117,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
       className={cn('flex w-[21rem] max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
       <div className="flex min-h-10 items-center gap-3">
-        <TitleTile icon={Zap} />
+        <TitleTile icon={Target} />
         <h2 className={cn('m-0 min-w-0 flex-1 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{areaTitle(area)}</h2>
         <button type="button" aria-label="Close" onClick={onClose} className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />

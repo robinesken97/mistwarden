@@ -199,6 +199,32 @@ describe('the log list', () => {
     expect(el.scrollTop).toBe(before);
   });
 
+  it('brings a row opened at the end into view with its details, and moves no reader further up', async () => {
+    const { el, scrollTo } = list({ blocks: [...blocks('abcd'), ...EVENING] });
+    const button = el.querySelector<HTMLElement>('[data-log-row] button[aria-expanded]')!;
+    const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+    el.getBoundingClientRect = rect(0, VIEW);
+    el.scrollTo = vi.fn();
+    const frame = () => act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+    const press = async (top: number, bottom: number) => {
+      button.closest('[data-log-row]')!.getBoundingClientRect = rect(top, bottom);
+      fireEvent.click(button);
+      await frame();
+    };
+    const at = el.scrollTop;
+    await press(250, 420);
+    expect(el.scrollTo).toHaveBeenLastCalledWith({ top: at + 420 - VIEW + 24, behavior: 'smooth' });
+    // Closing it moves nothing, a row taller than the list shows its top.
+    await press(100, 130);
+    await press(100, 900);
+    expect(el.scrollTo).toHaveBeenLastCalledWith({ top: at + 100 - 24, behavior: 'smooth' });
+    vi.mocked(el.scrollTo).mockClear();
+    await press(100, 130);
+    scrollTo(20);
+    await press(250, 420);
+    expect(el.scrollTo).not.toHaveBeenCalled();
+  });
+
   it('offers "Newest" for what a rejoin brings', () => {
     const { el, scrollTo, update } = list();
     scrollTo(20);

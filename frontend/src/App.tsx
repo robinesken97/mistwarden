@@ -48,7 +48,6 @@ const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/To
 const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
 const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
 const AreaHits         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AreaHits')) : null;
-const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
@@ -104,6 +103,7 @@ const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/E
 const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StatSkills')) : null;
 const SheetEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetEditor')) : null;
 const MapTools          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MapTools')) : null;
+const AreaLook          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AreaLook')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -262,7 +262,6 @@ function App() {
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {AreaHits && <Route path="/dev/area-hits" element={<AreaHits />} />}
-          {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
           {InventorySort && <Route path="/dev/inventory-sort" element={<InventorySort />} />}
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
@@ -319,6 +318,7 @@ function App() {
           {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
           {SheetEditorDev && <Route path="/dev/sheet-editor" element={<SheetEditorDev />} />}
           {MapTools && <Route path="/dev/map-tools" element={<MapTools />} />}
+          {AreaLook && <Route path="/dev/area-look" element={<AreaLook />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

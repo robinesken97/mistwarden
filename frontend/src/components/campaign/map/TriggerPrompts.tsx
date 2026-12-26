@@ -18,6 +18,7 @@
 // they are kept by id; a card the server no longer holds goes when answered.
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -49,7 +50,7 @@ import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
 import { TableTrapNotices } from './TrapNotices';
 import { triggerParts } from './areaWords';
 
-/** The Hidden pill's slot, the same in every card. */
+/** The Hidden mark's slot, the same in every card. */
 const PILL_SLOT = 72;
 
 export interface TriggerCardState {
@@ -64,7 +65,7 @@ export interface TriggerCardState {
 
 /** Whether resolving it does anything the card can show: deal, attack, drop, or give a condition. */
 const acts = (fired: TriggerFiredEvent): boolean => !fired.storedSpell && (fired.tokenId !== null || fired.attack?.targets === 'random')
-  && !!(fired.dice || (fired.crossingTurn === undefined && (fired.extra || fired.attack || fired.fallFt || fired.conditionAlways || fired.condition)));
+  && !!(fired.dice || fired.condition || (fired.crossingTurn === undefined && (fired.extra || fired.attack || fired.fallFt || fired.conditionAlways)));
 
 // ── What a resolved card can still apply ──
 
@@ -133,10 +134,12 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
   return <span className="library-row-parts" data-save-parts="">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 }
 
+const verbOf = (fired: TriggerFiredEvent) => (fired.crossingTurn !== undefined ? 'crossed' : 'set off');
+
 /** The outcome's lead line (mock 14): who in the accent, the trigger and the damage in bold with its type's symbol, the rest muted. The save is its own line under it (SaveParts). */
 function OutcomeLine({ fired, outcome }: { fired: TriggerFiredEvent; outcome: AreaDamageEvent }) {
-  const verb = fired.crossingTurn !== undefined ? 'crossed' : 'set off';
-  const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
+  const verb = verbOf(fired);
+  const icon = outcome.damageType && <DamageTypeIcon type={outcome.damageType} size={14} named className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />;
   if (outcome.mode === 'manual' || outcome.amount === undefined) {
     return <><Who>{fired.tokenName}</Who> {verb} <What>{fired.name}</What>. Roll {icon}<What>{outcome.dice}</What>.</>;
   }
@@ -167,7 +170,8 @@ function trapRows({ fired, attacks, outcomes }: TriggerCardState): TrapRow[] {
       outcome: attack.outcome !== 'hit' ? undefined
         : take((o) => o.tokenId === attack.tokenId && !!o.critical === (attack.face === 20)) ?? take((o) => o.tokenId === attack.tokenId),
     }))
-    : fired.attack ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
+    // No row where there is nothing to put in it (a crossing the server had no more to say about).
+    : fired.attack || !(left[0] || fired.fallFt || fired.conditionAlways) ? [] : [{ key: `${fired.id}:d`, name: fired.tokenName, outcome: left[0] }];
   return rows.map((row) => ({ ...row, share: shareOf(row.outcome, row.key, !!fired.spellId) }));
 }
 
@@ -199,8 +203,8 @@ function TrapOutcome({ card, title, gone, dealing: { states, apply }, onClose }:
     <PromptCard
       title={title}
       icon={Bomb}
-      aria-label={`Trigger ${fired.name}, resolved`}
-      lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> set off <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
+      aria-label={`${fired.crossingTurn !== undefined ? title : `Trigger ${fired.name}`}, resolved`}
+      lead={fired.tokenName ? <><Who>{fired.tokenName}</Who> {verbOf(fired)} <What>{fired.name}</What>.</> : <><What>{fired.name}</What> went off.</>}
       note={gone}
       leadAir
       row={rows.length > 0 ? rows.map((row) => {
@@ -325,7 +329,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
             ...triggerParts(null, null, fired.save ? { ability: fired.save.ability, dc: fired.save.dc } : null),
             (fired.conditionAlways ?? fired.condition) && capital((fired.conditionAlways ?? fired.condition)!),
           ].filter(Boolean)}
-          slots={[{ width: PILL_SLOT, node: fired.hidden && <StatusPill size="md" tone="warn" className="w-full justify-center">Hidden</StatusPill> }]}
+          slots={[{ width: PILL_SLOT, node: fired.hidden && <HiddenMark /> }]}
         />
       )}
       primary={{ label: 'Resolve', onClick: () => void answer('resolve'), disabled: busy }}

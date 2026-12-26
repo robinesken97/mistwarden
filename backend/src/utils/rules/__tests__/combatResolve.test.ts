@@ -5,7 +5,7 @@
  * what 0 hit points means. Pure: no database.
  */
 
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, partsAfterReactions, reduceParts, withDisadvantage, withExtraD20, keptD20, saveResult, zeroConsequence, withEffectDice } from '../combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, partsAfterReactions, reduceParts, withDisadvantage, withExtraD20, withModes, keptD20, saveResult, zeroConsequence, withEffectDice } from '../combatResolve';
 import { defendedNpcHit } from '../effects/evaluate';
 
 describe('attackResult', () => {
@@ -134,6 +134,19 @@ describe('what a reaction changes', () => {
     expect(withDisadvantage('1d20+5', true)).toBe('1d20+5');
     expect(withDisadvantage('2d20kh1+5', true)).toBe('1d20+5');
     expect(withDisadvantage('1d1+14', false)).toBe('1d1+14');
+  });
+
+  it.each([
+    ['1d20+5', true, false, '2d20kh1+5'], ['1d20+5', false, true, '2d20kl1+5'], ['2d20kh1+5', true, false, '2d20kh1+5'], ['2d20kl1+5', false, true, '2d20kl1+5'],
+    ['1d20+5', true, true, '1d20+5'], ['2d20kh1+5', false, true, '1d20+5'], ['2d20kl1', true, false, '1d20'], ['2d20kh1', true, true, '1d20'],
+  ])('counts what it is given once with what stands in %s (advantage %s, disadvantage %s)', (expression, adv, dis, after) => {
+    expect(withModes({ expression }, { adv, dis })).toEqual({ expression: after, ...(after.startsWith('1d20') && { settled: true }) });
+  });
+
+  it('gives no mode to a settled d20, to a roll without one, or where there is none to give', () => {
+    expect(withModes({ expression: '1d20', settled: true as const }, { adv: true, dis: false })).toEqual({ expression: '1d20', settled: true });
+    expect(withModes({ expression: '1d1+14' }, { adv: true, dis: false })).toEqual({ expression: '1d1+14' });
+    expect(withModes({ expression: '1d20' }, { adv: false, dis: false })).toEqual({ expression: '1d20' });
   });
 
   it('counts the higher or the lower of an attack\'s d20 and one more: 15 + 5 with a 4 is 9, with an 18 is 23', () => {

@@ -70,6 +70,23 @@ async function stopConcentrating(socket: typeof socketClient, { characterId, tok
   }
 }
 
+/** The id of the notice that offers to end an effect, so that it goes with the effect. */
+export const endsToast = (effectId: string) => `ends:${effectId}`;
+
+/** `ends` of a rage the sheet keeps by hand: no effect row stands for it. */
+export const SHEET_RAGE = 'sheet:rage';
+
+/** The button on a line about an effect that may be over ("End rage"), for the DM and its player. `refused` says why it did not work; one that is over already is what the press asked for. */
+export const endAction = (socket: Pick<typeof socketClient, 'emitEffectEnd' | 'endSheetRage'>, { effect, ends, characterId }: EffectHookEvent & { ends: string }, refused: (why: string) => void): ToastAction => ({
+  label: `End ${effect.toLowerCase()}`,
+  // Two characters may each keep one by hand: a notice of its own for each.
+  toastId: endsToast(ends === SHEET_RAGE ? `${ends}:${characterId}` : ends),
+  onClick: () => {
+    if (ends === SHEET_RAGE && characterId) void socket.endSheetRage(characterId);
+    else void socket.emitEffectEnd(ends, undefined, true).then((answer) => { if (!answer.ok && answer.error !== 'Effect not found') refused(answer.error); });
+  },
+});
+
 /**
  * The DM's button on a turn hook's line, or undefined: the damage of a fall, unless the campaign keeps effects by hand, and the end of
  * a concentration, unless it keeps concentration by hand. `refused` says why it did not work.

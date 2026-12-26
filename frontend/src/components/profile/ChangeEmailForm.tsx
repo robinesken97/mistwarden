@@ -144,7 +144,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           autoComplete="current-password"
         />
       </SettingsField>
-      <div className="flex gap-2 pt-4 *:flex-1">
+      <div className="flex gap-2 pb-3 pt-4 *:flex-1">
         <Button type="button" variant="soft" onClick={close} disabled={saving}>
           Cancel
         </Button>

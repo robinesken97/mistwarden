@@ -14,13 +14,10 @@ import {
   Copy,
   ChevronDown,
   ChevronRight,
-  Upload,
   Shield,
   Heart,
   Footprints,
-  Loader2,
   CircleUserRound,
-  Image as ImageIcon,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -29,7 +26,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
 import { playedGameSystem } from '@/constants/game-systems';
 import type { TokenTemplate, NpcStatBlock, Campaign } from '@/types';
-import { TokenType, AssetType, AssetScope, CampaignRole } from '@/types';
+import { TokenType, AssetType, CampaignRole } from '@/types';
 import type { TokenDisplayMode } from '@/types';
 import StatBlockEditor, { type StatSection } from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
@@ -42,9 +39,7 @@ import { RowGroup } from '@/components/ui/Row';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import { FilterSelect } from './LibraryRow';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { useServerConfigQuery } from '@/hooks/queries';
-import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
-import { assetNameFrom } from '@/utils/assetName';
+import { printedStatBlock } from '@/utils/companionPrinted';
 import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import NumberField from '@/components/ui/NumberField';
@@ -55,6 +50,8 @@ import { AREA_BOX, FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
+import AssetPicker from '@/components/assets/AssetPicker';
+import { extractAssetId } from '@/utils/assetUrl';
 import { Block, Hint } from '@/components/ui/Block';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
@@ -488,7 +485,6 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
   const id = useId();
   const nameFocus = useAutofocusMark();
   const isEdit = !!editingTemplate;
-  const { data: serverConfig } = useServerConfigQuery();
   // The stat block editor interprets a template differently per game system,
   // so this form needs the campaign's system as well as its id.
   const { campaign } = useCampaign();
@@ -509,42 +505,16 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
     editingTemplate?.hp?.max !== undefined ? String(editingTemplate.hp.max) : ''
   );
   const [statBlock, setStatBlock] = useState<NpcStatBlock | null>(
-    (editingTemplate?.statBlock as NpcStatBlock | null) ?? null
+    // As printed: a template made of a grown companion's token is edited as the token is.
+    printedStatBlock((editingTemplate?.statBlock as NpcStatBlock | null) ?? null)
   );
   const [showStatBlock, setShowStatBlock] = useState(false);
   const statSection = useState<StatSection>('stats');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const tokenLimit = getUploadLimit(serverConfig, AssetType.TOKEN);
-    if (file.size > tokenLimit) { setFormError(`Image must be under ${formatUploadLimit(tokenLimit)}`); return; }
 
-    setIsUploading(true);
-    setFormError(null);
-    try {
-      // Fields before the file so the server can name the type if it rejects an
-      // oversize upload mid-stream.
-      const formData = new FormData();
-      formData.append('type', AssetType.TOKEN);
-      formData.append('scope', AssetScope.CAMPAIGN);
-      formData.append('campaignId', campaignId);
-      formData.append('name', assetNameFrom(file.name.replace(/\.[^.]+$/, '')));
-      formData.append('file', file);
-      const { asset } = await api.uploadAsset(formData);
-      setImageUrl(asset.id);
-    } catch (err) {
-      setFormError(apiErrorMessage(err) || 'Failed to upload image.');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
 
   const handleSubmit = async () => {
     if (!name.trim()) { setFormError('Name is required.'); return; }
@@ -598,25 +568,18 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       <EditorField label="Name" htmlFor={`${id}-name`}>
         <input id={`${id}-name`} type="text" {...nameFocus} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className={cn(FIELD_BOX, 'w-full')} />
       </EditorField>
-      <EditorField label="Image">
-        <div className="flex items-center gap-4">
-          {imageUrl ? (
-            <FramedPicture src={api.storedAssetSrc(imageUrl, 'tokens')} alt="Token" className="size-24 shrink-0 rounded-full object-cover border border-ink/20" />
-          ) : (
-            <div className="flex size-24 shrink-0 items-center justify-center rounded-full border border-dashed border-ink/20 bg-fill">
-              <ImageIcon aria-hidden="true" className="size-5 text-ink-muted" />
-            </div>
-          )}
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImageUpload} className="hidden" />
-            <Button type="button" variant="soft" onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="w-full">
-              {isUploading ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : <Upload aria-hidden="true" className="size-4" />}
-              {imageUrl ? 'Change' : 'Upload'}
-            </Button>
-            {imageUrl && <Button type="button" variant="soft" onClick={() => setImageUrl('')} className="w-full text-danger-ink!">Remove</Button>}
-          </div>
-        </div>
-      </EditorField>
+      <Block className="min-w-0">
+        <AssetPicker
+          label="Token image"
+          type={AssetType.TOKEN}
+          campaignId={campaignId}
+          selectedAssetId={extractAssetId(imageUrl)}
+          onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
+          columns={5}
+          searchPlaceholder="Search token images"
+          emptyMessage="No token images yet. Upload one to get started."
+        />
+      </Block>
       <Block>
         <ChoiceSegments label="Token type" value={type} onChange={setType} options={[['object', 'Object'], ['npc', 'NPC'], ['player', 'Player']]} className={SCENE_SEG} />
       </Block>

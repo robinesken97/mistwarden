@@ -14,9 +14,8 @@
  * - `whileInState` leaves out what waits for a state that is off. evaluate.ts
  *   collectModifiers runs it, so every reader of the modifiers follows.
  *
- * Rage is the state `rage` by the name its active effect has on the sheet, so
- * a stored sheet needs no change; what Rage itself does stays where it was
- * (res.ts, turn.ts isRaging, featureTempHp.ts), and counts for nothing while
+ * Rage is the state `rage`, and is on too by the name its active effect has on
+ * a sheet (a stored sheet, one started by hand). It counts for nothing while
  * its holder is unconscious.
  */
 
@@ -43,10 +42,15 @@ export function unconscious(sheet: unknown): boolean {
   return (hp !== null && hp <= 0 && typeof block.maximum === 'number' && block.maximum > 0) || list(rec(sheet).conditions).some((c) => nameKey(c) === 'unconscious');
 }
 
-const INCAPACITATED = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+export const INCAPACITATED = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 /** Whether the sheet or the table's effects on its creature say it cannot act: unconscious, or a condition that includes incapacitated. */
-const incapacitated = (sheet: unknown, applied: readonly Effect[]): boolean => unconscious(sheet)
-  || [...list(rec(sheet).conditions).map(nameKey), ...applied.flatMap((e) => (e.off ? [] : e.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []))))].some((c) => INCAPACITATED.includes(c));
+const incapacitated = (sheet: unknown, applied: readonly Effect[]): boolean => unconscious(sheet) || underAny(INCAPACITATED, sheet, applied);
+/** SRD 5.1, Grappled and Restrained: "speed becomes 0". What else leaves no speed (exhaustion 5) is not read here. */
+const SPEED_ZERO = ['grappled', 'restrained'];
+/** Whether the sheet or the table's effects give one of these conditions. */
+function underAny(names: readonly string[], sheet: unknown, applied: readonly Effect[]): boolean {
+  return [...list(rec(sheet).conditions).map(nameKey), ...applied.flatMap((e) => (e.off ? [] : e.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []))))].some((c) => names.includes(c));
+}
 /** Whether an effect is a Silence (SRD 5.1): what "silenced" can be read from. */
 export const isSilence = (effect: { name?: unknown }): boolean => nameKey(effect.name) === 'silence';
 
@@ -65,7 +69,7 @@ export function stateEffect(definition: Effect): Effect | undefined {
   ];
   return {
     name, source: { ...source }, modifiers: state.condition ? [{ kind: 'condition', condition: state.condition }] : [], duration: { ...state.duration },
-    inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) },
+    inState: { key: state.key, ...(state.ends && { ends: [...state.ends] }) }, ...(state.concentration && { concentration: true }),
     ...(tone && { tone }),
     ...(hooks.length > 0 && { hooks }),
   };
@@ -81,11 +85,12 @@ export function stateEffect(definition: Effect): Effect | undefined {
 export function statesOn({ sheet, applied, defined }: { sheet?: unknown; applied?: readonly Effect[]; defined?: readonly Effect[] }): ReadonlySet<string> {
   const down = unconscious(sheet);
   const out = incapacitated(sheet, applied ?? []);
+  const still = underAny(SPEED_ZERO, sheet, applied ?? []);
   const silenced = (applied ?? []).some((e) => !e.off && isSilence(e)) || list(rec(sheet).activeEffects).some((e) => isSilence(rec(e)));
   const on = new Set<string>();
   const add = (state: { key?: unknown; ends?: unknown } | undefined) => {
     const ends = (by: StateEnd) => list(state?.ends).includes(by);
-    if (typeof state?.key !== 'string' || (down && (state.key === RAGE_STATE || ends('unconscious'))) || (out && ends('incapacitated')) || (silenced && ends('silenced'))) return;
+    if (typeof state?.key !== 'string' || (down && (state.key === RAGE_STATE || ends('unconscious'))) || (out && ends('incapacitated')) || (still && ends('speedZero')) || (silenced && ends('silenced'))) return;
     on.add(state.key);
   };
   for (const effect of applied ?? []) if (!effect.off) add(effect.inState);

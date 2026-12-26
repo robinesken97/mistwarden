@@ -8,7 +8,8 @@
  * one transaction, so it happens once. `automation.effectClock` manual writes nothing: the owner and the DM are told to.
  *
  * The one hook into the rage: `settleFrenzy` runs after every sheet sent (websocket/utils.ts onCharacterUpdated), which is
- * where a Rage on the sheet's active effects ends. Code that ends a rage kept only as a table effect calls it itself.
+ * where a Rage on the sheet's active effects ends, and where a rage of the table's effects ends (services/effectConditions.ts
+ * clearEffectConditions).
  */
 
 import type { Server } from 'socket.io';
@@ -19,11 +20,13 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { readEffects } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { exhaustionLevel, MAX_EXHAUSTION_LEVEL } from '../utils/rules/fifthEdition';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { FRENZY } from './combatCosts';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, say } from './featureTurn';
+import { emitHitPoints } from './sheetHp';
 
 /** End the frenzy of a character that no longer rages, with its level of exhaustion. Never throws. */
 export async function settleFrenzy(io: Server, campaignId: string, characterId: string): Promise<void> {
@@ -49,7 +52,11 @@ export async function settleFrenzy(io: Server, campaignId: string, characterId: 
     if (!done) return;
     await sendEffectsState(io, campaignId);
     await clearEffectConditions(ended);
-    if (done.updated) await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
+    if (done.updated) {
+      await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
+      // The fourth level halves the maximum, the sixth kills.
+      await emitHitPoints(io, campaignId, characterId);
+    }
     await say(io, campaignId, done.character, FRENZY, done.updated
       ? `the rage is over: one level of exhaustion (now ${done.level})`
       : 'the rage is over: one level of exhaustion (apply it by hand)');
@@ -62,6 +69,6 @@ let unhook: (() => void) | null = null;
 export function registerFrenzyHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem }) => {
-    if (gameSystem === 'FIFTH_EDITION') void settleFrenzy(getSocketInstance(), campaignId, characterId);
+    if (gameSystem === 'FIFTH_EDITION') inBackground('frenzy', async () => { await settleFrenzy(getSocketInstance(), campaignId, characterId); });
   });
 }

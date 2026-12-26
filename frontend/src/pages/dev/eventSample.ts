@@ -22,7 +22,7 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 const creature = (tokenId: string, name: string, more: Partial<CombatCreature> = {}): CombatCreature => ({ tokenId, mapId: 'm1', name, ...more });
 
 /** A stored roll, by the real parser with these faces shown in turn. */
-function roll(id: string, minutes: number, who: string, expression: string, faces: Array<[value: number, sides: number]>, more: Partial<DiceRolledEvent>, parts?: DamageRollPart[]): DiceRolledEvent {
+export function roll(id: string, minutes: number, who: string, expression: string, faces: Array<[value: number, sides: number]>, more: Partial<DiceRolledEvent>, parts?: DamageRollPart[]): DiceRolledEvent {
   let at = 0;
   const breakdown = withDamageParts(rollDice(expression, () => { const [value, sides] = faces[at++]; return (value - 0.5) / sides; }), parts);
   return { id, userId: 'u-dm', userName: 'Arlo', characterName: who, expression, result: breakdown.total, breakdown, purpose: null, timestamp: minutesAgo(minutes), secret: false, ...more };

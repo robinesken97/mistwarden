@@ -325,7 +325,7 @@
 @utility input-field {
   /* Cozy Input */
   @apply w-full px-4 py-2 border border-ink-muted/30 rounded-ui
-           bg-fill text-ink placeholder:text-ink-muted
+           bg-surface-dark text-ink placeholder:text-ink-muted
            focus:outline-hidden focus:ring-2 focus:ring-brand focus:border-transparent
            transition-all duration-200;
   /* A finger's height where the primary pointer is coarse; a mouse keeps the field's own. */
@@ -1045,9 +1045,10 @@ select:not([multiple], [size]) {
 .row.row-flush { padding-block: 0; }
 .row.row-off .row-title { color: var(--color-ink-muted); }
 .row.row-off > .row-ring { opacity: .55; }
-/* "and 12 more" under a list: the ring's column without its height. */
-.row.row-more > .row-ring { height: 0; }
-.row.row-lead.row-more > .row-text { min-height: 0; }
+/* "and 12 more", a list's last row: one centred line. */
+.row.row-more > .row-text { min-height: 0; }
+/* Nothing trails it, so no empty column whose gap would push the line left of the middle. */
+.row.row-more { grid-template-columns: minmax(0, 1fr); }
 /* The one hairline rule: over every row that follows a row. A list item that holds a row and its opened details (a library
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
@@ -1121,7 +1122,7 @@ select:not([multiple], [size]) {
 /* A modal's first head, however deep in first parts of its body. */
 [data-modal-head-box] + .group-head, [data-modal-head-box] + * .group-head:first-child:not([data-modal-head-box] + * :not(:first-child) .group-head) { --sub-above: 0rem; }
 /* The group head's own 28 px are the whole gap under the head's line: margins would collapse in a block body and add up in a flex one. */
-[data-modal-head-box]:has(+ .group-head, + * > .group-head:first-child, + * > :first-child > .group-head:first-child) { margin-bottom: 0; }
+[data-modal-head-box]:has(+ .group-head, + * > .group-head:first-child, + * > :first-child > .group-head:first-child, + * > :first-child > :first-child > .group-head:first-child, + * > :first-child > :first-child > :first-child > .group-head:first-child) { margin-bottom: 0; }
 /* The head's tile in a window, as the pixel-checked windows draw it: the step over the fill, radius 8, its symbol 22 px. */
 [data-modal-head-box] [data-title-tile] { background-color: var(--color-fill-on); border-radius: .5rem; }
 [data-modal-head-box] [data-title-tile] > svg { width: 1.375rem; height: 1.375rem; }
@@ -1156,11 +1157,19 @@ select:not([multiple], [size]) {
 .row-list.row-list-ruled { margin-top: 0; }
 /* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
+/* A note under the automation footnote is a paragraph of its own: 12 px of ink under the rule name's descenders. */
+.automation-hint + .hint { margin-top: .25rem; }
 /* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
 [data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
-[data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child { border-top: 0; }
+[data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child > :first-child { border-top: 0; }
 /* A list last over a dialog's footer keeps its last row's air: 16 px from the row's box to the buttons. */
 :has(+ [data-modal-foot]) > .row-list:last-child, .row-list:has(+ [data-modal-foot]) { margin-bottom: 0; }
+/* A list dialog that ends in a row (common/ChangeList ListScroll, the token question's list): 16 px from that row's ink to the buttons, 12 of them the row's own air. */
+:has(> [data-list-scroll]:last-child > .row-group:last-child > ul > li:last-child > :is(.row, [data-row-item]:not([data-open])), > [data-list-rows]) + [data-modal-foot] { padding-top: calc(var(--spacing-u16) - var(--row-air)); }
+/* A closed group head that ends a window over its buttons (npcEditor/FoldHead): its tap area reaches 4 px under the words, the
+   scroller's own padding, not 16, or the scrolled end stands 28 px of ink over the buttons instead of 16. shortcut: the area
+   is 36 px tall there, not 44; the head above stands 40 px away. */
+:has(+ [data-modal-foot]) .group-head:last-child .hit-44::after { top: auto; bottom: -.25rem; height: 2.25rem; transform: translateX(-50%); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
@@ -1324,12 +1333,6 @@ select:not([multiple], [size]) {
   /* A section of one paragraph ("None recorded") is trimmed at both ends. */
   .sheet-col > section > .sheet-title + p:last-child { text-box: trim-both cap alphabetic; }
   .sheet-col > .sheet-ends-in-rows { margin-bottom: calc(-1 * var(--row-air)); }
-  /* The skills' grid: a row is 30 px, 44 on a touch screen (SkillsList ROW), the 12 px pip centred over its 1 px rule: 12 px from the title's line
-     to the first pip; the last row ends on its capitals. */
-  .sheet-ends-in-skills { --skill-row: 1.875rem; }
-  @media (pointer: coarse) { .sheet-ends-in-skills { --skill-row: 2.75rem; } }
-  .sheet-ends-in-skills > .sheet-title + * { margin-top: calc(var(--row-in) - (var(--skill-row) - 1px - .75rem) / 2); }
-  .sheet-col > .sheet-ends-in-skills { margin-bottom: calc((1cap - var(--skill-row)) / 2); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
@@ -1486,8 +1489,6 @@ select:not([multiple], [size]) {
 :is(.row-line, .parts-line) > .library-row-parts { margin-block: -.25rem; }
 /* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line. */
 .parts-line.parts-ink > .library-row-parts:has(svg, [style*="mask-image"]) { margin-bottom: calc(-.25rem + .0688rem); }
-/* A sheet row taller than its ring (ui SheetRow marks it): 12 px of ink under its last line's 18 px symbols as above its name, not 8. shortcut: any symbol in the parts counts. */
-.row-line > .library-row-parts[data-tall]:last-child:has(svg, [style*="mask-image"]) { margin-bottom: 0; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }

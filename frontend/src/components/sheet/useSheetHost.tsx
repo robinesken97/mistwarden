@@ -11,6 +11,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { TabId } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
 import { useAskRoll } from './useAskRoll';
+import { useSheetRollTerms } from './useSheetRollTerms';
 import { useSheetView } from './useSheetView';
 import type { PlayRolls } from '@/components/character/play/usePlayRolls';
 import { useSheetActions, type SheetActionsOptions } from '@/components/character/useSheetActions';
@@ -160,6 +161,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   // Real dice (useSheetView): the actions roll nothing; what the sheet must know is asked for.
   const { realDice } = useSheetView(character.id);
   const asked = useAskRoll();
+  const termsOf = useSheetRollTerms(character);
   const actions = useSheetActions({
     character,
     setCharacter,
@@ -183,24 +185,25 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       })).ok
       : undefined,
     ownsCharacter: !!user && character.userId === user.id,
+    viewerId: user?.id,
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
     rollTotal: canRoll && socket
-      ? async (expression, purpose, damageParts) => {
-        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, sheetId: character.id, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+      ? async (expression, purpose, damageParts, castEventId) => {
+        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, ...termsOf(expression, purpose), castEventId, sheetId: character.id, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
         return secretRolls ? null : total;
       }
       : undefined,
     // A foretold d20 of this character as the roll's d20 (the server takes it out of the sheet), and the d20s of a long rest or a re-roll, secret to the owner and the GM.
     rollForetold: canRoll && socket
       ? (value, expression, purpose) => tableRoll(
-        { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}), foretold: { characterId: character.id, value } },
+        { expression, purpose, ...termsOf(expression, purpose), characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}), foretold: { characterId: character.id, value } },
         (id) => rollFeedback.made(id, purpose || expression),
       )
       : undefined,
     // A feature's die, a granted die or an extra d20 on a roll of this sheet: the server pays and rolls it.
     rollWithDie: canRoll && socket
       ? (use, expression, purpose) => tableRoll(
-        { ...tableDieRoll(character.id, use, expression, purpose), characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+        { ...tableDieRoll(character.id, use, expression, purpose), ...termsOf(expression, purpose), characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
         (id) => rollFeedback.made(id, purpose || expression),
       )
       : undefined,
@@ -258,7 +261,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const handleRoll: SheetRollHandler = (expression, purpose, damageParts, weapon) => {
     rollFeedback.sent();
     return tableRoll(
-      { expression, purpose, damageParts, ...(weapon && { weapon }), ...rollsFor, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+      { expression, purpose, damageParts, ...termsOf(expression, purpose), ...(weapon && { weapon }), ...rollsFor, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
       (id) => rollFeedback.made(id, purpose || expression),
     );
   };
@@ -275,7 +278,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     const result = await rollForResult(socket!, async (roll, onMade) => {
       made = await tableRoll(roll, (id) => { rollFeedback.made(id, purpose || expression); onMade?.(id); });
       return made;
-    }, { expression, purpose, ...rollsFor, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+    }, { expression, purpose, ...termsOf(expression, purpose), ...rollsFor, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
     return { made, result };
   };
 
@@ -287,6 +290,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     character, ownerName, canEdit, showOriginalValues, isGMEditingOtherCharacter, actions,
     onEdit: canEdit ? handleEdit : undefined,
     rollHandler,
+    rollTerms: termsOf,
     onRollForResult: rollHandler ? own?.rollForResult ?? rollForAttack : undefined,
     offersRollMode,
     onClickCapture: own?.onClickCapture ?? rollFeedback.onClickCapture,

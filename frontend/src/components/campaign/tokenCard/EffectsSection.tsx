@@ -12,6 +12,7 @@
 // (AfflictionSteps.tsx), and what the server said to it under the list.
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useState, type ReactNode } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
@@ -19,7 +20,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
 import { CampaignRole, type Token } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { afflictionStep } from '@/constants/afflictions';
@@ -28,7 +29,6 @@ import Button from '@/components/ui/Button';
 import DcPart from '@/components/ui/DcPart';
 import { ABILITY_NAME, mayEscape, useEscape } from '@/components/character/useEscape';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
-import StatusPill from '@/components/ui/StatusPill';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import { zoneRowParts } from '@/components/campaign/map/areaWords';
 import { KIND_RING } from '@/utils/spellKinds';
@@ -39,8 +39,8 @@ import { usePending } from '@/hooks/usePending';
 
 /** The most effects the card lists; the rest are counted in a line under them. */
 export const EFFECTS_SHOWN = 6;
-/** A slot's width: 64 px for Hide and End, 72 where a row of the list says Accept or Decline. */
-const slotFor = (wide: boolean) => (wide ? 72 : 64);
+/** A slot's width: 52 px for Hide and End, so the text keeps its room on a phone; 72 where a row of the list says Accept or Decline. */
+const slotFor = (wide: boolean) => (wide ? 72 : 52);
 
 /** Who put an effect there, by the token or character it came from, as this viewer may name it. */
 function sourceName(view: EffectView, tokens: Record<string, Token>): string | undefined {
@@ -52,13 +52,13 @@ function sourceName(view: EffectView, tokens: Record<string, Token>): string | u
 
 /** The time left, short enough to share line 2 with who and with what: "10 rounds", "1 round"; a clockless effect as the sheet says it ("while concentrating"). */
 function timeLeft(view: EffectView): string {
-  return view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view);
+  return view.remainingRounds !== null ? timeSpan(view.remainingRounds) : effectLeft(view);
 }
 
 /** Line 2 of an effect that hands its creature over (ctrl mock 10): who controls it now, in the accent, and the control's rounds left (else the effect's). */
 function controlParts(view: EffectView, controller: string): ReactNode[] {
   const rounds = view.control?.remainingRounds;
-  return [<span key="by" className="text-brand-ink">{controller}</span>, rounds != null ? `${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : timeLeft(view)];
+  return [<b key="by" className="font-semibold text-ink">{controller}</b>, rounds != null ? `${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : timeLeft(view)];
 }
 
 /** A part of its own, so the token's card, which offers no Escape, asks for no connection. */
@@ -133,6 +133,8 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
           const source = view.effect.source.name;
           // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
           const zone = view.effect.source.kind === 'area';
+          // A condition the area gave names it as `cond:<bond>:<areaId>` (backend areaConditions.ts); a `free` one goes on without it.
+          const areaId = view.effect.source.id?.replace(/^cond:(inside|bound):/, '');
           const step = gmView && interactive && !view.pending ? afflictionStep(view.effect.source.id) : null;
           return (
             <EffectRow
@@ -142,10 +144,10 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
               bare
               name={view.effect.name}
               parts={zone && !view.pending
-                ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
+                ? zoneRowParts(view.effect, by, areas.find((a) => a.id === areaId))
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
                 : [view.effect.escape && !view.pending && <DcPart key="escape" dc={view.effect.escape.dc} ability={view.effect.escape.ability && ABILITY_NAME[view.effect.escape.ability]} />, view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter(Boolean)}
-              chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
+              chips={view.hidden ? <HiddenMark /> : undefined}
               under={interactive && escapes && mayEscape(view) ? <EscapeButton view={view} tokenId={token.id} say={(words) => setSaid({ ...words, tokenId: token.id })} /> : step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
               actions={actionsOf(view)}
               slotWidth={widths}

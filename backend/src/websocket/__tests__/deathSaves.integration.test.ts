@@ -76,7 +76,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
-      campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+      campaignId, name: 'Crypt', fogEnabled: false, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: toJson([token('seen'), { ...token('goblin'), characterId: null, controlledBy: null, type: 'npc' }]),
     },
   })).id;
@@ -197,6 +197,23 @@ describe('deathSave.roll', () => {
     const sent = await updated;
     expect(sent.deathSave).toMatchObject({ d20: result, byHand: true, applied: true });
     expect(await stored()).toMatchObject({ hp: { current: hp }, deathSaves: saves });
+  });
+
+  it('tells the death with the hit points on the third failure', async () => {
+    const owner = await connect('owner');
+    for (const dead of [undefined, true]) {
+      const updated = waitForEvent<HpUpdated>(owner, 'character.hp.updated');
+      owner.emit('deathSave.roll', { characterId, result: 1 });
+      expect(((await updated).hp as { dead?: boolean }).dead).toBe(dead);
+    }
+  });
+
+  it.each([[1, 'Death Saving Throw (typed, natural 1)'], [12, 'Death Saving Throw (typed)']])('writes a %i rolled by hand into the log as a rolled one, marked typed', async (result, purpose) => {
+    const gm = await connect('gm');
+    const owner = await connect('owner');
+    const rolled = waitForEvent(gm, 'dice.rolled');
+    owner.emit('deathSave.roll', { characterId, result });
+    expect(await rolled).toMatchObject({ expression: String(result), result, purpose, label: 'Death Save', characterName: expect.any(String) });
   });
 
   it('rolls the d20 on the server, logged as a roll, and applies it in auto mode', async () => {

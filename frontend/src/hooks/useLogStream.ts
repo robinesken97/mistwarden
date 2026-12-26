@@ -16,7 +16,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import type { LogViewer } from '@/components/campaign/log/eventEntry';
-import { logBlocks } from '@/components/campaign/log/logBlocks';
+import { readLine, sheetBlocks, withLines, type SheetLine } from '@/components/campaign/log/sheetLines';
 import {
   NOTHING_HELD, datedLast, drawnIn, eventArrived, historyCleared, needsRereading, newestRead, nextOf, olderRead, reaches, rollArrived, sinceOf, withinCap,
   type HeldLog,
@@ -378,7 +378,13 @@ export function useLogStream(campaignId: string | undefined) {
     };
   }, [campaign?.memberships, campaign?.characters, targets, userId]);
   const said = useMemo(() => held.messages.map((m) => saidEntry(sentAs[m.id] ?? m.id, m, { ...speakers, notSent })), [held.messages, sentAs, speakers, notSent]);
-  const blocks = useMemo(() => logBlocks(items, viewer, kept, said), [items, viewer, kept, said]);
+  // A sheet's cast stands as its row (sheetLines.ts), not as the message that said it.
+  const casts = useMemo(() => said.flatMap((s): SheetLine[] => {
+    if (s.kind !== 'message' || s.whisper || s.state.kind !== 'sent') return [];
+    const who = s.message.metadata?.sheetName;
+    return typeof who === 'string' && readLine(s.text, who)?.verb === 'casts' ? [{ kind: 'line', key: s.key, who, text: s.text, at: s.at, userId: s.message.userId, keep: true, secret: s.message.metadata?.secret === true }] : [];
+  }), [said]);
+  const blocks = useMemo(() => sheetBlocks(withLines(items, casts), viewer, kept, said), [items, casts, viewer, kept, said]);
 
   const { latest } = state;
   return {

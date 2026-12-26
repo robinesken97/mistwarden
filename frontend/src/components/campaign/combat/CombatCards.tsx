@@ -44,7 +44,7 @@ import type { AbilityKey } from '@/utils/rules/effects/model';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
+const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ink-gap ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
 /** A card's place in the notices: the mock's width, in the middle over a phone's map, at the right edge from 1024 px as the notices are. */
 export const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
 /** "Your save" in a row's status slot: the log's outcome look in the warning ink, no pill (Robin 18.12.). */
@@ -115,6 +115,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
   const roll = () => (realDice ? void byHand() : onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility }));
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
+    : prompt.action ? <>{prompt.by && <><Who>{prompt.by}</Who>&apos;s </>}<What>{actionWords(prompt.action)}</What> asks for a <What>saving throw</What></>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
       : prompt.spell ? <>{cast} strikes you</> : <>You are asked for a <What>saving throw</What></>;
   return (
@@ -123,7 +124,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
       icon={ShieldCheck}
       leadAir
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
-      note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.')}
+      note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : event.onSuccess?.damage === 'full' ? 'A success takes the damage, a fail drops to 0 hit points.' : 'A fail takes the full damage, a success half.')}
       row={(
         <StaticLibraryRow
           symbol={<TokenSymbolAvatar token={token} name={prompt.name} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
@@ -158,8 +159,11 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
 
 // ---- the GM's cards ----
 
-/** What the GM's cards call an event: its spell, else what it is. */
-export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? eventWord(event);
+/** A creature action as the cards call it: without its stat block's note on recharge, uses or cost. */
+const actionWords = (name: string) => name.replace(/\s*\((?=[^)]*(?:Recharge|\/\s*Day|\bCosts?\b))[^)]*\)/gi, '').trim();
+
+/** What the GM's cards call an event: its spell or creature action, else what it is. */
+export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? (event.action ? actionWords(event.action.name) : eventWord(event));
 const eventIcon = (event: CombatEventSent) => (event.spell ? WandSparkles : event.against?.kind === 'ac' ? Sword : Dices);
 
 /** Who does what, with the DC once (Robin 18.12., 05: no row repeats it). An attack's Armor Class stands in the note. */
@@ -168,7 +172,8 @@ function EventLead({ event }: { event: CombatEventSent }) {
   const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
   const save = against?.kind === 'dc';
   const words = event.spell ? <>{who}{who && ' casts '}{WAND}<What>{event.spell.name}</What></>
-    : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
+    : save && event.action ? <>{who}{who && <>&apos;s </>}<What>{actionWords(event.action.name)}</What> asks for a <What>saving throw</What></>
+      : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
       : event.kind === 'heal' ? <>{who ? <>{who} heals </> : 'Healing for '}<What>{listed(event.targets.map((t) => gmName(t.creature)))}</What></>
       : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>{weapon && <>{' with '}<What>{weapon.name}</What></>}</>;
   return <LeadWithDc dc={save ? against.dc : null} ability={save && against.abilities.length === 1 ? against.ability : null}>{words}</LeadWithDc>;
@@ -306,7 +311,7 @@ function effectsOn(event: CombatEventSent, want: (c: CombatConsequence) => boole
 }
 
 /** What an applied event did not put on, for its card and for whether it has one at all. */
-export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event.stage, c));
+export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event, c));
 
 /** "28 [fire] fire damage rolled, half on a passed save." */
 function damageRolled(event: CombatEventSent): ReactNode {
@@ -314,7 +319,7 @@ function damageRolled(event: CombatEventSent): ReactNode {
   return (
     <>
       {event.damage.parts.map((p, i) => <span key={p.type ?? i}>{i > 0 && ' and '}{p.amount} {p.type && <><DamageTypeIcon type={p.type} size={14} className={cn('inline-block', ICON_ON_CAPS_14)} /> {p.type} </>}</span>)}
-      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : ', half on a passed save')}.{' '}
+      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
     </>
   );
 }

@@ -442,6 +442,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
  *   - name: Asset name (optional, defaults to original filename)
  *   - description: Asset description (optional)
  *   - tags: Comma-separated tags (optional)
+ *   - hidden: 'true' keeps a campaign's document from its players until the DM shows it (optional)
  */
 router.post(
   '/upload',
@@ -536,6 +537,12 @@ router.post(
         }
         return res.status(400).json({ error: 'Validation Error', message: DRAWN_MAP_TAG_REFUSAL });
       }
+      if (metadata.value.hidden && !(type === 'DOCUMENT' && assetScope === 'CAMPAIGN')) {
+        if (req.file?.path) {
+          await deleteFile(req.file.path);
+        }
+        return res.status(400).json({ error: 'Validation Error', message: 'Only a document of a campaign can be uploaded hidden' });
+      }
       req.uploadMetadata = metadata.value;
 
       // Set asset metadata on request for file validation. The campaign comes
@@ -585,7 +592,7 @@ router.post(
           req.campaignId
         );
       }
-      const { name, description, tags } = req.uploadMetadata ?? { name: '', description: null, tags: [] };
+      const { name, description, tags, hidden } = req.uploadMetadata ?? { name: '', description: null, tags: [], hidden: false };
       const file = req.file!;
       // What the bytes are (validateFileType), never what the browser said:
       // the export writes this into its archive, and it decides the thumbnail.
@@ -625,6 +632,8 @@ router.post(
           name: name || shortenFileName(originalName, MAX_ASSET_NAME_LENGTH),
           description,
           tags,
+          // With the row itself: a document without a link is every member's to read.
+          ...(hidden && req.campaignId && { campaignLinks: { create: { campaignId: req.campaignId, linkedById: userId, hidden: true } } }),
         },
         select: ASSET_PUBLIC_SELECT,
       });

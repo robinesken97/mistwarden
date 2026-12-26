@@ -9,13 +9,13 @@ import fs from 'fs';
 import path from 'path';
 import type { ZodType } from 'zod';
 import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
-import { EconomySetSchema, ReactionResolveSchema } from '../economy';
-import { InitiativeLairSetSchema, InitiativeRollGroupSchema } from '../initiative';
+import { EconomySetSchema, EconomyUseSchema, ReactionResolveSchema } from '../economy';
+import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeRollGroupSchema } from '../initiative';
 import { BreathOutSchema } from '../suffocating';
 import { UndeadWeaknessSchema } from '../turnUndead';
 import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
-import { ConditionSourceSchema } from '../effects';
-import { FormCharacterSchema, FormStartSchema } from '../transform';
+import { ConditionSourceSchema, EffectEndSchema } from '../effects';
+import { FormCharacterSchema, FormOptionsSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { DoorNoticeSchema } from '../traps';
 import { AreaMoveSchema } from '../movement';
@@ -34,7 +34,7 @@ const SCHEMAS: Record<string, ZodType> = {
   'reaction.resolve': ReactionResolveSchema,
   'character.form.start': FormStartSchema,
   'character.form.revert': FormCharacterSchema,
-  'character.form.options': FormCharacterSchema,
+  'character.form.options': FormOptionsSchema,
   'character.form.view': FormCharacterSchema,
   'token.creature.get': TokenCreatureGetSchema,
   'token.creature.update': TokenCreatureUpdateSchema,
@@ -51,6 +51,9 @@ const SCHEMAS: Record<string, ZodType> = {
   'affliction.advance': AfflictionAdvanceSchema,
   'condition.source': ConditionSourceSchema,
   'economy.set': EconomySetSchema,
+  'economy.use': EconomyUseSchema,
+  'initiative.endTurn': InitiativeEndTurnSchema,
+  'effect.end': EffectEndSchema,
   'door.notice': DoorNoticeSchema,
 };
 

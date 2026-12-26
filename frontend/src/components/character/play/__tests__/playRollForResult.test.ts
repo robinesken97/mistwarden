@@ -21,6 +21,15 @@ describe('usePlayRolls rollForResult', () => {
     expect(result.current.entries).toHaveLength(1);
   });
 
+  it('keeps what the bonus is made of in its own log, where it is known', async () => {
+    const termsOf = (expression: string) => (expression === '1d20+5' ? { terms: [{ label: 'Wisdom', amount: 5, kind: 'ability' as const, key: 'wisdom' }] } : {});
+    const { result } = renderHook(() => usePlayRolls({ ...options, termsOf }));
+    await act(async () => { await result.current.roll('1d20+5', 'Wisdom Save'); await result.current.roll('1d20+6', 'Wisdom Save'); });
+    const terms = (expression: string) => result.current.entries.flatMap((e) => (e.kind === 'roll' && e.roll.expression === expression && e.roll.purpose === 'Wisdom Save' ? [e.roll.terms?.[0].label ?? null] : []));
+    expect(terms('1d20+5')).toEqual(['Wisdom']);
+    expect(terms('1d20+6')).toEqual([null]);
+  });
+
   it('refuses dice the parser cannot roll, as not made', async () => {
     const { result } = renderHook(() => usePlayRolls(options));
     let answer: Awaited<ReturnType<typeof result.current.rollForResult>> | undefined;

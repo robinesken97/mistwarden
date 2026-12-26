@@ -107,6 +107,13 @@ describe('the table\'s effects', () => {
     expect(within(row(show(), 'Shield of Faith')).queryByRole('button', { name: 'End Shield of Faith' })).toBeNull();
   });
 
+  it('counts an attack the creature was handed as help, whatever the spell does to others', () => {
+    const attack = { kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'force' } };
+    useGameStore.setState({ effects: [view('Spiritual Weapon', { effect: { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [attack] } as never })] });
+    show();
+    expect(screen.getByRole('tabpanel').textContent).toMatch(/Helping you.*Spiritual Weapon.*Against you/);
+  });
+
   it('says a proposal waits for the GM, who accepts it or declines it', async () => {
     useGameStore.setState({ effects: [view('Haste', { pending: true, canAccept: true })] });
     const panel = show();
@@ -191,6 +198,18 @@ describe('standing up from Prone', () => {
     const panel = show(lies, gm);
     expect(row(panel, 'Prone').textContent).toContain('Standing up takes 15 ft of movement: not enough left this turn.');
     expect((stand(panel) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  // The play page (/characters/:id/play) has the fight and the sheet's live moves, but no campaign context and no tokens.
+  it('costs the same on the play page, which has no tokens', () => {
+    seat.role = undefined;
+    fight();
+    useGameStore.setState({ tokens: {} });
+    const panel = show(lies, { viewerId: 'ann' }, { ...live(), movementCounted: true });
+    expect(row(panel, 'Prone').textContent).toContain('15 ft to stand up');
+    expect(stand(panel)).toBeTruthy();
+    expect(panel.queryByRole('button', { name: 'Remove Prone' })).toBeNull();
+    expect(offFor()).toBe(true);
   });
 
   it('is the player\'s whom the token names, and nobody\'s Remove or menu takes it off', () => {
@@ -636,6 +655,18 @@ describe('the DM looking through a player\'s eyes', () => {
     useGameStore.setState({ effects: [{ ...shield, hidden: true }, view('Bless')] });
     const panel = show();
     expect(panel.queryByText('Shield of Faith')).toBeNull();
+  });
+
+  it('lists no condition that only a hidden effect gives, which the DM\'s own view marks', () => {
+    const poisoned = { ...aldric, conditions: ['Poisoned', 'Deafened'], hiddenConditions: ['poisoned'] };
+    const panel = show(poisoned);
+    expect(panel.queryByText('Poisoned', { ignore: 'option' })).toBeNull();
+    expect(panel.getByText('Deafened',{ ignore: 'option' })).toBeTruthy();
+    cleanup();
+    useTableChrome.setState({ playerPreview: false });
+    const own = show(poisoned);
+    expect(row(own, 'Poisoned').textContent).toContain('Hidden');
+    expect(row(own, 'Deafened').textContent).not.toContain('Hidden');
   });
 
   it('gives nothing back', async () => {

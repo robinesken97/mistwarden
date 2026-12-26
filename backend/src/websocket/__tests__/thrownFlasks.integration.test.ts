@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import * as diceService from '../../services/dice';
 import { giveOpportunityBack, opportunityOf } from '../../services/reactions';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
@@ -167,6 +168,13 @@ describe('a flask thrown', () => {
     expect(await lob("Alchemist's Fire (flask)", {}, gm)).toMatchObject({ ok: true, warning: "No Alchemist's Fire (flask) left" });
   });
 
+  it('is used up for a player who only controls the character', async () => {
+    await place({ brann: { controlledBy: otherId } });
+    shows(MISSES);
+    expect((await lob('Acid (vial)', {}, other)).ok).toBe(true);
+    expect(await inventory()).toMatchObject({ 'Acid (vial)': 1 });
+  });
+
   it('past 20 feet is refused to a player, told to the DM', async () => {
     await troll('Medium humanoid', { position: { x: 6, y: 1 } });
     expect(await lob('Acid (vial)')).toEqual({ ok: false, error: 'That is 25 ft away, and it is thrown up to 20 ft' });
@@ -200,7 +208,7 @@ describe('a flask thrown', () => {
     const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
     const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
     await setSheet({ inventory: [{ name: 'acid (vial)', notes: 'from the cellar' }] });
-    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, disposition: 'hostile' } });
+    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, controlledBy: null, disposition: 'hostile' } });
     const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
     const { ok, eventId } = await lob('Acid (vial)');
     expect(ok).toBe(true);
@@ -412,5 +420,165 @@ describe('basic poison', () => {
     await swing();
     expect(await coat('Longsword')).toEqual({ ok: false, error: 'The action is used this turn' });
     expect(await inventory()).toMatchObject({ 'Poison, basic (vial)': 2 });
+  });
+});
+
+describe('a shot (SRD 5.1, Ammunition)', () => {
+  const QUIVER = [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 2 }, { name: 'Hand Crossbow' }, { name: 'Crossbow bolts', quantity: 5 }, { name: 'Dagger' }];
+  const shoot = (extra: Extra = {}, socket = player) => swing({ weapon: { name: 'Shortbow' }, weaponAttack: { range: 80, properties: ['ammunition', 'two-handed'] }, ...extra }, socket);
+  const arrows = async () => (((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { inventory: Array<Extra & { name: string }> }).inventory).find((r) => r.name === 'Arrows');
+  beforeEach(async () => { await setSheet({ inventory: QUIVER }); fight('brann', false); });
+
+  it('takes one arrow an attack, one for a request sent twice, and warns where none is left', async () => {
+    const requestId = randomUUID();
+    const first = await shoot({ requestId });
+    expect(first).toMatchObject({ ok: true });
+    expect(await shoot({ requestId })).toMatchObject({ ok: true, eventId: first.eventId });
+    expect(await arrows()).toMatchObject({ quantity: 1, ammoSpent: 1 });
+    expect((await shoot()).warning).toBe('That was the last of the Arrows');
+    expect(await shoot()).toMatchObject({ ok: true, warning: 'No arrows left for Shortbow' });
+    expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
+  });
+
+  it('takes a bolt for the off-hand crossbow, nothing for a melee attack or a dagger thrown', async () => {
+    expect((await shoot({ weapon: { name: 'Hand Crossbow (Off-hand)' }, bonus: 'offHand' })).ok).toBe(true);
+    expect(await inventory()).toMatchObject({ 'Crossbow bolts': 4, Arrows: 2 });
+    await swing();
+    await swing({ weapon: { name: 'Dagger' }, weaponAttack: { range: 60, properties: ['finesse', 'light', 'thrown (20/60)'], thrown: true } });
+    expect(await inventory()).toMatchObject({ Dagger: 1, 'Crossbow bolts': 4, Arrows: 2 });
+  });
+
+  it('offers the arrow in suggest and leaves it by hand', async () => {
+    await automation('auto', { ammoCharges: 'suggest' });
+    const answer = await shoot();
+    expect(answer).toMatchObject({ ok: true, ammo: { characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 } });
+    expect(await arrows()).toMatchObject({ quantity: 2 });
+    expect(await call(player, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' })).toMatchObject({ ok: true, spent: true, left: 1 });
+    await automation('auto', { ammoCharges: 'manual' });
+    expect(await shoot()).not.toHaveProperty('ammo');
+    expect(await arrows()).toMatchObject({ quantity: 1 });
+  });
+
+  it('never takes magic ammunition unasked: it is offered, and taken by Spend', async () => {
+    await setSheet({ inventory: [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 0 }, { name: '+1 Arrows', quantity: 4, bonus: 1 }] });
+    const answer = await shoot();
+    expect(answer).toMatchObject({ ok: true, ammo: { characterId: charId, attack: 'Shortbow', ammoName: '+1 Arrows', left: 4 } });
+    expect(await inventory()).toMatchObject({ '+1 Arrows': 4 });
+    expect(await call(player, 'dice.roll', { expression: '17', kind: 'attack', purpose: 'Shortbow Attack (typed)', characterId: charId, shot: { characterId: charId, attack: 'Shortbow' } })).toMatchObject({ ok: true, ammo: { ammoName: '+1 Arrows' } });
+    expect(await inventory()).toMatchObject({ '+1 Arrows': 4 });
+    expect(await call(player, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' })).toMatchObject({ ok: true, spent: true, ammoName: '+1 Arrows', left: 3 });
+  });
+
+  it('tells another who controls the token nothing of the ammunition', async () => {
+    const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
+    fight();
+    const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Nils', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Nils', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
+    await place({ brann: { controlledBy: otherId }, mira: { characterId: guard.id, hp: null, statBlock: null, controlledBy: null, disposition: 'hostile' } });
+    // Answered before anything is rolled, as a card waits: the last arrow goes, and the other is not told of it.
+    await setSheet({ inventory: [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 1 }] });
+    // Each card is skipped and its attack waited out, so nothing of it reaches the next test.
+    const skipped = async () => {
+      const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
+      const shot = await shoot({}, other);
+      expect(shot).toMatchObject({ ok: true });
+      await call(gm, 'reaction.resolve', { id: (await card).id, choice: 'skip' });
+      for (let i = 0; i < 60 && (await stored(shot.eventId!)).stage !== 'applied'; i++) await new Promise((r) => setTimeout(r, 50));
+      return shot;
+    };
+    expect(JSON.stringify(await skipped())).not.toMatch(/arrow/i);
+    for (let i = 0; i < 60 && (await arrows())!.quantity !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+    await automation('auto', { ammoCharges: 'suggest' });
+    await setSheet({ inventory: QUIVER });
+    fight();
+    expect(await skipped()).not.toHaveProperty('ammo');
+    await place({ brann: { controlledBy: otherId } });
+    fight();
+    expect(await shoot({}, gm)).toHaveProperty('ammo');
+  });
+
+  /** The offers each member's socket is pushed while `act` runs. */
+  const offersIn = async (act: () => Promise<unknown>) => {
+    const offers: Array<[string, unknown]> = [];
+    const heard = ([['gm', gm], ['player', player], ['other', other]] as const).map(([who, socket]) => {
+      const on = (offer: unknown) => { offers.push([who, offer]); };
+      socket.on('ammo.offer', on);
+      return () => socket.off('ammo.offer', on);
+    });
+    await act();
+    for (let i = 0; i < 20 && offers.length < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    // What a member was sent before this answer has arrived by it.
+    for (const socket of [gm, player, other]) await call(socket, 'item.ammo.recover', { characterId: 'none' });
+    heard.forEach((off) => off());
+    return offers.sort(([a], [b]) => a.localeCompare(b));
+  };
+  const OFFER = () => ({ characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 });
+
+  it('offers the arrow of an attack by another who controls the token to its player and the DM, who alone may take it', async () => {
+    const spend = (socket = other) => call(socket, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' });
+    const refused = { ok: false, error: 'You do not have permission to use this character\'s items' };
+    await automation('auto', { ammoCharges: 'suggest' });
+    await place({ brann: { controlledBy: otherId } });
+    expect(await spend()).toEqual(refused);
+    expect(await offersIn(async () => {
+      const answer = await shoot({}, other);
+      expect(answer).toMatchObject({ ok: true });
+      expect(answer).not.toHaveProperty('ammo');
+    })).toEqual([['gm', OFFER()], ['player', OFFER()]]);
+    expect(await spend()).toEqual(refused);
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    expect(await spend(player)).toMatchObject({ ok: true, spent: true, left: 1 });
+    // Its own player's attack is answered with the offer, and nobody is sent another.
+    await place();
+    expect(await offersIn(async () => { expect(await shoot()).toHaveProperty('ammo'); })).toEqual([]);
+  });
+
+  it('gives the arrow back where an attack is refused at its roll', async () => {
+    // The dice service refuses the roll, after the arrow left the quiver.
+    const roll = jest.spyOn(diceService, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'No dice' });
+    try { expect(await shoot()).toEqual({ ok: false, error: 'The attack could not be rolled' }); } finally { roll.mockRestore(); }
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+  });
+
+  it('gives the arrow back where the attack waited on a reaction card and could not be rolled then', async () => {
+    const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
+    const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
+    fight();
+    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, controlledBy: null, disposition: 'hostile' } });
+    const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
+    expect((await shoot()).ok).toBe(true);
+    expect(await arrows()).toMatchObject({ quantity: 1, ammoSpent: 1 });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Extra[]).filter((t) => t.id !== 'troll')) } });
+    await call(gm, 'reaction.resolve', { id: (await card).id, choice: 'skip' });
+    for (let i = 0; i < 60 && (await arrows())!.quantity !== 2; i++) await new Promise((r) => setTimeout(r, 50));
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+  });
+
+  it('takes one for an attack rolled with no target, typed too, and for no other roll', async () => {
+    const roll = (extra: Extra = {}, socket = player) => call(socket, 'dice.roll', { expression: '1d20+5', kind: 'attack', purpose: 'Shortbow Attack', characterId: charId, shot: { characterId: charId, attack: 'Shortbow' }, ...extra });
+    expect(await roll()).toMatchObject({ ok: true });
+    expect(await roll({ expression: '17' })).toMatchObject({ ok: true, warning: 'That was the last of the Arrows' });
+    expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
+    await setSheet({ inventory: QUIVER });
+    await roll({ kind: 'damage' });
+    await roll({ shot: undefined });
+    await roll({}, other);
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    // Whoever controls the character fires its arrows, and is told no count.
+    await place({ brann: { controlledBy: otherId } });
+    const theirs = { characterId: undefined, tokenId: 'brann' };
+    await roll(theirs, other);
+    expect(await roll(theirs, other)).toEqual({ ok: true, id: expect.any(String) });
+    expect(await arrows()).toMatchObject({ quantity: 0, ammoSpent: 2 });
+    await setSheet({ inventory: QUIVER });
+    await automation('auto', { ammoCharges: 'suggest' });
+    expect(await offersIn(async () => { expect(await roll(theirs, other)).toEqual({ ok: true, id: expect.any(String) }); })).toEqual([['gm', OFFER()], ['player', OFFER()]]);
+    // A token they are not sent gives no control: a hidden one, or one left on the table's layer as their own creature is on the spirits'.
+    await automation('auto');
+    const unsent: Array<Record<string, Extra>> = [{ brann: { controlledBy: otherId, visible: false } }, { brann: { controlledBy: otherId }, mira: { layer: 'spirit' } }];
+    for (const tokens of unsent) {
+      await place(tokens);
+      expect(await roll({ characterId: undefined }, other)).toMatchObject({ ok: true });
+      expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+    }
   });
 });

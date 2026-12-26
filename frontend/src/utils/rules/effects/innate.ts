@@ -24,8 +24,8 @@ export interface InnateSpell {
   source: string;
   /** The spell's name; null while a pick is not made. */
   spell: string | null;
-  /** The level it is cast at; 0 for a cantrip. */
-  level: number;
+  /** The level it is cast at; 0 for a cantrip. Absent where the mapping stores none (older versions, the at-will options): the spell's own, by name. */
+  level?: number;
   concentration: boolean;
   /** The casting ability of its DC and attack; the sheet's own where absent. */
   ability?: AbilityKey;
@@ -61,7 +61,7 @@ export function innateSpells(sheet: unknown, mods: readonly SourcedModifier[] = 
     const max = m.uses ? Math.max(0, formulaValue(m.uses.max, sheet)) : 0;
     if (m.uses && max < 1) return []; // a count of none casts nothing
     return [{
-      key, source: source.name, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level ?? 0, concentration: m.concentration === true,
+      key, source: source.name, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level, concentration: m.concentration === true,
       ...(m.ability && { ability: m.ability }),
       ...(m.class && { class: m.class }),
       ...(m.uses && { uses: { max, used: Math.min(max, stored[key]?.used ?? 0), recharge: m.uses.recharge } }),

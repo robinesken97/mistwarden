@@ -36,12 +36,14 @@ interface UseMeasureToolsArgs {
   onPlace?: (anchor: AoEAnchor, aim: { x: number; y: number } | null) => void;
   /** The template is an action's area, chosen as its target: a press places it whatever Place for everyone says. */
   placing?: boolean;
+  /** Place for everyone as it stands until the viewer switches it. */
+  persistByDefault?: boolean;
 }
 
 const sameSquare = (a: Square, b: Square) => a.x === b.x && a.y === b.y;
 
 export function useMeasureTools({
-  isGM, markDirty, measuresFromToken = () => false, picksUpAt = () => false, holdsToken = () => false, onPlace, placing = false,
+  isGM, markDirty, measuresFromToken = () => false, picksUpAt = () => false, holdsToken = () => false, onPlace, placing = false, persistByDefault = false,
 }: UseMeasureToolsArgs) {
   const [measureTool, setMeasureTool] = useState<'ruler' | 'aoe' | null>(null);
   const showRuler = measureTool === 'ruler';
@@ -71,7 +73,8 @@ export function useMeasureTools({
   // The panel's Place for everyone: a press places a stored area (onPlace)
   // instead of only showing the template here. A cone or a line takes two:
   // the first pins it, the second aims and places it.
-  const [aoePersist, setAoEPersist] = useState(false);
+  const [persistChoice, setAoEPersist] = useState<boolean | null>(null);
+  const aoePersist = persistChoice ?? persistByDefault;
   // Whether Alt is down, read off each mousemove so the un-pinned preview shows
   // what a click would actually place. Taking it from the event rather than
   // keydown/keyup means it self-corrects if the window loses focus mid-press.

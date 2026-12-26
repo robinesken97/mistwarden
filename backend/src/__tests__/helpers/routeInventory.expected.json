@@ -1132,6 +1132,7 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -1142,6 +1143,7 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -1216,6 +1218,7 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -1226,6 +1229,7 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -1236,6 +1240,29 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/downtime/preview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/downtime/apply",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -3249,6 +3276,11 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/travel",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/downtime",
       "route": false
     },
     {

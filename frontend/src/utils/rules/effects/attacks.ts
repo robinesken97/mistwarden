@@ -34,7 +34,7 @@ import { isNet } from '../worldRules';
 import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../spellAbility';
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
-import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type WeaponMark, type When } from './model';
+import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type SweepReach, type WeaponMark, type When } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
 // ---------------------------------------------------------------------------
@@ -466,13 +466,15 @@ export interface AttackDamagePart { label: string; expression: string; type: Dam
  * (`effectId`) once the attack hits (Branding Smite). The stored row's `damageRoll`
  * never holds a rider: it stays the weapon's alone.
  */
-export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number } = {}): { expression: string; parts: AttackDamagePart[]; spent: AttackRider[] } {
+export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'> & { damageParts?: ReadonlyArray<{ expression: string; type: string | null }> }, options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number } = {}): { expression: string; parts: AttackDamagePart[]; spent: AttackRider[] } {
   const weaponType = readDamageType(attack.damageType);
   const crit = (e: string) => (options.critical ? critExpression(e) : e);
   const riders = attack.riders.filter((r) => (options.on?.[r.name] ?? r.on) && 'expression' in r.damage);
   const parts: AttackDamagePart[] = [
     // The extra dice (critDiceOf) are the weapon's own, so on its part only.
     { label: attack.name, expression: options.critical ? critExpression(attack.damageRoll, options.critDice) : attack.damageRoll, type: weaponType },
+    // A transformation's "plus ... damage" (rules/transform.ts formAttacks): the parts after the first, which `damageRoll` is.
+    ...(attack.damageParts ?? []).slice(1).map((p) => ({ label: attack.name, expression: crit(p.expression), type: readDamageType(p.type) ?? weaponType })),
     ...riders.map((r) => ({ label: r.name, expression: crit((r.damage as RiderDamage).expression.slice(1)), type: r.type ?? weaponType })),
   ];
   return {
@@ -582,7 +584,7 @@ export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
 }
 
 /** An option offered on an attack: the name of the feature or feat it comes from, and what it does while on. */
-export interface AttackOptionOffer { name: string; toHit: number; damage: number; reckless: boolean }
+export interface AttackOptionOffer { name: string; toHit: number; damage: number; reckless: boolean; /** One attack against each creature near, for the whole action. */ sweep?: SweepReach }
 
 /**
  * The options the sheet's `attackOption` modifiers offer on this attack, each once by source, all off until the player
@@ -592,7 +594,7 @@ export function attackOptions(attack: OptionAttack, mods: readonly SourcedModifi
   const out: AttackOptionOffer[] = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'attackOption' || !attackFits(attack, m.on) || (m.proficient && attack.proficient === false) || out.some((o) => o.name === source.name)) continue;
-    out.push({ name: source.name, toHit: m.toHit ?? 0, damage: m.damage ?? 0, reckless: m.reckless === true });
+    out.push({ name: source.name, toHit: m.toHit ?? 0, damage: m.damage ?? 0, reckless: m.reckless === true, ...(m.sweep && { sweep: m.sweep }) });
   }
   return out;
 }

@@ -20,6 +20,7 @@ import SceneConditions from './SceneConditions';
 import type { GridType } from '@/utils/tokenCentre';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
+import { ScrollBody } from '@/components/ui/Modal';
 import { extractAssetId } from '@/utils/assetUrl';
 import { cn } from '@/utils/cn';
 import MapGridPreview from './MapGridPreview';
@@ -372,7 +373,8 @@ export default function EditMapModal({
               />
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
+            {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
+            <ScrollBody className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
                   {error}
@@ -380,15 +382,15 @@ export default function EditMapModal({
               )}
 
               <Block>
-                <BlockHeader tone="sub" className="mt-3!">Pictures</BlockHeader>
+                <BlockHeader tone="sub">Pictures</BlockHeader>
                 <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
                 tile
                 label="Map image"
                 type={AssetType.MAP}
-                allowUpload={false}
                 searchPlaceholder="Search maps"
-                emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                 selectedAssetId={mapAssetId}
                 onSelect={handleMapAssetSelect}
               />
@@ -398,9 +400,9 @@ export default function EditMapModal({
                 label="Spirit layer image"
                 optional
                 type={AssetType.MAP}
-                allowUpload={false}
                 searchPlaceholder="Search maps"
-                emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
               />
@@ -410,9 +412,9 @@ export default function EditMapModal({
                   label="Night picture"
                   optional
                   type={AssetType.MAP}
-                  allowUpload={false}
                   searchPlaceholder="Search maps"
-                  emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                  emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                   selectedAssetId={nightAssetId}
                   onSelect={(asset) => { nightTouched.current = true; setNightAssetId(asset?.id ?? null); }}
                 />
@@ -434,7 +436,7 @@ export default function EditMapModal({
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
+              <div className="relative grid grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-x-12 sm:before:absolute sm:before:inset-y-0 sm:before:left-1/2 sm:before:w-px sm:before:bg-hairline">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
@@ -654,7 +656,7 @@ export default function EditMapModal({
 
               <SceneConditions campaignId={campaignId} map={map} />
 
-            </div>
+            </ScrollBody>
 
     </Modal>
   );

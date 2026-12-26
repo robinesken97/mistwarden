@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25: the Dashboard tab of the Admin page, out of pages/AdminPage.
 /** What runs on this server: the counts, the health of its parts and its uploads by type. */
 
+import WarningCard from '@/components/admin/WarningCard';
 import { useState, useEffect, useCallback } from 'react';
 import { BarChart3, BookOpen, ChevronRight, HardDrive, Layers, Shield } from 'lucide-react';
 import { useLiveConnectionCheck } from '@/hooks/useLiveConnectionCheck';
@@ -79,16 +80,12 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
         <>
           {/* No per-user storage quota is enforced: this warning is the check, before uploads, backups or the database fail. */}
           {uploads?.warning && (
-            <div role="alert" aria-label="Disk nearly full" className="mt-4 flex gap-3 rounded-ui border border-danger/50 bg-fill px-4 py-4">
-              <HardDrive className="size-5 shrink-0 text-danger-ink" aria-hidden="true" />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-danger-ink">The disk that holds your uploads is {uploads.usedPercent}% full ({formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free).</p>
-                <p className="mt-2 text-sm text-ink-muted">
-                  When it fills, uploads fail, and backups and the database stop working too if they are on the same disk.
-                  Delete files nobody needs from the Assets tab, delete old backups, or move the uploads folder to a larger disk.
-                </p>
-              </div>
-            </div>
+            <WarningCard role="alert" aria-label="Disk nearly full" className="mt-4" icon={HardDrive}
+              title={`The disk that holds your uploads is ${uploads.usedPercent}% full (${formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free).`}
+            >
+              When it fills, uploads fail, and backups and the database stop working too if they are on the same disk.
+              Delete files nobody needs from the Assets tab, delete old backups, or move the uploads folder to a larger disk.
+            </WarningCard>
           )}
           <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
             {/* The figures take the leading slot as a column of their own width (rules §2), 56 px, 72 for a size such as "590.0 MB";
@@ -110,28 +107,28 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
               <HealthCard health={health} failed={healthFailed} answers={healthAnswers} />
               {stats && stats.assetBreakdown.length > 0 && (
                 <RowGroup title="Assets by type" icon={Layers} headAs="h2">
-                  <table className="w-full text-sm text-ink tabular-nums">
+                  <table className="w-full text-sm leading-3 text-ink tabular-nums">
                     <thead className="text-ink-muted">
                       <tr className="border-b border-hairline">
                         <th scope="col" className="pb-3 text-left font-normal [text-box:trim-both_cap_alphabetic]">Type</th>
-                        <th scope="col" className="w-20 pb-3 text-right font-normal [text-box:trim-both_cap_alphabetic]">Count</th>
-                        <th scope="col" className="w-24 pb-3 text-right font-normal [text-box:trim-both_cap_alphabetic]">Storage</th>
+                        <th scope="col" className="w-20 pb-3 text-center font-normal [text-box:trim-both_cap_alphabetic]">Count</th>
+                        <th scope="col" className="w-24 pb-3 text-center font-normal [text-box:trim-both_cap_alphabetic]">Storage</th>
                       </tr>
                     </thead>
                     <tbody>
                       {stats.assetBreakdown.map((row) => (
                         <tr key={row.type} className="border-b border-hairline">
                           <td className="py-3">{typeName(row.type)}</td>
-                          <td className="text-right">{row.count}</td>
-                          <td className="text-right">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
+                          <td className="text-center">{row.count}</td>
+                          <td className="text-center">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot className="font-bold">
                       <tr>
                         <td className="py-3">Total</td>
-                        <td className="text-right">{stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}</td>
-                        <td className="text-right">{formatFileSize(stats.totalStorageBytes, ADMIN_SIZES)}</td>
+                        <td className="text-center">{stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}</td>
+                        <td className="text-center">{formatFileSize(stats.totalStorageBytes, ADMIN_SIZES)}</td>
                       </tr>
                     </tfoot>
                   </table>
@@ -186,9 +183,9 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   const api: PartState = health || failed?.reachedServer ? 'working' : failed ? 'down' : 'not known';
   const database = health?.services.database;
   const parts: [string, PartState][] = [
-    ['API', api],
-    ['DB', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known'],
-    ['WS', live],
+    ['Server', api],
+    ['Database', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known'],
+    ['Live connection', live],
   ];
   const status = !health
     ? failed ? 'Unknown' : 'Checking.'
@@ -209,12 +206,12 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   return (
     <RowGroup title="Health" icon={Shield} headAs="h2">
       <Row title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
-        trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `WS: ${PART_TEXT[heard]}` : ''}</span></>} />
+        trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `Live connection: ${PART_TEXT[heard]}` : ''}</span></>} />
       {parts.map(([label, state]) => (
         <Row
           key={label}
           title={label}
-          line={label === 'WS' && guide ? (live === 'down' ? 'Tables cannot connect.' : 'Tables work, but slower.') : undefined}
+          line={label === 'Live connection' && guide ? (live === 'down' ? 'Tables cannot connect.' : 'Tables work, but slower.') : undefined}
           trailing={word(PART_TEXT[state], PART_COLOUR[state])}
         />
       ))}

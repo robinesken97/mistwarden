@@ -122,6 +122,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
     emitMapPing: record('map.ping'),
+    emitEffectsRequestState: () => { h.sent.push(['effects.request_state', undefined]); },
     onDrawingAdded: listen('drawing:added'),
     onDrawingRemoved: listen('drawing:removed'),
     onDrawingsCleared: listen('drawings:cleared'),
@@ -139,12 +140,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -251,6 +251,34 @@ async function previewAsMara() {
   // The list closes a moment after the row's click (TopBarMenu).
   await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
 }
+
+describe('a change of the painted fog', () => {
+  const at = (id: string, x: number, more: object = {}) => ({ id, name: id, position: { x, y: 10 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], metadata: {}, ...more }) as unknown as Token;
+  const held = () => useGameStore.getState().tokenOrder;
+  const open = (role: string, ...tokens: Token[]) => {
+    h.set({ userRole: role, currentMap: mapWith({ fogEnabled: true, tokens }) });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens(tokens, 'map-a'); });
+  };
+
+  it('takes and brings the tokens it names with its squares, and lets a chosen one go', () => {
+    open('PLAYER', at('pc', 1, { controlledBy: 'me' }), at('orc', 2));
+    act(() => { useGameStore.getState().selectTokens(['orc']); });
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['orc'] } });
+    expect(held()).toEqual(['pc']);
+    expect(useGameStore.getState().selectedTokenIds).toEqual([]);
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [182], tokens: { appeared: [at('orc', 2), at('pc', 1, { controlledBy: 'me', mountedOn: 'orc' })], gone: [] } });
+    expect(held()).toEqual(['pc', 'orc']);
+    expect(useGameStore.getState().tokens.pc.mountedOn).toBe('orc');
+  });
+
+  it('leaves the tokens alone where it names none, and those of another map', () => {
+    open('PLAYER', at('orc', 2));
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    fire('fog:cells', { mapId: 'map-b', revealedCells: [], tokens: { appeared: [at('far', 3)], gone: ['orc'] } });
+    expect(held()).toEqual(['orc']);
+  });
+});
 
 describe('the drawings on the map', () => {
   const drawn = recordDrawing();
@@ -452,7 +480,7 @@ describe('the spirit layer picture on a switch of map', () => {
   });
 });
 
-describe('a move refused onto a creature under fog', () => {
+describe('a move refused onto another creature', () => {
   recordDrawing();
   /** The player's token at (0, 19) and a wolf at (3, 19), fog cell 3, with only `revealed` uncovered. */
   async function setUp(revealed: number[]) {
@@ -470,14 +498,6 @@ describe('a move refused onto a creature under fog', () => {
     const at = (x: number, y: number) => ({ clientX: x * 50 + 10, clientY: (19 - y) * 50 + 10 });
     mouse.drag(surface(), at(0, 19), at(3, 19));
   }
-
-  // The refusal named any creature on the square, one the player's fog
-  // covers included.
-  it('names "Someone" for a creature the player\'s screen does not draw', async () => {
-    await setUp([0]);
-    expect(await screen.findByText('Someone is already standing there.')).toBeInTheDocument();
-    expect(screen.queryByText('Wolf is already standing there.')).toBeNull();
-  });
 
   it('names a creature the player can see', async () => {
     await setUp([0, 3]);

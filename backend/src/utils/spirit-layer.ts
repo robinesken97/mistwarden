@@ -3,10 +3,11 @@ import { createHash } from 'crypto';
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeenToken, carriedLightCounts, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
+import { isSeenToken, carriedLightCounts, darknessBlinds, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
 import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
+import type { Side } from './rules/effects/aura';
 import { tokenSentTo, hiddenByInvisibility } from './tokenMask';
 import type { CharacterHpInfo } from './characterHp';
 import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditions';
@@ -223,7 +224,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
  * 
  * - GM always sees all tokens on both layers
  * - Players/spectators only see spirit layer tokens when spirit visibility is enabled
- * - Hidden tokens (visible: false) are only visible to the GM
+ * - Hidden tokens (visible: false) are only visible to the GM, and so are those under the map's painted fog (`cover`)
  *
  * @param tokens - Raw token array from the map
  * @param userRole - The user's stored campaign role: `'GM'`, `'PLAYER'` or `'SPECTATOR'`
@@ -261,13 +262,13 @@ export async function getSpiritVisibilityAcrossCampaigns(
  *   recipient is shown them, they go with the token (`sheetIdSent.hpOf`), as
  *   on one that keeps its own. Mistwarden, 2026-12-25.
  */
-export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false, sheetIdSent: SheetIdSent = NO_SHEET_IDS): Token {
+export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false, sheetIdSent: SheetIdSent = NO_SHEET_IDS, sides?: SightFrame['sides']): Token {
   // Revealed: an obscured token the GM shows this one player as it is.
   const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
   const own = userId !== undefined && token.controlledBy === userId;
   const named = !!token.characterId && sheetIdSent(token.characterId) && (sheetIdSent.owns?.(token.characterId) ? 'owner' : true);
   const hp = !own && named !== 'owner' && token.nameHidden === true && token.characterId && (named || token.showHpBar === true) ? sheetIdSent.hpOf?.(token.characterId) : null;
-  return tokenSentTo(hp ? { ...token, hp, showHpBar: true } : token, own, mountSent, revealed, named);
+  return tokenSentTo(hp ? { ...token, hp, showHpBar: true } : token, own, mountSent, revealed, named, sides);
 }
 
 /**
@@ -315,13 +316,29 @@ export async function canActOnTokenPlane(
   return getSpiritVisibility(campaignId, userId);
 }
 
+/**
+ * What a map's painted fog keeps from a member who is no GM, by where a token stands (services/fogCover.ts fogCoverOf).
+ * `controller`: the member's id as a controller (viewerIdFor); `userId`: as the owner of characters. Asked first by every
+ * filter below, so that no caller can leave it out unseen.
+ */
+export interface FogCover {
+  covers(token: Pick<Token, 'position' | 'size' | 'controlledBy' | 'characterId'>, controller: string | undefined, userId: string | undefined): boolean;
+  /** Whether a token is a player's character, whom the party knows wherever it stands (services/fogCover.ts partyKnown). */
+  isParty?(token: Pick<Token, 'type' | 'disposition' | 'controlledBy' | 'characterId'>): boolean;
+}
+/** A map without painted fog, or tokens it has been asked about already. */
+export const NO_COVER: FogCover = { covers: () => false };
+
 export function filterTokensByRole(
+  cover: FogCover,
   tokens: unknown,
   userRole: string,
   spiritVisible: boolean,
   userId?: string,
   /** Whose sheets' ids the tokens may carry (tokenForRecipient); left out, none. Callers that only ask whether a token is sent need not. */
-  sheetIdSent: SheetIdSent = NO_SHEET_IDS
+  sheetIdSent: SheetIdSent = NO_SHEET_IDS,
+  /** The map's (SightFrame), for whom invisibility hides a creature from: needed where the tokens' sight is asked next (filterTokensByLighting, playerSightOnLitMap). Left out, too much is hidden. */
+  sides?: SightFrame['sides']
 ): Token[] {
   const tokensArray = (Array.isArray(tokens) ? tokens : []) as Token[];
 
@@ -330,6 +347,9 @@ export function filterTokensByRole(
     return tokensArray;
   }
 
+  // Only the fields this recipient may see of each; a spectator is
+  // nobody's controller, whatever the tokens say.
+  const viewer = viewerIdFor(userRole, userId);
   const visibleTokens = tokensArray.filter((token) => {
     // Players only see tokens on their currently active layer:
     // - Spirit layer visible (player is in spirit realm): only spirit tokens
@@ -342,15 +362,13 @@ export function filterTokensByRole(
       return false;
     }
 
-    return true;
+    // And one under the map's painted fog, as if it were hidden.
+    return !cover.covers(token, viewer, userId);
   });
 
-  // Then only the fields this recipient may see of each; a spectator is
-  // nobody's controller, whatever the tokens say.
-  const viewer = viewerIdFor(userRole, userId);
   // A rider names its mount only to those sent the mount as well.
   const sent = new Set(visibleTokens.map((token) => token.id));
-  return visibleTokens.map((token) => tokenForRecipient(token, viewer, !!token.mountedOn && sent.has(token.mountedOn), sheetIdSent));
+  return visibleTokens.map((token) => tokenForRecipient(token, viewer, !!token.mountedOn && sent.has(token.mountedOn), sheetIdSent, sides));
 }
 
 /**
@@ -385,7 +403,11 @@ export function filterTokensByLighting(
   globalIllumination = false
 ): Token[] {
   if (!lightingEnabled) return tokens;
-  const sight = playerSightOnLitMap(tokens, playerUserId, walls, map, lights, globalIllumination);
+  return inSight(tokens, playerSightOnLitMap(tokens, playerUserId, walls, map, lights, globalIllumination));
+}
+
+/** The tokens a sight on a lit map sees, each as it is sent then. */
+function inSight(tokens: Token[], sight: PlayerSight): Token[] {
   const seen = tokens.filter((t) => sight.seesToken(t));
   // A rider in sight whose mount is not names no mount, as in filterTokensByRole.
   const seenIds = new Set(seen.map((t) => t.id));
@@ -539,9 +561,10 @@ export interface PlayerSight {
  * `borneAt` gives the darkness and the fog with the areas that follow this token about another place, or null where none
  * does: a token asked about where a drag has it takes its cloud along. `bearers`: the tokens whose darkness and fog
  * count, where that is not the tokens handed in: what the server decides for itself knows of hidden ones too.
+ * `sides`: those of invisible creatures whose token does not say it (services/sides.ts sidesForSight).
  */
 export type SightAreas = { magicalDarkness?: readonly DarknessOutline[]; heavilyObscured?: readonly FogArea[] };
-export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; bearers?: ReadonlySet<string>; areaLights?: readonly AreaLight[] };
+export type SightFrame = GridFrame & SightAreas & { borneAt?: (tokenId: string, centre: RulePoint) => SightAreas | null; bearers?: ReadonlySet<string>; areaLights?: readonly AreaLight[]; sides?: ReadonlyMap<string, Side> };
 
 /** What these tokens look through on a map, and the lights that count for them: the geometry playerSightOnLitMap and tokenSightOnLitMap share. */
 function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: SightFrame, lights: unknown) {
@@ -608,7 +631,7 @@ function sightScene(looking: Token[], tokens: Token[], walls: unknown, map: Sigh
     if (t.light?.enabled !== true) continue;
     const at = tokenCentre(t, map);
     // "Own" as the client counts it: a bearer that looks through something.
-    if (!carriedLightCounts(looking.includes(t), at, viewers, inside, hiddenByInvisibility(t), dark)) continue;
+    if (!carriedLightCounts(looking.includes(t), at, viewers, inside, hiddenByInvisibility(t, map.sides), dark)) continue;
     carriedLits.push(litOf({ ...t.light, ...at }, wallsKeyOf(wallSegs), wallSegs, mapWidthPx, mapHeightPx, gridSize));
   }
   // Lights spell areas shed: at a place of their own, so every viewer counts them as a map light.
@@ -668,8 +691,8 @@ export function playerSightOnLitMap(
       if (t.controlledBy === playerUserId) return true;
       const at = tokenCentre(t, map);
       const there = darkFor(t.id, at);
-      return (t.light?.enabled === true && !there?.(at) && carriedLightCounts(false, at, viewers, inside, hiddenByInvisibility(t), there))
-        || isSeenToken(at, hiddenByInvisibility(t), viewers, lits, globalIllumination, inside, there);
+      return (t.light?.enabled === true && !there?.(at) && carriedLightCounts(false, at, viewers, inside, hiddenByInvisibility(t, map.sides), there))
+        || isSeenToken(at, hiddenByInvisibility(t, map.sides), viewers, lits, globalIllumination, inside, there);
     },
     seesPoint: (x, y) => viewers.some((v) => {
       const dx = v.cx - x;
@@ -696,9 +719,10 @@ export type PlaceSeen = 'clear' | 'dim' | 'dark' | 'blocked';
  * judged as any other: that it always counts as dim on the map is for drawing where you stand.
  *
  * `tokens` holds the viewer itself, the same object: what it carries is its own. `normalInDark` is how far, in squares, it sees
- * normally in darkness, magical too (Devil's Sight); dim light stays dim to it.
+ * normally in darkness, magical too (Devil's Sight); dim light stays dim to it. `ownDarkness`: the magical darkness it
+ * stands in keeps it from seeing out (visibilityRule.ts darknessBlinds).
  */
-export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0): (place: RulePoint) => PlaceSeen {
+export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0, ownDarkness = true): (place: RulePoint) => PlaceSeen {
   const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights);
   const looking: Viewer = { ...own, selfPx: -1 };
   return (place) => {
@@ -709,7 +733,9 @@ export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknow
     if (fogHides(looking, place, dark)) return 'dark';
     if (looking.truesightPx && away <= looking.truesightPx) return 'clear';
     const tierWith = (v: Viewer) => tierAt(place, [v], lits, globalIllumination, inside, dark);
-    if (normalInDark > 0 && away <= normalInDark * map.gridSize && tierWith({ ...looking, darkvisionPx: 0 }) === 'dark') return 'clear';
+    const inDark = normalInDark > 0 && away <= normalInDark * map.gridSize;
+    if (ownDarkness && !inDark && darknessBlinds(looking, place, dark)) return 'dark';
+    if (inDark && tierWith({ ...looking, darkvisionPx: 0 }) === 'dark') return 'clear';
     const tier = tierWith(looking);
     return tier === 'bright' ? 'clear' : tier;
   };
@@ -1011,7 +1037,7 @@ export const TIME_OF_DAY_SELECT = { vibeSettings: true, currentVibe: true } as c
 export type MapTokenSight = Pick<
   MapRow,
   'tokens' | 'lightingEnabled' | 'wallSegments' | 'width' | 'height' | 'gridSize' | 'gridType' | 'gridOffsetX' | 'gridOffsetY' | 'lights' | 'globalIllumination'
-> & Pick<SightFrame, 'magicalDarkness' | 'heavilyObscured'>;
+> & Pick<SightFrame, 'magicalDarkness' | 'heavilyObscured' | 'sides'>;
 
 /**
  * The tokens of a map one member is sent: those the role filter keeps for
@@ -1022,6 +1048,7 @@ export type MapTokenSight = Pick<
  * initiative order's characters, ask this.
  */
 export function tokensSentTo(
+  cover: FogCover,
   map: MapTokenSight,
   userRole: string,
   spiritVisible: boolean,
@@ -1029,11 +1056,34 @@ export function tokensSentTo(
   /** As filterTokensByRole's. */
   sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): Token[] {
-  const forRole = filterTokensByRole(map.tokens, userRole, spiritVisible, userId, sheetIdSent);
+  return tokensSentUnder([cover], map, userRole, spiritVisible, userId, sheetIdSent)[0];
+}
+
+/**
+ * tokensSentTo for one map under several states of its fog, a member's sight worked out once for each set of tokens it depends on.
+ * What sightScene reads of the token list, all of it: the member's own (never covered), those that carry a light, and those an area
+ * of darkness or fog follows, which counts only for who has its bearer. Walls, doors, map lights and the lights of areas come from the
+ * map; the plane is judged by the role filter, the same under each; height plays no part. Anything new it reads belongs in the key.
+ */
+export function tokensSentUnder(
+  covers: readonly FogCover[],
+  map: MapTokenSight,
+  userRole: string,
+  spiritVisible: boolean,
+  userId: string | undefined,
+  sheetIdSent: SheetIdSent = NO_SHEET_IDS
+): Token[][] {
+  const forRole = covers.map((cover) => filterTokensByRole(cover, map.tokens, userRole, spiritVisible, userId, sheetIdSent, map.sides));
   if (userRole === 'GM' || !map.lightingEnabled || !userId) return forRole;
-  return filterTokensByLighting(
-    forRole, viewerIdFor(userRole, userId), map.wallSegments, map, true, map.lights, map.globalIllumination
-  );
+  const viewer = viewerIdFor(userRole, userId);
+  const sights = new Map<string, PlayerSight>();
+  const followed = new Set([...(map.magicalDarkness ?? []), ...(map.heavilyObscured ?? [])].flatMap((a) => (a.follows ? [a.follows] : [])));
+  return forRole.map((tokens) => {
+    const key = JSON.stringify(tokens.filter((t) => t.light?.enabled === true || followed.has(t.id)).map((t) => t.id));
+    const sight = sights.get(key) ?? playerSightOnLitMap(tokens, viewer, map.wallSegments, map, map.lights, map.globalIllumination);
+    sights.set(key, sight);
+    return inSight(tokens, sight);
+  });
 }
 
 /**
@@ -1048,7 +1098,8 @@ export function tokensSentTo(
  * @returns The map safe to send to this user
  */
 export function filterMapData(
-  mapData: MapRow,
+  cover: FogCover,
+  mapData: MapRow & Pick<SightFrame, 'sides'>,
   userRole: string,
   spiritVisible: boolean,
   /**
@@ -1073,7 +1124,7 @@ export function filterMapData(
   sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): MapSent {
   const decided: DecidedForRecipient = {
-    tokens: tokensSentTo({ ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId, sheetIdSent),
+    tokens: tokensSentTo(cover, { ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId, sheetIdSent),
     // Remove spirit layer URL if user shouldn't see it
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility

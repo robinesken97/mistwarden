@@ -7,7 +7,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
-  ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
+  ammoKindOf, chargesOf, isMagic, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
   abilityBookOf, ANTITOXIN_EFFECT, attacksWithoutRow, readAbilityBook, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
@@ -73,6 +73,13 @@ describe('ammunition', () => {
     const inventory: UseRow[] = [longbow, { name: '+1 Arrows', quantity: 5, libraryBonus: 1 }, { name: 'Arrows', quantity: 3 }];
     expect(spendAmmunition(inventory, 0)).toMatchObject({ ok: true, index: 2 });
     expect(spendAmmunition(inventory, 0, 1)).toMatchObject({ ok: true, index: 1, left: 4 });
+  });
+
+  it('takes a row typed by hand at its name: "+1 Arrows" is magic without a bonus or a rarity', () => {
+    for (const name of ['+1 Arrows', 'Arrows +2', 'Arrows (+1)', 'Arrow of Slaying']) expect([name, isMagic({ name, quantity: 5 })]).toEqual([name, true]);
+    for (const name of ['Arrows', 'Arrows (20)', 'Crossbow bolts']) expect([name, isMagic({ name, quantity: 5 })]).toEqual([name, false]);
+    const inventory: UseRow[] = [longbow, { name: '+1 Arrows', quantity: 5 }, { name: 'Arrows', quantity: 3 }];
+    expect(spendAmmunition(inventory, 0)).toMatchObject({ ok: true, index: 2 });
   });
 
   it('refuses ammunition the weapon does not fire, and a weapon without the property', () => {

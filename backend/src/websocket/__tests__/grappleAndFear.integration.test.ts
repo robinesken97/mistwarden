@@ -526,6 +526,21 @@ describe('frightened: the source of the fear', () => {
     expect([await roll(player), await attacked(player)]).toEqual([expect.stringMatching(/^1d20/), '1d20+5']);
   });
 
+  it('a frightened creature under the painted fog takes no disadvantage into a public roll, as one hidden by hand', async () => {
+    const check = async () => {
+      const answer = await call(gm, 'check.roll', { tokenId: 'goblin', skill: 'athletics', secret: false });
+      return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: answer.rollId } })).expression;
+    };
+    const frightened = () => stage([goblin(6, 5, { conditions: ['Frightened'], statBlock: { skills: { athletics: 4 } } }), tok('orc', 8, 5)], null);
+    await frightened();
+    await spell('Fear', 'frightened', 'goblin', 'orc');
+    expect(await check()).toBe('2d20kl1+4');
+    await setMap({ fogEnabled: true, fogData: toJson({ fogCols: 40, fogRows: 20, cellPx: 50, revealed: new Array(800).fill(false) }) });
+    expect(await check()).toBe('1d20+4');
+    await sleep(100);
+    expect(notices('gm').some((t) => /orc, which frightens it, is in sight/.test(t))).toBe(true);
+  });
+
   it('on a lit map one it cannot make out in the dark is not in sight', async () => {
     await table({}, { lightingEnabled: true });
     await fear();

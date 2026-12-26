@@ -8,6 +8,8 @@ import { addableRiders } from '@/components/character-sheets/fifth-edition/compo
 import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
 import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
+import { getCharacterRolls } from '@/utils/characterRolls';
+import type { EffectView } from '@/types/effects';
 import { addFeaturesWithUses, knownFeatureUses, takeRest } from '@/utils/featureUses';
 import { deriveAttacks, sheetModifiers, stateEffect, type Effect } from '@/utils/rules/effects';
 import { addEffect } from '@/utils/sheetMechanics';
@@ -32,6 +34,23 @@ describe('damage riders', () => {
     const offered = (inventory: object[]) => damageRiderOptions(sheet('Barbarian', 9, { ...features({ name: 'Rage', rider: { bonus: 3 } }), inventory })).map((o) => o.name);
     expect(offered([])).toEqual(['Rage']);
     expect(offered([plate])).toEqual([]);
+  });
+
+  it('Rage damage is on by itself while the rage is, by the table or by hand, and a switch that is off otherwise', () => {
+    // As sheets have it stored, from before the block said so.
+    const barbarian = (more: object = {}) => sheet('Barbarian', 9, { ...features({ name: 'Rage', rider: { bonus: 3, when: ['noHeavyArmor'] } }), ...more });
+    const table = [{ name: 'Rage', source: { kind: 'feature' as const, name: 'Rage' }, modifiers: [], inState: { key: 'rage' } }];
+    const on = (data: ReturnType<typeof barbarian>, applied: typeof table = []) => alwaysPicks<{ name: string; id: string }>([], damageRiderOptions(data, { applied })).map((p) => p.name);
+    expect(on(barbarian())).toEqual([]);
+    expect(damageRiderOptions(barbarian()).map((o) => o.name)).toEqual(['Rage']);
+    expect(on(barbarian(), table)).toEqual(['Rage']);
+    expect(on(barbarian({ activeEffects: [{ id: 'r', name: 'Rage' }] }))).toEqual(['Rage']);
+    expect(on(barbarian({ inventory: [plate] }), table)).toEqual([]);
+    // The DM's roll picker, with the table's effects as they are sent.
+    const axe = barbarian({ stats: { strength: { score: 16, modifier: 3 } }, inventory: [{ name: 'Greataxe', equipped: true, quantity: 1 }] });
+    const damage = (applied: EffectView[]) => getCharacterRolls('FIFTH_EDITION', axe, deriveAttacks(axe, sheetModifiers(axe)), applied).combat.find((r) => r.label.startsWith('Greataxe (Damage'))?.expression;
+    expect(damage([])).toBe('1d12+3');
+    expect(damage([{ id: 'e', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false, effect: table[0] }])).toBe('1d12+3+3');
   });
 
   it('a paladin 11 has Improved Divine Smite on for a longsword, not for a longbow; every other rider is off', () => {
@@ -115,6 +134,7 @@ describe('bonus actions', () => {
       ['Fast Hands', ['useObject', 'sleightOfHand', 'thievesTools'], undefined],
     ]);
     expect(list(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual([['Vanish', ['hide'], undefined]]);
+    expect(list(sheet('Ranger', 14))).toEqual(list(sheet('Ranger', 14, features({ name: 'Vanish' }))));
     expect(bonusMoves(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual({ hide: {} });
   });
 
@@ -162,5 +182,24 @@ describe('what waits for a state', () => {
     const rage = { id: 'r', name: 'Rage', until: 'manual' } as const;
     const raged = (effects?: Effect[]) => addEffect(calm('rageStart'), rage, undefined, undefined, effects).hp?.temporary;
     expect([raged(), raged(applied)]).toEqual([0, 6]);
+  });
+});
+
+describe('an older count of Indomitable', () => {
+  const at = (classLevel: number) => ({ className: 'Fighter', classLevel });
+  const indomitable = (max: number) => ({ name: 'Indomitable', description: '', uses: { max, used: 1, recharge: 'long' as const } });
+  it('follows the rules at the next level-up, where a lower level gave it; one typed by hand stays', () => {
+    expect([1, 2].map((max) => addFeaturesWithUses([indomitable(max)], [], at(17), at(18))[0])).toEqual([indomitable(3), indomitable(3)]);
+    expect(addFeaturesWithUses([indomitable(5)], [], at(17), at(18))[0]).toEqual(indomitable(5));
+    // A count the levels before never gave is the player's own: none is taken for an older one below its first level.
+    expect(addFeaturesWithUses([indomitable(2)], [], at(10), at(11))[0]).toEqual(indomitable(2));
+  });
+});
+
+describe('a rest and half a flurry', () => {
+  it.each(['short', 'long'] as const)('a %s rest ends a begun Flurry of Blows and keeps the other marks', (kind) => {
+    const marks = [{ id: 'f', name: 'Flurry of Blows' }, { id: 's', name: 'Stunning Strike' }];
+    const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
+    expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
   });
 });

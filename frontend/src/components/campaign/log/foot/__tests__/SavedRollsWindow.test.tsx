@@ -97,7 +97,7 @@ describe('SavedRollsWindow', () => {
     renderWindow();
 
     expect(await screen.findByText('Stat roll')).toBeInTheDocument();
-    expect(screen.getByText('4d6kh3')).toBeInTheDocument();
+    expect(document.querySelector('[data-dice-term]')).toHaveTextContent('4d6kh3');
     expect(screen.getByText('Table rule')).toBeInTheDocument();
   });
 

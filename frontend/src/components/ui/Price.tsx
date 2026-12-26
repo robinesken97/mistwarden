@@ -8,7 +8,7 @@
 // line, where the coin says the unit and the word is only read out.
 // ============================================
 
-import { priceForRow, priceInBrief } from '@/utils/itemCost';
+import { coinsInWords, priceForRow, priceInBrief } from '@/utils/itemCost';
 import { cn } from '@/utils/cn';
 import Tooltip from './Tooltip';
 
@@ -74,10 +74,19 @@ export default function Price({ costCp, exact = false, small = false, named = fa
   const at = text.lastIndexOf(' ');
   const coin = text.slice(at + 1) as Coin;
   if (around) {
+    // The exact price of a mixed sum keeps its coins ("15 gp 5 sp"), never one sum of the smallest.
+    const pairs = exact ? coinsInWords(costCp!).match(/\S+ \S+/g)! : [text];
     return (
-      <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
-        <span className="[text-box:trim-both_cap_alphabetic]">{text.slice(0, at)}</span>
-        <UnitCoin coin={coin} size={around} named={named} />
+      <span className={cn('inline-flex items-center gap-3 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
+        {pairs.map((pair) => {
+          const [amount, unit] = pair.split(' ') as [string, Coin];
+          return (
+            <span key={unit} className="inline-flex items-center gap-1.5">
+              <span className="[text-box:trim-both_cap_alphabetic]">{amount}</span>
+              <UnitCoin coin={unit} size={around} named={named} />
+            </span>
+          );
+        })}
       </span>
     );
   }

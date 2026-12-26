@@ -3,7 +3,7 @@
  * sent, kept as sent, and the selectors the screens read.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_EVENTS, allEvents, eventsAwaitingApply, eventsInProgress, eventsOfRound, openReactionCards, pendingSaves, reactionCardsOf, targetTokenId, useCombatEvents,
 } from '@/stores/combatEventsStore';
@@ -30,6 +30,21 @@ describe('an event', () => {
     state().eventArrived(event('e1', { stage: 'rolled' }));
     state().eventArrived(event('e1', { stage: 'resolved', targets: [target('pc', { outcome: 'fail' })] }));
     expect(allEvents(state())).toEqual([event('e1', { stage: 'resolved', targets: [target('pc', { outcome: 'fail' })] })]);
+  });
+
+  it('with an area keeps when it first came here, whatever the server\'s clock says, until it comes without one', () => {
+    const area = { mapId: 'map-1', shape: 'sphere' as const, anchorX: 1, anchorY: 1, sizeFt: 20 };
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      state().eventArrived(event('e1', { area }));
+      now.mockReturnValue(2000);
+      state().eventArrived(event('e1', { stage: 'resolved', area }));
+      expect(state().events.e1.at).toBe(1000);
+      state().eventArrived(event('e1', { stage: 'resolved' }));
+      expect(state().events.e1).toEqual(event('e1', { stage: 'resolved' }));
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('never goes back a stage: an older copy (a reload\'s re-send read before the live change) is dropped', () => {
@@ -140,5 +155,12 @@ describe('a rejoin', () => {
     state().offerArrived(offer('c1'));
     state().reset();
     expect([allEvents(state()), pendingSaves(state()), openReactionCards(state())]).toEqual([[], [], []]);
+  });
+
+  it('keeps what the DM put aside: the card comes again, and stays folded', () => {
+    state().setLater(new Set(['e1']));
+    state().reset();
+    expect([...state().later]).toEqual(['e1']);
+    state().setLater(new Set());
   });
 });

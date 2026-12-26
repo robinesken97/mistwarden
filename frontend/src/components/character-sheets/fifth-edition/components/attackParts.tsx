@@ -11,12 +11,11 @@ import type { ReactNode } from 'react';
 import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
-import { damageRiderOptions } from '@/utils/featureBlocks';
-import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
+import { namedTerm } from '@/utils/sheetRollTerms';
+import type { ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { UNARMED_STRIKE, attackFits, canSneakAttack, srdWeaponByName, collectModifiers, countsForWeapon, markedWeapons, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
-import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
+import { srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { awaitsPreparing, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
@@ -29,14 +28,8 @@ export interface WorkGroup { terms: BreakdownTerm[]; dice: ExtraDice[]; /** Tool
 const diceOf = (roll: string) => /^\d*d\d+/i.exec(roll)?.[0];
 const signed = (dice: string) => (dice.startsWith('-') || dice.startsWith('+') ? dice : `+${dice}`);
 
-/** A feature or a spell as a term: a class feature stands with its class's symbol, a running spell with its own. */
-const elementTerm = (label: string, amount = 0): BreakdownTerm => {
-  const key = featureSourceOf(label);
-  return key ? { label, amount, kind: 'feature', key } : { label, amount, kind: 'spell' };
-};
-
 /** What an option the player switched on adds to the number (Great Weapon Master: -5 to hit, +10 damage), as a part of it. */
-export const optionTerm = (name: string, amount: number): BreakdownTerm => elementTerm(name, amount);
+export const optionTerm = (name: string, amount: number): BreakdownTerm => namedTerm(name, amount);
 
 /**
  * The to-hit terms in the order they come up. A weapon the character is not proficient with has "Not proficient" in the place of the
@@ -81,19 +74,8 @@ export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFr
   return dice && from ? { [dice]: `Die from ${from}.` } : undefined;
 }
 
-/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */
-export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage || o.rider.slot) : []);
-
-/**
- * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
- * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
- * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
- */
-export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'> & Partial<Pick<DerivedAttack, 'derivedFrom'>>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o, i, all) => {
-  const name = baseFeatureName(o.name);
-  // A feature the sheet lists twice adds its dice once.
-  return all.findIndex((x) => baseFeatureName(x.name) === name) === i && countsForWeapon(o.rider.onWeapon, a.derivedFrom?.inventoryIndex, markedWeapons(sheet)) && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
-});
+// Worked out in utils/featureBlocks.ts, where the DM's roll picker reads them too.
+export { addableRiders, menuRiders } from '@/utils/featureBlocks';
 
 /** A typed or stored attack named as an SRD weapon offers riders as that weapon does, by its properties and never by the typed range; any other name offers none. */
 export const typedWeaponAttack = (name: string) => {
@@ -132,7 +114,7 @@ export function DiceFigure({ dice, sign, type, size }: { dice: string; sign?: st
 function DicePart({ extra }: { extra: ExtraDice }) {
   return (
     <span className="whitespace-nowrap">
-      <TermName term={elementTerm(extra.label)} />{' '}
+      <TermName term={namedTerm(extra.label, 0)} />{' '}
       <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} type={extra.type} />
     </span>
   );

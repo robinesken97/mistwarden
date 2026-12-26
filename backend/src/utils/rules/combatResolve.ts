@@ -74,6 +74,17 @@ export function withExtraD20(roll: AttackRoll, extra: number, pick: D20Pick): At
   return { total: roll.total - roll.face + face, face };
 }
 
+/**
+ * An attack's d20 with the advantage and the disadvantage the server found besides, counted once each with what stands in it:
+ * both cancel, and the d20 is `settled`, as nothing more changes it (SRD 5.1). One already settled, or with no d20, stands.
+ */
+export function withModes<R extends { expression: string; settled?: true }>(roll: R, { adv, dis }: { adv: boolean; dis: boolean }): R {
+  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(roll.expression) ?? [];
+  if (!d20 || roll.settled || !(adv || dis)) return roll;
+  const [high, low] = [adv || /kh/i.test(d20), dis || /kl/i.test(d20)];
+  return { ...roll, expression: `${high && low ? '1d20' : high ? '2d20kh1' : '2d20kl1'}${rest}`, ...(high && low && { settled: true as const }) };
+}
+
 /** An attack's d20 with disadvantage put on it after everything else (Protection): advantage and disadvantage cancel (SRD 5.1), and a `cancelled` d20, one that had both, stays plain. */
 export function withDisadvantage(expression: string, cancelled: boolean): string {
   const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(expression) ?? [];
@@ -95,14 +106,14 @@ export function withEffectDice(expression: string, dice: readonly string[]): str
 
 /**
  * The damage a target takes before its defenses, by its outcome: all of it on a hit or a failed save, none on a miss,
- * half or none on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
+ * half, none or all on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
  * alone). Half comes first; the defenses act on what is left (SRD: resistance after every other modifier).
  * `evasion` (SRD 5.1, rogue and monk 7): where a success would halve, it takes nothing on one and half on a failure.
  */
-export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none', evasion = false): { parts: HitPart[]; half: boolean } | null {
+export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none' | 'full', evasion = false): { parts: HitPart[]; half: boolean } | null {
   if (outcome === 'miss') return null;
   if (evasion && onSuccess === 'half' && outcome !== null) return outcome === 'fail' ? { parts: halveParts(parts), half: true } : null;
-  if (outcome === 'success') return onSuccess === 'half' ? { parts: halveParts(parts), half: true } : null;
+  if (outcome === 'success' && onSuccess !== 'full') return onSuccess === 'half' ? { parts: halveParts(parts), half: true } : null;
   return { parts: parts.map((p) => ({ ...p })), half: false };
 }
 

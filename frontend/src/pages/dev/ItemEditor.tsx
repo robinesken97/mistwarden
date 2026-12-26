@@ -11,6 +11,7 @@
 //   /dev/item-editor?cutlass  New item with the sketch's content (bibliothek, ed-item)
 //   /dev/item-editor?spell    New spell with the sketch's content (bibliothek, ed-spell)
 //   /dev/item-editor?creature    New creature with the sketch's content (bibliothek, ed-creature)
+//   /dev/item-editor?creature=grows  Edit a creature that grows with its owner, that group open
 //   /dev/item-editor?give        the Give dialog with the sketch's party (bibliothek, dlg-give)
 //   /dev/item-editor?give=curse  the same, the fold Cursed open
 //   /dev/item-editor?give=srd    a cursed SRD item: no fold, a name asked for
@@ -21,7 +22,7 @@
 import { ItemForm } from '@/components/campaign/ItemEditor';
 import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
 import { CreatureForm } from '@/components/campaign/CreatureLibrary';
-import { GameSystem } from '@/types';
+import { GameSystem, type CreatureTemplate } from '@/types';
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { GiveDialog } from '@/components/campaign/ItemLibrary';
@@ -35,6 +36,11 @@ const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary
   attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
   stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2026-12-14T00:00:00.000Z', ...over,
 });
+
+const GROWS = {
+  id: 'wolf', name: 'Wolf Companion', source: 'custom', challengeRating: '1/4', imageUrl: null, gameSystem: GameSystem.FIFTH_EDITION, size: { width: 1, height: 1 }, disposition: 'friendly', displayMode: 'pog', campaignId: 'dev',
+  statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', challengeRating: '1/4', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, growth: { ac: { add: { proficiency: true } }, hpMax: { atLeast: { class: 'ranger', times: 4 } }, attack: { add: { proficiency: true } }, damage: { add: { proficiency: true } }, owner: 'hero' } },
+} as unknown as CreatureTemplate;
 
 const STATES: Record<string, { item: ItemSummary; description: string; isNew?: boolean }> = {
   trident: {
@@ -96,10 +102,14 @@ function Give() {
 }
 
 export default function ItemEditorPage() {
+  const client = useQueryClient();
+  if (query.get('creature') === 'grows') client.setQueryData(['campaign-roster', 'dev'], { roster: [{ userName: 'Kim', characters: [{ id: 'hero', name: 'Mira Thorne', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' }] }] });
   if (query.has('creature')) {
     return (
       <main className="min-h-page bg-canvas">
-        <CreatureForm campaignId="dev" campaignName="Harbour of Glass" gameSystem={GameSystem.FIFTH_EDITION} editingCreature={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+        <div ref={(el) => { if (el && query.get('creature') === 'grows') setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Grows with its owner'))?.click(), 300); }}>
+          <CreatureForm campaignId="dev" campaignName="Harbour of Glass" gameSystem={GameSystem.FIFTH_EDITION} editingCreature={query.get('creature') === 'grows' ? GROWS : null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+        </div>
       </main>
     );
   }

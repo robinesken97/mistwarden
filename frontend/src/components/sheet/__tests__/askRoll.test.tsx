@@ -2,7 +2,7 @@
 /** Real dice: the player types what the dice show, the app adds the rest (useAskRoll). */
 
 import { describe, expect, it } from 'vitest';
-import { diceToType } from '../useAskRoll';
+import { diceToType, shortAbilities } from '../useAskRoll';
 
 describe('what the number window asks for', () => {
   it.each([
@@ -15,5 +15,14 @@ describe('what the number window asks for', () => {
     ['4d6dl1', 0, -999, 999, 'Roll the dice and type the total.'],
   ])('%s', (expression, flat, low, high, note) => {
     expect(diceToType(expression)).toEqual({ flat, low, high, note });
+  });
+});
+
+describe('the title of the number window', () => {
+  it.each([
+    ['Escape (Strength)', 'Escape (STR)'], ['Dexterity Save', 'DEX Save'], ['Wisdom Saving Throw', 'WIS Saving Throw'], ['Charisma Check', 'CHA Check'],
+    ['Strength Drain Attack', null], ['Stealth', null],
+  ])('%s', (title, short) => {
+    expect(shortAbilities(title)).toBe(short);
   });
 });

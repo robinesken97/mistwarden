@@ -29,6 +29,7 @@ import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
 import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
 import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow, type ReadCreature } from './statblockMarkdown';
+import { GROWTH_TRAIT, noClassYetSentence, unknownGrowthClasses } from '../utils/companionGrowth';
 
 /** What an imported creature's source starts with; the tag follows. */
 export const IMPORT_SOURCE_PREFIX = 'custom:';
@@ -95,6 +96,13 @@ const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 
 const refused = (message: string): ImportOutcome => ({ status: 400, body: { error: 'Validation Error', message } });
 
+/** Says which growth numbers name a class that neither the rules nor the instance's library has; the formula stays. */
+function warnUnknownClasses({ creature, warnings }: Extract<MarkdownBlockRow, { status: 'creature' }>, library: readonly string[]): void {
+  const names = new Set(unknownGrowthClasses(creature.statBlock, library).map(([, name]) => name));
+  const trait = (creature.statBlock.traits as Array<{ name: string }> | undefined)?.find((t) => GROWTH_TRAIT.test(t.name));
+  for (const name of names) warnings.push(`"${trait?.name}": ${noClassYetSentence(name)}`);
+}
+
 /** Read a file's stat blocks and, unless it is a dry run, store them under the tag. */
 export async function importCreatureMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportMarkdownSchema.safeParse(input);
@@ -109,6 +117,12 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     throw error;
   }
   const source = importSource(sourceTag);
+  // The library is asked only for a growth that names a class the rules do not have.
+  const named = read.rows.filter((row): row is Extract<MarkdownBlockRow, { status: 'creature' }> => row.status === 'creature' && unknownGrowthClasses(row.creature.statBlock, []).length > 0);
+  if (named.length) {
+    const library = (await prisma.classTemplate.findMany({ where: { campaignId: null }, select: { name: true } })).map((c) => c.name);
+    for (const row of named) warnUnknownClasses(row, library);
+  }
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {
     const existing = await db.creatureTemplate.findMany({ where: { source, campaignId: null }, select: { id: true, name: true } });

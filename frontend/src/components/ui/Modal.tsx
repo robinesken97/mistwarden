@@ -15,6 +15,8 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import TitleTile from './TitleTile';
+import { scrollFade, useScrollMore } from './ScrollCue';
+import Tooltip from './Tooltip';
 import { PartsLine } from './TermParts';
 import { Hint } from './Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -30,6 +32,8 @@ export interface ModalProps {
   onClose: () => void;
   /** Dialog heading — wired to aria-labelledby. */
   title: string;
+  /** The title in full, where it is written short ("DEX Save"): its tooltip. Plain head only. */
+  titleTip?: string;
   /** The lucide icon in the TitleTile before the title, at every width (one look with the panels' and prompt cards' heads, Robin 18.12.); or a drawn 20 px element (a class's symbol, SymbolGlyph). */
   icon?: LucideIcon | ReactElement;
   /** The tile icon's ink class (brand ink by default). */
@@ -89,6 +93,8 @@ export interface ModalProps {
   panelClassName?: string;
   /** The backdrop's tint, as SlideOver's. Default 'bg-black/50'; a shown handout picture darkens to 70 (Robin, 2026-12-25). */
   backdropClassName?: string;
+  /** More classes on the footer's row (New character: its form ends in a button, 8 px over the row). */
+  footClassName?: string;
   children: React.ReactNode;
 }
 
@@ -134,20 +140,21 @@ const HEAD_PARTS = '[&_.library-row-parts>*]:before:top-[calc((1cap-.875rem)/2)]
 /** A plain head with a tile: tile (and the X) stand on the middle of the title, of one line or of two. */
 const headAlign = (tile: unknown, subtitle: unknown, centred?: boolean, titleIcon?: unknown) => (tile && !subtitle && !centred && titleIcon == null ? 'items-center' : 'items-start');
 
-export function DialogHeading({ icon: Icon, iconInk, title, subtitle, centred, titleId, titleIcon, titleRef, baselineRef, as: Heading = 'h2' }: {
+export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, centred, titleId, titleIcon, titleRef, baselineRef, as: Heading = 'h2' }: {
   /** 'h1' where the heading is a page's own (the sign-in cards). */
   as?: 'h1' | 'h2';
-  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string | readonly string[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; titleTip?: string; subtitle?: string | readonly string[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
 }) {
+  const words = titleTip ? <Tooltip content={titleTip} side="bottom" tap className="inline!">{title}</Tooltip> : title;
   const heading = (
     <Heading ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words', CARD_TITLE_CLASS,
       subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : centred ? 'leading-5 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', !Icon ? 'mt-2' : titleIcon != null ? 'py-1.5' : 'modal-title-tile'), titleIcon != null && 'flex items-start gap-u8')}>
       {titleIcon ? (<>
         {/* As tall as the title's first line, so the icon sits on its middle. */}
         <span aria-hidden="true" className="flex h-7 shrink-0 items-center">{titleIcon}</span>
-        <span className="min-w-0">{title}</span>
-      </>) : title}
+        <span className="min-w-0">{words}</span>
+      </>) : words}
       {/* Zero-size, on the last line's baseline: where the title's ink ends. */}
       <span ref={baselineRef} aria-hidden="true" className="inline-block size-0" />
     </Heading>
@@ -165,6 +172,18 @@ export function DialogHeading({ icon: Icon, iconInk, title, subtitle, centred, t
       ) : heading}
     </div>
   );
+}
+
+/**
+ * The body of a dialog with a footer that asked for no layout of its own: it alone scrolls, so head and buttons stay in view (the footer
+ * is always outside the scroll area), and it fades where there is more. It reaches the card's edges, so no focus ring is cut and the
+ * scrollbar lies on no control; the 4 px up and down are room for a ring at its ends. A window that lays its body out itself
+ * (the scene windows, the sheet editor) draws the same area with its own classes.
+ */
+export function ScrollBody({ children, className = '-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1' }: { children: React.ReactNode; className?: string }) {
+  // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
+  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
+  return <div ref={ref} data-scroll-body="" className={cn(className, scrollFade(more, { axis: 'y' }))}>{children}</div>;
 }
 
 /** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
@@ -186,6 +205,8 @@ const CLOSE_BASE = cn(
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
 export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
+/** The X in a head row that is not Modal's own (the sheet editor's): no move to the dialog's edge. */
+export const CLOSE_BUTTON_FLUSH = CLOSE_BASE;
 /** A head button beside the X (Modal's `headActions`): the X's size, ink and hover. */
 export const HEAD_ACTION = CLOSE_BASE;
 
@@ -236,6 +257,7 @@ export default function Modal({
   open,
   onClose,
   title,
+  titleTip,
   icon: Icon,
   iconInk,
   titleIcon,
@@ -256,6 +278,7 @@ export default function Modal({
   subtitle,
   titleCentred,
   mid = false,
+  footClassName,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -363,7 +386,7 @@ export default function Modal({
                 panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR,
                 mid && 'fields-mid',
-                fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
+                fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent || footer ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:max-w-none max-sm:rounded-b-none'
               )}
               onClick={(e) => e.stopPropagation()}
@@ -407,7 +430,7 @@ export default function Modal({
               <div className={cn('flex justify-between gap-u12', headAlign(Icon, subtitle, titleCentred, titleIcon))} style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the middle of a title that wraps (headAlign). */}
-                <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} centred={titleCentred} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
+                <DialogHeading icon={Icon} iconInk={iconInk} title={title} titleTip={titleTip} subtitle={subtitle} centred={titleCentred} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
                 {/* 44 px for every pointer, its middle on the title's: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
                 {headActions != null ? (
@@ -441,10 +464,10 @@ export default function Modal({
               )}
 
               {/* Body */}
-              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
+              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : footer ? <ScrollBody>{children}</ScrollBody> : children}
 
               {/* Footer */}
-              {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
+              {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0', footClassName)}>{footer}</div>}
             </motion.div>
           </div>
         </>

@@ -426,6 +426,25 @@ describe('the caster\'s concentration ends', () => {
     expect(heard.events).toEqual([]);
   });
 
+  it('a hidden creature that had hold of the caster: the player is told that the hold is over, and nothing of the creature', async () => {
+    const id = await place(mark('Conjure Animals', { rounds: 600 }), { visible: false });
+    await prisma.activeEffect.create({
+      data: {
+        campaignId, targetCharacterId: caster, sourceTokenId: id, setConditions: [],
+        effect: toJson({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }),
+      },
+    });
+    await settled(owner);
+    const heard = hear(owner);
+    await concentrate(caster, null);
+    await summonsAfterCharacter(campaignId, caster);
+    await until('the player to be told', () => heard.events.some(([e]) => e === 'effects.state'));
+    heard.stop();
+    expect(await prisma.activeEffect.count({ where: { campaignId, sourceTokenId: id } })).toBe(0);
+    expect(JSON.stringify(heard.events)).not.toContain(id);
+    expect(JSON.stringify(heard.events)).not.toContain('Grappled');
+  });
+
   it('the creature was acting: the turn passes on', async () => {
     const id = await place(mark('Conjure Animals'));
     fight(['caster', id, 'plain'], id);
@@ -589,9 +608,12 @@ describe('a failure before any token is touched leaves the tokens and tells the 
     ['the maps, after the clock', () => jest.spyOn(serverPrisma.map, 'findMany').mockImplementationOnce(away), async (id) => summonsOfEndedRows([{ ...(await prisma.activeEffect.findFirstOrThrow({ where: { targetTokenId: id } })), remainingRounds: 0 }])],
   ])('%s', async (_what, fail, act) => {
     // Without the concentration and without hit points: any of the checks would end it.
+    const placing = [hear(owner), hear(gm)];
     const id = await place(mark('Conjure Animals', { rounds: 600 }), { hp: { current: 0, max: 9, temp: 0 } });
+    // The placing tells both of the map after its answer: heard before the listening below starts, however long it takes.
+    await until('the placing to be told', () => placing.every((h) => h.events.some(([e]) => e === 'map.changed')));
+    placing.forEach((h) => h.stop());
     await concentrate(caster, null);
-    await new Promise((r) => { setTimeout(r, 200); });
     await Promise.all([settled(gm), settled(owner)]);
     const [heard, heardGm] = [hear(owner), hear(gm)];
     fail();

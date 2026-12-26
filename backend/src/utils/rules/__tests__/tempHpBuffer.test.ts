@@ -139,7 +139,7 @@ describe('SRD spell effects', () => {
       'hideous laughter', 'hold monster', 'hold person', 'holy aura', "hunter's mark", 'hypnotic pattern', 'invisibility', 'irresistible dance', 'levitate', 'longstrider', 'mage armor', 'mind blank', 'mislead',
       'pass without trace', 'phantasmal killer', 'power word stun',
       'protection from energy (acid)', 'protection from energy (cold)', 'protection from energy (fire)',
-      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from poison', 'ray of frost', 'regenerate', 'sanctuary', 'shield', 'shield of faith', 'sleep', 'slow', 'spider climb', 'spiritual weapon', 'stoneskin', 'sunburst', 'time stop', 'true seeing',
+      'protection from energy (lightning)', 'protection from energy (thunder)', 'protection from evil and good', 'protection from poison', 'ray of frost', 'regenerate', 'sanctuary', 'shield', 'shield of faith', 'sleep', 'slow', 'spider climb', 'spiritual weapon', 'stoneskin', 'sunburst', 'time stop', 'true seeing',
       'warding bond', 'water breathing', 'water walk', 'web', 'weird',
     ]);
   });

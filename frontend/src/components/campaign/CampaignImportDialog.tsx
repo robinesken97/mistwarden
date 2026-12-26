@@ -6,6 +6,7 @@
 // Multi-step modal: Upload → Preview → Options → Importing → Done
 // ============================================
 
+import DropZone from '@/components/ui/DropZone';
 import { useState, useRef, useCallback, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -238,34 +239,20 @@ export default function CampaignImportDialog({
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Choose a campaign archive"
-              className="cursor-pointer rounded-xl border border-dashed border-ink/30 p-8 text-center transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={handleDrop}
-            >
-              {loading ? (
-                <div className="flex flex-col items-center gap-3">
-                  <Loader2 className="w-10 h-10 text-brand-ink animate-spin" />
-                  <p className="text-sm text-ink-muted">Reading archive</p>
-                </div>
-              ) : (
-                <Block className="items-center">
-                  <Upload className="w-10 h-10 text-ink-muted" aria-hidden="true" />
-                  <p className="text-sm font-semibold text-ink">Drop a .mistwarden file here</p>
-                  <Hint>or click to browse</Hint>
-                </Block>
-              )}
-            </div>
+            {loading ? (
+              <div className="flex flex-col items-center gap-3 p-8">
+                <Loader2 className="w-10 h-10 text-brand-ink animate-spin" />
+                <p className="text-sm text-ink-muted">Reading archive</p>
+              </div>
+            ) : (
+              <DropZone
+                aria-label="Choose a campaign archive"
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleDrop}
+                note="A .mistwarden file."
+              />
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -327,7 +314,7 @@ export default function CampaignImportDialog({
         {step === 'done' && result && (
           <BlockStack>
             <Block>
-              <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">“{result.campaignName}” is ready.</p>
+              <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">&quot;{result.campaignName}&quot; is ready.</p>
               <FactTiles>
                 <FactTile label="Maps" value={groupThousands(result.mapCount)} />
                 <FactTile label="Tokens" value={groupThousands(result.tokenCount)} />

@@ -370,7 +370,8 @@ export function turnEndStand(
 
 /**
  * Whether a token stands within a `turnEnd` area's reach: a creature next to the square is 5 feet from it, every diagonal one
- * square (5E flat); a large token counts by its nearest square. Square counted from the square the anchor lies in.
+ * square (5E flat); a large token counts by its nearest square. Square counted from the square the anchor lies in. A creature
+ * in that square is in reach on any map (squares of 10 feet are farther apart than the sphere's 5).
  */
 export function withinTurnEndReach(
   area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'>,
@@ -379,7 +380,11 @@ export function withinTurnEndReach(
 ): boolean {
   const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
   const gap = (a: number, b: number, bw: number) => Math.max(0, b - (a + 1), a - (b + bw));
-  const squares = Math.max(gap(cell.x, token.position.x, token.size?.width ?? 1), gap(cell.y, token.position.y, token.size?.height ?? 1));
+  const width = token.size?.width ?? 1;
+  const height = token.size?.height ?? 1;
+  const within = (a: number, b: number, bw: number) => b < a + 1 && a < b + bw;
+  if (within(cell.x, token.position.x, width) && within(cell.y, token.position.y, height)) return true;
+  const squares = Math.max(gap(cell.x, token.position.x, width), gap(cell.y, token.position.y, height));
   return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
 }
 
@@ -721,8 +726,10 @@ export function areaPlace(outline: AreaOutline, frame: GridFrame, token: Centred
  * marks for an area, an aura or a shape being aimed. `hit` is the campaign
  * setting: under `touch` the shape's own rule (shapeHit, a line's by
  * `frame.lineHit`), under `centre` each cell's centre. An aura passes `centre`.
+ * `keep` (hex only): which positions count as on the map, for a drawing that
+ * also lights the hexes the map's edge cuts.
  */
-export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame, 'lineHit'>, shape: string, hit: AreaHitSetting): Pt[] {
+export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame, 'lineHit'>, shape: string, hit: AreaHitSetting, keep: (cell: Pt) => boolean = (cell) => cellOnMap(cell, frame)): Pt[] {
   const rule: AreaHit = hit === 'touch' ? shapeHit(shape, frame) : 'centre';
   const box = areaBounds(outline);
   const out: Pt[] = [];
@@ -747,7 +754,7 @@ export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame
   const ys = corners.map((c) => c.y);
   for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
     for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) {
-      if (cellOnMap({ x, y }, frame) && cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
+      if (keep({ x, y }) && cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
     }
   }
   return out;

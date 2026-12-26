@@ -17,9 +17,9 @@ const table = { automation: {}, rules: {}, tokenConditions: [] as string[] };
 
 describe('initiative rolled for a character', () => {
   it('Feral Instinct rolls two d20s and keeps the higher, Jack of All Trades adds half the proficiency bonus', () => {
-    expect(resolveCharacterInitiative('FIFTH_EDITION', sheet(), table)).toEqual({ kind: 'roll', expression: '2d20kh1+2', label: '2d20kh1+2' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', sheet(), table)).toMatchObject({ kind: 'roll', expression: '2d20kh1+2', label: '2d20kh1+2' });
     const bard = sheet({ class: 'Bard', classes: [{ name: 'Bard', level: 5 }], level: 5 });
-    expect(resolveCharacterInitiative('FIFTH_EDITION', bard, table)).toEqual({ kind: 'roll', expression: '1d20+3', label: '1d20+3' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', bard, table)).toMatchObject({ kind: 'roll', expression: '1d20+3', label: '1d20+3', terms: [{ label: 'Dexterity', amount: 2 }, { amount: 1 }] });
   });
 
   it('is not changed by a feature where the campaign keeps conditions on rolls manual', () => {

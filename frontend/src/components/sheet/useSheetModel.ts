@@ -3,6 +3,8 @@
 
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useMemo } from 'react';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { conditionKey, keptConditions } from '@/utils/conditions';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { movementRule } from '@/utils/movementCost';
@@ -13,11 +15,18 @@ import type { SheetProps } from './types';
 
 /** `ownShown`: in a changed form, the own sheet is the one shown. */
 export function useSheetModel(props: SheetProps, ownShown = false) {
-  const { character, form, castInForm, rollRules, trackEncumbrance, onRoll, rollMode, inspirationAsPoints } = props;
-  const all = useEffectsOfCharacter(character.id);
+  const { character: stored, form, castInForm, rollRules, trackEncumbrance, onRoll, rollMode, inspirationAsPoints } = props;
+  const all = useEffectsOfCharacter(stored.id);
   // In the player preview the DM's store still holds the effects a player is not sent.
   const previewing = useTableChrome((s) => s.playerPreview);
   const effects = useMemo(() => (previewing ? all.filter((e) => !e.hidden) : all), [all, previewing]);
+  // Nor are they sent a condition that only hidden effects give.
+  const character = useMemo(() => {
+    const { conditions } = stored.data as FifthEditionCharacterData;
+    const hidden = keptConditions(stored.data);
+    if (!previewing || !conditions || !hidden.size) return stored;
+    return { ...stored, data: { ...stored.data, conditions: conditions.filter((c) => !hidden.has(conditionKey(c))) } } as typeof stored;
+  }, [stored, previewing]);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
   const movementCounted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const core = useMemo(() => sheetCore({ character, form, castInForm, rollRules, trackEncumbrance }, effects, ownShown), [character, form, castInForm, rollRules, trackEncumbrance, effects, ownShown]);

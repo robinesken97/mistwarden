@@ -751,6 +751,8 @@ export const CONDITION_ROLL_EFFECTS: Readonly<Record<string, readonly ConditionR
     { applies: 'attackAgainst', mode: 'dis', within5ft: false },
   ],
   restrained: [{ applies: 'attack', mode: 'dis' }, { applies: 'attackAgainst', mode: 'adv' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }],
+  // No condition of the rules' fifteen, but marked on a creature as one is (SRD 5.1, Squeezing into a Smaller Space).
+  squeezing: [{ applies: 'attack', mode: 'dis' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }, { applies: 'attackAgainst', mode: 'adv' }],
   stunned: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
   unconscious: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
 };
@@ -814,6 +816,10 @@ export interface RollModeResult {
   modifier: number;
   reasons: RollModeReason[];
 }
+
+/** What a ruled d20 (rollModeFor) adds to its roll, as a term of it: the 2024 exhaustion penalty; none where it adds nothing. */
+export const ruledTerms = (ruled: Pick<RollModeResult, 'modifier'> | null | undefined): BreakdownTerm[] =>
+  (ruled?.modifier ? [{ label: 'Exhaustion', amount: ruled.modifier, kind: 'condition', key: 'exhaustion' }] : []);
 
 /**
  * The mode a d20 roll is made in once conditions and exhaustion are counted,
@@ -978,18 +984,21 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
  * sheet cannot work out for itself. Nothing here is specific to tools — the
  * same arithmetic covers a homebrew skill or a subsystem a table invented.
  */
-export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
-  const abilityMod = sheetAbilityModifier(data, skill.ability);
-  const proficiency = sheetProficiencyBonus(data);
+export const fifthEditionCustomSkillBonus = (data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number => fifthEditionCustomSkillBreakdown(data, skill, mods).total;
+
+/** The same with the terms it is made of. */
+export function fifthEditionCustomSkillBreakdown(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const level = skill.expertise ? 'expertise' : skill.proficient ? 'proficient' : 'none';
-  const extra =
-    typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus)
-      ? skill.otherBonus
-      : 0;
+  const extra = typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus) ? skill.otherBonus : 0;
   // What features add to a check of the ability: a half proficiency where it has none (Jack of All Trades), bonuses to checks.
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(skill.ability)];
-  const fromEffects = [...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data), ...statTerms([`check.${key}`, 'check.all'], mods, data)];
-  return derivedBonus(abilityMod, proficiency, level) + extra + sum(fromEffects);
+  return breakdown([
+    abilityTermOf(skill.ability, sheetAbilityModifier(data, skill.ability)),
+    ...proficiencyTerms(data, level),
+    { label: 'Other', amount: extra },
+    ...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data),
+    ...statTerms([`check.${key}`, 'check.all'], mods, data),
+  ]);
 }
 
 /**
@@ -1233,8 +1242,24 @@ export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbran
   };
 }
 
-/** A speed typed by hand with the load on it, as the worked-out one takes it. */
-export const loadedSpeed = (feet: number, load: SpeedLoad): number => Math.min(load.over ? OVER_CAPACITY_SPEED : Infinity, Math.max(0, feet - load.feet));
+/**
+ * The terms so far with what slows every speed at the table, in this order: the load's feet, exhaustion by the campaign's
+ * rule where one is given, and the cap over the carrying capacity. For the speed worked out and for one typed by hand.
+ */
+function slowedTerms(terms: BreakdownTerm[], data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): BreakdownTerm[] {
+  const out = [...terms];
+  if (load.feet > 0 && sum(out) > 0) out.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(out)) });
+  const before = Math.max(0, sum(out));
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const slowed = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) - before : 0;
+  if (slowed) out.push({ label: `Exhaustion ${level}`, amount: slowed });
+  if (load.over && sum(out) > OVER_CAPACITY_SPEED) out.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(out) });
+  return out;
+}
+
+/** A speed typed by hand as it counts at the table: the load and exhaustion on it, as the worked-out one takes them. */
+export const typedSpeed = (feet: number, data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): Breakdown =>
+  breakdown(slowedTerms([{ label: 'Set by hand', amount: feet, base: true }], data, exhaustionRule, load));
 
 /** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
 export const ATTUNEMENT_BASE = 3;
@@ -1423,8 +1448,8 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
 
 /** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
 export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
-/** A proficiency box's text as its words: "Light armor, medium armor and shields". */
-export const proficiencyWords = (text: string): string[] => text.split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
+/** A proficiency box's text as its words: "Light armor, medium armor and shields". A note in brackets (the SRD druid's shields) is not part of one. */
+export const proficiencyWords = (text: string): string[] => text.replace(/\([^)]*\)/g, '').split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
 /** An item's name as the tables list it: "+1 Longsword", "Longswords" → "longsword". */
 export const proficiencyItemName = (name: string): string => proficiencyWord(name.replace(/^\s*(an?|the)\s+/i, '').replace(/^\+\d+\s*/, ''));
 
@@ -1926,16 +1951,11 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
     const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
     if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
   }
-  if (load.feet > 0 && sum(terms) > 0) terms.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(terms)) });
-  const before = sum(terms);
-  const level = exhaustionLevel(recOf(data).exhaustionLevel);
-  const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
-  const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
-  if (load.over && sum(withExhaustion) > OVER_CAPACITY_SPEED) withExhaustion.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(withExhaustion) });
+  const slowed = slowedTerms(terms, data, exhaustionRule, load);
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
-  const left = sum(withExhaustion);
-  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left, kind: 'condition' }] : withExhaustion);
+  const left = sum(slowed);
+  return breakdown(stopped && left > 0 ? [...slowed, { label: stopped, amount: -left, kind: 'condition' }] : slowed);
 }
 
 /**
@@ -2061,7 +2081,7 @@ const SRD_ARMOR: Array<[RegExp, ItemArmor]> = [
   [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true }],
   [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15, stealthDisadvantage: true }],
   [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true }],
-  [/^shield$/, { kind: 'shield', base: 2 }],
+  [/^(wooden )?shield$/, { kind: 'shield', base: 2 }],
 ];
 
 export function srdArmorByName(name: string): ItemArmor | undefined {
@@ -3005,7 +3025,7 @@ export function creatureTypeWord(text: string | undefined): string | null {
  *
  * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags and the states
  * (`state:<key>`, effects/states.ts) that must hold, else the rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
- * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). Read on a feature's
+ * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). A state there (`state:rage`): from the start while it is on, else a switch as any other. Read on a feature's
  * `rider` block, not on an effect's rider modifier.
  */
 export interface DamageRider {
@@ -3021,7 +3041,7 @@ export interface DamageRider {
   when?: Array<SheetTag | StateTag>;
   /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
   onWeapon?: WeaponMark;
-  always?: true;
+  always?: true | StateTag;
 }
 
 /** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
@@ -3086,9 +3106,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     if (!(WEAPON_MARKS as readonly unknown[]).includes(r.onWeapon)) return undefined;
     rider.onWeapon = r.onWeapon as WeaponMark;
   }
-  if (r.always === true) {
+  if (r.always === true || isStateWhen(r.always)) {
     if (rider.slot || rider.oncePer) return undefined;
-    rider.always = true;
+    rider.always = r.always;
   }
   return rider;
 }

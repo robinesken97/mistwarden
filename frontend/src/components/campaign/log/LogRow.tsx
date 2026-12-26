@@ -220,7 +220,8 @@ function Caption({ caption, mode }: { caption: LogCaption | null; mode: 'advanta
       {PAUSE}
       {caption?.slot && <LogGem />}
       <span className="relative flex">
-        {mode && <span className="absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2"><ModeArrow mode={mode} /></span>}
+        {/* Left of its word; alone it takes the column's middle. */}
+        {mode && <span className={caption ? 'absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2' : 'flex'}><ModeArrow mode={mode} /></span>}
         {caption && <span className={cn(CAP, TONE[caption.tone], OUTCOME.has(caption.text) ? 'text-base font-bold' : 'text-sm font-semibold')}>{caption.text}</span>}
       </span>
     </span>
@@ -245,7 +246,7 @@ function Middle({ middle }: { middle: LogMiddle }) {
   } else if (show?.kind === 'dice') {
     line = <span className="flex items-center gap-1">{show.dice.map((die, i) => <RolledDie key={i} faces={die.faces} value={die.value} state={die.state} size={32} trim="y" />)}</span>;
   } else if (show?.kind === 'term') {
-    line = <span className={FIGURE}><DiceTerm groups={[{ expression: show.expression }]} tap={false} fontSpace className={CAP} /></span>;
+    line = <span className={FIGURE}><DiceTerm groups={[{ expression: show.expression }]} tap={false} fontSpace wrap className={CAP} /></span>;
   } else if (show?.kind === 'total') {
     line = <span className={cn(FIGURE, 'text-ink')}><span className={CAP}>{show.total}</span></span>;
   } else if (show?.kind === 'reason') {

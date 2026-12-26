@@ -454,12 +454,20 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         },
       },
       {
+        "blocksMode": {
+          "uses": "computed",
+        },
         "description": "Regain energy.",
         "name": "Arcane Recovery",
         "origin": {
           "kind": "class",
           "level": 1,
           "owner": "Wizard",
+        },
+        "uses": {
+          "max": 1,
+          "recharge": "long",
+          "used": 0,
         },
       },
       {
@@ -497,6 +505,8 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
     "initiative": 3,
     "inventory": [
       {
+        "equippable": true,
+        "equipped": true,
         "name": "Dagger",
         "quantity": 1,
       },
@@ -705,7 +715,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
           "description": "Boils water.",
           "level": 1,
           "name": "Kettle",
-          "prepared": false,
+          "prepared": true,
           "ritual": false,
         },
       ],

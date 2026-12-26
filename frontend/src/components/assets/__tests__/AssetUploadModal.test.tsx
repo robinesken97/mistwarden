@@ -12,7 +12,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { chooseOption } from '@/test/select';
 import AssetUploadModal from '../AssetUploadModal';
 import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
-import { AssetType } from '@/types';
+import { AssetScope, AssetType } from '@/types';
 import type { Campaign } from '@/types';
 
 let campaigns: Campaign[] = [];
@@ -156,6 +156,33 @@ describe('choosing Personal or the campaign, as Create Map offers', () => {
     expect(screen.getByRole('button', { name: /^campaign/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(await uploadAPicture()).toEqual({ scope: 'CAMPAIGN', campaignId: 'home' });
+  });
+});
+
+// A handout: who sees it is asked before the file goes up, and one that is not for everyone goes up hidden.
+describe('who sees a handout', () => {
+  beforeEach(() => {
+    campaigns = [campaign('home', 'GM')];
+    manager = false;
+    uploadAsset.mockReset();
+    uploadAsset.mockResolvedValue({ asset: { id: 'new' } });
+  });
+
+  it.each([
+    ['Everyone', null, 'everyone', 'Everyone in the campaign sees it at once.'],
+    ['Players', 'true', 'players', 'You choose the players right after the upload.'],
+    ['Hidden', 'true', 'hidden', 'Only DMs see it until you show it.'],
+  ])('%s: says what it means, sends it and hands it on', async (choice, hidden, sees, line) => {
+    const onSuccess = vi.fn();
+    render(<AssetUploadModal isOpen onClose={() => undefined} onSuccess={onSuccess} defaultType={AssetType.DOCUMENT} defaultScope={AssetScope.CAMPAIGN} defaultCampaignId="home" askAudience />);
+    expect(screen.getByRole('radio', { name: 'Everyone' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: choice }));
+    expect(screen.getByText(line)).toBeInTheDocument();
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(['text'], 'letter.txt', { type: 'text/plain' })] } });
+    fireEvent.click(screen.getByRole('button', { name: /^upload$/i }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ id: 'new' }, sees));
+    const form = uploadAsset.mock.calls[0][0] as FormData;
+    expect([form.get('scope'), form.get('campaignId'), form.get('hidden')]).toEqual(['CAMPAIGN', 'home', hidden]);
   });
 });
 

@@ -4,8 +4,8 @@
  * scenarios (__fixtures__/vision-scenarios.json) hold the rule on both sides of the wire; here are the geometry behind it
  * (areaGeometry.ts lineCrossesArea), fog that follows a token, one creature's sight of a place, and what the map read adds.
  */
-import { filterTokensByLighting, filterTokensByRole, tokenSightOnLitMap, tokensSentTo, type SightFrame } from '../spirit-layer';
-import { areaPath, areaSightTest, fogAreas, lineCrossesArea, pointInArea, type AreaFrame, type Pt } from '../areaGeometry';
+import { NO_COVER, filterTokensByLighting, filterTokensByRole, tokenSightOnLitMap, tokensSentTo, type SightFrame } from '../spirit-layer';
+import { areaPath, areaSightTest, darknessOutlines, fogAreas, lineCrossesArea, pointInArea, type AreaFrame, type Pt } from '../areaGeometry';
 import { attackSituation, type ContextArea, type ContextToken } from '../rules/targetContext';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { prisma } from '../../config/database';
@@ -82,7 +82,7 @@ describe('fog that follows a token', () => {
   const sent = (carrier: Record<string, unknown>, spirit = false) => {
     const map: SightFrame = { ...FRAME, heavilyObscured: fogAreas([cloud({ followTokenId: 'carrier' })] as never, FRAME) };
     const tokens = [mine(2, spirit ? { layer: 'spirit' } : {}), token('past', 15, 9, spirit ? { layer: 'spirit' } : {}), token('carrier', 10, 9, carrier)];
-    return filterTokensByLighting(filterTokensByRole(tokens, 'PLAYER', spirit, 'p1'), 'p1', [], map, true, [], true).map((t) => t.id);
+    return filterTokensByLighting(filterTokensByRole(NO_COVER, tokens, 'PLAYER', spirit, 'p1'), 'p1', [], map, true, [], true).map((t) => t.id);
   };
   it('hides its carrier and what is past it', () => {
     expect(sent({})).toEqual(['mine']);
@@ -127,14 +127,41 @@ describe('an attack into and out of fog', () => {
   });
 });
 
+describe('an attacker inside magical darkness', () => {
+  const area = { element: 'none', ...cloud({ effect: 'magicalDarkness' }) } as unknown as ContextArea;
+  const map = (tokens: unknown[]) => ({ ...FRAME, gridType: 'square' as const, tokens: tokens as ContextToken[] });
+  const reasons = (from: number, to: number, own: Record<string, unknown> = {}) => {
+    const [a, b] = [mine(from, own), token('orc', to, 9)] as unknown as ContextToken[];
+    return attackSituation(a, b, map([a, b]), { range: { normal: 150, long: 600 } } as never, {} as never, { areas: [area], weapon: null, attackerSheet: {} }).reasons.map((r) => r.label);
+  };
+  // SRD 5.1: it sees nothing from in there, so the target is unseen too and the two cancel each other.
+  it('does not see a target outside it either', () => {
+    expect(reasons(10, 2)).toEqual(['Target unseen', 'Unseen by the target']);
+    expect(reasons(10, 2, { sightRadius: 20 })).toEqual(['Target unseen', 'Unseen by the target']);
+  });
+  it('sees out with what sees through it', () => {
+    for (const own of [{ truesightRadius: 20 }, { blindsightRadius: 20 }, { sightRadius: 20, ignoresMagicalDarkness: true }]) expect(reasons(10, 2, own)).toEqual(['Unseen by the target']);
+  });
+  it('is judged the same by one creature looking', () => {
+    const look = (viewer: Record<string, unknown>, normalInDark = 0) => {
+      const eyes = mine(10, viewer);
+      return tokenSightOnLitMap(eyes as never, [eyes] as never, [], { ...FRAME, magicalDarkness: darknessOutlines([area] as never, FRAME) }, [], true, normalInDark)({ x: 250, y: 1050 });
+    };
+    expect([look({}), look({ truesightRadius: 20 }), look({ ignoresMagicalDarkness: true }, 20)]).toEqual(['dark', 'clear', 'clear']);
+    // Left out for the DM's creature in a public roll (services/stealth.ts): judged as without it.
+    const eyes = mine(10);
+    expect(tokenSightOnLitMap(eyes as never, [eyes] as never, [], { ...FRAME, magicalDarkness: darknessOutlines([area] as never, FRAME) }, [], true, 0, false)({ x: 250, y: 1050 })).toBe('clear');
+  });
+});
+
 describe('the map as it is read (withMagicalDarkness, tokensSentTo)', () => {
   const find = prisma.mapArea.findMany as jest.Mock;
   const stored = { id: 'm', ...FRAME, tokens: [mine(2), token('goblin', 10)], lightingEnabled: true, wallSegments: [], lights: [], globalIllumination: true };
   it('carries the fog, and a player is not sent who stands in it; the DM is', async () => {
     find.mockResolvedValue([cloud()]);
-    const map = await withMagicalDarkness(stored as never) as unknown as Parameters<typeof tokensSentTo>[0];
+    const map = await withMagicalDarkness(stored as never) as unknown as Parameters<typeof tokensSentTo>[1];
     expect(map.magicalDarkness).toEqual([]);
-    expect(tokensSentTo(map, 'PLAYER', false, 'p1').map((t) => t.id)).toEqual(['mine']);
-    expect(tokensSentTo(map, 'GM', true, 'gm').map((t) => t.id)).toEqual(['mine', 'goblin']);
+    expect(tokensSentTo(NO_COVER, map, 'PLAYER', false, 'p1').map((t) => t.id)).toEqual(['mine']);
+    expect(tokensSentTo(NO_COVER, map, 'GM', true, 'gm').map((t) => t.id)).toEqual(['mine', 'goblin']);
   });
 });

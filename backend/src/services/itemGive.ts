@@ -33,6 +33,7 @@ import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
+import { hiddenSheetConditions, sheetWithHiddenConditions } from '../utils/sheetConditions';
 import { armorOf, itemRowData } from '../utils/rules/fifthEdition';
 import { itemStructureOf } from '../utils/rules/effects/itemFields';
 import {
@@ -45,6 +46,7 @@ import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 import { srdCurse } from './srdCurses';
+import { withStoredForm } from './storedForm';
 
 /** The most one gift adds, and the most a row it adds to may hold. */
 export const MAX_GIVE_QUANTITY = 10_000;
@@ -234,7 +236,8 @@ export async function changeInventoryIn<B extends object>(tx: Prisma.Transaction
   if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
   const character = await tx.character.update({
     where: { id: characterId },
-    data: { data: toJson(checked.data) },
+    // The schema keeps no copy of a form's creature, nor of which conditions only the DM sees: both stay as stored.
+    data: { data: toJson(sheetWithHiddenConditions(withStoredForm(fresh.data, checked.data), hiddenSheetConditions(fresh.data))) },
     include: { campaign: { select: { id: true, name: true } } },
   });
   return { status: 200, body: done.body, character } as const;

@@ -555,12 +555,15 @@ const concentrationSchema = z.object({
   librarySpellId: libraryId.optional(),
   startedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'startedAt is a date and time').optional(),
   duration: shortText.optional(),
+  // A spell not cast to its end yet: readied, or with a casting time of a minute or more under way (services/heldSpells.ts).
+  holding: z.enum(['readied', 'casting']).optional(),
   // Constitution saves owed for damage taken while concentrating (utils/concentrationSaves.ts), oldest first.
   // One without its numbers is a player's copy of a hidden save: a save of the sheet puts them back first, anywhere else it says nothing.
   pendingSaves: z.preprocess((saves) => (Array.isArray(saves) ? saves.filter((s) => !isNumberless(s)) : saves), z.array(z.object({
     dc: z.number().int().min(10),
     damage: z.number().int().min(1),
     hidden: z.literal(true).optional(),
+    total: z.number().int().nullable().optional(),
   })).max(10).optional()),
 });
 
@@ -714,11 +717,20 @@ export const fifthEditionCharacterDataSchema = z.object({
   daysWithoutFood: z.number().min(0).max(1000).multipleOf(0.5).optional(),
   needsExhaustion: z.number().int().min(0).max(6).optional(),
   lastTravelDay: z.string().max(64).optional(),
+  // When the last long rest ended, in the campaign's passed time (utils/rules/dayRules.ts LastLongRest).
+  longRest: z.object({ minutes: z.number().int().min(0).max(1440), passed: z.literal(true).optional() }).strict().optional(),
+  // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
+  downtime: z.object({
+    applied: z.array(z.string().max(64)).max(10).optional(),
+    projects: z.array(z.object({ kind: z.enum(['training', 'crafting']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
+  }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
   // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
   overchannelUsed: z.number().int().min(0).max(20).optional(),
+  // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.
+  zeroHpSaves: z.record(z.string().max(200), z.number().int().min(0).max(100)).optional(),
   // Mistwarden (2026-12-22): what damage rolls used of feature riders (once per turn, spell slots), each use counted once by its id.
   riderUses: z.array(z.object({ id: z.string().max(64), name: z.string().max(200), turn: z.string().max(64).optional() })).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),

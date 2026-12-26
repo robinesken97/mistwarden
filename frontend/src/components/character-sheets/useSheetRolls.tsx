@@ -72,6 +72,9 @@ export function rollTarget(expression: string, purpose: string, gameSystem: stri
  */
 export const sheetRoll = { 'data-sheet-roll': '' } as const;
 
+/** Fired on the value a roll's menu was opened on, before the menu rolls: a row whose press does more than roll listens, and may cancel it. */
+export const MENU_ROLL = 'sheetmenuroll';
+
 /** What `rollTarget` gives a row. */
 export type RollTargetProps = ReturnType<typeof rollTarget>;
 
@@ -101,7 +104,7 @@ export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'ski
   testOf?: (purpose: string) => RollTest | undefined;
 };
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach; mode?: RollMode }
+interface OpenMenu { at: RollPoint; from: HTMLElement; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach; mode?: RollMode }
 
 /** Initiative is a Dexterity check, though its purpose names no kind. */
 const INITIATIVE: RollTest = { kind: 'check', ability: 'dexterity', skill: INITIATIVE_ROLL.skill };
@@ -167,6 +170,8 @@ export function useSheetRolls(
   dice?: { rows: (purpose: string, expression: string) => DieRow[]; use?: (use: DieUse, expression: string, purpose: string) => void; drop?: (die: HeldDie) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
+  // Whether the menu that is up has a target picked (RollPanel's `onTargeted`).
+  const [targeted, setTargeted] = useState(false);
   // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip).
   const { tip, hideTip, tipProps } = useRollPartsTip();
 
@@ -187,7 +192,7 @@ export function useSheetRolls(
     if (expression === undefined || purpose === undefined) return;
     const attack = readAttack(rollAttack);
     const workings = readWorkings(rollParts);
-    setOpen({ at, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }), ...(mode && { mode: mode as RollMode }) });
+    setOpen({ at, from: target, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }), ...(mode && { mode: mode as RollMode }) });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
@@ -230,6 +235,7 @@ export function useSheetRolls(
   })();
 
   const dieRows = open && dice ? dice.rows(open.purpose, open.expression) : [];
+  const mayRoll = () => open!.from.dispatchEvent(new CustomEvent(MENU_ROLL, { bubbles: true, cancelable: true, detail: { targeted } }));
   const menu = open && onRoll ? (
     <SheetRollPopup
       at={open.at}
@@ -239,15 +245,16 @@ export function useSheetRolls(
       workings={open.workings}
       mode={open.mode}
       gameSystem={gameSystem}
-      onRoll={(expression, purpose) => { void roll(expression, purpose); }}
+      onRoll={(expression, purpose) => { if (mayRoll()) void roll(expression, purpose); }}
       rules={rules}
       dice={dieRows}
-      onDie={dice?.use && ((key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice.use!(row.use, open.expression, open.purpose); } })}
+      onTargeted={setTargeted}
+      onDie={dice?.use && ((key) => { const row = dieRows.find((r) => r.key === key); if (row && mayRoll()) { setOpen(null); dice.use!(row.use, open.expression, open.purpose); } })}
       onDropDie={dice?.drop && ((key) => { const row = dieRows.find((r) => r.key === key); if (row?.use.type === 'granted') dice.drop!(row.use.die); })}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
-      onForetold={(value) => { setOpen(null); foretold?.use(value, open.expression, open.purpose); }}
+      onForetold={(value) => { setOpen(null); if (mayRoll()) foretold?.use(value, open.expression, open.purpose); }}
       onInspiredAdvantage={spendInspiration ? (expression, purpose) => {
-        void Promise.resolve(roll(expression, purpose)).then((made) => { if (made !== false) spendInspiration(); });
+        if (mayRoll()) void Promise.resolve(roll(expression, purpose)).then((made) => { if (made !== false) spendInspiration(); });
       } : undefined}
       onClose={() => setOpen(null)}
     />

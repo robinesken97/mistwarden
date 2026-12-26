@@ -12,10 +12,11 @@
 import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
+import { holdOwnerCreates } from '../utils/ownerLimit';
 import { toJson } from '../utils/prisma-json';
 import type { Effect, OncePer } from '../utils/rules/effects/model';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
-import { inForce, nameKept, seenBy, sendEffectsState, type EffectsRecipient } from './effects';
+import { seenBy, inForce, nameKept, sendEffectsState, type EffectsRecipient } from './effects';
 import { sheetIdsSentTo } from './sheetHp';
 
 /** The creature a use is on: its sheet where it has one, and the token it was named by. */
@@ -64,6 +65,18 @@ export async function markUsedOn(tx: Prisma.TransactionClient, campaignId: strin
     const effect: Effect = { name: markName(feature), source: { kind: 'feature', name: feature, id: MARK + (target.tokenId ?? target.characterId) }, modifiers: [], duration: { until }, tone: 'neutral' };
     await tx.activeEffect.create({ data: { campaignId, ...on(target), sourceCharacterId: user.characterId, appliedById: user.userId, hidden: true, effect: toJson(effect) as Prisma.InputJsonValue } });
   }
+}
+
+/** Leave a creature safe from a feature it withstood (saveAttack.ts saveAttackImmunity), for the DMs alone. One mark, also of two saves at once: the lock is the one applyEffect takes. */
+export async function markSafe(io: Server, campaignId: string, target: { targetCharacterId: string | null } | { targetTokenId: string | null }, source: { sourceCharacterId: string } | { sourceTokenId: string }, mark: Effect): Promise<void> {
+  const remainingRounds = mark.duration && 'rounds' in mark.duration ? mark.duration.rounds : null;
+  const made = await prisma.$transaction(async (tx) => {
+    await holdOwnerCreates(tx, 'activeEffect', campaignId);
+    if ((await tx.activeEffect.count({ where: { ...inForce(campaignId), ...target, ...source, effect: { path: ['name'], equals: mark.name } } })) > 0) return false;
+    await tx.activeEffect.create({ data: { campaignId, ...target, ...source, hidden: true, effect: toJson(mark) as Prisma.InputJsonValue, remainingRounds } });
+    return true;
+  });
+  if (made) await tellMarks(io, campaignId);
 }
 
 /** The DMs' pages are sent the marks; nobody else is sent anything. */

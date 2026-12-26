@@ -62,6 +62,9 @@ const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornw
 if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LONG_NAMES[i]) t.name = LONG_NAMES[i]; });
 /** ?data=sketch: the fight of the approved sketch (nacht/skizzen/tisch-panels/4-initiative), to lay the built panel over it. */
 const SKETCH = params.get('data') === 'sketch';
+/** ?data=sketch&dead: Maren is dead, not dying. */
+const DEAD = params.has('dead');
+if (DEAD) useGameStore.setState({ characterHp: { 'char-maren': { current: 0, max: 31, temp: 0, dead: true } } });
 const SKETCH_VALUES = [19, 17, 15, 12, 9, 8, null];
 if (SKETCH) {
   const one = (id: string, name: string, pc: boolean, hp: object, extra: Partial<Token> = {}) => token(id, name, pc ? TokenType.PLAYER : TokenType.NPC, pc ? TokenDisposition.FRIENDLY : TokenDisposition.HOSTILE, { hp: { temp: 0, ...hp }, ...extra } as Partial<Token>);
@@ -82,7 +85,7 @@ const combat = (): CombatState => {
     active: OPEN !== 'prepared' && OPEN !== 'start', round: 2, currentTokenId: 'ilse', deathSaveRolled: false,
     combatants: TOKENS.map((t, i) => ({
       tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: SKETCH_VALUES[i], hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
-      type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: null, ...(t.id === 'maren' ? { down: true } : {}),
+      type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: DEAD && t.id === 'maren' ? 'char-maren' : null, ...(t.id === 'maren' ? { down: true } : {}),
     })),
   };
   return {

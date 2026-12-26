@@ -8,6 +8,9 @@ import { cn } from '@/utils/cn';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
+import { dieForExpression } from '@/utils/rollFormula';
+import { readDamageType } from '@/utils/rules/effects/res';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { DieButton } from '@/components/ui/DieButton';
 import { InlineGlyph } from '@/components/campaign/OptionIcon';
@@ -28,9 +31,10 @@ import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEdit
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
 import { BUTTON, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
+import type { RunningAttack } from './runningSpell';
 import type { CreatureAim } from './useCreatureAim';
 
-interface Entry { name: string; description: string }
+interface Entry { name: string; description: string; spell?: string }
 
 interface Props {
   statBlock: NpcStatBlock;
@@ -41,9 +45,17 @@ interface Props {
   standard?: ReactNode;
   /** The creature's spells by level and use (SpellGroups, the DM), under its Spellcasting trait. */
   spells?: ReactNode;
+  /** The attacks of the spells that run on it (runningSpell.ts), among its bonus actions. */
+  running?: readonly RunningAttack[];
   /** "First the attack, then the target" (useCreatureAim); null where every entry rolls as before. */
   aim?: CreatureAim | null;
 }
+
+/** A fixed number (the Poisonous Snake's 1 piercing) has no die: its square carries the damage symbol. */
+const fixedSymbol = (expression: string, type: string | undefined) => {
+  const known = readDamageType(type);
+  return dieForExpression(expression) === null && known ? <DamageTypeIcon type={known} size={18} /> : true;
+};
 
 /** The attack rows' die buttons (sheet/tab-sheet/fight/AttackBlock). */
 const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-[1.125rem]!';
@@ -85,7 +97,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard, aim, spells }: Props) {
+export default function BlockTab({ statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
@@ -101,7 +113,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
     const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); used(); };
     // The attack first, the target on the map: the name and the die start it. A second die stays damage only.
     const target = onRoll && aim && list !== 'regionalEffects'
-      ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), sent: used })
+      ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used })
       : null;
     // Without a target it is today's press: the attack's die, or the damage of a save.
     const start = target && (() => target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null));
@@ -135,7 +147,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
       reach.range && <span><Ruler aria-hidden="true" {...RULER_INK} className={INLINE} />{reach.range}</span>,
       !onRoll && rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
       !onRoll && groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
-      counted?.count && <Pips {...counted.count} word="today" />,
+      counted?.count && <Pips left={counted.count.left} max={counted.count.max} word="today" />,
       quiet && mark && <span>{mark}</span>,
       counted?.note,
     ].filter(Boolean) as ReactNode[];
@@ -149,8 +161,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
         )}
         {groups.length > 0 && (
           <div className={cn('flex min-h-10 min-w-0 flex-wrap items-center', rolls.attack ? 'gap-2' : 'gap-3', rolls.attack && HAIR)}>
-            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
-            <DiceTerm groups={groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
+            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol={fixedSymbol(option.expression, groups[0]?.type)} aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
+            <DiceTerm groups={groups.length === 1 && dieForExpression(groups[0]!.expression) === null ? [{ ...groups[0]!, type: undefined }] : groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
         {save && <span className={cn('flex min-h-10 items-center', HAIR)}><span className={TEXT}>{mark}</span></span>}
@@ -232,7 +244,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
           {standard && <div className={cn(others.length > 0 && 'border-t border-hairline pt-3')}>{standard}</div>}
         </RowGroup>
       )}
-      {group('Bonus actions', 'bonusActions', statBlock.bonusActions, 'Bonus Action')}
+      {group('Bonus actions', 'bonusActions', [...(statBlock.bonusActions ?? []), ...running], 'Bonus Action')}
       {group('Reactions', 'reactions', statBlock.reactions, 'Reaction')}
       {!!statBlock.legendaryActions?.length && (
         <RowGroup

@@ -9,7 +9,7 @@ const reaction = (level: number): TurnCast => ({ level, slot: level > 0, cost: '
 
 describe('spellTurnWarning', () => {
   it('a leveled spell after a bonus-action spell, or the other way round', () => {
-    expect(spellTurnWarning([bonus(1)], action(3), false)).toMatch(/only be a cantrip/);
+    expect(spellTurnWarning([bonus(1)], action(3), false)).toMatch(/^Cast anyway\..*only be a cantrip/);
     expect(spellTurnWarning([action(1)], bonus(1), false)).toMatch(/only be a cantrip/);
   });
 
@@ -21,7 +21,7 @@ describe('spellTurnWarning', () => {
   });
 
   it('One slot per turn: a second slot in the turn, whatever the casting time', () => {
-    expect(spellTurnWarning([reaction(1)], action(1), true)).toMatch(/One spell slot per turn/);
+    expect(spellTurnWarning([reaction(1)], action(1), true)).toMatch(/^Cast anyway\. One spell slot per turn/);
     expect(spellTurnWarning([reaction(1)], action(1), false)).toBeNull();
     expect(spellTurnWarning([action(0)], action(1), true)).toBeNull();
   });

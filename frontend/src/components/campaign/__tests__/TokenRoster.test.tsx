@@ -81,6 +81,17 @@ describe('The hit points in a row', () => {
   });
 });
 
+describe('a dead character in a row', () => {
+  it('is said as "Dead" instead of "Down"', () => {
+    useGameStore.getState().setTokens([{ ...goblin, characterId: 'c-g', hp: { current: 0, max: 7, temp: 0 } }], 'map-1');
+    useGameStore.getState().setCharacterHp('c-g', { current: 0, max: 7, temp: 0, dead: true });
+    render(<TokenRoster />);
+    expect(screen.getByText('Dead')).toBeInTheDocument();
+    expect(screen.queryByText('Down')).toBeNull();
+    useGameStore.getState().setCharacterHp('c-g', null);
+  });
+});
+
 describe("a row's conditions", () => {
   it('are written out in full under the name, a typed one as typed', () => {
     useGameStore.getState().setTokens([{ ...goblin, conditions: ['Poisoned', 'Prone', 'marked by the hag'] }], 'map-1');

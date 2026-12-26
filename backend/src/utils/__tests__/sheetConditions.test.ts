@@ -8,9 +8,13 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   FIFTH_EDITION_CONDITIONS,
+  hiddenTokenConditions,
   sameConditions,
   sheetConditions,
+  sheetKeepingHiddenConditions,
   sheetWithConditions,
+  sheetWithHiddenConditions,
+  sheetWithoutHiddenConditions,
   splitConditions,
   tokenConditionsFor,
 } from '../sheetConditions';
@@ -63,6 +67,30 @@ describe('a Horror d100 sheet', () => {
     expect(sheetConditions('HORROR_D100', { conditions: { dying: true, majorWound: false } })).toEqual(['Dying']);
     expect(sheetWithConditions('HORROR_D100', { conditions: { dying: true } }, ['Major Wound']).conditions)
       .toEqual({ dying: false, majorWound: true, unconscious: false, temporaryInsanity: false });
+  });
+});
+
+describe("a 5E sheet's conditions only the DM sees", () => {
+  const stored = { conditions: ['poisoned', 'prone'], hiddenConditions: ['poisoned'] };
+
+  it('are left out, and not told of, for anyone else, and named for the token', () => {
+    expect(sheetWithoutHiddenConditions(stored)).toEqual({ conditions: ['prone'] });
+    expect(hiddenTokenConditions(stored)).toEqual(['Poisoned']);
+  });
+
+  it('are only ones it ticks, and go with the condition', () => {
+    expect(sheetWithHiddenConditions({ conditions: ['prone'] }, ['poisoned'])).toEqual({ conditions: ['prone'] });
+    expect(sheetWithConditions('FIFTH_EDITION', stored, ['Prone'])).toEqual({ conditions: ['prone'] });
+  });
+
+  it('stay through a player\'s save, who was not sent them; one they ticked is theirs to see', () => {
+    expect(sheetKeepingHiddenConditions({ conditions: ['stunned'] }, stored, false)).toEqual({ conditions: ['stunned', 'poisoned'], hiddenConditions: ['poisoned'] });
+    expect(sheetKeepingHiddenConditions({ conditions: ['poisoned'] }, stored, false)).toEqual({ conditions: ['poisoned'] });
+  });
+
+  it('are the server\'s to say: marks a save brings are dropped, the DM\'s untick takes the mark along', () => {
+    expect(sheetKeepingHiddenConditions({ conditions: ['prone'], hiddenConditions: ['prone'] }, { conditions: ['prone'] }, false)).toEqual({ conditions: ['prone'] });
+    expect(sheetKeepingHiddenConditions({ conditions: ['prone'] }, stored, true)).toEqual({ conditions: ['prone'] });
   });
 });
 

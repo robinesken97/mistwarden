@@ -58,6 +58,7 @@ export async function pricedTokens(campaignId: string, tokenIds: readonly string
     characterId: t.characterId ?? null,
     // A token bound to a character is that sheet, not a stat block (services/creatureCombat.ts); an object is worth nothing.
     points: t.characterId || objectOf(t) ? null : xpOfStatBlock(t.statBlock, t.creatureTemplateId ? library.get(t.creatureTemplateId) : null),
+    awarded: t.xpPaid === true,
   }));
   return { tokens, unknownTokenIds: tokenIds.filter((id) => !onMaps.has(id)) };
 }
@@ -65,5 +66,5 @@ export async function pricedTokens(campaignId: string, tokenIds: readonly string
 /** The points of each named token of the campaign's maps. */
 export async function creaturesOf(campaignId: string, tokenIds: readonly string[]) {
   const { tokens, unknownTokenIds } = await pricedTokens(campaignId, tokenIds);
-  return { creatures: tokens.map(({ tokenId, name, points }) => ({ tokenId, name, points })), unknownTokenIds };
+  return { creatures: tokens.map(({ tokenId, name, points, awarded }) => ({ tokenId, name, points, ...(awarded && { awarded }) })), unknownTokenIds };
 }

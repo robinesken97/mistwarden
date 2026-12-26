@@ -314,6 +314,11 @@ about; the list is not exhaustive.
   (`src/__tests__/shownAtMigration.test.ts`). An earlier release leaves the
   columns alone, so what is shown there after a rollback keeps the date it had,
   or none.
+- `20261226210000_hidden_conditions_due` - Adds `ActiveEffect.conditionsDue`
+  and sets it on the effects that are hidden from players and in force. The
+  backend's next start marks the conditions those effects gave as the GM's
+  alone, once each, and clears it. No other column is changed; it runs by
+  itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 

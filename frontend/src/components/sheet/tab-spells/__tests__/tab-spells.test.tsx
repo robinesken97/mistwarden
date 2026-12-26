@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2026-12-23.
 /** The new sheet's Spells tab: the old Spells part's behaviour, on the dev page's casters (pages/dev/sheet/spells). */
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import SheetRow from '@/components/sheet/SheetRow';
@@ -17,6 +17,7 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import { addLibrarySpells, removeSpell } from '@/utils/sheetSpells';
 import Sheet from '../../Sheet';
 
@@ -502,5 +503,175 @@ describe('Metamagic in the cast menu', () => {
     expect(screen.getByRole('menu').parentElement).toHaveTextContent('Quickened: cast as a bonus action. Costs 2 of 5 sorcery points.');
     await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /2nd level/ }));
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 2, metamagic: ['Quickened Spell'], cost: 'bonus' }));
+  });
+});
+
+describe('Place area on the map', () => {
+  it('stands in the "..." of an opened spell that has an area, casts nothing, and is missing for one without', async () => {
+    const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([
+      { id: 'ball', name: 'Fireball', source: 'srd', level: 3, area: { shape: 'sphere', sizeFt: 20 }, element: 'fire' },
+    ] as SpellSummary[]);
+    const placed = vi.fn(), l = live();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SpellAreaCampaign.Provider value="c1"><Sheet character={caster('sp-wizard')} live={l} /></SpellAreaCampaign.Provider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await userEvent.click(button('Fireball'));
+    expect(screen.queryByRole('button', { name: /Place area/ })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Fireball' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'ball', config: { shape: 'sphere', sizeFt: 20 } });
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(button('Counterspell'));
+    expect(screen.queryByRole('button', { name: 'More for Counterspell' })).toBeNull();
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    listed.mockRestore();
+  });
+});
+
+describe('spells held until they go off', () => {
+  const casts = (l: SheetLive) => (l.cast as ReturnType<typeof vi.fn>).mock.calls.map(([request]) => request);
+
+  it('casts a readied spell that was let go at once, with no slot, also with none left', async () => {
+    const slots = Object.fromEntries(Object.entries(spellsOf('sp-paladin').slots as Record<string, { total: number }>).map(([level, slot]) => [level, { total: slot.total, expended: slot.total }]));
+    const l = live({ letGo: { name: 'Cure Wounds', slotLevel: 2 } });
+    await open(caster('sp-paladin', { spellcasting: { ...spellsOf('sp-paladin'), slots } }), { live: l });
+    await userEvent.click(button('Cast Cure Wounds'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false })]);
+  });
+
+  it('asks in Suggest whether a released spell starts its effect, also where the window is the only way', async () => {
+    const l = live({ letGo: { name: 'Cure Wounds', slotLevel: 2 }, effectAsks: () => true });
+    await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('Cast Cure Wounds'));
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(button('No effect'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false, noEffect: true })]);
+  });
+
+  it('begins a casting time of a minute in a fight instead of casting, and casts it once it is done', async () => {
+    const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
+    const sheet = caster('sp-paladin', { concentration: null, spellcasting: { ...spellsOf('sp-paladin'), spells } });
+    const castLong = vi.fn(async () => true);
+    const l = live({ castLong });
+    const shown = await open(sheet, { live: l });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(castLong).toHaveBeenCalledWith({ name: 'Slow Rite', slotLevel: 2, ritual: false });
+    expect(l.cast).not.toHaveBeenCalled();
+    const done = live({ castLong, castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    update(shown, sheet, done);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(casts(done)).toEqual([expect.objectContaining({ name: 'Slow Rite', slotLevel: 2, spend: true })]);
+    expect(castLong).toHaveBeenCalledTimes(1);
+  });
+
+  it('casts a finished long casting that owes a concentration save only on the DM\'s word', async () => {
+    const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
+    const concentration = { spell: 'Slow Rite', holding: 'casting', pendingSaves: [{ dc: 10, damage: 4 }] };
+    const sheet = caster('sp-paladin', { concentration, spellcasting: { ...spellsOf('sp-paladin'), spells } });
+    const mine = live({ castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    const shown = await open(sheet, { live: mine });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Roll the concentration save first.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cast' })).toBeNull();
+    await userEvent.click(button('Cancel'));
+    const dm = live({ castingDone: { name: 'Slow Rite', slotLevel: 2, dm: true } });
+    update(shown, sheet, dm);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Roll the concentration save first. Cast anyway?')).toBeInTheDocument();
+    await userEvent.click(button('Cast'));
+    expect(casts(dm)).toHaveLength(1);
+  });
+
+  const withRite = (more: Record<string, unknown> = {}) => {
+    const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false, ...more }];
+    return caster('sp-paladin', { concentration: null, spellcasting: { ...spellsOf('sp-paladin'), spells } });
+  };
+
+  it('knows a linked spell the sheet names otherwise by its id, let go and with its long casting done', async () => {
+    const key = queryKeys.campaignSpells(withRite().campaignId!);
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const rite = { id: 'lib-rite', name: 'Slow Rite', level: 2, castingTime: '1 minute', school: 'evocation', source: 'srd', concentration: false, ritual: false, classes: [] } as unknown as SpellSummary;
+    queryClient.setQueryData(key, [...stored, rite]);
+    onTestFinished(() => { queryClient.setQueryData(key, stored); });
+    const castLong = vi.fn(async () => true);
+    const released = live({ castLong, letGo: { id: 'lib-rite', name: 'Slow Rite', slotLevel: 2 } });
+    const shown = await open(withRite({ name: 'My Rite', librarySpellId: 'lib-rite' }), { live: released });
+    await userEvent.click(button('Cast My Rite'));
+    // Nothing of a slot of its own: it was spent as the spell was readied.
+    expect(casts(released)).toEqual([expect.objectContaining({ id: 'lib-rite', name: 'My Rite', slotLevel: 2, spend: false })]);
+    const done = live({ castLong, castingDone: { id: 'lib-rite', name: 'Slow Rite', slotLevel: 2 } });
+    update(shown, withRite({ name: 'My Rite', librarySpellId: 'lib-rite' }), done);
+    await userEvent.click(button('Cast My Rite'));
+    expect(casts(done)).toEqual([expect.objectContaining({ name: 'My Rite', spend: true })]);
+    expect(castLong).not.toHaveBeenCalled();
+  });
+
+  it('ends a running spell the sheet names otherwise in its own row, and lists it nowhere else', async () => {
+    const sheet = withRite({ name: 'My Rite', librarySpellId: 'lib-rite', concentration: true });
+    const running = { ...sheet, data: { ...(sheet.data as object), concentration: { spell: 'Slow Rite', librarySpellId: 'lib-rite' } } } as Character;
+    const l = live();
+    await open(running, { live: l });
+    expect(screen.queryByRole('button', { name: 'End concentration on Slow Rite' })).toBeNull();
+    await userEvent.click(button('Reaction'));
+    await userEvent.click(button('End concentration on My Rite'));
+    expect(l.endConcentration).toHaveBeenCalledTimes(1);
+  });
+
+  it('casts a long casting that is done by its row\'s button, and ends one under way', async () => {
+    const sheet = withRite({ concentration: true });
+    const holding = { ...sheet, data: { ...(sheet.data as object), concentration: { spell: 'Slow Rite', holding: 'casting' } } } as Character;
+    const castLong = vi.fn(async () => true);
+    const shown = await open(holding, { live: live({ castLong }) });
+    expect(button('End concentration on Slow Rite')).toBeInTheDocument();
+    const done = live({ castLong, castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    update(shown, holding, done);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(casts(done)).toHaveLength(1);
+  });
+
+  it('knows a spell without a link by its name in any case', async () => {
+    const castLong = vi.fn(async () => true);
+    const done = live({ castLong, castingDone: { id: 'lib-rite', name: 'slow rite', slotLevel: 2 } });
+    await open(withRite(), { live: done });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(casts(done)).toHaveLength(1);
+  });
+
+  it('does not take a casting begun as the ritual for the spell with its slot', async () => {
+    const castLong = vi.fn(async () => true);
+    const l = live({ castLong, castingDone: { name: 'Slow Rite', slotLevel: null, ritual: true } });
+    await open(withRite(), { live: l });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(castLong).toHaveBeenCalledTimes(1);
+    expect(l.cast).not.toHaveBeenCalled();
+  });
+
+  it('asks where a long casting may be passed over, and casts at once or begins it', async () => {
+    const castLong = vi.fn(async () => true);
+    const l = live({ castLong, castAnyway: { ownTurn: true } });
+    await open(withRite(), { live: l });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Slow Rite takes the action of 10 turns in a row.')).toBeTruthy();
+    await userEvent.click(button('Begin casting'));
+    expect(castLong).toHaveBeenCalledTimes(1);
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(button('Cast Slow Rite'));
+    await userEvent.click(button('Cast anyway'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Slow Rite', slotLevel: 2, spend: true })]);
+    expect(castLong).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers on another creature\'s turn only to cast it anyway', async () => {
+    const l = live({ castLong: vi.fn(async () => true), castAnyway: { ownTurn: false } });
+    await open(withRite(), { live: l });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText(/can only begin on the caster's own turn/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Begin casting' })).toBeNull();
+    await userEvent.click(button('Cast anyway'));
+    expect(casts(l)).toHaveLength(1);
   });
 });

@@ -75,6 +75,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Shown', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: toJson([
         token('named-off', { nameHidden: true }),

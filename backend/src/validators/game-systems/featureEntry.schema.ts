@@ -156,11 +156,11 @@ export const damageRiderSchema = z
     type: z.enum(DAMAGE_TYPES).optional(),
     onlyMarked: z.literal(true).optional(),
     oneHit: z.literal(true).optional(),
-    // The sheet tags and states (`state:<key>`) it holds under (Rage: no heavy armor), and whether it is on from the start (Improved Divine Smite).
+    // The sheet tags and states (`state:<key>`) it holds under (Rage: no heavy armor), and whether it is on from the start (Improved Divine Smite), or while a state is on (Rage).
     when: z.array(z.union([z.enum(SHEET_TAGS), stateWhen])).min(1).max(SHEET_TAGS.length).optional(),
     // Only on the weapon marked so (Lifedrinker).
     onWeapon: z.enum(WEAPON_MARKS).optional(),
-    always: z.literal(true).optional(),
+    always: z.union([z.literal(true), stateWhen]).optional(),
   })
   .refine((r) => !r.always || (r.slot === undefined && r.oncePer === undefined), { message: 'A rider that is always on spends no slot and is not once a turn' })
   .refine((r) => r.dice !== undefined || r.bonus !== undefined, { message: 'A rider adds dice, a bonus, or both' })

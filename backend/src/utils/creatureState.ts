@@ -52,6 +52,8 @@ export interface CreatureConcentration {
   librarySpellId?: string;
   /** When it began, by the server's clock. */
   startedAt: string;
+  /** The spell is only held until it goes off (services/heldSpells.ts): readied, or with its long casting under way. */
+  holding?: 'readied' | 'casting';
   /** The round of the fight it began in; absent outside one. */
   round?: number;
   /** Constitution saves owed for damage, oldest first. */
@@ -87,11 +89,11 @@ function storedForm(value: unknown): CreatureCombatState['form'] {
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0;
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200;
 function storedConcentration(value: unknown): CreatureConcentration | undefined {
-  const { spell, librarySpellId, startedAt, round, pendingSaves } = rec(value);
+  const { spell, librarySpellId, startedAt, holding, round, pendingSaves } = rec(value);
   if (!text(spell) || !text(startedAt)) return undefined;
   const owed = (Array.isArray(pendingSaves) ? pendingSaves : []).map(rec)
-    .flatMap(({ dc, damage }) => (whole(dc) && whole(damage) ? [{ dc, damage }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
-  return { spell, ...(text(librarySpellId) && { librarySpellId }), startedAt, ...(whole(round) && { round }), ...(owed.length > 0 && { pendingSaves: owed }) };
+    .flatMap(({ dc, damage, total }) => (whole(dc) && whole(damage) ? [{ dc, damage, ...((total === null || Number.isInteger(total)) && { total: total as number | null }) }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
+  return { spell, ...(text(librarySpellId) && { librarySpellId }), startedAt, ...((holding === 'readied' || holding === 'casting') && { holding }), ...(whole(round) && { round }), ...(owed.length > 0 && { pendingSaves: owed }) };
 }
 
 /** The state as stored, each field checked; a field that is not well formed is none. */

@@ -4,6 +4,7 @@
 // can never hold a line the history would not show its asker.
 
 import type { Prisma } from '@prisma/client';
+import type { RollTerm } from './rules/effects/rollTerms';
 import { UNKNOWN_CREATURE } from './tokenDisplayName';
 
 /**
@@ -23,7 +24,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sheet', 'sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight'] as const;
+const AUDIENCE_KEYS = ['ofCast', 'sheet', 'sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight', 'terms'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
@@ -75,6 +76,8 @@ export interface StoredRollFacts {
   critical?: true;
   critMin?: number;
   fight?: StoredFight;
+  /** What its flat bonus is made of (rules/effects/rollTerms.ts). */
+  terms?: RollTerm[];
 }
 
 /** The same as one member is sent it, live (`dice.rolled`) and from the history, beside the breakdown and never in it. */
@@ -83,16 +86,20 @@ export interface RollFacts {
   critical?: true;
   /** GMs and the roller only: it tells a feature of the creature. */
   critMin?: number;
+  /** GMs and the roller only: they name the creature's items, features and effects. */
+  terms?: RollTerm[];
   /** `turn` is null where the turn order names nobody to this member; `realName` goes to GMs only. */
   fight?: { round: number; turn: { tokenId: string; name: string; realName?: string } | null; tokenId?: string };
 }
 
 export function rollFactsSentTo(roll: { userId: string | null; breakdown: unknown }, viewerId: string | undefined, isGM: boolean): RollFacts {
-  const { attackRollId, critical, critMin, fight } = (roll.breakdown && typeof roll.breakdown === 'object' ? roll.breakdown : {}) as StoredRollFacts;
+  const { attackRollId, critical, critMin, fight, terms } = (roll.breakdown && typeof roll.breakdown === 'object' ? roll.breakdown : {}) as StoredRollFacts;
+  const own = isGM || (!!viewerId && viewerId === roll.userId);
   const facts: RollFacts = {
     ...(attackRollId && { attackRollId }),
     ...(critical && { critical }),
-    ...(critMin && (isGM || (!!viewerId && viewerId === roll.userId)) && { critMin }),
+    ...(critMin && own && { critMin }),
+    ...(terms && own && { terms }),
   };
   if (!fight) return facts;
   const told = viewerId !== undefined && Object.hasOwn(fight.toldTurn, viewerId) ? fight.toldTurn[viewerId] : undefined;

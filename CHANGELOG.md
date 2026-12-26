@@ -4,8 +4,319 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Upgrading from 1.2.0
+
+Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
+
+After the update, once, in this order. A build of `main` newer than 1.2.0 takes the same steps: each can be run twice.
+
+1. Mark which sheets are NPCs. Until then the owner's role says it, so after a hand-over the old GM's NPC sheets would count as player characters.
+
+```bash
+docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js --dry-run
+docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
+```
+
+2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
+3. In the same menu: **Import SRD character options** (**Update SRD character options** where they are there already). A Life cleric's domain spells and the subraces' darkvision come with it.
+4. Under **Library**, **Creatures**, the "+" button: **Import SRD creatures** (**Update SRD creatures** where they are there already). Creatures imported earlier get the sentence that heads their legendary actions; their pictures and favourites stay. Creatures already on maps, and your own copies, keep their old stat block: place them again.
+5. Under **Library**, **Items**, the "+" button: **Import SRD items** (**Update SRD items** where they are there already). A server updated from 1.2.0 has no SRD weapons, armor or magic items until then. Items of the same name from another source stay beside the SRD ones, and so does a campaign's changed version of an SRD item.
+
+Steps 2 to 5 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay.
+
+6. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
+7. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
+
+```bash
+docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js
+docker compose exec -u appuser backend node dist/scripts/backfillItemFields.js
+docker compose exec -u appuser backend node dist/scripts/backfillInventoryLibraryData.js
+docker compose exec -u appuser backend node dist/scripts/backfillChargedItems.js
+```
+
+8. On each character sheet: "..." menu, **Update features**.
+9. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
+
+What changes in existing campaigns:
+
+- An area takes in every creature whose square it touches, not only one whose centre is inside (**Rules** tab, **Who is in an area**).
+- Walls and closed doors stop spell areas (**Walls stop spell areas**).
+- Players push or pull only when a spell, a feature or a won Shove lets them (**Players may push or pull creatures**).
+- With **Track encumbrance** on, carrying more than the carrying capacity leaves a speed of 5 feet.
+- A creature that no player controls and that has no disposition is hostile. A player's character stays with the party.
+- With the 2014 rules, exhaustion 4 halves the hit point maximum.
+- A Constitution item whose hit points you typed into the maximum by hand counts twice: set the maximum once without them.
+
+To clean up by hand:
+
+- Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
+- Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
+
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+
 ### Changed (README)
 - A shorter README with new pictures, one for each core feature; the pictures are taken from the app's development pages by `scripts/readme-pictures.mjs`.
+
+### Changed (creatures under the fog of war)
+- A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.
+- On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.
+- The party is known to the party: a player's character under the fog keeps its place in the turn order, its name and its open rolls for everyone. Only its token on the map is gone for those who do not see it.
+- Pages that are open during the update must be reloaded once, or they miss creatures that come out of the fog.
+- It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size.
+- An opportunity attack on a creature that has just left into the fog counts by where it stood when it left, also where another reaction was answered first.
+
+### Fixed (the map on the players' screens)
+- A slow send of the map no longer puts back an older copy over a newer one, with a token on it that the DM has hidden meanwhile.
+
+### Fixed (creatures under the manual fog)
+- A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
+- The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
+- The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
+- A creature under the manual fog no longer gives itself away through an aura that asks a saving throw (Draconic Presence), or through the DM's public roll for it while frightened. The DM's check for it counts the effects only the DM knows of.
+
+### Fixed (what the table counts)
+- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. An attack by another player who controls the character spends its ammunition too. Only the sheet's player and the DM are told about ammunition and get the offer. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
+- With **Durations and round clock** on manual nothing ends by itself any more: rounds still count down and are shown at 0, and the DM is told of each effect or spell area whose time is over, to end it by hand. Turns, passed time and rests leave effects, control and areas as they are. (An Arcane Lock that Knock suppressed still locks again after its 10 minutes.)
+- An administrator can bring the SRD creatures up to date once they are imported (**Library**, **Creatures**, the "+" button: **Update SRD creatures**), as the spells can be. Pictures, favourites and your own creatures stay.
+- The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
+
+### Added (forms by a spell)
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on. The one turned reads who cast it and when the form ends, and where several wait, each creature has its own row and is asked for in turn.
+- In a form the sheet shows the creature's own proficiency bonus where the form keeps none of the character's, and a long form name wraps in the switch over the sheet.
+
+### Fixed (spells at the table)
+- A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
+- A failed concentration save that leaves the spell running (**Concentration saves** not on Auto) is kept: the offer to end it or to keep it is still there after a reload, for the player and the DM, on characters and creatures. Keeping it in two places at once takes no save that is still owed, and it stays an offer after the saves are set to Auto.
+- The result of a concentration save goes once the character concentrates on something new, so its **End concentration** button can no longer end the later spell. That holds on the DM's card for a creature too, also where the same spell is cast again, and the result does not come back when the later spell ends.
+- The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
+- A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
+- In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
+- Spiritual Weapon is no longer offered for an Opportunity Attack.
+- A creature's Spiritual Weapon stays with it for its minute. Its stat block offers the attack under **Bonus actions**: the spell attack bonus, 1d8 plus the spellcasting modifier by the slot's level.
+- Web or Entangle cast again by the same caster over a creature it holds keeps that creature restrained.
+- Placing a spell area for a creature that concentrates on another spell asks the DM in the same words as a cast, with **Cast anyway**.
+- An attack counts who sees whom, by walls, light, darkness and fog: disadvantage against a target the attacker cannot see, advantage from an unseen attacker, and neither where both hold. Under **Conditions on rolls** on Auto.
+- With real dice, **Undo last** on the bonus action of a Flurry of Blows gives its ki point back.
+- A light a token carries keeps its radius in feet when the map's feet per square change, or the token moves to a map of another scale.
+- A refused opportunity attack gives back whatever else of the turn it had counted.
+- A player who controls another player's character, handed over by the DM or by an effect, can attack and cast at a target with it. Flurry of Blows, a frenzy, Metamagic and the other uses of a feature stay with the character's owner and the DM; what the attack or spell itself needs, such as a thrown flask, ammunition or spell materials, is used up from the character.
+- A price below zero shows one minus sign before its first coin.
+- The damage or healing rolled for a cast stands in the cast's line for everyone who saw the cast. Who did not see it still reads the roll on its own.
+- The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
+- Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
+- A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage. In a fight only an attack of the current turn counts.
+- A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it. The token card says on the condition what the zone does.
+- The card with a death save's outcome ("Rolled 7 by hand: 1 failure") goes by itself once the character is back up.
+- A creature whose last round without air was counted with the round clock by hand is named to the DM once the clock is back on automatic, to set to 0 hit points unless it can breathe again, instead of the mark going without a word.
+- The character builder waits for the spell library before it creates, so domain and oath spells are not written as bare names when Create is pressed early.
+
+### Fixed (before the update)
+
+- A feature's spell stored without a level (mapped on an older version) is shown at the level the library has for that spell, not as a cantrip. A spell nothing knows stands under "Other spells".
+- The scripts that fill sheets and library rows after an update keep what someone saves while they run.
+- A transformed character's attack rolls every part of its damage from the sheet (the Giant Toad's bite: piercing and poison), not the first alone.
+- On a map with 10-foot squares, a Flaming Sphere burns a creature that ends its turn in the sphere's square. Before, it burned nobody there.
+- "Use" on Wild Shape is off, and says why, for a character who can't take a form: at 0 hit points, dead or incapacitated. Before, the server refused after a beast was picked.
+
+### Fixed (found at the table)
+- The builder asks which weapon where a class's equipment names a kind (**any simple weapon**, **a martial weapon**), and a new character starts with its armor worn and its shield and first weapon held.
+- Tapping a creature to pick it as a target no longer brings up a card or a toolbar, one left open from before included.
+- A companion whose hit point maximum falls with its owner keeps what it lost through damage and healing, and no longer comes back nearly whole when the maximum rises again.
+- A death save typed in by hand stands in the log like a rolled one, marked **typed**.
+- A dead character reads **Dead** in Party and the token list and wears a skull in the initiative order, where a dying one stays **Down**, and the death save card that said so goes when the character is back.
+- A spell cast against the bonus action spell rule says **Cast anyway**, so the warning no longer reads as a refusal.
+- A proficiency list such as "Longsword, shortsword, shortbow, and longbow" no longer shows an "and longbow" entry.
+- **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
+- A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
+- Builder, Spells step on a wide screen: the rows of the two columns stand on one line again.
+
+### Fixed (a character that leaves the table)
+- When a player leaves a campaign or is removed, or a character is deleted, what the character had going ends, as it did when it was unassigned: effects it cast, grapples and control it had taken. Now also, each time: the spell areas and summoned creatures its concentration held, a readied spell, and its open reaction cards.
+- Asking the DM about the same item again sends no second notice while the first question is open.
+
+### Fixed (items at the table)
+- A wand whose spell grows with its charges (Magic Missiles, Fireballs, Lightning Bolts) and the Staff of Healing's Cure Wounds have **Cast** like every other item's spell, with the charges and the level to choose: the cast is told to the table before the charges are spent. At a table their bare roll is gone.
+
+### Fixed (finds of the smoke test)
+- A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
+- Whom to **Grapple** or **Shove** is chosen on the map, with who is in reach marked, and picking the other kind of Shove switches the choice.
+- A creature's XP is awarded once: **Award XP** shows whose XP was awarded and refuses a second award. The creatures of a copied map can be awarded again.
+- A dead creature in an area or in a placed spell (Moonbeam, Web) is asked for no save and takes nothing. A character at 0 hit points still is asked.
+- A save that a creature's action asks for names both ("Adult Black Dragon's Acid Breath asks for a saving throw") to who is told the creature's name. Under the manual fog or with a hidden name a player reads "Unknown creature".
+- The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it.
+- A creature hidden from the table goes by its own name on the DM's grapple and secret-roll cards.
+- "Natural 1" stays on one line in the target bar, an attack your own spell makes for you (Spiritual Weapon) is listed under **Helping you**, and **Add targets** keeps **Add** beside a name without a symbol.
+- **Add to Initiative** is not offered for a token that is in the order.
+- **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
+
+### Fixed (hidden effects)
+- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. Neither the speed left in a fight, a refused move nor the end of a rage tells a player of it, a sheet imported or published as a template leaves it out, and effects hidden before the update are covered at its first start. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
+
+### Changed (the builder, level-up and editor windows)
+- Classes and "Natural 1" or "Natural 20" are written with a capital in our own texts, short lines, messages and guides; a growth reads "5 x Ranger level".
+- The jumps behind the movement field look like the menu's rows: a "Jump" group head, a symbol, the distance at the right.
+- Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
+- Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
+- A creature's "Grows with its owner": the note stands under its head, Hit points has a row of its own.
+- Small repairs: no "No new spells chosen" beside a count, the Spells step's note under its own head, air over the backstory box, the phone's builder head names species, class and background, no weapon symbol on "+ Property".
+- An effect's ring goes by what it does to its holder: disadvantage on attacks against it helps. A damage row writes its dice with the damage symbol.
+- A creature's editor says that a grown block shows its printed numbers. A replacing growth formula keeps the printed number, a lowered and raised hit point maximum heals nobody, and damage after other words of a "Hit:" grows too.
+- The builder's "Starting level", gold and sources stand centred, the gold box is as wide as its largest value, and scrolled content fades out at an editor's foot.
+
+### Changed (pages, files, admin and scene windows)
+- A window's buttons stay in view while its content scrolls, and narrow windows fill their width with them.
+- Deleting something for good looks the same everywhere: a red button and the name under the title.
+- Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
+- The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
+- Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
+
+### Fixed (character builder)
+- Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
+- A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
+- A new character's Domain Spells and Oath Spells are linked to the Spell Library, so **Bless** holds concentration like a picked spell.
+- A class line that offers **any other musical instrument** has a pick among the SRD's instruments, so the sheet gets the instrument by name. Left unpicked, the words stay as before.
+
+### Fixed (turns, the sheet, level-up, print and darkness)
+- A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
+- A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. In a Perception or passive check too, a creature standing in magical darkness sees nothing outside it without such a sense. This covers characters' attacks and Perception checks: attacks by the DM's creatures, a target standing inside the darkness, and the DM's public checks for their own creatures are judged as before.
+- The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
+- An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
+- A character in a form (Wild Shape, Polymorph) has the form's blindsight, darkvision and truesight in place of its own special senses, on its token, in attacks and in Perception; what a spell on it gives stays. A token placed during the form has them too, what the DM sets on the token meanwhile changes the form's, and they end with it. A token's darkvision, blindsight and truesight now keep their reach in feet where a map's scale changes or the token moves to a map with another.
+- The DM's note that a Dodge would not count against an unseen attacker reads the dodger's own senses, Devil's Sight among them.
+- A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
+- The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
+- On the play page, a Prone character stands up for its movement where the movement rule counts it.
+- **Attune** and **Unattune** say what they cost in a fight before they are pressed.
+- The printed sheet keeps a Spellcasting text you wrote yourself beside the Spellcasting block.
+- Two items that differ only in their effects keep them when an older open page saves.
+
+### Fixed (one answer to whose side a creature is on)
+- A villain with a character sheet and no disposition set no longer counts as the players' ally: while it is **invisible** on a map with lighting, players are not sent it.
+- Opportunity attacks, reactions to an ally's attack, **Sneak Attack**, **Pack Tactics** and flanking tell friend from foe as auras do: controlled by a player or friendly is the party's side, hostile and neutral count as set, and with nothing set a player's character is the party's while a sheet marked as an NPC, or a creature, is hostile.
+- A sheet from before the NPC mark goes by its owner: the DM's is an NPC's.
+- Creatures a villain with a sheet summons are hostile, with their hit points hidden, and no longer friendly.
+- Changing a token's disposition or controller changes at once whom an aura reaches. So does a member's new role, or a member who leaves.
+- An object without a disposition is on no side, and dragging one away from a creature offers no opportunity attack.
+- An attack turned on an obscured creature (Stand Against the Tide) no longer shows by its d20 or a critical hit what state the creature is in.
+- The party's preview no longer looks through a villain's token.
+
+### Changed (table windows and cards)
+- An opened roll in the log lists what its bonus is made of, a row each: the symbol, the name and the amount (WIS +1, Proficiency +2, Bless +3 with what the die showed), an attack under its hit and its damage. Only the one who rolled and the DM are sent the parts. The word "bonus" under a rolled die is gone, and no line runs down an opened attack.
+- The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
+- A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
+
+### Changed (sheet, spells, items, print)
+- The print page offers **Blank**, a sheet to fill in by hand: six pages with no character's figures, with lines to write on, boxes for the scores and circles to tick, on A4 or Letter, with or without the artwork.
+- Symbols, circles and coins on the printed sheet stand on the middle of their words. The browser rounded each of them by itself, up to 1.7 px off.
+- Versatile shows the two arrows in the Inventory tab, the symbol of the printed sheet, not a hand.
+- The printed sheet keeps the carried things in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. Weapon damage types and properties are symbols, named once under the weapons. With "Room to write" (on by default) it leaves empty rows, coin lines and at least two empty magic item cards to write on (a blank sheet has five weapon rows and four cards), ruled lines for the treasure, and adds a page for notes. A magic item card or a group's heading is never left alone at a page's foot.
+- A character's own page (no campaign) shows its rolls and casts in the same log as the table.
+- In the log a spell cast without a die is a row with its slot level, potions, items, class features and Hit Dice carry their own symbols, and a long dice formula wraps between its terms.
+- In the log a cast is one row: its damage and healing join it, and a total typed from your own dice shows as the cast with a "typed" mark. A sheet's cast no longer stands under another creature's turn, and a hidden creature's turn keeps "DM only".
+- The roll menu, the contest card, saved rolls and the opened item show their facts with symbols: no pills, the price with its coin, a real minus on the creature block.
+- On a phone the print preview shows the whole page instead of cutting it off.
+- A picker without a search field stands closer under its head and over its buttons.
+- The roll pickers grow with the screen's height, the saved rolls menu with their names. A price of several coins stands as its coins, and a spell without an area has no **Map area** row (its symbol is the area tool's).
+
+### Changed (states of features)
+- **Use** on **Rage** starts the rage for the whole table: it takes the use and the bonus action, shows on the token for its minute, and gives the damage, the advantage and the resistances on every device. The damage switch at the attack is on by itself while it lasts. The rage ends when you fall unconscious, or at the end of a turn with no attack and no damage taken since the last one (not with **Persistent Rage**). The app ends it for that only once you have made an attack roll on screen in the fight, with nothing typed in or marked by hand. Else, and with **Next round**, the rage stays on, and you and the DM get a note with **End rage**.
+- **Undo** on the same row takes a rage back with its use and its bonus action until your next turn starts. After that the button reads **End**.
+- **Sacred Weapon**, **Holy Nimbus**, **Empty Body**, **Countercharm**, **Draconic Presence**, **Elemental Affinity**, **Tranquility** and **Hide in Plain Sight** work the same way, each with its own cost and action. **Bardic Inspiration** takes the bonus action.
+
+### Fixed (exhaustion and reaction cards)
+- Exhaustion slows a speed typed by hand too, on the sheet and on the map.
+- The card for an opportunity attack closes when either creature drops to 0 hit points or leaves the map.
+
+### Fixed (characters from the Character Builder and the level-up)
+- Equipment that names several things, such as a shield and a holy symbol, is one inventory row for each. Armor and a shield are worn and the Armor Class is worked out.
+- A Life cleric has the domain spells. An existing one gets them at the next level-up, once an administrator has imported the SRD classes again.
+- The builder's class step and the level-up's features step list the subclass's features, and a later level writes their texts.
+- Descriptions show as formatted text, tables included, also on the sheet.
+- The builder's spell picker offers the class's own spells.
+- The Dwarf's tool can be chosen.
+- A cleric, druid or wizard who picks no more spells than can be prepared has them prepared.
+- The level-up's hit point step shows the die's value and every feature that adds to it.
+- A new character's row in the list shows its class at once.
+- Headings inside a text on the printed sheet use the sheet's font.
+- Counted starting gear takes the item library's name ("ten torches" is Torch, 10), and stays as written where no item answers. A length of rope is one row.
+- A Bard's instruments and a Monk's tool are chosen in the builder.
+- The level-up's spell picker offers the class's own spells, what a feature adds and spells on no list.
+- A subclass feature that comes late is offered with a tick.
+- Arcane Recovery has a counter and can be used from the short rest window, which logs it.
+- A monk's tool pick leaves a dwarf's open tool choice, and the swap picker at a level-up offers what the add picker does.
+
+### Added (buttons for rules the server already has)
+- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
+- **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
+- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**). Over the limit, the item that lost its option is named.
+- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
+- Initiative names the form a creature or character has taken, and the party list shows class and level.
+- **Gagged** is in the condition list.
+- An effect that lasts an hour or more says its hours, a day or more its days, not rounds.
+- The ruler outside a fight knows **Land's Stride**.
+
+### Added (class features from 11th level on)
+- **Relentless Rage**: a raging barbarian who would drop to 0 hit points makes the Constitution save by itself and stands at 1 on a success. The DC goes up by 5 each time until a rest. Where death saves are not automatic, the app says so instead.
+- **Retaliation**: a berserker damaged by a creature within 5 feet is offered a melee attack for the reaction.
+- **Vanish** gives a ranger of 14th level Hide as a bonus action, also where the sheet does not list it. A Hunter's **Uncanny Dodge** is offered as the rogue's is.
+- **Whirlwind Attack** and **Volley**: a switch on the attack makes one attack against each creature near, for the whole action.
+- **Holy Nimbus** has **Use**: for a minute, enemies that start their turn within 30 feet take 10 radiant damage, and the paladin saves with advantage against the spells of fiends and undead.
+- **Purity of Spirit**, and the spell **Protection from Evil and Good**: aberrations, celestials, elementals, fey, fiends and undead attack with disadvantage, and can neither charm nor frighten the creature. **Nature's Ward** keeps off the charm and fear of elementals and fey.
+- **Sanctuary**: whoever attacks the warded creature, or casts a harmful spell at it, makes the Wisdom save first. After a failure it takes a new target or loses the attack. The spell ends when the warded creature attacks or casts at an enemy. **Tranquility** and **Nature's Sanctuary** work the same way.
+- **Quivering Palm** is offered for 3 ki on an unarmed hit, and used later from its row: 0 hit points on a failed save, 10d10 necrotic damage on a success.
+- **Draconic Presence** has **Awe** and **Fear**: 5 sorcery points, concentration, and a Wisdom save for each enemy that starts its turn within 60 feet.
+- Auras tell friend from foe by the token's **disposition**. With none set, a player's character is on the party's side, also while its player is away, and a sheet marked as an NPC is hostile. A neutral creature is reached only by an aura that reaches every creature.
+- **Stand Against the Tide**: a melee attack that misses the hunter can be turned on another creature in reach.
+- **Hurl Through Hell** is offered on a hit in a fight, with its damage at the end of the warlock's next turn. **Fiendish Resilience** is resistance to the type chosen on the sheet.
+- **Cleansing Touch** has **Use** and ends one spell, a harmful one or the one you choose. A thief with **Use Magic Device** reads scrolls of any class.
+- **Archdruid**: druid spells need no spoken words and no material component without a price, in beast shape too.
+
+### Fixed (small points from a test fight)
+- Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it. A grappler whose token is deleted lets go, and the held side can end a grapple whose grappler is on no map.
+- Taking Dodge back gives the action back, as Dash and Disengage do, with Patient Defense its bonus action and ki too. On another creature's turn it only ends the Dodging.
+- While a target is chosen, pressing a token picks it and leaves no card lying over the map. A right click without a drag and a long press on it open the creature; a right drag pans.
+- A row opened at the end of the log is scrolled into view with its details.
+- The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
+- With no encounter table stored the browser console shows no error at the initiative order.
+- A druid built with the character builder counts as proficient with shields: no more "Cast anyway?" or disadvantage for holding a wooden shield.
+
+### Fixed (held spells)
+- A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once, with the feature it comes from, a ritual and the options chosen.
+- A spell cast from a wand, a staff or a Spell Scroll reaches the server the same way, before the charge or the scroll is spent. A scroll that asks for an ability check is told once the check is passed.
+- A creature's released readied spell begins its concentration also when it is cast without a target.
+- An area with a condition that a creature holds by concentration (Web) has the save DC of its stat block, and so has the repeated save of a spell a creature cast (Hold Person). The placed area no longer asks the DM to type it.
+- Held spells: the effect of a spell whose concentration ended meanwhile is not put on, and the end of a fight closes open reaction cards as Skip. In **Suggest** an owed concentration save comes before the held spell is cast, and a released readied spell asks about its effect. A spell whose save or attack comes later, such as Delayed Blast Fireball or Flame Blade, asks for none as it is cast. A creature's held spell cast with no target is no longer told as broken off.
+- The caster's own effect (**Blur**, **False Life**) stands at once, whether or not somebody can counter the spell, and goes with its temporary hit points on a counter. An older casting it replaced comes back.
+- A player whose character's token somebody else controls casts from the sheet again. With two tokens of one character the one in the fight casts.
+
+### Fixed (casts, the result strip, the log and real dice)
+- A spell that stays with its caster and attacks as it is cast, such as Spiritual Weapon, works with a target: the first attack deals its damage on a hit and the weapon stays for its duration.
+- After a cast on several targets the result strip names all of them, or how many when the names do not fit, and keeps no empty die column.
+- A result with a line for each target, such as Fireball on many creatures, scrolls within a set height and has one Close.
+- A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
+- With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
+- A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
+- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd.
+- A countered spell no longer leaves its effect on the caster: Spiritual Weapon stays only once nobody has countered it, and an older one of the same spell is left alone.
+
+### Added (rare rules at the table)
+- **Ready** can hold a spell: pick it and its slot beside the trigger. The slot is spent and the concentration begins at once. After the reaction it is cast from the sheet without another slot; if it is not let go before the next turn, or the concentration breaks, it is lost with its slot.
+- In a fight, a spell with a casting time of a minute or more takes the action of each turn and concentration. **Cast** begins it, **Go on** among the actions continues it, and its slot is spent only when it is cast. A turn without the action or a broken concentration breaks it off. The DM, and a player where **Standard actions** is on **Suggest**, may **Cast anyway** at once. The Rules tab's **Long casting times** switches this off.
+- Creatures under water take half damage from fire (**Fire under water** in the Rules tab).
+- **Squeezing** is a mark for a creature in a space one size too small: each foot costs double, its attacks and Dexterity saves have disadvantage, and attacks against it have advantage.
+- **Pass time** has **Days of downtime**: lifestyle, crafting, a profession, recuperating, research, training, hirelings and a spell cast for money, out of each character's purse. Training and crafting go on where they stopped.
+- You are told of a second long rest within 24 hours of the campaign's time, and it can be taken anyway (**One long rest a day** in the Rules tab). Tables that do not pass time in the app are told nothing.
+- The first time one of these three rules acts in a campaign, its DM is told where to switch it off.
+
+### Fixed (Dodge)
+- Dodge no longer helps against an attacker the dodging creature cannot see, nor while it is incapacitated, grappled or restrained.
+
+### Added (fields for the new rules)
+- The creature editor of the Library has **Grows with its owner**: Armor Class, hit points, attack bonus, save DC, damage and the owner.
+- A growth number can be added to the printed one (**+ PB**) or take the higher of both (**at least 4 x ranger level**), in the editor and in the import. A number no field can write shows as **Set by an import.** and can be removed. A word that is no class is refused in the editor, and the import keeps it with a warning.
+- A grown companion is edited with its printed numbers, so no number grows twice, whatever is typed, moved or deleted. Damage without dice and the damage with two hands grow too, and dice of a later save do not.
+- The item editor's effects offer **On a natural 1**: damage, a condition or a line of text.
+- The level-up says that the College of Lore's Additional Magical Secrets come on top of the spells known.
 
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
@@ -14,6 +325,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A character's **opportunity attack** from the card is a full attack against the one that moves: hit against its Armor Class, damage and what follows. With several melee weapons the card asks which one.
 - Help asks on the map who is helped and then the enemy it is against, or "A task".
 - The movement menu behind the feet in the turn line says how far a long jump and how high a high jump go, with and without a run.
+- A small symbol stands the same distance before its word throughout the app (the print sheet keeps its columns). The reaction card waits for the sheet before "Attack" can be pressed.
 
 ### Added (features of your own books)
 - A mapped feature can add spells to a class's list from a class level on, not only all at once.
@@ -32,6 +344,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On a map with walls, a spell's area no longer reaches the squares wholly behind a wall, a closed door or a raised wall that nothing passes (Wall of Force), and the map shows it so. Spells that spread around corners still do. The Rules tab's **Walls stop spell areas** switches it off.
 
 ### Fixed (small points in the browser)
+- Editing a combatant's initiative selects the old value, so the typed one replaces it instead of being appended.
 - Dates read the same everywhere ("6 Sep"), texts carry no ellipses or semicolons, several values stand apart by short hairlines instead of dots, Award XP shows the trophy, and a press on a short class line in the character overview no longer opens the sheet.
 - While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
 - The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.
@@ -55,7 +368,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (small server points)
 - A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
-- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
 - A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
 - Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name. Where two items differ in nothing but their effects and one is deleted by a page that does not know of effects, the other is left without any, to be set again.
 
@@ -65,6 +377,20 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A line `**Feat: Name**` with its prerequisite below is that feat, also in a file of other things. A species is read from a list of traits without a "... Traits" heading, a subrace from "... Subraces" or "have the ... traits plus the traits below", and a size from the height where none is named.
 - A species under a plural heading ("Glimmers" over "Glimmer Traits") is stored under the singular. A book imported before keeps its entry of the plural name beside it until that is deleted.
 - A species with an overlong description is no longer refused: the text next to its traits is kept, and the check says so.
+
+### Changed (how spell areas look on the map)
+- A spell area is its exact shape with one thin edge in the element's colour, its filling strongest at the edge and nearly clear in the middle, drawn under the tokens.
+- Web, Moonbeam, Darkness, Fog Cloud, Spirit Guardians, Wall of Fire, Entangle, Silence, Grease and Spike Growth have a look of their own. Darkness and Fog Cloud are opaque for players and see-through for the DM.
+- A spell or feature with an area, cast from a sheet or a stat block, shows its shape to everyone who can see its caster: it bursts once, stands as its outline, and fades from the map once its damage is applied or the cast is undone. A caster under the map's manual fog counts as one the players cannot see, in the log and on the save's card too. A template placed by hand stays until it is deleted.
+- For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
+- While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
+- The weather lies on the ground, under the tokens with their names and rings.
+- On a player's screen the painted fog now also covers spell areas placed by the DM or another player; their own stay visible, and a covered one does not open on a tap.
+- A drawing's text stands on the map's label plate, the ruler has a dark hem, and the DM's light rings are visible on dark maps.
+
+### Changed (the spell area tool)
+- **Place area** stands in the "..." menu of a spell or item row (also by right click or long press), no longer beside Cast.
+- For players, **Place for everyone** is on at first where they may place areas, and the card says that it shows an area and spends nothing.
 
 ### Added (a creature's spell slots and daily spells)
 - A creature's stat block lists its spells by level under Spellcasting, with the level's slot dots. A spent "x/day" spell says "Used" and offers "Undo". "Cast" chooses the target on the map like any attack and spends the slot or use by the campaign's "Spell slots on cast". With none left the DM may still cast it. Only the DM sees them.

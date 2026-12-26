@@ -61,7 +61,8 @@ export function splitEffects(views: readonly EffectView[], characterId: string, 
   const own = spell ? views.filter((v) => !v.pending && concentratingOn(v, { id: '', characterId })) : [];
   const self = own.find((v) => v.effect.source.name.toLowerCase() === spell!.toLowerCase());
   const rest = views.filter((v) => v !== self);
-  const ring = (view: EffectView): RingKind => effectRingKind(view.effect.source, effectState(view));
+  // An attack the creature was handed (Spiritual Weapon, Flame Blade) is its own help, though the spell harms others.
+  const ring = (view: EffectView): RingKind => (view.effect.modifiers.some((m) => m.kind === 'attack') ? 'helps' : effectRingKind(view.effect.source, effectState(view)));
   return {
     self,
     helping: rest.filter((v) => ring(v) !== 'harms').map((view) => ({ view, ring: ring(view) })),

@@ -102,6 +102,9 @@ const CLASS_SKILLS: Record<string, { count: number; from: string[] }> = {
   Sorcerer: skills(2, 'Arcana', 'Deception', 'Insight', 'Intimidation', 'Persuasion', 'Religion'),
   Warlock: skills(2, 'Arcana', 'Deception', 'History', 'Intimidation', 'Investigation', 'Nature', 'Religion'),
 };
+// A paladin's gear, for the weapon picks of the equipment step.
+const PALADIN_GEAR = [['A martial weapon and a shield', 'Two martial weapons'], ['Five javelins', 'Any simple melee weapon'], ['Priest’s pack', 'Explorer’s pack'], ['Chain mail'], ['Holy symbol']];
+const WEAPONS = ['Club', 'Crossbow, heavy', 'Longsword', 'Mace', 'Warhammer'].map((name) => ({ id: `w-${name}`, name, kind: 'weapon', source: 'srd', rarity: null, requiresAttunement: false, properties: [], damage: null }));
 const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
   id: `cl-${name.toLowerCase()}`, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
   progression: name === 'Wizard'
@@ -112,11 +115,16 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
       proficiencies: { weapons: 'Daggers, darts, slings, quarterstaffs and light crossbows' },
       startingEquipment: [['Quarterstaff', 'Dagger'], ['Component pouch', 'Arcane focus'], ['Scholar’s pack', 'Explorer’s pack'], ['Spellbook']],
     }
-    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, skillChoices: CLASS_SKILLS[name], levels: name === 'Bard' && name === q.get('cls') ? BARD : levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}) },
+    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, skillChoices: CLASS_SKILLS[name], levels: name === 'Bard' && name === q.get('cls') ? BARD : levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}), ...(name === 'Paladin' ? { startingEquipment: PALADIN_GEAR } : {}) },
 }));
 const EVOCATION = {
   id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
   progression: { features: [{ level: 2, name: 'Evocation Savant' }, { level: 2, name: 'Sculpt Spells' }] },
+};
+// ?cls=Bard&lv=6: a College of Lore bard, for its Additional Magical Secrets.
+const LORE = {
+  id: 'sc-lore', name: 'College of Lore', className: 'Bard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
+  progression: { features: [{ level: 6, name: 'Additional Magical Secrets' }] },
 };
 
 const spell = (name: string, level: number, school: string, range: string, more: Partial<SpellSummary> = {}) =>
@@ -155,7 +163,7 @@ const CHOSEN: BuilderState = {
 if (GRANTS) Object.assign(CHOSEN, { species: { name: 'Dwarf', id: 's-dwarf', subspecies: 'Hill Dwarf' }, cls: { name: 'Rogue', id: 'cl-rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Deception'], improvements: {}, languages: [], grantPicks: {} });
 // ?cls=Fighter&lv=1: a human of that class, for the choices its features bring.
 const asked = q.get('cls');
-if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked] }, classSkills: [], improvements: {}, languages: [], spells: [] });
+if (asked) Object.assign(CHOSEN, { species: { name: 'Human', id: 's-human' }, cls: { name: asked, id: `cl-${asked.toLowerCase()}`, level: Number(q.get('lv') ?? 1), hitDie: DICE[asked], ...(asked === 'Bard' && Number(q.get('lv')) >= 6 ? { subclass: LORE.name } : {}) }, classSkills: [], improvements: {}, languages: [], spells: [] });
 const step = Number(q.get('step') ?? 0);
 const INITIAL = q.has('empty') ? { step } : {
   step,
@@ -172,17 +180,17 @@ const CAMPAIGN = { id: 'c1', name: 'Harbour of Glass', gameSystem: 'FIFTH_EDITIO
 // Dev only: the API answered from memory, so the page needs no server or sign-in.
 const fail = async () => { throw new Error('The campaign’s options could not be loaded.'); };
 Object.assign(api, {
-  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION] }),
+  listCampaignClasses: q.get('c') === 'error' ? fail : async () => ({ classes: CLASSES, subclasses: [EVOCATION, LORE] }),
   getCampaignClass: async (_campaignId: string | null, id: string) => {
     const cls = CLASSES.find((c) => c.id === id)!;
     const wizard = cls.name === 'Wizard';
-    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
+    return { ...cls, description: wizard ? 'A scholar of magic who learns spells from a spellbook and prepares them anew each day.' : '', subclasses: wizard ? [EVOCATION] : cls.name === 'Bard' ? [LORE] : [], featureTexts: wizard ? WIZARD_TEXTS : {} };
   },
   listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => OPTIONS,
   listFeatureMappings: async () => [],
   listCampaignSpells: async () => [...SPELLS, ...OTHERS],
   getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...[...SPELLS, ...OTHERS].find((s) => s.id === id)!, description: 'A sample spell.' }),
-  listCampaignItems: async () => [],
+  listCampaignItems: async () => WEAPONS,
   getAiHelpStatus: async () => ({ serverEnabled: true, allowed: true, limit: 5, used: 0, left: 5 }),
 });
 

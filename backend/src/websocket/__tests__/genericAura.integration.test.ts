@@ -109,7 +109,7 @@ beforeAll(async () => {
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [clericChar, allyChar, paladinChar] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Chapel', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 30, gridSize: 50, annotations: [], tokens: [],
+    campaignId, name: 'Chapel', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 30, gridSize: 50, fogEnabled: false, annotations: [], tokens: [],
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId, automation: { effects: 'auto' } } });
   server = await createWsTestServer();
@@ -401,6 +401,42 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
     await eventually(async () => heard.some((h) => h.startsWith('["effects.state"')), Boolean);
     expect(heard.join()).not.toMatch(/Test Dread|test-dread|"effect\.hook"|"name":"Aura"|fromAuraSide/);
     expect(heard.join()).not.toContain(foe);
+  });
+
+  /** The painted fog over the foe, which stands at (2, 3). */
+  const underFog = async (run: () => Promise<void>) => {
+    const revealed = new Array(900).fill(true);
+    revealed[(29 - 3) * 30 + 2] = false;
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 30, fogRows: 30, cellPx: 50, revealed }) } });
+    try {
+      await run();
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  };
+
+  it('tells the player as little while the holder lies under the map\'s manual fog', async () => {
+    await underFog(async () => {
+      await dread(DAMAGE);
+      heard.length = 0;
+      await turn(foe, allyTok);
+      expect((await sheetOf(allyChar)).hp.current).toBeLessThan(20);
+      await sleep(300);
+      expect(heard.filter((h) => h.startsWith('["effect.hook"'))).toEqual([]);
+      expect(heard.filter((h) => h.startsWith('["effects.state"')).join()).not.toMatch(/Test Dread/);
+    });
+  });
+
+  it('asks a save of who starts its turn there, the DM\'s alone to know of while the holder lies under the fog', async () => {
+    await underFog(async () => {
+      await dread({ save: { ability: 'wis', dc: 30, gives: 'frightened' } });
+      heard.length = 0;
+      await turn(foe, allyTok);
+      const put = (await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: allyChar } })).filter((r) => effectOf(r).source.kind === 'feature');
+      expect(put.map((r) => [effectOf(r).name, r.hidden])).toEqual([['Test Dread', true]]);
+      await sleep(300);
+      expect(heard.join()).not.toMatch(/Test Dread/);
+    });
   });
 
   it('names a row\'s source as its holder is hidden and shown', async () => {

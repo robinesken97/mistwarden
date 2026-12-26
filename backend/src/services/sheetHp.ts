@@ -48,6 +48,7 @@ import { readEffects } from '../utils/rules/effects';
 import { exhaustionLevel, exhaustionRuleOf, type ExhaustionRule } from '../utils/rules/fifthEdition';
 import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import { tokenSentTo } from '../utils/tokenMask';
+import { characterSheets } from './sides';
 import type { SheetIdSent } from '../utils/spirit-layer';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import type { NamedTo } from './dice';
@@ -74,26 +75,12 @@ export interface SheetReadRule {
 
 /**
  * The rule for these sheets and readers in the campaign, read once: which
- * sheets are PCs (Character.npc false; a sheet not marked yet, null, by its
- * owner being a PLAYER member, as sendHpUpdated always judged it), and, only where a non-GM asks about an NPC sheet they do not own, what
+ * sheets are PCs (services/sides.ts characterSheets), and, only where a non-GM asks about an NPC sheet they do not own, what
  * the map sends them (seenBy). A non-GM who is not the owner gets nothing of
  * an NPC sheet but its hit points, and those only where `hp` holds. `sight`: seenBy of these readers, where the caller has read it.
  */
 export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[], sight?: Map<string, Seen>): Promise<SheetReadRule> {
-  // The mark, read once for the sheets the caller did not give it for. It is the mark of the sheet's own campaign: one
-  // gone from the database, or now in another campaign (its tokens left here), is judged unmarked.
-  const unread = sheets.filter((s) => s.npc === undefined).map((s) => s.id);
-  const stored = new Map(
-    unread.length === 0 ? [] : (await prisma.character.findMany({ where: { id: { in: unread }, campaignId }, select: { id: true, npc: true } })).map((c) => [c.id, c.npc] as const),
-  );
-  const markOf = (s: HpSheet) => (s.npc === undefined ? stored.get(s.id) ?? null : s.npc);
-  const owners = [...new Set(sheets.filter((s) => markOf(s) === null).map((s) => s.userId))];
-  const pcOwners = new Set(
-    owners.length === 0
-      ? []
-      : (await prisma.campaignMembership.findMany({ where: { campaignId, userId: { in: owners }, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId),
-  );
-  const pcSheets = new Set(sheets.filter((s) => { const npc = markOf(s); return npc === null ? pcOwners.has(s.userId) : !npc; }).map((s) => s.id));
+  const pcSheets = await characterSheets(campaignId, sheets);
   const npcSheets = new Set(sheets.filter((s) => !pcSheets.has(s.id)).map((s) => s.id));
   const asking = new Map<string, string>();
   for (const r of readers) {
@@ -229,7 +216,7 @@ export async function tokenNamesSentTo(
 export interface CreatureTold {
   /** They may read the sheet. */
   whole: boolean;
-  /** They are sent its token, as a shape too (`sent`), and by name (`named`). */
+  /** They are sent its token and drawn it (effects.ts seenBy), as a shape too (`sent`), and by name (`named`). */
   sent: boolean;
   named: boolean;
   /** The name of its token as they are sent it (tokenNamesSentTo). */
@@ -432,11 +419,12 @@ export async function characterSentTo<C extends { id: string; campaignId: string
 /**
  * Whether every token bound to this sheet keeps its name from a player: those they are sent, or, sent none, those on the map
  * and the ones just gone from it (`gone`). An event that names the sheet as such a token changes would tell whose it is.
- * Never from a GM, the sheet's owner or a controller. Mistwarden, 2026-12-25.
+ * Never from a GM, the sheet's owner or a controller. `by`: seenBy for who may read a name; an event that keeps their page
+ * in step goes by what it holds. Mistwarden, 2026-12-25.
  */
-async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: readonly HpReader[], gone: readonly Token[] = []): Promise<(reader: HpReader) => boolean> {
+async function sheetNameKeptFrom(campaignId: string, sheet: HpSheet, readers: readonly HpReader[], gone: readonly Token[] = [], by = seenBy): Promise<(reader: HpReader) => boolean> {
   const players = new Map(readers.flatMap((r) => (r.userId && r.role !== 'GM' && r.userId !== sheet.userId ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
-  const seen = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
+  const seen = await by(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   return ({ userId, role }) => {
     const s = role === 'GM' ? undefined : seen.get(userId ?? '');
     if (!s) return false;
@@ -457,7 +445,7 @@ export async function sheetNamedTo(campaignId: string, characterId: string): Pro
   const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
   if (!sheet) return undefined;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const kept = await sheetNameKeptFrom(campaignId, sheet, members);
+  const kept = await sheetNameKeptFrom(campaignId, sheet, members, [], seenBy);
   const list = members.filter((m) => !kept(m)).map((m) => m.userId);
   return list.length === members.length ? undefined : { list, all: false };
 }
@@ -549,10 +537,10 @@ export async function sheetHpReaders(io: Server, campaignId: string, characterId
  * sent anything: not a player who never read them (the id alone would name an
  * NPC sheet a token does not name to them, sheetIdsSentTo), nor the GM, nor
  * who reads the sheet where every token bound to it keeps its name from them
- * (sheetNameKeptFrom; `gone`: the tokens that left with this change).
+ * (sheetNameKeptFrom; `gone`: the tokens that left with this change). `only`: of them, just these members.
  * shortcut: a token that comes into a player's sight on a lit map, or a map switch, sends nothing here: they see the sheet's hit points from its next change or roster fetch, and keep old ones until then; hook the per-player map send if that ever matters.
  */
-export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = []): Promise<void> {
+export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set(), gone: readonly Token[] = [], only?: ReadonlySet<string>): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return;
   const hp = (await hitPointsSent(campaignId, [character]))(characterId, false);
@@ -562,7 +550,7 @@ export async function resendSheetHp(io: Server, campaignId: string, characterId:
   const kept = await sheetNameKeptFrom(campaignId, character, sockets.map(readerOf), gone);
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = readerOf(s);
-    if (reader.role === 'GM' || !reader.userId) continue;
+    if (reader.role === 'GM' || !reader.userId || (only && !only.has(reader.userId))) continue;
     if (may(reader, character)) {
       if (!kept(reader)) s.emit('character.hp.updated', { characterId, hp });
     } else if (sentBefore.has(reader.userId)) s.emit('character.hp.updated', { characterId, hp: null });

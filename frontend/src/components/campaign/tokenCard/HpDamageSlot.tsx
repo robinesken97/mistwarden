@@ -14,10 +14,12 @@ import type { TokenCardSlotProps } from './slotProps';
 
 /** 28 px of ink under the rows before it: the card's stack is 24 apart and a row brings 12 of its own. */
 const APART = 'not-first:-mt-2';
+/** The buttons close the card like a footer: 16 px of ink under the last row (which brings about 9). */
+const FOOTER = 'not-first:-mt-4.25';
 
 export default function HpDamageSlot({ token, gmView, interactive, docked }: TokenCardSlotProps) {
   const hp = useTokenHp(token);
-  if (gmView && interactive && hp) return <div className={APART}><HitPointsControl token={token} docked={docked} /></div>;
+  if (gmView && interactive && hp) return <div className={FOOTER}><HitPointsControl token={token} docked={docked} /></div>;
   return <LastHit {...{ token }} />;
 }
 

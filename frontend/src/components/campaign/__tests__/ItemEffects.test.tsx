@@ -62,6 +62,56 @@ describe('the Effects group', () => {
     expect(await save(onSave)).toEqual([effect({ kind: 'sense', sense: 'darkvision', feet: 120 })]);
   });
 
+  it('shows the damage symbol beside the dice of a damage row, named for a screen reader', () => {
+    show({ effects: [{ ...effect(AC), modifiers: [], trigger: { on: 'natural1', action: { damage: { count: 1, sides: 6 }, type: 'necrotic' } } }] });
+    const row = button(/On a Natural 1/);
+    expect(within(row).getByRole('img', { name: 'Necrotic' })).toBeInTheDocument();
+    expect(row.textContent).toContain('1d6');
+    expect(row.textContent).not.toContain('necrotic damage');
+  });
+
+  it('adds what a natural 1 does: damage, a condition or a text', async () => {
+    const { onSave } = show();
+    const add = () => fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    const open = () => { fireEvent.click(button(/^Add effect/)); pick('What', 'On a Natural 1'); };
+    open();
+    expect(screen.getByText('Choose the die.')).toBeInTheDocument();
+    expect(screen.getByText('It happens to the holder on a Natural 1. A weapon counts its own attacks, a worn item any weapon attack.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'When' })).toBeNull();
+    pick('Die', 'd6');
+    pick('Damage type', 'Necrotic');
+    add();
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: /Condition/ }));
+    pick('Conditions', 'Poisoned');
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' });
+    add();
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'Text' }));
+    expect(screen.getByText('Write what happens.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'The blade stays stuck.' } });
+    add();
+    const one = (action: object) => ({ name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger: { on: 'natural1', action } });
+    expect(button(/^1d6\s*Necrotic/).textContent).toContain('On a Natural 1');
+    expect(await save(onSave)).toEqual([
+      one({ damage: { count: 1, sides: 6 }, type: 'necrotic' }),
+      one({ modifiers: [{ kind: 'condition', condition: 'poisoned' }] }),
+      one({ prompt: 'The blade stays stuck.' }),
+    ]);
+  });
+
+  it('keeps a stored natural 1 as it is, and one it cannot show whole stays a row to remove', async () => {
+    const trigger = { on: 'natural1' as const, action: { damage: { count: 2, sides: 8 as const }, type: 'fire' as const } };
+    const plain: Effect = { name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger };
+    const saving: Effect = { ...plain, name: 'Backfire', trigger: { ...trigger, save: { ability: 'con', dc: 15 } } };
+    const { onSave } = show({ effects: [plain, saving] });
+    fireEvent.click(button(/^2d8\s*Fire/));
+    expect(screen.queryByRole('combobox', { name: 'What' })).toBeNull();
+    fireEvent.click(within(dialog('Edit effect')).getByRole('button', { name: 'Save' }));
+    expect(button('Remove Backfire')).toBeInTheDocument();
+    expect(JSON.stringify(await save(onSave))).toBe(JSON.stringify([plain, saving]));
+  });
+
   it('cannot be added while something is missing, and says what', () => {
     show();
     fireEvent.click(button(/^Add effect/));

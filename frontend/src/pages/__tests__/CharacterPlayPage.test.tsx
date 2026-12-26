@@ -36,7 +36,7 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,
@@ -111,14 +111,14 @@ describe('a character without a campaign', () => {
     await user.click(screen.getByRole('button', { name: /Strength saving throw/ }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
     const log = screen.getByRole('log', { name: 'Rolls and casts' });
-    expect(within(log).getByText(/Strength/i)).toBeInTheDocument();
+    expect(within(log).getByText(/STR save/)).toBeInTheDocument();
     expect(screen.getByText(/No campaign\. Rolls stay on this page/)).toBeInTheDocument();
     first.unmount();
 
     renderPage();
     await screen.findByText('Hit Dice');
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    expect(within(screen.getByRole('log', { name: 'Rolls and casts' })).getByText(/Strength/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('log', { name: 'Rolls and casts' })).getByText(/STR save/)).toBeInTheDocument();
   });
 
   it('off a table, spends a hit die and heals its roll by saving the sheet, after the roll is made', async () => {
@@ -141,13 +141,12 @@ describe('a character without a campaign', () => {
     await user.click(await screen.findByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    const castRow = (await screen.findByRole('log', { name: 'Rolls and casts' })).querySelector('li')!;
-    expect(castRow.textContent).toMatch(/^Aldra.*casts Fire Bolt$/);
-    // Who in the accent, the spell in ink and bold, the filler muted.
-    expect(within(castRow).getByText('Aldra')).toHaveClass('text-brand-ink', 'font-semibold');
-    expect(within(castRow).getByText('Fire Bolt')).toHaveClass('text-ink', 'font-bold');
-    // The verb is the second line's own text, muted by the row line.
-    expect(within(castRow).getByText('casts')).toHaveClass('row-line');
+    const log = await screen.findByRole('log', { name: 'Rolls and casts' });
+    // A cast without a die is the table's row: who in the turn head, then the spell and "Cast".
+    expect(log.querySelector('[data-log-turn]')!.textContent).toMatch(/^AAldra/);
+    const castRow = log.querySelector<HTMLElement>('[data-log-row]')!;
+    expect(within(castRow).getByText('Fire Bolt')).toBeInTheDocument();
+    expect(within(castRow).getByText('Cast')).toBeInTheDocument();
     expect(screen.queryByText(/could not be posted/)).not.toBeInTheDocument();
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });

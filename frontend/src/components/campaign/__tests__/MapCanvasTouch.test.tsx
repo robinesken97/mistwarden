@@ -119,12 +119,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -1914,7 +1913,7 @@ describe('the details of the selected token', () => {
       tap(1, square(4, 19));
       expect(card()).not.toBeNull();
 
-      fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+      fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-wolf'] } });
 
       expect(card()).toBeNull();
     });
@@ -2587,11 +2586,12 @@ describe('the wall tool with no hover', () => {
 describe('the AoE template by touch', () => {
   const drawing = recordDrawing();
   const overlay = () => document.querySelectorAll('canvas')[2];
-  /** The overlay's calls of a kind in its last frame. */
+  /** The overlay's calls of a kind in its last frame, with those of the buffers it is painted from (the template lies under the tokens). */
   async function drawn(method: string): Promise<number[][]> {
-    drawing.take(overlay());
+    const layers = () => [overlay(), ...[...drawing.recorded.keys()].filter((c) => !c.isConnected)];
+    layers().forEach((c) => drawing.take(c));
     await nextFrame();
-    return drawing.take(overlay()).filter((c) => c.method === method).map((c) => c.args as number[]);
+    return layers().flatMap((c) => drawing.take(c)).filter((c) => c.method === method).map((c) => c.args as number[]);
   }
   async function shown() {
     render(<MapCanvas />);
@@ -2600,7 +2600,8 @@ describe('the AoE template by touch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
   }
   /** A 20-foot circle is 4 squares, 200 pixels, across its radius. */
-  const circles = (calls: number[][]) => calls.filter((a) => a[2] === 200).map((a) => [a[0], a[1]]);
+  /** Each circle once, however often its outline is traced (filling, edge). */
+  const circles = (calls: number[][]) => [...new Set(calls.filter((a) => a[2] === 200).map((a) => `${a[0]} ${a[1]}`))].map((c) => c.split(' ').map(Number));
 
   it('snaps a circle to the middle of the square it is placed in', async () => {
     await shown();
@@ -2642,8 +2643,9 @@ describe('the AoE template by touch', () => {
   // A finger has no hover to aim with: a drag sets the cone's square where it
   // lands and aims it at where it lifts, and the aim stays after the lift.
   it.each([
-    ['east', 325, (x: number) => x > 150],
-    ['west', -75, (x: number) => x < 100],
+    // The lit squares start on the edge of the cone's own square.
+    ['east', 325, (x: number) => x >= 150],
+    ['west', -75, (x: number) => x <= 100],
   ])('aims a cone by the drag, %s, and keeps the aim after the lift', async (_way, toX, onThatSide) => {
     await shown();
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));

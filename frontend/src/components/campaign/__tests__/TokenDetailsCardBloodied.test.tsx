@@ -18,19 +18,19 @@ describe('the Bloodied marker', () => {
   afterEach(() => { cleanup(); campaign.rules = { bloodied: true }; });
 
   it('shows at half the hit points or fewer, not above, nor once down', () => {
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={hp(10)} mayMove />);
+    render(<TokenDetailsCard token={wolf} hp={hp(10)} mayMove />);
     expect(screen.getByText('Bloodied')).toBeInTheDocument();
     cleanup();
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={hp(11)} mayMove />);
+    render(<TokenDetailsCard token={wolf} hp={hp(11)} mayMove />);
     expect(screen.queryByText('Bloodied')).toBeNull();
     cleanup();
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={hp(0)} mayMove />);
+    render(<TokenDetailsCard token={wolf} hp={hp(0)} mayMove />);
     expect(screen.queryByText('Bloodied')).toBeNull();
   });
 
   it('is off where the campaign keeps it off (the 2014 preset)', () => {
     campaign.rules = { bloodied: false };
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={hp(5)} mayMove docked />);
+    render(<TokenDetailsCard token={wolf} hp={hp(5)} mayMove docked />);
     expect(screen.queryByText('Bloodied')).toBeNull();
   });
 });

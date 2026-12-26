@@ -16,6 +16,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket, WebSocketProvider } from '@/contexts/WebSocketContext';
+import { useAmmoOffers } from '@/hooks/useAmmoOffers';
 import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
@@ -38,7 +39,9 @@ import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
 import { usePlayRolls } from '@/components/character/play/usePlayRolls';
-import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import { useSheetRollTerms } from '@/components/sheet/useSheetRollTerms';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 export default function CharacterPlayPage() {
@@ -118,12 +121,14 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
 
   const campaignId = character.campaignId ?? null;
   const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === me.id)?.role) : undefined;
+  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
   const membership = role ? ({ role } as CampaignMembership) : undefined;
   const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
   const joined = ws?.status === 'connected';
 
   const events = useCombatEvents((s) => s.events);
-  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused });
+  const termsOf = useSheetRollTerms(character);
+  const rolls = usePlayRolls({ character, user: me, campaignId, socket, joined, joinedEpoch: ws?.joinedEpoch, paused, termsOf });
 
   // What a second tab or a GM away from the table changed meanwhile: read again when the page is shown again (the host listens to the socket). A version not newer than the one held is ignored.
   const refresh = useCallback(() => {
@@ -185,9 +190,10 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     },
   });
   const { showToast } = useToast();
+  useAmmoOffers(joined ? socket : null, showToast);
   const { sheetProps } = host.actions;
   const data = character.data as FifthEditionCharacterData;
-  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
+  const library = useCampaignSpellsQuery(campaignId, rolls.entries.some((entry) => entry.kind === 'line'));
   const where = campaignId
     ? rolls.atTable ? `Rolls go to the table of ${campaign?.name ?? 'the campaign'}.`
       : paused ? 'The session is paused. Rolls stay on this page.'
@@ -204,7 +210,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       <FrameTop className="relative z-20" name={phone ? null : 'Characters'} back={{ label: 'Characters', onClick: () => navigate('/characters') }}
         end={
           <div className="min-w-0 flex-1 sm:relative sm:max-w-96">
-            <PlayRollLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={role === 'GM'} userId={me.id} sheetName={character.name} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
+            <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} sheet={data} spells={library.data} ownerId={character.userId} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
           </div>
         } />
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
@@ -220,6 +226,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
                 onEdit={host.canEdit ? () => navigate(`/characters/${character.id}/edit`) : undefined}
                 onRoll={host.rollHandler}
                 onRollForResult={host.onRollForResult}
+                rollTerms={host.rollTerms}
                 {...sheetProps}
                 onRollModeChange={host.offersRollMode ? host.actions.setRollMode : undefined}
                 // A sheet without a campaign tracks XP when it holds some; its owner may add to it.

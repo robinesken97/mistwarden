@@ -157,6 +157,27 @@ describe('the level-up wizard', () => {
     expect(saved.proficiencies).toMatchObject({ armor: expect.stringContaining('Heavy armor') });
   });
 
+  it("shows and writes the text of a held subclass's feature, which only the class read with it has", async () => {
+    const champion = { id: 'sc-champion', name: 'Champion', className: 'Fighter', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: null, progression: { features: [{ level: 3, name: 'Improved Critical' }, { level: 7, name: 'Remarkable Athlete' }] } };
+    const texts = { 'Remarkable Athlete': 'Starting at 7th level, you can add half your proficiency bonus to some checks.' };
+    // The list of the classes has no feature texts; the class read by itself has them.
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [champion] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(FIGHTER, {}), subclasses: [{ ...champion, featureTexts: texts }] });
+    const c = character({ class: 'Fighter', level: 6, classes: [{ name: 'Fighter', level: 6, subclass: 'Champion' }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    const onApplied = open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('New features');
+    expect(await screen.findByText('From the subclass')).toBeInTheDocument();
+    expect(screen.getByText('From the subclass').closest('.row-group')).toHaveTextContent('Remarkable Athlete');
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
+    const body = api.updateCharacter.mock.calls[0]![1] as { data: FifthEditionCharacterData };
+    expect(body.data.featuresAndTraits).toContainEqual(expect.objectContaining({ name: 'Remarkable Athlete', description: texts['Remarkable Athlete'] }));
+  });
+
   it('puts a choice under its feature, a curly apostrophe in the library\'s name included', async () => {
     const ranger = row('c-ranger', 'Ranger', 'srd', {});
     const hunter = { id: 'sc-hunter', name: 'Hunter', className: 'Ranger', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '', progression: { features: [{ level: 3, name: 'Hunter’s Prey' }] }, featureTexts: {} };
@@ -190,7 +211,7 @@ describe('the level-up wizard', () => {
     await waitFor(() => expect(optionLabels(select)).toContain('Circle of the Land'));
     chooseOption(select, 'Circle of the Land');
     await nextUntil('Spells');
-    expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list')).toBeInTheDocument();
+    expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     expect(await screen.findByRole('button', { name: 'Add Shillelagh' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
@@ -769,7 +790,7 @@ describe('what the steps before hold', () => {
     open(character({ class: 'Bard', level: 9, classes: [{ name: 'Bard', level: 9 }], spellcasting: { class: 'Bard', ability: 'Charisma', cantrips: ['Light'], slots: {} as never, spells: [] } as never }));
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Spells');
-    expect(screen.getByText('Magical Secrets: add 2 spells up to level 5, counted in the spells known')).toBeInTheDocument();
+    expect(screen.getByText('Magical Secrets: add 2 spells up to level 5, counted in the spells known.')).toBeInTheDocument();
     expect(screen.getByText('0 of 2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     for (const name of ['Shield', 'Fireball', 'Flame Strike']) expect(await screen.findByRole('button', { name: `Add ${name}` })).toBeInTheDocument();

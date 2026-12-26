@@ -15,7 +15,7 @@
  * atmosphere.control, and plays nothing itself.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import type { NowPlaying } from '@/types';
@@ -52,7 +52,12 @@ const playing: NowPlaying = {
   startedAt: Date.now() - 65_000, pausedAt: null, duration: 200, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'dm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
 };
 
+// The card says how far along the track is by the clock: it stands still, so a slow run reads the same.
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(playing.startedAt! + 65_000);
   emitAtmosphereControl.mockClear();
   useAtmosphereStore.getState().reset();
   useAtmosphereStore.getState().setNowPlaying(playing, Date.now());

@@ -18,11 +18,18 @@
  */
 
 import { z } from 'zod';
+import { printedStatBlock } from '../utils/companionPrinted';
 import { MAX_PROFICIENCY_BONUS } from '../utils/rules/fifthEdition';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from './statBlockLimits';
-import { GROWTH_KEYS, type GrowthKey } from '../utils/companionGrowth';
+import { GROWTH_KEYS, GROWTH_PRINTED_MAX, growthOf, type GrowthKey } from '../utils/companionGrowth';
 import { formulaSchema } from './effects';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
+
+/** A companion's number: a formula, or one that is added to the printed number or takes the higher one. */
+const growthFormulaSchema = z.union([z.object({ add: formulaSchema }).strict(), z.object({ atLeast: formulaSchema }).strict(), formulaSchema]);
+/** What an older block kept in place of the printed numbers and texts (utils/companionPrinted.ts). */
+const printedPairs = z.array(z.tuple([z.number().int(), z.number().int()])).max(GROWTH_PRINTED_MAX);
+const printedNumber = (min: number, max: number) => z.union([z.number().int().min(min).max(max).nullable(), printedPairs]).optional();
 
 /**
  * Storage bounds for any save or skill bonus. A Horror d100 creature's
@@ -168,6 +175,8 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
   const nameDescPairSchema = z.object({
     name: z.string().max(options.maxNameLength),
     description: z.string().max(options.maxDescriptionLength),
+    // Mistwarden, 2026-12-26: the text before its numbers grew (utils/companionPrinted.ts); the server writes it.
+    printed: z.string().max(options.maxDescriptionLength).optional(),
   });
 
   const listSchema = z.array(nameDescPairSchema).max(options.maxListEntries).optional();
@@ -236,8 +245,10 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
     notes: z.string().max(STAT_BLOCK_LIMITS.maxNotesLength).optional(),
     // Mistwarden, 2026-12-25: numbers that grow with the owner of a companion (utils/companionGrowth.ts): formulas on the owner's sheet.
     growth: z.object({
-      ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, formulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof formulaSchema>>),
+      ...(Object.fromEntries(GROWTH_KEYS.map((key) => [key, growthFormulaSchema.optional()])) as Record<GrowthKey, z.ZodOptional<typeof growthFormulaSchema>>),
       owner: z.string().min(1).max(100).optional(),
+      // The numbers before they grew (null: it had none); the server writes it.
+      printed: z.object({ ac: printedNumber(0, 99), hpMax: printedNumber(1, 99999), attack: printedPairs.optional(), saveDc: printedPairs.optional(), damage: printedPairs.optional() }).strict().optional(),
     }).strict().optional(),
     // Mistwarden, 2026-12-23: what the creature is, in Markdown; the DM's alone, like all of the stat block.
     description: z.string().max(STAT_BLOCK_LIMITS.maxCreatureDescriptionLength).optional(),
@@ -262,10 +273,14 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
           message: `Stat block has ${extra.length} fields it does not use (at most ${options.maxExtraKeys} are kept)`,
         });
       }
-      if (options.maxStoredLength !== undefined && JSON.stringify(block).length > options.maxStoredLength) {
+      // A grown block holds its printed numbers and texts twice (utils/companionPrinted.ts): it is measured as printed, so that a
+      // copy of its token is not refused, and as stored against three times the limit, so that nothing of any size hides in it.
+      // A block that does not grow is held to the limit as stored.
+      const max = options.maxStoredLength;
+      if (max !== undefined && (JSON.stringify(printedStatBlock(block)).length > max || JSON.stringify(block).length > (growthOf(block) ? 3 : 1) * max)) {
         ctx.addIssue({
           code: 'custom',
-          message: `Stat block is too large (${Math.round(options.maxStoredLength / 1024)} KB maximum)`,
+          message: `Stat block is too large (${Math.round(max / 1024)} KB maximum)`,
         });
       }
     });

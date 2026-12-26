@@ -1,6 +1,7 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
+import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { GridType } from '@/utils/tokenCentre';
@@ -18,6 +19,7 @@ import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, Ru
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
@@ -198,6 +200,8 @@ export interface NpcStatBlock {
   level?: number;
   /** XP value */
   xp?: number;
+  /** Mistwarden, 2026-12-26: numbers that grow with the owner's level (utils/growthDrafts.ts) */
+  growth?: import('@/utils/growthDrafts').CompanionGrowth;
   /** Special traits/abilities (name + description pairs) */
   traits?: Array<{ name: string; description: string }>;
   /** Actions (name + description pairs) */
@@ -979,6 +983,8 @@ export interface Character {
   tokenImageUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Whether its sheet is an NPC's: in the DM's campaign payload alone. */
+  npc?: boolean;
   /**
    * The owner, as GET /api/characters/:id gives it to anyone who may read the
    * character. Absent from every other response, live updates included.
@@ -1135,6 +1141,8 @@ export interface Token {
   truesightRadius?: number;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  /** In a form (Wild Shape, Polymorph): its special senses, in place of the four above (utils/visibilityRule.ts formSensed). Server-written. */
+  formSight?: FormSight;
   /** Display mode: pog (circular + border), top-down (circular, no border), full-art (rectangular, alpha). Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block — populated when placing from creature library or entered manually. */
@@ -1161,6 +1169,8 @@ export interface Token {
   summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
   /** The GM's alone: the form a stat block creature is in, what it concentrates on and the saves it owes (backend utils/creatureState.ts, the part read here). */
   creatureState?: { form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
+  /** The GM's alone: a stat block creature a spell turned into another, and what it was (backend websocket/shared.ts TurnedToken, the part read here). */
+  turned?: { effectId: string; name: string; source: { kind: 'spell' | 'feature'; name: string }; permanent?: boolean; was: Pick<Token, 'statBlock' | 'hp' | 'size' | 'imageUrl' | 'creatureTemplateId' | 'creatureState'> } | null;
   /**
    * False: the token gives its controller no sight (a familiar, a mount,
    * someone unconscious); it is still drawn. Absent is true. Sent only to the
@@ -1840,6 +1850,8 @@ export interface DiceRollEvent {
    */
   characterId?: string;
   weapon?: boolean;
+  /** What the flat bonus is made of (rules/effects/rollTerms.ts); the server drops terms that do not add up to it. */
+  terms?: RollTerm[];
   /** A die granted to this character (its sheet's `grantedDice[index]`, as it reads) added to the roll and spent. */
   grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string; /** Roll the die alone, as a roll of its own, in place of adding it to this roll. */ alone?: true };
   /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
@@ -1850,10 +1862,17 @@ export interface DiceRollEvent {
   damageParts?: DamageRollPart[];
   /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */
   attackRollId?: string;
+  /** The told cast this damage or healing belongs to: the server stores it with that event, so the log shows one row. */
+  castEventId?: string;
+  /** An attack roll's: the sheet's attack it is made with, whose ammunition it fires (hooks/useTableRoll.ts). */
+  shot?: { characterId: string; attack: string };
 }
 
+/** A piece of ammunition offered for an attack already rolled (suggest mode; auto where only magic ammunition is left): `item.ammo.spend` with its `characterId` and `attack` takes it. */
+export interface AmmoOffer { characterId: string; attack: string; ammoName: string; left: number }
+
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
-export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
+export type DiceRollAck = { ok: true; id: string; warning?: string; ammo?: AmmoOffer } | { ok: false; error: string };
 
 /** The server's answer to `character.die.grant`: the die added to the recipient's sheet, and a warning where a limit was passed. */
 export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string; on?: string[] }; warning?: string } | { ok: false; error: string };
@@ -1886,6 +1905,8 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /** What its flat bonus is made of: sent to the roller and the GMs only. */
+  terms?: RollTerm[];
   /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
   combatEventId?: string;
   /** A damage roll's: the attack roll it is the damage of. */
@@ -1950,6 +1971,10 @@ export interface ChatMessageBroadcast {
   /** On a whisper: the one member it is for, beside its sender, and their name. */
   recipientId?: string;
   recipientName?: string;
+  /** On a character sheet's line: the name `content` starts with, as this reader is told it. It heads the line in the log. */
+  sheetName?: string;
+  /** On a sheet's line no member but its sender is told. */
+  secret?: true;
   /** On the sender's own copy only: the `clientId` it was sent with. */
   clientId?: string;
 }
@@ -2238,10 +2263,14 @@ export interface DeathSaveProposalsEvent {
 /** What a stat block creature concentrates on, as its token has it for the GM. */
 export interface CreatureConcentration {
   spell: string;
+  /** The spell is only held until it goes off: readied, or its long casting under way. */
+  holding?: 'readied' | 'casting';
+  /** When it began: what tells a spell cast again from the one before. */
+  startedAt?: string;
   /** The round of the fight it began in. */
   round?: number;
-  /** Constitution saves owed for damage, oldest first. */
-  pendingSaves?: Array<{ dc: number; damage: number }>;
+  /** Constitution saves owed for damage, oldest first; with `total` failed already and offered, no longer owed. */
+  pendingSaves?: Array<{ dc: number; damage: number; total?: number | null }>;
 }
 
 /** The same for a stat block creature, to the GM alone. `total` null: its save failed or held without a roll. */

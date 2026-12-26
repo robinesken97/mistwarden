@@ -97,6 +97,8 @@ const SPIRIT_GUARDIANS = spellAoE({
   duration: 'Concentration, up to 10 minutes', damage: '3d8 radiant', saveAbility: 'wisdom',
 })!;
 const line = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('line');
+// ?player: the Spell area card as a player sees it, with no token on the map and no sheet, filled from Spirit Guardians.
+const player = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('player');
 const rail = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('rail');
 const noop = () => {};
 const STUB_AREAS: MapAreas = { areas: AREAS, place: noop, erase: noop, clear: noop, mayErase: () => true };
@@ -201,7 +203,31 @@ function RailCards() {
 }
 
 export default function AuraZone() {
+  if (player) return <PlayerCard />;
   return rail ? <RailCards /> : <AreaCards />;
+}
+
+function PlayerCard() {
+  const queryClient = useQueryClient();
+  useState(() => { queryClient.setQueryData(queryKeys.campaignSpells('dev'), SPELLS); return null; });
+  const choices = useAreaChoices();
+  const [config, setConfig] = useState<AoEConfig>(SPIRIT_GUARDIANS.config);
+  const [snap, setSnap] = useState(true);
+  const [persist, setPersist] = useState(true);
+  return (
+    <main className="min-h-page bg-canvas p-4 text-ink">
+      <div className="max-w-[20rem]">
+        <RailCard title="Spell area" icon={Zap} onClose={noop}>
+          <SpellAreaCard
+            campaignId="dev" isGM={false} mayDraw coarsePointer={false} userId="p1" tokens={[]}
+            config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}
+            snap={snap} setSnap={setSnap} persist={persist} setPersist={setPersist}
+            choices={choices} areas={STUB_AREAS} onSpell={choices.applySpell} onCleared={noop}
+          />
+        </RailCard>
+      </div>
+    </main>
+  );
 }
 
 function AreaCards() {
@@ -255,7 +281,7 @@ function AreaCards() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[30rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[2]} square={{ x: 5, y: 4 }} hp={{ current: 41, max: 52, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
+              <TokenDetailsCard token={TOKENS[2]} hp={{ current: 41, max: 52, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
             </div>
           </section>
         </div>

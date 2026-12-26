@@ -50,11 +50,15 @@ export interface MapTipOptions {
   edge?: string;
   /** A check or a cross before the words, 11 px, on their cap band (p08 line of sight, mock move-tele 9). */
   icon?: 'check' | 'cross';
+  /** A dot in this colour before the words: the aim's plate, in its spell's colour (robin-vorschlag.png). */
+  dot?: string;
 }
 
 /** The icon's box and its gap to the words, in screen pixels. */
 const ICON_PX = 11;
 const ICON_GAP_PX = 4;
+const DOT_PX = 6;
+const DOT_GAP_PX = 5;
 
 /**
  * `text` in a tip centred on `cy`, in `textSize` of the current units, `unit`
@@ -64,7 +68,7 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   ctx.save();
   ctx.font = mapTipFont(textSize);
   const { height: h, padX } = mapTipBox(textSize, unit);
-  const iconW = options.icon ? (ICON_PX + ICON_GAP_PX) * unit : 0;
+  const iconW = options.icon ? (ICON_PX + ICON_GAP_PX) * unit : options.dot ? (DOT_PX + DOT_GAP_PX) * unit : 0;
   const w = ctx.measureText(text).width + iconW + padX * 2;
   const left = options.align === 'left' ? x : x - w / 2;
   const top = cy - h / 2;
@@ -88,6 +92,12 @@ export function drawMapTip(ctx: CanvasRenderingContext2D, text: string, x: numbe
   const cap = ctx.measureText('H').actualBoundingBoxAscent || textSize * 0.7;
   ctx.fillStyle = tipInk();
   ctx.fillText(text, left + padX + iconW, cy + cap / 2);
+  if (options.dot && !options.icon) {
+    ctx.beginPath();
+    ctx.arc(left + padX + (DOT_PX / 2) * unit, cy, (DOT_PX / 2) * unit, 0, Math.PI * 2);
+    ctx.fillStyle = options.dot;
+    ctx.fill();
+  }
   if (options.icon) {
     // Lucide's check and x in their 24 box, drawn into the 11 px box centred on the capitals.
     const s = (ICON_PX * unit) / 24;

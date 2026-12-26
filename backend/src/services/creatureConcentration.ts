@@ -11,7 +11,8 @@
  *   A player who controls the creature is never asked, nor answered sooner or later or otherwise than where it holds
  *   nothing: the change is made after the answer, and the GM is told what ended.
  * - `areaConcentration`: an area placed for the creature (`concentrationOf`: its token). One of the spell it concentrates on
- *   belongs to that cast; with none held it begins the concentration; another one held is ended in `auto` and refused else.
+ *   belongs to that cast; with none held it begins the concentration; another one held is ended in `auto`, else the GM is asked
+ *   as for a cast, in the same words.
  * - `creatureHurt`: its hit points fell. The save is noted with them (withSaveOwed); in `auto` it is rolled at once and
  *   a failure ends the concentration, else the GM's card asks. The roll is the GMs' alone, as the state is.
  */
@@ -22,6 +23,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { saveTaken, type PendingConcentrationSave } from '../utils/concentrationSaves';
 import { readCreatureState, storedCreatureState, type CreatureConcentration } from '../utils/creatureState';
+import { transformSpell } from '../utils/rules/transform';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import type { Effect } from '../utils/rules/effects/model';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -49,8 +51,11 @@ export async function concentrationMode(campaignId: string): Promise<Concentrati
 
 export interface Spell { id?: string | null; name: string }
 
+/** What the GM is asked before a creature's concentration ends for another spell: the same words for a cast at nothing, at a target and at an area. */
+const endsHeld = (token: Token, held: string, spell: string, doing = 'Casting') => `${tokenDisplayName(token)} is concentrating on ${held}. ${doing} ${spell} ends it.`;
+
 const heldBy = (token: Token | undefined) => readCreatureState(token?.creatureState).concentration;
-const sameSpell = (held: CreatureConcentration, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
+export const sameSpell = (held: Pick<CreatureConcentration, 'spell' | 'librarySpellId'>, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
 
 /** A concentration on `spell` that begins now. */
 export function begun(campaignId: string, spell: Spell): CreatureConcentration {
@@ -70,6 +75,14 @@ export async function heldUp(campaignId: string, tokenId: string): Promise<NewCo
 const noticeRow = (tokenId: string) => ({ id: `concentration:${tokenId}`, targetTokenId: tokenId, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: true });
 const notice = (spell: string): Effect => ({ name: 'Concentration', source: { kind: 'spell', name: spell }, modifiers: [] });
 
+/** What a new cast ends of what is `held`. `again`: of the spell held already, whose area placed just before for this cast stays. */
+export async function endedByCast(held: NewConcentration['held'], again: boolean): Promise<NewConcentration['held']> {
+  if (!again) return held;
+  // shortcut: an area of the same spell placed in the last 30 seconds is taken for this cast's own (placed first, then cast); link the area to its cast if that ever matters.
+  const own = await prisma.mapArea.findMany({ where: { id: { in: held.areas }, createdAt: { gte: new Date(Date.now() - CAST_SAVE_MS) } }, select: { id: true } });
+  return { ...held, areas: held.areas.filter((id) => !own.some((a) => a.id === id)) };
+}
+
 export type CastConcentration = { refusal: string } | { begin: () => Promise<void> } | null;
 
 /**
@@ -78,36 +91,34 @@ export type CastConcentration = { refusal: string } | { begin: () => Promise<voi
  * is what the old concentration held.
  */
 export async function castConcentration(
-  io: Server, { campaignId, gm, actor, spell, row, automation, anyway }: {
+  io: Server, { campaignId, gm, actor, spell, row, automation, anyway, holding }: {
     campaignId: string; gm: boolean; actor: Token; spell: Spell; row: { id: string; name: string; concentration: boolean } | null; automation: unknown; anyway: boolean;
+    /** The spell is only held for now (services/heldSpells.ts), which takes concentration whatever the spell. */
+    holding?: 'readied' | 'casting';
   },
 ): Promise<CastConcentration> {
   const mode = concentrationModeOf(automation);
-  if (!isStatBlockCreature(actor) || mode === 'manual' || !(row?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
+  if (!isStatBlockCreature(actor) || mode === 'manual' || !(holding || row?.concentration || transformSpell(spell.name)?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
   const cast: Spell = row ?? spell;
   const held = heldBy(actor);
-  const again = !!held && sameSpell(held, cast);
+  // Held anew is no cast again: what the spell held up before ends.
+  const again = !!held && !holding && sameSpell(held, cast);
   const name = tokenDisplayName(actor);
-  if (gm && held && !again && mode === 'suggest' && !anyway) return { refusal: `${name} is concentrating on ${held.spell}. Casting ${cast.name} ends it.` };
+  if (gm && held && !again && mode === 'suggest' && !anyway) return { refusal: endsHeld(actor, held.spell, cast.name, holding === 'readied' ? 'Readying' : undefined) };
   const old = await heldUp(campaignId, actor.id);
   return {
     begin: () => bestEffort('creature.concentration', async () => {
-      if (again) {
-        // shortcut: an area of the same spell placed in the last 30 seconds is taken for this cast's own (placed first, then cast); link the area to its cast if that ever matters.
-        const own = await prisma.mapArea.findMany({ where: { id: { in: old.areas }, createdAt: { gte: new Date(Date.now() - CAST_SAVE_MS) } }, select: { id: true } });
-        old.areas = old.areas.filter((id) => !own.some((a) => a.id === id));
-      }
-      await endConcentrationOf(campaignId, { tokenId: actor.id }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held: old });
-      if (!gm && held && !again) await tell(io, campaignId, noticeRow(actor.id), notice(held.spell), `${name} casts ${cast.name}: its concentration on ${held.spell} ended.`, null);
+      await endConcentrationOf(campaignId, { tokenId: actor.id }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: { ...begun(campaignId, cast), ...(holding && { holding }) }, held: await endedByCast(old, again) });
+      if (!gm && held && !again) await tell(io, campaignId, noticeRow(actor.id), notice(held.spell), `${name} ${holding === 'readied' ? 'readies' : 'casts'} ${cast.name}: its concentration on ${held.spell} ended.`, null);
     }),
   };
 }
 
-/** Why an area cannot be placed for this creature, or null: asked under the map's lock, `token` as it is there. */
-export async function areaRefusal(campaignId: string, token: Token, spell: Spell): Promise<string | null> {
+/** What is asked before an area is placed for this creature, or null (`anyway`: answered with yes): under the map's lock, `token` as it is there. */
+export async function areaRefusal(campaignId: string, token: Token, spell: Spell, anyway: boolean): Promise<string | null> {
   const held = heldBy(token);
-  if (!held || sameSpell(held, spell) || (await concentrationMode(campaignId)) === 'auto') return null;
-  return `${tokenDisplayName(token)} is concentrating on ${held.spell}. End that first`;
+  if (!held || anyway || sameSpell(held, spell) || (await concentrationMode(campaignId)) === 'auto') return null;
+  return endsHeld(token, held.spell, spell.name);
 }
 
 /** The area `areaId` now lies there for the creature: its concentration on that spell, unless it is of the cast already held. */
@@ -119,14 +130,17 @@ export async function areaConcentration(campaignId: string, tokenId: string, spe
 
 // ── The save for damage ──
 
-/** The oldest save a creature owes taken off its token, or `back` put in front again, under the map's lock; null where none is owed. */
-async function takeSave(campaignId: string, mapId: string, tokenId: string, back?: PendingConcentrationSave): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
+/**
+ * The oldest save a creature owes taken off its token (`keep`: the failed one offered first), or `back` put in front
+ * again, with `of` only while the concentration begun then is held, under the map's lock; null where there is none.
+ */
+async function takeSave(campaignId: string, mapId: string, tokenId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: string; keep?: boolean | 'offer' } = {}): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
   return withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens ?? null);
     const index = tokens.findIndex((t) => t.id === tokenId);
     const held = heldBy(tokens[index]);
-    const taken = held && isStatBlockCreature(tokens[index]) ? saveTaken(held, back) : null;
+    const taken = held && (!of || held.startedAt === of) && isStatBlockCreature(tokens[index]) ? saveTaken(held, back, keep) : null;
     if (!taken) return null;
     const token = { ...tokens[index], creatureState: storedCreatureState({ ...readCreatureState(tokens[index].creatureState), concentration: taken.held }) };
     tokens[index] = token;
@@ -135,10 +149,10 @@ async function takeSave(campaignId: string, mapId: string, tokenId: string, back
   });
 }
 
-/** Take the oldest save owed off unrolled: rolled at the table by hand, or not wanted. */
-export async function dismissSave(io: Server, campaignId: string, mapId: string, tokenId: string): Promise<{ error: string } | null> {
-  const taken = await takeSave(campaignId, mapId, tokenId);
-  if (!taken) return { error: 'It owes no concentration save' };
+/** Take the oldest save owed off unrolled: rolled at the table by hand, or not wanted. `offer`: the failed one offered, and no other. */
+export async function dismissSave(io: Server, campaignId: string, mapId: string, tokenId: string, offer?: boolean): Promise<{ error: string } | null> {
+  const taken = await takeSave(campaignId, mapId, tokenId, { keep: offer ? 'offer' : true });
+  if (!taken) return offer ? null : { error: 'It owes no concentration save' }; // an offer already answered
   await sendCreatureState(io, campaignId, mapId, taken.token);
   return null;
 }
@@ -155,14 +169,17 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
   const { save, held, token } = taken;
   const rolled = await rollRowSave(io, campaignId, noticeRow(tokenId), 'con', 'Concentration', save.dc).catch(() => null);
   if (rolled?.passed == null) {
-    await takeSave(campaignId, mapId, tokenId, save);
+    await takeSave(campaignId, mapId, tokenId, { back: save });
     return { error: 'The save could not be rolled' };
   }
   let ended = false;
-  if (!rolled.passed && (await concentrationMode(campaignId)) === 'auto') {
+  // A held spell is lost by a failed save in every mode that keeps one.
+  if (!rolled.passed && (held.holding || (await concentrationMode(campaignId)) === 'auto')) {
     ({ ended } = await endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => concentration?.startedAt === held.startedAt));
   }
-  if (!ended) await sendCreatureState(io, campaignId, mapId, token);
+  // Left to the GM to end: kept on the token as the offer, so a reload does not lose it.
+  const offered = !rolled.passed && !ended ? await takeSave(campaignId, mapId, tokenId, { back: { ...save, total: rolled.total }, of: held.startedAt }) : null;
+  if (!ended) await sendCreatureState(io, campaignId, mapId, offered?.token ?? token);
   const result = { tokenId, mapId, spell: held.spell, total: rolled.total, passed: rolled.passed, ended, dc: save.dc, damage: save.damage };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('concentration.result', result);

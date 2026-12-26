@@ -2,14 +2,17 @@
 // A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
 // The GM's alone (StatBlockCards).
 
-import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
+import { FormPages, formStateLine } from '@/components/sheet/states/FormSwitch';
+import { Hint } from '@/components/ui/Block';
+import { creatureNameOf, sourceNameOf } from '@/utils/effectView';
+import { roundsInWords } from '@/utils/spells';
 import { Footprints, Info, ScrollText, Shield, Sparkles, Undo2, Zap } from 'lucide-react';
 import type { GameSystem, NpcStatBlock, Token } from '@/types';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useLongPress } from '@/hooks/useLongPress';
 import { cn } from '@/utils/cn';
 import { movementRule } from '@/utils/movementCost';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -19,7 +22,7 @@ import ActionIcon from '@/components/ui/ActionIcon';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
-import { useRollPartsTip } from '@/components/character-sheets/useRollPartsTip';
+import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import HeadName from '@/components/sheet-head/HeadName';
@@ -41,6 +44,7 @@ import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
 import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { useCreatureParts } from '../creatureParts';
 import { CreatureFoot } from './CreatureBar';
+import { runningAttacks } from './runningSpell';
 import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
 import SpellGroups from './SpellGroups';
@@ -66,6 +70,9 @@ interface Props {
 
 const ICON = 'size-3.5';
 export const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
+
+/** A figure as it is read, with the real minus the sheet writes; the roll keeps the hyphen. */
+const shown = (figure: string) => figure.replace('-', '\u2212');
 
 /** The head's first facts: AC, where the block has a number for it, and each speed. */
 export const acAndSpeedFacts = (statBlock: NpcStatBlock): HeadFact[] => [
@@ -103,9 +110,44 @@ function CreatureTurn({ token }: { token: Token }) {
   return <HeadTurn turn={turn} menu={menu} creature />;
 }
 
-export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, buttons, square, onApply, grip }: Props) {
+/** The sheet's own switch and state line on a turned creature's head: "Poisonous Snake | Bandit", who cast it and what ends it. */
+function TurnedForm({ token, turned, onOwnPage, onPage }: { token: Token; turned: NonNullable<Token['turned']>; onOwnPage: boolean; onPage: (own: boolean) => void }) {
+  const effect = useEffectsOfToken(token).find((view) => view.id === turned.effectId);
+  const tokens = useGameStore((s) => s.tokens);
+  const name = tokenDisplayName(token);
+  const figures = (hp: Token['hp']) => (hp ? `${hp.current} / ${hp.max}` : '0 / 0');
+  const rounds = effect?.remainingRounds;
+  return (
+    <div className="@container pb-[0.15625rem]">
+      {turned.was.statBlock && (
+        <FormPages ring={<span aria-hidden="true" className="flex shrink-0"><TokenSymbolAvatar token={{ ...token, statBlock: turned.was.statBlock }} type={token.type} disposition={token.disposition} className="size-6 text-xs [&>:empty]:size-3.5" /></span>} onOwnPage={onOwnPage} onPage={onPage} className="mt-[0.5875rem]"
+          form={{ name: turned.name, hp: figures(token.hp), figureBelow: !onOwnPage }} own={{ name, hp: figures(turned.was.hp), figureBelow: onOwnPage }} />
+      )}
+      <Hint className="mt-3">
+        {!turned.was.statBlock && `${turned.name}. `}
+        {formStateLine({
+          source: turned.source.name, caster: effect && sourceNameOf(effect, token.id, (id) => creatureNameOf(tokens, id)), self: effect?.sourceTokenId === token.id,
+          timeLeft: turned.permanent || rounds == null ? undefined : `${roundsInWords(rounds)} left`, permanent: turned.permanent, concentration: effect?.concentration,
+        })}
+      </Hint>
+    </div>
+  );
+}
+
+export default function CreatureSheet({ token, statBlock: current, gameSystem, onRoll, buttons, square, onApply, grip }: Props) {
   const [tab, setTab] = useState<Tab>('block');
-  const creature = useCreatureParts(token, gameSystem);
+  // A creature a spell turned: its own block is a view beside the form's, to read (the GM alone is sent what it was).
+  const [ownPage, setOwnPage] = useState<string | null>(null);
+  const turned = token.turned;
+  const onOwnPage = !!turned?.was.statBlock && ownPage === turned.effectId;
+  const statBlock = (onOwnPage && turned.was.statBlock) || current;
+  // Temporary hit points stay with the creature in either block.
+  const shownToken = onOwnPage ? { ...token, ...turned.was, statBlock, hp: turned.was.hp && { ...turned.was.hp, temp: token.hp?.temp ?? turned.was.hp.temp } } : token;
+  /** Only the block it has now is rolled from. */
+  const pressed = <T,>(props: T): T | undefined => (onOwnPage ? undefined : props);
+  const counted = useCreatureParts(token, gameSystem);
+  // What is counted belongs to the creature as it is now.
+  const creature = onOwnPage ? undefined : counted;
   const aim = useCreatureAim(token.id);
   const effects = useEffectsOfToken(token);
   const socket = useOptionalWebSocket()?.socket;
@@ -113,20 +155,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
   const { ref: panel, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
-  const { tip, hideTip, show, tipProps } = useRollPartsTip();
-  // A tooltip a finger opened has no pointer leaving it: the next tap or a scroll closes it.
-  const [touched, setTouched] = useState(false);
-  const press = useLongPress((_, on) => { show(on as HTMLElement); setTouched(true); }, { within: '[data-roll-parts]' });
-  useEffect(() => {
-    if (!touched) return;
-    const close = () => { setTouched(false); hideTip(); };
-    document.addEventListener('pointerdown', close, true);
-    window.addEventListener('scroll', close, true);
-    return () => {
-      document.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('scroll', close, true);
-    };
-  }, [touched, hideTip]);
+  const { tip, props: tipProps } = usePartsTipByHand();
 
   const name = tokenDisplayName(token);
   const id = `creature-${token.id}`;
@@ -134,32 +163,32 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const facts = acAndSpeedFacts(statBlock);
   const rolled = combatant?.initiative;
   facts.push({
-    id: 'init', figure: rolled ?? formatModifier(bonus), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,
-    buttonProps: { onClick: () => onRoll(`1d20${formatModifier(bonus)}`, 'Initiative') },
+    id: 'init', figure: rolled ?? shown(formatModifier(bonus)), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,
+    buttonProps: pressed({ onClick: () => onRoll(`1d20${formatModifier(bonus)}`, 'Initiative') }),
   });
 
   const scores = statBlock.abilities;
   const abilities = scores && ABILITY_KEYS.map((key) => {
     const modifier = formatModifier(abilityModifier(scores[key] ?? 10));
     return {
-      ability: ABILITY_OF[key], modifier, score: scores[key] ?? 10,
-      buttonProps: { 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) },
+      ability: ABILITY_OF[key], modifier: shown(modifier), score: scores[key] ?? 10,
+      buttonProps: pressed({ 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) }),
     };
   });
   const saves = scores && rolledRows(statBlock, 'saves').map((row) => {
     const figure = formatModifier(row.bonus);
     return {
-      ability: ABILITY_OF[row.ability!], bonus: figure, proficient: row.level !== 'none',
-      buttonProps: {
+      ability: ABILITY_OF[row.ability!], bonus: shown(figure), proficient: row.level !== 'none',
+      buttonProps: pressed({
         'aria-label': `${row.key.toUpperCase()} save ${figure}`, title: undefined,
         'data-roll-parts': workingsAttribute(proficiencyWorkings(statBlock, 'saves', row)),
         onClick: () => onRoll(`1d20${figure}`, `${ABILITY_LABELS[row.ability!]} Saving Throw`),
-      },
+      }),
     };
   });
 
   const slot = { token, gmView: true, interactive: !!socket, docked: false };
-  const hp = token.hp;
+  const hp = shownToken.hp;
   const badge = effects.length + (token.conditions?.length ?? 0);
   const tabs = [
     { id: 'block' as const, label: 'Block', icon: ScrollText },
@@ -174,17 +203,16 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       data-creature-sheet=""
       className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
       {...tipProps}
-      {...press}
-      onPointerDown={(e) => { hideTip(); press.onPointerDown(e); }}
     >
       <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4 pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
         <HeadName
           creature
           name={name}
           type={[...typeParts(statBlock), ...(square ? [square] : [])]}
-          leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
+          leading={<TokenSymbolAvatar token={shownToken} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
           buttons={buttons}
         />
+        {turned && <TurnedForm token={token} turned={turned} onOwnPage={onOwnPage} onPage={(own) => setOwnPage(own ? turned.effectId : null)} />}
         {max != null && (
           <HeadHitPoints
             current={hp?.current ?? max}
@@ -205,12 +233,12 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       <HeadTabs id={id} tabs={tabs} active={tab} onSelect={setTab} label={`${name} stat block`} />
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
-          <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} aim={aim}
+          <BlockTab statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim} running={onOwnPage ? [] : runningAttacks(effects, creature?.casting ?? [], statBlock)}
             spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
-            standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
+            standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
         )}
-        {tab === 'info' && <InfoTab token={token} statBlock={statBlock} />}
+        {tab === 'info' && <InfoTab token={shownToken} statBlock={statBlock} />}
         {tab === 'effects' && (
           <>
             <ConditionsSection {...slot} stands />

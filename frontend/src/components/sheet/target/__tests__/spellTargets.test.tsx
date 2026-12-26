@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /** "First the spell, then the target" on the sheet's Spells tab: what each kind of spell sends, and what the sheet spends for it. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -8,11 +8,13 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { casterEffect } from '@/utils/castEffect';
 import { useGameStore } from '@/stores/gameStore';
 import { MAY_BE_CAST, WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Character, Token } from '@/types';
 import type { SpellSummary } from '@/types/spells';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import Sheet from '../../Sheet';
 
 const socket = vi.hoisted(() => ({
@@ -50,7 +52,13 @@ const spells = [
   spell('Fireball', 3, '150 feet', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6', area: { shape: 'sphere', sizeFt: 20 } as never }),
   spell('Costly Bolt', 3, '60 feet', { attackType: 'ranged', damage: '6d6 fire', components: 'V, S, M (a ruby worth at least 50 gp)' }),
   spell('Blight', 3, '30 feet', { saveAbility: 'constitution', damage: '8d8 necrotic' }, 'Necromantic energy washes over a creature of your choice.'),
+  // Its library row has no dice: they are the weapon's, which the cast puts on the caster.
+  spell('Spiritual Weapon', 2, '60 feet', { attackType: 'melee', higherLevel: null }),
 ];
+// Lasting areas, for the Place area offer: not in the caster's usual list.
+const web = spell('Web', 2, '60 feet', { saveAbility: 'dexterity', area: { shape: 'cube', sizeFt: 20 } as never, duration: 'Concentration, up to 1 hour', concentration: true });
+const grease = spell('Grease', 1, '60 feet', { saveAbility: 'dexterity', area: { shape: 'cube', sizeFt: 10 } as never, duration: '1 minute' });
+const misty = spell('Misty Step', 2, 'Self', { castingTime: '1 bonus action' });
 queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
@@ -87,7 +95,7 @@ const bar = () => waitFor(() => { expect(useTargets.getState().choice).not.toBeN
 const mark = (...ids: string[]) => act(async () => { for (const id of ids) pressTarget(id); });
 const place = () => act(async () => placeTargetArea({ shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: true }));
 const sent = () => socket.requestCombat.mock.calls.map(([request]) => request);
-const answer = async (name: string | RegExp) => { await userEvent.click(button(name)); };
+const answer = async (name: string | RegExp) => { await userEvent.click(await waitFor(() => button(name))); };
 /** The row of the level menu. */
 const level = (name: string) => userEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) }));
 const pick = (name: RegExp) => userEvent.click(screen.queryByRole('radio', { name }) ?? screen.getByRole('switch', { name }));
@@ -99,7 +107,7 @@ beforeEach(() => {
   Object.assign(campaign, { campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 3000, height: 3000 } });
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 5), wolf: token('wolf', 6), ally: token('ally', 3) }, tokenOrder: ['pc', 'orc', 'wolf', 'ally'] });
-  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, offer: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
   useTableChrome.setState({ targetFootSlot: null });
 });
 
@@ -112,7 +120,7 @@ describe('a press goes to the map first', () => {
     await mark('orc');
     expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', spell: expect.objectContaining({ name: 'Guiding Bolt' }) })]);
     expect(cast).toHaveBeenCalledTimes(1);
-    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 1, spend: true, onServer: true, damage: undefined }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 1, spend: true, damage: undefined }));
   });
 
   it('a refusal and an answer that never came spend nothing, and the same press again counts once', async () => {
@@ -201,6 +209,64 @@ describe('a press goes to the map first', () => {
   });
 });
 
+describe('a weapon the cast puts on the caster (Spiritual Weapon)', () => {
+  const cleric = () => caster({ '2': { total: 3, expended: 0 } });
+  it('at a target the first attack rolls the weapon\'s damage, and the sheet casts once, its effect not held back', async () => {
+    await open(cleric());
+    await press('Spiritual Weapon');
+    await bar();
+    await mark('orc');
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', damage: { expression: '1d8+4', parts: [{ expression: '1d8+4', type: 'force' }], terms: [expect.objectContaining({ kind: 'ability', amount: 4 })] } })]);
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Spiritual Weapon', slotLevel: 2, spend: true }));
+    expect(casterEffect(cast.mock.calls[0][0])?.name).toBe('Spiritual Weapon');
+  });
+
+  it.each([['Start it', undefined], ['No effect', true]] as const)('on suggest the effect is asked about once, before the target: %s', async (said, noEffect) => {
+    await open(cleric(), { effectAsks: () => true });
+    await press('Spiritual Weapon');
+    await answer(said);
+    await bar();
+    await mark('orc');
+    expect(cast.mock.calls.map(([r]) => r.noEffect)).toEqual([noEffect]);
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+  });
+
+  it('on suggest "Without target" after the question casts with that answer, and asks nothing again', async () => {
+    await open(cleric(), { effectAsks: () => true });
+    await press('Spiritual Weapon');
+    await answer('No effect');
+    const choice = await bar();
+    await act(async () => choice.without!());
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+    expect(cast.mock.calls.map(([r]) => r.noEffect)).toEqual([true]);
+  });
+});
+
+describe('a readied spell let go, with an effect of its own, in Suggest', () => {
+  const letGo = () => open(caster({ '2': { total: 3, expended: 0 } }), { effectAsks: () => true, letGo: { name: 'Spiritual Weapon', slotLevel: 2 } });
+
+  it.each([['Start it', undefined], ['No effect', true]] as const)('asks about the effect once, then takes the target: %s', async (said, noEffect) => {
+    await letGo();
+    await press('Spiritual Weapon');
+    await answer(said);
+    await bar();
+    await mark('orc');
+    expect(cast.mock.calls.map(([r]) => [r.noEffect, r.spend])).toEqual([[noEffect, false]]);
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+  });
+
+  it('asks once without a target too', async () => {
+    await letGo();
+    await press('Spiritual Weapon');
+    await answer('No effect');
+    const choice = await bar();
+    await act(async () => choice.without!());
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+    expect(cast.mock.calls.map(([r]) => [r.noEffect, r.spend])).toEqual([[true, false]]);
+  });
+});
+
 describe('Bless, heals and touch', () => {
   it('Bless takes three, one more with each level, and casts at the level in the bar', async () => {
     await open(caster({ '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } }));
@@ -215,7 +281,7 @@ describe('Bless, heals and touch', () => {
     await mark('pc', 'ally');
     await answer('Cast on 2');
     expect(sent()).toEqual([expect.objectContaining({ kind: 'effect', targetTokenIds: ['pc', 'ally'] })]);
-    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend, r.onServer])).toEqual([[2, true, true]]);
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend])).toEqual([[2, true]]);
   });
 
   it('Cure Wounds reaches 5 feet, and the server rolls it whatever the campaign does with slots', async () => {
@@ -460,7 +526,9 @@ describe('who is chosen decides', () => {
       await press('Cure Wounds');
       await bar();
       await mark(target);
-      return (sent()[sent().length - 1].heal as { expression: string }).expression;
+      const { expression, terms } = sent()[sent().length - 1].heal as { expression: string; terms?: unknown };
+      expect(terms).toMatchObject([{ kind: 'ability', amount: 4 }]);
+      return expression;
     };
     expect(await heal('ally', false)).toBe('8+4');
     expect(await heal('pc', true)).toBe('1d8+4');
@@ -577,4 +645,142 @@ it('a creature gone from the viewer\'s map loses its mark, and is not in the cas
   act(() => tableSeen({ mapId: 'm', there: new Set(['pc', 'ally', 'orc']), drawn: new Set(['pc', 'ally']) }));
   await answer('Cast on 1');
   await waitFor(() => expect(sent()[0]?.targetTokenIds).toEqual(['ally']));
+});
+
+describe('a lasting area just cast is offered to be placed', () => {
+  const placed: SpellAoE[] = [];
+  const keep = (e: Event) => placed.push((e as CustomEvent<SpellAoE>).detail);
+  beforeEach(() => { placed.length = 0; window.addEventListener(PLACE_SPELL_AREA_EVENT, keep); });
+  afterEach(() => { window.removeEventListener(PLACE_SPELL_AREA_EVENT, keep); cast.mockReset(); });
+  // One slot level each, so no level menu comes first.
+  const lasting = (level: 1 | 2) => caster({ [level]: { total: 4, expended: 0 } }, {}, { spells: [level === 1 ? grease : web] });
+  // The campaign page's: without it the sheet knows of no map to place on. Gives back what the sheet becomes meanwhile.
+  const openOnMap = async (character: Character) => {
+    const sheet = (c: Character) => <SpellAreaCampaign.Provider value={CAMPAIGN}><QueryClientProvider client={queryClient}><ToastProvider><Sheet character={c} live={live()} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider></SpellAreaCampaign.Provider>;
+    const { rerender } = render(sheet(character));
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    return (c: Character) => act(async () => rerender(sheet(c)));
+  };
+  const concentrating = (character: Character, name: 'Web' | null) => ({ ...character, data: { ...character.data, concentration: name ? { spell: name, librarySpellId: web.librarySpellId, startedAt: '2026-12-26T12:00:00Z' } : null } }) as unknown as Character;
+  const offered = () => screen.queryByRole('button', { name: 'Place area' });
+
+  it('Web, cast without a target: the bar offers it, with its caster\'s concentration and save DC', async () => {
+    const sheetBecomes = await openOnMap(lasting(2));
+    await press('Web');
+    expect(cast).toHaveBeenCalledOnce();
+    await sheetBecomes(concentrating(lasting(2), 'Web'));
+    await userEvent.click(await waitFor(() => button('Place area')));
+    expect(placed).toEqual([expect.objectContaining({ label: 'Web', casterId: 'c1', concentration: true, zone: expect.objectContaining({ saveDc: 15 }) })]);
+    expect(offered()).toBeNull();
+  });
+
+  it('names no caster where the sheet does not concentrate on it (the rule by hand)', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await userEvent.click(await waitFor(() => button('Place area')));
+    expect(placed).toEqual([expect.objectContaining({ label: 'Web' })]);
+    expect(placed[0].casterId).toBeUndefined();
+  });
+
+  it('goes once the sheet no longer concentrates on the spell', async () => {
+    const sheetBecomes = await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    await sheetBecomes(concentrating(lasting(2), 'Web'));
+    expect(offered()).not.toBeNull();
+    await sheetBecomes(concentrating(lasting(2), null));
+    expect(offered()).toBeNull();
+  });
+
+  it('goes when the next cast starts, one that names no target too', async () => {
+    await openOnMap(caster({ '2': { total: 4, expended: 0 } }, {}, { spells: [web, misty] }));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    await press('Misty Step');
+    expect(cast).toHaveBeenCalledTimes(2);
+    expect(offered()).toBeNull();
+  });
+
+  it('is not made where the sheet did not take the cast, and an aimed one then says the slot goes by hand', async () => {
+    cast.mockResolvedValue(false);
+    await openOnMap(lasting(2));
+    await press('Web');
+    expect(cast).toHaveBeenCalledOnce();
+    expect(offered()).toBeNull();
+    // Taken after all ("Cast anyway"): offered then.
+    act(() => cast.mock.calls[0]![0].takenLater());
+    expect(offered()).not.toBeNull();
+    cleanup();
+    await openOnMap(lasting(1));
+    await press('Grease');
+    await bar();
+    await place();
+    // Said under the result once its event is in (the waiting bar shows none).
+    await waitFor(() => expect(useTargets.getState().result?.warning).toContain('Take the slot off by hand.'));
+    expect(offered()).toBeNull();
+  });
+
+  it('stands under a refusal, not over it', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    act(() => useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } }));
+    expect(screen.getByText(WITHOUT_TARGET).compareDocumentPosition(button('Place area')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('after an aimed one (Grease), under the result; X puts it away; also after "Without target"', async () => {
+    await openOnMap(lasting(1));
+    await press('Grease');
+    await bar();
+    expect(offered()).toBeNull();
+    await place();
+    await waitFor(() => button('Place area'));
+    expect(screen.getByText('Waiting for the result.')).toBeTruthy();
+    await answer('Close');
+    expect(offered()).toBeNull();
+    await press('Grease');
+    await answer('Without target');
+    await waitFor(() => screen.getByText('Its area is not on the map yet.'));
+    button('Place area');
+  });
+
+  it('under another result it names its spell, in a row of its own', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    // Its own result names the spell already: no second row.
+    act(() => useTargets.setState({ result: { source: useTargets.getState().offer!, actorTokenId: 'pc', targets: [], eventIds: [] } }));
+    expect(screen.queryByText('Its area is not on the map yet.')).toBeNull();
+    act(() => useTargets.setState({ result: { source: { key: 'attack', name: 'Dagger', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: [] } }));
+    const row = screen.getByText('Its area is not on the map yet.').closest('[role="status"]') as HTMLElement;
+    expect(within(row).getByText('Web')).toBeTruthy();
+    expect(within(row).getByRole('button', { name: 'Place area' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Place area' })).toHaveLength(1);
+    // Its X puts the offer away and leaves the result.
+    await userEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    expect(offered()).toBeNull();
+    expect(useTargets.getState().result?.source.name).toBe('Dagger');
+  });
+
+  it('a cast only told shows its warning in place of the wait, with its offer in the same block', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    act(() => useTargets.setState({ result: { source: { key: 'cast:Web', name: 'Web', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: [], warning: 'Silence may stop it.' } }));
+    expect(screen.getByText('Silence may stop it.')).toBeTruthy();
+    expect(screen.queryByText('Waiting for the result.')).toBeNull();
+    expect(screen.queryByText('Its area is not on the map yet.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Place area' })).toHaveLength(1);
+    await userEvent.click(button('Close'));
+    expect(useTargets.getState().result).toBeNull();
+  });
+
+  it('not for an instant area (Fireball)', async () => {
+    await openOnMap(caster({ '3': { total: 2, expended: 0 } }));
+    await press('Fireball');
+    await bar();
+    await place();
+    expect(cast).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+  });
 });

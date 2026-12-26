@@ -15,9 +15,10 @@
 import { THROWN_FLASKS } from '../utils/rules/gearRules';
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { readRollTerms } from '../utils/rules/effects/rollTerms';
 import { D20_PICKS } from '../utils/rules/effects/reactions';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
-import { METAMAGIC } from '../utils/rules/effects/castingOptions';
+import { METAMAGIC, OVERCHANNEL } from '../utils/rules/effects/castingOptions';
 import {
   ANNOUNCED_MOMENTS,
   COMBAT_CONSEQUENCE_KINDS,
@@ -52,6 +53,8 @@ const damageType = z.enum(DAMAGE_TYPES);
 const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 /** At most rules/effects/damageParts.ts MAX_PARTS; the dice service drops parts that do not fit the expression. */
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
+/** What a roll's flat bonus is made of, for its log row (rules/effects/rollTerms.ts); left out, never refused, where it is no such list. */
+const rollTerms = z.unknown().transform((raw) => readRollTerms(raw) ?? undefined);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
 /** The weapon an attack is made with, by name (the log's "attacks with Longsword"). */
 // Trimmed, and refused where nothing is left: the name labels the rolls (the sheet trims it too, combatRequests.ts).
@@ -75,7 +78,7 @@ const breakdown = z
   .refine((parts) => JSON.stringify(parts).length <= BREAKDOWN_MAX_CHARS, { error: `breakdown must be ${BREAKDOWN_MAX_CHARS} characters of JSON or fewer` });
 
 /** What an attack's damage roll is made of, as the request sends it and as a hit keeps it (CombatHit). */
-const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
+const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional(), terms: rollTerms.optional() }).strict();
 const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional(), thrown: z.boolean().optional() }).strict();
 
 /** What a cast is made from besides the sheet's prepared spells: none of these asks for a prepared one. */
@@ -99,7 +102,7 @@ const CombatAttackRequestSchema = z.object({
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
-  roll: z.object({ expression, settled: z.literal(true).optional() }).strict(),
+  roll: z.object({ expression, terms: rollTerms.optional(), settled: z.literal(true).optional(), own: z.object({ adv: z.literal(true).optional(), dis: z.literal(true).optional() }).strict().optional() }).strict(),
   damage: attackDamage.optional(),
   traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
@@ -109,6 +112,7 @@ const CombatAttackRequestSchema = z.object({
   weapon: weapon.optional(),
   reaction: z.literal(true).optional(),
   stopAfterHit: z.literal(true).optional(),
+  sweep: name.optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),
@@ -118,7 +122,7 @@ const CombatAttackRequestSchema = z.object({
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 /** As a placed area's fields are checked (validators/areas.ts NewAreaSchema). */
-const area = z.object({
+const placedArea = z.object({
   shape: z.enum(AREA_SHAPES),
   anchorX: coordinate,
   anchorY: coordinate,
@@ -126,7 +130,8 @@ const area = z.object({
   sizeFt: whole(AREA_LIMITS.minSizeFt, AREA_LIMITS.maxSizeFt),
   widthFt: whole(AREA_LIMITS.minWidthFt, AREA_LIMITS.maxWidthFt).optional(),
   exact: z.boolean().optional(),
-}).strict().refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: 'Only a line has a width' });
+}).strict();
+const area = placedArea.refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: 'Only a line has a width' });
 
 /** What a request with a `feature` may not carry (CombatSaveRequest). */
 const FROM_THE_SHEET = ['area', 'ability', 'abilities', 'dc', 'damage', 'onSuccess', 'action', 'spell', 'casting', 'castFrom', 'goesOn'] as const;
@@ -143,8 +148,8 @@ const CombatSaveRequestSchema = z.object({
   place: z.object({ anchorX: coordinate, anchorY: coordinate, angle: z.number().finite().min(-2 * Math.PI).max(2 * Math.PI).optional() }).strict().optional(),
   abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
-  damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
-  onSuccess: z.enum(['half', 'none']).optional(),
+  damage: z.object({ expression, parts: damageParts.optional(), terms: rollTerms.optional() }).strict().optional(),
+  onSuccess: z.enum(['half', 'none', 'full']).optional(),
   action: weapon.optional(),
   spell: spell.extend({ castAbility: ability.optional() }).optional(),
   casting: casting.optional(),
@@ -159,9 +164,10 @@ const CombatSaveRequestSchema = z.object({
 
 const plainRequest = { ...turnFields, mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
 const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
-const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression }).strict(), spell: spell.optional() }).strict();
+const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression, terms: rollTerms.optional() }).strict(), spell: spell.optional() }).strict();
 const CombatEffectRequestSchema = z.object({ kind: z.literal('effect'), ...plainRequest, targetTokenIds: someTokenIds, spell }).strict();
-const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell }).strict();
+const said = z.object({ from: name.optional(), options: z.array(z.enum([...METAMAGIC, OVERCHANNEL])).max(METAMAGIC.length + 1).optional() }).strict();
+const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell, said: said.optional() }).strict();
 
 /** `combat.request`: an attack on one target, saves of several, or a cast with neither (healing, an effect, a cast only told). */
 export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema, CombatHealRequestSchema, CombatEffectRequestSchema, CombatCastRequestSchema]);
@@ -257,6 +263,7 @@ const followUp = z.object({
   // Read back through readEffects where it is put on.
   effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
+  mark: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
 }).strict();
 
@@ -295,6 +302,7 @@ const target = z.object({
 }).strict();
 
 const combatHit = z.object({
+  by: id.optional(),
   damage: attackDamage,
   traits,
   weaponAttack: weaponAttack.optional(),
@@ -314,9 +322,11 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
-  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
+  stood: z.object({ tokenId: id, x: z.number(), y: z.number(), elevation: z.number().optional() }).strict().optional(),
+  castEffect: z.object({ rows: z.array(id), replaced: z.array(z.looseObject({ id })), temporary: whole(0, 1_000_000), grant: z.object({ effectId: id, amount: whole(0, 1_000_000) }).strict().optional() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();
@@ -340,24 +350,28 @@ export const CombatEventSchema = z.object({
     traits: traits.optional(),
   }).strict().optional(),
   awaitsDamage: z.literal(true).optional(),
+  awaitsForm: z.array(id).max(100).optional(),
   hit: combatHit.optional(),
   missed: combatHit.optional(),
   missedDown: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
-  spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
+  spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
-  feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional() }).strict().optional(),
+  redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
+  redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),
   bonusAttack: z.enum(BONUS_ATTACKS).optional(),
+  area: placedArea.extend({ mapId: id, damageType: damageType.optional() }).optional(),
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),
-  onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
+  onSuccess: z.object({ damage: z.enum(['half', 'none', 'full']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),

@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { api } from '@/services/api';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import { aldric, character } from '../../__tests__/fixtures';
 import Sheet from '../../Sheet';
 
@@ -50,6 +51,32 @@ const titles = (panel: HTMLElement) => (panel.textContent ?? '').match(/Javelin|
 describe('Inventory tab', () => {
   beforeEach(() => localStorage.clear());
 
+  // Also for a reader who cannot change the sheet: it shows an area and spends nothing.
+  it('places an item\'s area from its "..."', async () => {
+    const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([]);
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SpellAreaCampaign.Provider value="c1">
+          <Sheet character={character({ inventory: [{ name: 'Ball bearings (bag of 1000)' }, { name: 'Rope, hempen' }] }, { campaignId: null })} />
+        </SpellAreaCampaign.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Rope, hempen');
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    open('Ball bearings (bag of 1000)');
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Ball bearings (bag of 1000)' }));
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    // The hint ends with its own period: none is added.
+    expect(screen.getByRole('menuitem', { name: /^Place area/ }).textContent).toMatch(/filled in\.$/);
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ label: 'Ball bearings' });
+    listed.mockRestore();
+  });
+
   it('lists the places, attunement and the carried weight against what can be carried', () => {
     const panel = show();
     expect(panel.textContent).toContain('Worn and held');
@@ -68,6 +95,13 @@ describe('Inventory tab', () => {
     expect(markWeapon).toHaveBeenCalledWith(2, 'Greatsword', 'pactWeapon', true);
     open('Longbow');
     expect(screen.queryByRole('button', { name: 'Pact weapon: Longbow' })).toBeNull();
+  });
+
+  it('marks Versatile with the symbol it has everywhere, the two arrows', () => {
+    const panel = show({ data: { inventory: [{ name: 'Quarterstaff', equipped: true, kind: 'weapon', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'] }] } });
+    open('Quarterstaff');
+    expect(panel.querySelector('svg.lucide-arrow-left-right')).not.toBeNull();
+    expect(panel.querySelector('svg.lucide-hand')).toBeNull();
   });
 
   it('leaves weight out where the campaign does not track it', () => {
@@ -151,6 +185,48 @@ describe('Inventory tab', () => {
     expect(panel.textContent).toContain('Fireball, save DC 15');
   });
 
+  describe('a wand whose spell grows with its charges, at a table', () => {
+    const wand = (name: string, used: number, max = 7) => ({ name, charges: { max, used, recharge: 'dawn' }, useRoll: '3d4+3', useRollPerCharge: '1d4+1' });
+    const table = (over: Partial<SheetLive> = {}) => {
+      const cast = vi.fn();
+      return { cast, live: fake({ items: { table: { cast }, busy: null } as unknown as SheetLive['items'], ...over }) };
+    };
+    const levels = (spell: string) => { fireEvent.click(screen.getByRole('combobox', { name: `Charges for ${spell}` })); return screen.getAllByRole('option').map((o) => o.textContent); };
+
+    it('casts its spell with the charges chosen, and has no bare roll beside it', () => {
+      const { cast, live } = table();
+      show({ live, data: { ...gear, inventory: [wand('Wand of Magic Missiles', 4)] } });
+      open('Wand of Magic Missiles');
+      expect(screen.queryByRole('button', { name: /^(Use|Roll) .*Wand of Magic Missiles|3d4/ })).toBeNull();
+      expect(levels('Magic Missile')).toEqual(['1 charge, 1st level', '2 charges, 2nd level', '3 charges, 3rd level']);
+      fireEvent.click(screen.getByRole('option', { name: /^2 charges/ }));
+      fireEvent.click(button('Cast Magic Missile from Wand of Magic Missiles'));
+      expect(cast.mock.calls).toEqual([[0, 'Wand of Magic Missiles', 'Magic Missile', undefined, 2]]);
+    });
+
+    it('asks first under Suggest, for the charges chosen', () => {
+      const { cast, live } = table({ ammoCharges: 'suggest' });
+      show({ live, data: { ...gear, inventory: [wand('Wand of Fireballs', 0)] } });
+      open('Wand of Fireballs');
+      choose('Charges for Fireball', '3 charges');
+      fireEvent.click(button('Cast Fireball from Wand of Fireballs'));
+      expect(cast).not.toHaveBeenCalled();
+      fireEvent.click(button('Just cast'));
+      expect(cast.mock.calls).toEqual([[0, 'Wand of Fireballs', 'Fireball', false, 3]]);
+    });
+
+    it('offers no more than the item casts at, and nothing to choose with one charge left', () => {
+      const { cast, live } = table();
+      show({ live, data: { ...gear, inventory: [wand('Staff of Healing', 0, 10), wand('Wand of Lightning Bolts', 6)] } });
+      open('Staff of Healing');
+      expect(levels('Cure Wounds').slice(-1)[0]).toBe('4 charges, 4th level');
+      open('Wand of Lightning Bolts');
+      expect(screen.queryByRole('combobox', { name: 'Charges for Lightning Bolt' })).toBeNull();
+      fireEvent.click(button('Cast Lightning Bolt from Wand of Lightning Bolts'));
+      expect(cast).toHaveBeenCalledWith(1, 'Wand of Lightning Bolts', 'Lightning Bolt', undefined, 1);
+    });
+  });
+
   it('asks before spending a charge where the rule suggests', () => {
     const live = fake({ ammoCharges: 'suggest' });
     show({ live });
@@ -169,6 +245,18 @@ describe('Inventory tab', () => {
     expect(live.pickEquipment).toHaveBeenCalledWith('attuned', { index: 3, name: 'Ring of Jumping' }, null);
     choose('Attune an item', 'Cloak of Elvenkind');
     expect(live.pickEquipment).toHaveBeenCalledWith('attuned', null, { index: 4, name: 'Cloak of Elvenkind' });
+  });
+
+  it('says before the press what Attune and Unattune cost in a fight', () => {
+    const equipFoot = vi.fn((changes: readonly string[]) => (changes.includes('worn') ? 'In combat, a worn item costs an action.' : undefined));
+    const inventory = [...gear.inventory.slice(0, 4), { name: 'Cloak of Elvenkind', requiresAttunement: true }, { name: 'Amulet', requiresAttunement: true, attuned: true }];
+    show({ live: fake({ equipFoot }), data: { ...gear, inventory } });
+    // Attuning puts a worn item on, which the fight charges for.
+    open('Cloak of Elvenkind');
+    expect(screen.getByRole('button', { name: 'Attune to Cloak of Elvenkind' })).toHaveAccessibleDescription('In combat, a worn item costs an action.');
+    // Giving up the attunement of something not worn changes nothing that is charged.
+    open('Amulet');
+    expect(screen.getByRole('button', { name: 'Unattune Amulet' })).not.toHaveAccessibleDescription();
   });
 
   it('marks a fourth attuned item', () => {

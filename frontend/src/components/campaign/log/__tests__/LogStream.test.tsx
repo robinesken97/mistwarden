@@ -9,7 +9,7 @@ import { rollEntry } from '../rollEntry';
 import { rollDice } from '@/utils/dice-parser';
 import { statesBelow } from '../LogRow';
 import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
-import { Cut } from '../parts';
+import { Cut, LogRing } from '../parts';
 import { EVENING, LONG, STATES, openable } from '@/pages/dev/logRows/samples';
 
 const row = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-log-row="${key}"]`)!;
@@ -181,6 +181,14 @@ describe('the log rows', () => {
     expect(row(container, 'perception').querySelector('[data-log-formula]')).toHaveTextContent('Perception12 + 5=17');
   });
 
+  it('lists what the bonus is made of under the row, with what its die showed', () => {
+    const blocks = EVENING.map((b) => (b.kind !== 'group' ? b : { ...b, entries: b.entries.map((e) => ({ ...e, rows: e.rows.map((r) => (r.key === 'perception' && r.details?.kind === 'roll'
+      ? { ...r, details: { ...r.details, roll: { ...r.details.roll!, parts: [{ label: 'Wisdom', amount: 3, kind: 'ability' as const, key: 'wisdom' }, { label: 'Proficiency', amount: 2, kind: 'proficiency' as const }, { label: 'Bless', amount: 0, kind: 'spell' as const, dice: '1d4', rolled: 3 }, { label: 'Bane', amount: 0, kind: 'spell' as const, dice: '-1d4' }] } } } : r)) })) }));
+    const { container } = render(<LogStream blocks={blocks} defaultOpen={['perception']} />);
+    expect(row(container, 'perception').querySelector('[data-log-formula]')).toBeNull();
+    expect(row(container, 'perception').querySelector('[data-log-parts]')!.textContent).toBe('WIS+3Proficiency+2Bless+3Bane\u22121d4');
+  });
+
   it('reads dice the row already shows as their faces, without showing them again', () => {
     const { container } = render(<LogStream blocks={EVENING} defaultOpen={openable(EVENING)} />);
     const plain = [...container.querySelectorAll('[data-log-formula]')].find((f) => f.textContent?.startsWith('Roll'))!;
@@ -299,5 +307,12 @@ describe('a creature\'s own attack in the log', () => {
     // One in each row's ring and one in its second line.
     expect(fangs.length).toBeGreaterThanOrEqual(2);
     expect(container.querySelectorAll('.lucide-sword')).toHaveLength(0);
+  });
+});
+
+describe('a thing\'s own die in the ring', () => {
+  it('is 22 px like the ring\'s other symbols', () => {
+    const { container } = render(createElement(LogRing, { ring: { kind: 'symbol', symbol: { kind: 'die', faces: 8, own: true }, tone: 'plain' }, name: 'Hit Die' }));
+    expect(container.querySelector<SVGElement>('svg[data-die]')?.style.width).toBe('1.375rem');
   });
 });

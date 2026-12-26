@@ -29,7 +29,7 @@ import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { durationInBrief, higherLevelLine, lineCoversHigherLevels, readTargetScaling } from '@/utils/spells';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SheetHead } from './SheetHead';
-import { arcaneRecovery, type SlotPool, levelName } from '@/utils/sheetMechanics';
+import { arcaneRecovery, concentratesOn, type SlotPool, levelName } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { damageAddsUp, readHigherLevel, spellDamage } from '@/utils/spellDice';
 import {
@@ -89,14 +89,15 @@ interface SpellcastingBlockProps {
 
 /**
  * The spells a feature gives without a slot that the Spells tab shows: those with a spell named (a pick made), but not a cantrip
- * cast at will that the sheet already lists.
+ * cast at will that the sheet already lists. Without a stored level the sheet's own row says whether it is one.
  */
 export function innateEntries(sheet: FifthEditionCharacterData | undefined): InnateSpell[] {
   if (!sheet) return [];
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const own = spellRows(sheet.spellcasting ?? {});
   const typed = typedCantrips(sheet.spellcasting ?? {});
-  return innateSpells(sheet).filter((i) => i.spell && !(!i.uses && i.level === 0 && (own.some((s) => same(s.name, i.spell!)) || typed.some((name) => same(name, i.spell!)))));
+  return innateSpells(sheet).filter((i) => i.spell && !(!i.uses && !i.level
+    && (typed.some((name) => same(name, i.spell!)) || own.some((s) => same(s.name, i.spell!) && (i.level ?? s.level) === 0))));
 }
 
 /** A stored slot, or null when it is not one with a usable count. */
@@ -311,7 +312,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
       <SpellChips upcast={upcast} spell={spell} linked={linked} castLevel={innate?.level} attackBonus={castSheet ? fifthEditionSpellAttackBonus(castSheet) : attackBonus} saveDC={castSheet ? fifthEditionSpellSaveDC(castSheet) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
       {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
       {live && spell.concentration && (
-        held?.spell === spell.name
+        concentratesOn(held, { id: linked?.id ?? spell.librarySpellId, name: spell.name })
           ? <p className="text-ink-secondary">Concentrating on this spell.</p>
           : <button type="button" className={SHEET_CHIP} aria-label={`Concentrate on ${spell.name}`} onClick={() => live.concentrate({ spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(duration ? { duration } : {}) })}><span className={CAP}>Concentrate</span></button>
       )}
@@ -634,8 +635,9 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
     const own = at >= 0 ? spells[at] : undefined;
     const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
     return {
-      spell: { ...own, name: own?.name ?? innate.spell!, level: lib?.level ?? own?.level ?? innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id, ability: innate.ability, class: innate.class, fromChoice: undefined },
-      linked: lib, index: -1, innate,
+      // No level where nothing knows the name: the row then stands under "Other spells".
+      spell: { ...own, name: own?.name ?? innate.spell!, level: (lib?.level ?? own?.level ?? innate.level) as number, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id, ability: innate.ability, class: innate.class, fromChoice: undefined },
+      linked: lib, index: -1, innate: { ...innate, level: innate.level ?? lib?.level ?? own?.level },
     };
   });
   const rows: Row[] = [
@@ -747,7 +749,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         ))}
       </div>
       {groups.map(({ level, inLevel, shown, pools }) => {
-        const name = level === 0 ? 'Cantrips' : ordinal(level);
+        const name = level === 0 ? 'Cantrips' : level > 0 ? ordinal(level) : 'Other spells';
         // Slots stand with the level in the head's middle. One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows.
         const head = (
           <BlockHeader tone="sub" as="h4" end={level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}>{name}</BlockHeader>

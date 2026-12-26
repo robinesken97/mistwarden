@@ -23,6 +23,7 @@ import { Select } from '@/components/ui/Input';
 import { Block, Hint } from '@/components/ui/Block';
 import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
@@ -189,13 +190,14 @@ export function draftInput(d: Draft): ItemInput | string {
 }
 
 /** The count, the die and, for the damage, its type. `of` tells a screen reader which dice these are. */
-function DiceFields({ value, onChange, of = '', type }: {
+export function DiceFields({ value, onChange, of = '', type }: {
   value: string; onChange: (dice: string) => void; of?: string; type?: ReactNode;
 }) {
   const [count, die] = splitDice(value);
   const countId = useId();
   return (
-    <div className="field-row grid grid-cols-[1fr_1.2fr_2.4fr] items-start gap-x-2">
+    // The die is never narrower than its "d12": on a phone the letters broke under each other.
+    <div className="field-row grid grid-cols-[1fr_minmax(max-content,1.2fr)_2.4fr] items-start gap-x-2">
       <EditorField label="Dice" htmlFor={countId}>
         <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
       </EditorField>
@@ -328,7 +330,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         })()}
         <EditorSwitch label="Requires attunement" hint="A character can attune to three items at once." checked={draft.requiresAttunement} onChange={(v) => set('requiresAttunement', v)} />
         {draft.requiresAttunement && (
-          <EditorField label="Attunement note" htmlFor={`${id}-note`} hint="Who may attune, as “by a cleric”." hintId={`${id}-note-hint`}>
+          <EditorField label="Attunement note" htmlFor={`${id}-note`} hint="Who may attune, as “by a Cleric”." hintId={`${id}-note-hint`}>
             <input id={`${id}-note`} value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} placeholder="Anyone may attune"
               aria-describedby={`${id}-note-hint`} className={cn(FIELD_BOX, 'w-full')} />
           </EditorField>
@@ -373,7 +375,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         <Block>
           <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
             {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v), <Shield />)}
-            <ChoiceSegments label="Strength requirement" value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
+            <ChoiceSegments label="Strength requirement" icon={<AbilityIcon ability="strength" />} value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
               onChange={(v) => set('strengthReq', v ? Number(v) : null)}
               options={[['', 'None'], ...[...new Set([13, 15, ...(draft.strengthReq ? [draft.strengthReq] : [])])].sort((a, b) => a - b).map((n) => [String(n), String(n)] as [string, string])]} />
           </div>
@@ -402,7 +404,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       <textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} className={AREA_BOX} />
 
       <EditorHead>Players</EditorHead>
-      <EditorSwitch label="Hidden from players" hint="Players see it once a character of theirs holds it." checked={draft.hidden} onChange={(v) => set('hidden', v)} />
+      <EditorSwitch label="Hidden from players" hint={'Players see it once a character of theirs holds\u00a0it.'} checked={draft.hidden} onChange={(v) => set('hidden', v)} />
 
       {extra?.({ name: draft.name, effects: draft.effects, setEffects: (effects) => set('effects', effects) })}
     </EditorWindow>

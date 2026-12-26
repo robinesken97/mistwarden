@@ -166,6 +166,25 @@ describe('a written backstory draft', () => {
     expect(onWritten).toHaveBeenLastCalledWith(true);
   });
 
+  it('counts nothing as written where "Use draft" is pressed the moment the draft appears', async () => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    const onWritten = vi.fn();
+    render(<BackstoryHelp campaignId="c1" fieldId="bs" facts={FACTS} onUse={vi.fn()} onWritten={onWritten} />);
+    await open();
+    // Pressed as it is drawn, before the panel has told that a draft stands in it.
+    let pressed = false;
+    const seen = new MutationObserver(() => {
+      const use = screen.queryByRole('button', { name: 'Use draft' });
+      if (use && !pressed) { pressed = true; use.click(); }
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    await waitFor(() => expect(pressed).toBe(true));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+    seen.disconnect();
+    await waitFor(() => expect(onWritten).toHaveBeenLastCalledWith(false));
+  });
+
   it('asks nothing on its own Discard', async () => {
     await drafted();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));

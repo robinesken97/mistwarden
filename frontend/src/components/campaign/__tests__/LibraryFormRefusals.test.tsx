@@ -223,15 +223,6 @@ async function openGoblin() {
     expect(await screen.findByText('Token template belongs to another campaign')).toBeTruthy();
   });
 
-  it('says why a picture was refused', async () => {
-    api.uploadAsset.mockRejectedValue(refusal('That file is not a PNG, JPEG, WebP or GIF picture'));
-    await openGoblin();
-    await editGoblin();
-    const picker = document.querySelector('input[type="file"]') as HTMLInputElement;
-    await userEvent.upload(picker, new File(['x'], 'goblin.png', { type: 'image/png' }));
-    expect(await screen.findByText('That file is not a PNG, JPEG, WebP or GIF picture')).toBeTruthy();
-  });
-
   it('stops the name and notes at the server\'s limit', async () => {
     await openGoblin();
     await editGoblin();
@@ -274,14 +265,13 @@ describe('the stat block editor', () => {
 });
 
 describe('the Token Templates form', () => {
-  it('saves by no button but Save: the picture and the stat block have their own', async () => {
+  it('saves by no button but Save: the stat block has its own', async () => {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByText('Goblin'));
     await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit template' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Upload' }));
     await userEvent.click(within(dialog).getByRole('button', { name: /^Stat block/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Clear stat block' }));
     expect(api.updateTokenTemplate).not.toHaveBeenCalled();

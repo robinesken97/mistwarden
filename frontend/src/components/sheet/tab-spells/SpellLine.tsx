@@ -4,7 +4,7 @@
 import { cloneElement, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
-import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
+import { useSpellAoE } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import {
@@ -19,6 +19,8 @@ import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { RowMore, type useRowMenu } from '@/components/campaign/panelList';
 import type { SpellAim } from '@/components/sheet/target/useSpellAim';
 import { useTargets } from '@/stores/targetStore';
 import { RING_TONE } from '@/utils/spellKinds';
@@ -34,16 +36,16 @@ import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowConten
 import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { readDamageType, type SourcedModifier } from '@/utils/rules/effects';
+import { readDamageType, spellTermText, type SourcedModifier } from '@/utils/rules/effects';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 import { spellKind } from '@/utils/spellKinds';
-import { higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
+import { durationInBrief, higherLevelLine, higherLevelsText, requestSpellArea, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
-import { markOf, type SpellsRow } from './model';
+import { concentratesOnRow, markOf, type SpellsRow } from './model';
 import AbilityWord, { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import Tooltip from '@/components/ui/Tooltip';
@@ -92,25 +94,35 @@ export interface SpellLineProps {
   castWith?: { cls?: string; ability?: AbilityKey };
   open: boolean;
   onToggle: () => void;
+  /** The tab's row menu (useRowMenu): a spell with an area has Place area in it. */
+  rows: ReturnType<typeof useRowMenu>;
   onRollAttack?: SheetRollHandler;
   onRollDamage?: SheetRollHandler;
   /** Prepare mode: the switch in place of Cast; `locked` is a spell always prepared. */
   prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlock, campaignId, unprepared, castWith, open, onToggle, rows, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
-  const running = held?.spell === spell.name;
+  // A long casting that is done is cast by its button, not ended.
+  const running = concentratesOnRow(held, row) && !(held?.holding && live?.castingDone);
   const spellcasting = sheet.spellcasting ?? {};
   const tone = ringOf({ ...linked, name: spell.name });
   const aiming = useTargets((t) => t.choice?.source.key === rowKey);
+  const area = useSpellAoE(spell.name, spell.librarySpellId, linked);
+  const place = area ? () => requestSpellArea(area) : null;
+  const duration = linked?.duration ?? spell.duration;
   const { button, panel, preview, offReason, castSheet = sheet } = useSpellCast({
     spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
-    aim: aim && { source: { key: rowKey, name: spell.name, symbol: <SpellSymbol row={row} />, ...(tone && { ring: RING_TONE[tone] }) }, to: aim },
+    aim: aim && {
+      source: { key: rowKey, name: spell.name, symbol: <SpellSymbol row={row} />, ...(tone && { ring: RING_TONE[tone] }) }, to: aim,
+      area: durationInBrief(duration) === 'Instant' ? null : area,
+    },
   });
   // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
   const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name, spell.librarySpellId)));
+  const menu = rows.menu?.key === rowKey ? rows.menu : null;
   const full = useQuery({
     queryKey: ['campaign-spell', campaignId, linked?.id],
     queryFn: () => api.getCampaignSpell(campaignId, linked!.id),
@@ -119,7 +131,6 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   const time = castingTimeOf(row);
   const range = linked?.range ?? spell.range;
-  const duration = linked?.duration ?? spell.duration;
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
@@ -218,6 +229,10 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
     'aria-disabled': undefined, disabled: false, title: undefined, onClick: live.endConcentration, onKeyDown: undefined, children: <span className={TRIM}>End</span>,
   }) : null;
 
+  // At the end of the opened row, with what else is pressed there: beside Cast it squeezes the second line.
+  const dots = !prepare && place ? <RowMore name={spell.name} menuKey={rowKey} open={!!menu} onPress={rows.toggleMenu} /> : null;
+  const removable = !!live?.changeSpells && !innate;
+
   // All of it in the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
   const body = (
     <div className="flex flex-col gap-3">
@@ -244,20 +259,24 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
           onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll} className={ROLL}>
           {/* Its purpose under it, as the attack's button has one. A known type's symbol already stands behind the dice. */}
           {kindWord(part.type) ?? <DamageTypeName type={part.type} />}
+          {/* What a feature adds is in the figure above: named here (Agonizing Blast). */}
+          {part.terms.map((term) => <span key={term.label} className="block text-ink-muted">{spellTermText(term)}</span>)}
         </RollEntry>
       ))}
       {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
-      {live && spell.concentration && (running
-        ? <p className={cn(TRIM, 'text-ink-muted')}>Concentrating on this spell.</p>
-        : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
-      <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
-      {live?.changeSpells && !innate && (
-        <SheetRowButton className="mt-1 w-auto! self-start px-4! text-danger-ink!" onBlur={remove.reset}
-          onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
-          {remove.asking ? 'Confirm?' : 'Remove'}
-        </SheetRowButton>
+      {live && spell.concentration && !running && <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>}
+      {(removable || dots) && (
+        <div className="mt-1 flex items-center gap-2">
+          {removable && (
+            <SheetRowButton className="w-auto! px-4! text-danger-ink!" onBlur={remove.reset}
+              onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
+              {remove.asking ? 'Confirm?' : 'Remove'}
+            </SheetRowButton>
+          )}
+          {dots}
+        </div>
       )}
     </div>
   );
@@ -274,9 +293,13 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   return (
     <>
       <SheetRow symbol={<SpellSymbol row={row} />} tone={tone} aiming={aiming} mark={markOf(time)} title={spell.name}
-        parts={parts} trailing={trailing} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
+        parts={parts} trailing={trailing} menuKey={!prepare && place ? rowKey : undefined} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}
+      {menu && place && (
+        <ScenesMenu key={`${menu.rect.left}:${menu.rect.top}`} label={`More for ${spell.name}`} sheetTitle={spell.name} asPanel opened={menu} align={menu.align} onClose={() => rows.setMenu(null)}
+          items={[{ kind: 'command', id: 'place-area', label: 'Place area', note: 'Shows the area, spends nothing.', run: place }]} />
+      )}
     </>
   );
 }

@@ -58,7 +58,7 @@ import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
 // Cycles (both reach this file), used at call time only.
 import { endConcentrationOf, type NewConcentration } from './concentration';
-import { begun, dismissSave, heldUp, rollSave } from './creatureConcentration';
+import { begun, dismissSave, endedByCast, heldUp, rollSave, sameSpell } from './creatureConcentration';
 // A cycle (initiative.ts imports this file), used at call time only.
 import { resendInitiativeState } from './initiative';
 
@@ -87,13 +87,55 @@ function inTrueForm(tokens: Token[], token: Token, map: SizedMap): Token[] {
   return withSize(tokens, token.id, form.size, map).map((t) => (t.id === token.id ? { ...t, creatureState: storedCreatureState(state) } : t));
 }
 
-/** A map's tokens for a copy of it: every creature in its true form (routes/maps.ts). */
-export const allInTrueForm = (tokens: Token[], map: SizedMap): Token[] => tokens.reduce((list, token) => inTrueForm(list, token, map), tokens);
+/**
+ * The list with one token turned into another creature by a spell (services/transform.ts turnToken), what it was kept in `turned`.
+ * It goes on concentrating and keeps its temporary hit points, as a sheet does; what the new creature spends is its own.
+ */
+export function intoCreature(tokens: Token[], tokenId: string, is: Pick<Token, 'statBlock' | 'creatureTemplateId' | 'formSight'> & { hpMax: number; imageUrl?: string; size?: TokenSquares }, turned: Omit<NonNullable<Token['turned']>, 'was'>, map: SizedMap): Token[] {
+  return (is.size ? withSize(tokens, tokenId, is.size, map) : tokens).map((t) => {
+    if (t.id !== tokenId) return t;
+    const { statBlock, hp, imageUrl, creatureTemplateId, creatureState } = t;
+    const { concentration } = readCreatureState(creatureState);
+    return {
+      ...t, statBlock: is.statBlock, creatureTemplateId: is.creatureTemplateId, formSight: is.formSight, imageUrl: is.imageUrl ?? imageUrl,
+      hp: hp ? { current: is.hpMax, max: is.hpMax, temp: hp.temp } : null, creatureState: storedCreatureState({ concentration }),
+      turned: { ...turned, was: { statBlock, hp, size: tokens.find((o) => o.id === tokenId)!.size, imageUrl, creatureTemplateId, creatureState } },
+    };
+  });
+}
+
+/** The list with that token the creature it was again, with the hit points it had; as it was where it is in no such form. */
+export function backFromCreature(tokens: Token[], tokenId: string, map: SizedMap): Token[] {
+  const token = tokens.find((t) => t.id === tokenId);
+  if (!token?.turned) return tokens;
+  const { turned: { was }, formSight: _gone, ...own } = token;
+  const { concentration } = readCreatureState(token.creatureState);
+  const creatureState = storedCreatureState({ ...readCreatureState(was.creatureState), concentration });
+  const back: Token = { ...own, ...was, size: token.size, creatureState, hp: was.hp ? { ...was.hp, temp: token.hp?.temp ?? was.hp.temp } : null };
+  return withSize(tokens.map((t) => (t.id === tokenId ? back : t)), tokenId, was.size, map);
+}
+
+/** That, where `amount` of damage takes the form's hit points to 0: `through` is what goes past them, its temporary ones still to be counted. Null where the form stands. */
+export function creatureBroken(tokens: Token[], tokenId: string, amount: number, map: SizedMap): { tokens: Token[]; through: number; effectId: string } | null {
+  const token = tokens.find((t) => t.id === tokenId);
+  if (!token?.turned || !token.hp || amount <= 0 || amount < token.hp.current + token.hp.temp) return null;
+  return { tokens: backFromCreature(tokens, tokenId, map), through: amount - token.hp.current, effectId: token.turned.effectId };
+}
+
+/** A map's tokens for a copy of it: every creature in its true form (routes/maps.ts), a spell's left behind (the effect holds the token on the source map). */
+export const allInTrueForm = (tokens: Token[], map: SizedMap): Token[] => tokens.reduce((list, { id }) => {
+  const own = backFromCreature(list, id, map);
+  return inTrueForm(own, own.find((t) => t.id === id)!, map);
+}, tokens);
 
 /** A token whose map's feet per square change, its size rescaled by the caller: the true size it goes back to with it. */
 export function rescaledForm(token: Token, from: number, to: number): Token {
   const state = readCreatureState(token.creatureState);
-  return state.form ? { ...token, creatureState: { ...state, form: { ...state.form, size: rescaleTokenSize(state.form.size, from, to) } } } : token;
+  const was = token.turned && rescaledForm({ ...token, ...token.turned.was, turned: undefined }, from, to);
+  return {
+    ...token, ...(state.form && { creatureState: { ...state, form: { ...state.form, size: rescaleTokenSize(state.form.size, from, to) } } }),
+    ...(was && { turned: { ...token.turned!, was: { ...token.turned!.was, creatureState: was.creatureState, size: rescaleTokenSize(was.size, from, to) } } }),
+  };
 }
 
 /** The list once this creature has dropped to 0 hit points: its true form, where the form's text says it reverts when it dies. Under the map's lock, with the hit points. */
@@ -221,7 +263,7 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
 }
 
 /** A change to a creature's concentration by hand. */
-export interface ConcentrationUpdate { start?: { spell: string; librarySpellId?: string }; end?: true; save?: 'roll' | 'dismiss' }
+export interface ConcentrationUpdate { start?: { spell: string; librarySpellId?: string }; end?: true; save?: 'roll' | 'dismiss'; offer?: true }
 
 /**
  * The GM starts or ends a creature's concentration, or answers the save it owes (services/creatureConcentration.ts). Its
@@ -231,10 +273,14 @@ export async function updateConcentration(io: Server, campaignId: string, mapId:
   const found = await readCreature(campaignId, mapId, tokenId);
   if ('error' in found) return found;
   let refused: { error: string } | null = null;
-  if (change.save) refused = await (change.save === 'roll' ? rollSave : dismissSave)(io, campaignId, mapId, tokenId);
+  if (change.save) refused = await (change.save === 'roll' ? rollSave(io, campaignId, mapId, tokenId) : dismissSave(io, campaignId, mapId, tokenId, change.offer));
   else if (change.start) {
-    const { spell, librarySpellId } = change.start;
-    await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, { name: spell, id: librarySpellId }), held: await heldUp(campaignId, tokenId) });
+    const cast = { name: change.start.spell, id: change.start.librarySpellId };
+    const now = found.creature.concentration;
+    const again = !!now && sameSpell(now, cast);
+    // The spell it held for its casting is cast now: what was put down for it meanwhile stays.
+    const held = again && now.holding ? { effects: [], areas: [] } : await endedByCast(await heldUp(campaignId, tokenId), again);
+    await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held });
   } else if (!(await endConcentrationOf(campaignId, { tokenId }, () => true)).ended) refused = { error: 'It concentrates on nothing' };
   return refused ?? readCreature(campaignId, mapId, tokenId);
 }

@@ -10,6 +10,7 @@
  *   each token bound to the character) gets `controlledBy`; whoever
  *   controlled the first of them is kept as `returnsTo` unless the GM named
  *   one. The row is marked `held`, in the same transaction as the tokens.
+ *   A controller who is no longer a player by then leaves it to the DM.
  * - Release: when the row ends, by any path (each runs clearEffectConditions,
  *   which calls releaseControl), or when only the control ends (its own
  *   rounds run out on the row's clock, or `effect.giveBack`), the tokens
@@ -39,9 +40,11 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { canHoldTokens } from './permissions';
+import { zonesAfterSides } from './areaZones';
 import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
-import { runHook, type TurnChange } from './effectClock';
+import { runHook, tell, type TurnChange } from './effectClock';
+import { clockWritesSheets } from './featureTurn';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
 // A cycle (turnUndead.ts deals damage), used at call time only.
 import { endTurnedOnDamage } from './turnUndead';
@@ -141,8 +144,10 @@ export async function takeControl(campaignId: string, ids: readonly string[]): P
     const maps = new Set<string>();
     const handed: Handover[] = [];
     for (const row of rows) {
-      const control = readControl(row.control);
-      if (!control || control.held) continue;
+      const asked = readControl(row.control);
+      if (!asked || asked.held) continue;
+      // Who was named may have left or stopped playing since: then the DM has it, as with releaseControl.
+      const control = { ...asked, controlledBy: asked.controlledBy && (await canHoldTokens(campaignId, asked.controlledBy)) ? asked.controlledBy : null };
       const written = await setControllers(row, () => control.controlledBy, async (tx, first) => {
         // Still in force and not yet taken: an effect ended meanwhile hands over nothing.
         const now = await tx.activeEffect.findFirst({ where: { id: row.id, pending: false }, select: { control: true } });
@@ -154,6 +159,7 @@ export async function takeControl(campaignId: string, ids: readonly string[]): P
       written.forEach((id) => maps.add(id));
     }
     await afterMaps(campaignId, [...maps]);
+    await zonesAfterSides(getSocketInstance(), campaignId, maps);
     await tellSheetReaders(campaignId, handed);
   });
 }
@@ -179,6 +185,7 @@ export async function releaseControl(rows: ReadonlyArray<Target & Pick<ActiveEff
     }
     for (const [campaignId, maps] of campaigns) {
       await afterMaps(campaignId, [...maps]);
+      await zonesAfterSides(getSocketInstance(), campaignId, maps);
       // Who controls a token decides who may end the effects on it (effects.state canEnd).
       if (maps.size > 0) await resendEffects(campaignId);
       await tellSheetReaders(campaignId, handed.filter((h) => h.campaignId === campaignId));
@@ -198,6 +205,14 @@ export async function endControl(campaignId: string, id: string): Promise<boolea
   await releaseControl([row]);
   await resendEffects(campaignId);
   return true;
+}
+
+/** A member left the campaign: what an effect had handed them goes back, whoever's effect it is; the effect stays. Never throws. */
+export async function releaseControlOf(campaignId: string, userId: string): Promise<void> {
+  await bestEffort('effects.control.left', async () => {
+    const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), control: { path: ['controlledBy'], equals: userId } }, select: { id: true } });
+    for (const { id } of rows) await endControl(campaignId, id);
+  });
 }
 
 /** `effect.giveBack`: the controller (or the GM) hands the creature back now; the effect stays. */
@@ -235,7 +250,20 @@ export async function passControlTime(campaignId: string, minutes: number): Prom
 
 /** Counted down in the database, so two turn changes at once cannot count one round twice; those at 0 end. */
 async function countDown(campaignId: string, ids: string[], by: number): Promise<void> {
+  const byHand = !(await clockWritesSheets(campaignId));
+  // Read before the count: by hand the DM is told once, as the control runs out.
+  const ran = byHand ? await prisma.activeEffect.findMany({ where: { id: { in: ids }, controlRounds: { gt: 0, lte: by } } }) : [];
   await prisma.activeEffect.updateMany({ where: { id: { in: ids }, controlRounds: { gt: 0 } }, data: { controlRounds: { decrement: by } } });
+  // The round clock by hand: counted to 0 and left, for the DM to end or the controller to give back.
+  if (byHand) {
+    await prisma.activeEffect.updateMany({ where: { id: { in: ids }, controlRounds: { lt: 0 } }, data: { controlRounds: 0 } });
+    for (const row of ran) {
+      const effect = readEffects([row.effect])?.[0];
+      // No end button: it would end the whole effect, of which only the control's time is over.
+      if (effect) await tell(getSocketInstance(), campaignId, row, effect, `${effect.name}: its control's time is over. Give back on the creature's card ends the control.`, null);
+    }
+    return;
+  }
   const over = await prisma.activeEffect.findMany({ where: { id: { in: ids }, controlRounds: { lte: 0 } }, select: { id: true } });
   for (const { id } of over) await endControl(campaignId, id);
 }

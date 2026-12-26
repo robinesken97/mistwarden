@@ -19,6 +19,7 @@
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
  *   shortcut: "Helped" outlasts the one check the rule gives, and "Helped against" serves every attacker until then: the DM ends it by hand.
+ *   Ready with a `spell` casts it to be let go later, `castLong` and `castOn` are a casting time of a minute or more (services/heldSpells.ts).
  *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
  *   slot is marked, the check is rolled as any other.
  * - `economy.set` changes the economy by hand (a turn field tapped by hand).
@@ -77,16 +78,19 @@ import { canControlToken } from './permissions';
 import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
+import { againstWard, endWardOf, wardsAnswered } from './wards';
+import { byHand, spentElsewhere, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, drawnFor, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
-import { secretConditions, takeOffCondition } from './effectConditions';
+import { asHidden, FOG_SELECT } from './fogCover';
+import { applyEffect, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
-import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, sheetConditions } from '../utils/sheetConditions';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
-import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
+import { readMovers, turnSpeed, type CreatureSpeeds } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { d20Ruling, skillCheck, type D20Ruling } from './effectClock';
@@ -104,6 +108,8 @@ import { sheetClassLevel } from '../utils/rules/fifthEdition';
 import { clearedByHand, giveBack, NOT_OPEN, takeTurn, surge } from './turnCosts';
 // A cycle (combatCosts.ts reads this file's settings), used at call time only.
 import { attackActionCount, dashEvent, effectsKnownOn, FRENZY, lacksBonusAction } from './combatCosts';
+// A cycle (heldSpells.ts reads this file), used at call time only.
+import { castLong, readySpell, settleHeldSpell } from './heldSpells';
 import { equipCost, equipRulesOf, type EquipCost } from '../utils/rules/equipCosts';
 
 export type AutomationMode = 'auto' | 'suggest' | 'manual';
@@ -150,7 +156,7 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
 /**
  * Why a creature can take no action, bonus action or reaction and start no contest now, or null (SRD 5.1, Incapacitated;
  * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points or dead of exhaustion. A
- * player is refused (`refusal`), and not told a condition only the DM knows of (effectConditions.ts secretConditions);
+ * player is refused (`refusal`), and not told a condition only the DM sees (marked so on its token or sheet);
  * the DM acts all the same and is only told (`warning`). An end of turn, a saving throw and a death save are no actions
  * and never ask here, nor does standing up: a speed of 0 decides that. A creature's form that takes no actions (mist:
  * utils/creatureForms.ts) counts too, and is named to the DM alone.
@@ -166,8 +172,7 @@ export async function incapacitatedRefusal(campaignId: string, role: string | un
   if (!why && !down && !dead) return {};
   const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : dead ? 'Dead: no actions' : 'It cannot act now');
   if (role === 'GM') return { warning: said(why) };
-  const held = [...await heldEffectsOn(prisma, campaignId, { tokenId: token.id }), ...(token.characterId ? await heldEffectsOn(prisma, campaignId, { characterId: token.characterId }) : [])];
-  const secret = secretConditions(held, token.hiddenConditions);
+  const secret = new Set([...(token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()), ...hiddenSheetConditions(sheet)]);
   return { refusal: said(incapacitating(conditions.filter((c) => !secret.has(c.trim().toLowerCase())))) };
 }
 
@@ -181,16 +186,19 @@ const combatantOf = (campaignId: string, tokenId: string) => {
 
 type TableMap = Omit<ContextMap, 'tokens'> & { tokens: Token[] };
 
-/** A map's tokens, how many feet a square is and its grid (to measure on), or null where the map is not the campaign's. */
-export async function mapTokens(campaignId: string, mapId: string): Promise<TableMap | null> {
+/**
+ * A map's tokens, how many feet a square is and its grid (to measure on), or null where the map is not the campaign's. One the
+ * painted fog keeps from every player reads as hidden (services/fogCover.ts asHidden); `stored`: as they are written.
+ */
+export async function mapTokens(campaignId: string, mapId: string, stored = false): Promise<TableMap | null> {
   const map = await prisma.map.findUnique({
     where: { id: mapId },
-    select: { campaignId: true, tokens: true, feetPerSquare: true, diagonalRule: true, gridType: true, width: true, height: true, gridSize: true, gridOffsetX: true, gridOffsetY: true },
+    select: { campaignId: true, tokens: true, feetPerSquare: true, diagonalRule: true, ...FOG_SELECT },
   });
   if (!map || map.campaignId !== campaignId) return null;
-  const { campaignId: _own, tokens, feetPerSquare, diagonalRule, gridType, ...grid } = map;
+  const { campaignId: _own, tokens, feetPerSquare, diagonalRule, gridType, fogEnabled: _fog, fogData: _cells, ...grid } = map;
   return {
-    ...grid, tokens: readTokens(tokens), feetPerSquare: feetPerSquare || 5,
+    ...grid, tokens: stored ? readTokens(tokens) : await asHidden(campaignId, map, readTokens(tokens)), feetPerSquare: feetPerSquare || 5,
     diagonalRule: diagonalRule as ContextMap['diagonalRule'], gridType: gridType as ContextMap['gridType'],
   };
 }
@@ -248,9 +256,11 @@ export const DODGING_EFFECT = {
   name: 'Dodging',
   source: { kind: 'feature', name: 'Dodge' },
   modifiers: [
-    { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' },
-    { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv' },
+    { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['state:dodge'] },
+    { kind: 'roll', on: { kind: 'save', ability: 'dex' }, mode: 'adv', when: ['state:dodge'] },
   ],
+  // "You lose this benefit if you are incapacitated ... or if your speed drops to 0."
+  inState: { key: 'dodge', ends: ['incapacitated', 'speedZero'] },
   duration: { rounds: 1 },
   tone: 'beneficial',
 } as const satisfies EffectApply['effect'];
@@ -263,10 +273,9 @@ export const HELPED = 'Helped';
 /** Help that names a creature: the effect and who carries it, checked before anything is spent (SRD 5.1, Help). */
 async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
   const map = await mapTokens(actor.campaignId, mapId);
-  // A player names and measures only what they are sent whole and is drawn for them; the answer is the same for a token that is not there.
+  // A player names and measures only what they are sent whole; the answer is the same for a token that is not there.
   const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
-  const drawn = actor.role === 'GM' ? () => true : await drawnFor(actor, seen);
-  const named = (tokenId: string) => (actor.role === 'GM' || (seen?.tokenIds.has(tokenId) && drawn(tokenId)) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
+  const named = (tokenId: string) => (actor.role === 'GM' || seen?.tokenIds.has(tokenId) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
   const helper = map?.tokens.find((t) => t.id === data.tokenId);
   const target = named(data.targetTokenId!);
   const ally = data.allyTokenId ? named(data.allyTokenId) : undefined;
@@ -292,6 +301,7 @@ const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.camp
 export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
+  if (actor.role !== 'GM' && data.dice === 'hand') byHand(actor.campaignId, { tokenId: data.tokenId });
   const settings = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
@@ -300,6 +310,8 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   if (refusal) return refuse(refusal);
   const help = data.targetTokenId ? await helpEffect(actor, data, found.mapId) : null;
   if (help && !help.ok) return help;
+  if (data.action === 'castLong' || data.action === 'castOn') return castLong(io, actor, found.token, settings, data, warning);
+  if (data.action === 'ready' && data.spell) return readySpell(io, actor, found.token, settings, data, warning);
   const mode = modeOf(settings.automation, 'standardActions');
   if (data.action === 'actionSurge') return actionSurge(io, actor, found.token, mode, data.spend, warning);
   const slot = data.slot ?? 'action';
@@ -310,7 +322,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : ACTION_USED;
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
-    const move = data.action === 'dash' || data.action === 'disengage'
+    const move = data.action === 'dash' || data.action === 'disengage' || data.action === 'dodge'
       ? {
           action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }),
           ...(data.action === 'disengage' && { movementFt: e.movementFt, at: { ...found.token.position } }),
@@ -327,6 +339,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     };
   });
   if (!changed.ok) return changed;
+  if (spend) spentElsewhere(actor.campaignId, data.tokenId, slot);
   await resendInitiativeState(io, actor.campaignId);
   if (data.action === 'dodge') {
     const applied = await applyEffect(io, asRules(actor), {
@@ -421,14 +434,21 @@ export function isProne(token: Token): boolean {
 async function standUp(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings): Promise<Outcome<{ economy: TurnEconomy }>> {
   if (!isProne(token)) return refuse('The creature is not prone');
   const counted = movementRule(settings.automation) === 'auto';
-  const speeds = counted ? (await speedsOfTokens(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
+  const mover = counted ? (await readMovers(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
-    if (!speeds) return null;
+    if (!mover) return null;
     // Half the walking speed, out of what the best speed leaves: a flyer stands and flies on (SRD 5.1, Using Different Speeds).
-    const best = turnSpeed(speeds, undefined);
-    const speed = standUpSpeedFt(speeds.walk, best);
-    if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
-    return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    const stand = (speeds: CreatureSpeeds) => {
+      const best = turnSpeed(speeds, undefined);
+      const speed = standUpSpeedFt(speeds.walk, best);
+      if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
+      return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    };
+    const stood = stand(mover.speeds);
+    if (typeof stood !== 'string' || actor.role === 'GM') return stood;
+    // A player reads the refusal that follows from what they know; where none does, no more than that.
+    const known = stand(mover.told.speeds);
+    return typeof known === 'string' ? known : 'It cannot stand up now';
   });
   if (!changed.ok) return changed;
   await resendInitiativeState(io, actor.campaignId);
@@ -441,12 +461,15 @@ const TAKEN_BACK = 'Already taken back.';
 
 /**
  * The economy with its last `action` (with `slot`, the one that marked the bonus action) taken back and the slot that one marked free again, and whether it had cost ki; a
- * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted.
+ * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted. A Dodge
+ * taken back on another creature's turn frees nothing: only the Dodging ends.
  */
-function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
+function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at'], otherTurn?: boolean): { economy: TurnEconomy; ki?: true } | string {
   if ('event' in undo) {
     const economy = giveBack(e, undo.event);
-    return economy ? { economy } : TAKEN_BACK;
+    // Flurry of Blows: its ki comes back once no strike of it is left (a pair costs 1).
+    const ki = !!e.flurry?.includes(undo.event) && e.flurry.length % 2 === 1;
+    return economy ? { economy, ...(ki && { ki: true as const }) } : TAKEN_BACK;
   }
   const { action, of, slot } = undo;
   const taken = e.taken ?? [];
@@ -459,15 +482,18 @@ function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>
     ? standsAt.x !== gone.at.x || standsAt.y !== gone.at.y
     : gone.movementFt !== undefined && e.movementFt > gone.movementFt;
   if (walked) return 'Already moved while disengaged.';
-  const next: TurnEconomy = { ...e, taken: taken.filter((_, i) => i !== at), ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
+  const left = taken.filter((_, i) => i !== at);
+  if (action === 'dodge' && otherTurn) return { economy: { ...e, taken: left } };
+  const next: TurnEconomy = { ...e, taken: left, ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
   const dashes = (e.dashes ?? 1) - 1;
-  return { economy: action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes }, ...(gone.ki && { ki: true as const }) };
+  const economy = action === 'dodge' ? next : action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes };
+  return { economy, ...(gone.ki && { ki: true as const }) };
 }
 
 /** The record after a change by hand: a dropped Dash or Disengage forgets it, a slot given back is not freed a second time. */
 function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolean; dashed?: boolean; disengaged?: boolean }): TakenMove[] {
   return taken
-    .filter((t) => (t.action === 'dash' ? patch.dashed : patch.disengaged) !== false)
+    .filter((t) => (t.action === 'dash' ? patch.dashed : t.action === 'disengage' ? patch.disengaged : true) !== false)
     .map(({ spent, ...t }) => ({ ...t, ...(spent && (t.bonus ? patch.bonus : patch.action) !== false && { spent }) }));
 }
 
@@ -475,10 +501,10 @@ function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolea
 export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy; ki?: true }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const { readied, moving, surprised, undo, ...patch } = data.patch;
+  const { readied, casting, moving, surprised, undo, ...patch } = data.patch;
   if (surprised !== undefined && actor.role !== 'GM') return refuse('Only the DM can mark a creature surprised');
   // Surprise alone may be marked before the fight starts, as the DM sets the order up.
-  if (surprised !== undefined && readied === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
+  if (surprised !== undefined && readied === undefined && casting === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
     markSurprised(actor.campaignId, data.tokenId, surprised);
     await resendInitiativeState(io, actor.campaignId);
     const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
@@ -490,35 +516,46 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
   // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
   if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
-  const speeds = counted && dropsDash ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
+  const mover = counted && dropsDash ? (await readMovers(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
   let ki: true | undefined;
   // A tapped bonus action field still frees its slot where the move has to stand (walked with): kept on record, no ki back.
   const stands = (e: TurnEconomy, refusal: string) => (undo && 'slot' in undo && undo.slot ? { ...e, bonus: false, taken: keptMoves(e.taken!, { bonus: false }) } : refusal);
   let frenzy: string | undefined;
+  const acting = getState(actor.campaignId).currentTokenId;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (undo && 'event' in undo) frenzy = e.counted?.find((act) => act.id === undo.event)?.frenzy;
-    const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined) : { economy: e };
+    const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined, !!acting && acting !== data.tokenId) : { economy: e };
     if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
     ({ ki } = back);
     const next: TurnEconomy = { ...clearedByHand(back.economy, patch), ...patch };
-    const speed = speeds && e.dashed ? turnSpeed(speeds, undefined) : null;
-    if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) {
+    const needed = (speeds: CreatureSpeeds) => {
+      const speed = turnSpeed(speeds, undefined);
+      return speed !== null && next.movementFt > movementBudgetFt(speed, next);
+    };
+    if (mover && e.dashed && needed(mover.speeds)) {
       ki = undefined;
-      return stands(e, 'Already moved with it');
+      // A player whose own numbers would let it go back reads no more than that it cannot.
+      return stands(e, actor.role === 'GM' || needed(mover.told.speeds) ? 'Already moved with it' : 'It cannot be taken back now');
     }
     if (!next.dashed) delete next.dashes;
     if (next.taken) next.taken = keptMoves(next.taken, patch);
     if (!next.taken?.length) delete next.taken;
     if (readied === null) delete next.readied;
+    if (casting === null) delete next.casting;
     if (moving === null) delete next.moving;
     else if (moving) next.moving = moving;
     return next;
   });
   if (!changed.ok) return changed;
+  if (patch.action || patch.bonus || patch.reaction) byHand(actor.campaignId, { tokenId: data.tokenId });
   if (surprised !== undefined) markSurprised(actor.campaignId, data.tokenId, surprised);
   await resendInitiativeState(io, actor.campaignId);
+  // A spell dropped here is held by no concentration any more (services/heldSpells.ts).
+  if (readied === null || casting === null) await settleHeldSpell(actor.campaignId, found.token.characterId, data.tokenId);
   // The attack that began a frenzy is taken back, and the frenzy with it: no exhaustion follows.
   if (frenzy && (await endRows(prisma, { campaignId: actor.campaignId, id: frenzy, effect: { path: ['name'], equals: FRENZY } })) > 0) await sendEffectsState(io, actor.campaignId);
+  // So does a Dodge taken back end its Dodging (the clock is the creature's own token).
+  if (undo && 'action' in undo && undo.action === 'dodge' && (await endRows(prisma, { campaignId: actor.campaignId, clockTokenId: data.tokenId, effect: { path: ['name'], equals: DODGING_EFFECT.name } })) > 0) await sendEffectsState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.
   if (surprised && getState(actor.campaignId).currentTokenId === data.tokenId) await promptSurprise(io, actor.campaignId);
   return { ...changed, ...(ki && { ki }) };
@@ -666,6 +703,9 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   let over: string | null = null;
   let pushFt: 5 | 10 = 5;
   let ended = false;
+  let sends = false;
+  /** Gives back what this contest took of the turn, and nothing that happened since. */
+  let undo: (e: TurnEconomy) => TurnEconomy | null = (e) => giveBack(e, contestId);
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
@@ -684,20 +724,31 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
         return problems.length > 0 ? used(economy, `${problems[0]}.`) : economy;
       }
       // Off its own turn no attacks are counted: the slot alone, as any standard action's.
-      if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
+      if (getState(actor.campaignId).currentTokenId !== data.tokenId) {
+        if (spend && !e.action) undo = (now) => ({ ...now, action: false });
+        return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
+      }
       if (mode === 'manual') {
         // Nothing is counted, but a shove or grapple ends the straight walk before it, as an attack does.
         if (!e.straight) return null;
-        const { straight: _straight, ...rest } = e;
+        const { straight, ...rest } = e;
         ended = true;
+        undo = (now) => (now.straight ? null : { ...now, straight });
         return rest;
       }
       const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
       return problems.length > 0 ? used(economy) : economy;
     });
     if (!changed.ok) return changed;
-    if (spend || data.slot || ended) await resendInitiativeState(io, actor.campaignId);
+    sends = spend || !!data.slot || ended;
   }
+  // SRD 5.1, Sanctuary: once nothing else can refuse it; what it took goes back where the save fails (services/wards.ts).
+  const ward = await againstWard(io, actor, attacker, [target]);
+  if (ward.refusal) {
+    changeEconomy(actor.campaignId, data.tokenId, undo);
+    return refuse(ward.refusal);
+  }
+  if (sends) await resendInitiativeState(io, actor.campaignId);
 
   const held: HeldContest = {
     campaignId: actor.campaignId,
@@ -719,9 +770,12 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   // A grapple and a shove are attacks: they give the position away.
   await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
+  stirred(actor.campaignId, { tokenId: attacker.id });
+  wardsAnswered(actor.campaignId, attacker.id);
+  await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(ward.warning ? [`${ward.warning.replace(/\.$/, '')}.`] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
   return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 

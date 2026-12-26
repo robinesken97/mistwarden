@@ -69,6 +69,19 @@ describe('the combat event methods', () => {
     client.onServerRefusal(({ message }) => { if (message) said.push(message); });
   });
 
+  it('tells the listeners of the ammunition an attack offers, once', async () => {
+    const offered = vi.fn();
+    client.on('ammo.offer', offered);
+    const ammo = { characterId: 'c1', attack: 'Shortbow', ammoName: 'Arrows', left: 2 };
+    current().answer = { ok: true, eventId: 'event-1', groupId: null, ammo };
+    await client.requestCombat(payloads['combat.request'][0] as CombatRequest);
+    await client.rollDice({ expression: '1d20' });
+    // Answered from memory: offered already.
+    current().answer = { ok: true, eventId: 'event-1', groupId: null, ammo, repeated: true };
+    await client.requestCombat(payloads['combat.request'][0] as CombatRequest);
+    expect(offered.mock.calls).toEqual([[ammo], [ammo]]);
+  });
+
   it('sends each combat.request as the fixture has it, and answers with the event and its group', async () => {
     current().answer = { ok: true, eventId: 'event-1', groupId: 'group-1' };
     for (const request of payloads['combat.request']) {
@@ -94,6 +107,27 @@ describe('the combat event methods', () => {
     await client.resolveReaction('card-1', 'use', { option: 'shield', slotLevel: 1 });
     await client.resolveReaction('card-1', 'skip');
     expect(current().asked.map((a) => a.data)).toEqual(payloads['reaction.resolve']);
+  });
+
+  it('says with End turn and the standard actions where the character\'s player rolls, and nothing of a creature without a sheet', async () => {
+    const { useGameStore } = await import('@/stores/gameStore');
+    useGameStore.setState((s) => ({ combat: { ...s.combat, combatants: [{ tokenId: 'pc', characterId: 'char-1' }, { tokenId: 'orc', characterId: null }] as never } }));
+    for (const [tokenId, realDice] of [['pc', false], ['pc', true], ['orc', true]] as const) {
+      localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice }));
+      await client.takeStandardAction({ tokenId, action: 'dash' });
+      await client.emitInitiativeEndTurn({ tokenId, turnId: 'turn-1' });
+    }
+    localStorage.clear();
+    const sent = (event: string) => current().asked.filter((a) => a.event === event).map((a) => a.data);
+    expect(sent('economy.use')).toEqual(payloads['economy.use']);
+    expect(sent('initiative.endTurn')).toEqual(payloads['initiative.endTurn']);
+  });
+
+  it('ends an effect by its id, takes one back, and ends the rage a sheet keeps by hand', async () => {
+    await client.emitEffectEnd('effect-1');
+    await client.emitEffectEnd('effect-1', true);
+    await client.endSheetRage('char-1');
+    expect(current().asked).toEqual(payloads['effect.end'].map((data) => ({ event: 'effect.end', data })));
   });
 
   it('says a refusal once through the error listeners and hands it back', async () => {
@@ -144,8 +178,9 @@ describe('the combat event methods', () => {
   });
 
   it('sends the form, creature and area requests as the fixture has them', async () => {
-    for (const request of payloads['character.form.start']) await client.startForm(request as FormStartRequest);
+    for (const request of payloads['character.form.start']) await ('cast' in request ? client.startCastForm(request.cast!, request.creatureId) : client.startForm(request as FormStartRequest));
     await client.formOptions('char-1');
+    await client.castFormOptions(payloads['character.form.options'][1].cast!);
     await client.revertForm('char-1');
     await client.viewForm('char-1');
     await client.getCreature('map-1', 'dragon');
@@ -153,7 +188,7 @@ describe('the combat event methods', () => {
     await client.moveArea(payloads['area.move'][0]);
     expect(current().asked).toEqual([
       ...payloads['character.form.start'].map((data) => ({ event: 'character.form.start', data })),
-      { event: 'character.form.options', data: payloads['character.form.options'][0] },
+      ...payloads['character.form.options'].map((data) => ({ event: 'character.form.options', data })),
       { event: 'character.form.revert', data: payloads['character.form.revert'][0] },
       { event: 'character.form.view', data: payloads['character.form.view'][0] },
       { event: 'token.creature.get', data: payloads['token.creature.get'][0] },
@@ -184,14 +219,16 @@ describe('the combat event methods', () => {
     expect(await client.revertForm('char-1')).toEqual({ ok: true });
   });
 
-  it('hands combat.event and combat.save.prompt to their listeners', () => {
+  it('hands combat.event, combat.area and combat.save.prompt to their listeners', () => {
     const events: unknown[] = [];
     client.onCombatEvent((e) => events.push(e));
+    client.onCombatArea((m) => events.push(m));
     client.onCombatSavePrompt((p) => events.push(p));
     client.onCreatureState((c) => events.push(c));
     current().fire('combat.event', { id: 'event-1' });
+    current().fire('combat.area', { eventId: 'event-1', secret: false });
     current().fire('combat.save.prompt', { eventId: 'event-1', tokenId: 'pc' });
     current().fire('token.creature.state', { mapId: 'map-1', tokenId: 'dragon', creature: {} });
-    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
+    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', secret: false }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
   });
 });
