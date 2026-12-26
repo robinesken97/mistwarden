@@ -37,6 +37,11 @@ const PACK = ['Longsword', 'Shield', 'Chain Mail', 'Javelin', 'Potion of Healing
 
 const KINDS: Record<string, string> = { Longsword: 'weapon', Shield: 'shield', 'Chain Mail': 'armor', Javelin: 'weapon', 'Potion of Healing': 'potion', 'Ring of Jumping': 'ring', 'Wand of Magic Missiles': 'wand' };
 
+// What a row copied from the Library carries besides its kind.
+const LIBRARY_DATA: Record<string, object> = {
+  Longsword: { subtype: 'Martial Melee Weapons' }, Javelin: { subtype: 'Simple Melee Weapons' }, 'Chain Mail': { armor: { kind: 'heavy', base: 16 } },
+};
+
 const CHARACTERS: Record<string, Character> = {
   small: sheet('Bryn', 'Fighter', 1, [16, 14, 14, 10, 12, 8], [0, 2], {
     background: 'Soldier', alignment: 'Neutral good', armorClass: 16, hp: { current: 12, maximum: 12, temporary: 0 },
@@ -55,7 +60,7 @@ const CHARACTERS: Record<string, Character> = {
     skills: { athletics: { proficient: true }, insight: { proficient: true }, religion: { proficient: true, expertise: true } },
     customSkills: [{ name: 'River lore', ability: 'wisdom', proficient: true }],
     attacks: [attack('Longsword', 7, '1d8+4', 'slashing', { properties: ['versatile'], additionalDamage: [{ damageRoll: '1d8', damageType: 'radiant', label: 'Divine Smite' }] }), attack('Javelin', 7, '1d6+4', 'piercing', { properties: ['thrown 30/120'] }), attack('Dagger', 7, '1d4+4', 'piercing', { properties: ['finesse', 'light', 'thrown 20/60'] }), attack('Dagger (Off-hand)', 7, '1d4', 'piercing', { properties: ['finesse', 'light', 'thrown 20/60', 'bonus action'] }), attack('Fire flask', 5, '1d4', 'fire', { range: 20 })],
-    inventory: [...PACK, ...PACK.slice(5, 16)].map((name, i) => item(name, { kind: KINDS[name] ?? 'gear', quantity: (i % 4) + 1, equippable: i < 3, equipped: i < 3, notes: i % 7 === 0 ? 'Marked with the sign of the lantern.' : '' })),
+    inventory: [...PACK, ...PACK.slice(5, 16)].filter((name) => !['Ring of Jumping', 'Wand of Magic Missiles'].includes(name)).map((name, i) => item(name, { kind: KINDS[name] ?? 'gear', quantity: (i % 4) + 1, equippable: i < 3, equipped: i < 3, notes: i % 7 === 0 ? 'Marked with the sign of the lantern.' : '' })),
     currency: { pp: 2, gp: 145, ep: 0, sp: 8, cp: 4 },
     featuresAndTraits: PALADIN_FEATURES,
     proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Elvish, Celestial' },
@@ -142,7 +147,7 @@ CHARACTERS.everyone = classSample('everyone', 'Ode the Many', 'Human', EVERY, [
     spells: ([['Bard', 'Healing Word'], ['Cleric', 'Guidance'], ['Cleric', 'Bless'], ['Druid', 'Cure Wounds'], ['Paladin', 'Divine Favor'], ['Ranger', 'Detect Magic'], ['Sorcerer', 'Fire Bolt'], ['Sorcerer', 'Magic Missile'], ['Warlock', 'Expeditious Retreat'], ['Wizard', 'Mage Hand'], ['Wizard', 'Shield']] as const)
       .map(([cls, name]) => srdRow(name, { class: cls })),
   },
-  inventory: [...['Longsword', 'Javelin', 'Chain Mail', 'Shield'].map((name) => item(name, { kind: KINDS[name], equippable: true, equipped: true })),
+  inventory: [...['Longsword', 'Javelin', 'Chain Mail', 'Shield'].map((name) => item(name, { kind: KINDS[name], equippable: true, equipped: true, ...LIBRARY_DATA[name] })),
     ...['Holy symbol', 'Backpack', 'Bedroll', 'Blanket', 'Mess kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Grappling hook', 'Crowbar', 'Lantern, hooded', "Thieves' tools", "Healer's kit", 'Spellbook', 'Ink pen', 'Lute', 'Dice set', 'Component pouch']
       .map((name, i) => item(name, { kind: 'gear', quantity: name === 'Torch' || name === 'Rations' ? 10 : i === 13 ? 2 : 1 })),
     item('Potion of Healing', { kind: 'potion', quantity: 2 }), item('Ring of Jumping', { kind: 'ring', requiresAttunement: true, attuned: true })],
@@ -185,8 +190,11 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
       .map((name) => srdRow(name, { prepared: ['Bless', 'Cure Wounds', 'Aid', 'Lesser Restoration'].includes(name) })),
   },
   inventory: [...['Longsword', 'Javelin', 'Chain Mail', 'Shield', 'Holy Symbol', 'Backpack', 'Bedroll', 'Mess Kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Potion of Healing']
-    .map((name, i) => item(name, { kind: { ...KINDS, 'Potion of Healing': 'potion' }[name] ?? 'gear', quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }) })),
-    item('Ring of Jumping', { kind: 'ring', weight: 0, requiresAttunement: true, attuned: true, notes: 'Warm to the touch near water.' })],
+    .map((name, i) => item(name, { kind: { ...KINDS, 'Potion of Healing': 'potion' }[name] ?? 'gear', quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }), ...(name === 'Potion of Healing' && { useRoll: '2d4+2', heals: true }), ...LIBRARY_DATA[name] })),
+    item('Ring of Jumping', { kind: 'ring', weight: 0, requiresAttunement: true, attuned: true, notes: 'Warm to the touch near water.' }),
+    item('Cloak of Protection', { kind: 'wondrous', libraryItemId: 'cloak', equippable: true, equipped: true, requiresAttunement: true, attuned: true }),
+    item('Wand of Magic Missiles', { kind: 'wand', libraryItemId: 'wand', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' } }),
+    item('Bag of Holding', { kind: 'wondrous', libraryItemId: 'bag', weight: 15 })],
   currency: { pp: 2, gp: 145, ep: 0, sp: 30, cp: 12 },
   appearance: { age: 34, height: '3 ft 2', weight: '42 lb', eyes: 'green', hair: 'brown' },
   personality: {
@@ -251,7 +259,16 @@ const twin = classSample('twin', 'Brother Teck', 'Human', [['Cleric', 5], ['Wiza
 CHARACTERS.twin = { ...twin, campaignId: 'dev-print' };
 
 
+// The veteran's magic items as the library has them, their texts from the SRD 5.1.
+const MAGIC_ITEMS = ([
+  ['cloak', 'Cloak of Protection', 'wondrous', 'uncommon', true, 'You gain a +1 bonus to AC and saving throws while you wear this cloak.'],
+  ['wand', 'Wand of Magic Missiles', 'wand', 'uncommon', false, 'This wand has 7 charges. While holding it, you can use an action to expend 1 or more of its charges to cast the magic missile spell from it. For 1 charge, you cast the 1st-level version of the spell. You can increase the spell slot level by one for each additional charge you expend.\n\nThe wand regains 1d6 + 1 expended charges daily at dawn. If you expend the wand\u2019s last charge, roll a d20. On a 1, the wand crumbles into ashes and is destroyed.'],
+  ['bag', 'Bag of Holding', 'wondrous', 'uncommon', false, 'This bag has an interior space considerably larger than its outside dimensions, roughly 2 feet in diameter at the mouth and 4 feet deep. The bag can hold up to 500 pounds, not exceeding a volume of 64 cubic feet. The bag weighs 15 pounds, regardless of its contents. Retrieving an item from the bag requires an action.\n\nIf the bag is overloaded, pierced, or torn, it ruptures and is destroyed, and its contents are scattered in the Astral Plane. If the bag is turned inside out, its contents spill forth, unharmed, but the bag must be put right before it can be used again. Breathing creatures inside the bag can survive up to a number of minutes equal to 10 divided by the number of creatures (minimum 1 minute), after which time they begin to suffocate.\n\nPlacing a bag of holding inside an extradimensional space created by a handy haversack, portable hole, or similar item instantly destroys both items and opens a gate to the Astral Plane. The gate originates where the one item was placed inside the other. Any creature within 10 feet of the gate is sucked through it to a random location on the Astral Plane. The gate then closes. The gate is one-way only and can\u2019t be reopened.'],
+] as const).map(([id, name, kind, rarity, requiresAttunement, description]) => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, subtype: null, rarity, requiresAttunement, attunementNote: null, updatedAt: '2026-12-26', description }));
+
 const answers = api as unknown as Record<string, unknown>;
+answers.listCampaignItems = async () => MAGIC_ITEMS;
+answers.getCampaignItem = async (_campaign: string, id: string) => MAGIC_ITEMS.find((found) => found.id === id);
 answers.getCharacter = async (id: string) => ({ character: CHARACTERS[id] ?? CHARACTERS.small });
 answers.getServerConfig = async () => ({ sheetForm: { available: true } });
 answers.listCampaignSpells = async () => SRD_LIST;

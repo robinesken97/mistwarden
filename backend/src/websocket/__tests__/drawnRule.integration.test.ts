@@ -10,11 +10,13 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { createTestUser } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -352,6 +354,91 @@ describe('a move out of a reach and into one', () => {
     await fog();
     await move(1, 3);
     expect(offers('alice')).toEqual(cards);
+  });
+});
+
+describe('an area that follows a creature, as the fog over it changes', () => {
+  const cellOf = (x: number, y: number) => (19 - y) * 20 + x;
+  const paint = (op: 'hide' | 'reveal', x: number, y: number) => { sockets.gm.emit('fog:operation', { mapId, operation: { op, cells: [cellOf(x, y)] } }); };
+  const lists = (who: Who) => all<{ areas: Array<{ id: string }> }>(who, 'areas:state').map((s) => s.areas.map((a) => a.id));
+  const put = async (followTokenId: string, audience = 'ALL') => (await ask('gm', 'area:add', { mapId, area: { shape: 'sphere', anchorX: 275, anchorY: 925, sizeFt: 15, exact: true, element: 'none', effect: 'slowed', followTokenId, audience } })).id!;
+  const seenFog = async (act: () => void) => {
+    clear();
+    act();
+    await until(() => (['alice', 'bob', 'spec'] as const).every((who) => all(who, 'fog:cells').length === 1), 'the fog');
+    await quiet();
+  };
+
+  it('goes as it is covered and comes as it is uncovered, by itself', async () => {
+    await fogOver([15, 15]);
+    const id = await put('orc');
+    await seenFog(() => paint('hide', 5, 1));
+    for (const who of ['alice', 'bob', 'spec'] as const) expect(lists(who)).toEqual([[]]);
+    // The DM's list is as it was: not sent again.
+    expect(lists('gm')).toEqual([]);
+    await seenFog(() => paint('reveal', 5, 1));
+    for (const who of ['alice', 'bob', 'spec'] as const) expect(lists(who)).toEqual([[id]]);
+  });
+
+  it('sends nothing for a square without the creature, nor for an area or a creature the players are not sent', async () => {
+    await fogOver([15, 15]);
+    await put('orc');
+    await seenFog(() => paint('hide', 5, 2));
+    for (const who of ['alice', 'bob', 'spec'] as const) expect(lists(who)).toEqual([]);
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await put('orc', 'GM');
+    await seenFog(() => paint('hide', 5, 1));
+    for (const who of ['alice', 'bob', 'spec'] as const) expect(lists(who)).toEqual([]);
+    await setTokens({ orc: { visible: false } });
+    await put('orc');
+    await seenFog(() => paint('reveal', 5, 1));
+    for (const who of ['alice', 'bob', 'spec'] as const) expect(lists(who)).toEqual([]);
+  });
+
+  it('goes as the creature walks into the fog and comes as it walks out', async () => {
+    await fogOver([12, 4]);
+    const id = await put('orc');
+    const walk = async (x: number, y: number) => {
+      clear();
+      sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+      sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x, y });
+      await until(() => (['alice', 'spec'] as const).every((who) => lists(who).length > 0), 'the areas');
+      await quiet();
+    };
+    await walk(12, 4);
+    for (const who of ['alice', 'spec'] as const) expect(lists(who).at(-1)).toEqual([]);
+    expect(lists('gm').at(-1)).toEqual([id]);
+    await walk(12, 5);
+    for (const who of ['alice', 'spec'] as const) expect(lists(who).at(-1)).toEqual([id]);
+  });
+
+  it('goes and comes the same way over REST: a fog operation, and the map\'s fog switched off and on', async () => {
+    const agent = request.agent(createTestApp());
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: ids.gm }, select: { email: true } });
+    expect((await agent.post('/api/auth/login').send({ email, password: TEST_PASSWORD })).status).toBe(200);
+    await fogOver([15, 15]);
+    const id = await put('orc');
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    const step = async (act: () => PromiseLike<{ status: number }>, expected: string[]) => {
+      clear();
+      expect((await act()).status).toBe(200);
+      await quiet();
+      for (const who of ['alice', 'spec'] as const) expect(lists(who)).toEqual([expected]);
+    };
+    await step(() => agent.post(`${url}/fog/operation`).send({ op: 'hide', cells: [cellOf(5, 1)] }), []);
+    await step(() => agent.put(url).send({ fogEnabled: false }), [id]);
+    await step(() => agent.put(url).send({ fogEnabled: true }), []);
+  });
+
+  it('stays for the player whose own character it is, and is not sent to them again', async () => {
+    await fogOver([15, 15]);
+    await put('pc');
+    await seenFog(() => paint('hide', 1, 1));
+    expect(lists('alice')).toEqual([]);
+    for (const who of ['bob', 'spec'] as const) expect(lists(who)).toEqual([[]]);
+    sockets.alice.emit('areas:request', { mapId });
+    await until(() => lists('alice').length === 1, 'the areas');
+    expect(lists('alice')[0]).toHaveLength(1);
   });
 });
 

@@ -42,6 +42,7 @@ import type { CastFrom, TurnFields } from '../validators/combatEvent';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, endRows, inForce, sendEffectsState } from './effects';
 import { playerController } from './effectClock';
+import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
@@ -215,7 +216,8 @@ function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spel
  */
 async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
   const name = lower(spell.name);
-  const held = rec(rec(sheet).concentration);
+  // A creature's token keeps it in the shape a sheet does.
+  const held = rec(rec(sheet ?? caster.creatureState).concentration);
   if (lower(held.spell) === name || (!!spell.id && held.librarySpellId === spell.id)) return true;
   const casting = rec(rec(sheet).spellcasting);
   const known = [...list(casting.spells).map((s) => rec(s).name), ...list(casting.cantrips)].some((n) => lower(n) === name);
@@ -251,6 +253,8 @@ export interface TurnClaim {
   endsWalk?: boolean;
   /** A Frenzy attack in a rage: the character is in a frenzy from here on (startFrenzy). */
   frenzy: boolean;
+  /** What the DM alone is told once the request is accepted, or null. Not to be waited for: the asker's answer must not come later for it. */
+  forDm?: () => Promise<string | null>;
 }
 
 const inFight = (state: CombatState, tokenId: string) => state.active && state.combatants.some((c) => c.tokenId === tokenId);
@@ -276,7 +280,11 @@ export async function turnClaim(
     const row = await spellRow();
     if (request.goesOn) {
       // The library's row decides which spell is meant: the request's name is only its label.
-      if (await spellRuns(campaignId, actor, sheet, row ?? request.spell)) {
+      const runs = () => spellRuns(campaignId, actor, sheet, row ?? request.spell!);
+      // What a creature concentrates on, and a hidden effect, are the DM's alone (services/creatureConcentration.ts): its player is taken at their word, and the DM told where the spell does not run.
+      const secret = !sheet && role !== 'GM';
+      if (secret) claim.forDm = async () => ((await runs()) ? null : `${tokenDisplayName(actor)} goes on with ${request.spell!.name}, which does not run on it.`);
+      if (secret || (await runs())) {
         const slot = RUNNING_SPELLS[lower(row?.name ?? request.spell.name)] ?? request.goesOn.slot;
         // Damage that comes by itself is asked for as a save and takes nothing; anything done with the spell takes something.
         if (!slot && request.kind !== 'save' && request.kind !== 'cast') problem(`Name what going on with ${request.spell.name} takes: an action or a bonus action`);

@@ -40,8 +40,8 @@ export interface StepFrameProps {
   open?: Record<number, number>;
   /** What is chosen, as the head's line. */
   facts: string[];
-  /** The fact a phone's head has room for. */
-  phoneFact: number;
+  /** The one fact a phone's head shows, without the title's tile; left out, the phone's head has both, whole facts wrapping. */
+  phoneFact?: number;
   onStep: (index: number) => void;
   /** Steps are only ever gone back to: the later ones are dimmed and take no press. */
   backOnly?: boolean;
@@ -166,14 +166,18 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
           <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5">
-            <TitleTile icon={icon} className="rounded-lg max-sm:hidden short:hidden" />
+            <TitleTile icon={icon} className={cn('rounded-lg short:hidden', phoneFact !== undefined && 'max-sm:hidden')} />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
             <div className="flex min-w-0 flex-1 flex-col gap-3 short:flex-row short:items-center short:gap-4">
               <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0')}>{title}</h1>
-              <p data-facts className="flex min-w-0 items-center overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
-                {facts.map((fact, i) => (
-                  <span key={i} className={cn(CAP, 'overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2', i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
-                ))}
+              <p data-facts className="min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
+                {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
+                <span className={cn('flex items-center', phoneFact === undefined && 'max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3')}>
+                  {facts.map((fact, i) => (
+                    <span key={i} className={cn(CAP, 'min-w-0 overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2',
+                      phoneFact === undefined ? 'max-sm:border-l max-sm:border-hairline max-sm:pl-2 max-sm:mr-2' : i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
+                  ))}
+                </span>
               </p>
             </div>
             <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
@@ -202,7 +206,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
 
           {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
           {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-ink-muted">{note}</p>}
-          <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 max-sm:pt-2 max-sm:pb-3 sm:short:py-1.5">
+          <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 sm:short:py-1.5">
             <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
               aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>
               <ArrowLeft className="size-[18px]" aria-hidden="true" />

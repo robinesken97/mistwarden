@@ -10,8 +10,11 @@ import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry } from '@/types';
 import type { EffectView } from '@/types/effects';
 import { TurnActions } from '../tab-sheet/Actions';
+import { useHiding } from '../tab-sheet/hiding';
 
-const socket = { on: vi.fn(), off: vi.fn(), getSocket: () => null, escapeEffect: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, free: true, total: 16, dc: 10 })) };
+const socket = { on: vi.fn(), off: vi.fn(), getSocket: () => null, escapeEffect: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, free: true, total: 16, dc: 10 })),
+  askThrow: vi.fn(async (_event: string, _data: unknown): Promise<unknown> => ({ ok: true, expression: '1d20+10', purpose: 'Escape (Strength)' })),
+  rollStealth: vi.fn(async (_data: unknown): Promise<unknown> => ({ ok: true, tokenId: 'ogre', total: 15 })), clearStealth: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }), useWebSocket: () => ({ socket }) }));
 
 const effect = (id: string, effectOf: object, target = 'ogre') => ({ id, targetTokenId: target, remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { modifiers: [], tone: 'harmful', ...effectOf } }) as unknown as EffectView;
@@ -23,7 +26,17 @@ const show = (effects: EffectView[], action = false) => {
   render(<QueryClientProvider client={new QueryClient()}><ToastProvider><ToastContainer /><TurnActions characterId="" combatant={combatant} socket={socket as never} /></ToastProvider></QueryClientProvider>);
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); useGameStore.setState({ tokens: {} }); });
+
+/** This browser's choice for the token's character (useSheetView). */
+const realDice = () => {
+  localStorage.setItem('sheet-view:c1', '{"realDice":true}');
+  useGameStore.setState({ tokens: { ogre: { id: 'ogre', characterId: 'c1' } } as never });
+};
+const typeAndDone = async (shown: string) => {
+  await userEvent.type(await screen.findByLabelText('Total rolled'), shown);
+  await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+};
 
 describe('Escape on the turn', () => {
   it('stands over the actions, one for each hold, and says what came of it', async () => {
@@ -42,5 +55,37 @@ describe('Escape on the turn', () => {
   it('is not there for a creature nothing holds', () => {
     show([]);
     expect(screen.queryByRole('button', { name: /^Escape/ })).toBeNull();
+  });
+});
+
+describe('with real dice', () => {
+  it('asks for the number of an escape, then sends it with the same try; cancelled, sends nothing', async () => {
+    realDice();
+    show([NET]);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(socket.escapeEffect).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    await typeAndDone('5');
+    expect(socket.askThrow).toHaveBeenLastCalledWith('effect.escape', { effectId: 'net', tokenId: 'ogre', requestId: expect.any(String) });
+    expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'net', tokenId: 'ogre', requestId: expect.any(String), typed: { total: 15 } });
+  });
+
+  it('asks for the number of Hide; cancelled, it rolls nothing and counts as refused without a word', async () => {
+    realDice();
+    const say = vi.fn(), done = vi.fn();
+    function Probe() {
+      const hiding = useHiding({ tokenId: 'ogre', mapId: 'm', socket: socket as never, say });
+      return <><button type="button" onClick={() => void hiding.roll().then(done)}>Hide</button>{hiding.dialog}</>;
+    }
+    render(<Probe />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(done).toHaveBeenLastCalledWith(false);
+    expect(say).not.toHaveBeenCalled();
+    expect(socket.rollStealth).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    await typeAndDone('20');
+    expect(socket.rollStealth).toHaveBeenCalledWith({ tokenId: 'ogre', typed: { total: 30, natural: 20 } });
   });
 });

@@ -5,6 +5,7 @@
 // HTML Canvas-based map viewer with zoom/pan controls
 // ============================================
 
+import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, BrickWall, Lightbulb, Mountain } from 'lucide-react';
@@ -3229,8 +3230,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const kept = ids.filter((id) => drawnIds.has(id) || !tokens.some((t) => t.id === id));
     if (kept.length !== ids.length) selectTokens(kept);
   }, [currentMap, isGM, drawnIds, tokens]);
-  // The tokens this page holds under the manual fog. What an effect says of its source, and an area that follows a creature, go by
-  // what is drawn here (the server's drawnBy), so both are asked for again once a creature comes out of the fog or goes into it.
+  // The tokens this page holds under the manual fog. What an effect says of its source goes by
+  // what is drawn here (the server's drawnBy), so the effects are asked for again once a creature comes out of the fog or goes into it.
   const coveredIds = useMemo(() => (isGM ? '' : tokens.filter((t) => !drawnIds.has(t.id)).map((t) => t.id).sort().join('|')), [isGM, tokens, drawnIds]);
   const askedCovered = useRef(coveredIds);
   useEffect(() => {
@@ -3238,7 +3239,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const timer = setTimeout(() => {
       askedCovered.current = coveredIds;
       socket.emitEffectsRequestState();
-      socket.requestAreas({ mapId: currentMap.id });
     }, ASK_AGAIN_MS);
     return () => clearTimeout(timer);
   }, [socket, currentMap?.id, coveredIds]);
@@ -4882,13 +4882,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * holding either, and some systems do not roll at all. That also means this
    * and the tracker's own die button cannot disagree.
    */
-  const rollInitiativeForToken = (tokenId: string) => {
+  const rollInitiativeForToken = (tokenId: string, typed?: TypedRoll) => {
     if (!socket || !currentMap) return;
     const token = tokens.find((t) => t.id === tokenId);
     socket.emitInitiativeRoll({
       tokenId,
       mapId: currentMap.id,
       characterName: token ? tokenPublicName(token) : undefined,
+      ...(typed && { typed }),
     });
   };
 
@@ -6993,7 +6994,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // token they control. The server checks the same thing.
           onRollInitiative={
             rollPicker.canRollInitiative
-              ? () => rollInitiativeForToken(rollPicker.tokenId)
+              ? (typed) => rollInitiativeForToken(rollPicker.tokenId, typed)
               : undefined
           }
           onClose={() => setRollPicker(null)}

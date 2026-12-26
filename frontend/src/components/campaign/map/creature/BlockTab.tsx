@@ -2,7 +2,7 @@
 // The creature block's "Block" tab: what a turn needs, in groups of the sheet's own rows. A row opens to the entry's text.
 
 import { useState, type ReactNode } from 'react';
-import { ArrowRightFromLine, Ban, Eye, Ruler, Undo2 } from 'lucide-react';
+import { ArrowRightFromLine, Ban, Eye, RotateCcw, Ruler } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { cn } from '@/utils/cn';
 import { actionRolls } from '@/utils/npcRolls';
@@ -19,6 +19,7 @@ import { Select } from '@/components/ui/Select';
 import Markdown from '@/components/common/Markdown';
 import SheetRow, { type SheetRowProps } from '@/components/sheet/SheetRow';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
+import { holdEarlyPress, justShown, useJustShownOn } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { DamageWords, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
@@ -26,7 +27,7 @@ import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
-import { entrySymbol, INLINE, REACH, saveMark } from './entryParts';
+import { BUTTON, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
 import type { CreatureAim } from './useCreatureAim';
 
 interface Entry { name: string; description: string }
@@ -38,6 +39,8 @@ interface Props {
   onRoll?: (expression: string, purpose: string) => void;
   /** Dash, Disengage, Dodge and the rest, under the entries of "Actions". */
   standard?: ReactNode;
+  /** The creature's spells by level and use (SpellGroups, the DM), under its Spellcasting trait. */
+  spells?: ReactNode;
   /** "First the attack, then the target" (useCreatureAim); null where every entry rolls as before. */
   aim?: CreatureAim | null;
 }
@@ -45,9 +48,9 @@ interface Props {
 /** The attack rows' die buttons (sheet/tab-sheet/fight/AttackBlock). */
 const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-[1.125rem]!';
 const TEXT = 'min-w-0 text-base font-bold [text-box:trim-both_cap_alphabetic]';
-const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold pointer-coarse:h-11 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-[.42]';
 const HAIR = 'relative before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline';
 
+const isCasting = (trait: Entry) => /^(?:(?:Innate|Shared)\s+)?Spellcasting\b/i.test(trait.name);
 const capital = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUpperCase());
 /** An undo's name begins with its visible word: "Undo: Acid Breath". */
 const undoName = (name?: string) => name?.replace(/^[^:]*:/, 'Undo:');
@@ -60,6 +63,12 @@ function Pips({ left, max, word, head }: { left: number; max: number; word?: str
       <span className={head ? '-ml-px' : undefined}>{`${left} of ${max}${word ? ` ${word}` : ''}`}</span>
     </span>
   );
+}
+
+/** A row's "Use" and "Undo": a press that changes what is left moves them, so a second tap takes nothing. */
+function Counted({ left, children }: { left: string; children: ReactNode }) {
+  useJustShownOn(left);
+  return <span className="flex items-center gap-2" onClickCapture={holdEarlyPress} onClick={justShown}>{children}</span>;
 }
 
 /** A row whose name starts its action: holding it, a right click or Shift+Enter opens it; marked while its targets are chosen. */
@@ -76,7 +85,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard, aim }: Props) {
+export default function BlockTab({ statBlock, creature, onRoll, standard, aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
@@ -122,8 +131,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim }:
       !counted?.spent && recharges && `Recharge ${recharges.replace('-', '\u2013')}`,
       counted?.otherForm && <span className="text-warning-ink">Not in this form</span>,
       counted?.spent && <span className="text-warning-ink">Spent</span>,
-      reach.reach && <span><ArrowRightFromLine aria-hidden="true" className={REACH} />{reach.reach}</span>,
-      reach.range && <span><Ruler aria-hidden="true" className={INLINE} />{reach.range}</span>,
+      reach.reach && <span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />{reach.reach}</span>,
+      reach.range && <span><Ruler aria-hidden="true" {...RULER_INK} className={INLINE} />{reach.range}</span>,
       !onRoll && rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
       !onRoll && groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
       counted?.count && <Pips {...counted.count} word="today" />,
@@ -164,15 +173,15 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim }:
       parts: parts.length ? parts : undefined,
       dim: counted?.spent || counted?.otherForm,
       trailing: rest.length > 0 ? (
-        <span className="flex items-center gap-2">
+        <Counted left={`${counted?.count?.left} ${counted?.spent}`}>
           {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
             <button key={i} type="button" aria-label={undoName(b.name)} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
-              <Undo2 aria-hidden="true" className="size-4" />Undo
+              <RotateCcw {...UNDO_ICON} />Undo
             </button>
           ) : (
             <button key={i} type="button" aria-label={b.name} disabled={b.disabled} onClick={b.onClick} className={cn(BUTTON, 'w-18 bg-fill text-ink hover:bg-hover')}>Use</button>
           )))}
-        </span>
+        </Counted>
       ) : undefined,
       details: { text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> },
       open: open === key,
@@ -197,7 +206,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim }:
     { name: 'Resistant', symbol: <ElementIcon name="resisted" size={20} />, parts: said(statBlock.damageResistances) ? [<DamageWords key="r" text={statBlock.damageResistances!} big />] : [] },
     { name: 'Immune', symbol: <Ban aria-hidden="true" />, parts: immune.map((text) => <DamageWords key={text} text={capital(text)} big />) },
     { name: 'Senses', symbol: <Eye aria-hidden="true" />, parts: (said(statBlock.senses) ? parseSenses(statBlock.senses!) : []).map((sense) => (sense.distance
-      ? <span key={sense.label} title={sense.title}>{sense.label} <Ruler aria-hidden="true" className={cn(INLINE, 'ml-0.5')} />{sense.value?.replace(/\.$/, '')}</span>
+      ? <span key={sense.label} title={sense.title}>{sense.label} <Ruler aria-hidden="true" {...RULER_INK} className={cn(INLINE, 'ml-0.5')} />{sense.value?.replace(/\.$/, '')}</span>
       : <span key={sense.label} title={sense.title}>{capital(sense.label)} {sense.value}</span>)) },
   ].filter((row) => row.parts.length > 0);
 
@@ -232,14 +241,16 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim }:
           note={legendary ? undefined : statBlock.legendaryDescription}
         >
           {creature?.legendaryButtons.map((b) => (
-            <button key={b.name} type="button" aria-label={undoName(b.name)} onClick={b.onClick} className={cn(BUTTON, 'ml-auto flex text-brand-ink hover:bg-ink/5')}><Undo2 aria-hidden="true" className="size-4" />Undo</button>
+            <button key={b.name} type="button" aria-label={undoName(b.name)} onClick={b.onClick} className={cn(BUTTON, 'ml-auto flex text-brand-ink hover:bg-ink/5')}><RotateCcw {...UNDO_ICON} />Undo</button>
           ))}
           {statBlock.legendaryActions.map((item, i) => entry('legendaryActions', item, i, 'Legendary Action'))}
         </RowGroup>
       )}
       {group('Lair actions', 'lairActions', statBlock.lairActions)}
       {group('Regional effects', 'regionalEffects', statBlock.regionalEffects)}
-      {group('Traits', 'traits', statBlock.traits, 'Trait')}
+      {/* Spellcasting last, so that its spells stand right under it. */}
+      {group('Traits', 'traits', spells ? [...(statBlock.traits ?? [])].sort((a, b) => Number(isCasting(a)) - Number(isCasting(b))) : statBlock.traits, 'Trait')}
+      {spells}
       {skills.length > 0 && (
         <RowGroup title="Skills">
           {/* The rows' own air above the first word and under the last is no gap to the group heads (sketch: 16 to the words). */}

@@ -9,6 +9,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
 - The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
 
+### Added (a creature's concentration)
+- A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
+
+### Added (more actions at the table)
+- A character's **opportunity attack** from the card is a full attack against the one that moves: hit against its Armor Class, damage and what follows. With several melee weapons the card asks which one.
+- Help asks on the map who is helped and then the enemy it is against, or "A task".
+- The movement menu behind the feet in the turn line says how far a long jump and how high a high jump go, with and without a run.
+
 ### Added (features of your own books)
 - A mapped feature can add spells to a class's list from a class level on, not only all at once.
 - A count of uses equal to the proficiency bonus rises by itself at a level-up, and a feature's die or points can grow with the total level.
@@ -67,6 +75,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
 
+### Added (a creature's spell slots and daily spells)
+- A creature's stat block lists its spells by level under Spellcasting, with the level's slot dots. A spent "x/day" spell says "Used" and offers "Undo". "Cast" chooses the target on the map like any attack and spends the slot or use by the campaign's "Spell slots on cast". With none left the DM may still cast it. Only the DM sees them.
+
 ### Added (choices are asked where a feature is gained)
 - The level-up and the character builder ask for the choices a new feature brings (Fighting Style, Eldritch Invocations and their one exchange, Metamagic, Pact Boon, dragon ancestor and ancestry, land, favored enemy, favored terrain), with the sheet's picker. The picks are saved with the level-up or the new character, checked by the server as on the sheet, and **Undo last level-up** takes them back. A choice left open is named in the summary. `POST /api/characters` and a level-up's `PUT /api/characters/:id` take them as `choiceChanges`.
 - The Hunter's four lists (Hunter's Prey, Defensive Tactics, Multiattack, Superior Hunter's Defense) can be picked from on the sheet, in the level-up and in the builder.
@@ -74,7 +85,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Level-up and builder: a hairline parts the two columns of a step. In the level-up's summary the note stands under the head, Expertise and Skills have their own rows with their own symbols, and a replaced spell breaks before the arrow.
 
 ### Added (the sheet at an analog table)
-- The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. Spell Scroll checks and saves asked by a combat event still roll in the app. A tap that cannot be saved or read back is taken back.
+- The sheet's "..." has two switches, kept per character in this browser: **One column** puts every tab's content under each other with the tab bar jumping between them (on by default on a phone for a character without a campaign), and **Roll real dice** makes rows show what to roll instead of rolling; where the sheet needs a result it asks for the number, with the thing's own symbol, the die before its term and the modifier already added. That goes for death and concentration saves, initiative, healing, grapple, shove and escape, Stealth on Hide and the check of Dispel Magic too, and added damage such as a smite is spent when switched on and given back when switched off again in the same turn. A check or save the DM or a combat event asks for, the roll menu of a character (map, initiative list, party), a grapple or shove and the attack of a reaction ask for the number too. A second smite in the same turn has **Again**. The app still rolls what it resolves on its own (traps, automatic saves), the DM's creatures and what is asked for in the dice log. A tap that cannot be saved or read back is taken back.
 
 ### Changed (symbols)
 - The roll menus show each element's own symbol, and the head of a sheet or creature shows the symbols of species, classes, creature type and challenge rating. From four classes on the head shows symbol and level only, the names on a press.
@@ -84,7 +95,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Apply effect: the control switches stand in rows with a symbol, and the notes end with a period. A token menu separates owner and hit points with a short line, no dot.
 
 ### Added (rolls typed by hand)
-- Where the campaign rolls its dice at the table, the server takes the total of a saving throw a spell or feature asks for, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice. The log says that it was typed. The fields show with the sheet's switch for real dice.
+- The server takes the total of a check or saving throw that is asked for, of a grapple or shove, of Stealth on Hide, of breaking free, of the check of Dispel Magic, of the check to read a spell scroll, and of a player's own initiative as rolled with real dice, in every campaign. The log says that it was typed. The fields show with the sheet's switch for real dice.
+- With real dice, the number window for an asked check or save, a save asked in combat and a grapple or shove asks for two d20 kept high or low where conditions, effects or 2024 exhaustion rule so, and names the number to add or take off. Only who rolls is told, and no reason is given.
+
+### Fixed (2024 exhaustion on saving throws the server rolls)
+- A saving throw that the server rolls for a character or a token now takes off the number of 2024 exhaustion, as checks and death saves already did.
+
+### Fixed (rolls of an attack under each other)
+- Where the damage of an attack stands under its roll to hit, both start their words on one line, on a narrow screen and with real dice.
 
 ### Fixed (characters of several classes)
 - The level-up gives a subclass's features at the later levels too (a Champion's Remarkable Athlete at fighter 7), not only at the level the subclass is chosen. Indomitable has its third use at fighter 17. A paladin of 1st level adds nothing to the prepared maximum. A sorcerer's Shield is offered as a reaction beside cleric levels without being prepared, and Divine Favor and the like the same way. A sheet that keeps only a class line ("Barbarian 5 / Monk 2") has the features of those classes, and a player's new class on such a sheet is held to the ability minimums on the server as well. A first bard level after another class offers the musical instruments, not any tool.
@@ -106,9 +124,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (artwork on the printed sheet)
 - Every page of the printed sheet has a frame, a lantern and five symbols, the first one a night scene behind the content and later ones pale hills; group heads are lilac and damage symbols coloured. The switch **Artwork** on the print page turns it off for the plain black and white sheet.
 - Page one of the printed sheet has the class features, feats and traits with what is filled in by hand: empty circles for uses, boxes for point pools and foretold rolls, and the dice and save DCs. Each of them is a row with its short sentence underneath. Where page one has no room for all of them, feats and traits start under the attacks, class features run on under them, and the rest opens page two, and the text of an imported book's feature is read from the library. Hit points, hit dice, death saves, exhaustion, inspiration and spell slots are empty fields. The print page has a choice of A4 or Letter.
+- The printed sheet lists the actions in combat, each with its symbol and one sentence: the standard actions, two-weapon fighting, the opportunity attack and movement, with the sheet's own Stealth, Perception and Athletics, half its speed and its jumps, and the campaign's grapple rule.
 - What follows page one runs on in one flow: each block starts under the one before, a group that runs on says "continued" over its rows on the next page, and printed together with the sheet the spells stand in it under heads by level with their slots.
 - Spells print as cards with all facts and the whole text, under "Spellcasting" and a head per level with its slots. Prepared is a circle to tick by hand. Spells a feature gives without a slot print too, and with more than one source of spells every card says what it is cast with. The list layout of the print page is gone.
-- Equipment prints grouped (worn and held, potions and scrolls, gear, treasure) with coins and load, personality in four boxes, the backstory framed. A long card text stands in two level columns, and a sheet of many classes keeps its head line, hit dice and Spellcasting in order.
+- Equipment prints as one list (what can be equipped first) with circles to tick for equipped and attuned, the facts of each item, the text of a magic one and any note, weights and the treasure after it, coins and load at the head, personality in four boxes, the backstory framed. A long card text stands in two level columns, and a sheet of many classes keeps its head line, hit dice and Spellcasting in order.
 - On page one Class features and Feats and traits run across the whole width in two columns that end level, and Proficiencies and languages stand under Attacks where there is room. Classes are parted by a line, the player's name stands beside the character's, and a single item no longer says x 1.
 - Common gear, packs, tools and instruments have a symbol of their own on the printed sheet, in the Inventory and in the Item Library.
 
@@ -141,6 +160,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
 
 ### Added (one line per feature)
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. The printed sheet shows it under each feature on page one.
+
 - **An opened spell says its numbers in its description**: behind "your spellcasting ability modifier", "ranged spell attack" and the saving throw stand the sheet's own numbers ("WIS +3 | Disciple of Life +3", "DC 14"). A healing spell has its die in the opened row. A subclass's feature carries its class's symbol.
 
 - **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. Spells and features carry the app's symbols and the sheet's own numbers in their text. The app's text stays flush left.
@@ -307,6 +328,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the other themes in the new look)
 - Warm Earth (now with moss green buttons), Midnight Court and Slate Modern take the default theme's new surfaces, inks, rings and symbols. A Custom theme needs only its primary colour: the others may stay automatic, you choose light or dark, and a pick that would not read is nudged and named under Readability. A stored custom background is held between the lightness where every step still reads. The map's tokens stay dark on a light theme.
+- The class rings of the character builder and the level-up are darkened on a light theme like the other symbols.
 
 ### Added (traps at the table)
 - The trigger editor has a closed fold **Detection and disarming**: the DC to notice, to disarm and to dispel, the kind of trap and how far it drops a creature. A trap's card on the map shows, hides, disables and arms it, says who notices it and takes the total of a check to disarm it. The DM is told when a character comes near a trap it notices, and **Sense traps** in the token menu answers for Find Traps. A fired trap with several attacks or two kinds of damage lists them with an **Apply** each. Players are told nothing of a trap before it is shown to them.

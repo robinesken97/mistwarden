@@ -746,6 +746,8 @@ export interface CombatSavePrompt {
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
+  /** For real dice: what the server would do to the d20, by ability, where it is not plain. No reason is given. */
+  d20?: Partial<Record<AbilityKey, { mode?: 'advantage' | 'disadvantage'; modifier?: number }>>;
 }
 
 /**

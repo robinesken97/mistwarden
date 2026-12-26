@@ -24,6 +24,7 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CreatureConcentration } from '@/types';
 import type { ReactionOffer } from '@/types/economy';
 import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 
@@ -72,9 +73,13 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     // Both come after the `initiative.state` of the turn they belong to (backend services/initiative.ts).
     const lair = (n: LairNotice) => cards().lairArrived(n, turnId());
     const legendary = (n: LegendaryNotice) => cards().legendaryArrived(n, turnId());
-    const creature = ({ tokenId, creature: view }: { tokenId: string; creature: unknown }) => {
+    const creature = ({ mapId, tokenId, creature: view }: { mapId: string; tokenId: string; creature: unknown }) => {
       const left = (view as { legendary?: { left?: number | null } | null } | null)?.legendary?.left;
       if (typeof left === 'number') cards().legendaryLeft(tokenId, left);
+      // The map brings it with the token; between two maps this is newer.
+      const { concentration } = (view ?? {}) as { concentration?: CreatureConcentration | null };
+      const { tokens, patchToken } = useGameStore.getState();
+      if (concentration !== undefined) patchToken(tokenId, { creatureState: { ...tokens[tokenId]?.creatureState, concentration: concentration ?? undefined } }, mapId);
     };
     const turning = (c: UndeadTurnCard) => cards().turningArrived(c);
     const turningClosed = ({ id }: { id: string }) => cards().turningClosed(id);

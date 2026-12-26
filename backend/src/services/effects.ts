@@ -564,17 +564,18 @@ async function ownCharacters(campaignId: string, players: ReadonlyArray<Player>)
 
 /**
  * What each is sent (`seen`, seenBy) and what of it is drawn for them (`drawn`): not a token under the map's manual fog, which
- * their page holds and does not show (movement.ts underFog), save the ones they control and those of their own characters.
+ * their page holds and does not show (movement.ts underFog), save the ones they control and those of their own characters (`exempt`).
  * The map, its fog and the characters are read once for all of them, whether or not anything lies under the fog.
  */
-export async function sentAndDrawn(campaignId: string, players: ReadonlyArray<Player>): Promise<{ seen: Map<string, Seen>; drawn: Map<string, Seen> }> {
+export async function sentAndDrawn(campaignId: string, players: ReadonlyArray<Player>): Promise<{ seen: Map<string, Seen>; drawn: Map<string, Seen>; exempt: (userId: string, tokenId: string) => boolean }> {
   const [{ seen, fogged }, owns] = await Promise.all([readSight(campaignId, players, true), ownCharacters(campaignId, players)]);
+  const exempt = (userId: string, id: string) => seen.get(userId)?.controlled.has(id) === true || owns(userId, seen.get(userId)?.raw.get(id)?.characterId);
   const drawn = new Map([...seen].map(([userId, s]): [string, Seen] => {
-    const shown = (id: string) => !fogged.has(id) || s.controlled.has(id) || owns(userId, s.raw.get(id)?.characterId);
+    const shown = (id: string) => !fogged.has(id) || exempt(userId, id);
     const tokenIds = new Set([...s.tokenIds].filter(shown));
     return [userId, { ...s, tokenIds, sent: new Set([...s.sent].filter(shown)), characterIds: new Set([...tokenIds].flatMap((id) => s.raw.get(id)?.characterId ?? [])) }];
   }));
-  return { seen, drawn };
+  return { seen, drawn, exempt };
 }
 
 /**
@@ -671,6 +672,11 @@ async function sameSpellRows(
   });
   return rows.filter((row) => readEffects([row.effect])?.some(isRunningSpell));
 }
+
+/** The start of a `source.id` that says how a creature was named (services/featureSave.ts immunityNamed). */
+export const NAMED = 'named:';
+/** Whether an immunity knows of another name of the creature than the one there: that is news, never the same request again. */
+const namedOtherwise = (stored: unknown, { source }: Effect): boolean => !!source.id?.startsWith(NAMED) && (stored as Effect).source.id !== source.id;
 
 /** Whether a stored effect is the one being applied, whatever its mark: a spell cast at another level is another. */
 function sameCast(stored: unknown, effect: Effect): boolean {
@@ -805,7 +811,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
         OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })),
       },
       select: { id: true, pending: true, targetCharacterId: true, targetTokenId: true, effect: true },
-    })).filter((r) => !recast || sameCast(r.effect, effect));
+    })).filter((r) => (!recast || sameCast(r.effect, effect)) && !namedOtherwise(r.effect, effect));
     const repeatOf = (t: Target) => repeats.find((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId));
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));

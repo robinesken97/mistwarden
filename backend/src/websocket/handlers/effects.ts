@@ -75,7 +75,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.DISPEL — Dispel Magic on one spell effect (services/effectDispel.ts).
-   * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus? }`. A spell of a level above the slot needs an ability check with the
+   * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus?, ask?, typed? }`; `ask` only answers `{ ok: true, expression }`, the check's dice, for who throws them by hand and sends the `typed` total. A spell of a level above the slot needs an ability check with the
    * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` (its `dc` only to who is told the level) or `{ ok: false, error }`.
    */
   socket.on('effect.dispel', async (data: unknown, ackArg?: unknown) => {
@@ -88,6 +88,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!parsed.success) return refuse('id (string) and slotLevel (3 to 9) are required');
       const outcome = await dispelEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
+      if ('expression' in outcome) return ack?.({ ok: true, expression: outcome.expression });
       ack?.({ ok: true, ended: outcome.ended, ...(outcome.check && { check: outcome.check }) });
     } catch (error) {
       logger.error('effect.dispel failed', { err: error });

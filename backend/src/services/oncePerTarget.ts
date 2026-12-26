@@ -46,7 +46,11 @@ export async function usedOnBefore(campaignId: string, userCharacterId: string, 
     select: { effect: true },
   });
   const refs = rows.flatMap((r) => (r.effect as unknown as Effect).source.id ?? []).filter((id) => id.startsWith(MARK)).map((id) => id.slice(MARK.length));
-  if (refs.length === 0) return null;
+  return refs.length === 0 ? null : toldOf(campaignId, target, refs, asker);
+}
+
+/** Whether the asker may be told what they did to this creature when they named it as one of `refs`: named the same way now, or its sheet named to them both ways. */
+export async function toldOf(campaignId: string, target: OnceTarget, refs: readonly string[], asker?: Asker): Promise<'known' | 'unknown'> {
   const now = target.tokenId ?? target.characterId!;
   if (!target.characterId || refs.includes(now)) return 'known';
   if (!asker) return 'unknown';

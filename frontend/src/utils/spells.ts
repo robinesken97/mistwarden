@@ -345,6 +345,13 @@ export function readTargetBase(text: string | null | undefined, kind: string): n
   return new RegExp(String.raw`\ban?\s+${kind}\b`, 'i').test(text ?? '') ? 1 : null;
 }
 
+/** How many creatures a spell takes, for the target choice; null: one, or the text does not say. `innate` does not scale. */
+export function spellAimTargets(description: string, innate?: boolean): { base: number; per: number } | null {
+  const more = innate ? null : readTargetScaling(higherLevelsText(description));
+  const count = readTargetBase(withoutHigherLevels(description), more?.kind ?? 'creature') ?? (more ? 1 : 0);
+  return more || count > 1 ? { base: count, per: more?.per ?? 0 } : null;
+}
+
 /** A component line's letters and its material: "V, S, M (a feather)" is "V, S, M" and "a feather". The material is read as a cast reads it (rules/spellComponents.ts); a line it is not alone in stays whole. */
 export function splitComponents(line: string | null | undefined): { components: string; material: string } {
   const whole = line ?? '';

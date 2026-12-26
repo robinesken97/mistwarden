@@ -5,7 +5,7 @@ import { gridFrame, type MapGrid } from '@/components/campaign/map/layers/types'
 
 /** The size a copy or a template of the token takes: a creature in another form is copied in its true one (backend utils/creatureState.ts `form`, sent to the GM alone). */
 export function trueTokenSize(token: Token): Size {
-  const form = (token as { creatureState?: { form?: { size: Size } } | null }).creatureState?.form;
+  const form = token.creatureState?.form;
   return !token.characterId && form ? form.size : token.size;
 }
 

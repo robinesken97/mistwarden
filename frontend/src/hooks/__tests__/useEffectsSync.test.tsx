@@ -19,6 +19,7 @@ const client = {
     onCharacterDied: 'character.died', onCurseNotice: 'item.curse.notice', onCurseRevealed: 'item.curse.revealed', onIdentifyAsked: 'item.identify.asked', onItemSecretsChanged: 'item.secrets.changed',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   emitEffectEnd: vi.fn(async (_id: string) => ({ ok: true })),
+  updateCreature: vi.fn(async () => ({ ok: true })),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitEffectsRequestState: vi.fn(() => { client.requests += 1; }),
 };
@@ -156,6 +157,11 @@ describe('the button on a notice', () => {
     act(() => useGameStore.getState().setEffects([{ ...view, concentrationOf: 'harpy' }, { ...view, id: 'e2' }] as never));
     await act(async () => action({ ...line, effectId: 'incapacitated:harpy', characterId: undefined, tokenId: 'harpy' })!.onClick());
     expect(client.emitEffectEnd).toHaveBeenCalledExactlyOnceWith('e1');
+    // One the server keeps on the token ends there, with all it holds up.
+    act(() => useGameStore.setState({ tokensMapId: 'm1', tokens: { mage: { id: 'mage', creatureState: { concentration: { spell: 'Bless' } } } } as never }));
+    await act(async () => action({ ...line, effectId: 'incapacitated:mage', characterId: undefined, tokenId: 'mage' })!.onClick());
+    expect(client.updateCreature).toHaveBeenCalledExactlyOnceWith({ mapId: 'm1', tokenId: 'mage', concentration: { end: true } });
+    expect(client.emitEffectEnd).toHaveBeenCalledTimes(1);
     // An effect of that name on somebody is another matter.
     expect(action({ ...line, effectId: 'e9' })).toBeUndefined();
   });

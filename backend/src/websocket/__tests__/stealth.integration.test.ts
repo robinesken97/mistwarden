@@ -26,7 +26,7 @@ let server: WsTestServer;
 let gmId: string, playerId: string, specId: string, campaignId: string, mapId: string, otherMapId: string, charId: string;
 let gm: ClientSocket, player: ClientSocket, spec: ClientSocket;
 
-type Answer = { ok: boolean; error?: string; total?: number; rollId?: string; hidden?: HiddenAgainst[]; surprised?: string[]; unknown?: string[] };
+type Answer = { ok: boolean; error?: string; total?: number; rollId?: string; expression?: string; hidden?: HiddenAgainst[]; surprised?: string[]; unknown?: string[] };
 const call = (socket: ClientSocket, event: string, payload: unknown = {}) => socket.timeout(5000).emitWithAck(event, payload) as Promise<Answer>;
 const tok = (id: string, extra: Record<string, unknown> = {}) => ({
   id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
@@ -161,6 +161,45 @@ describe('what only the DM knows of', () => {
     await hide({ targetCharacterId: charId });
     expect(await rolled(player, 'brann')).toBe('1d20+5');
     expect(await rolled(gm, 'brann')).toBe('2d20kh1+1d4+15');
+  });
+});
+
+describe('a Stealth check thrown by hand', () => {
+  const rows = () => prisma.diceRoll.count({ where: { campaignId } });
+
+  it('says what it would roll, rolling and keeping nothing', async () => {
+    const before = await rows();
+    expect(await call(player, 'stealth.roll', { tokenId: 'brann', ask: true, mode: 'advantage' })).toEqual({ ok: true, expression: '2d20kh1+5' });
+    expect(await rows()).toBe(before);
+    expect(await hiding()).toEqual([]);
+  });
+
+  it('keeps the typed total and logs it as typed', async () => {
+    const answer = await call(player, 'stealth.roll', { tokenId: 'brann', typed: { total: 25, natural: 20 } });
+    expect(answer).toMatchObject({ ok: true, total: 25 });
+    expect(await prisma.diceRoll.findUniqueOrThrow({ where: { id: answer.rollId } })).toMatchObject({ expression: '25', secret: true, purpose: 'Stealth (typed, natural 20)' });
+    expect(await hiding()).toEqual(['brann']);
+  });
+
+  it('asks and takes under the same rules: another\'s token answers as none', async () => {
+    for (const extra of [{ ask: true }, { typed: { total: 12 } }]) {
+      expect(await call(player, 'stealth.roll', { tokenId: 'goblin', ...extra })).toEqual({ ok: false, error: NOT_YOURS });
+    }
+    expect((await call(player, 'stealth.roll', { tokenId: 'brann', typed: { total: 100 } })).ok).toBe(false);
+  });
+
+  it('tells a player nothing of an effect kept from them', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { conditionsOnRolls: 'auto' } } });
+    await prisma.activeEffect.create({ data: {
+      campaignId, targetCharacterId: charId, hidden: true, appliedById: gmId,
+      effect: toJson({ name: 'Pass without Trace', source: { kind: 'spell', name: 'Pass without Trace' }, modifiers: [{ kind: 'bonus', target: 'skill.stealth', amount: 10 }] }),
+    } });
+    try {
+      expect((await call(player, 'stealth.roll', { tokenId: 'brann', ask: true })).expression).toBe('1d20+5');
+      expect((await call(gm, 'stealth.roll', { tokenId: 'brann', ask: true })).expression).toBe('1d20+15');
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
   });
 });
 

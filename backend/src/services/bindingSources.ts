@@ -163,9 +163,9 @@ export async function charmReason(actor: EconomyActor, mapId: string, roller: To
  * Whether the source of a creature's fear is in its line of sight, for a roll of its own: null where no source is known, or
  * where the roll would tell a player of one they are not shown (the DM is told instead). That player is the one who
  * controls the creature; for the DM's creatures every player who is sent it, since they read its dice. `hiddenToo`: the DM
- * alone reads the roll.
+ * alone reads the roll. `tell` false: nothing is rolled yet, so the GMs are not told why it rolls without.
  */
-export async function fearInSight(campaignId: string, creature: Creature, hiddenToo: boolean): Promise<boolean | null> {
+export async function fearInSight(campaignId: string, creature: Creature, hiddenToo: boolean, tell = true): Promise<boolean | null> {
   if (!creature.id || !(await prisma.activeEffect.count({ where: { ...inForce(campaignId), ...onCreature(creature), NOT: { sourceTokenId: null, sourceCharacterId: null } } }))) return null;
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const map = maps.find((m) => readTokens(m.tokens).some((t) => t.id === creature.id));
@@ -182,7 +182,7 @@ export async function fearInSight(campaignId: string, creature: Creature, hidden
   const own = members.filter((m) => m.role === 'PLAYER' && m.userId === self.controlledBy);
   const readers = own.length > 0 ? own : members.filter((m) => shown.get(m.userId)?.has(self.id));
   if (seen.some((s) => !s.secret && self.visible !== false && readers.every((m) => knownTo(shown.get(m.userId) ?? new Set())(s)))) return true;
-  await tellGms(campaignId, 'Frightened', `Frightened: ${tokenDisplayName(self)} rolls without disadvantage, though ${tokenDisplayName(seen[0].token!)}, which frightens it, is in sight: not every player concerned may know.`, self.id);
+  if (tell) await tellGms(campaignId, 'Frightened', `Frightened: ${tokenDisplayName(self)} rolls without disadvantage, though ${tokenDisplayName(seen[0].token!)}, which frightens it, is in sight: not every player concerned may know.`, self.id);
   return null;
 }
 

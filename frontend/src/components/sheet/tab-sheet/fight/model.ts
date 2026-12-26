@@ -8,12 +8,13 @@ import { carriedGlyph, classPicture, itemSymbol } from '@/utils/libraryRowConten
 import type { ItemSummary } from '@/types/items';
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
-import { TWO_HANDED_LINE, twoHandedMelee, typedDamage } from '@/utils/combatRequests';
+import { TWO_HANDED_LINE, twoHandedMelee, typedDamage, type WeaponAttackInput } from '@/utils/combatRequests';
+import { typedWeaponAttack } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
-import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
+import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, readDamageType, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -191,4 +192,15 @@ export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
   ];
+}
+
+/** What an attack row sends to a target: the first damage it can roll, and the weapon's properties and ability. */
+export function weaponInput(attack: Omit<FifthEditionAttack, 'mode'>, derived: DerivedAttack | undefined, riders: readonly AttackRider[]): WeaponAttackInput {
+  const line = firstRollable(damageLines(attack));
+  return {
+    name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: [...riders],
+    ...(line && { damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || undefined, hands: twoHanded(attack, derived, line.label) ? 2 as const : 1 as const }),
+    properties: derived?.properties ?? typedWeaponAttack(attack.name)?.properties, ability: derived?.ability,
+    additionalDamage: attack.additionalDamage, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
+  };
 }

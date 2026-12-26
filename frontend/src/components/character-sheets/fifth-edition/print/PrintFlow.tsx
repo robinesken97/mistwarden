@@ -91,6 +91,16 @@ function lay(root: HTMLElement) {
   src.style.width = '';
 }
 
+/** Whole paragraphs gathered up to about a third of a page each. */
+export function chunks(text: string): string[] {
+  return text.trim().split(/\n{2,}/).reduce<string[]>((done, part) => {
+    const last = done[done.length - 1];
+    if (last !== undefined && last.length + part.length < 2500) done[done.length - 1] = `${last}\n\n${part}`;
+    else done.push(part);
+    return done;
+  }, []);
+}
+
 /** `lead`: what stands before the first words, on their line. `always`: two columns however short. `terms`, `figures`: a rule text (common/Markdown). */
 export function Flow({ text, lead, always = false, terms, figures }: { text: string; lead?: ReactNode; always?: boolean; terms?: boolean; figures?: RuleFigures }) {
   const root = useRef<HTMLDivElement>(null);
