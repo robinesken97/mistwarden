@@ -133,8 +133,8 @@ export function edge(name: SceneName, gmPreview: boolean) {
   let softenedAtWall = 0;
   /** Pixels in full darkness that a light's glow shows on; the glow around the viewer's own token lies over the darkness. */
   let glowing = 0;
-  /** Pixels the softness makes darker than any ground around them is with the hard edge. */
-  let overdark = 0;
+  /** Pixels the softness makes darker than any ground around them is with the hard edge: x, y, hard, soft, the darkest around. */
+  const overdark: number[][] = [];
   for (let i = 0; i < W * H; i++) {
     if (!gmPreview && dark[i * 4 + 3] > 250 && screen[i * 4 + 1] > 20 && Math.hypot((i % W) - at.x, Math.floor(i / W) - at.y) > 2 * GRID) glowing += 1;
     const added = dark[i * 4 + 3] - (255 - seen[i * 4 + 3]);
@@ -144,14 +144,14 @@ export function edge(name: SceneName, gmPreview: boolean) {
     softened += 1;
     let darkest = 0;
     for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) darkest = Math.max(darkest, 255 - (seen[(i + dy * W + dx) * 4 + 3] ?? 255));
-    if (dark[i * 4 + 3] > darkest + 3) overdark += 1;
+    if (dark[i * 4 + 3] > darkest + 3) overdark.push([i % W, Math.floor(i / W), 255 - seen[i * 4 + 3], dark[i * 4 + 3], darkest]);
     const wall = nearestWall(walls, (i % W) + 0.5, Math.floor(i / W) + 0.5);
     if (wall.off >= 3 || wall.along <= GRID / 2) continue;
     // Blindsight goes on behind the wall: its circle's own edge is soft there too.
     const [mx, my] = wall.mirror.map(Math.floor);
     if (seen[(my * W + mx) * 4 + 3] === 0) softenedAtWall += 1;
   }
-  return { lighter, softened, softenedAtWall, glowing, overdark };
+  return { lighter, softened, softenedAtWall, glowing, overdark: overdark.map(String) };
 }
 
 /** The scene looked at from every place it names, and then from AWAY with what was seen remembered. */

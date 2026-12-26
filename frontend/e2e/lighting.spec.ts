@@ -13,7 +13,7 @@ import { build } from 'vite';
 /** What src/test/lightingScenes.ts hands out, as far as a test reads it. */
 interface Scenes {
   walk(name: string): { remembered: number; wrong: number[]; grey: number; soft: number; leaked: number; behindWall: number };
-  edge(name: string, gmPreview: boolean): { lighter: number; softened: number; softenedAtWall: number; glowing: number; overdark: number };
+  edge(name: string, gmPreview: boolean): { lighter: number; softened: number; softenedAtWall: number; glowing: number; overdark: string[] };
 }
 
 const src = path.resolve(import.meta.dirname, '../src');
@@ -61,7 +61,7 @@ for (const name of SCENES) {
       expect(found.softened).toBeGreaterThan(100);
       expect(found.softenedAtWall).toBe(0);
       expect(found.glowing).toBe(0);
-      expect(found.overdark).toBe(0);
+      expect(found.overdark).toEqual([]);
     }
   });
 }
