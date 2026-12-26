@@ -325,7 +325,7 @@
 @utility input-field {
   /* Cozy Input */
   @apply w-full px-4 py-2 border border-ink-muted/30 rounded-ui
-           bg-fill text-ink placeholder:text-ink-muted
+           bg-surface-dark text-ink placeholder:text-ink-muted
            focus:outline-hidden focus:ring-2 focus:ring-brand focus:border-transparent
            transition-all duration-200;
   /* A finger's height where the primary pointer is coarse; a mouse keeps the field's own. */
