@@ -98,6 +98,8 @@ export function useMovingView({ canvases, size, dpr, controls, anchoredRef, mark
       if (sizeBackingStore(canvas, size.width + 2 * margin.x, size.height + 2 * margin.y, dpr)) changed = true;
       canvas.style.left = `${-margin.x}px`;
       canvas.style.top = `${-margin.y}px`;
+      // The corner canvasShift counts from; CSS scales about the middle otherwise.
+      canvas.style.transformOrigin = '0 0';
     }
     if (!changed) return;
     drawnRef.current = {};

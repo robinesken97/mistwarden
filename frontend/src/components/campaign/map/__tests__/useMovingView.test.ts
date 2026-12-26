@@ -115,6 +115,8 @@ describe('a frame', () => {
   it('draws again where the zoom has gone too far for the pixels', () => {
     move(view(-80, -60, 1.15));
     expect(frame()).toBe('');
+    // canvasShift counts from the corner: scaled about the middle, the map would jump off the fingers.
+    expect(Object.values(canvases).map((c) => c.current.style.transformOrigin)).toEqual(Array(3).fill('0px 0px'));
     move(view(-120, -90, 1.25));
     expect(frame()).toBe('terrain +');
   });
