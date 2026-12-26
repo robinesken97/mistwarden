@@ -9,13 +9,13 @@ import type { DiceMacro, DiceRollDetail, DiceRolledEvent } from '@/types';
 import { dieForExpression } from '@/utils/rollFormula';
 import { autoFailed, damageTermTypes, displayExpression, KIND_WORD, keptD20, rollKindLabel, rollMode, rollParts, splitReason, type RollKind } from '@/utils/rollKinds';
 import { srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { damageByType, soundDamageParts } from '@/utils/rules/effects/damageParts';
+import { damageByType, signedTerms, soundDamageParts, typesOfDice } from '@/utils/rules/effects/damageParts';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
 import type { RollTerm as BonusTerm } from '@/utils/rules/effects/rollTerms';
 import { ABILITY_KEYS, ABILITY_LABELS, findSkill, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { SRD_SPELL_KINDS, spellKey } from '@/utils/spellKinds';
-import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogSymbol, LogTerm } from './model';
+import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogSource, LogSymbol, LogTerm } from './model';
 
 type D20State = 'critical' | 'fumble' | null;
 
@@ -95,10 +95,34 @@ function partsOf(roll: DiceRolledEvent, what: string): BonusTerm[] | undefined {
   const key = only?.kind === 'ability' ? only.key?.toLowerCase() : undefined;
   const said = what.toLowerCase();
   if (!only || (parts.length === 1 && (NO_SYMBOL.includes(only.label) || (!!key && (said === key || said.startsWith(`${key} (`)))))) return undefined;
-  return parts;
+  return sourced(roll, parts);
 }
 
-/** Whether `text` ("Disciple of Life +4") says a term the bracket shows. */
+/** The parts with what their dice showed, and their damage type where the damage has several. What the data cannot say is left out. */
+function sourced(roll: DiceRolledEvent, parts: readonly BonusTerm[]): LogSource[] {
+  const expression = roll.breakdown?.expression ?? roll.expression;
+  const groups = diceGroups(roll);
+  const free = (signedTerms(expression) ?? []).flatMap(({ sign, term }) => (term.includes('d') ? [`${sign < 0 ? '-' : ''}${term}`] : []));
+  const lined = free.length === groups.length;
+  const several = new Set(damageByType(roll)?.flatMap((p) => p.type ?? [])).size > 1;
+  const typed = several ? soundDamageParts(roll.breakdown?.parts, expression) ?? [] : [];
+  const ofDice = several ? typesOfDice(roll.breakdown?.parts, expression) : [];
+  // A flat number has a type only where every part that has one is of the same.
+  const flat = new Set(typed.filter((p) => (signedTerms(p.expression) ?? []).some(({ term }) => !term.includes('d'))).map((p) => p.type));
+  const ofFlat = flat.size === 1 ? [...flat][0] : null;
+  const out: LogSource[] = [...parts];
+  // What effects and riders add stands after the roll's own dice, so from the last term back each takes the last free die like its own.
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    const { dice } = out[i];
+    const at = dice ? free.lastIndexOf(dice.toLowerCase()) : -1;
+    if (at >= 0) free[at] = '';
+    const type = dice ? ofDice[at] : ofFlat;
+    out[i] = { ...out[i], ...(lined && at >= 0 && { rolled: (dice!.startsWith('-') ? -1 : 1) * (groups[at].total ?? 0) }), ...(type && { type }) };
+  }
+  return out;
+}
+
+/** Whether `text` ("Disciple of Life +4") says a term the list shows. */
 export const namedIn = (parts: readonly BonusTerm[] | undefined, text: string): boolean => {
   const name = /^(.+) [+-]\d+$/.exec(text)?.[1];
   return !!name && !!parts?.some((t) => t.label === name || (t.kind === 'ability' && !!t.key?.toLowerCase().startsWith(name.toLowerCase())));
@@ -115,7 +139,7 @@ export function rollLine(roll: DiceRolledEvent, state?: D20State): LogRollLine {
     expression: displayExpression(roll.expression, roll.breakdown),
     mode: rollMode(roll.breakdown),
     reason: reason ?? typedNote(roll.purpose),
-    // What the bracket behind the bonus names is not said again under it.
+    // What the list of the bonus names is not said again under it.
     added: rollParts(kind, what).terms.filter((t) => !namedIn(parts, t.text)),
     ...(parts && { parts }),
   };
@@ -138,7 +162,7 @@ export function d20Middle(roll: DiceRolledEvent | undefined, sent: { total: numb
   };
 }
 
-/** A roll whose total stands in the right column: one die with what is added, two dice, or the formula. `slot`: the spell's level, in place of "bonus". */
+/** A roll whose total stands in the right column: one die with what is added, two dice, or the formula. `slot`: the spell's level, under the die. */
 export function rolledMiddle(roll: DiceRolledEvent, slot: LogCaption | null): LogMiddle | null {
   const { kind } = rollKindLabel(roll);
   const state = d20State(kind, roll);
@@ -152,7 +176,7 @@ export function rolledMiddle(roll: DiceRolledEvent, slot: LogCaption | null): Lo
   const lead = d20.length === 1 ? d20[0] : kept.length === 1 ? plus[0] : undefined;
   if (lead) {
     const added = roll.result - lead.value;
-    return { show: { kind: 'die', die: lead, figure: added === 0 ? null : `${added > 0 ? '+' : '-'}${Math.abs(added)}` }, caption: slot ?? (added === 0 ? null : muted('bonus')), mode };
+    return { show: { kind: 'die', die: lead, figure: added === 0 ? null : `${added > 0 ? '+' : '-'}${Math.abs(added)}` }, caption: slot, mode };
   }
   if (kept.length === 0) return slot && { show: null, caption: slot, mode: null };
   return { show: kept.length === 2 && plus.length === 2 ? { kind: 'dice', dice: plus } : { kind: 'term', expression: displayExpression(roll.expression, roll.breakdown) }, caption: slot, mode };

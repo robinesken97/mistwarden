@@ -181,12 +181,12 @@ describe('the log rows', () => {
     expect(row(container, 'perception').querySelector('[data-log-formula]')).toHaveTextContent('Perception12 + 5=17');
   });
 
-  it('puts what the bonus is made of behind it, in brackets', () => {
+  it('lists what the bonus is made of under the row, with what its die showed', () => {
     const blocks = EVENING.map((b) => (b.kind !== 'group' ? b : { ...b, entries: b.entries.map((e) => ({ ...e, rows: e.rows.map((r) => (r.key === 'perception' && r.details?.kind === 'roll'
-      ? { ...r, details: { ...r.details, roll: { ...r.details.roll!, parts: [{ label: 'Wisdom', amount: 3, kind: 'ability' as const, key: 'wisdom' }, { label: 'Proficiency', amount: 2, kind: 'proficiency' as const }, { label: 'Bless', amount: 0, kind: 'spell' as const, dice: '1d4' }] } } } : r)) })) }));
+      ? { ...r, details: { ...r.details, roll: { ...r.details.roll!, parts: [{ label: 'Wisdom', amount: 3, kind: 'ability' as const, key: 'wisdom' }, { label: 'Proficiency', amount: 2, kind: 'proficiency' as const }, { label: 'Bless', amount: 0, kind: 'spell' as const, dice: '1d4', rolled: 3 }, { label: 'Bane', amount: 0, kind: 'spell' as const, dice: '-1d4' }] } } } : r)) })) }));
     const { container } = render(<LogStream blocks={blocks} defaultOpen={['perception']} />);
-    const said = row(container, 'perception').querySelector('[data-log-formula] [data-log-parts]')!;
-    expect(said.textContent).toMatch(/^ \(.*WIS.*\+3.*Proficiency.*\+2.*Bless.*1d4.*\) =17$/);
+    expect(row(container, 'perception').querySelector('[data-log-formula]')).toBeNull();
+    expect(row(container, 'perception').querySelector('[data-log-parts]')!.textContent).toBe('WIS+3Proficiency+2Bless+3Bane\u22121d4');
   });
 
   it('reads dice the row already shows as their faces, without showing them again', () => {

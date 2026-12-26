@@ -14,7 +14,8 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
 import RolledDie from '@/components/ui/RolledDie';
 import StateIcon from '@/components/ui/StateIcon';
-import RuleText, { Figure } from '@/components/ui/RuleText';
+import RuleText from '@/components/ui/RuleText';
+import { symbolOf, symbolSpec } from '@/components/ui/TermParts';
 import { cn } from '@/utils/cn';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
@@ -136,8 +137,36 @@ function Sentences({ notes, lines, className }: { notes: readonly LogNote[]; lin
   );
 }
 
-/** What the bonus is made of, as the opened spells say it; whole parts wrap. */
-const Parts = ({ of, children }: { of: NonNullable<LogRollLine['parts']>; children?: ReactNode }) => <span data-log-parts="" className="min-w-0 text-sm leading-5"><Figure of={of} />{children}</span>;
+/** Where a roll's bonus comes from, a row each: symbol and name, its amount on the line of the total column (the last column of LINE). */
+function PartList({ of }: { of: NonNullable<LogRollLine['parts']> }) {
+  return (
+    <div data-log-parts="" className="-mr-2 grid grid-cols-[minmax(0,1fr)_5.1875rem] gap-y-0.5 text-sm leading-[1.375rem] @max-[23.125rem]/log:grid-cols-[minmax(0,1fr)_5.0625rem]">
+      {of.map((part, i) => {
+        const spec = symbolSpec(part);
+        const ability = spec && 'ability' in spec ? (spec.ability as ReturnType<typeof fullAbility>) : null;
+        // What the dice showed, else the dice themselves ("+1d4").
+        const amount = part.dice ? part.rolled ?? null : part.amount;
+        const minus = amount === null ? part.dice!.startsWith('-') : amount < 0;
+        return (
+          <Fragment key={i}>
+            <span className="flex min-w-0 items-start text-ink-secondary">
+              <span className="mr-1.5 flex h-[1.375rem] w-[1.125rem] shrink-0 items-center justify-center [&>*]:static [&>*]:mx-0! [&>*]:size-4">
+                {ability ? <AbilityIcon ability={ability} size={16} /> : symbolOf(part)}
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {ability ? <><abbr title={capital(ability)} className="font-semibold uppercase no-underline">{abilityCode(ability)}</abbr>{part.label.toLowerCase().startsWith(ability) && part.label.slice(ability.length)}</> : part.label}
+              </span>
+            </span>
+            <b className="relative text-center font-semibold text-ink lining-nums">
+              {minus ? '\u2212' : '+'}{amount === null ? part.dice!.replace('-', '') : Math.abs(amount)}
+              {part.type && <><span className="absolute top-[0.1875rem] left-[calc(50%+0.875rem)]"><DamageTypeIcon type={part.type} size={16} /></span><Hidden> {damageTypeName(part.type)}</Hidden></>}
+            </b>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
 
 const LINE = 'relative grid grid-cols-[3.5rem_3.5rem_minmax(0,1fr)_5.1875rem] items-center py-3 before:absolute before:top-0 before:right-2 before:left-14 before:h-px before:bg-hairline @max-[23.125rem]/log:grid-cols-[3rem_3.5rem_minmax(0,1fr)_5.0625rem] @max-[23.125rem]/log:before:left-12';
 
@@ -166,9 +195,9 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
             )}
           </span>
         ))}
-        {roll.parts && <Parts of={roll.parts} />}
       </span>
       <span className="flex justify-center"><Hidden>, total </Hidden><b className={cn('text-base font-semibold text-ink-secondary lining-nums', CAP)}>{roll.total}</b></span>
+      {roll.parts && <div className="col-span-3 col-start-2 mt-2 mr-2"><PartList of={roll.parts} /></div>}
     </div>
   );
 }
@@ -192,6 +221,16 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
       {of !== 'heal' && type && <><Cut size={18} flat><DamageTypeIcon type={type} size={18} /></Cut><Hidden>{damageTypeName(type)}</Hidden></>}
     </span>
   );
+  // With its parts known, a roll is its dice and the list of what was added; the row says the total.
+  if (roll?.parts && roll.terms.length > 0) {
+    return (
+      <div className="pr-2 pl-14 @max-[23.125rem]/log:pl-12">
+        {dice.length > 1 && <div data-log-dice="" className="border-t border-hairline py-[0.6875rem]"><div className="-mx-[0.1875rem] flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div></div>}
+        <div className="border-t border-hairline py-1.5"><PartList of={roll.parts} /></div>
+        <Sentences notes={notes} lines={extras(roll)} className="pb-3 [text-box:trim-end_cap_alphabetic]" />
+      </div>
+    );
+  }
   return (
     <div className={DETAIL}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -201,8 +240,7 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
             {faces.length > 0
               ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
               : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className={CAP} />}
-            {/* The total follows the bracket's last part, on its line. */}
-            {roll.parts ? <Parts of={roll.parts}> {total}</Parts> : total}
+            {total}
           </div>
         )}
         {faces.length === 0 && dice.length > 0 && (
@@ -220,8 +258,7 @@ export default function LogDetails({ details, label, shown }: { details: LogDeta
   const { toHit, damage, slot, notes } = details;
   return (
     <>
-      {/* The line comes down from the row's (12.5 px up, where that one ends) and runs through the ledger only, never through a sentence under it. */}
-      <div data-log-ledger="" className="relative after:absolute after:-top-[0.78125rem] after:right-[5.125rem] after:bottom-3 after:w-px after:bg-hairline @max-[23.125rem]/log:after:right-20">
+      <div data-log-ledger="">
         {toHit && <LedgerLine kind="hit" roll={toHit} />}
         {damage && <LedgerLine kind="damage" roll={damage} />}
       </div>
