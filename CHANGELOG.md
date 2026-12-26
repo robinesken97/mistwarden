@@ -12,6 +12,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+- The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
+- The printed pages no longer depend on how wide the window was: on a phone they now come out as on a desktop.
 
 ### Fixed
 

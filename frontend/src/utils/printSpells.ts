@@ -89,6 +89,10 @@ export type PaperSize = keyof typeof PAPERS;
 /** How far the screen preview is shrunk so a `sheet` mm wide paper fits `room` px: 1 where it fits, or before the room is measured. */
 export const paperZoom = (room: number, sheet: number): number => (room > 0 ? Math.min(1, room / (sheet * 96 / 25.4)) : 1);
 
+/** Which page the preview shows, counted from 1: the last one that has reached `line` (its middle), or the very last once scrolled to the end. */
+export const pageInView = (tops: readonly number[], line: number, atEnd: boolean): number =>
+  Math.max(1, atEnd ? tops.length : tops.filter((top) => top <= line).length);
+
 /** Letter where it is the office paper (United States, Canada, Mexico), else A4. */
 export function defaultPaper(locale: string = navigator.language): PaperSize {
   try { return ['US', 'CA', 'MX'].includes(new Intl.Locale(locale).region ?? '') ? 'letter' : 'a4'; } catch { return 'a4'; }
