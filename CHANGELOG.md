@@ -13,6 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- A character's own page on a wide screen is one page over the full width instead of five cards that each scroll: the head as a band that leaves one line with the hit points while you scroll, the tabs under it, and each tab's groups side by side. It starts at 1000 px; narrower screens and the panel beside the map are as before.
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
 - Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
 - The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
