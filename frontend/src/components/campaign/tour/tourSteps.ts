@@ -12,7 +12,8 @@
  * on screen is pressed, then the ones after it. An opener already open
  * (aria-expanded or aria-selected) is not pressed, as every one of them is
  * a toggle and would close what is open. With nothing found the step is a
- * card in the middle of the screen.
+ * card in the middle of the screen. A step about the map first folds or closes
+ * what lies over it (`folds`).
  *
  * Outside the practice campaign the tours only explain; in it, a step can
  * also ask for the thing to be tried (`task`).
@@ -33,8 +34,10 @@ export interface TourStep {
   body: string;
   /** In the practice campaign only: what to try now. */
   task?: string;
-  /** The step is about the player's own token, which may not exist yet. */
-  needs?: 'own-token';
+  /** The step is about the player's own token, which may not exist yet; `moving-token` also waits for a live session. */
+  needs?: 'own-token' | 'moving-token';
+  /** The step is about the map or its rail: what lies over them is folded or closed as it opens. */
+  folds?: true;
   /** Anchors, in order; the first on screen is shown. None: a card in the middle. */
   targets: string[];
   /** Anchors that bring a target on screen, outermost first. */
@@ -61,11 +64,13 @@ const PARTY = ['tab-party'];
 // The Library tab, or on a phone its tiles at the top of ⋯.
 const LIBRARY = ['more-menu', 'tab-library'];
 const MORE_MENU = ['more-menu'];
+/** The anchor of the button that folds or closes what lies over the map: a docked panel (DesktopTable), a phone's rail card (MapCanvas). */
+const FOLD_PANEL = 'fold-panel';
 
 const END: TourStep = {
   id: 'end',
   title: 'That is the tour',
-  body: 'Tour runs it again whenever you like: in the ⋯ menu at the top right, or under More on a small screen.',
+  body: 'Tour runs it again whenever you like: it is in the More menu at the top right.',
   targets: ['tour-button', 'more-menu'],
 };
 
@@ -80,7 +85,8 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'map',
     title: 'The map',
-    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons.',
+    folds: true,
+    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons. On a phone or tablet the rail has one button with the zoom in percent: press it to fit the map.',
     task: 'Move the map a little and zoom in on the courtyard.',
     targets: ['map'],
     openers: MAP,
@@ -88,6 +94,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'grid',
     title: 'The grid',
+    folds: true,
     body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
@@ -96,6 +103,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'fog',
     title: 'Fog of war',
+    folds: true,
     body: 'Fog hides parts of the map from the players. Reveal and hide it by box, by brush or all at once. You still see the map under it.',
     task: 'Reveal the storehouse.',
     targets: ['fog'],
@@ -104,6 +112,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'walls',
     title: 'Walls and doors',
+    folds: true,
     body: 'Walls block what the players’ tokens see and where light falls. A door is a wall that opens and closes.',
     task: 'Open the cellar door, then close it again.',
     targets: ['walls'],
@@ -112,6 +121,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'lights',
     title: 'Lights',
+    folds: true,
     body: 'Place lights and set how far and in what colour they shine. With Global light off, players see only what is lit or what their tokens see.',
     task: 'Select the lantern by the storehouse door and change how far it shines.',
     targets: ['lights'],
@@ -120,31 +130,31 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'tokens',
     title: 'Tokens',
-    body: 'The Library tab’s Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Templates under Tokens, add ready-made ones. Items holds the campaign’s items: change a price, add your own, give one to a character.',
-    task: 'Open Library › Tokens and look through its choices.',
+    body: 'Tokens puts tokens on the map: a picture, a size, a player character or an NPC, shown or hidden. Creatures, and Templates under Tokens, add ready-made ones. Items holds the campaign’s items. All are in the Library tab, or on a phone in the More menu at the top right.',
+    task: 'Open Tokens and look through its choices.',
     targets: ['tool-tokens'],
     openers: LIBRARY,
   },
   {
     id: 'assign',
     title: 'Give a token to a player',
-    body: 'The Token Roster lists the tokens on this map. Edit one and choose who controls it: that player can then move it. A player has to join the campaign first, through Invite Player at the top of Party.',
-    task: 'Invite a second account, then edit the Warden and make that player its controller. Or reset the practice campaign: the reset gives that player the Scout here and Practice Hero in the wilds.',
+    body: 'The Token roster under Party lists the tokens on this map. Edit token, in a row’s menu, chooses who controls one: that player can then move it. A player joins first, through Invite player, the last row under Players.',
+    task: 'Invite a second account, then use Edit token to make that player the Warden’s controller. Or reset the practice campaign: the reset gives that player the Scout and Practice Scout, its character.',
     targets: ['token-roster'],
     openers: PARTY,
   },
   {
     id: 'initiative',
     title: 'Initiative',
-    body: 'The initiative tracker keeps the order of a fight: add tokens, roll or type their initiative and step through the turns. The token whose turn it is has a ring on the map.',
-    task: 'A fight is under way: step through a round, then add the Merchant.',
+    body: 'The Initiative tracker keeps the order of a fight: add tokens, roll or type their Initiative and step through the turns. Its foot says whose turn it is, with Next turn. A player has End turn there on their own turn.',
+    task: 'A fight is under way: press Next turn through a round, then add the Merchant.',
     targets: ['panel-initiative'],
     openers: RAIL('initiative'),
   },
   {
     id: 'log',
     title: 'The log',
-    body: 'Every roll and message is in the Log, secret rolls too. The eye hides those on your screen. The ⋯ button beside it clears join and leave messages or the roll history.',
+    body: 'Every roll and message is in the Log, secret rolls too. The eye hides those on your screen. More beside it clears join and leave messages or the roll history.',
     task: 'Roll a d20.',
     targets: ['panel-log'],
     openers: RAIL('log'),
@@ -152,10 +162,58 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'area',
     title: 'Spell areas',
-    body: 'Spell area (the lightning on the map’s right edge) lays a circle, cone, line or square over the map for everyone to see, on a phone as on a computer. A spell on a character sheet places its own area.',
+    folds: true,
+    body: 'Spell area (the target on the map’s right edge) lays a circle, cone, line or square over the map for everyone to see, on a phone as on a computer. A spell on a character sheet places its own area.',
     task: 'Turn on Spell area and put a circle on the courtyard.',
     targets: ['aoe'],
     openers: MAP,
+  },
+  {
+    id: 'press',
+    folds: true,
+    title: 'Press a token',
+    body: 'Press a token to open it: a creature its stat block, a character its sheet. On a phone or tablet a small head shows at the foot first: press it to open.',
+    task: 'Press the Wolf, then the Scout.',
+    targets: ['map'],
+  },
+  {
+    id: 'target',
+    folds: true,
+    title: 'Choose a target',
+    body: 'Press an attack or cast a spell, on a sheet or a stat block, then press a creature on the map. Without target rolls it with nobody chosen.',
+    task: 'Open the Wolf, press its Bite, then press the Scout on the map.',
+    targets: ['map'],
+  },
+  {
+    id: 'place-area',
+    title: 'A spell’s area',
+    body: 'A spell with an area has Place area behind its More button on the sheet. It shows the shape on the map and spends nothing.',
+    task: 'Press the Scout for its sheet, open Burning Hands under Spells, press More, then Place area.',
+    targets: ['panel-sheet'],
+    openers: RAIL('sheet'),
+  },
+  {
+    id: 'handouts',
+    title: 'Handouts',
+    body: 'Handouts holds pictures, documents and lore. The button at the end of a row says who sees it.',
+    task: 'Show the Practice notice to everyone.',
+    targets: ['panel-handouts'],
+    openers: RAIL('handouts'),
+  },
+  {
+    id: 'scenes',
+    title: 'Scenes',
+    body: 'Scenes holds the campaign’s maps: a tab, or on a phone a tile in the More menu. In a scene’s menu, Set active moves the table there and Open to prepare shows it to you alone.',
+    task: 'Open the Practice wilds to prepare, then go Back to the table.',
+    targets: ['tool-maps', 'tab-scenes'],
+    openers: MORE_MENU,
+  },
+  {
+    id: 'view',
+    title: 'View',
+    body: 'View, the button with the eye at the top, looks through a player’s eyes and shows the map as they are sent it.',
+    task: 'Open View and choose All player tokens, then Nobody (DM view) to come back.',
+    targets: ['as-player'],
   },
   {
     id: 'session',
@@ -189,9 +247,19 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     title: 'Your token',
     body: 'Drag your token to move it. On a touch screen, press it and drag. Tokens move while the DM’s session is live.',
     task: 'Drag your token a few squares.',
-    needs: 'own-token',
+    needs: 'moving-token',
+    folds: true,
     targets: ['map'],
     openers: MAP,
+  },
+  {
+    id: 'press',
+    folds: true,
+    title: 'Press your token',
+    body: 'Press your token to open your character sheet. On a phone or tablet a small head shows at the foot first: press it to open.',
+    task: 'Press the Scout.',
+    needs: 'own-token',
+    targets: ['map'],
   },
   {
     id: 'log',
@@ -209,6 +277,30 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },
+  {
+    id: 'target',
+    title: 'Choose a target',
+    body: 'Press an attack or cast a spell on your sheet, then press a creature on the map. Without target rolls it with nobody chosen.',
+    task: 'Press your Shortbow, then press the Wolf on the map.',
+    targets: ['panel-sheet'],
+    openers: RAIL('sheet'),
+  },
+  {
+    id: 'place-area',
+    title: 'A spell’s area',
+    body: 'A spell with an area has Place area behind its More button on the sheet. It shows the shape on the map and spends nothing.',
+    task: 'Open Burning Hands under Spells, press More, then Place area.',
+    targets: ['panel-sheet'],
+    openers: RAIL('sheet'),
+  },
+  {
+    id: 'turn',
+    title: 'Your turn',
+    body: 'The foot of Initiative says whose turn it is. On your own turn, End turn there passes it on.',
+    task: 'See whose turn it is. If it is yours, press End turn.',
+    targets: ['panel-initiative'],
+    openers: RAIL('initiative'),
+  },
   END,
 ];
 
@@ -219,9 +311,9 @@ export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session. Skip 
 
 /** The line under a step's text: what to try (in the practice campaign), or why it cannot be tried yet. */
 export function stepNote(step: TourStep, context: TourContext): { kind: 'task' | 'hint'; text: string } | null {
-  if (step.needs === 'own-token') {
+  if (step.needs) {
     if (!context.ownsToken) return { kind: 'hint', text: NO_TOKEN_HINT };
-    if (context.practice && !context.live) return { kind: 'hint', text: NOT_LIVE_HINT };
+    if (step.needs === 'moving-token' && context.practice && !context.live) return { kind: 'hint', text: NOT_LIVE_HINT };
   }
   return context.practice && step.task ? { kind: 'task', text: step.task } : null;
 }
@@ -260,6 +352,8 @@ export function findShown(anchors: readonly string[], dom: TourDom): Element | n
  */
 export async function revealStep(step: TourStep, dom: TourDom, cancelled: () => boolean = () => false): Promise<Element | null> {
   if (step.targets.length === 0) return null;
+  // Everything over the map that says it folds: a panel, and on a phone a card of the rail's.
+  if (step.folds) dom.find(FOLD_PANEL).filter((el) => dom.shown(el)).forEach((el) => dom.press(el));
   const target = () => {
     for (const anchor of step.targets) dom.find(anchor).forEach((el) => dom.scrollIn(el));
     return findShown(step.targets, dom);

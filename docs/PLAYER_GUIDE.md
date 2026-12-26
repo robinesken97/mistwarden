@@ -193,7 +193,7 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 ### The guided tour
 
-**Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token, the log and your character sheet. It starts only when you press it, and opens the tab or panel a step is about. **Next** goes on, **Back** goes back, and **End tour** (the **✕**) or **Escape** stops it. The arrow beside it folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
+**Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token and pressing it, the log, your character sheet, choosing a target, **Place area** and whose turn it is. It starts only when you press it, and opens the tab or panel a step is about. On a tablet or phone it folds an open panel before a step about the map. **Next** goes on, **Back** goes back, and **End tour** (the **✕**) or **Escape** stops it. The arrow beside it folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
 
 ### Handouts
 
@@ -500,9 +500,9 @@ Two tools on the map's rail answer "can I actually reach that?" before you commi
 
 On a touch screen, which has no cursor, tap the square you want to measure to, or slide one finger to it: the line stays when you lift, and the next tap moves its end. While the ruler is up, one finger measures and two fingers move and zoom the map. A tap on your own token selects it; slide your finger from it to carry it, which puts the ruler away. A stylus taps and slides the same way.
 
-**Spell area** (the lightning icon) — shows a spell area on the map; it casts nothing and spends nothing. **From spell** fills it from a spell in the library. It works without a character sheet or a token, so it serves a character kept on paper too. Pick **Circle**, **Cone**, **Line** or **Square**, set the size in feet or use one of the presets, and move the cursor to position it. While your DM lets players draw, **Place for everyone** is on at first and leaves it on the map for the table; switch it off to see the shape alone. Tap your own area on the map (with the tool closed) to delete it, or press **Clear my areas** in the card. A cone has your game's shape: in 5E as wide at its far end as it is long, in Fantasy d20 a quarter circle.
+**Spell area** (the target icon) — shows a spell area on the map; it casts nothing and spends nothing. **From spell** fills it from a spell in the library. It works without a character sheet or a token, so it serves a character kept on paper too. Pick **Circle**, **Cone**, **Line** or **Square**, set the size in feet or use one of the presets, and move the cursor to position it. While your DM lets players draw, **Place for everyone** is on at first and leaves it on the map for the table; switch it off to see the shape alone. Tap your own area on the map (with the tool closed) to delete it, or press **Clear my areas** in the card. A cone has your game's shape: in 5E as wide at its far end as it is long, in Fantasy d20 a quarter circle.
 
-For a cone or a line, **click your own token first**. That square becomes the pivot, and moving the cursor swings the shape around it — the point it comes out of slides around the square's edge to follow your aim, so it always leaves on the side you're pointing and never cuts back across you. Keep turning until you can see what the attack catches.
+For a cone or a line, **click the square it comes from** (your own token for a spell from yourself), **then click where it points**. The first square is the pivot, and in between the cursor swings the shape around it — the point it comes out of slides around the square's edge to follow your aim, so it always leaves on the side you're pointing and never cuts back across you. Keep turning until you can see what the attack catches.
 
 For something you cast at a distance rather than from yourself — a wall of fire, say — hold **Alt** while clicking, or set **Snap** to **Off** in the **Spell area** card. That drops the grid snapping and pins the shape exactly where you clicked, and it turns about that point instead.
 
@@ -859,7 +859,7 @@ On the map, once you've clicked it. Press `?` on the map, or press the keyboard 
 | Let go of one thing: the menu, the armed **Ping**, a carried token, the tool, then the selection | `Esc` |
 | Ping the map | `Tab` (cursor over the map) |
 | Ping the map, on a touch screen, where there is no token or door and no tool is up | `Double tap` |
-| Place a spell area off the grid | `Alt + click` (AoE tool) |
+| Place a spell area off the grid | `Alt + click` (with **Spell area** up) |
 | Show these shortcuts | `?` |
 | Turn the **Select** tool on or off: drag a box round tokens to select them, then drag one of them to move them all | `S` |
 | Add a token to the selection, or take it out (Cmd or Ctrl + click works too) | `Shift + click` |

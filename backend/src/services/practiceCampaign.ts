@@ -3,12 +3,14 @@
  * The practice campaign: one per user, opened from the dashboard, with
  * something of every feature to try, and a reset that puts it back as it
  * was. Two scenes: the courtyard (square grid, walls, doors, a light, fog,
- * one spell area of each element) and the wilds (hex grid, hidden, obscured
+ * one spell area of each element, a Grease zone, a running concentration
+ * effect) and the wilds (hex grid, hidden, obscured
  * and object tokens, a rider on a mount, conditions, temporary hit points,
  * the spirit plane, drawings, the other spell area shapes, a horse without
  * vision, a creature down), the two in scene folders, and a scene template
  * on a flat-topped hex grid. Besides them: the sample character (an item
- * and a spell linked to the campaign's Item and Spell Library), a note in a
+ * and a spell linked to the campaign's Item and Spell Library), the practice
+ * player's character (Practice Scout, linked to the Scout token), a note in a
  * note folder, a past session with notes, two gallery pictures in two
  * folders, two documents (Markdown and PDF), token templates, campaign items,
  * a campaign spell, a weather effect and a vibe. The coverage test
@@ -30,16 +32,17 @@
  * and stored as the ZIP import stores a file: copied into the campaign's
  * uploads folder, a picture written again by sharp, with a thumbnail.
  *
- * What depends on a player (the Scout on the courtyard and Practice Hero's
- * token in the wilds given to them, the sketch shown to them, the Masked
- * Courier revealed to them, a whisper) is
+ * What depends on a player (the Scout on the courtyard, its character, and
+ * Practice Hero's token in the wilds given to them, the sketch shown to them,
+ * the Masked Courier revealed to them, a whisper) is
  * set only when the campaign has a player when it is made or reset; without
- * one it is left out.
+ * one it is left out, and Practice Scout is the GM's.
  *
  * Once that is saved, seedPracticeTable sets the table as if a fight were
- * under way: an initiative order on the courtyard, a few chat messages and
- * one dice roll of each kind, each through the service a GM's own request
- * goes through. The order lives in memory, so a server restart clears it.
+ * under way: an initiative order on the courtyard, Practice Scout's running
+ * spell on the Warden, a few chat messages and one dice roll of each kind,
+ * each through the service a GM's own request goes through. The order is
+ * stored (websocket/initiativeState.ts) and survives a restart.
  *
  * Only the server sets Campaign.isPractice, here; no route writes it and an
  * import never carries it.
@@ -63,6 +66,11 @@ import { applyIdentityToSheet, validateCharacterData } from '../validators/game-
 import { FolderOrderSchema } from '../validators/folders';
 import { CreateItemSchema } from '../validators/items';
 import { CreateSpellSchema } from '../validators/spells';
+import { EffectApplySchema } from '../validators/effects';
+import { srdSpellEffect } from '../utils/rules/effects/srdSpells';
+import { applyEffect, endRows, resendEffects } from './effects';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { endConcentrationOf } from './concentration';
 import { inventoryRowFrom } from './itemGive';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
@@ -74,7 +82,7 @@ import { mount, mountRefusal, untangleMounts } from '../utils/mounts';
 import type { Token } from '../websocket/shared';
 import { toJson, withEffectsColumn } from '../utils/prisma-json';
 import { holdOwnerCreates } from '../utils/ownerLimit';
-import { addToMemberCharacters } from '../utils/memberCharacters';
+import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 import { deleteFile, ensureDirectory, getFilePath, writeFileAtomically } from '../utils/fileUtils';
 import { reencodePicture } from '../utils/reencodePicture';
 import { generateThumbnail } from '../utils/thumbnails';
@@ -89,7 +97,7 @@ import { rollForMember } from './dice';
 import { addCombatant, setInitiative, startCombat } from './initiative';
 import { areaStored } from './mapAreas';
 import { clearState as clearCombatState } from '../websocket/initiativeState';
-import { sendSystemMessage } from '../websocket/utils';
+import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
 
 /** Where the bundled pictures are: backend/assets/practice, beside src and dist alike. */
 export const PRACTICE_PICTURES_DIR = path.resolve(__dirname, '../../assets/practice');
@@ -99,6 +107,11 @@ export const PRACTICE_TAG = 'practice campaign';
 
 export const PRACTICE_CAMPAIGN_NAME = 'Practice campaign';
 export const PRACTICE_CHARACTER_NAME = 'Practice Hero';
+/** The practice player's character, the Scout token's; the GM's while the campaign has no player. */
+export const PRACTICE_SCOUT_NAME = 'Practice Scout';
+/** The spell Practice Scout concentrates on, and its zone's name on the courtyard. */
+export const PRACTICE_CONCENTRATION = 'Protection from Evil and Good';
+export const PRACTICE_ZONE_LABEL = 'Grease';
 export const PRACTICE_NOTE_TITLE = 'How this practice campaign works';
 export const PRACTICE_COURTYARD_NAME = 'Practice courtyard';
 export const PRACTICE_WILDS_NAME = 'Practice wilds';
@@ -129,34 +142,36 @@ const NOTE_TEXT = [
   'This campaign is for trying things out. Nothing here matters, and Reset campaign in Campaign Settings puts it back as it was.',
   '',
   'Try these:',
-  '- Invite a player, then give them the Warden: open the token and set who controls it.',
+  '- Invite a player, then give them the Warden: use Edit token in the Token roster and set who controls it.',
   '- The fog hides the storehouse and the cellar. Reveal them with the fog tools.',
-  '- The storehouse door is open; the cellar door is closed; the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
+  '- The storehouse door is open, the cellar door is closed and the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
   '- A lantern burns by the storehouse door. Lights are in the light tools.',
-  '- A fight is under way: the initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
+  '- A fight is under way: the Initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
   '- The log holds one roll of each kind, among them a Natural 20, a roll with advantage and a secret roll only you see, and a few sample messages.',
+  '- Press a token: a creature opens its stat block, a character its sheet. Practice Scout has a Shortbow, the Fire Bolt cantrip and Burning Hands, whose area Place area puts on the map.',
+  '- Practice Scout concentrates on Protection from Evil and Good, on the Warden. The Grease zone south of the middle is difficult terrain and can knock a creature Prone.',
   '- Show the Practice notice to your players from Handouts.',
   '- Practice Hero is a sample 5E character with darkvision. On the sheet, the Moonwater Flask in the inventory comes from the campaign\'s Item Library, which changed since: the sheet offers to apply the change. The Hearth Spark spell comes from the campaign\'s Spell Library.',
   '- Library › Items holds the campaign\'s own items: the Ferry Lantern (mundane), the Moonwater Flask (magic, uncommon) and the Sealed Letter, hidden from players until a character of theirs holds it. Library › Spells holds the Hearth Spark.',
-  '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them from the AoE tool.',
+  '- The courtyard holds one spell area of each element, named after it, to see how each looks. The two on the east wall reach into the fog. Erase them with Spell area.',
   '',
   'The second scene, Practice wilds (the Scenes tab), has a hex grid and:',
   '- Practice Hero riding a horse: move either and both go. The Horse has vision off, so it gives whoever controls it no sight of its own.',
   '- A Fallen Bandit at 0 hit points, which players see down without its hit points.',
   '- A Masked Courier, obscured like the Shape in the Reeds, but revealed to the first player: they see it as it is, everyone else does not.',
   '- A Lurking Bandit hidden from the players, a Shape in the Reeds they see without its name or picture, and a Hooded Stranger whose name they do not see.',
-  '- A Supply Chest, an object token; a Wounded Guard who is poisoned and prone, with temporary hit points; a Torchbearer carrying a light.',
+  '- A Supply Chest, which is an object token. A Wounded Guard who is Poisoned and Prone, with temporary hit points. A Torchbearer carrying a light.',
   '- A Restless Spirit on the spirit plane, which players see once the spirit layer is on for them (Spirit Layer on the map rail).',
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
-  '- Try As player in the top bar to see the scene as the table does.',
+  '- Try View to look through a player\'s eyes and see the scene as they do.',
   '',
-  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from; this note in the Getting started folder of your notes; Session 0 with notes under Session › Past Sessions; the Practice handbook and the Practice leaflet, a PDF, in Handouts; two folders of pictures there; the Bandit and Campfire token templates; Dusk as the time of day under Session › Time of Day; falling leaves under Atmosphere.',
+  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from. This note is in the Getting started folder of your notes. Session 0 with notes is under Session › Past Sessions. The Practice handbook, the Practice leaflet, a PDF, and two folders of pictures are in Handouts. There are the Bandit and Campfire token templates, Dusk as the time of day under Session › Time of Day and falling leaves under Atmosphere.',
   '',
   'Dice sound is a setting of each device, not of the campaign: turn it on under Display on this device › Dice sound.',
   '',
-  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
+  'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard with its character, Practice Scout, and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
-  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, drawings, the chat, the dice log and the initiative order start over. The initiative order is kept only while the server runs: after a server restart the tracker is empty until the next reset.',
+  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -212,6 +227,13 @@ const AREAS = AREA_ELEMENTS_SHOWN.map((element, i) => ({
   share: 'GM',
 }));
 
+/** The courtyard's zone, south of the middle, where nobody stands: SRD 5.1 Grease, a 10-foot square of difficult terrain. */
+const ZONE = {
+  shape: 'cube', anchorX: 8 * SQ, anchorY: 15 * SQ, angle: 0, sizeFt: 10, widthFt: null, exact: false, element: 'none', animated: true,
+  label: PRACTICE_ZONE_LABEL, audience: 'ALL', share: 'GM',
+  effect: 'difficult', difficultTerrain: true, saveAbility: 'dex', saveDc: 13, condition: 'prone', conditionLasts: 'removed', remainingRounds: 10,
+};
+
 const token = (fields: { name: string } & Record<string, unknown>) => ({
   size: { width: 1, height: 1 },
   layer: 'token',
@@ -253,6 +275,70 @@ const HERO_SHEET = {
     intelligence: { score: 10, modifier: 0 },
     wisdom: { score: 13, modifier: 1 },
     charisma: { score: 8, modifier: -1 },
+  },
+};
+/** Equipped, so the sheet works out its attack. */
+const HERO_WEAPON = { name: 'Battleaxe', quantity: 1, weight: 4, equipped: true };
+
+/** The practice player's sheet: a level 1 High Elf wizard, who attacks with a Shortbow from afar (SRD 5.1, Elf Weapon Training). */
+const SCOUT_HP = 8;
+const SCOUT_SHEET = {
+  class: 'Wizard',
+  level: 1,
+  race: 'High Elf',
+  proficiencyBonus: 2,
+  armorClass: 13,
+  darkvisionFeet: 60,
+  hp: { maximum: SCOUT_HP, current: SCOUT_HP, temporary: 0 },
+  stats: {
+    strength: { score: 8, modifier: -1 },
+    dexterity: { score: 16, modifier: 3 },
+    constitution: { score: 14, modifier: 2 },
+    intelligence: { score: 16, modifier: 3 },
+    wisdom: { score: 12, modifier: 1 },
+    charisma: { score: 10, modifier: 0 },
+  },
+};
+const SCOUT_INVENTORY = [{ name: 'Shortbow', quantity: 1, weight: 2, equipped: true }, { name: 'Arrows', quantity: 20, weight: 1 }];
+
+/** Practice Scout's spells, a cantrip and one with an area, as SRD 5.1 has them: the library's own where the instance has them, else copies in the campaign's. */
+const SCOUT_SPELLS = [
+  {
+    name: 'Fire Bolt', level: 0, school: 'Evocation', castingTime: '1 action', range: '120 feet', components: 'V, S', duration: 'Instantaneous', element: 'fire',
+    description: 'You hurl a mote of fire at a creature or object within range. Make a ranged spell attack against the target. On a hit, the target takes 1d10 fire damage. A flammable object hit by this spell ignites if it isn\'t being worn or carried.\n\n**At Higher Levels.** This spell\'s damage increases by 1d10 when you reach 5th level (2d10), 11th level (3d10), and 17th level (4d10).',
+  },
+  {
+    name: 'Burning Hands', level: 1, school: 'Evocation', castingTime: '1 action', range: 'Self (15-foot cone)', components: 'V, S', duration: 'Instantaneous', element: 'fire',
+    area: { shape: 'cone', sizeFt: 15 },
+    description: 'As you hold your hands with thumbs touching and fingers spread, a thin sheet of flames shoots forth from your outstretched fingertips. Each creature in a 15-foot cone must make a Dexterity saving throw. A creature takes 3d6 fire damage on a failed save, or half as much damage on a successful one.\n\nThe fire ignites any flammable objects in the area that aren\'t being worn or carried.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 2nd level or higher, the damage increases by 1d6 for each slot level above 1st.',
+  },
+];
+export const PRACTICE_SCOUT_SPELLS = SCOUT_SPELLS.map((s) => s.name);
+
+/** The SRD 5.1 Wolf and Skeleton, for the practice tokens where the instance has no creature of that name. */
+export const PRACTICE_STAT_BLOCKS: Record<string, Record<string, unknown>> = {
+  Wolf: {
+    ac: 13, hpMax: 11, hitDice: '2d8', speed: '40 ft.',
+    abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 },
+    skills: { perception: 3, stealth: 4 },
+    senses: 'passive Perception 13', challengeRating: '1/4', xp: 50,
+    traits: [
+      { name: 'Keen Hearing and Smell', description: 'The wolf has advantage on Wisdom (Perception) checks that rely on hearing or smell.' },
+      { name: 'Pack Tactics', description: 'The wolf has advantage on an attack roll against a creature if at least one of the wolf\'s allies is within 5 feet of the creature and the ally isn\'t incapacitated.' },
+    ],
+    actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone.' }],
+    creatureType: 'Medium beast', alignment: 'unaligned', gameSystem: 'FIFTH_EDITION',
+  },
+  Skeleton: {
+    ac: 13, hpMax: 13, hitDice: '2d8', speed: '30 ft.',
+    abilities: { str: 10, dex: 14, con: 15, int: 6, wis: 8, cha: 5 },
+    damageVulnerabilities: 'bludgeoning', damageImmunities: 'poison', conditionImmunities: 'exhaustion, poisoned',
+    senses: 'darkvision 60 ft., passive Perception 9', languages: 'understands all languages it spoke in life but can\'t speak', challengeRating: '1/4', xp: 50,
+    actions: [
+      { name: 'Shortsword', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' },
+      { name: 'Shortbow', description: 'Ranged Weapon Attack: +4 to hit, range 80/320 ft., one target. Hit: 5 (1d6 + 2) piercing damage.' },
+    ],
+    creatureType: 'Medium undead', alignment: 'lawful evil', gameSystem: 'FIFTH_EDITION',
   },
 };
 
@@ -361,12 +447,16 @@ const filesOf = (stored: StoredPicture[]) => stored.flatMap((p) => [p.row.filePa
 
 /** The creatures the practice tokens of the same name take their stat block from, when the instance has them (the SRD's first). */
 export const PRACTICE_CREATURES = ['Wolf', 'Skeleton'];
-/** An SRD creature found for a practice token: its id and stat block. */
-export type LinkedCreature = { id: string; statBlock: unknown };
+/** A stat block for a practice token: an instance creature's, with its id, or the seed's own. */
+export type LinkedCreature = { id?: string; statBlock: unknown };
 
 /** The tokens, each named in `creatures` carrying that creature's stat block, as a creature placed from the library does: its description is read from there. */
 const linkedTokens = (creatures: Record<string, LinkedCreature>) =>
-  TOKENS.map((t) => (creatures[t.name] ? { ...t, statBlock: { ...(creatures[t.name].statBlock as object), description: undefined }, creatureTemplateId: creatures[t.name].id } : t));
+  TOKENS.map((t) => {
+    const creature = creatures[t.name] ?? (PRACTICE_STAT_BLOCKS[t.name] && { statBlock: PRACTICE_STAT_BLOCKS[t.name] });
+    if (!creature) return t;
+    return { ...t, statBlock: { ...(creature.statBlock as object), description: undefined }, ...(creature.id && { creatureTemplateId: creature.id }) };
+  });
 
 /** The map as prepareMap takes one from an archive, its picture named by asset id. */
 export function practiceMapSource(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {
@@ -389,7 +479,7 @@ export function practiceMapSource(mapAssetId: string, creatures: Record<string, 
     lightingEnabled: true,
     globalIllumination: true,
     explorationEnabled: true,
-    areas: AREAS,
+    areas: [...AREAS, ZONE],
   };
 }
 
@@ -582,21 +672,10 @@ function linkWildsTokens(tokens: Token[], heroId: string, playerId: string | nul
   return mounted;
 }
 
-/** The tokens with the one named `name` controlled by `playerId`, as the token route takes a controller. */
-function giveToken(tokens: Token[], name: string, playerId: string): Token[] {
-  const given = tokens.find((t) => t.name === name);
-  if (!given) throw new PracticeContentError(`The courtyard lacks the ${name}`);
-  const linked = { ...given, controlledBy: playerId };
-  const shapes = validateTokenShapes(linked);
-  if (!shapes.ok) throw new PracticeContentError(`Practice token ${name}: ${shapes.message}`);
-  return tokens.map((t) => (t.id === given.id ? linked : t));
-}
-
-/** The sample character's sheet as its game system's schema keeps it, with its rows linked to the library. */
-function heroSheet(ownerName: string, linked: { inventory: unknown[]; spells: unknown[] }) {
-  const sheet = applyIdentityToSheet('FIFTH_EDITION', { ...HERO_SHEET, inventory: linked.inventory, spellcasting: { spells: linked.spells } }, PRACTICE_CHARACTER_NAME, ownerName);
-  const checked = validateCharacterData('FIFTH_EDITION', sheet);
-  if (!checked.success) throw new PracticeContentError(`Practice Hero's sheet does not pass its checks: ${checked.errors.issues[0]?.message}`);
+/** A practice character's sheet as its game system's schema keeps it. */
+function checkedSheet(name: string, ownerName: string, raw: Record<string, unknown>) {
+  const checked = validateCharacterData('FIFTH_EDITION', applyIdentityToSheet('FIFTH_EDITION', raw, name, ownerName));
+  if (!checked.success) throw new PracticeContentError(`${name}'s sheet does not pass its checks: ${checked.errors.issues[0]?.message}`);
   return checked.data;
 }
 
@@ -610,7 +689,7 @@ export const PRACTICE_SESSION_NUMBER = 0;
 const SESSION_NOTES = [
   'A sample of a past session, with the notes the DM wrote when it ended.',
   '',
-  'The party met the Hooded Stranger by the ford and followed the path to the camp. The guard there was hurt; something moves in the reeds.',
+  'The party met the Hooded Stranger by the ford and followed the path to the camp. The guard there was hurt, and something moves in the reeds.',
   '',
   'Next time: the woods east of the river.',
 ].join('\n');
@@ -664,6 +743,73 @@ async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gm
   return { inventory, spells };
 }
 
+/** Practice Scout's sheet rows for SCOUT_SPELLS, each linked to the instance's library spell of that name, else to a copy made in the campaign's. */
+async function scoutSpellRows(tx: Prisma.TransactionClient, campaignId: string, gmId: string) {
+  const rows: unknown[] = [];
+  for (const raw of SCOUT_SPELLS) {
+    const found = await tx.spellTemplate.findMany({ where: { name: raw.name, campaignId: null, gameSystem: 'FIFTH_EDITION' }, orderBy: { createdAt: 'asc' } });
+    let spell = found.find((s) => s.source === 'srd') ?? found[0];
+    if (!spell) {
+      const data = CreateSpellSchema.parse(raw);
+      spell = await tx.spellTemplate.create({ data: { ...withSpellMechanics(data), area: spellAreaJson(data.area), id: randomUUID(), source: 'custom', campaignId, createdById: gmId } });
+    }
+    rows.push({
+      name: spell.name, level: spell.level, ritual: spell.ritual, concentration: spell.concentration, prepared: true,
+      librarySpellId: spell.id, libraryAppliedId: spell.id, librarySyncedAt: spell.updatedAt.toISOString(),
+    });
+  }
+  return rows;
+}
+
+/**
+ * Practice Scout, put back as it was: `ownerId`'s (the practice player's, or
+ * the GM's without one). One made for the GM before a player joined is handed
+ * to the player, so the campaign keeps one.
+ */
+async function writeScout(tx: Prisma.TransactionClient, campaignId: string, gmId: string, playerId: string | null): Promise<string> {
+  const ownerId = playerId ?? gmId;
+  const owner = await tx.user.findUniqueOrThrow({ where: { id: ownerId }, select: { displayName: true } });
+  const sheet = toJson(checkedSheet(PRACTICE_SCOUT_NAME, owner.displayName, {
+    ...SCOUT_SHEET,
+    inventory: SCOUT_INVENTORY,
+    spellcasting: {
+      class: 'Wizard', ability: 'intelligence', slots: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: i === 0 ? 2 : 0, expended: 0 }])),
+      spells: [
+        ...(await scoutSpellRows(tx, campaignId, gmId)),
+        { name: PRACTICE_CONCENTRATION, level: 1, ritual: false, concentration: true, prepared: true },
+      ],
+    },
+    concentration: { spell: PRACTICE_CONCENTRATION, startedAt: new Date().toISOString() },
+  }));
+  const found = await tx.character.findMany({ where: { campaignId, name: PRACTICE_SCOUT_NAME, userId: { in: [ownerId, gmId] } }, select: { id: true, userId: true } });
+  const existing = found.find((c) => c.userId === ownerId) ?? found[0];
+  if (existing) {
+    await tx.character.update({ where: { id: existing.id }, data: { userId: ownerId, npc: !playerId, data: sheet, gameSystem: 'FIFTH_EDITION' } });
+    if (existing.userId !== ownerId) {
+      await removeFromMemberCharacters(tx, existing.userId, campaignId, existing.id);
+      await addToMemberCharacters(tx, ownerId, campaignId, existing.id);
+    }
+    return existing.id;
+  }
+  const fields = CreateCharacterSchema.parse({ name: PRACTICE_SCOUT_NAME, gameSystem: 'FIFTH_EDITION', campaignId });
+  const made = await tx.character.create({
+    data: { userId: ownerId, name: fields.name, data: sheet, gameSystem: 'FIFTH_EDITION', campaignId, tokenImageUrl: null, npc: !playerId },
+    select: { id: true },
+  });
+  await addToMemberCharacters(tx, ownerId, campaignId, made.id);
+  return made.id;
+}
+
+/** The courtyard's tokens with the Scout bound to Practice Scout, and to `playerId` when there is one. */
+function linkScout(tokens: Token[], characterId: string, playerId: string | null): Token[] {
+  const scout = tokens.find((t) => t.name === 'Scout');
+  if (!scout) throw new PracticeContentError('The courtyard lacks the Scout');
+  const linked: Token = { ...scout, characterId, controlledBy: playerId, hp: { current: SCOUT_HP, max: SCOUT_HP, temp: 0 } };
+  const shapes = validateTokenShapes(linked);
+  if (!shapes.ok) throw new PracticeContentError(`Practice token Scout: ${shapes.message}`);
+  return tokens.map((t) => (t.id === scout.id ? linked : t));
+}
+
 /**
  * Write the content into a campaign that has none: the courtyard (made
  * current), the wilds and the scene template with their spell areas and
@@ -674,7 +820,8 @@ async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gm
  */
 async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gmId: string, assets: Record<PictureKey, string>): Promise<string> {
   const gm = await tx.user.findUniqueOrThrow({ where: { id: gmId }, select: { displayName: true } });
-  const sheet = toJson(heroSheet(gm.displayName, await writeLibrary(tx, campaignId, gmId)));
+  const linked = await writeLibrary(tx, campaignId, gmId);
+  const sheet = toJson(checkedSheet(PRACTICE_CHARACTER_NAME, gm.displayName, { ...HERO_SHEET, inventory: [...linked.inventory, HERO_WEAPON], spellcasting: { spells: linked.spells } }));
   let hero = await tx.character.findFirst({ where: { campaignId, userId: gmId, name: PRACTICE_CHARACTER_NAME }, select: { id: true } });
   if (hero) {
     await tx.character.update({ where: { id: hero.id }, data: { data: sheet, gameSystem: 'FIFTH_EDITION' } });
@@ -694,7 +841,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   });
 
   // Wolf and Skeleton show the stat block of the instance's creature of the same name, the SRD one first,
-  // else one imported for the whole instance; without either they stay plain tokens.
+  // else one imported for the whole instance; without either the seed's own (PRACTICE_STAT_BLOCKS).
   const found = await tx.creatureTemplate.findMany({
     where: { name: { in: PRACTICE_CREATURES }, campaignId: null },
     select: { id: true, name: true, source: true, statBlock: true },
@@ -708,12 +855,13 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   try {
     courtyard = preparePracticeMap(assets.map, creatures);
   } catch (err) {
-    // A stat block the token checks refuse: the practice map is made with plain tokens instead.
+    // A stat block of the instance's that the token checks refuse: the seed's own instead.
     if (!(err instanceof PracticeContentError) || Object.keys(creatures).length === 0) throw err;
     courtyard = preparePracticeMap(assets.map);
   }
-  // The Scout goes to the first player, so the player tour's token step finds a token of theirs on the current map.
-  if (player) courtyard.data.tokens = giveToken(courtyard.data.tokens as unknown as Token[], 'Scout', player.userId) as unknown as Prisma.InputJsonValue;
+  // The Scout is the practice player's character, and theirs on the current map, for the player tour's steps.
+  const scoutId = await writeScout(tx, campaignId, gmId, player?.userId ?? null);
+  courtyard.data.tokens = linkScout(courtyard.data.tokens as unknown as Token[], scoutId, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const wilds = prepareChecked(wildsSource(assets.wilds), [assets.wilds]);
   wilds.data.tokens = linkWildsTokens(wilds.data.tokens as unknown as Token[], hero.id, player?.userId ?? null) as unknown as Prisma.InputJsonValue;
   const template = prepareChecked(templateSource(assets.wilds), [assets.wilds]);
@@ -838,11 +986,33 @@ export async function openPracticeCampaign(userId: string): Promise<{ campaignId
 export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reason: 'not-found' | 'not-practice' };
 
 /**
+ * End every effect of the campaign and every concentration its sheets hold,
+ * by the paths a table's own end takes, so what they set goes with them:
+ * conditions, a changed form, control handed over. No end hook runs (Haste's
+ * lethargy would be a new effect). Before the content is written again, which
+ * gives Practice Scout its concentration anew; seedPracticeTable then puts the
+ * running effect on.
+ */
+async function endAllEffects(campaignId: string): Promise<void> {
+  const ended: EndedRow[] = [];
+  const count = await endRows(prisma, { campaignId }, ended);
+  await clearEffectConditions(ended, { endHooks: false, spellOver: true });
+  // A spell held with no effect to it: its areas go with the maps.
+  const characters = await prisma.character.findMany({ where: { campaignId }, select: { id: true, data: true } });
+  for (const { id, data } of characters) {
+    if (!(data as { concentration?: unknown } | null)?.concentration) continue;
+    const { character } = await endConcentrationOf(campaignId, { characterId: id }, (sheet) => !!(sheet as { concentration?: unknown } | null)?.concentration);
+    await emitCharacterUpdated(campaignId, character, { characterId: id, userId: character.userId, tokensChanged: false });
+  }
+  if (count > 0) await resendEffects(campaignId);
+}
+
+/**
  * Put a practice campaign back as it was made. Its maps go, and with them
  * their drawings, spell areas and explored memory; its notes, gallery,
  * token templates, own items and spells and ended sessions go (a session still open stays); its
  * dice history is cleared (the watermark the dice panel's clear sets) and
- * its chat deleted; the atmosphere is set again. The members, their characters and the campaign's
+ * its chat, attacks and casts deleted and its effects ended (endAllEffects); the atmosphere is set again. The members, their characters and the campaign's
  * own pictures and document stay, the document's text put back; the sample
  * character's sheet is put back, or the character made again if it was
  * deleted. The initiative order, chat and dice log are the caller's to set
@@ -871,6 +1041,7 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
   const stored: StoredPicture[] = [];
   try {
     for (const key of PICTURE_KEYS) if (!kept[key]) stored.push(await storePicture(key, campaignId, gmId));
+    await endAllEffects(campaignId);
     const outcome = await prisma.$transaction(async (tx): Promise<ResetOutcome> => {
       // Under the campaign's row lock, which making a map current and deleting one also take.
       const [row] = await tx.$queryRaw<Array<{ isPractice: boolean }>>`SELECT "isPractice" FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
@@ -886,6 +1057,8 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       await tx.spellTemplate.deleteMany({ where: { campaignId } });
       // The chat goes, so seedPracticeTable's messages are not doubled.
       await tx.message.deleteMany({ where: { campaignId } });
+      // Attacks and casts outlive their map too: one not yet applied would still wait on the table.
+      await tx.combatEvent.deleteMany({ where: { campaignId } });
       // A session still open (running or paused) stays, so the campaign's status keeps matching it.
       await tx.session.deleteMany({ where: { campaignId, endedAt: { not: null } } });
       if (handbook) await tx.asset.update({ where: { id: handbook.id }, data: { fileSize: handbookText?.length ?? 0, name: PICTURES.handbook.name } });
@@ -972,6 +1145,14 @@ export async function seedPracticeTable(io: Server, campaignId: string, gmId: st
     refused(`${name}'s initiative`, await setInitiative(io, gm, { tokenId: id, mapId: map.id, value }));
   }
   refused('Starting the fight', await startCombat(io, gm));
+
+  // Practice Scout's concentration, on the Warden.
+  const scoutId = tokens.find((t) => t.name === 'Scout')?.characterId;
+  const effect = srdSpellEffect(PRACTICE_CONCENTRATION);
+  if (!scoutId || !effect) throw new PracticeContentError('The practice concentration has no caster or no effect');
+  refused('The practice concentration', await applyEffect(io, gm, EffectApplySchema.parse({
+    targets: [{ tokenId: tokenId('Warden') }], effect, sourceCharacterId: scoutId, clockTokenId: tokenId('Scout'), concentration: true,
+  })));
 
   await sendSystemMessage(campaignId, 'Practice campaign ready: a fight has started in the courtyard.');
   const player = await prisma.campaignMembership.findFirst({

@@ -22,10 +22,14 @@ import { validateTokenShapes } from '../../validators/tokens';
 import { WallSegmentsArraySchema, LightSourcesArraySchema } from '../../validators/walls';
 import { ImportFogSchema, CampaignSettingsSchema } from '../../validators/campaignImport';
 import { validateCharacterData } from '../../validators/game-systems';
+import { deriveAttacks } from '../../utils/rules/effects/attacks';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { EffectApplySchema } from '../../validators/effects';
+import { applyEffect } from '../../services/effects';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
-import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME } from '../../services/practiceCampaign';
+import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME, PRACTICE_SCOUT_NAME, PRACTICE_ZONE_LABEL, PRACTICE_CONCENTRATION } from '../../services/practiceCampaign';
 
 jest.setTimeout(60000);
 
@@ -129,8 +133,9 @@ describe('POST /api/campaigns/practice', () => {
     expect(fog.revealed[10 * 24 + 5]).toBe(true);
     expect(fog.revealed[13 * 24 + 20]).toBe(false);
     // One spell area of each element, named after it, for everyone, the GM's.
-    expect(map.areas.map((a) => a.element).sort()).toEqual(['acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder', 'water']);
-    expect(map.areas.every((a) => a.audience === 'ALL' && a.authorId === gm.id && a.animated && a.label?.toLowerCase() === a.element)).toBe(true);
+    const elements = map.areas.filter((a) => a.label !== PRACTICE_ZONE_LABEL);
+    expect(elements.map((a) => a.element).sort()).toEqual(['acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder', 'water']);
+    expect(elements.every((a) => a.audience === 'ALL' && a.authorId === gm.id && a.animated && a.label?.toLowerCase() === a.element)).toBe(true);
 
     // The four pictures and the document are stored files of the campaign: two maps' pictures, two in the gallery.
     expect(campaign.assets).toHaveLength(6);
@@ -143,12 +148,13 @@ describe('POST /api/campaigns/practice', () => {
     ]);
     expect(campaign.personalNotes).toEqual([expect.objectContaining({ userId: gm.id, title: PRACTICE_NOTE_TITLE })]);
 
-    expect(campaign.characters).toHaveLength(1);
-    const hero = campaign.characters[0];
+    expect(campaign.characters).toHaveLength(2);
+    const hero = campaign.characters.find((c) => c.name === PRACTICE_CHARACTER_NAME)!;
+    const scout = campaign.characters.find((c) => c.name === PRACTICE_SCOUT_NAME)!;
     expect(hero).toMatchObject({ name: PRACTICE_CHARACTER_NAME, userId: gm.id, gameSystem: 'FIFTH_EDITION' });
     expect(validateCharacterData('FIFTH_EDITION', hero.data)).toMatchObject({ success: true });
     expect(hero.data).toMatchObject({ darkvisionFeet: 60 });
-    expect(campaign.memberships).toEqual([expect.objectContaining({ userId: gm.id, role: 'GM', characterIds: [hero.id] })]);
+    expect(campaign.memberships).toEqual([expect.objectContaining({ userId: gm.id, role: 'GM', characterIds: [hero.id, scout.id] })]);
 
     // And the routes read it back as any campaign.
     expect((await gm.agent.get(`/api/campaigns/${campaign.id}`)).body.campaign.isPractice).toBe(true);
@@ -169,21 +175,23 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
       const named = (name: string) => tokens.find((t) => t.name === name)!;
       expect(named('Wolf')).toMatchObject({ creatureTemplateId: wolf.id, statBlock: expect.objectContaining({ ac: 13, challengeRating: '1/4' }) });
       expect(validateTokenShapes(named('Wolf'))).toMatchObject({ ok: true });
-      // No SRD Skeleton here: it stays a plain token.
-      expect(named('Skeleton').statBlock ?? null).toBeNull();
+      // No Skeleton here: it carries the seed's own block, linked to no creature.
+      expect(named('Skeleton').statBlock).toMatchObject({ ac: 13, hpMax: 13 });
+      expect(named('Skeleton').creatureTemplateId).toBeUndefined();
     } finally {
       await prisma.creatureTemplate.deleteMany({ where: { id: { in: [wolf.id, imported.id] } } });
     }
   });
 
-  it('makes plain tokens when an SRD creature has a stat block the token checks refuse', async () => {
+  it('uses its own stat block when an SRD creature has one the token checks refuse', async () => {
     const skeleton = await prisma.creatureTemplate.create({ data: { name: 'Skeleton', source: 'srd', statBlock: { ac: 'not a number' } } });
     try {
       const gm = await signIn('Practice Bad Creature');
       const res = await gm.agent.post('/api/campaigns/practice');
       expect(res.status).toBe(201);
       const tokens = courtyardOf(await contentOf(res.body.campaign.id)).tokens as Array<Record<string, unknown>>;
-      expect(tokens.find((t) => t.name === 'Skeleton')!.statBlock ?? null).toBeNull();
+      expect(tokens.find((t) => t.name === 'Skeleton')!.statBlock).toMatchObject({ ac: 13, hpMax: 13 });
+      expect(tokens.find((t) => t.name === 'Skeleton')!.creatureTemplateId).toBeUndefined();
     } finally {
       await prisma.creatureTemplate.delete({ where: { id: skeleton.id } });
     }
@@ -194,6 +202,8 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     const player = await signIn('Practice Reset Player');
     const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
     const before = await contentOf(campaignId);
+    const heroId = before.characters.find((c) => c.name === PRACTICE_CHARACTER_NAME)!.id;
+    const scoutId = before.characters.find((c) => c.name === PRACTICE_SCOUT_NAME)!.id;
 
     // A player with a character of their own, a spell area, a note of theirs, a second map, an initiative order.
     await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
@@ -204,8 +214,10 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     await prisma.map.update({ where: { id: courtyardOf(before).id }, data: { gridColor: '#ffffff', gridOpacity: 1, gridLineWidth: 3 } });
     await prisma.personalNote.create({ data: { userId: player.id, campaignId, title: 'Mine', content: '' } });
     await prisma.map.create({ data: { campaignId, name: 'Extra', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
-    await prisma.character.update({ where: { id: before.characters[0].id }, data: { data: { characterName: 'Changed' } } });
+    await prisma.character.update({ where: { id: heroId }, data: { data: { characterName: 'Changed' } } });
     setState(campaignId, { active: true, round: 3, currentTokenId: 'gone', combatants: [] });
+    // An attack nobody applied yet.
+    await prisma.combatEvent.create({ data: { campaignId, data: {} } });
 
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`);
     expect(res.status).toBe(200);
@@ -218,7 +230,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(sketch.shownAt).toEqual({ [player.id]: expect.any(String) });
     expect(after.currentMapId).toBe(res.body.mapId);
     // The area added is gone; the practice areas are made again.
-    expect(courtyardOf(after).areas.map((a) => a.shape)).toEqual(Array(11).fill('sphere'));
+    expect(courtyardOf(after).areas.map((a) => a.shape).sort()).toEqual(['cube', ...Array(11).fill('sphere')]);
     expect(courtyardOf(after)).toMatchObject({ gridColor: '#000000', gridOpacity: 0.4, gridLineWidth: 2 });
     expect(after.personalNotes.map((n) => n.title)).toEqual([PRACTICE_NOTE_TITLE]);
     expect(after.galleryPictures).toHaveLength(2);
@@ -229,14 +241,60 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(order.combatants.every((c) => c.mapId === res.body.mapId)).toBe(true);
     expect(order.currentTokenId).toBe(order.combatants[0].tokenId);
     expect(after.rollHistoryClearedAt).not.toBeNull();
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(0);
 
     // Members and their characters stay; the sample character is put back, not made twice.
     expect(after.memberships.map((m) => m.userId).sort()).toEqual([gm.id, player.id].sort());
-    expect(after.characters.map((c) => c.id).sort()).toEqual([before.characters[0].id, own.id].sort());
+    expect(after.characters.map((c) => c.id).sort()).toEqual([heroId, scoutId, own.id].sort());
     expect(after.characters.find((c) => c.id === own.id)!.data).toEqual({ mine: true });
-    expect(after.characters.find((c) => c.id === before.characters[0].id)!.data).toMatchObject({ darkvisionFeet: 60 });
+    expect(after.characters.find((c) => c.id === heroId)!.data).toMatchObject({ darkvisionFeet: 60 });
     // The pictures are used again, not stored anew.
     expect(after.assets.map((a) => a.id).sort()).toEqual(before.assets.map((a) => a.id).sort());
+  });
+
+  describe('effects a reset ends', () => {
+    type Held = { conditions?: string[]; concentration?: unknown };
+    const dataOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as Held;
+    /** A practice campaign, its DM, and two characters of a member's own, who keep their sheets through a reset. */
+    const table = async (name: string) => {
+      const gm = await signIn(`${name} DM`);
+      const player = await signIn(`${name} Player`);
+      const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+      await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+      const own = (label: string, data: object = {}) =>
+        prisma.character.create({ data: { userId: player.id, campaignId, name: label, data, gameSystem: 'FIFTH_EDITION' } });
+      const reset = async () => expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(200);
+      return { member: { campaignId, userId: gm.id, role: 'GM' }, campaignId, own, reset };
+    };
+
+    it('takes a condition off a member’s own character, and ends the concentration that held it', async () => {
+      const { member, campaignId, own, reset } = await table('Practice Held');
+      const caster = await own('Own Caster', { concentration: { spell: 'Hold Person', startedAt: new Date().toISOString() } });
+      const held = await own('Own Held');
+      const applied = await applyEffect(io, member, EffectApplySchema.parse({
+        targets: [{ characterId: held.id }], effect: srdSpellEffect('Hold Person'), sourceCharacterId: caster.id, concentration: true,
+      }));
+      expect(applied).toMatchObject({ ok: true });
+      expect((await dataOf(held.id)).conditions).toEqual(['paralyzed']);
+
+      await reset();
+
+      expect((await dataOf(held.id)).conditions ?? []).toEqual([]);
+      expect((await dataOf(caster.id)).concentration ?? null).toBeNull();
+      expect(await prisma.activeEffect.count({ where: { campaignId, OR: [{ targetCharacterId: held.id }, { concentrationOf: caster.id }] } })).toBe(0);
+    });
+
+    it('ends a spell a member’s own character holds with no effect to it, and runs the practice one again', async () => {
+      const { campaignId, own, reset } = await table('Practice Held Alone');
+      const caster = await own('Own Caster', { concentration: { spell: 'Fog Cloud', startedAt: new Date().toISOString() } });
+
+      await reset();
+
+      expect((await dataOf(caster.id)).concentration ?? null).toBeNull();
+      const scout = await prisma.character.findFirstOrThrow({ where: { campaignId, name: PRACTICE_SCOUT_NAME } });
+      expect((scout.data as Held).concentration).toMatchObject({ spell: PRACTICE_CONCENTRATION });
+      expect(await prisma.activeEffect.findMany({ where: { campaignId } })).toEqual([expect.objectContaining({ concentrationOf: scout.id })]);
+    });
   });
 
   it('refuses a campaign that is not a practice campaign and changes nothing', async () => {
@@ -261,6 +319,73 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
 
     expect((await player.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(403);
     expect(await contentOf(campaignId)).toEqual(before);
+  });
+});
+
+describe('what the tour has a task for', () => {
+  type Sheet = { spellcasting?: { spells?: Array<{ name: string; librarySpellId?: string }> }; concentration?: { spell: string } };
+  const scoutOf = async (campaignId: string) => {
+    const character = await prisma.character.findFirstOrThrow({ where: { campaignId, name: PRACTICE_SCOUT_NAME } });
+    return { character, sheet: character.data as Sheet };
+  };
+  const attacksOf = (data: unknown) => deriveAttacks(data, []).map((a) => a.name);
+
+  it('gives the practice player a character with a weapon, an attack spell and a spell with an area, and keeps one of each across resets', async () => {
+    const gm = await signIn('Practice Tasks DM');
+    const player = await signIn('Practice Tasks Player');
+    const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+    // Before a player joins it is the DM's, so the DM's tasks can be done alone.
+    const first = await scoutOf(campaignId);
+    expect(first.character).toMatchObject({ userId: gm.id, npc: true });
+
+    await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    for (let i = 0; i < 2; i++) expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`)).status).toBe(200);
+
+    const { character, sheet } = await scoutOf(campaignId);
+    expect(character).toMatchObject({ id: first.character.id, userId: player.id, npc: false, gameSystem: 'FIFTH_EDITION' });
+    expect(await prisma.character.count({ where: { campaignId, name: PRACTICE_SCOUT_NAME } })).toBe(1);
+    const members = await prisma.campaignMembership.findMany({ where: { campaignId } });
+    expect(members.find((m) => m.userId === player.id)!.characterIds).toEqual([character.id]);
+    expect(members.find((m) => m.userId === gm.id)!.characterIds).not.toContain(character.id);
+    expect(validateCharacterData('FIFTH_EDITION', character.data)).toMatchObject({ success: true });
+    expect(attacksOf(character.data)).toContain('Shortbow');
+
+    const linked = await prisma.spellTemplate.findMany({ where: { id: { in: sheet.spellcasting!.spells!.flatMap((s) => s.librarySpellId ?? []) } } });
+    expect(linked.find((s) => s.name === 'Fire Bolt')).toMatchObject({ level: 0, attackType: 'ranged', damage: '1d10 fire' });
+    expect(linked.find((s) => s.name === 'Burning Hands')).toMatchObject({ level: 1, saveAbility: 'dexterity', damage: '3d6 fire', area: { shape: 'cone', sizeFt: 15 } });
+
+    const campaign = await contentOf(campaignId);
+    const courtyard = courtyardOf(campaign);
+    const tokens = courtyard.tokens as unknown as Array<Record<string, unknown>>;
+    const named = (name: string) => tokens.find((t) => t.name === name)!;
+    expect(named('Scout')).toMatchObject({ characterId: character.id, controlledBy: player.id, hp: { current: 8, max: 8, temp: 0 } });
+    expect(named('Wolf').statBlock).toMatchObject({ actions: [expect.objectContaining({ name: 'Bite' })] });
+    expect(named('Skeleton').statBlock).toMatchObject({ ac: 13 });
+
+    // One zone, and one running effect that Practice Scout concentrates on.
+    expect(courtyard.areas.filter((a) => a.label === PRACTICE_ZONE_LABEL)).toEqual([
+      expect.objectContaining({ difficultTerrain: true, condition: 'prone', saveAbility: 'dex', remainingRounds: 10, concentrationOf: null }),
+    ]);
+    expect(sheet.concentration).toMatchObject({ spell: PRACTICE_CONCENTRATION });
+    expect(await prisma.activeEffect.findMany({ where: { campaignId } })).toEqual([
+      expect.objectContaining({ targetTokenId: named('Warden').id, sourceCharacterId: character.id, concentrationOf: character.id, pending: false }),
+    ]);
+
+    const hero = campaign.characters.find((c) => c.name === PRACTICE_CHARACTER_NAME)!;
+    expect(attacksOf(hero.data)).toContain('Battleaxe');
+  });
+
+  it('links the SRD spells of the instance where it has them, rather than making its own', async () => {
+    const srd = await prisma.spellTemplate.create({ data: { name: 'Fire Bolt', source: 'srd', gameSystem: 'FIFTH_EDITION', level: 0, school: 'Evocation', description: 'A mote of fire.' } });
+    try {
+      const gm = await signIn('Practice SRD Spells');
+      const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+      const { sheet } = await scoutOf(campaignId);
+      expect(sheet.spellcasting!.spells!.find((s) => s.name === 'Fire Bolt')!.librarySpellId).toBe(srd.id);
+      expect((await prisma.spellTemplate.findMany({ where: { campaignId } })).map((s) => s.name)).not.toContain('Fire Bolt');
+    } finally {
+      await prisma.spellTemplate.delete({ where: { id: srd.id } });
+    }
   });
 });
 

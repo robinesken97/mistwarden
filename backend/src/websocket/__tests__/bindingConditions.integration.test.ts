@@ -179,8 +179,10 @@ describe('a character at 0 hit points', () => {
     }],
     ['a natural 20 accepted from its proposal', async () => { await automation({ effects: 'auto', deathSaves: 'suggest' }); await damage(cleric, 20); }, async () => {
       player.emit('deathSave.roll', { characterId: cleric, result: 20 });
-      await until('the proposal', async () => (await prisma.deathSaveProposal.count({ where: { characterId: cleric } })) > 0);
-      const { id } = await prisma.deathSaveProposal.findFirstOrThrow({ where: { characterId: cleric } });
+      // A row without its d20 holds the roll's place while it is rolled (services/deathSaveProposals.ts holdRoll) and cannot be accepted.
+      const rolled = { characterId: cleric, step: { path: ['d20'], equals: 20 } };
+      await until('the proposal', async () => (await prisma.deathSaveProposal.count({ where: rolled })) > 0);
+      const { id } = await prisma.deathSaveProposal.findFirstOrThrow({ where: rolled });
       player.emit('deathSave.accept', { characterId: cleric, proposalId: id });
       await until('1 hit point', async () => (await stored()).hp.current === 1);
       await quiet();
