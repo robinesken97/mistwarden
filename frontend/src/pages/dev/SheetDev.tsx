@@ -1,13 +1,14 @@
 // Added for Mistwarden on 2026-12-23.
 // /dev/sheet: the new sheet (components/sheet) with sample characters. ?only=aldric,fighter,level1,down,long
 // &press=Use Healer's Kit on someone presses what has that name once the row is open, several one after another (&press=More for Club&press=Change curse).
-// &w=384&h=772&tab=spells&open=Fireball&theme=<id>. Each 5d slice adds its samples in ./sheet (part.ts), not here.
+// &w=384&h=772&tab=spells&open=Fireball&theme=<id>. &compact draws the menus as the phone's sheets. Each 5d slice adds its samples in ./sheet (part.ts), not here.
 
 import type { ComponentProps } from 'react';
 import { recordRiderUses, type RiderSpend } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
@@ -126,6 +127,7 @@ export default function SheetDev() {
   }, []);
   return (
     <WebSocketContext.Provider value={FAKE_SOCKET}>
+    <LayoutProvider compact={Q.has('compact')}>
     <div className="flex min-h-page flex-wrap items-start gap-6 bg-canvas sm:p-4" data-ready={ready}>
       {CASES.filter((c) => !ONLY || ONLY.includes(c.id)).map(({ id, title, character, content, props }) => (
         <section key={id} data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
@@ -136,6 +138,7 @@ export default function SheetDev() {
         </section>
       ))}
     </div>
+    </LayoutProvider>
     </WebSocketContext.Provider>
   );
 }

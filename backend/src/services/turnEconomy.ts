@@ -84,13 +84,13 @@ import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
-import { applyEffect, seenBy, endRows, mayName, sendEffectsState, type EffectMember } from './effects';
-import { secretConditions, takeOffCondition } from './effectConditions';
+import { applyEffect, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
-import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, sheetConditions } from '../utils/sheetConditions';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
-import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
+import { readMovers, turnSpeed, type CreatureSpeeds } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { d20Ruling, skillCheck, type D20Ruling } from './effectClock';
@@ -156,7 +156,7 @@ export function surpriseRefusal(entry: { surprised?: true } | undefined, rules: 
 /**
  * Why a creature can take no action, bonus action or reaction and start no contest now, or null (SRD 5.1, Incapacitated;
  * a condition that incapacitates says so itself): its token's and its sheet's conditions, or a sheet at 0 hit points or dead of exhaustion. A
- * player is refused (`refusal`), and not told a condition only the DM knows of (effectConditions.ts secretConditions);
+ * player is refused (`refusal`), and not told a condition only the DM sees (marked so on its token or sheet);
  * the DM acts all the same and is only told (`warning`). An end of turn, a saving throw and a death save are no actions
  * and never ask here, nor does standing up: a speed of 0 decides that. A creature's form that takes no actions (mist:
  * utils/creatureForms.ts) counts too, and is named to the DM alone.
@@ -172,8 +172,7 @@ export async function incapacitatedRefusal(campaignId: string, role: string | un
   if (!why && !down && !dead) return {};
   const said = (reason: string | null) => (reason ? `${reason}: no actions` : down ? 'At 0 hit points: no actions' : dead ? 'Dead: no actions' : 'It cannot act now');
   if (role === 'GM') return { warning: said(why) };
-  const held = [...await heldEffectsOn(prisma, campaignId, { tokenId: token.id }), ...(token.characterId ? await heldEffectsOn(prisma, campaignId, { characterId: token.characterId }) : [])];
-  const secret = secretConditions(held, token.hiddenConditions);
+  const secret = new Set([...(token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()), ...hiddenSheetConditions(sheet)]);
   return { refusal: said(incapacitating(conditions.filter((c) => !secret.has(c.trim().toLowerCase())))) };
 }
 
@@ -435,14 +434,21 @@ export function isProne(token: Token): boolean {
 async function standUp(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings): Promise<Outcome<{ economy: TurnEconomy }>> {
   if (!isProne(token)) return refuse('The creature is not prone');
   const counted = movementRule(settings.automation) === 'auto';
-  const speeds = counted ? (await speedsOfTokens(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
+  const mover = counted ? (await readMovers(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
-    if (!speeds) return null;
+    if (!mover) return null;
     // Half the walking speed, out of what the best speed leaves: a flyer stands and flies on (SRD 5.1, Using Different Speeds).
-    const best = turnSpeed(speeds, undefined);
-    const speed = standUpSpeedFt(speeds.walk, best);
-    if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
-    return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    const stand = (speeds: CreatureSpeeds) => {
+      const best = turnSpeed(speeds, undefined);
+      const speed = standUpSpeedFt(speeds.walk, best);
+      if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
+      return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    };
+    const stood = stand(mover.speeds);
+    if (typeof stood !== 'string' || actor.role === 'GM') return stood;
+    // A player reads the refusal that follows from what they know; where none does, no more than that.
+    const known = stand(mover.told.speeds);
+    return typeof known === 'string' ? known : 'It cannot stand up now';
   });
   if (!changed.ok) return changed;
   await resendInitiativeState(io, actor.campaignId);
@@ -510,7 +516,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
   // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
   if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
-  const speeds = counted && dropsDash ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
+  const mover = counted && dropsDash ? (await readMovers(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
   let ki: true | undefined;
   // A tapped bonus action field still frees its slot where the move has to stand (walked with): kept on record, no ki back.
   const stands = (e: TurnEconomy, refusal: string) => (undo && 'slot' in undo && undo.slot ? { ...e, bonus: false, taken: keptMoves(e.taken!, { bonus: false }) } : refusal);
@@ -522,10 +528,14 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
     ({ ki } = back);
     const next: TurnEconomy = { ...clearedByHand(back.economy, patch), ...patch };
-    const speed = speeds && e.dashed ? turnSpeed(speeds, undefined) : null;
-    if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) {
+    const needed = (speeds: CreatureSpeeds) => {
+      const speed = turnSpeed(speeds, undefined);
+      return speed !== null && next.movementFt > movementBudgetFt(speed, next);
+    };
+    if (mover && e.dashed && needed(mover.speeds)) {
       ki = undefined;
-      return stands(e, 'Already moved with it');
+      // A player whose own numbers would let it go back reads no more than that it cannot.
+      return stands(e, actor.role === 'GM' || needed(mover.told.speeds) ? 'Already moved with it' : 'It cannot be taken back now');
     }
     if (!next.dashed) delete next.dashes;
     if (next.taken) next.taken = keptMoves(next.taken, patch);

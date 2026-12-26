@@ -29,6 +29,8 @@ const api = vi.hoisted(() => ({
   giveItem: vi.fn(),
   getCampaignCharacters: vi.fn(),
   getCampaignSources: vi.fn(),
+  getItemSeedStatus: vi.fn(),
+  seedSrdItems: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -64,10 +66,29 @@ const pick = (name: string, label: string) => {
 beforeEach(() => {
   vi.clearAllMocks();
   ctx.trackEncumbrance = undefined;
+  api.getItemSeedStatus.mockResolvedValue({ srdCount: 0, seedInProgress: false, canSeed: false });
   api.getCampaignSources.mockResolvedValue({ edition: '2014', sources: [{ tag: 'custom:vault', name: 'The Vault Of Odds' }] });
 });
 
 describe('Library › Items', () => {
+  it.each([[0, 'Import SRD items'], [400, 'Update SRD items']])('offers an administrator, with %i SRD items there, "%s" beside New item, and says what it did', async (srdCount, label) => {
+    api.getItemSeedStatus.mockResolvedValue({ srdCount, seedInProgress: false, canSeed: true });
+    api.seedSrdItems.mockResolvedValue({ fetched: 400, created: 2, updated: 3, unchanged: 395, rejected: 0, skipped: 0 });
+    renderLibrary([]);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add or import' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: label }));
+
+    expect(await screen.findByText('Imported the SRD items: 2 new, 3 brought up to date.')).toBeInTheDocument();
+  });
+
+  it('offers anyone else New item alone', async () => {
+    renderLibrary([LANTERN]);
+    await rowOf('Ferry Lantern');
+    expect(screen.getByRole('button', { name: 'New item' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add or import' })).not.toBeInTheDocument();
+  });
+
   it('lists each item with its kind first, then weight, price and "Hidden"; the facts and the source only once open', async () => {
     renderLibrary([LANTERN, item({ id: 'c2', name: 'Sealed Letter', campaignId: 'campaign-1', kind: 'trade', costCp: null, weightLb: null, hidden: true }), item({ id: 'i2', name: 'Moon Charm', kind: 'wondrous', rarity: 'uncommon', requiresAttunement: true, source: 'custom:vault', costCp: 1_250_000 })]);
     const letter = await rowOf('Sealed Letter');

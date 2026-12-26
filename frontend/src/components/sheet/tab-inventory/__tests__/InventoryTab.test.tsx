@@ -97,6 +97,13 @@ describe('Inventory tab', () => {
     expect(screen.queryByRole('button', { name: 'Pact weapon: Longbow' })).toBeNull();
   });
 
+  it('marks Versatile with the symbol it has everywhere, the two arrows', () => {
+    const panel = show({ data: { inventory: [{ name: 'Quarterstaff', equipped: true, kind: 'weapon', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'] }] } });
+    open('Quarterstaff');
+    expect(panel.querySelector('svg.lucide-arrow-left-right')).not.toBeNull();
+    expect(panel.querySelector('svg.lucide-hand')).toBeNull();
+  });
+
   it('leaves weight out where the campaign does not track it', () => {
     expect(show({ track: false }).textContent).not.toMatch(/\d lb/);
   });

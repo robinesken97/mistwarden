@@ -41,6 +41,7 @@ import { alwaysPicks } from '@/utils/featureBlocks';
 import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { attackFits, type HitItem } from '@/utils/rules/effects/attacks';
+import { ammoWeapon, spendAmmunition } from '@/utils/rules/itemUse';
 import { levelName, riderUsed, ownTurnRider, spendsOnCast, spendsPact } from '@/utils/sheetMechanics';
 import { classPicture, itemDisplayName, smiteIcon, spellSymbol } from '@/utils/libraryRowContent';
 import { choiceSymbol } from '@/utils/optionIcons';
@@ -89,7 +90,7 @@ export interface AttackBlockProps {
   reckless?: { on: boolean; held: boolean; refused: string | null; set: (on: boolean) => void };
   sheet?: FifthEditionCharacterData;
   hints?: string[];
-  live?: Pick<SheetLive, 'recordRiders' | 'resetRider' | 'takeBackRider' | 'slotsOnCast'>;
+  live?: Pick<SheetLive, 'recordRiders' | 'resetRider' | 'takeBackRider' | 'slotsOnCast' | 'ammoCharges'>;
   turnKey: string | null;
   othersTurn: boolean;
   targetType?: string;
@@ -429,6 +430,10 @@ export default function AttackBlock(p: AttackBlockProps) {
     ...attackLine(attack).filter((part) => !open || (part !== `Melee ${attack.range} ft` && part !== `Ranged ${attack.range} ft`)),
     ...(p.variant ? [p.variant.fact] : []),
   ];
+  // Said before the roll, as other missing things are; the attack is rolled all the same (SRD 5.1, Ammunition).
+  const ammo = live && live.ammoCharges !== 'manual' && sheet ? ammoWeapon(sheet, attack.name, attack.properties) : null;
+  const shot = ammo && spendAmmunition(sheet?.inventory ?? [], ammo);
+  if (shot?.ok && shot.index === null) parts.push(<span key="ammo" className="text-warning-ink">{shot.warning}</span>);
   const prose = [attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ');
   const active = [...shown.filter(isOn), ...optionRiders];
   const details: SheetDetails = {

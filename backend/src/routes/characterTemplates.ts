@@ -29,6 +29,7 @@ import {
   sheetWithoutPlayerName,
 } from '../validators/game-systems';
 import { sheetWithoutGmNotes } from '../utils/gmNotes';
+import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import {
   CreateCharacterTemplateSchema,
@@ -205,7 +206,8 @@ function validateSheet(
     };
   }
 
-  const sent = sheetAsSent(gameSystem, data || {});
+  // The conditions only the DM saw go while the sheet still says which they are: validation drops the marks.
+  const sent = sheetWithoutHiddenConditions(sheetAsSent(gameSystem, data || {}));
   const result = validateCharacterData(gameSystem, migrateLegacySheetFields(gameSystem, sent));
   if (result.success) {
     const sheet = sheetWithoutConversionRecord(gameSystem, result.data);

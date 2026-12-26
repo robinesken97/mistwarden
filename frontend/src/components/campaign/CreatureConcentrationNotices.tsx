@@ -12,6 +12,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { ConcentrationResultEvent, CreatureConcentrationResultEvent } from '@/types';
 import { ConcentrationHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import type { ConcentrationCheck } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { concentrationCheckOf } from '@/components/character/useConcentrationSave';
 import { FoldingNotice } from '@/components/ui/PromptCard';
 import StateIcon from '@/components/ui/StateIcon';
 import { concentrationMode } from '@/utils/sheetMechanics';
@@ -23,30 +24,41 @@ export default function CreatureConcentrationNotices() {
   const mode = concentrationMode(useOptionalCampaign()?.campaign?.automation as Parameters<typeof concentrationMode>[0]);
   const tokens = useGameStore((s) => s.tokens);
   const mapId = useGameStore((s) => s.tokensMapId);
-  /** The last save's result of each creature, until it is closed. */
-  const [results, setResults] = useState<Record<string, ConcentrationCheck>>({});
+  /** The last save's result of each creature, until it is closed or it concentrates anew. `of`: when the one it was for began. */
+  const [results, setResults] = useState<Record<string, ConcentrationCheck & { of?: string }>>({});
 
   useEffect(() => {
     const said = (event: ConcentrationResultEvent | CreatureConcentrationResultEvent) => {
       if (event.characterId !== undefined) return;
       const { tokenId, spell, dc, damage, total, passed } = event;
-      setResults((now) => ({ ...now, [tokenId]: { spell, dc, damage, result: { total, passed } } }));
+      // A failure left to the GM to end stands on the token, not only on this page.
+      if (!passed && event.ended === false) { setResults(({ [tokenId]: _open, ...rest }) => rest); return; }
+      const of = useGameStore.getState().tokens[tokenId]?.creatureState?.concentration?.startedAt;
+      setResults((now) => ({ ...now, [tokenId]: { spell, dc, damage, result: { total, passed }, of } }));
     };
     socket.on('concentration.result', said);
     return () => { socket.off('concentration.result', said); };
   }, [socket]);
+
+  // A result whose End would end a later spell goes for good.
+  const stale = Object.keys(results).filter((id) => {
+    const held = tokens[id]?.creatureState?.concentration;
+    return held && held.startedAt !== results[id].of;
+  });
+  if (stale.length > 0) setResults((now) => Object.fromEntries(Object.entries(now).filter(([id]) => !stale.includes(id))));
 
   if (!mapId) return null;
   return (
     <>
       {Object.values(tokens).map((token) => {
         const held = token.creatureState?.concentration;
-        const owed = held?.pendingSaves?.[0];
-        const check: ConcentrationCheck | null = results[token.id] ?? (held && owed ? { spell: held.spell, ...owed } : null);
+        const open = concentrationCheckOf(held);
+        const offered = !!open?.result;
+        const check: ConcentrationCheck | null = offered ? open : results[token.id] ?? open;
         if (!check) return null;
         const name = tokenDisplayName(token);
         const close = () => setResults(({ [token.id]: _closed, ...rest }) => rest);
-        const send = (concentration: { end: true } | { save: 'roll' | 'dismiss' }) => void socket.updateCreature({ mapId, tokenId: token.id, concentration });
+        const send = (concentration: { end: true } | { save: 'roll' | 'dismiss'; offer?: true }) => void socket.updateCreature({ mapId, tokenId: token.id, concentration });
         const { result } = check;
         return (
           <TableNotice key={token.id} data-concentration-notice>
@@ -55,9 +67,9 @@ export default function CreatureConcentrationNotices() {
               <ConcentrationHint check={check} name={name} holding={held?.spell === check.spell}
                 live={{
                   concentrationMode: mode,
-                  rollConSave: () => send({ save: 'roll' }),
+                  rollConSave: offered ? undefined : () => send({ save: 'roll' }),
                   endConcentration: () => { close(); send({ end: true }); },
-                  dismissConcentrationCheck: () => (result ? close() : send({ save: 'dismiss' })),
+                  dismissConcentrationCheck: () => (result && !offered ? close() : send({ save: 'dismiss', ...(offered && { offer: true as const }) })),
                 }} />
             </FoldingNotice>
           </TableNotice>

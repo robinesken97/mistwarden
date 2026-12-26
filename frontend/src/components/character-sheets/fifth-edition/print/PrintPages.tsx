@@ -10,25 +10,37 @@
  */
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CARD_WIDTHS, columnLists, deckRows, packPages, type CardWidth, type PaperSize } from '@/utils/printSpells';
+import { CARD_WIDTHS, columnLists, deckRows, packPages, shareRoom, type CardWidth, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
-import { evenSymbols } from './PrintSymbol';
+import { evenSymbols, levelSymbols, quietLineStarts } from './PrintSymbol';
 
 /** Cards that stand in rows: `head` over the first row, `again` over the rows a next page takes, a card drawn at a width. */
 export type Deck = { head: ReactNode; again: ReactNode; cards: ReadonlyArray<(width: CardWidth) => ReactNode> };
 /** Lists under each other, each in two columns over the full width (utils/printSpells columnLists); `tail` under the last row of all. */
 export type ColumnsBlock = { lists: ReadonlyArray<{ head: ReactNode; again: ReactNode; items: readonly ReactNode[] }>; tail: ReactNode };
+/** An empty row to write in, as often as it fits on the page after what stands before and behind it. */
+export type Fill = { fill: ReactNode };
+/**
+ * The end of a list: empty rows of `fill`, then `head` with `rows` (both never apart from `min` ruled lines of `line` at least),
+ * what the page has left shared half and half between the empty rows and the lines. Rows higher than a page run on, the lines with the last one.
+ */
+export type Share = { fill: ReactNode; head: ReactNode; rows: readonly ReactNode[]; line: ReactNode; min: number };
 /** A head alone, which never opens a page. */
 export type Bare = { bare: ReactNode };
-export type PrintBlock = ReactNode | Deck | Bare | ColumnsBlock;
+export type PrintBlock = ReactNode | Deck | Bare | ColumnsBlock | Fill | Share;
 export type Section<B = PrintBlock> = { blocks: B[]; heads: Map<B, ReactNode> };
 
 const isDeck = (block: PrintBlock): block is Deck => !!block && typeof block === 'object' && 'cards' in block;
 const isBare = (block: PrintBlock): block is Bare => !!block && typeof block === 'object' && 'bare' in block;
+const isFill = (block: PrintBlock): block is Fill => !!block && typeof block === 'object' && 'fill' in block;
+const isShare = (block: PrintBlock): block is Share => !!block && typeof block === 'object' && 'line' in block;
 const isColumns = (block: PrintBlock): block is ColumnsBlock => !!block && typeof block === 'object' && 'lists' in block;
-const half = (left: readonly ReactNode[], right: readonly ReactNode[]) => <div className="pp-columns"><ul className="pp-feats">{left}</ul><ul className="pp-feats">{right}</ul></div>;
+export const half = (left: readonly ReactNode[], right: readonly ReactNode[]) => <div className="pp-columns"><ul className="pp-feats">{left}</ul><ul className="pp-feats">{right}</ul></div>;
 /** The space under a row of cards (styles/print.css .pp-card-row), in px, rounded up. */
 const ROW_GAP = 12;
+/** A row to write in is measured this many at once: one alone is rounded to a pixel, and thirty of those miss by a line. */
+const STACK = 10;
+const stack = (node: ReactNode) => Array.from({ length: STACK }, (_, i) => <Fragment key={i}>{node}</Fragment>);
 
 /**
  * A group as blocks of one row each, so that it runs on a next page between two rows: its head stays with `keep` rows (two; one of tall ones),
@@ -70,7 +82,11 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
   const blocks = groups.map((group) => group.filter(Boolean)).flatMap((group) => group.map((node, i) => ({ node, starts: i === 0, head: heads?.get(node) })));
 
   const measure = useCallback(() => {
-    if (root.current) evenSymbols(root.current);
+    if (root.current) {
+      evenSymbols(root.current);
+      quietLineStarts(root.current);
+      levelSymbols(root.current);
+    }
     const room = root.current?.querySelector<HTMLElement>('.pp-room')?.offsetHeight ?? 0;
     const of: Record<string, number> = {};
     for (const node of root.current?.querySelectorAll<HTMLElement>('[data-measure]') ?? []) of[node.dataset.measure!] = node.offsetHeight;
@@ -113,6 +129,32 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
       });
       return;
     }
+    const filled = (piece: ReactNode, count: number, height: number) => {
+      for (let n = 0; n < count; n++) pieces.push({ at: `filled-${at}-${n}`, node: piece, height, starts: false, lead: 0, offFirst: false, bare: false, again: head });
+    };
+    if (isShare(node)) {
+      const lead = size(`lead-${at}`);
+      const printed = node.rows.reduce<number>((sum, _, r) => sum + size(`row-${at}-${r}`), size(`head-${at}`));
+      const [row, line] = [size(`fill-${at}`) / STACK, size(`line-${at}`) / STACK];
+      const share = shareRoom({ left: room - soFar().used, page: room - lead, printed, row, line, min: node.min });
+      filled(node.fill, share.rows, row);
+      const lines = Array.from({ length: share.lines }, (_, i) => <Fragment key={i}>{node.line}</Fragment>);
+      const rows = node.rows.map((r, i) => <Fragment key={i}>{r}</Fragment>);
+      const piece = (name: string, height: number, content: ReactNode) => pieces.push({ at: name, node: <div className="print-keep pp-flowroot">{content}</div>, height, starts: false, lead, offFirst: false, bare: false, again: head });
+      if (share.fits || printed + node.min * line <= room - lead || rows.length < 2) {
+        piece(`share-${at}`, printed + share.lines * line, <>{node.head}{rows}{lines}</>);
+      } else {
+        // Longer than a page: the head stays with the first row, the lines with the last.
+        rows.slice(0, -1).forEach((r, i) => piece(`share-${at}-${i}`, size(`row-${at}-${i}`) + (i === 0 ? size(`head-${at}`) : 0), i === 0 ? <>{node.head}{r}</> : r));
+        piece(`share-${at}-end`, size(`row-${at}-${rows.length - 1}`) + share.lines * line, <>{rows[rows.length - 1]}{lines}</>);
+      }
+      return;
+    }
+    if (isFill(node)) {
+      const height = size(`fill-${at}`) / STACK;
+      filled(node.fill, height ? Math.max(0, Math.floor((room - soFar().used - 0.5) / height)) : 0, height);
+      return;
+    }
     if (!isDeck(node)) {
       pieces.push({ at: `block-${at}`, node: isBare(node) ? node.bare : node, height: size(`block-${at}`), starts, lead: size(`lead-${at}`), offFirst: off, bare: isBare(node), again: head });
       return;
@@ -124,7 +166,7 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
     deckRows(cards, { used, room, head: headHeight, again: size(`again-${at}`), gap: ROW_GAP }).forEach((row, r) => {
       const height = row.height + ROW_GAP + (r === 0 ? headHeight : 0);
       pieces.push({
-        at: `row-${at}-${r}`, height, starts: false, lead: r === 0 ? 0 : size(`again-${at}`), offFirst: off && r === 0, bare: false, again: r === 0 ? undefined : node.again,
+        at: `row-${at}-${r}`, height, starts: false, lead: r === 0 ? size(`lead-${at}`) : size(`again-${at}`), offFirst: off && r === 0, bare: false, again: r === 0 ? head : node.again,
         node: (
           <>
             {r === 0 && node.head}
@@ -156,11 +198,20 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
           </Fragment>
         ) : isDeck(node) ? (
           <Fragment key={at}>
+            {head && measured(`lead-${at}`, head)}
             {measured(`head-${at}`, node.head)}
             {measured(`again-${at}`, node.again)}
             {node.cards.flatMap((card, c) => CARD_WIDTHS.map((w) => measured(`card-${at}-${c}-${w}`, card(w), 'pp-card-row pp-card-probe')))}
           </Fragment>
-        ) : head && measured(`lead-${at}`, head)))}
+        ) : isShare(node) ? (
+          <Fragment key={at}>
+            {head && measured(`lead-${at}`, head)}
+            {measured(`head-${at}`, node.head)}
+            {node.rows.map((r, i) => measured(`row-${at}-${i}`, r))}
+            {measured(`fill-${at}`, stack(node.fill))}
+            {measured(`line-${at}`, stack(node.line))}
+          </Fragment>
+        ) : isFill(node) ? measured(`fill-${at}`, stack(node.fill)) : head && measured(`lead-${at}`, head)))}
         {room > 0 && probe}
       </div>
       {pages.map((page, i) => (

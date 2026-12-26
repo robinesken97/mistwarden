@@ -33,7 +33,7 @@ import { INCAPACITATING, readCreatureState } from '../utils/creatureState';
 import { readTokens } from '../utils/prisma-json';
 import { makesDeathSave, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
-import { sheetConditions } from '../utils/sheetConditions';
+import { sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
 import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
@@ -120,7 +120,7 @@ export async function settleHitPoints(campaignId: string, characterId: string, b
 
 /** The characters whose states ended with this unconsciousness, so a player told to take one off by hand is told once. */
 const asleep = new Set<string>();
-const unconscious = (conditions: readonly string[] | undefined): boolean => (conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious');
+export const unconscious = (conditions: readonly string[] | undefined): boolean => (conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious');
 
 /** A character fell unconscious: out of its rage at once. Also for a caller that saw it fall, whoever healed it since. */
 export async function fellUnconscious(campaignId: string, characterId: string): Promise<void> {
@@ -254,8 +254,9 @@ async function settleSheet(campaignId: string, characterId: string): Promise<voi
   if (told.get(characterId) === said) return;
   told.set(characterId, said);
   const ends = `an incapacitated creature can't concentrate. End ${spell} on the sheet.`;
-  // The reason may be an effect only the DM knows: the owner is told the rule alone.
-  await tell(getSocketInstance(), campaignId, noticeRow(characterId, null), notice(spell), `${why}: ${ends}`, character.userId, undefined, `Concentration: ${ends}`);
+  // The owner is told the rule alone; where only the DM knows what leaves the creature out, no more than that it is over.
+  const hidden = !sheetOut(sheetWithoutHiddenConditions(sheetAsRead(character.gameSystem, character.data)));
+  await tell(getSocketInstance(), campaignId, { ...noticeRow(characterId, null), hidden }, notice(spell), `${why}: ${ends}`, character.userId, `Concentration: is over. End ${spell} on the sheet.`, `Concentration: ${ends}`);
 }
 
 const notice = (spell: string): Effect => ({ name: 'Concentration', source: { kind: 'spell', name: spell }, modifiers: [] });

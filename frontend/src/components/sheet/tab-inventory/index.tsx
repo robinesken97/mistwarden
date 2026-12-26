@@ -12,7 +12,7 @@ import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, Weight, type LucideIcon } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -43,6 +43,7 @@ import QuantitySelect from '@/components/ui/QuantitySelect';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
+import { WEAPON_FACTS } from '@/components/ui/TermParts';
 import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
@@ -92,6 +93,8 @@ import '@/styles/note-markdown.css';
 
 type Linked = ItemSummary | null | undefined;
 
+/** Versatile's symbol, the one it has everywhere. */
+const VersatileSymbol = WEAPON_FACTS.versatile as LucideIcon;
 const DRINKABLE = /\b(potion|elixir)\b/i;
 const SORT_WORDS: Record<InventorySort, string> = { type: 'type', name: 'name', weight: 'weight', recent: 'recent' };
 const COINS: Array<{ key: Coin; name: string }> = [
@@ -534,7 +537,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       // The sketch's facts carry the 14 px damage symbol, rows the 18 px one.
       const factDice = (text: string) => <span className="[&_[role=img]>svg]:size-3.5!">{metaNodes([{ text, damageType: weapon.damageType }])[0]}</span>;
       if (weapon.damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: factDice(weapon.damage) });
-      if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: factDice(weapon.versatile) });
+      if (weapon.versatile) out.push({ icon: <VersatileSymbol aria-hidden="true" />, label: 'Versatile', value: factDice(weapon.versatile) });
       // Also for a weapon still in the pack: the Attacks list shows only those in hand.
       if (weapon.properties.length) out.push({ icon: <Info aria-hidden="true" />, label: 'Properties', value: weapon.properties.join(', ') });
     } else {

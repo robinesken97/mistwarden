@@ -221,7 +221,7 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
 }
 
 /** A change to a creature's concentration by hand. */
-export interface ConcentrationUpdate { start?: { spell: string; librarySpellId?: string }; end?: true; save?: 'roll' | 'dismiss' }
+export interface ConcentrationUpdate { start?: { spell: string; librarySpellId?: string }; end?: true; save?: 'roll' | 'dismiss'; offer?: true }
 
 /**
  * The GM starts or ends a creature's concentration, or answers the save it owes (services/creatureConcentration.ts). Its
@@ -231,7 +231,7 @@ export async function updateConcentration(io: Server, campaignId: string, mapId:
   const found = await readCreature(campaignId, mapId, tokenId);
   if ('error' in found) return found;
   let refused: { error: string } | null = null;
-  if (change.save) refused = await (change.save === 'roll' ? rollSave : dismissSave)(io, campaignId, mapId, tokenId);
+  if (change.save) refused = await (change.save === 'roll' ? rollSave(io, campaignId, mapId, tokenId) : dismissSave(io, campaignId, mapId, tokenId, change.offer));
   else if (change.start) {
     const cast = { name: change.start.spell, id: change.start.librarySpellId };
     const now = found.creature.concentration;

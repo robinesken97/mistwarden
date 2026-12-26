@@ -318,7 +318,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
-  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   stood: z.object({ tokenId: id, x: z.number(), y: z.number(), elevation: z.number().optional() }).strict().optional(),

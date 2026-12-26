@@ -276,13 +276,13 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      send(r, projectCombatState(state, byId(withForms(r, tokens)), true, deathSaveRolledNow(campaignId), undefined, budgets, owedSaves));
+      send(r, projectCombatState(state, byId(withForms(r, tokens)), true, deathSaveRolledNow(campaignId), undefined, budgets?.gm, owedSaves));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(cover, shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
     const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
-    send(r, projectCombatState(state, byId(withForms(r, forRole)), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
+    send(r, projectCombatState(state, byId(withForms(r, forRole)), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets?.told, own));
   }
   if (!only && !changed?.priming) owedToAll.delete(campaignId);
 }
@@ -403,7 +403,7 @@ export async function initiativeForGM(campaignId: string): Promise<CombatState> 
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
   ]);
   const tokens = maps.flatMap((m) => readTokens(m.tokens));
-  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, await budgetsOf(campaignId, state, tokens, campaign), deathSavesOwedNow(campaignId));
+  return projectCombatState(state, new Map<string, CombatantSource>(tokens.map((t) => [t.id, t])), true, false, undefined, (await budgetsOf(campaignId, state, tokens, campaign))?.gm, deathSavesOwedNow(campaignId));
 }
 
 /** Add a token to the combatant list. */

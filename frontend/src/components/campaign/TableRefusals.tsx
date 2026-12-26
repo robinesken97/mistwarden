@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useAmmoOffers } from '@/hooks/useAmmoOffers';
 
 /** The same refusal again within this long is not shown twice. */
 const REPEAT_WINDOW_MS = 5000;
@@ -17,11 +18,13 @@ const REPEAT_WINDOW_MS = 5000;
  * for their own answer (chat messages, dice rolls) are answered where they
  * were made, and send nothing here. A refusal before the page has joined
  * the campaign is the connection's, which the connection status reports.
+ * The ammunition suggest mode offers for an attack is a message here too.
  */
 export default function TableRefusals() {
   const { socket } = useWebSocket();
   const { showToast } = useToast();
   const lastShown = useRef(new Map<string, number>());
+  useAmmoOffers(socket, showToast);
 
   useEffect(() => {
     if (!socket) return;

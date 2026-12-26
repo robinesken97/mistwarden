@@ -766,6 +766,8 @@ model ActiveEffect {
   effect            Json
   // The conditions this row put on its target (a `condition` modifier, services/effectConditions.ts), cleared when it ends.
   setConditions     String[]   @default([])
+  // Mistwarden, 2026-12-26: hidden and in force before its conditions were marked as the DM's alone; the next start marks them once (services/effectConditions.ts markConditionsHiddenBefore).
+  conditionsDue     Boolean    @default(false)
   // The control it hands over (Dominate Person): { controlledBy, returnsTo, endsOnDamage, held } (services/effectControl.ts). Null: none, or given back.
   control           Json?
   // Rounds left of that control, counted on the row's clock; null: as long as the effect.

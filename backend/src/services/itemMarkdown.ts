@@ -405,7 +405,7 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
     warnings.push(...description.warnings, ...finishedTextWarnings(description.text, doc), ...filled.warnings);
     // What the weapon does to its holder on a natural 1 (services/featureMarks.ts); the paragraph stays in the text.
     const drawback = kind === 'weapon' ? readNaturalOne(e.name, description.text) : null;
-    if (drawback) warnings.push(`"On a natural 1" read as a rule of the item${'prompt' in drawback[0].trigger!.action ? ': its words are said, nothing is rolled' : ''}`);
+    if (drawback) warnings.push(`"On a Natural 1" read as a rule of the item${'prompt' in drawback[0].trigger!.action ? ': its words are said, nothing is rolled' : ''}`);
     rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, ...filled.fields, description: description.text, ...(drawback && { effects: drawback }) }, warnings) });
   });
 

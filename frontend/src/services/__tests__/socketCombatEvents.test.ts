@@ -69,6 +69,19 @@ describe('the combat event methods', () => {
     client.onServerRefusal(({ message }) => { if (message) said.push(message); });
   });
 
+  it('tells the listeners of the ammunition an attack offers, once', async () => {
+    const offered = vi.fn();
+    client.on('ammo.offer', offered);
+    const ammo = { characterId: 'c1', attack: 'Shortbow', ammoName: 'Arrows', left: 2 };
+    current().answer = { ok: true, eventId: 'event-1', groupId: null, ammo };
+    await client.requestCombat(payloads['combat.request'][0] as CombatRequest);
+    await client.rollDice({ expression: '1d20' });
+    // Answered from memory: offered already.
+    current().answer = { ok: true, eventId: 'event-1', groupId: null, ammo, repeated: true };
+    await client.requestCombat(payloads['combat.request'][0] as CombatRequest);
+    expect(offered.mock.calls).toEqual([[ammo], [ammo]]);
+  });
+
   it('sends each combat.request as the fixture has it, and answers with the event and its group', async () => {
     current().answer = { ok: true, eventId: 'event-1', groupId: 'group-1' };
     for (const request of payloads['combat.request']) {

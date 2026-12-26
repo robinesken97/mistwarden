@@ -80,7 +80,7 @@ describe('useDeathSaves', () => {
     expect(result.current.pending).toBeNull();
 
     act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 1, byHand: true, mode: 'manual', ...proposal, reason: 'nat1' } as never));
-    expect(result.current.pending).toEqual({ text: 'Rolled 1 by hand: mark 2 failures by hand' });
+    expect(result.current.pending).toEqual({ text: 'Rolled 1 by hand: mark 2 failures by hand', down: true });
     act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 20, byHand: false, mode: 'auto', ...proposal, reason: 'nat20', applied: true } as never));
     expect(result.current.pending).toEqual({ text: 'Rolled 20: back up with 1 hit point' });
     act(() => socket.handlers.get('character.hp.updated')!({ characterId: 'c1', deathSave: { ...proposal, reason: 'critical', mode: 'manual' } } as never));
@@ -111,6 +111,23 @@ describe('useDeathSaves', () => {
     expect(result.current.pending?.text).toContain('dead');
     rerender({ hp: { current: 1, maximum: 20 }, deathSaves: { successes: 0, failures: 0 } });
     expect(result.current.pending).toBeNull();
+  });
+
+  it('drops what a save while down came to once the character is back, but not what brought them back', () => {
+    const socket = fakeSocket();
+    const { result, rerender } = renderHook((data: typeof down) => useDeathSaves({ socket: socket as never, characterId: 'c1', data, mayRoll: true }), { initialProps: down });
+    const up = { hp: { current: 10, maximum: 20 }, deathSaves: { successes: 0, failures: 0 } };
+    const said = { characterId: 'c1', d20: 7, byHand: true, proposed: { successes: 0, failures: 1 }, reason: 'failure', applied: true, dead: false, stable: false } as const;
+    for (const mode of ['auto', 'manual'] as const) {
+      act(() => socket.handlers.get('deathSave.result')!({ ...said, mode } as never));
+      expect(result.current.pending?.text).toContain('Rolled 7 by hand');
+      rerender(up);
+      expect(result.current.pending).toBeNull();
+      rerender(down);
+    }
+    act(() => socket.handlers.get('deathSave.result')!({ ...said, d20: 20, reason: 'nat20', mode: 'auto' } as never));
+    rerender(up);
+    expect(result.current.pending?.text).toContain('back up with 1 hit point');
   });
 
   it('offers no roll to someone who may not', () => {

@@ -4,6 +4,8 @@
 
 import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useGameStore } from '@/stores/gameStore';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel, splitReason } from '@/utils/rollKinds';
 import type { DiceRollEvent, DiceRolledEvent } from '@/types';
@@ -21,7 +23,9 @@ import type socketClient from '@/services/socket';
  * parser and would refuse it for the same reason, which is said here. A
  * sheet hands it one when its damage is clicked and is not dice.
  *
- * A damage roll names the attack roll it belongs to (attackFor).
+ * A damage roll, or a die rolled alone for an attack, names the attack roll it
+ * belongs to (attackFor), an attack roll the attack whose ammunition it fires
+ * (shotOf).
  */
 export function useTableRoll(
   socket: typeof socketClient | null | undefined
@@ -35,21 +39,33 @@ export function useTableRoll(
     const problem = diceExpressionProblem(roll.expression);
     const answer = problem !== null
       ? { ok: false as const, error: problem }
-      : socket ? await socket.rollDice({ ...roll, ...attackFor(roll) }) : { ok: false as const, error: 'Not connected to server' };
+      : socket ? await socket.rollDice({ ...roll, ...attackFor(roll), ...shotOf(roll) }) : { ok: false as const, error: 'Not connected to server' };
     if (!answer.ok) showToast(`Roll not made: ${answer.error}`, 'error');
     else {
       rememberAttack(roll, answer.id);
       onMade?.(answer.id);
+      if (answer.warning) showToast(answer.warning, 'info');
     }
     return answer.ok;
   }, [socket, showToast]);
+}
+
+/** The attack an attack roll fires, for the character's ammunition. A die rolled alone or a second d20 of the attack fires nothing. */
+function shotOf(roll: DiceRollEvent): Pick<DiceRollEvent, 'shot'> {
+  if (roll.kind !== 'attack' || roll.extraD20 || roll.dieAction || roll.grantedDie?.alone) return {};
+  // The map's menus name the token alone.
+  const characterId = characterOf(roll) ?? (roll.tokenId ? useGameStore.getState().tokens[roll.tokenId]?.characterId : undefined);
+  // A typed total's purpose ends in how it was typed (typedMark), no part of the weapon's name: read the name without it.
+  const purpose = roll.purpose?.replace(/ \(typed[^)]*\)$/, '');
+  const attack = rolledWith(purpose === roll.purpose ? roll : { ...roll, purpose, label: undefined }).replace(/ \d+$/, '');
+  return characterId && attack ? { shot: { characterId, attack } } : {};
 }
 
 /** How long after an attack a damage roll still counts as its. */
 const ATTACK_KEPT_MS = 10 * 60 * 1000;
 
 /** The attacks made here, newest first, shared by the sheet, the roll menu, the inventory and the creature's card. */
-let lastAttacks: Array<{ id: string; roll: DiceRollEvent; at: number }> = [];
+let lastAttacks: Array<{ id: string; roll: DiceRollEvent; at: number; cards: readonly string[] }> = [];
 
 /** The character a roll is made for: a roll that spends something names it only there. */
 const characterOf = (roll: DiceRollEvent) =>
@@ -70,12 +86,26 @@ const rolledWith = (roll: DiceRollEvent) => splitReason(roll.label ?? rollKindLa
 function rememberAttack(roll: DiceRollEvent, id: string): void {
   if (roll.kind !== 'attack' || !/d20(?!\d)/i.test(roll.expression)) return;
   const at = Date.now();
-  lastAttacks = [{ id, roll, at }, ...lastAttacks.filter((a) => at - a.at <= ATTACK_KEPT_MS)];
+  lastAttacks = [{ id, roll, at, cards: cardAttacks().map((card) => card.id) }, ...lastAttacks.filter((a) => at - a.at <= ATTACK_KEPT_MS)];
 }
 
-/** The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". */
+/** The attack cards this member was sent, shaped as the attacks made here: a card's attack is rolled on the server, so nothing here made it. */
+function cardAttacks(): Array<Omit<(typeof lastAttacks)[number], 'cards'>> {
+  return Object.values(useCombatEvents.getState().events).flatMap(({ kind, roll, actor, weapon, createdAt }) => (kind === 'attack' && roll?.rollId && actor && 'characterId' in actor
+    ? [{ id: roll.rollId, roll: { expression: '', characterId: actor.characterId, tokenId: actor.tokenId, label: weapon?.name }, at: Date.parse(createdAt) }] : []));
+}
+
+/**
+ * The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". A die
+ * rolled alone for an attack (Bardic Inspiration) counts on that attack's card, so it takes the cards' attacks too.
+ */
 function attackFor(roll: DiceRollEvent): Pick<DiceRollEvent, 'attackRollId'> {
-  const last = roll.kind === 'damage' ? lastAttacks.find((a) => sameCreature(a.roll, roll)) : undefined;
+  const die = roll.kind === 'attack' && !!roll.grantedDie?.alone;
+  if (roll.kind !== 'damage' && !die) return {};
+  const here = lastAttacks.find((a) => sameCreature(a.roll, roll));
+  const card = die ? cardAttacks().sort((a, b) => b.at - a.at).find((a) => sameCreature(a.roll, roll)) : undefined;
+  // Newer than the one made here is a card that was not there yet: the server's clock and this one's need not agree.
+  const last = card && !here?.cards.includes(card.id) ? card : here;
   if (!last || Date.now() - last.at > ATTACK_KEPT_MS) return {};
   // A repeated attack's number ("Longsword 2") is not the weapon's name.
   const name = rolledWith(last.roll).replace(/ \d+$/, '');

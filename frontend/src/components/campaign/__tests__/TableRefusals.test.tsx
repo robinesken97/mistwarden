@@ -13,12 +13,16 @@ import { render, act } from '@testing-library/react';
 const showToast = vi.fn();
 let onRefusal: ((data: { message?: string }) => void) | null = null;
 let joined = true;
+let onOffer: ((offer: object) => void) | null = null;
+const spendAmmo = vi.fn(async () => ({ ok: false, error: 'No arrows left.' }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
     socket: {
       onServerRefusal: (fn: (data: { message?: string }) => void) => { onRefusal = fn; },
       onTokenMoveRefused: () => {},
+      on: (_event: string, fn: (offer: object) => void) => { onOffer = fn; },
+      spendAmmo,
       off: vi.fn(),
       hasJoined: () => joined,
     },
@@ -50,4 +54,16 @@ it('leaves a refusal before the page has joined to the connection status', () =>
   render(<TableRefusals />);
   act(() => onRefusal!({ message: 'Too many Mistwarden tabs or devices are open on this account at once' }));
   expect(showToast).not.toHaveBeenCalled();
+});
+
+it('offers the ammunition an attack fires, with a button that spends it, and says why where it cannot', async () => {
+  render(<TableRefusals />);
+  act(() => onOffer!({ characterId: 'c1', attack: 'Shortbow', ammoName: 'Arrows', left: 2 }));
+
+  const [message, , , action] = showToast.mock.calls[0]!;
+  expect(message).toBe('Arrows: 2 left.');
+  expect(action.label).toBe('Spend 1');
+  await act(async () => { action.onClick(); });
+  expect(spendAmmo).toHaveBeenCalledWith({ characterId: 'c1', attack: 'Shortbow' });
+  expect(showToast).toHaveBeenLastCalledWith('No arrows left.', 'error');
 });

@@ -40,13 +40,24 @@ describe('a creature that owes a save', () => {
     expect(sent()).toEqual([{ save: 'roll' }, { save: 'dismiss' }]);
   });
 
-  it('shows a failure, and ends the concentration on the DM\'s word', () => {
-    put({ spell: 'Bless' });
+  it('shows the failure the token offers, after a reload too, and ends it or keeps it on the DM\'s word', () => {
+    put({ spell: 'Bless', pendingSaves: [{ dc: 13, damage: 26, total: 7 }] });
     result();
     expect(card()).toHaveTextContent('Broken');
+    expect(screen.queryByRole('button', { name: 'Roll CON save' })).toBeNull();
+    press('Keep concentration');
     press('End concentration');
-    expect(sent()).toEqual([{ end: true }]);
+    expect(sent()).toEqual([{ save: 'dismiss', offer: true }, { end: true }]);
+    put();
     expect(card()).toBeNull();
+  });
+
+  it('keeps a stored failure an offer with the saves on auto', () => {
+    mode = 'auto';
+    put({ spell: 'Bless', pendingSaves: [{ dc: 13, damage: 26, total: 7 }] });
+    expect(card()).not.toHaveTextContent('concentration ended');
+    press('Keep concentration');
+    expect(sent()).toEqual([{ save: 'dismiss', offer: true }]);
   });
 
   it('closes a success without asking the server anything', () => {
@@ -57,6 +68,16 @@ describe('a creature that owes a save', () => {
     press('Dismiss');
     expect(card()).toBeNull();
     expect(sent()).toEqual([]);
+  });
+
+  it('drops the card of an old concentration once the same spell is cast anew', () => {
+    put({ spell: 'Bless', startedAt: 'a' });
+    result({ passed: true });
+    expect(card()).toHaveTextContent('Held');
+    put({ spell: 'Bless', startedAt: 'b' });
+    expect(card()).toBeNull();
+    put();
+    expect(card()).toBeNull();
   });
 
   it('takes no notice of a character\'s result', () => {

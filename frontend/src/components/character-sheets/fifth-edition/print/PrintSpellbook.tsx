@@ -22,6 +22,7 @@ import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
 import { innateEntries } from '../components/SpellcastingBlock';
 import { modifiedDamage } from '../components/useSpellCast';
+import { PrintCard } from './PrintCard';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
 import { FeatureSymbol } from './PrintFeatures';
 import { Flow } from './PrintFlow';
@@ -202,11 +203,11 @@ const RITUAL = <Ico><CircleStar /></Ico>;
 function CardLine({ spell }: { spell: PrintSpell }) {
   const school = spell.library?.school ?? spell.row.school;
   return (
-    <div className="pp-muted pp-card-line">
+    <>
       {school?.toLowerCase()}
       {concentrates(spell) && <span role="img" aria-label="Concentration">{CONCENTRATION}</span>}
       {isRitual(spell) && <span role="img" aria-label="Ritual">{RITUAL}</span>}
-    </div>
+    </>
   );
 }
 
@@ -234,15 +235,14 @@ function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
   const figuresKey = JSON.stringify(spell.figures);
   const figures = useMemo(() => JSON.parse(figuresKey) as RuleFigures, [figuresKey]);
   return (
-    <article className="pp-card" data-spell-card data-span={span} data-tick={spell.tick}>
-      <div className="pp-card-head">
-        <div className="pp-card-name" data-ticked={spell.tick}>
-          {/* In the name's first line, so that the circle stands on the middle of its capitals. */}
-          {spell.tick && <span className="pp-tick">{spell.tick === 'circle' ? <Circles count={1} label="prepared, to tick" /> : <span className="pp-muted">Always</span>}</span>}
-          <span><SpellMark spell={spell} />{spell.row.name}</span>
-        </div>
-        <CardLine spell={spell} />
-      </div>
+    <PrintCard
+      data-spell-card
+      span={span}
+      tick={spell.tick}
+      tickMark={spell.tick === 'circle' ? <Circles count={1} label="prepared, to tick" /> : <span className="pp-muted">Always</span>}
+      name={<><SpellMark spell={spell} />{spell.row.name}</>}
+      line={<CardLine spell={spell} />}
+    >
       {facts.length > 0 && (
         <dl className="pp-card-stats">
           {facts.map(([label, value]) => (
@@ -255,7 +255,7 @@ function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
         {spell.text && (span < 3 ? <Markdown terms figures={figures}>{spell.text}</Markdown> : <Flow terms figures={figures} text={spell.text} always={span === 6} />)}
         {spell.withheld && <em className="pp-muted">{TEXT_WITHHELD}</em>}
       </div>
-    </article>
+    </PrintCard>
   );
 }
 

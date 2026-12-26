@@ -253,6 +253,7 @@ describe('a turned creature', () => {
     await until(() => of<{ combatants?: unknown[] }>('gm', 'initiative.state').some((s) => s.combatants?.length === 1), 'the order');
     await onTurnChange(getSocketInstance(), campaignId, { prev: null, next: 'wight', roundWrapped: false });
     await until(() => of<{ text: string }>('gm', 'effect.hook').some((n) => n.text === `Turned: ${TURNED_TEXT}`), 'the DM\'s text');
+    expect(TURNED_TEXT).toContain('away from the Cleric');
     await barrier();
     for (const who of ['alice', 'bob', 'spec'] as const) expect(of(who, 'effect.hook')).toEqual([]);
     sockets.gm.emit('initiative.remove', { tokenId: 'wight', mapId });
@@ -453,7 +454,7 @@ describe('who may ask', () => {
     await setSheet(1);
     expect(await turn()).toMatchObject({ ok: false, error: expect.stringMatching(/2nd level/) });
     await setSheet(5, { hp: { maximum: 30, current: 0, temporary: 0 } });
-    expect(await turn()).toMatchObject({ ok: false, error: 'The cleric cannot act now' });
+    expect(await turn()).toMatchObject({ ok: false, error: 'The Cleric cannot act now' });
     const features = { featuresAndTraits: [{ name: 'Channel Divinity (1/rest)', uses: { max: 1, used: 1, recharge: 'short' } }] };
     await setSheet(5, features);
     expect(await turn()).toMatchObject({ ok: false, error: 'No use of Channel Divinity left' });

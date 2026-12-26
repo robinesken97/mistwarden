@@ -865,7 +865,8 @@
       {
         "dc": 12,
         "damage": 25,
-        "hidden": true
+        "hidden": true,
+        "total": 7
       }
     ]
   },

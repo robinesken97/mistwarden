@@ -86,11 +86,11 @@ interface TurningFeature {
 const TURNINGS: Record<TurningFeature['name'], TurningFeature> = {
   [TURN_UNDEAD]: {
     name: TURN_UNDEAD, types: ['undead'], class: 'Cleric', level: 2, replaced: ['cleric:channel divinity', 'cleric:turn undead'],
-    missing: 'Turn Undead needs a cleric of 2nd level or higher', destroys: true,
+    missing: 'Turn Undead needs a Cleric of 2nd level or higher', destroys: true,
   },
   [TURN_THE_UNHOLY]: {
     name: TURN_THE_UNHOLY, types: ['fiend', 'undead'], class: 'Paladin', level: 3, subclass: 'oath of devotion', replaced: ['paladin:channel divinity'],
-    missing: 'Turn the Unholy needs a paladin of 3rd level or higher with the Oath of Devotion', pays: true,
+    missing: 'Turn the Unholy needs a Paladin of 3rd level or higher with the Oath of Devotion', pays: true,
   },
 };
 const CHANNEL_DIVINITY: FeatureCost = { from: 'Channel Divinity' };
@@ -111,11 +111,11 @@ export const destroysUpTo = (level: number): number | null => DESTROYS.find(([fr
 /** What binds a turned creature beyond its reactions, for the DM: the server does not hold it to any of this. */
 const turnedText = (from: string) => `it must spend its turn moving as far away from the ${from} as it can, and cannot willingly move to a space within 30 feet of them. `
   + 'It takes no reactions. Its action can only be Dash, or trying to escape an effect that keeps it from moving; with nowhere to move, Dodge.';
-export const TURNED_TEXT = turnedText('cleric');
+export const TURNED_TEXT = turnedText('Cleric');
 const TURNED = 'Turned';
 const turnedBy = (feature: TurningFeature): EffectApply['effect'] => ({
   name: TURNED, source: { kind: 'feature', name: feature.name }, modifiers: [{ kind: 'noReactions' }], duration: { rounds: 10 }, tone: 'harmful',
-  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: turnedText(feature.class.toLowerCase()) } }],
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: turnedText(feature.class) } }],
 });
 
 /** One creature asked for the save, as the DMs are told of it. */
@@ -221,7 +221,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   const surprised = fight.active ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === cleric.id), (await campaignSettings(campaignId)).rules, 'act') : null;
   if (surprised) return answer(refuse(surprised));
   const hp = currentHpInPlay((sheet as { hp?: unknown }).hp);
-  if (!canReact(cleric) || (hp !== null && hp <= 0)) return answer(refuse(`The ${feature.class.toLowerCase()} cannot act now`));
+  if (!canReact(cleric) || (hp !== null && hp <= 0)) return answer(refuse(`The ${feature.class} cannot act now`));
   if (actor.role !== 'GM' && channelSpent(sheet)) return answer(refuse('No use of Channel Divinity left'));
 
   const key = `${campaignId}:${cleric.id}${feature.name === TURN_UNDEAD ? '' : `:${feature.name}`}`;

@@ -18,6 +18,8 @@ let socket: { rollDice: typeof rollDice } | null = { rollDice };
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import { tokenRollFields, useTableRoll } from '../useTableRoll';
+import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 
 beforeEach(() => {
   showToast.mockReset();
@@ -146,10 +148,34 @@ describe('the attack a damage roll belongs to', () => {
     expect(await make(attack('Scimitar', goblin('g1')), damage('Scimitar', goblin('g2')), damage('Scimitar', goblin('g1')))).toEqual([undefined, undefined, 'r-1']);
   });
 
-  it('is not a die rolled alone for the attack, which leaves the attack as it was', async () => {
+  it('is named by a die rolled alone for it, which leaves the attack as it was', async () => {
     const plain = { characterName: 'Pell' };
     const alone: DiceRollEvent = { expression: '1d6', kind: 'attack', purpose: 'Sling Attack', characterName: 'Pell', grantedDie: { characterId: 'f', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration', alone: true } };
-    expect(await make(attack('Sling', plain), alone, damage('Sling', plain))).toEqual([undefined, undefined, 'r-1']);
+    expect(await make(attack('Sling', plain), alone, damage('Sling', plain))).toEqual([undefined, 'r-1', 'r-1']);
+  });
+
+  // A card's attack is rolled on the server: the die learns its roll from the card as it was sent.
+  it('is, for a die rolled alone, the newest attack with that weapon, on a card or rolled here', async () => {
+    const card = (id: string, at: number) => ({ id, kind: 'attack', stage: 'applied', createdAt: new Date(at).toISOString(), actor: { tokenId: 't-v', mapId: 'm', characterId: 'v', name: 'Vex' }, weapon: { name: 'Whip' }, roll: { rollId: `card-${id}`, total: 9, face: 9 }, targets: [] });
+    const die: DiceRollEvent = { expression: '1d6', kind: 'attack', purpose: 'Whip Attack', characterName: 'Vex', grantedDie: { characterId: 'v', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration', alone: true } };
+    const plain = { characterId: 'v' };
+    useCombatEvents.setState({ events: { e1: card('e1', Date.now() - 1000) as never } });
+    expect(await make(die)).toEqual(['card-e1']);
+    rollDice.mockClear();
+    useCombatEvents.setState({ events: { e1: card('e1', Date.now() - 60_000) as never } });
+    expect(await make(attack('Whip', plain), die)).toEqual([undefined, 'r-1']);
+    rollDice.mockClear();
+    // A card that came after the attack made here is the newer one, whatever the two clocks say.
+    useCombatEvents.setState({ events: {} });
+    expect(await make(attack('Whip', plain))).toEqual([undefined]);
+    useCombatEvents.setState({ events: { e3: card('e3', Date.now() - 120_000) as never } });
+    rollDice.mockClear();
+    expect(await make(die)).toEqual(['card-e3']);
+    rollDice.mockClear();
+    // A card is no attack for damage: a card's damage is rolled with it.
+    useCombatEvents.setState({ events: { e2: card('e2', Date.now() + 1000) as never } });
+    expect(await make(damage('Whip', plain))).toEqual(['r-1']);
+    useCombatEvents.setState({ events: {} });
   });
 
   it('is left out where the attack was refused', async () => {
@@ -159,4 +185,38 @@ describe('the attack a damage roll belongs to', () => {
     await act(async () => { await result.current(attack('Mace', who)); });
     expect(await make(damage('Mace', who))).toEqual([undefined, undefined]);
   });
+});
+
+it('names the attack an attack roll fires, and nothing for any other roll', async () => {
+  rollDice.mockResolvedValue({ ok: true, id: 'r-1' });
+  const { result } = renderHook(() => useTableRoll(socket as never));
+  const sent = async (roll: DiceRollEvent) => {
+    rollDice.mockClear();
+    await act(async () => { await result.current(roll); });
+    return rollDice.mock.calls[0]![0].shot;
+  };
+  const mine = { characterId: 'c1' };
+
+  expect(await sent({ expression: '1d20+5', purpose: 'Shortbow Attack (Advantage)', ...mine })).toEqual({ characterId: 'c1', attack: 'Shortbow' });
+  expect(await sent({ expression: '17', purpose: 'Hand Crossbow (Off-hand) Attack', ...mine })).toEqual({ characterId: 'c1', attack: 'Hand Crossbow (Off-hand)' });
+  expect(await sent({ expression: '1d6+3', purpose: 'Shortbow Damage', ...mine })).toBeUndefined();
+  // Real dice: the purpose ends in how the total was typed, which is no part of the weapon's name.
+  for (const purpose of ['Shortbow Attack (typed)', 'Shortbow Attack (Advantage) (typed, natural 20)', 'Shortbow Attack (Disadvantage: Prone) (typed, natural 1)']) {
+    expect(await sent({ expression: '17', purpose, ...mine })).toEqual({ characterId: 'c1', attack: 'Shortbow' });
+  }
+  expect(await sent({ expression: '7', purpose: 'Shortbow Damage (typed)', ...mine })).toBeUndefined();
+  // A second die of the same attack.
+  expect(await sent({ expression: '1d20', purpose: 'Shortbow Attack', ...mine, extraD20: { characterId: 'c1', featureIndex: 0, featureName: 'x' } })).toBeUndefined();
+  expect(await sent({ expression: '1d20+5', purpose: 'Bite Attack' })).toBeUndefined();
+  // A roll from the map's menus names the token alone.
+  useGameStore.setState({ tokens: { t1: { id: 't1', characterId: 'c2' } as never } });
+  expect(await sent({ expression: '1d20+5', purpose: 'Longbow Attack', tokenId: 't1', mapId: 'm1' })).toEqual({ characterId: 'c2', attack: 'Longbow' });
+  useGameStore.setState({ tokens: {} });
+});
+
+it('says what the server says of the ammunition', async () => {
+  rollDice.mockResolvedValueOnce({ ok: true, id: 'r-1', warning: 'No arrows left for Shortbow' });
+  const { result } = renderHook(() => useTableRoll(socket as never));
+  await act(async () => { await result.current({ expression: '1d20+5', purpose: 'Shortbow Attack', characterId: 'c1' }); });
+  expect(showToast).toHaveBeenCalledWith('No arrows left for Shortbow', 'info');
 });

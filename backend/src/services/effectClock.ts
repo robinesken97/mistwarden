@@ -40,7 +40,7 @@
  */
 
 import type { Server } from 'socket.io';
-import type { ActiveEffect } from '@prisma/client';
+import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
 import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
@@ -166,16 +166,25 @@ async function auraKeptFrom(campaignId: string, row: HookRow, effect: Effect, us
  * row the owner is told `hiddenText` instead where one is given, with no
  * effect name or id, so a notice never names what the GM hid. `ownerText`:
  * the owner's words where they differ from the GM's. An owner who is not sent the holder of an aura is told nothing of it.
+ * `ends`: the effect one press ends.
  */
-export async function tell(io: Server, campaignId: string, row: HookRow, effect: Effect, text: string, ownerId: string | null, hiddenText?: string, ownerText = text): Promise<void> {
+export async function tell(io: Server, campaignId: string, row: HookRow, effect: Effect, text: string, ownerId: string | null, hiddenText?: string, ownerText = text, more?: { ends: string }): Promise<void> {
   const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
-  const payload = { effectId: row.id, effect: effect.name, text, ...where };
+  const payload = { effectId: row.id, effect: effect.name, text, ...where, ...more };
   const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
   const owner = ownerId !== null && (await auraKeptFrom(campaignId, row, effect, ownerId)) ? null : ownerId;
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('effect.hook', payload);
     else if (owner !== null && role !== 'SPECTATOR' && userId === owner && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
+  }
+}
+
+/** With the round clock by hand nothing ends by itself: an effect whose time is over stays, and the DM alone is told, with the button that ends it. */
+async function sayTimeOver(io: Server, campaignId: string, rows: ReadonlyArray<HookRow & { effect: unknown }>): Promise<void> {
+  for (const row of rows) {
+    const effect = readEffects([row.effect])?.[0];
+    if (effect) await tell(io, campaignId, row, effect, `${effect.name}: its time is over.`, null, undefined, undefined, { ends: row.id });
   }
 }
 
@@ -204,7 +213,9 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true, data: true, gameSystem: true } })
     : null;
-  const tellIt = (text: string, ownerText = text) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, undefined, `${effect.name}: ${ownerText}`);
+  // The library's spell prompts start with the spell's name themselves.
+  const named = (text: string) => (text.startsWith(`${effect.name}: `) ? text : `${effect.name}: ${text}`);
+  const tellIt = (text: string, ownerText = text) => tell(io, campaignId, row, effect, named(text), character?.userId ?? null, undefined, named(ownerText));
   // Only for a creature at 0 hit points (a generic aura's `zeroHpRegain`, effects/aura.ts): nothing above it.
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   if (hook.last && (row.remainingRounds ?? 0) > 1) return;
@@ -219,7 +230,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     }
   }
   if ('prompt' in a) return tellIt(a.prompt);
-  if ('end' in a) return endHook(io, campaignId, row);
+  if ('end' in a) return endHook(io, campaignId, row, effect);
   if ('endApart' in a) return apartHook(io, campaignId, row, a.endApart, tellIt);
   if ('tempHp' in a) {
     // "Your spellcasting ability modifier": the source's sheet where there is one.
@@ -352,8 +363,13 @@ async function speedHook(io: Server, campaignId: string, row: HookRow, effect: E
  * An effect that ends with a creature's turn ("until the end of its next turn"; model.ts HookAction `end`): over once its
  * clock is in its last round. The clock counts as that creature's turn starts, so the turn the effect was put on in passes by.
  */
-async function endHook(io: Server, campaignId: string, row: HookRow): Promise<void> {
+async function endHook(io: Server, campaignId: string, row: HookRow, effect: Effect): Promise<void> {
   if ((row.remainingRounds ?? 0) > 1) return;
+  if (!(await clockWritesSheets(campaignId))) {
+    if ((await prisma.activeEffect.updateMany({ where: { id: row.id, campaignId, remainingRounds: { gt: 0 } }, data: { remainingRounds: 0 } })).count === 0) return;
+    await sendEffectsState(io, campaignId);
+    return sayTimeOver(io, campaignId, [{ ...row, effect }]);
+  }
   const ended: EndedRow[] = [];
   if ((await prisma.$transaction((tx) => endRows(tx, { id: row.id, campaignId, pending: false }, ended))) === 0) return;
   await sendEffectsState(io, campaignId);
@@ -786,25 +802,32 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
   await bestEffort('effects.clock', async () => {
     const combatants = getCombatState(campaignId).combatants;
     const inOrder = new Set(combatants.map((c) => c.tokenId));
-    const { rows, ticked, expired, ended } = await prisma.$transaction(async (tx) => {
+    const byHand = !(await clockWritesSheets(campaignId));
+    const { rows, ticked, counted, expired, ended } = await prisma.$transaction(async (tx) => {
       const all = await tx.activeEffect.findMany({ where: inForce(campaignId) });
       // A poison or disease in a petrified creature stands still: no clock, no hook (services/afflictions.ts).
       const suspended = new Set(await suspendedRows(tx, campaignId, all));
-      const rows = all.filter((r) => !suspended.has(r.id));
+      // A row at 0 that is still there (the round clock by hand) is over: not counted, and no turn hook.
+      const rows = all.filter((r) => !suspended.has(r.id) && (r.remainingRounds === null || r.remainingRounds > 0));
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
-      if (ticking.length === 0) return { rows, ticked: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
+      // A row at 0 was counted by hand: back on auto it ends now, though nothing ticks.
+      if (ticking.length === 0 && (byHand || !all.some((r) => r.remainingRounds !== null && r.remainingRounds <= 0))) return { rows, ticked: [] as ActiveEffect[], counted: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
       // Counted down in the database, not from what was read, so two turn changes at once cannot count one round twice.
       await tx.activeEffect.updateMany({ where: { id: { in: ticking.map((r) => r.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
+      if (byHand) return { rows, ticked: ticking, counted: [] as ActiveEffect[], expired: ticking.filter((r) => r.remainingRounds === 1).map((r) => r.id), ended: [] as EndedRow[] };
       const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: ENDED_ROW_SELECT });
       if (over.length) await tx.activeEffect.deleteMany({ where: { id: { in: over.map((r) => r.id) } } });
-      return { rows, ticked: ticking, expired: over.map((r) => r.id), ended: over };
+      // Counted to 0 by hand and ending only now: not ticked, and its creature may have recovered since.
+      const counted = all.filter((r) => r.remainingRounds !== null && r.remainingRounds <= 0 && !suspended.has(r.id));
+      return { rows, ticked: ticking, counted, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
     await clearEffectConditions(ended);
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
-    if (ticked.length > 0) await sendEffectsState(io, campaignId);
+    if (ticked.length > 0 || ended.length > 0) await sendEffectsState(io, campaignId);
+    if (byHand) await sayTimeOver(io, campaignId, rows.filter((r) => gone.has(r.id)));
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);
     // A spell readied and not let go, a long casting its turn did not go on with (services/heldSpells.ts).
@@ -815,6 +838,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await onTraitTurn(io, campaignId, change);
     // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
     await suffocatingTurns(io, campaignId, ticked, gone);
+    await suffocated(io, campaignId, counted, false);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
@@ -842,23 +866,34 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
   let breathless: ActiveEffect[] = [];
+  let over: ActiveEffect[] = [];
+  const byHand = !(await clockWritesSheets(campaignId));
   const ended = await prisma.$transaction(async (tx) => {
-    const suspended = await suspendedRows(tx, campaignId, await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } }));
+    const clocked = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } });
+    const suspended = await suspendedRows(tx, campaignId, clocked);
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
+    const untils = rest === 'short' ? ['short'] : rest ? ['short', 'long', 'dawn'] : [];
+    const byRest: Prisma.ActiveEffectWhereInput[] = untils.map((until) => ({ effect: { path: ['duration', 'until'], equals: until } }));
+    if (rest === 'long') byRest.push({ concentrationOf: { not: null } });
+    if (byHand) {
+      await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { lt: 0 } }, data: { remainingRounds: 0 } });
+      // What ran out now, and what this rest would end: left for the DM, who is told.
+      const ran = clocked.filter((r) => r.remainingRounds! > 0 && r.remainingRounds! <= minutes * 10 && !suspended.includes(r.id)).map((r) => r.id);
+      over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), OR: [{ id: { in: ran } }, ...byRest] } });
+      breathless = over;
+      return 0;
+    }
     // Whose rounds without air are over is said (services/suffocating.ts).
     breathless = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 }, effect: { path: ['suffocating'], equals: true } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
-    if (rest) {
-      const untils = rest === 'short' ? ['short'] : ['short', 'long', 'dawn'];
-      const byRest = untils.map((until) => ({ effect: { path: ['duration', 'until'], equals: until } }));
-      count += await endRows(tx, { ...inForce(campaignId), OR: rest === 'long' ? [...byRest, { concentrationOf: { not: null } }] : byRest }, withConditions);
-    }
+    if (byRest.length) count += await endRows(tx, { ...inForce(campaignId), OR: byRest }, withConditions);
     return count;
   });
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });
   await suffocated(io, campaignId, breathless, false);
+  await sayTimeOver(io, campaignId, over);
   await passAreaTime(io, campaignId, minutes);
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).

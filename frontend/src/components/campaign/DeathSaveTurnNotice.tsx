@@ -274,7 +274,7 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
         <TableNotice themeColor={data?.themeColor} data-concentration-notice>
           <FoldingNotice title="Concentration" icon={<StateIcon name="concentrating" size={20} />} danger
             lead={save.check.result
-              ? `${save.check.result.passed ? 'Held' : 'Broken'} with a Constitution save of ${save.check.result.total}.`
+              ? `${save.check.result.passed ? 'Held' : 'Broken'}${save.check.result.total === null ? '' : ` with a Constitution save of ${save.check.result.total}`}.`
               : `${save.check.damage === undefined ? 'Damage' : `${save.check.damage} damage`} while concentrating on ${save.check.spell}.`}>
             <ConcentrationHint check={save.check} holding={!!data?.concentration} byHand={realDice}
               live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />

@@ -35,7 +35,7 @@ This guide covers deploying Mistwarden to a **production server** using Docker C
 - A domain name pointing to your server's IP (optional for LAN-only use)
 - At least 1 GB RAM; 2 GB recommended for comfortable operation
 
-Once it is built, Mistwarden needs no internet access to run, and visitors' browsers contact no site but yours: the pages, pictures and fonts all come from your own server. Building the images downloads software, and the Creature Library's **Import 5E SRD** button fetches the creatures from Open5e (api.open5e.com) when an administrator presses it, and the optional [starter music pack](#optional-starter-music-pack) downloads its tracks from incompetech.com when an administrator runs its import; email is sent only through the SMTP server you configure.
+Once it is built, Mistwarden needs no internet access to run, and visitors' browsers contact no site but yours: the pages, pictures and fonts all come from your own server. Building the images downloads software, and the SRD imports in the Creature, Item and Spell libraries fetch from Open5e (api.open5e.com) when an administrator runs them, and the optional [starter music pack](#optional-starter-music-pack) downloads its tracks from incompetech.com when an administrator runs its import; email is sent only through the SMTP server you configure.
 
 ---
 

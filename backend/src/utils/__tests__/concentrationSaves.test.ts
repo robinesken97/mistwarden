@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-12.
-import { concentrationSaveDc, sheetHidingSaves, sheetKeepingHiddenSaves, sheetWithoutHiddenSaves, withConcentrationSave, withoutConcentration } from '../concentrationSaves';
+import { concentrationSaveDc, saveTaken, sheetHidingSaves, sheetKeepingHiddenSaves, sheetWithoutHiddenSaves, withConcentrationSave, withoutConcentration } from '../concentrationSaves';
 import { getCharacterTemplate } from '../character-templates';
 import { validateCharacterData } from '../../validators/game-systems';
 
@@ -68,4 +68,15 @@ describe('concentration saves owed', () => {
       expect(validateCharacterData('FIFTH_EDITION', sheetOf({ damage: 4 }))).toMatchObject({ success: false });
     });
   });
+
+  it('offers a failed one without its numbers to a player, and takes it last to roll and first to keep', () => {
+    const offered = { dc: 40, damage: 80, total: 3, hidden: true as const };
+    const owed = { dc: 10, damage: 4 };
+    const held = { spell: 'Bless', pendingSaves: [offered, owed] };
+    expect(sheetHidingSaves({ concentration: held }).concentration.pendingSaves).toEqual([{ hidden: true, total: 3 }, owed]);
+    expect(saveTaken(held)).toEqual({ save: owed, held: { spell: 'Bless', pendingSaves: [offered] } });
+    expect(saveTaken(held, undefined, true)).toEqual({ save: offered, held: { spell: 'Bless', pendingSaves: [owed] } });
+    expect(saveTaken({ pendingSaves: [offered] })).toBeNull();
+  });
 });
+

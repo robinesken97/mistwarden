@@ -500,6 +500,28 @@ describe('the round clock', () => {
   });
 });
 
+describe('the round clock by hand', () => {
+  it('counts an area to 0, keeps it, and tells the DM once', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+    const told: string[] = [];
+    const on = (payload: { text: string }) => { told.push(payload.text); };
+    gm.on('effect.hook', on);
+    try {
+      const byTurn = await place(gm, { effect: 'slowed', remainingRounds: 1 });
+      const byTime = await place(gm, { effect: 'slowed', remainingRounds: 5, label: 'Web' });
+      await onAreaTurn(server.io, campaignId, { prev: null, next: null, roundWrapped: true });
+      await passAreaTime(server.io, campaignId, 1);
+      await passAreaTime(server.io, campaignId, 1);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      for (const id of [byTurn.id!, byTime.id!]) expect(await prisma.mapArea.findUnique({ where: { id } })).toMatchObject({ remainingRounds: 0 });
+      expect(told).toEqual(['Slowed: its time is over. Remove the area to end it.', 'Web: its time is over. Remove the area to end it.']);
+    } finally {
+      gm.off('effect.hook', on);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+    }
+  });
+});
+
 describe('a wall that blocks sight', () => {
   it('is a wall in the map players are sent, so a token behind it is not sent', async () => {
     // A wall down the map's middle, from top to bottom; the paladin on the left, the goblin on the right.
