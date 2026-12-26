@@ -7,6 +7,7 @@
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
+//   ?scene=fight|night|spells   the README's scenes (themes/readmeScenes.ts): their map, creatures, areas and lights
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
@@ -73,6 +74,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
+import { readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
 const THEME = Q.get('theme') ?? 'mistwarden';
@@ -80,6 +82,9 @@ const GROUND = Q.get('ground') === 'meadow' ? 'meadow' : 'dungeon';
 const TAB = Q.get('tab') ?? 'party';
 const CROWD = Q.has('crowd');
 const RAIL = CROWD ? 'none' : Q.get('rail') ?? 'effects';
+const SCENE = readmeScene(Q.get('scene'));
+const TURN = SCENE?.turn ?? 'aria';
+const [COLUMNS, ROWS] = SCENE ? [SCENE.map.width, SCENE.map.height] : [16, 12];
 const CELL = 70;
 const SKETCH = Q.has('sketch');
 const CASE = Q.get('sketch');
@@ -134,19 +139,20 @@ const listen = (key: string, cb: (data: unknown) => void) => { (handlers[key] ??
 const unlisten = (key: string, cb?: (data: unknown) => void) => { handlers[key] = cb ? (handlers[key] ?? []).filter((f) => f !== cb) : []; };
 const fire = (key: string, data: unknown) => (handlers[key] ?? []).forEach((f) => f(data));
 
-const FOG_COLS = Math.ceil((16 * CELL) / 32), FOG_ROWS = Math.ceil((12 * CELL) / 32);
+const FOG_COLS = Math.ceil((COLUMNS * CELL) / 32), FOG_ROWS = Math.ceil((ROWS * CELL) / 32);
 /** The lower right corner and the edge are still hidden. */
 const fogState = () => ({
   fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: 32,
-  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
+  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (SCENE) return !SCENE.hidden?.(x, y); return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
 });
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
   emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => {
     const state = fogState();
-    // As the server sends it: the DM the whole grid, a player the cells they may see.
-    if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: state.revealed.flatMap((open, i) => (open ? [i] : [])) });
+    // As the server sends it: the DM the whole fog grid, a player the grid squares they may see (by their middles).
+    const seen = (square: number) => state.revealed[Math.floor(((Math.floor(square / COLUMNS) + 0.5) * CELL) / 32) * FOG_COLS + Math.floor((((square % COLUMNS) + 0.5) * CELL) / 32)];
+    if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: Array.from({ length: COLUMNS * ROWS }, (_, i) => i).filter(seen) });
     else fire('fog:updated', { mapId: 'keep', fogState: state });
   }, 50); },
   connected: true,
@@ -217,7 +223,7 @@ client.defaults.adapter = (config) => {
     if (url.endsWith('/notes')) return answer({ notes: handouts().notes, folders: [] });
     if (url.endsWith('/gallery')) return answer({ pictures: handouts().pictures, folders: PLAYER ? undefined : ['Village', 'Chapel'] });
     if (url.endsWith('/documents')) return answer({ documents: handouts().documents });
-    if (url.endsWith('/spells')) return answer({ spells: [] });
+    if (url.endsWith('/spells')) return answer({ spells: SCENE ? SCENE_SPELLS : [] });
     if (url === `/api/campaigns/${CAMPAIGN_ID}/characters`) return answer({ roster: [{ userId: 'dm', userName: 'Arlo', userAvatar: null, role: CampaignRole.GM, joinedAt: '2026-12-01T00:00:00.000Z', characters: [] }, ...ROSTER] });
   }
   return baseAdapter(config);
@@ -256,7 +262,7 @@ const TABLE_TOKENS: Token[] = [
   tk('wisp', 'Wisp', 13, 9, TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT, showHpBar: false }),
 ];
 /** ?tab=sheet: the three figures are the three sheets. */
-const TOKENS = !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+const TOKENS = SCENE ? SCENE.tokens : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
@@ -271,7 +277,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SHEET || Q.has('target') ? [] : [
+const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || Q.has('target') ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -304,9 +310,9 @@ const seed = () => {
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
-    selectedTokenId: 'aria', selectedTokenIds: ['aria'],
+    selectedTokenId: TURN, selectedTokenIds: [TURN],
     combat: {
-      active: true, round: 2, currentTokenId: 'aria',
+      active: true, round: 2, currentTokenId: TURN,
       combatants: TOKENS.filter((t) => t.hp).map((t, i) => ({
         tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: 20 - i, hp: t.hp, type: t.type === TokenType.PLAYER ? 'player' : 'npc', disposition: t.disposition, characterId: t.characterId,
         economy: SHEET ? { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } : { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
@@ -358,7 +364,7 @@ function Inner() {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
-      if (SHEET !== 'reader') useGameStore.getState().selectToken('aria');
+      if (SHEET !== 'reader') useGameStore.getState().selectToken(TURN);
       if (SHEET === 'reader' || SHEET === 'spectator') openSheet({ characterId: PLAYER ? 'Maren' : 'Aldric' });
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
@@ -433,7 +439,7 @@ export default function ThemesTable() {
   const picked = useSyncExternalStore(onResize, pageLayout);
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? picked;
   return (
-    <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
+    <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false, ...SCENE?.map }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>

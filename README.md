@@ -1,10 +1,10 @@
 <p align="center"><img src="assets/default-logo.png" alt="Mistwarden lantern" width="96"></p>
 <h1 align="center">Mistwarden</h1>
-<p align="center">A self-hosted virtual tabletop for one table or a group online: the map, the fight and the character sheets on a Mac, an iPad or a phone.</p>
+<p align="center">A self-hosted virtual tabletop for 5E: at the table, online or both.</p>
 <p align="center"><a href="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml"><img src="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-blue" alt="Licence: AGPL-3.0"></a> <a href="https://github.com/robinesken97/mistwarden/releases"><img src="https://img.shields.io/github/v/release/robinesken97/mistwarden?label=version" alt="Latest version"></a></p>
-<p align="center"><img src="docs/images/table.webp" alt="The table in a fight: the initiative list on the left, the map with a fireball and a cone of cold, the tool bar on the right"></p>
+<p align="center"><img src="docs/images/table.webp" alt="The table in a fight: the initiative list with state symbols on the left, a courtyard map with a Fireball area, the tool bar on the right"></p>
 
-It runs on your own server, and the server decides what each player is sent: hidden tokens, the DM's notes and stat blocks never leave it, and with dynamic lighting a player gets only the tokens their characters can see.
+It runs on your own server, and the server decides what each player is sent. Hidden tokens, the DM's notes and stat blocks never leave it. A player is not sent other creatures under the fog of war, and with dynamic lighting only the tokens their characters can see.
 
 > **You run it, you secure it.** Mistwarden is provided as-is under the AGPL-3.0, without warranty. Before putting an instance on the internet, work through the [hardening checklist](docs/DEPLOYMENT.md#hardening-checklist) and report security issues as described in [SECURITY.md](SECURITY.md).
 
@@ -14,19 +14,21 @@ It runs on your own server, and the server decides what each player is sent: hid
 
 Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.
 
-<img src="docs/images/map.webp" alt="A map as a player sees it, part of it under fog, beside the Atmosphere panel with a playlist and moods">
+<img src="docs/images/map.webp" alt="A map at night with lights, a Fog Cloud and painted fog, beside the Atmosphere panel with a playlist and moods">
 
 ### Spells on the map
 
-Spell areas are drawn in their real shape and can light up every square they hit. Pick an attack or a spell, then its target or its place on the map, and the roll follows.
+Pick an attack or a spell, then its target or its place on the map, and the roll follows. While you aim an area, the squares it will hit light up; cast, it bursts once and stands as its outline until the damage is applied.
 
-<img src="docs/images/spells.webp" alt="Four spell areas on a dark map with the squares they hit lit up">
+<img src="docs/images/spells.webp" alt="Web, Moonbeam, Darkness and Cone of Cold on a courtyard map">
+
+<p align="center"><img src="docs/images/aim.webp" alt="A Fireball is aimed, bursts, and stays as its outline until the damage is dealt" width="420"></p>
 
 ### Initiative and log
 
-The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Hit points, saves and conditions can follow from it.
+The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Open a roll to see what its bonus is made of; hit points, saves and conditions can follow from it.
 
-<img src="docs/images/log.webp" alt="The log tab beside the map, with attack and damage rolls in rows">
+<img src="docs/images/log.webp" alt="The initiative list with state symbols beside the log with a Fireball and a saving throw opened">
 
 ### Character sheet
 
@@ -42,9 +44,9 @@ The builder makes a 5E character step by step, with abilities by standard array,
 
 ### Paper and real dice
 
-Print a 5E character as a sheet and a spellbook. Roll 3D dice on screen, or roll real dice at the table and type the result.
+Print a 5E character as a sheet and a spellbook, with an inventory to fill in by hand. Roll 3D dice on screen, or roll real dice at the table and type the result.
 
-<img src="docs/images/print.webp" alt="A printed character sheet beside the window that asks for the result of a real d20">
+<img src="docs/images/print.webp" alt="A printed character sheet and its inventory page with empty magic item cards beside the window that asks for a real d20">
 
 ### Your own books
 
@@ -62,7 +64,7 @@ The same table in the browser on every screen, with touch gestures and a home-sc
 
 In a 5E campaign each rule, from attack and damage to concentration and death saves, can run on its own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**); a few know only two of these. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number: the result of a player's attack or spell always waits for the DM's **Apply**.
 
-Also in the box: several campaigns per server with DM, player and spectator roles, scenes with folders and templates, square and hex grids, Universal VTT import, handouts, notes and whispers, session recaps, campaign export, and a practice campaign with guided tours. The [DM guide](docs/GM_GUIDE.md) and the [user guide](docs/USER_GUIDE.md) describe all of it.
+Also in the box: several campaigns per server with DM, player and spectator roles, scenes with folders and templates, Polymorph and the like with the creature chosen after the saving throw, square and hex grids, Universal VTT import, handouts, notes and whispers, session recaps, campaign export, and a practice campaign with guided tours. The [DM guide](docs/GM_GUIDE.md) and the [user guide](docs/USER_GUIDE.md) describe all of it.
 
 ## Quick start (Docker)
 
@@ -81,7 +83,10 @@ docker compose up -d --build
 
 Then open `http://localhost` and click through the setup wizard. It asks for a one-time setup token from `docker compose logs backend | grep "setup token"`. The first account becomes the administrator and must turn on two-factor authentication within 7 days.
 
-There are no default passwords: the production build refuses to start while `DATABASE_PASSWORD` or `SESSION_SECRET` is a placeholder, or `SESSION_SECRET` is shorter than 32 characters. Beyond localhost, set `CORS_ORIGIN` to your public address and use HTTPS. The backend drops to an unprivileged user; in the nginx containers the master process runs as root, as in nginx's own image, and every container drops every Linux capability except the few its start-up needs.
+- No default passwords: the production build refuses to start while `DATABASE_PASSWORD` or `SESSION_SECRET` is a placeholder, or `SESSION_SECRET` is shorter than 32 characters.
+- Beyond localhost, set `CORS_ORIGIN` to your public address and use HTTPS.
+- The backend drops to an unprivileged user. In the nginx containers the master process runs as root, as in nginx's own image.
+- Every container drops every Linux capability except the few its start-up needs.
 
 ## MCP server
 

@@ -671,7 +671,9 @@ Renaming a character on its sheet renames it everywhere: your library, the edito
 
 ### Levelling up (5E)
 
-Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
+For a character in a campaign, choose **Level up** in the sheet's **...** menu. It goes through what the new level brings, one step at a time: the class, hit points (the average or a roll), new features, ability scores or a feat, and spells, with a summary before **Advance to level** saves it. **Undo level-up** in the same menu takes the last level back. If your campaign counts experience points, or your DM approves level-ups, the button stays greyed out and says what it is waiting for.
+
+You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
 
 ### Bonuses the sheet can't work out (5E)
 
@@ -766,6 +768,10 @@ The eleven in the list are the ones the rules name, not a limit. If your game ha
 **More than one damage roll.** A spear is 1d6 in one hand and 1d8 in two, and a spell may hit harder at higher levels. Use **+ Damage roll** to add each one, and say under **When** where it applies — "Two-handed", "At 5th level". Each gets its own die on your sheet that you can click to roll when it holds just the dice, such as `1d8+3`, so you're not doing arithmetic mid-fight.
 
 If you already wrote a second damage die into a weapon's notes, it stays exactly as you typed it — nothing rewrites your sheet. Move it into its own row whenever you like, with just the dice in it, such as `1d8+3`, and it becomes rollable.
+
+### Printing your sheet (5E)
+
+Choose **Print** in the sheet's **...** menu. Pick **Sheet**, **Spellbook**, **Both** or **Blank**, the paper size, and whether to print the artwork, then **Print** and **Save as PDF** (on an iPad: **Share**, then **Print**). Carried items are printed in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. With **Room to write** on, empty rows, coin lines and empty magic item cards are left for what you add at the table. Circles for prepared spells, equipped items and charges are yours to tick by hand.
 
 ### Exporting and Importing
 

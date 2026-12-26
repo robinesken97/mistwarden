@@ -71,11 +71,11 @@ describe('a sheet', () => {
 
   it('draws a second line in its head, over the scrolled body', () => {
     render(
-      <BottomSheet open title="Goblin Boss" subtitle="Square 3, 4" height="half" onClose={() => undefined}>
+      <BottomSheet open title="Hobgoblin" subtitle="Square 3, 4" height="half" onClose={() => undefined}>
         body
       </BottomSheet>
     );
-    expect(screen.getByText('Square 3, 4').parentElement).toContainElement(screen.getByRole('heading', { name: 'Goblin Boss' }));
+    expect(screen.getByText('Square 3, 4').parentElement).toContainElement(screen.getByRole('heading', { name: 'Hobgoblin' }));
     expect(screen.getByText('Square 3, 4').closest('[data-sheet-body]')).toBeNull();
   });
 

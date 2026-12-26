@@ -44,7 +44,7 @@ export const TOKENS: Token[] = [
   make('tamsin', 'Tamsin', 10, 3, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-tamsin', characterId: 'c-tamsin' }),
   make('odo', 'Odo', 6, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { controlledBy: 'u-odo', characterId: 'c-odo' }),
   make('fanatic', 'Cult Fanatic', 7, 3, TokenType.NPC, TokenDisposition.HOSTILE),
-  make('goblin', 'Goblin Boss', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE),
+  make('goblin', 'Hobgoblin', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE),
   make('imp', 'Imp', 9, 7, TokenType.NPC, TokenDisposition.HOSTILE),
   make('scout', 'Scout', 13, 6, TokenType.NPC, TokenDisposition.HOSTILE),
   make('bandit', 'Bandit Captain', 14, 2, TokenType.NPC, TokenDisposition.HOSTILE),
