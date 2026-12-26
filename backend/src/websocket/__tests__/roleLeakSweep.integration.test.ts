@@ -5047,7 +5047,7 @@ describe('a death save and a concentration save rolled from a player\'s companio
   type Roll = { characterName: string | null; purpose: string | null; label: string | null; secret: boolean };
   const COMPANION = `Wickham ${runId}`;
   const down = () => toJson(sheet(COMPANION, { hp: { maximum: 300, current: 0, temporary: 0 }, concentration: { spell: 'Bless', pendingSaves: [{ dc: 17, damage: 34 }] } }));
-  const SAVES = [['deathSave.roll', 'Death Saving Throw'], ['concentration.roll', 'Constitution Save (Concentration)']] as const;
+  const SAVES = [['deathSave.roll', 'Death Saving Throw', {}], ['concentration.roll', 'Constitution Save (Concentration)', {}], ['deathSave.roll', 'Death Saving Throw (typed, natural 1)', { result: 1 }]] as const;
   const got = { bob: {} as Record<Who, Roll[]>, gm: {} as Record<Who, Roll[]> };
   const text = {} as Record<Who, string>;
   const rolls = (list: Array<[string, unknown]>) => list.filter(([e, p]) => e.startsWith('dice.rolled') && SAVES.some(([, purpose]) => (p as Roll).purpose === purpose)).map(([, p]) => p as Roll);
@@ -5062,9 +5062,9 @@ describe('a death save and a concentration save rolled from a player\'s companio
     for (const by of ['bob', 'gm'] as const) {
       await barrier();
       for (const who of WHO) heard[who] = [];
-      for (const [event, purpose] of SAVES) {
+      for (const [event, purpose, byHand] of SAVES) {
         await prisma.character.update({ where: { id: companionId }, data: { data: down() } });
-        sockets[by].emit(event, { characterId: companionId });
+        sockets[by].emit(event, { characterId: companionId, ...byHand });
         await until(() => rolls(heard.gm).some((r) => r.purpose === purpose), `${by}'s ${purpose}`);
       }
       await barrier();
@@ -5077,10 +5077,11 @@ describe('a death save and a concentration save rolled from a player\'s companio
     setState(campaignId, fight);
   });
 
-  it.each(['gm', 'bob'] as const)('its player\'s own: %s reads both rolls', (who) => {
+  it.each(['gm', 'bob'] as const)('its player\'s own: %s reads the rolls, the one typed too', (who) => {
     expect(got.bob[who]).toMatchObject([
       { characterName: COMPANION, label: 'Death Save', secret: true },
       { characterName: COMPANION, label: 'Concentration · DC 17', secret: true },
+      { characterName: COMPANION, label: 'Death Save', secret: true },
     ]);
   });
 
@@ -5090,7 +5091,7 @@ describe('a death save and a concentration save rolled from a player\'s companio
   });
 
   it.each(MEMBERS)('the GM\'s from that companion: %s is told neither roll', (who) => {
-    expect(got.gm.gm).toMatchObject([{ secret: true }, { label: 'Concentration · DC 17', secret: true }]);
+    expect(got.gm.gm).toMatchObject([{ secret: true }, { label: 'Concentration · DC 17', secret: true }, { label: 'Death Save', secret: true }]);
     expect(got.gm[who]).toEqual([]);
   });
 });
