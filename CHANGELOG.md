@@ -46,6 +46,7 @@ What changes in existing campaigns:
 - Players push or pull only when a spell, a feature or a won Shove lets them (**Players may push or pull creatures**).
 - With **Track encumbrance** on, carrying more than the carrying capacity leaves a speed of 5 feet.
 - A creature that no player controls and that has no disposition is hostile. A player's character stays with the party.
+- Where a map's fog is on and nothing was ever revealed, players see only their own creatures. Reveal where the party stands, or switch the fog off.
 - With the 2014 rules, exhaustion 4 halves the hit point maximum.
 - A Constitution item whose hit points you typed into the maximum by hand counts twice: set the maximum once without them.
 
@@ -80,7 +81,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - Cards ask a player to react, for example with an opportunity attack, Uncanny Dodge or Counterspell.
 - The turn shows what is left of action, bonus action, reaction and movement, with Dash, Disengage, Dodge, Help, Hide, Ready, grapple and shove.
 - The DM asks for checks, compares Stealth, handles surprise and group initiative, goes back a turn and awards XP.
-- Death saves, stabilising, revival, resistances and immunities; cover, flanking and range as optional rules.
+- Death saves, stabilising, revival, resistances and immunities; cover and flanking as optional rules.
 - One log holds the rolls, the fights and the messages.
 
 #### Spells and areas
@@ -114,12 +115,12 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - Creatures, spells, items, character options and roll tables in one library, with treasure handed out from a table.
 - Import your own books from Markdown or JSON; features of those books can be given rules of their own.
-- Each campaign picks the 2014 or 2024 way for exhaustion, surprise, grappling and more, and which books it lists.
+- Each campaign picks which books it lists, and can use the 2024 exhaustion and one spell slot per turn. A 2024 surprise or grapple is rolled by hand.
 
 #### Notes, handouts and printing
 
 - Handouts hold pictures, documents and lore, shown to everyone, to chosen players or to nobody.
-- Private notes and session recaps, and the DM's page for running the session, with AI writing help if set up.
+- Private notes and session recaps, with AI writing help if set up.
 - Print a 5E sheet and spellbook or a blank sheet, or save them as PDF; an administrator can supply a form PDF.
 
 #### Playing at the table
@@ -151,7 +152,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - A server set up before this release can import the SRD weapons, armor and magic items, and update imported SRD creatures.
 - SRD spells such as Haste no longer ask for a saving throw they do not have, once the SRD spells are updated.
 - Conditions, exhaustion and critical hits follow the SRD more closely.
-- A roll the server refuses no longer switches Secret Roll off.
+- A roll the server refuses no longer switches **Secret roll** off.
 - A tab left open across an update reloads itself instead of failing to open a page.
 
 The full list of changes is in the git history: [compare 1.2.0...2.0.0](https://github.com/robinesken97/mistwarden/compare/v1.2.0...v2.0.0).
