@@ -203,12 +203,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/p \+ \.sheet-rows \{ margin-top: calc\(var\(--head-gap\)/);
   });
 
-  it('keeps the inventory list free of rules of its own', () => {
-    const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
-    expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
-    expect(inventory).not.toMatch(/row-group-ruled/);
-  });
-
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
     const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
     expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);

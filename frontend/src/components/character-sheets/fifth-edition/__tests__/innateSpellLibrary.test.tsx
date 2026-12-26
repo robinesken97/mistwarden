@@ -18,6 +18,7 @@ const SRD: Record<string, unknown> = {
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
+  WithLinkedItems: ({ rows, children }: { rows: unknown[]; children: (linked: null[]) => React.ReactNode }) => children(rows.map(() => null)),
   LibraryChangedNotice: () => <p>Library changed notice</p>,
   useLibraryReadable: () => true,
   useLinkedItems: () => ({ linked: [] }),

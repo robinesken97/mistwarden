@@ -4,12 +4,8 @@
  * marked weapon alone, the condition a state gives by hand (Empty Body), a land's Circle Spells at a level-up, and Stroke of
  * Luck in the roll menu.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { InventoryList } from '../components/InventoryList';
+import { describe, expect, it } from 'vitest';
 import { addableRiders } from '../components/attackParts';
-import type { SheetLive } from '../sheetLive';
 import { dieRows } from '@/utils/featureBlocks';
 import { takeRest } from '@/utils/featureUses';
 import { alwaysPreparedSpells } from '@/utils/levelUp';
@@ -36,23 +32,6 @@ describe('marking a weapon', () => {
   it('is offered only with the feature', () => {
     const paladin = (level: number) => sheet('Paladin', level, { classes: [{ name: 'Paladin', level, subclass: 'Oath of Devotion' }] });
     expect([weaponMarksOf(warlock), weaponMarksOf(paladin(3)), weaponMarksOf(paladin(2)), weaponMarksOf(sheet('Fighter', 5))]).toEqual([['pactWeapon'], ['sacredWeapon'], [], []]);
-  });
-
-  it('has a button in a weapon\'s open row: the pact weapon on a melee weapon alone', async () => {
-    const live = { markWeapon: vi.fn() } as unknown as SheetLive;
-    render(<InventoryList inventory={inventory as never} live={live} weaponMarks={['pactWeapon', 'sacredWeapon']} />);
-    for (const name of [/^Details of Mace/, /^Details of Shortbow/]) await userEvent.click(screen.getByRole('button', { name }));
-    expect(screen.getAllByRole('button', { name: /^(Pact weapon|Sacred Weapon): / }).map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Pact weapon: Mace', 'Sacred Weapon: Mace', 'Sacred Weapon: Shortbow']);
-    await userEvent.click(screen.getByRole('button', { name: 'Pact weapon: Mace' }));
-    expect(live.markWeapon).toHaveBeenCalledWith(0, 'Mace', 'pactWeapon', true);
-  });
-
-  it('shows nothing without the feature, or to a reader', async () => {
-    const { unmount } = render(<InventoryList inventory={inventory as never} live={{ markWeapon: vi.fn() } as unknown as SheetLive} />);
-    expect(screen.queryByRole('button', { name: /^Details of Mace/ })).toBeNull();
-    unmount();
-    render(<InventoryList inventory={inventory as never} weaponMarks={['pactWeapon']} />);
-    expect(screen.queryByRole('button', { name: /Pact weapon/ })).toBeNull();
   });
 });
 

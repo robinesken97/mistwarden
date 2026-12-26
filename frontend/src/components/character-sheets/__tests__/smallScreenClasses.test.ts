@@ -104,8 +104,6 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The Cast menu's rows: the level (72 px), what it does there and the slots left. The outer two tracks are 4 px (with the gap the rows' 12 px insets), so a 360 px phone keeps about 180 px for the middle one.",
   '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0.25rem_max-content_1fr_auto_0.25rem]':
     "The same rows on a sheet with ordinary and pact slots: the level's column holds 'Pact, 2nd level' (about 112 px), which leaves a 360 px phone about 140 px for the middle one.",
-  '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-5':
-    "The five coins, PP to CP. Each tile holds a two-letter disc, a number and a word up to 'electrum' (about 50 px at 12 px), which fits the 64 px a 360 px phone leaves each.",
   '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem]':
     "A skill row: pip, name, dice mark and bonus, one column of skills on a phone. The fixed tracks take about 80 px, leaving the name well over 200 px.",
 };

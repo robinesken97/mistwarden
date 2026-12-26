@@ -4,8 +4,7 @@
 // the five widths: a dev-only route (/dev/trig-item, App.tsx, never in a
 // production build). The DM map with the hidden trigger and its tip; the
 // Spell area card with Place: Trigger, filled from Glyph of Warding; the
-// DM's trigger card as it comes, and resolved (the log line); the sheet's
-// inventory with the Wand of Magic Missiles opened on Spend charges. Sample
+// DM's trigger card as it comes, and resolved (the log line). Sample
 // names are SRD 5.1 or invented. The trap states (2026-12-26): the editor's
 // fold "Detection and disarming" opened, a hidden and a found trap's card,
 // who notices it, Find Traps, and fired traps with several attacks and with a
@@ -19,7 +18,6 @@ import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { AreaDamageEvent, MapArea, TrapCharacter, TriggerFiredEvent } from '@/types/areas';
 import type { Token } from '@/types';
-import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { RailCard } from '@/components/campaign/map/cardParts';
 import SpellAreaCard, { useAreaChoices } from '@/components/campaign/map/SpellAreaCard';
@@ -31,9 +29,6 @@ import { drawAreas } from '@/components/campaign/map/layers/drawAreas';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { AoEConfig } from '@/components/campaign/map/layers/drawOverlays';
-import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
-import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { spellAoE } from '@/utils/spells';
 import { themeRgb } from '@/components/campaign/map/themeRgb';
 
@@ -103,12 +98,6 @@ const TRAP_CARDS: Array<[string, TriggerCardState]> = [
   ['Falling net, after Resolve: a condition that always applies', { fired: NET, resolved: true, outcomes: [] }],
 ];
 
-const INVENTORY: FifthEditionInventoryItem[] = [
-  { name: 'Wand of Magic Missiles', quantity: 1, rarity: 'uncommon', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' },
-  { name: 'Potion of Healing', quantity: 2, useRoll: '2d4+2', consumable: true },
-  { name: 'Bag of Holding', quantity: 1, rarity: 'uncommon', notes: 'Holds 500 lb' },
-];
-const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
@@ -268,12 +257,6 @@ export default function TrigItem() {
               <TriggerCard card={card} onClose={noop} />
             </section>
           ))}
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm text-ink-muted">Sheet inventory</h2>
-            <div data-sheet-root className="rounded-2xl bg-surface p-4" style={sheetAccentVariables(undefined)}>
-              <InventoryList inventory={INVENTORY} campaignId={null} showWeight={false} strengthScore={10} live={LIVE} />
-            </div>
-          </section>
         </div>
       </main>
     </CampaignContext.Provider>

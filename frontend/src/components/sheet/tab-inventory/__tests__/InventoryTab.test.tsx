@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The new Inventory tab keeps what the old sheet's Inventory and equipment places do (5d S3), inside the real Sheet. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { api } from '@/services/api';
@@ -30,10 +30,10 @@ const fake = (over: Partial<SheetLive> = {}) => ({
   ...over,
 } as unknown as SheetLive);
 
-function show({ live, data = gear, track = true, onRoll, campaignId = null }: { live?: SheetLive; data?: object; track?: boolean; onRoll?: () => void; campaignId?: string | null } = {}) {
+function show({ live, data = gear, track = true, onRoll, campaignId = null, rules }: { live?: SheetLive; data?: object; track?: boolean; onRoll?: () => void; campaignId?: string | null; rules?: object } = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Sheet character={character(data, { campaignId })} live={live} onRoll={onRoll} trackEncumbrance={track} />
+      <Sheet character={character(data, { campaignId })} live={live} onRoll={onRoll} trackEncumbrance={track} rollRules={rules ? { rules } as never : undefined} />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
@@ -68,6 +68,126 @@ describe('Inventory tab', () => {
     expect(markWeapon).toHaveBeenCalledWith(2, 'Greatsword', 'pactWeapon', true);
     open('Longbow');
     expect(screen.queryByRole('button', { name: 'Pact weapon: Longbow' })).toBeNull();
+  });
+
+  it('takes the Sacred Weapon on a ranged weapon too, and marks nothing without the feature or for who only looks', () => {
+    const inventory = [{ name: 'Longbow', weight: 2, equippable: true }];
+    const paladin = { ...gear, inventory, class: 'Paladin', level: 3, classes: [{ name: 'Paladin', level: 3, subclass: 'Oath of Devotion' }] };
+    show({ live: fake({ markWeapon: vi.fn() }), data: paladin });
+    open('Longbow');
+    expect(button('Sacred Weapon: Longbow')).toBeInTheDocument();
+    cleanup();
+    show({ live: fake({ markWeapon: vi.fn() }), data: { ...gear, inventory } });
+    open('Longbow');
+    expect(screen.queryByRole('button', { name: /^(Pact weapon|Sacred Weapon): / })).toBeNull();
+    cleanup();
+    show({ data: paladin });
+    open('Longbow');
+    expect(screen.queryByRole('button', { name: /^(Pact weapon|Sacred Weapon): / })).toBeNull();
+  });
+
+  it('says why a worn item is used without proficiency, and nothing for one in the pack', () => {
+    const inventory = [{ name: 'Ring Mail', equippable: true, equipped: true }, { name: 'Chain Mail', equippable: true }];
+    show({ data: { ...gear, proficiencies: { armor: 'None', weapons: 'Daggers' }, inventory } });
+    const warned = screen.getAllByRole('img', { name: /^Warning: Not proficient\. Fine if your DM allows it\./ });
+    expect(warned).toHaveLength(1);
+    expect(warned[0]).toHaveAccessibleName(expect.stringContaining('no spellcasting'));
+  });
+
+  it('counts the coins in the weight where the campaign does, fifty to a pound, and names push, drag or lift', () => {
+    const data = { ...gear, currency: { pp: 0, gp: 500, ep: 0, sp: 0, cp: 0 }, inventory: [{ name: 'Rope', weight: 5 }] };
+    show({ data, rules: { coinWeight: true } });
+    expect(screen.getByText(/^15 \/ \d+ lb$/)).toHaveAttribute('title', expect.stringMatching(/^Push, drag or lift \d+ lb\.$/));
+    cleanup();
+    show({ data });
+    expect(screen.getByText(/^5 \/ \d+ lb$/)).toBeInTheDocument();
+  });
+
+  it('says the value of one in the opened row, and drops the notes\' semicolons', () => {
+    const inventory = [{ name: 'Plate Armor', armor: { kind: 'heavy', base: 18 }, value: 1500, quantity: 2 }, { name: 'Horn', notes: 'Old; dented' }];
+    const panel = show({ data: { ...gear, inventory } });
+    open('Plate Armor');
+    expect(panel.textContent).toMatch(/Value1\D?500/);
+    open('Horn');
+    expect(panel.textContent).not.toContain(';');
+  });
+
+  it('offers Weight as a sort only where the campaign tracks it', () => {
+    const panel = show({ track: false });
+    fireEvent.click(within(panel).getByRole('button', { name: /^Carried/ }));
+    expect(screen.getByRole('menuitem', { name: 'Sort by name' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Sort by weight' })).toBeNull();
+  });
+
+  describe('one-tap Use follows the ammunition and charges rule', () => {
+    const inventory = [{ name: 'Wand of Web', charges: { max: 7, used: 1, recharge: 'dawn' } }];
+    const press = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+      const useItem = vi.fn();
+      const panel = show({ live: fake({ useItem, ammoCharges }), data: { ...gear, inventory } });
+      open('Wand of Web');
+      return { useItem, panel, use: () => fireEvent.click(button('Use Wand of Web')) };
+    };
+
+    it('spends the charge in auto, and says so', () => {
+      const { useItem, panel, use } = press('auto');
+      expect(panel.textContent).toContain('The app takes the charges off.');
+      use();
+      expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, true);
+    });
+
+    it('asks first in suggest: Spend takes it off, Just roll does not, Back asks nothing', () => {
+      const { useItem, use } = press('suggest');
+      use();
+      fireEvent.click(button('Back'));
+      expect(screen.queryByText('Spend 1 charge?')).toBeNull();
+      expect(useItem).not.toHaveBeenCalled();
+      use();
+      fireEvent.click(button('Spend'));
+      expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, true);
+      use();
+      fireEvent.click(button('Just roll'));
+      expect(useItem).toHaveBeenLastCalledWith(0, 'Wand of Web', 1, false);
+    });
+
+    it('never spends in manual, and says so', () => {
+      const { useItem, panel, use } = press('manual');
+      expect(panel.textContent).toContain('You count the charges by hand.');
+      use();
+      expect(useItem).toHaveBeenCalledWith(0, 'Wand of Web', 1, false);
+    });
+  });
+
+  describe('spending more charges for a bigger roll, with no table', () => {
+    const inventory = [{ name: 'Wand of Magic Missiles', charges: { max: 7, used: 5, recharge: 'dawn' }, useRoll: '3d4+3', useRollPerCharge: '1d4+1', useRollType: 'force' }];
+    const press = (ammoCharges: 'auto' | 'suggest' | 'manual') => {
+      const useItem = vi.fn();
+      show({ live: fake({ useItem, ammoCharges }), data: { ...gear, inventory } });
+      open('Wand of Magic Missiles');
+      return useItem;
+    };
+
+    it('rolls 1d4+1 more per charge, never more charges than are left, and takes them off in auto', () => {
+      const useItem = press('auto');
+      expect(screen.queryByRole('button', { name: /^Use Wand of Magic Missiles, rolls/ })).toBeNull();
+      expect(screen.getByRole('radio', { name: '3' })).toBeDisabled();
+      fireEvent.click(screen.getByRole('radio', { name: '2' }));
+      fireEvent.click(button('Use Wand of Magic Missiles with 2 charges, rolls 4d4+4 force'));
+      expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 2, true);
+    });
+
+    it('asks first in suggest', () => {
+      const useItem = press('suggest');
+      fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
+      expect(useItem).not.toHaveBeenCalled();
+      fireEvent.click(button('Just roll'));
+      expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+    });
+
+    it('rolls without spending in manual', () => {
+      const useItem = press('manual');
+      fireEvent.click(screen.getByRole('button', { name: /^Use Wand of Magic Missiles with 1 charge/ }));
+      expect(useItem).toHaveBeenCalledWith(0, 'Wand of Magic Missiles', 1, false);
+    });
   });
 
   it('marks Versatile with the symbol it has everywhere, the two arrows', () => {
