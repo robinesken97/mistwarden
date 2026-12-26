@@ -279,7 +279,7 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
       </RowGroup>
       {adminAssetsTotalPages > 1 && (
         <div className="mt-3 flex items-center justify-between gap-2 text-sm text-ink-muted tabular-nums">
-          <Button variant="soft-ghost" className="h-10" disabled={adminAssetsPage <= 1 || adminAssetsLoading} onClick={() => setAdminAssetsPage((p) => Math.max(1, p - 1))}>Previous</Button>
+          <Button variant="soft" className="h-10" disabled={adminAssetsPage <= 1 || adminAssetsLoading} onClick={() => setAdminAssetsPage((p) => Math.max(1, p - 1))}>Previous</Button>
           <span>Page {adminAssetsPage} of {adminAssetsTotalPages}</span>
           <Button variant="soft" className="h-10" disabled={adminAssetsPage >= adminAssetsTotalPages || adminAssetsLoading} onClick={() => setAdminAssetsPage((p) => Math.min(adminAssetsTotalPages, p + 1))}>Next</Button>
         </div>

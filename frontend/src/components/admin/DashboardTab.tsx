@@ -110,28 +110,28 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
               <HealthCard health={health} failed={healthFailed} answers={healthAnswers} />
               {stats && stats.assetBreakdown.length > 0 && (
                 <RowGroup title="Assets by type" icon={Layers} headAs="h2">
-                  <table className="w-full text-sm text-ink tabular-nums">
+                  <table className="w-full text-sm leading-3 text-ink tabular-nums">
                     <thead className="text-ink-muted">
                       <tr className="border-b border-hairline">
                         <th scope="col" className="pb-3 text-left font-normal [text-box:trim-both_cap_alphabetic]">Type</th>
-                        <th scope="col" className="w-20 pb-3 text-right font-normal [text-box:trim-both_cap_alphabetic]">Count</th>
-                        <th scope="col" className="w-24 pb-3 text-right font-normal [text-box:trim-both_cap_alphabetic]">Storage</th>
+                        <th scope="col" className="w-20 pb-3 text-center font-normal [text-box:trim-both_cap_alphabetic]">Count</th>
+                        <th scope="col" className="w-24 pb-3 text-center font-normal [text-box:trim-both_cap_alphabetic]">Storage</th>
                       </tr>
                     </thead>
                     <tbody>
                       {stats.assetBreakdown.map((row) => (
                         <tr key={row.type} className="border-b border-hairline">
                           <td className="py-3">{typeName(row.type)}</td>
-                          <td className="text-right">{row.count}</td>
-                          <td className="text-right">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
+                          <td className="text-center">{row.count}</td>
+                          <td className="text-center">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot className="font-bold">
                       <tr>
                         <td className="py-3">Total</td>
-                        <td className="text-right">{stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}</td>
-                        <td className="text-right">{formatFileSize(stats.totalStorageBytes, ADMIN_SIZES)}</td>
+                        <td className="text-center">{stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}</td>
+                        <td className="text-center">{formatFileSize(stats.totalStorageBytes, ADMIN_SIZES)}</td>
                       </tr>
                     </tfoot>
                   </table>
