@@ -183,9 +183,9 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   const api: PartState = health || failed?.reachedServer ? 'working' : failed ? 'down' : 'not known';
   const database = health?.services.database;
   const parts: [string, PartState][] = [
-    ['API', api],
-    ['DB', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known'],
-    ['WS', live],
+    ['Server', api],
+    ['Database', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known'],
+    ['Live connection', live],
   ];
   const status = !health
     ? failed ? 'Unknown' : 'Checking.'
@@ -206,12 +206,12 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   return (
     <RowGroup title="Health" icon={Shield} headAs="h2">
       <Row title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
-        trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `WS: ${PART_TEXT[heard]}` : ''}</span></>} />
+        trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `Live connection: ${PART_TEXT[heard]}` : ''}</span></>} />
       {parts.map(([label, state]) => (
         <Row
           key={label}
           title={label}
-          line={label === 'WS' && guide ? (live === 'down' ? 'Tables cannot connect.' : 'Tables work, but slower.') : undefined}
+          line={label === 'Live connection' && guide ? (live === 'down' ? 'Tables cannot connect.' : 'Tables work, but slower.') : undefined}
           trailing={word(PART_TEXT[state], PART_COLOUR[state])}
         />
       ))}
