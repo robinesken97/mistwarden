@@ -30,7 +30,7 @@ import { heldEffectsOn, immuneConditions, sheetConditions } from '../utils/sheet
 import { cellAt, tokenCentre, type GridType } from '../utils/tokenCentre';
 import type { CombatArea, CombatEvent, CombatSaveRequest, CombatTarget } from '../utils/rules/effects/combatEvent';
 import type { Effect, FeatureSaveAttack } from '../utils/rules/effects/model';
-import { areAllies } from '../utils/rules/effects/aura';
+import { allied } from '../utils/rules/effects/aura';
 import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackName, saveAttackOf, saveAttackSpent } from '../utils/rules/effects/saveAttack';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
@@ -44,6 +44,7 @@ import { NAMED, endRows, inForce, sendEffectsState } from './effects';
 import { markUsedOn, toldOf, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { inLineOfSight } from './stealth';
 import { sheetReadByAll } from './sheetHp';
+import { sidesOf } from './sides';
 import { formOf } from './transform';
 
 const refuse = (error: string) => ({ ok: false as const, error });
@@ -270,7 +271,10 @@ async function isSafe(member: CombatMember, userId: string, actor: Token, target
 
 /** Why the feature does not work on this creature, or null: decided on what the server knows, whatever the asker does. */
 async function leftOutBy(campaignId: string, mapId: string, attack: FeatureSaveAttack, user: Token, token: Token): Promise<CombatTarget['leftOut'] | null> {
-  if (attack.allies && areAllies(token, user)) return 'ally';
+  if (attack.allies) {
+    const sides = await sidesOf(campaignId, [token, user]);
+    if (allied(sides.get(token.id), sides.get(user.id))) return 'ally';
+  }
   const type = creatureTypeOf(token);
   const among = (types: readonly string[]) => !!type && types.some((t) => t.trim().toLowerCase() === type);
   if ((attack.only && !among(attack.only)) || (attack.notOn && among(attack.notOn))) return 'type';

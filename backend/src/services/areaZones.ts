@@ -111,7 +111,8 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { blocksSight } from '../utils/raycasting';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
-import { areAllies, auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect } from '../utils/rules/effects/aura';
+import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
+import { sidesOf } from './sides';
 import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
@@ -182,13 +183,14 @@ export function zoneEffect(area: Pick<MapArea, 'id' | 'label' | 'effect' | 'dama
 /**
  * Whether the area acts on this token: Aura of Protection on its creature's side, a generic aura as its `reach` says (effects/aura.ts
  * auraReaches), an area that follows a creature on all but that side, any other on everyone. An object is hit only by damage that is no aura's, and only
- * where the DM says so.
+ * where the DM says so. `sides`: those of the map's tokens (services/sides.ts).
  */
-export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach }, token: Token, follow: Token | undefined): boolean {
+export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach }, token: Token, follow: Token | undefined, sides: ReadonlyMap<string, Side>): boolean {
   if (token.type === 'object') return objectOf(token)?.takesAreas === true && !!area.damage && !area.followTokenId;
-  if (area.effect === 'aura') return !!follow && auraReaches(area.reach, token, follow, token.id === follow.id);
-  if (area.effect === 'protection' || area.effect === 'courage') return !!follow && (token.id === follow.id || areAllies(token, follow));
-  if (area.followTokenId) return !!follow && token.id !== follow.id && !areAllies(token, follow);
+  const [own, theirs] = [sides.get(token.id), follow && sides.get(follow.id)];
+  if (area.effect === 'aura') return !!follow && auraReaches(area.reach, own, theirs, token.id === follow.id);
+  if (area.effect === 'protection' || area.effect === 'courage') return !!follow && (token.id === follow.id || allied(own, theirs));
+  if (area.followTokenId) return !!follow && token.id !== follow.id && !allied(own, theirs);
   return true;
 }
 
@@ -207,6 +209,7 @@ export function zoneTargets(
   tokens: readonly Token[],
   frame: AreaFrame,
   characters: ReadonlySet<string>,
+  sides: ReadonlyMap<string, Side>,
 ): ZoneTarget[] {
   const byId = new Map(tokens.map((t) => [t.id, t]));
   const out = new Map<string, ZoneTarget>();
@@ -215,7 +218,7 @@ export function zoneTargets(
     const hit = areaHitFor(area, frame);
     const follow = area.followTokenId ? byId.get(area.followTokenId) : undefined;
     for (const token of tokens) {
-      if (!zoneTouches(area, token, follow) || !areaHitsToken(outline, frame, token, hit)) continue;
+      if (!zoneTouches(area, token, follow, sides) || !areaHitsToken(outline, frame, token, hit)) continue;
       const target = token.characterId && characters.has(token.characterId) ? { characterId: token.characterId } : { tokenId: token.id };
       const key = `${area.id}|${targetKey(target)}`;
       if (!out.has(key)) out.set(key, { areaId: area.id, ...target, via: token.id });
@@ -423,7 +426,7 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
       if (effect) effects.set(area.id, effect);
       if (area.grant?.holderHooks.length) holderEffects.set(area.id, zoneEffect(area, 0, area.grant, true, unseen)!);
     }
-    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters);
+    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, await sidesOf(campaignId, tokens, tx));
     const wantedKeys = new Set(wanted.map((w) => `${w.areaId}|${targetKey(w)}`));
     // An aura's holder was hidden or shown since: its rows are named anew.
     for (const r of rows) {
@@ -862,8 +865,9 @@ export async function appearSaves(io: Server, campaignId: string, areaId: string
   const tokens = readTokens(map.tokens);
   const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
   const { outline } = areaPath(area, frame);
+  const sides = await sidesOf(campaignId, tokens);
   for (const token of tokens) {
-    if (!zoneTouches(area, token, follow) || !areaHitsToken(outline, frame, token, areaHitFor(area, frame))) continue;
+    if (!zoneTouches(area, token, follow, sides) || !areaHitsToken(outline, frame, token, areaHitFor(area, frame))) continue;
     await bestEffort('area.appear', async () => zoneDamage(io, campaignId, area, await rowFor(campaignId, area, token), token, follow, 'appear'));
   }
 }
@@ -993,10 +997,11 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   for (const area of othersTurn ? areas.filter((a) => a.condition) : []) {
     if (spellAreaCondition(await areaSpellName(prisma, area))?.ownTurnOnly) unasked.add(area.id);
   }
+  const sides = await sidesOf(event.campaignId, tokens);
   const entered = areas.filter((a) => !unasked.has(a.id)).flatMap((area) => {
     const { outline } = areaPath(area, frame);
     const hit = areaHitFor(area, frame);
-    if (!zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId))) return [];
+    if (!zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId), sides)) return [];
     if (!movedInto(outline, frame, token, event.from, event.to, landing, event.path, hit)) return [];
     const guessed = !landing && !pathKnown && !areaHitsToken(outline, frame, { ...token, position: event.to }, hit);
     // A guessed crossing does not use the turn's entry up: the GM's Resolve does.
@@ -1292,11 +1297,12 @@ async function pathDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   // A rider is carried: its mount travels.
   if (!map || !token || token.mountedOn) return;
   const frame = await coveredFrame(prisma, map);
+  const sides = await sidesOf(event.campaignId, tokens);
   const from = { x: Math.round(event.from.x), y: Math.round(event.from.y) };
   const path = event.path && event.path.length > 0 ? event.path.map((c) => ({ x: Math.round(c.x), y: Math.round(c.y) })) : straightPath(from, event.to);
   for (const area of areas) {
     const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
-    if (!zoneTouches(area, token, follow)) continue;
+    if (!zoneTouches(area, token, follow, sides)) continue;
     const steps = Math.floor(feetInside(token, from, path, areaPath(area, frame).outline, frame, areaHitFor(area, frame)) / 5);
     const dice = steps > 0 && area.damage ? timesDice(area.damage, steps) : null;
     if (steps === 0 || (area.damage && !dice)) continue;
@@ -1318,10 +1324,11 @@ async function turnEndDamage(io: Server, campaignId: string, mapId: string, toke
   if (!map) return;
   const frame = await coveredFrame(prisma, map);
   const tokens = readTokens(map.tokens);
+  const sides = await sidesOf(campaignId, tokens);
   for (const area of areas) {
     const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
     const inReach = area.damageWhen === 'turnEnd' ? withinAreaReach(area, token, frame) : areaHitsToken(areaPath(area, frame).outline, frame, token, areaHitFor(area, frame));
-    if (!zoneTouches(area, token, follow) || !inReach) continue;
+    if (!zoneTouches(area, token, follow, sides) || !inReach) continue;
     await bestEffort('area.damage', async () => zoneDamage(io, campaignId, area, await rowFor(campaignId, area, token), token, follow, 'turnEnd'));
   }
 }

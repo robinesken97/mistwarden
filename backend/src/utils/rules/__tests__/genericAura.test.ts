@@ -32,8 +32,9 @@ const row = (grants: AuraGrants, holder: unknown = sheet()): Effect => {
 };
 
 describe('whom a generic aura reaches', () => {
-  const [pc, friend, foe, villain, merchant] = [{ type: 'player' }, { disposition: 'friendly' }, {}, { disposition: 'hostile' }, { disposition: 'neutral' }];
-  const reached = (reach: AuraReach | undefined, holder: object) => [pc, friend, foe, villain, merchant].map((t) => auraReaches(reach, t, holder, t === holder));
+  const all = { pc: 'party', friend: 'party', foe: 'hostile', villain: 'hostile', merchant: 'neutral' } as const;
+  const [pc, villain, merchant] = ['pc', 'villain', 'merchant'] as const;
+  const reached = (reach: AuraReach | undefined, holder: keyof typeof all) => (Object.keys(all) as Array<keyof typeof all>).map((t) => auraReaches(reach, all[t], all[holder], t === holder));
   it('allies (the default): its holder and its side, no foe and nobody neutral', () => {
     for (const reach of ['allies', undefined] as const) {
       expect(reached(reach, pc)).toEqual([true, true, false, false, false]);

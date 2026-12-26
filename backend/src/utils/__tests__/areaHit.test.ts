@@ -210,7 +210,7 @@ describe('the creatures an area hits', () => {
     const large = tok('large', 550, 500, 2);
     const guardians = area({ id: 'g', followTokenId: 'holder', anchorX: 500, anchorY: 500 });
     const fog = area({ id: 'f' });
-    expect(zoneTargets([guardians, fog], [holder, large], touch, new Set()).map((z) => `${z.areaId}:${z.tokenId}`).sort()).toEqual(['f:holder', 'f:large']);
+    expect(zoneTargets([guardians, fog], [holder, large], touch, new Set(), new Map([['holder', 'party'], ['large', 'hostile']])).map((z) => `${z.areaId}:${z.tokenId}`).sort()).toEqual(['f:holder', 'f:large']);
   });
 
   it('a token placed between squares stands on its own squares where it is, the fraction kept', () => {

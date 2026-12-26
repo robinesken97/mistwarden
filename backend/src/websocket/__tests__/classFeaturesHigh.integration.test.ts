@@ -32,12 +32,15 @@ import { onTurnChange, runHook } from '../../services/effectClock';
 import { readEffects } from '../../utils/rules/effects/model';
 import { endConcentrationOf } from '../../services/concentration';
 import { settleIncapacitated } from '../../services/bindingConditions';
-import { clearWards } from '../../services/wards';
+import * as wards from '../../services/wards';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
+import type { Token } from '../shared';
 
 jest.setTimeout(40000);
+
+const { clearWards } = wards;
 
 type Extra = Record<string, unknown>;
 type Answer = { ok: boolean; error?: string; ask?: string; eventId?: string; id?: string; applied?: string[]; warning?: string };
@@ -447,6 +450,78 @@ describe('a save before the attack (Sanctuary, Tranquility, Nature\'s Sanctuary)
     }
   });
 
+  it('a refused reaction and a refused flask come back', async () => {
+    await sanctuary();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', standardActions: 'auto', opportunityAttacks: 'manual', ammoCharges: 'auto' } } });
+    fightOf('hero', 'weak');
+    const weak = () => getState(campaignId).combatants[1].economy;
+    expect(await strike('weak', 'hero', { reaction: true })).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
+    expect(weak()?.reaction ?? false).toBe(false);
+    clearWards(campaignId);
+    expect(await strike('weak', 'other', { reaction: true })).toMatchObject({ ok: true });
+    expect(weak()).toMatchObject({ reaction: true });
+    // The friend, foolish enough, at a warded creature.
+    const flasks = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: friendId } })).data as unknown as { inventory: Array<{ name: string; quantity: number }> }).inventory;
+    await store({ ...sheet('Fighter', 1), stats: { ...sheet('Fighter', 1).stats, wisdom: stat(1) }, inventory: [{ name: 'Acid (vial)', quantity: 1 }] }, friendId);
+    await sanctuary({ tokenId: 'other' });
+    fightOf('friend', 'other');
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
+    const thrown = await strike('friend', 'other', { weapon: { name: 'Acid (vial)' } }, player);
+    dice.mockRestore();
+    expect(thrown).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
+    expect(await flasks()).toEqual([expect.objectContaining({ name: 'Acid (vial)', quantity: 1 })]);
+    expect(getState(campaignId).combatants[0].economy?.action ?? false).toBe(false);
+  });
+
+  it('a refused shove gives back its own alone: what else of the turn went meanwhile stays spent', async () => {
+    await sanctuary();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', standardActions: 'auto' } } });
+    const shove = (tokenId: string) => call(gm, 'contest.start', { mapId, tokenId, targetTokenId: 'hero', kind: 'shove' });
+    const own = () => getState(campaignId).combatants.find((c) => c.tokenId === 'weak')!;
+    // While its save is asked for, the creature's reaction goes and it moves.
+    const real = wards.againstWard;
+    const spy = jest.spyOn(wards, 'againstWard').mockImplementation(async (...args) => {
+      expect(own().economy).toMatchObject({ action: true });
+      own().economy = { ...own().economy!, reaction: true, movementFt: 10 };
+      return real(...args);
+    });
+    try {
+      for (const order of [['weak', 'hero'], ['hero', 'weak']]) {
+        clearWards(campaignId);
+        fightOf(...order);
+        expect(await shove('weak')).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
+        expect(own().economy).toMatchObject({ action: false, reaction: true, movementFt: 10 });
+        expect(own().economy).not.toHaveProperty('attacks');
+        expect(own().economy).not.toHaveProperty('counted');
+      }
+    } finally { spy.mockRestore(); }
+  });
+
+  it('counted by hand, a refused shove leaves the straight walk before it', async () => {
+    await sanctuary();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', standardActions: 'manual' } } });
+    fightOf('weak', 'hero');
+    const straight = { from: { x: 0, y: 1 }, feet: 20 } as never;
+    getState(campaignId).combatants[0].economy = { action: false, bonus: false, reaction: false, movementFt: 20, straight };
+    expect(await call(gm, 'contest.start', { mapId, tokenId: 'weak', targetTokenId: 'hero', kind: 'shove' })).toMatchObject({ ok: false });
+    expect(getState(campaignId).combatants[0].economy).toMatchObject({ movementFt: 20, straight });
+  });
+
+  it('suggest: an attack that came to nothing keeps its answer for the repeat, and one that is made uses it up', async () => {
+    await sanctuary();
+    await auto('suggest');
+    const [weak, warded] = await Promise.all([tokenNow('weak'), tokenNow('hero')]) as unknown as [Token, Token];
+    const ask = () => wards.againstWard(server.io, { campaignId, userId: gmId, role: 'GM' }, weak, [warded]);
+    const said = { warning: expect.stringContaining('Sanctuary: weak failed the save') };
+    expect([await ask(), await ask()]).toEqual([said, said]);
+    expect(await saves()).toBe(1);
+    // The same attack, now made: with that answer.
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true, ...said });
+    expect(await saves()).toBe(1);
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true, ...said });
+    expect(await saves()).toBe(2);
+  });
+
   it('two attacks at once leave one mark', async () => {
     await store(sheet('Druid', 14, { classes: [{ name: 'Druid', level: 14, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: "Nature's Sanctuary", description: '' }] }));
     const both = await Promise.all([strike('firm', 'hero'), strike('firm', 'hero')]);
@@ -705,17 +780,25 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
     expect(await rowsOn({ targetCharacterId: heroId })).toEqual([]);
   });
 
-  it('of a villain with a sheet: the party is frightened, its own side and a neutral creature are not', async () => {
+  // As the app places every sheet: a player's kind of token, controlled by nobody here.
+  it.each(['hostile', null])('of a villain with a sheet (disposition %s): the party is frightened, its own side and a neutral creature are not', async (disposition) => {
     const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Vhar', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson({ ...sorcerer(), conditions: [] }) } });
-    await store({ ...sheet('Fighter', 1), stats: { ...sheet('Fighter', 1).stats, wisdom: stat(1) }, proficiencyBonus: 2 });
-    await place(hero(), foe('vhar', 2, { characterId: npc.id, hp: null }), foe('weak', 3, body(-40)), foe('trader', 4, { ...body(-40), disposition: 'neutral' }));
-    fightOf('vhar', 'hero', 'weak', 'trader');
+    const conditions = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as { conditions?: string[] }).conditions ?? [];
+    // A friend whose player is away: a player's character all the same.
+    const friend = { ...sheet('Fighter', 1), stats: { ...sheet('Fighter', 1).stats, wisdom: stat(1) }, proficiencyBonus: 2, conditions: [] };
+    await store(friend);
+    await store(friend, friendId);
+    const placed = { type: 'player', controlledBy: null };
+    await place(hero(), tok('vhar', 2, { ...placed, characterId: npc.id, disposition }), tok('friend', 5, { ...placed, characterId: friendId }), foe('weak', 3, body(-40)), foe('trader', 4, { ...body(-40), disposition: 'neutral' }));
+    fightOf('vhar', 'hero', 'friend', 'weak', 'trader');
+    getState(campaignId).combatants[2].characterId = friendId;
     expect(await call(gm, 'effect.apply', { targets: [{ characterId: npc.id }], effect: switchableStates(sorcerer()).find((s) => s.key === 'draconic-fear')!.effect, sourceCharacterId: npc.id })).toMatchObject({ ok: true });
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
-    for (const [a, b] of [['vhar', 'hero'], ['hero', 'weak'], ['weak', 'trader']]) await turn(a, b);
+    for (const [a, b] of [['vhar', 'hero'], ['hero', 'friend'], ['friend', 'weak'], ['weak', 'trader']]) await turn(a, b);
     dice.mockRestore();
-    await eventually(async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as unknown as { conditions: string[] }).conditions, (c) => c.join() === 'frightened');
+    for (const id of [heroId, friendId]) await eventually(() => conditions(id), (c) => c.join() === 'frightened');
     expect([(await tokenNow('weak')).conditions, (await tokenNow('trader')).conditions]).toEqual([[], []]);
+    await store(sheet('Fighter', 3), friendId);
   });
 
   it('with too few points a player is refused and nothing is on; the DM goes on', async () => {
@@ -846,6 +929,35 @@ describe('Stand Against the Tide (Hunter)', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await effectOn('ogre', 'Dodging', [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }]);
     expect(await turned({ expression: '2d20kh1-40', own: {} })).toEqual(['disadvantage', undefined]);
+  });
+
+  it('takes the critical hit of the new target, paralyzed beside the attacker, and none of the first', async () => {
+    const hit = async (extra: Extra = {}) => {
+      events.length = 0;
+      offers.length = 0;
+      clearState(campaignId);
+      fightOf('orc', 'hero', 'ogre');
+      const id = await swing(extra);
+      await call(player, 'reaction.resolve', { id: (await card(id))!.id, choice: 'use' });
+      return (await eventually(last, (e) => e?.stage === 'applied'))!.targets[0];
+    };
+    // Said of the hunter, not of the ogre.
+    expect(await hit({ autoCrit: true })).not.toHaveProperty('critical');
+    expect(events.at(-1)!.targets[0].automatic).toBeUndefined();
+    const held = (hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'ogre', hidden, effect: toJson({ name: 'Test Hold', source: { kind: 'manual', name: 'Test Hold' }, modifiers: [{ kind: 'condition', condition: 'paralyzed' }] }) } });
+    await held(false);
+    expect(await hit()).toMatchObject({ outcome: 'hit', critical: true, automatic: [{ result: 'critical', reason: 'Paralyzed' }] });
+    // Away from the attacker it is none.
+    await place(hero(), foe('orc', 2, { statBlock: { ac: 10, actions: [{ name: 'Glaive', description: 'Melee Weapon Attack: +14 to hit, reach 10 ft., one target. Hit: 5 (1d1 + 4) slashing damage.' }] } }), foe('ogre', 4));
+    expect(await hit({ weapon: { name: 'Glaive' }, weaponAttack: undefined })).not.toHaveProperty('critical');
+  });
+
+  it('an effect the DM hides on the new target stays out of the repeated d20 and its critical hit, and is not told', async () => {
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'ogre', hidden: true, effect: toJson({ name: 'Zinnober Hold', source: { kind: 'manual', name: 'Zinnober Hold' }, modifiers: [{ kind: 'condition', condition: 'paralyzed' }] }) } });
+    expect(await turned({ expression: '1d20-40' })).toEqual([undefined, undefined]);
+    expect(await turned({ expression: '1d20+40', own: {} })).toEqual([undefined, undefined]);
+    expect(last()!.targets[0]).not.toHaveProperty('critical');
+    expect(seenByPlayer.join()).not.toMatch(/Zinnober|paralyzed/i);
   });
 
   it('an older client\'s d20, or one picked by hand, stands as sent, and the DM alone reads so', async () => {
