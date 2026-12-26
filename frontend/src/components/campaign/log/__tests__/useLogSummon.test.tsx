@@ -44,6 +44,14 @@ describe('Place creatures in the log', () => {
     expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'a' });
   });
 
+  it('hangs on the event of a cast told to the server, not on a countered one', () => {
+    const block = (status: object | null) => ({ kind: 'group', key: 'g', head: null, entries: [{ key: 'e', at: '2026-12-25T18:00:00.000Z', who: null, dmOnly: false, joined: false, status, head: null, rows: [], cast: { characterId: 'maren', spell: 'Conjure Animals', slotLevel: 3 } }] }) as unknown as LogBlock;
+    render(<Log blocks={[block(null)]} />);
+    fireEvent.click(buttons()[0]);
+    expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'e' });
+    expect(openSummons([block({ kind: 'cancelled' })], campaign, [], []).size).toBe(0);
+  });
+
   it('is the DM\'s alone, in a 5E campaign', () => {
     const { rerender } = render(<Log blocks={[line('a', CAST)]} role={CampaignRole.PLAYER} />);
     expect(buttons()).toHaveLength(0);

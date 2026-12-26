@@ -62,7 +62,7 @@ beforeAll(async () => {
   ] });
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [],
-    tokens: toJson([tok('caster', 2, { characterId: casterId, controlledBy: ids[1], type: 'player' }), tok('orc', 12, { hp: { current: 99, max: 99, temp: 0 }, statBlock: { savingThrows: { dex: 0, wis: 0 } } })]),
+    tokens: toJson([tok('caster', 2, { characterId: casterId, controlledBy: ids[1], type: 'player' }), tok('mage', 18, { statBlock: { traits: [{ name: 'Spellcasting', description: 'Its spellcasting ability is Intelligence (spell save DC 13).\n\n2nd level (3 slots): hold person' }] } }), tok('orc', 12, { hp: { current: 99, max: 99, temp: 0 }, statBlock: { savingThrows: { dex: 0, wis: 0 } } })]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -109,14 +109,14 @@ describe('a save the caster asks for', () => {
   });
 });
 
-it('an effect\'s repeat save has the DC of its spell', async () => {
+it.each([['a character', 15], ['a creature', 13]])('an effect\'s repeat save has the DC of its spell, cast by %s', async (by, dc) => {
   const effect = { name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } }] };
-  const { applied } = await call(gm, 'effect.apply', { targets: [{ tokenId: 'orc' }], sourceCharacterId: casterId, effect });
+  const { applied } = await call(gm, 'effect.apply', { targets: [{ tokenId: 'orc' }], ...(by === 'a creature' ? { sourceTokenId: 'mage' } : { sourceCharacterId: casterId }), effect });
   const row = await prisma.activeEffect.findUniqueOrThrow({ where: { id: (applied as string[])[0] } });
   const stored = readEffects([row.effect])![0];
   const line = waitForEvent<{ text: string }>(gm, 'effect.hook', 5000);
   await runHook(server.io, campaignId, { row, effect: stored, hook: stored.hooks![0] });
-  expect((await line).text).toContain('DC 15');
+  expect((await line).text).toContain(`DC ${dc}`);
 });
 
 it('an area the caster carries has the DC of its spell', async () => {

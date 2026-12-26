@@ -116,6 +116,15 @@ export const NO_DAMAGE_ON_CAST: ReadonlySet<string> = new Set([
 /** Whether casting the spell rolls none of its damage or healing: the row's `noCastDamage`, else the SRD name. */
 export const noDamageOnCast = (name: string, flag?: boolean | null): boolean => flag ?? NO_DAMAGE_ON_CAST.has(name);
 
+/**
+ * Of those, the ones whose attack or save is no part of casting them either: the cast asks none. The others of the list ask
+ * their save with the cast (Bestow Curse, Contact Other Plane, Earthquake, Geas, Phantasmal Killer) or have none.
+ */
+export const ROLLS_LATER: ReadonlySet<string> = new Set(['Delayed Blast Fireball', 'Dream', 'Faithful Hound', 'Flame Blade', 'Web']);
+
+/** Whether casting the spell asks no save and makes no attack; a row whose `noCastDamage` says the cast rolls keeps them. */
+export const rollsLater = (name: string, flag?: boolean | null): boolean => noDamageOnCast(name, flag) && ROLLS_LATER.has(name);
+
 /** The entries a step grows: all of them, the first of a type the row names, else the first. */
 function grownEntries(parts: DamagePart[], scaled: string | null | undefined): number[] {
   if (scaled === 'all') return parts.map((_, i) => i);

@@ -6,7 +6,7 @@
  *
  * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
  *   reads `rolled`, without a roll. Nobody else is sent one that waits so, the actor's controller included: nothing says that
- *   somebody may answer it. An area that holds nobody is told to no GM either: it is gone once nobody counters it.
+ *   somebody may answer it. A player's cast that is only told goes to them at once as one that stands (`toldAtOnce`). An area that holds nobody is told to no GM either: it is gone once nobody counters it.
  * - A reaction (`reactions`): how many points it took off is the GMs', its roll goes where the reactor's rolls are the viewer's
  *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
  *   event, without its name; while its card is open no player is told so (`dmWindow`).
@@ -232,12 +232,16 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
 /** The traits as they always went out: that a spell deals the damage only the server reads (rules/effects/res.ts `fromSpells`). */
 const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits => traits;
 
+/** A player's cast that is only told (`cast`): nothing of it is rolled later, so a line that came late would say that somebody can counter it. */
+export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   if (event.announced) {
-    if (!viewer.isGm || event.announced.empty) return null;
-    const { announced: _announced, ...rest } = event;
-    return { ...rest, stage: 'rolled' };
+    const { announced, ...rest } = event;
+    if (announced.empty) return null;
+    if (viewer.isGm) return { ...rest, stage: 'rolled' };
+    return toldAtOnce(event) ? projectCombatEvent({ ...rest, stage: 'applied' }, viewer) : null;
   }
   if (viewer.isGm) {
     const { redirect: _redirect, redirected: _redirected, ...whole } = event;
@@ -279,7 +283,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(!actorMasked && {
       ...(weapon && { weapon }),
       ...(feature && { feature: { name: feature.name } }),
-      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
+      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
     }),
     ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),

@@ -86,8 +86,8 @@
  * - Conditions (services/areaConditions.ts): an area with `condition` gives it on a failed save, with or without dice.
  *   It meets creatures as dice do, and as it appears (`appear`, `appearEnterTurnEnd`: appearSaves). A creature saves
  *   against one such area once a turn at most (savedThisTurn). The DC is the area's, the followed character's, else
- *   that of the caster in `concentrationOf`; with none the DM decides. syncZones ends the rows that leaving or the
- *   area's end takes off.
+ *   that of the caster in `concentrationOf`, a character's sheet or a creature's stat block;
+ *   with none the DM decides. syncZones ends the rows that leaving or the area's end takes off.
  * - Walls: a line that blocks sight is a wall for what players are sent
  *   (withAreaWalls, utils/areaGeometry.ts areaWalls).
  * - Magical darkness: an area with effect `magicalDarkness` and audience ALL
@@ -136,6 +136,8 @@ import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
+import { mapOfToken } from './creatureCombat';
+import { spellDcOf } from '../utils/creatureSpells';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { defend, evadesSave, spellSaveEffect } from './combatEvents';
@@ -572,7 +574,9 @@ async function areaSaveDc(campaignId: string, area: MapArea, follow: Token | und
   const caster = follow?.characterId ?? (area.condition ? area.concentrationOf : null);
   if (!caster) return null;
   const c = await prisma.character.findFirst({ where: { id: caster, campaignId }, select: { data: true, gameSystem: true } });
-  if (c?.gameSystem !== 'FIFTH_EDITION') return null;
+  // A creature's concentration is held by its token.
+  if (!c) return spellDcOf((await mapOfToken(campaignId, caster))?.token.statBlock, await areaSpellName(prisma, area));
+  if (c.gameSystem !== 'FIFTH_EDITION') return null;
   const spell = area.label || area.spellId ? { name: area.label ?? '', id: area.spellId } : undefined;
   return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(c.gameSystem, c.data), spell));
 }

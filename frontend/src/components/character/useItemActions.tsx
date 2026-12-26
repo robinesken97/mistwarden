@@ -17,7 +17,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { RollMode } from '@/utils/rollModes';
 import type { Ability } from '@/utils/levelUp';
 import { lineText } from '@/utils/logLine';
-import { scrollSpellOf } from '@/utils/rules/itemUse';
+import { itemSpellCast, scrollSpellOf } from '@/utils/rules/itemUse';
 import { formatModifier, spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
 import type { AskLook } from '@/components/sheet/useAskRoll';
 import { withBestSpellAbility } from '@/utils/rules/spellAbility';
@@ -41,6 +41,11 @@ export interface ItemActions {
 
 interface Result { title: string; icon: LucideIcon; view?: CastView; lines: string[]; anyway?: () => void }
 
+/** An item's cast told to the server before the item spends anything (useSheetActions.tsx). `run` is what follows once it is taken, "Cast anyway" pressed later too. */
+export interface ItemCastTold { item: string; spell: { name: string; level: number }; castFrom: 'item' | 'scroll'; run: () => Promise<void> }
+/** Null where there is nobody to tell it of (no token of its own on the map): the item then casts by itself. */
+export type TellItemCast = (cast: ItemCastTold) => Promise<boolean> | null;
+
 interface Options {
   socket?: typeof socketClient | null;
   characterId: string;
@@ -59,36 +64,49 @@ interface Options {
   typedRoll?: (expression: string, purpose: string, look: AskLook) => Promise<TypedRoll | null>;
   /** The sheet's own roll, for the dice of a spell cast. */
   onRoll?: SheetRollHandler;
+  /** Absent where a cast is not told to the server. */
+  tell?: TellItemCast;
 }
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 const charge = (n: number) => `${n} charge${n === 1 ? '' : 's'}`;
 
-export function useItemActions({ socket, characterId, campaignId, isGm, inFight, rollMode, move, say, reload, sheet, filed, typedRoll, onRoll }: Options): { items: ItemActions; dialog: ReactNode; open: boolean } {
+export function useItemActions({ socket, characterId, campaignId, isGm, inFight, rollMode, move, say, reload, sheet, filed, typedRoll, onRoll, tell }: Options): { items: ItemActions; dialog: ReactNode; open: boolean } {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const out = useRef(false);
 
+  // `before`: the cast to tell the server first, which then stands in the log in place of the chat line. `cast` of an answer: one that is known only now.
   // One request: the answer in the dialog, or the server's refusal under the head it was asked with; then the sheet as the server holds it now.
-  const ask = <T,>(key: string, title: string, icon: LucideIcon, asked: CastView | undefined, request: () => Promise<ItemAck<T> | null>, told: (answer: Extract<ItemAck<T>, { ok: true }>) => { view?: CastView; lines: string[]; anyway?: () => void; log?: string }) =>
+  const ask = <T,>(key: string, title: string, icon: LucideIcon, asked: CastView | undefined, request: () => Promise<ItemAck<T> | null>, told: (answer: Extract<ItemAck<T>, { ok: true }>) => { view?: CastView; lines: string[]; anyway?: () => void; log?: string; cast?: Omit<ItemCastTold, 'run'> }, before?: () => Promise<Omit<ItemCastTold, 'run'> | null>) =>
     void (async () => {
       if (out.current) return;
       out.current = true;
       setBusy(key);
-      try {
-        const answer = await request();
-        if (!answer) return;
-        if (!answer.ok) {
-          setResult({ title, icon, view: asked, lines: [sentence(answer.error), ...(answer.local ? ['Check the inventory before you try again.'] : [])] });
-          return;
+      const go = async (inLog: boolean) => {
+        try {
+          const answer = await request();
+          if (!answer) return;
+          if (!answer.ok) {
+            setResult({ title, icon, view: asked, lines: [sentence(answer.error), ...(answer.local ? ['Check the inventory before you try again.'] : [])] });
+            return;
+          }
+          const { log, view, lines, anyway, cast } = told(answer as Extract<ItemAck<T>, { ok: true }>);
+          setResult({ title, icon, view, anyway, lines: [...(answer.warning ? [sentence(answer.warning)] : []), ...lines] });
+          // Refused, a cast known only now leaves the chat line: what it was cast from is spent.
+          let taken = inLog;
+          if (!inLog && cast) await tell?.({ ...cast, run: async () => { taken = true; } });
+          if (log && !taken) await say(log);
+        } finally {
+          reload();
         }
-        const { log, view, lines, anyway } = told(answer as Extract<ItemAck<T>, { ok: true }>);
-        setResult({ title, icon, view, anyway, lines: [...(answer.warning ? [sentence(answer.warning)] : []), ...lines] });
-        if (log) await say(log);
+      };
+      try {
+        const cast = tell && await before?.();
+        await ((cast && tell({ ...cast, run: () => go(true) })) || go(false));
       } finally {
         out.current = false;
         setBusy(null);
-        reload();
       }
     })();
 
@@ -97,10 +115,11 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
   const castingAbility = spellcastingAbilityKey(caster.spellcasting?.ability) as Ability | null;
   const head = (spell: string | null | undefined, level: number | null = null): CastView | undefined => (spell ? { spell, level, cast: false } : undefined);
 
-  const read = (index: number, name: string, onClassList?: boolean): void => ask(
+  const read = (index: number, name: string, onClassList?: boolean): void => {
+    const send = (more: { byHand?: boolean; typed?: TypedRoll; look?: boolean }) => socket!.readScroll({ characterId, itemIndex: index, itemName: name, ...(rollMode !== 'normal' && { mode: rollMode }), ...(onClassList && { onClassList }), ...more, ...(filed && { roll: filed }) });
+    ask(
     `read ${index}`, name, ScrollText, head(scrollSpellOf(sheet.inventory?.[index] ?? { name })?.spell),
     async () => {
-      const send = (more: { byHand?: boolean; typed?: TypedRoll }) => socket!.readScroll({ characterId, itemIndex: index, itemName: name, ...(rollMode !== 'normal' && { mode: rollMode }), ...(onClassList && { onClassList }), ...more, ...(filed && { roll: filed }) });
       const answer = await send(typedRoll ? { byHand: true } : {});
       if (!typedRoll || !answer.ok || answer.outcome !== 'check') return answer;
       const d20 = rollMode === 'advantage' ? '2d20kh1' : rollMode === 'disadvantage' ? '2d20kl1' : '1d20';
@@ -117,9 +136,16 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
         view: { spell: a.spell, level: a.level, cast: true, check, saveDc: a.saveDc, attackBonus: a.attackBonus, abilityModifier: spellcastingAbilityModifier(caster) },
         lines: ['The scroll is used up.'],
         log: lineText('uses', name),
+        cast: { item: name, spell: { name: a.spell, level: a.level }, castFrom: 'scroll' },
       };
     },
-  );
+    // The check comes before the cast: with one to make, the cast is told once it is passed.
+    async () => {
+      const seen = await send({ look: true });
+      return seen.ok && seen.outcome === 'cast' ? { item: name, spell: { name: seen.spell, level: seen.level }, castFrom: 'scroll' } : null;
+    },
+    );
+  };
 
   const cast = (index: number, name: string, spell: string, spend?: boolean) => ask(
     `cast ${index} ${spell}`, name, WandSparkles, head(spell),
@@ -134,6 +160,10 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
         ],
         log: lineText('casts', a.spell, `from ${name}`),
       };
+    },
+    async () => {
+      const made = itemSpellCast(sheet.inventory?.[index] ?? { name }, spell, { saveDc: 0, attackBonus: 0, abilityModifier: 0 });
+      return made.ok ? { item: name, spell: { name: made.spell, level: made.level }, castFrom: 'item' } : null;
     },
   );
 

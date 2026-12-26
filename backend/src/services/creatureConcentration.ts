@@ -50,7 +50,7 @@ export async function concentrationMode(campaignId: string): Promise<Concentrati
 export interface Spell { id?: string | null; name: string }
 
 const heldBy = (token: Token | undefined) => readCreatureState(token?.creatureState).concentration;
-export const sameSpell = (held: Omit<CreatureConcentration, 'startedAt'>, spell: Spell) => holdsArea({ concentration: held as CreatureConcentration }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
+export const sameSpell = (held: Pick<CreatureConcentration, 'spell' | 'librarySpellId'>, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
 
 /** A concentration on `spell` that begins now. */
 export function begun(campaignId: string, spell: Spell): CreatureConcentration {
@@ -165,7 +165,8 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
     return { error: 'The save could not be rolled' };
   }
   let ended = false;
-  if (!rolled.passed && (await concentrationMode(campaignId)) === 'auto') {
+  // A held spell is lost by a failed save in every mode that keeps one.
+  if (!rolled.passed && (held.holding || (await concentrationMode(campaignId)) === 'auto')) {
     ({ ended } = await endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => concentration?.startedAt === held.startedAt));
   }
   if (!ended) await sendCreatureState(io, campaignId, mapId, token);

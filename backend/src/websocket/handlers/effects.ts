@@ -12,7 +12,7 @@ import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
-import { holdCastEffect } from '../../services/combatEvents';
+import { putOnWithCast } from '../../services/combatEvents';
 import { switchOn, undoSwitch } from '../../services/featureStates';
 import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
@@ -45,11 +45,15 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = EffectApplySchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
       if (socket.role !== 'GM' && claimsServerSource(parsed.data.effect)) return refuse('Only a won contest or the DM can put that on a creature');
-      // The caster's effect of a cast that may still fail waits on it, and that of a failed one is dropped without a word.
-      if (await holdCastEffect(member(), parsed.data)) return ack?.({ ok: true, applied: [], pending: [] });
-      const outcome = await switchOn(io, member(), parsed.data);
+      const { campaignId } = socket;
+      const outcome = await putOnWithCast(member(), parsed.data, async (within) => {
+        const done = await switchOn(io, member(), parsed.data, within);
+        if (done.ok) await grantEffectTempHp(io, campaignId, done.created);
+        return done;
+      });
+      // The caster's effect of a countered cast is dropped without a word.
+      if (!outcome) return ack?.({ ok: true, applied: [], pending: [] });
       if (!outcome.ok) return refuse(outcome.error);
-      await grantEffectTempHp(io, socket.campaignId, outcome.created);
       ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending, ...('warning' in outcome && outcome.warning && { warning: outcome.warning }) });
     } catch (error) {
       logger.error('effect.apply failed', { err: error });

@@ -64,13 +64,17 @@ const lower = (text: unknown): string => (typeof text === 'string' ? text.trim()
 type Holding = 'readied' | 'casting';
 type AskedSpell = NonNullable<EconomyUse['spell']>;
 
-interface SheetConcentration { spell?: unknown; librarySpellId?: unknown; holding?: unknown }
+interface SheetConcentration { spell?: unknown; librarySpellId?: unknown; holding?: unknown; pendingSaves?: unknown[] }
 const concentrationOf = (sheet: unknown): SheetConcentration | null => {
   const held = (sheet as { concentration?: unknown } | null)?.concentration;
   return held && typeof held === 'object' ? held as SheetConcentration : null;
 };
 /** Whether the sheet's concentration holds a spell this way, whichever spell. */
 const holds = (sheet: unknown, as?: Holding): boolean => { const h = concentrationOf(sheet)?.holding; return as ? h === as : h === 'readied' || h === 'casting'; };
+
+export const SAVE_FIRST = 'Roll the concentration save first.';
+/** A held spell whose concentration still owes a save (SRD 5.1, Concentration): it goes off only after that one. */
+export const saveOwed = (sheet: unknown): boolean => holds(sheet) && !!concentrationOf(sheet)?.pendingSaves?.length;
 
 /** Whether the sheet concentrates on this very spell itself: it was cast. */
 const concentratesOn = (sheet: unknown, spell: HeldSpell): boolean => {

@@ -74,7 +74,7 @@ import { canControlToken } from './permissions';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
-import { settleHeldSpell } from './heldSpells';
+import { SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
 import { formCreatureOf, formOf } from './transform';
 import { whoSees } from './stealth';
 import { collectSheetFeatures } from '../utils/featureEntries';
@@ -207,11 +207,15 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     const { rules } = await campaignSettings(held.campaignId);
     const reactor = (await mapTokens(held.campaignId, held.offer.mapId))?.tokens.find((t) => t.id === held.offer.reactorTokenId);
     const barred = reactor ? (await reactionsBarred(held.campaignId, [reactor])).get(reactor.id) : undefined;
+    // Letting go ends the holding concentration, and a save it owes with it. The DM's press goes on; a creature's player is told nothing of what it concentrates on.
+    const owes = held.offer.kind === 'ready' && actor?.role !== 'GM' && reactor?.characterId
+      ? saveOwed((await prisma.character.findFirst({ where: { id: reactor.characterId, campaignId: held.campaignId }, select: { data: true } }))?.data) : false;
     // A skip (or the timeout) may have closed it during the reads: from here to the drop nothing waits.
     if (over()) return { ok: false, error: 'That reaction is over' };
     const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
     if (surprised) return { ok: false, error: surprised };
     if (barred) return { ok: false, error: barred };
+    if (owes) return { ok: false, error: SAVE_FIRST };
     // Its concentration broke, or it was taken back, while the card stood open: no reaction is spent on nothing.
     const readied = getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId)?.economy?.readied;
     if (held.offer.kind === 'ready' && (!readied || readied.released)) {
@@ -267,9 +271,9 @@ export const offerLate = (id: string): boolean => cardLate(offers.get(id));
 export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
   [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
 
-/** The open combat event cards whose window opened in the turn `turnId`. Synchronous: read in the same step as a turn pass checks its turn. */
-export const cardsOfTurn = (campaignId: string, turnId: string): ReactionOffer[] =>
-  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && h.turnId === turnId).map((h) => h.offer);
+/** The open combat event cards whose window opened in the turn `turnId` (without one: all of the campaign's). Synchronous: read in the same step as a turn pass checks its turn. */
+export const cardsOfTurn = (campaignId: string, turnId?: string): ReactionOffer[] =>
+  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && (turnId === undefined || h.turnId === turnId)).map((h) => h.offer);
 
 /**
  * A creature's reaction is spent: its open combat event cards go on as Skip, so no event waits for a reaction it can no

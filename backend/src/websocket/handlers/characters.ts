@@ -752,7 +752,7 @@ export async function campaignConcentrationMode(campaignId: string | null): Prom
   return campaignId ? concentrationMode(campaignId) : 'suggest';
 }
 
-type ConcentrationSheet = { concentration?: { spell?: string; pendingSaves?: PendingConcentrationSave[] } | null; [key: string]: unknown };
+type ConcentrationSheet = { concentration?: { spell?: string; holding?: string; pendingSaves?: PendingConcentrationSave[] } | null; [key: string]: unknown };
 
 /**
  * Take the oldest concentration save owed off the 5E sheet under the row's
@@ -1643,7 +1643,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const total = rolled.roll.result;
       const passed = total >= taken.save.dc;
-      const ends = !passed && await campaignConcentrationMode(socket.campaignId) === 'auto';
+      // A held spell is lost by a failed save in every mode that keeps one: there is nothing to go on holding.
+      const holding = !!(taken.sheet as ConcentrationSheet)?.concentration?.holding;
+      const ends = !passed && (holding || await campaignConcentrationMode(socket.campaignId) === 'auto');
       // Ended only while it still holds the spell the save was for.
       const { character: updated } = await endConcentrationOf(socket.campaignId, { characterId }, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });

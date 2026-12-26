@@ -328,6 +328,15 @@ describe('healing, effects, casts', () => {
     expect(step.rows).toMatchObject([{ name: { text: 'Misty Step' }, second: [{ kind: 'text', text: 'Cast' }], middle: { show: null, caption: { text: '2nd level' } }, result: null, details: null }]);
   });
 
+  it('says what a told cast came from and was cast with, to everybody, once', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fog Cloud', slotLevel: 1, from: 'Relic', ritual: true }, options: ['Overchannel'] });
+    for (const viewer of [PLAYER, DM]) {
+      const [row] = eventEntry('k', cast, [], viewer).rows;
+      expect(row.second.map((p) => 'text' in p && p.text)).toEqual(['Cast', 'Relic', 'Ritual', 'Overchannel']);
+      expect(row.details).toBeNull();
+    }
+  });
+
   it('puts an effect beside its target', () => {
     const row = one(event({ kind: 'effect', against: null, spell: { id: null, name: 'Bless' }, targets: [target('odo', { consequences: [{ kind: 'effect', name: 'Bless', status: 'applied' }] })] }), [], PLAYER);
     expect(row).toMatchObject({ states: [{ kind: 'effect', text: 'Bless', status: 'set' }], middle: null, result: null });

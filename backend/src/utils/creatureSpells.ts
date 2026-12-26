@@ -189,3 +189,15 @@ export function spellcastingOf(statBlock: unknown): { casting: Spellcasting[]; u
   }
   return { casting, unread };
 }
+
+/**
+ * The save DC of a creature's spell: that of the trait that lists the spell,
+ * null where that trait gives none (it is then compared by hand), else that
+ * of the first trait with a DC.
+ */
+export function spellDcOf(statBlock: unknown, spellName: string | null | undefined): number | null {
+  const { casting } = spellcastingOf(statBlock);
+  const name = spellName?.trim().toLowerCase();
+  const lists = casting.find((t) => [t.atWill, ...t.levels.map((l) => l.spells), ...t.perDay.map((d) => d.spells)].flat().some((s) => s.name.toLowerCase() === name));
+  return lists ? lists.saveDc : casting.find((t) => t.saveDc !== null)?.saveDc ?? null;
+}
