@@ -32,6 +32,12 @@ it('keeps the margin of a symbol no word follows', () => {
   expect(svg.style.marginRight).toBe('');
 });
 
+it('keeps the column of a fact list\'s labels', () => {
+  const svg = symbol(`<dl><dt>${SVG}Range</dt><dd>60 ft</dd></dl>`);
+  fitInkGaps([svg]);
+  expect(svg.style.marginRight).toBe('');
+});
+
 it('fits what is drawn later', async () => {
   document.body.innerHTML = '';
   watchInkGaps(document.body);

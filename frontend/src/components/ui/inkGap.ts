@@ -16,9 +16,10 @@ const wordFollows = (svg: SVGSVGElement) => {
   return !!next?.textContent?.trim();
 };
 
-/** The right margin a symbol needs: undefined where no word follows it, null where it has no drawn size yet. Reads only. */
+/** The right margin a symbol needs: undefined where it keeps its own (no word follows, a fact list's label), null where it has no drawn size yet. Reads only. */
 function gapOf(svg: SVGSVGElement, root: number): string | undefined | null {
-  if (!wordFollows(svg)) return undefined;
+  // The labels of a fact list stand under each other: their symbols are a column of one width, not a pair with the word.
+  if (!wordFollows(svg) || svg.closest('dt')) return undefined;
   const ink = typeof svg.getBBox === 'function' ? inkOf(svg) : null;
   const width = ink ? parseFloat(getComputedStyle(svg).width) : 0;
   if (!ink || !width) return null;
