@@ -26,6 +26,17 @@ it('leaves the flex line\'s own gap out of the margin', () => {
   expect(svg.style.marginRight).toBe('-0.203rem');
 });
 
+it('fits a marked box round the symbol, and takes in what reaches out of it', async () => {
+  document.body.innerHTML = '';
+  watchInkGaps(document.body);
+  const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return { right: this.tagName === 'svg' ? 16 : 14 } as DOMRect; });
+  document.body.insertAdjacentHTML('beforeend', `<div><span data-ink-gap=""><svg style="width:18px;stroke-width:2"><path/></svg></span>Light source</div>`);
+  await Promise.resolve();
+  rect.mockRestore();
+  // 5 px, 2 px the drawing reaches past its box, less 3/24 of 18.
+  expect(document.querySelector('span')!.style.marginRight).toBe('0.297rem');
+});
+
 it('keeps the margin of a symbol no word follows', () => {
   const svg = symbol(`<span>8 ${SVG}</span>`);
   fitInkGaps([svg]);
