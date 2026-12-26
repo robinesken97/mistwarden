@@ -36,7 +36,6 @@ import EffectRow from '@/components/ui/EffectRow';
 import LibraryField from '@/components/ui/LibraryField';
 import PromptCard from '@/components/ui/PromptCard';
 import { FeedLine, What, Who } from '@/components/ui/FeedLine';
-import DiceResult from '@/components/campaign/DiceResult';
 import HealChipSample from './HealChipSample';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { OriginGlyph } from '@/components/campaign/OptionIcon';
@@ -45,7 +44,6 @@ import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
 import { drawMapTip, type MapTipTone } from '@/components/campaign/map/mapTip';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
-import type { DiceRolledEvent } from '@/types';
 
 const EFFECTS: StateIconName[] = ['bless', 'mark', 'crown', 'ghost', 'glyph', 'target', 'sun', 'portal', 'waves', 'wall', 'frightened', 'prone', 'charmed'];
 
@@ -59,18 +57,6 @@ const ring = (icon: StateIconName) => (
 const disc = (icon: StateIconName, kind: SpellKind) => (
   <SymbolDisc ring={KIND_RING[kind]} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>
 );
-
-/** A dice log roll for the gallery: the dice, the modifiers, the total. */
-const roll = (purpose: string, expression: string, dice: { sides: number; results: number[] } | null, mods: number[], result: number): DiceRolledEvent => ({
-  userId: 'u1', userName: 'Robin', characterName: 'Ilse', expression, result, purpose, timestamp: new Date().toISOString(),
-  breakdown: {
-    expression, total: result, formula: '',
-    rolls: [
-      ...(dice ? [{ type: 'dice' as const, notation: `${dice.results.length}d${dice.sides}`, sides: dice.sides, count: dice.results.length, results: dice.results }] : []),
-      ...mods.map((value) => ({ type: 'modifier' as const, value })),
-    ],
-  },
-});
 
 const TIPS: Array<{ text: string; tone: MapTipTone; x: number; y: number }> = [
   { text: 'Spirit Guardians', tone: 'accent', x: 0.3, y: 0.3 },
@@ -365,13 +351,8 @@ export default function BlocksGallery() {
           </ul>
         </SettingsCard>
 
-        <SettingsCard title="Dice log" note="Heal in green, the slot level muted, the terms as chips; a typed damage roll names its type">
-          <div className="flex flex-col gap-2">
-            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, Disciple of Life +4)', '2d8+3+4', { sides: 8, results: [5, 6] }, [3, 4], 18)} />
-            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, Disciple of Life +4, Supreme Healing: highest)', '16+3+4', null, [16, 3, 4], 23)} />
-            <DiceResult dense isCurrentUser roll={roll('Longbow Damage (piercing)', '1d8+3', { sides: 8, results: [6] }, [3], 9)} />
-          </div>
-          <ul className="mt-3">
+        <SettingsCard title="Feed lines">
+          <ul>
             <FeedLine when="Round 4"><Who>Ilse</Who> regains <What>4 HP</What> from <What>Blessed Healer</What> for healing Brann</FeedLine>
             <FeedLine when="Round 4"><Who>Brann</Who> set off <What>Glyph of Warding</What> and takes <What>26</What> fire damage</FeedLine>
           </ul>

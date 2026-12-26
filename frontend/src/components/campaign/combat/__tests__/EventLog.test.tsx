@@ -8,8 +8,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { DiceRolledEvent } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
-import EventEntry from '../EventLog';
-import { combatColumns } from '@/utils/combatEventRows';
 import { PlayLog } from '@/components/character/play/PlayLog';
 import { SAMPLE_VIEWERS, sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
@@ -42,6 +40,45 @@ describe('the play page\'s log with the table\'s events', () => {
     expect(sheetLog('gm').querySelector('[data-log-row="event:ev-fire:head"]')).toHaveTextContent('DC 15');
     cleanup();
     expect(sheetLog('onlooker').querySelector('[data-log-row="event:ev-fire:head"]')).not.toHaveTextContent('DC');
+  });
+
+  const logRow = (event: string, key: string) => document.querySelector<HTMLElement>(`[data-log-row="event:${event}:${key}"]`)!;
+  const fireRows = () => [...document.querySelectorAll<HTMLElement>('[data-log-row^="event:ev-fire:"]')].map((row) => row.dataset.logRow!.slice('event:ev-fire:'.length));
+
+  it('gives the GM every save and what each target took, a hidden creature under its own name and marked', () => {
+    sheetLog('gm');
+    expect(fireRows()).toEqual(['head', 'goblin', 'imp', 'odo']);
+    expect(rowOf('goblin')).toHaveTextContent('Skarn (hidden)');
+    expect(rowOf('goblin')).toHaveTextContent(/11.*Fail.*28 Fire damage/);
+    expect(rowOf('imp')).toHaveTextContent(/Half.*Immune/);
+    expect(logRow('ev-hold', 'odo')).toHaveTextContent('Waiting');
+    expect(logRow('ev-hold', 'imp')).toHaveTextContent("DM's call");
+  });
+
+  it('gives the caster the unseen creature by its placeholder, with its outcome alone, and its name nowhere', () => {
+    const log = sheetLog('caster');
+    expect(logRow('ev-fire', 'head')).toHaveTextContent('DC 15');
+    expect(fireRows()).toEqual(['head', 'goblin', 'masked:1', 'odo']);
+    for (const key of ['goblin', 'masked:1']) {
+      expect(rowOf(key)).toHaveTextContent(UNKNOWN_CREATURE);
+      expect(rowOf(key).textContent).not.toMatch(/\d/);
+      expect(d20(key)).toBeNull();
+    }
+    expect(rowOf('masked:1')).toHaveTextContent('Success');
+    expect(log).not.toHaveTextContent(/Skarn|Imp\b/);
+  });
+
+  it.each(['target', 'onlooker'] as const)('gives the %s an NPC\'s outcome with no number, a player\'s save whole, and no hidden name', (viewer) => {
+    const log = sheetLog(viewer);
+    expect(fireRows()).toEqual(['head', 'goblin', 'odo']);
+    expect(rowOf('goblin')).toHaveTextContent(UNKNOWN_CREATURE);
+    expect(rowOf('goblin')).toHaveTextContent('Fail');
+    expect(rowOf('goblin').textContent).not.toMatch(/\d/);
+    expect(d20('goblin')).toBeNull();
+    expect(rowOf('odo')).toHaveTextContent(/17.*Success.*7 Fire damage/);
+    expect(d20('odo')).toHaveAttribute('aria-label', 'd20, rolled 16');
+    expect(log).not.toHaveTextContent(/Skarn|Imp\b/);
+    expect(log).not.toHaveTextContent('AC 15');
   });
 
   it('keeps the rolls of an event it does not have as ordinary rolls', () => {
@@ -96,83 +133,5 @@ describe('the play page\'s log with the table\'s events', () => {
     unmount();
     show([], secret, false);
     expect(screen.getByRole('button', { name: /roll log/i })).toHaveTextContent('casts Fireball');
-  });
-});
-
-/** An entry of the event component (combat/EventLog) on its own: its head and its rows by target. */
-function entry(id: string, attackInHead = false) {
-  const event = sampleEvents('gm')[id];
-  const rolls = sampleRolls('gm').filter((r) => r.combatEventId === id);
-  const { container } = render(<EventEntry event={event} rolls={rolls} columns={combatColumns([event])} viewerIsGm form="narrow" attackInHead={attackInHead} />);
-  const row = (key: string) => container.querySelector<HTMLElement>(`[data-log-entry="target"][data-target="${key}"]`)!;
-  return { head: container.querySelector<HTMLElement>('[data-log-entry="head"]')!, row };
-}
-
-describe('what an event entry says (r2)', () => {
-  it('says "No damage rolled." only where an attack could have rolled damage: every target missed', () => {
-    expect(entry('ev-miss').head).toHaveTextContent('No damage rolled.');
-    cleanup();
-    expect(entry('ev-hit').head).not.toHaveTextContent('No damage rolled');
-  });
-
-  it('draws the attack\'s d20, total and outcome in the head, the damage in the target\'s row, with attackInHead', () => {
-    const event = sampleEvents('gm')['ev-hit'];
-    const rolls = sampleRolls('gm').filter((r) => r.combatEventId === 'ev-hit');
-    const columns = combatColumns([event]);
-    const { container, rerender } = render(<EventEntry event={event} rolls={rolls} columns={columns} viewerIsGm form="narrow" />);
-    const row = () => container.querySelector<HTMLElement>('[data-log-entry="target"]')!;
-    const head = () => container.querySelector<HTMLElement>('[data-log-entry="head"]')!;
-    expect(row().querySelector('[data-outcome]')).not.toBeNull();
-    expect(head().querySelector('[data-outcome]')).toBeNull();
-    rerender(<EventEntry event={event} rolls={rolls} columns={columns} viewerIsGm form="narrow" attackInHead />);
-    expect(head().querySelector('[data-outcome="hit"]')).not.toBeNull();
-    expect(head()).toHaveTextContent('1d20 + 5');
-    expect(head()).toHaveTextContent('22');
-    expect(row().querySelector('[data-outcome]')).toBeNull();
-    expect(row().querySelector('[data-consequence="damage"]')).toHaveTextContent('8');
-    expect(row()).not.toHaveTextContent('1d20');
-  });
-
-  it('leaves the target row of a missed attack out with attackInHead: it would be a bare name', () => {
-    const event = sampleEvents('gm')['ev-miss'];
-    const rolls = sampleRolls('gm').filter((r) => r.combatEventId === 'ev-miss');
-    const { container } = render(<EventEntry event={event} rolls={rolls} columns={combatColumns([event])} viewerIsGm form="narrow" attackInHead />);
-    expect(container.querySelector('[data-log-entry="head"] [data-outcome]')).not.toBeNull();
-    expect(container.querySelector('[data-log-entry="target"]')).toBeNull();
-  });
-
-  it('centres an amount with no marks alone: no empty marks line under it', () => {
-    const { row } = entry('ev-fire');
-    expect(row('goblin').querySelector('[data-consequence="damage"] [aria-hidden="true"].h-4')).toBeNull();
-    expect(row('imp').querySelectorAll('[data-consequence="damage"] [data-mark]')).toHaveLength(2);
-  });
-});
-
-describe('a cast with neither an attack nor a save', () => {
-  const plain = (more: Partial<CombatEventSent>): CombatEventSent => ({
-    id: 'p1', kind: 'cast', stage: 'applied', groupId: null, actor: { tokenId: 'maren', mapId: 'm1', name: 'Maren' }, against: null, targets: [], round: 1, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z', ...more,
-  });
-  const draw = (event: CombatEventSent, form: 'narrow' | 'wide', viewerIsGm = true) => {
-    cleanup();
-    render(<EventEntry event={event} rolls={[]} columns={combatColumns([event])} viewerIsGm={viewerIsGm} form={form} />);
-    return [...document.querySelectorAll('[data-log-entry]')].map((el) => el.textContent);
-  };
-  it.each(['narrow', 'wide'] as const)('is a plain line, never a save or an attack (%s)', (form) => {
-    const orc = { tokenId: 'orc', mapId: 'm1', name: 'Orc' };
-    const healed = draw(plain({ kind: 'heal', heal: { rollId: 'r', total: 12 }, targets: [{ creature: orc, heal: { applied: true, amount: 5 } }, { creature: { ...orc, tokenId: 'z', name: 'Zombie' }, heal: { applied: false, amount: 12, withheld: 'undead' } }] }), form);
-    expect(healed[0]).toMatch(/Maren.*Healing.*Heals 12/);
-    expect(healed.slice(1)).toEqual([expect.stringContaining('Orc'), expect.stringContaining('Not healed: undead.')]);
-    const masked = draw(plain({ kind: 'effect', actor: { masked: true, name: UNKNOWN_CREATURE }, targets: [{ creature: orc }] }), form);
-    expect(masked[0]).toMatch(/Unknown creature.*Effect/);
-    const told = draw(plain({ spell: { id: null, name: 'Misty Step', slotLevel: 2 } }), form);
-    expect(told).toEqual([expect.stringMatching(/casts.*Misty Step.*2nd level/)]);
-    for (const text of [...healed, ...masked, ...told]) expect(text).not.toMatch(/saving throw|attack|DM's call/i);
-  });
-
-  it('tells the DM alone that healing did not go on, once the event is applied', () => {
-    const lost = plain({ kind: 'heal', heal: { rollId: 'r', total: 12 }, targets: [{ creature: { tokenId: 'orc', mapId: 'm1', name: 'Orc' }, heal: { applied: false, amount: 12 } }] });
-    expect(draw(lost, 'narrow')[1]).toContain('Not healed.');
-    expect(draw({ ...lost, stage: 'resolved' }, 'narrow')[1]).not.toContain('Not healed');
-    expect(draw(lost, 'narrow', false)[1]).not.toContain('Not healed');
   });
 });
