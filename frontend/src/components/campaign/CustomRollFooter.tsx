@@ -16,6 +16,12 @@ interface CustomRollFooterProps {
   onRoll: (expression: string, purpose: string) => void;
 }
 
+/** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
+export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
+
+/** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
+export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
+
 /**
  * A free-form roll, pinned below whatever list a picker is showing.
  *
@@ -25,15 +31,6 @@ interface CustomRollFooterProps {
  * dice panel on another tab — which files the roll under their own name
  * rather than their character's.
  */
-/** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
-/** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
-export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
-
-export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)] [@media(max-height:1000px)]:flex-none [@media(max-height:1000px)]:overflow-visible [@media(max-height:1000px)]:[mask-image:none]';
-
-/** Holds the list and the footer: in a low window they scroll as one, since a pinned footer would leave the list half a group head. */
-export const PICKER_BODY = 'flex min-h-0 flex-1 flex-col [@media(max-height:1000px)]:overflow-y-auto [@media(max-height:1000px)]:[mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
-
 export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   const [expression, setExpression] = useState('');
   const [label, setLabel] = useState('');
@@ -57,9 +54,10 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   return (
     <div className="fields-mid flex shrink-0 flex-col gap-3 px-4 pb-4">
       <BlockHeader as="div" tone="sub" className="[--sub-above:1rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
-      <Field label="Dice">
-        {(control) => (
-          <div className="flex gap-u8">
+      {/* One low row, so that it stays pinned and leaves the list its room on a phone. */}
+      <div className="flex items-end gap-u8">
+        <Field label="Dice" className="min-w-0 flex-1">
+          {(control) => (
             <Input
               {...control}
               type="text"
@@ -67,17 +65,17 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
               onChange={(e) => { setExpression(e.target.value); setError(null); }}
               onKeyDown={onEnter}
               placeholder="e.g. 2d6+3"
-              className="h-11 min-w-0 flex-1 px-3 text-center font-mono text-base"
+              className="h-11 px-1 text-center font-mono text-base"
             />
-            <Button type="button" variant="soft" icon={Plus} onClick={submit} title="Roll" className="shrink-0">
-              Roll
-            </Button>
-          </div>
-        )}
-      </Field>
-      <Field label="Label" className="mt-3">
-        {(control) => <Input {...control} type="text" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} placeholder="Optional" className="h-11 px-3 text-center text-base" />}
-      </Field>
+          )}
+        </Field>
+        <Field label="Label" className="min-w-0 flex-1">
+          {(control) => <Input {...control} type="text" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} placeholder="Optional" className="h-11 px-1 text-center text-base" />}
+        </Field>
+        <Button type="button" variant="soft" icon={Plus} onClick={submit} title="Roll" className="shrink-0">
+          Roll
+        </Button>
+      </div>
       {error && <div className="text-sm leading-5 text-danger-ink">{error}</div>}
     </div>
   );
