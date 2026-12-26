@@ -743,6 +743,57 @@ describe('a creature without a sheet that holds a spell', () => {
     expect(await held()).toBeUndefined();
   });
 
+  it.each(['auto', 'suggest'])('owes a save for damage, and a failed one loses the spell, in %s', async (mode) => {
+    await place({ hp: { current: 200, max: 200, temp: 0 } });
+    await settings({}, { concentration: mode });
+    await start();
+    await next();
+    await ready('Rare Burst');
+    // DC 30: no d20 makes it.
+    expect((await call(gm, 'token.damage', { mapId, tokenId: 'ghoul', parts: [{ amount: 60 }] })).ok).toBe(true);
+    await sleep(300);
+    if (mode === 'suggest') {
+      expect(await held()).toMatchObject({ spell: 'Rare Burst', holding: 'readied', pendingSaves: [{ dc: 30, damage: 60 }] });
+      await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { save: 'roll' } });
+      await sleep(300);
+    }
+    expect(await held()).toBeUndefined();
+    expect(economy('ghoul')?.readied).toBeUndefined();
+  });
+
+  const creature = (action: 'castLong' | 'castOn') => call(gm, 'economy.use', { tokenId: 'ghoul', action, ...(action === 'castLong' && { spell: { name: 'Rare Rite', slotLevel: 1 } }) });
+
+  it('begins a long casting, goes on with it turn by turn, and casts it once it is done', async () => {
+    await start();
+    await next();
+    expect((await creature('castLong')).ok).toBe(true);
+    expect(economy('ghoul')).toMatchObject({ action: true, casting: { spell: { name: 'Rare Rite' }, rounds: 10, done: 1 } });
+    expect(await held()).toMatchObject({ spell: 'Rare Rite', holding: 'casting' });
+    await next();
+    await next();
+    expect((await creature('castOn')).ok).toBe(true);
+    expect(economy('ghoul')).toMatchObject({ action: true, casting: { done: 2 } });
+    await next();
+    await next();
+    economy('ghoul')!.casting!.done = 9;
+    expect((await creature('castOn')).ok).toBe(true);
+    expect((await call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'ghoul', mapId, targetTokenIds: [], spell: { name: 'Rare Rite', slotLevel: 1 } })).ok).toBe(true);
+    await sleep(200);
+    expect(economy('ghoul')?.casting).toBeUndefined();
+    expect(await held()).toBeUndefined();
+  });
+
+  it('breaks a long casting off after a turn without the action', async () => {
+    await start();
+    await next();
+    await creature('castLong');
+    await next();
+    await next();
+    expect(await hooksDuring(gm, next)).toEqual(['The casting of Rare Rite is broken off: the turn ended without its action. No slot is spent.']);
+    expect(economy('ghoul')?.casting).toBeUndefined();
+    expect(await held()).toBeUndefined();
+  });
+
   it('holds nothing by hand where the campaign keeps concentration by hand', async () => {
     await blessing('manual');
     expect((await ready('Rare Burst')).ok).toBe(true);
