@@ -588,6 +588,17 @@ describe('with real dice', () => {
     expect(Object.values(picks).flat().map((p) => p.id)).toEqual([saved]);
   });
 
+  it('says the slots left in the entry, and that a higher slot with the same dice has the same effect', async () => {
+    fight();
+    const high = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 4: { total: 1, expended: 0 }, 5: { total: 1, expended: 0 } } as never } };
+    draw({ start: high });
+    // In the text of the entry, which touch and a screen reader get, not only in a title.
+    expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }).closest('[data-attack-switch]')!.textContent).toContain('2 slots left');
+    await userEvent.click(button('Slot level for Divine Smite'));
+    expect(document.querySelector('[data-cast-row="5"]')!.textContent).toContain('same effect');
+    expect(document.querySelector('[data-cast-row="4"]')!.textContent).not.toContain('same effect');
+  });
+
   it('has no second smite where the level chosen is out of slots and no other is left', async () => {
     fight();
     const last = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 3 } } as never } };

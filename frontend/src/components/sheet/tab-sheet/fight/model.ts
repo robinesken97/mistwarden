@@ -104,6 +104,13 @@ type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
 export const riderAdds = (option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number | undefined, targetType: string | undefined, versus?: boolean) =>
   riderDamage(option.name, option.rider, sheet, { slotLevel: level ?? option.slotLevel ?? option.rider.slot?.fromLevel, targetType, versus });
 
+/** Whether a slot of `level` adds what the one below it does (Divine Smite at its most): the window then says so. */
+export function riderSameAsBelow(option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number, targetType: string | undefined, versus?: boolean): boolean {
+  if (level <= (option.rider.slot?.fromLevel ?? level)) return false;
+  const [at, below] = [level, level - 1].map((l) => riderAdds(option, sheet, l, targetType, versus));
+  return 'expression' in at! && 'expression' in below! && at.expression === below.expression;
+}
+
 export interface RiderState {
   /** Off when nothing can be picked: no slot left, used this turn, not the own turn. */
   on: boolean;
