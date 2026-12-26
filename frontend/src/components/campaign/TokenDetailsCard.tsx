@@ -19,7 +19,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Sparkles, X } from 'lucide-react';
-import type { Position, Token } from '@/types';
+import type { Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { bloodiedShown } from '@/utils/rules/hitPoints';
 import { useTokenInitiative, useEffectsOfToken } from '@/stores/gameStore';
@@ -52,8 +52,6 @@ export const CONDITION_PILL = 'px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border 
 
 interface TokenDetailsCardProps {
   token: Token;
-  /** The token's square. The card writes no map coordinates; MapCanvas still passes it. */
-  square: Position;
   /**
    * The hit points this viewer may see, as `visibleTokenHp` decides: a
    * character's from its sheet, a creature's own only for the GM or once its

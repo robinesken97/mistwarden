@@ -66,7 +66,7 @@ export default function SensesSample({ variant }: { variant: 'card' | 'editor' |
           <NpcQuickEditor token={edited} campaignId="dev" mapId="map" onClose={noop} onTokenUpdate={noop} />
         ) : (
           <div className="relative h-[40rem] max-w-[36rem] rounded-xl bg-[#14161b]">
-            <TokenDetailsCard token={{ ...odo, sightRadius: 0 }} square={odo.position} hp={{ current: 31, max: 31, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
+            <TokenDetailsCard token={{ ...odo, sightRadius: 0 }} hp={{ current: 31, max: 31, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
           </div>
         )}
       </main>

@@ -5,6 +5,7 @@
 // HTML Canvas-based map viewer with zoom/pan controls
 // ============================================
 
+import Button from '@/components/ui/Button';
 import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
@@ -6107,7 +6108,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {hoverToken && hoverCoords && hoverCardShown && (
         <TokenDetailsCard
           token={hoverToken}
-          square={hoverCoords}
           hp={visibleTokenHp(hoverToken, shownHp, isGM && !previewing)}
           imageSrc={cachedTokenImage(hoverToken, tokenImages)?.src}
           mayMove={canMoveToken(hoverToken)}
@@ -6124,7 +6124,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {selectionDetails && (
         <TokenDetailsCard
           token={selectionDetails}
-          square={selectionDetails.position}
           hp={visibleTokenHp(selectionDetails, shownHp, isGM && !previewing)}
           imageSrc={cachedTokenImage(selectionDetails, tokenImages)?.src}
           mayMove={canMoveToken(selectionDetails)}
@@ -6830,13 +6829,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         onConfirm={() => paint.answer('save')}
         onCancel={() => paint.answer('later')}
       >
-        <button
-          type="button"
-          onClick={() => paint.answer('discard')}
-          className="touch-target text-sm text-danger-ink underline underline-offset-2 hover:no-underline"
-        >
-          Discard my painting
-        </button>
+        <Button type="button" variant="soft" className="w-full text-danger-ink!" onClick={() => paint.answer('discard')}>Discard my painting</Button>
       </ConfirmDialog>
 
       <RemoveTokenDialog

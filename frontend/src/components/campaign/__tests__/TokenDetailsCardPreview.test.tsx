@@ -27,7 +27,7 @@ const effect = (id: string, name: string, extra: Partial<EffectView> = {}): Effe
 const end = vi.fn();
 const accept = vi.fn();
 const show = (t: Token) => render(
-  <TokenDetailsCard token={t} square={t.position} hp={null} mayMove gmView={false} onClose={vi.fn()} onEndEffect={end} onAcceptEffect={accept} />,
+  <TokenDetailsCard token={t} hp={null} mayMove gmView={false} onClose={vi.fn()} onEndEffect={end} onAcceptEffect={accept} />,
 );
 
 beforeEach(() => {

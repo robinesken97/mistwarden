@@ -178,7 +178,7 @@ export default function MoveTele() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[90rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={CARD_TOKEN} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView={GM} onClose={noop} />
+              <TokenDetailsCard token={CARD_TOKEN} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView={GM} onClose={noop} />
             </div>
           </section>
         </div>
