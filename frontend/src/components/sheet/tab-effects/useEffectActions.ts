@@ -17,7 +17,7 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { useAskRoll } from '../useAskRoll';
 import { useSheetView } from '../useSheetView';
 import { dispelCastLeft, forgetDispelCast } from '@/utils/spellTurn';
-import { creatureNameOf } from '@/utils/tokenDisplayName';
+import { creatureNameOf } from '@/utils/effectView';
 import type { dispelOptions } from './model';
 
 export function useEffectActions(characterId: string, dispel: ReturnType<typeof dispelOptions>) {
