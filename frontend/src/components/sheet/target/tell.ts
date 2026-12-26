@@ -18,13 +18,15 @@ export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agr
   spell: { id?: string; name: string; level: number | null };
   casting?: CombatCasting;
   said?: CombatCastRequest['said'];
+  /** The pick ended and nothing was cast (targetStore.ts). */
+  dropped?: () => void;
 }
 
 /**
  * True once it is taken with nothing left to say: the caller may put its own word in the bar.
  * Greater Restoration and Remove Curse ask at whom first (the DM is then asked which change ends): false at once, and `cast.run` takes it on the pick.
  */
-export async function tellCast({ ctx, source, spell, casting, said, ...press }: ToldCast): Promise<boolean> {
+export async function tellCast({ ctx, source, spell, casting, said, dropped, ...press }: ToldCast): Promise<boolean> {
   const send = sendPress({
     ...press,
     pressed: {
@@ -35,7 +37,7 @@ export async function tellCast({ ctx, source, spell, casting, said, ...press }: 
     },
   });
   const choice = {
-    mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, secret: !!ctx.secret, source, self: true,
+    mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, secret: !!ctx.secret, source, self: true, dropped,
     // The log shows it: nothing to read in the bar but a warning.
     send: async (...how: Parameters<typeof send>) => { const sent = await send(...how); return sent.ok ? { ...sent, eventIds: [] } : sent; },
   };

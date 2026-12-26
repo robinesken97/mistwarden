@@ -28,11 +28,15 @@ import { characterInCampaign } from '../utils/characterCampaign';
 import type { CharacterHpInfo } from '../utils/characterHp';
 import { rollDice } from '../utils/dice-parser';
 import { readJsonObject, toJson } from '../utils/prisma-json';
-import { endedByRest, lastingAfter, lastingChanges, lastingEntry, lastingSpellOf, loweredFurther, withoutLasting, type LastingChange, type LastingEnd, type LastingEntry } from '../utils/rules/effects/lasting';
+import {
+  endedByRest, endedBySpell, lastingAfter, lastingChanges, lastingEntry, lastingKind, lastingName, lastingScore, lastingSpellOf, loweredFurther, withoutLasting,
+  type LastingChange, type LastingEnd, type LastingEntry, type LastingKind,
+} from '../utils/rules/effects/lasting';
 import type { LastingEndRequest, LastingGive } from '../validators/effects';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '../validators/game-systems/sheetLimits';
 import { getState } from '../websocket/initiativeState';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { answeredOnce } from './answeredOnce';
 import { campaignEffectsMode, type EffectMember, type EffectOutcome } from './effects';
 import { toGms, tellGms } from './falls';
 import { resendInitiativeState } from './initiative';
@@ -66,11 +70,14 @@ async function changeSheet<T extends object>(
   });
 }
 
-/** The changed sheet to those who may read it, its hit points to those who may read them, and a fight's order with the speeds. The hit points as the DM reads them. */
-async function sendSheet(io: Server, campaignId: string, character: Character): Promise<CharacterHpInfo | null> {
+/**
+ * The changed sheet to those who may read it, its hit points to those who may read them, and a fight's order with the speeds;
+ * without `numbers` (nothing the sheet counts changed) the sheet alone. The hit points as the DM reads them.
+ */
+async function sendSheet(io: Server, campaignId: string, character: Character, numbers = true): Promise<CharacterHpInfo | null> {
   await bestEffort('lasting.sheet', () => emitCharacterUpdated(campaignId, character, { characterId: character.id, tokensChanged: false }));
-  await bestEffort('lasting.hp', () => emitHitPoints(io, campaignId, character.id));
-  if (getState(campaignId).active) await bestEffort('lasting.initiative', () => resendInitiativeState(io, campaignId));
+  if (numbers) await bestEffort('lasting.hp', () => emitHitPoints(io, campaignId, character.id));
+  if (numbers && getState(campaignId).active) await bestEffort('lasting.initiative', () => resendInitiativeState(io, campaignId));
   return (await hitPointsSent(campaignId, [character]))(character.id, true);
 }
 
@@ -112,42 +119,83 @@ export async function giveLastingChange(io: Server, member: EffectMember, data: 
   return { ok: true, id: given.id, hp: given.hp, dies: given.dies };
 }
 
-/** The DM ends lasting changes on a character: one by hand, or those a spell ends. The ids ended. */
-export async function endLastingChange(io: Server, member: EffectMember, data: LastingEndRequest): Promise<EffectOutcome<{ ended: string[]; hp: CharacterHpInfo | null }>> {
+/** The DMs' open cards drop these changes; with `eventId` the card of that cast, answered, goes from all of them. */
+const sayClosed = (campaignId: string, characterId: string, ids: string[], eventId?: string): Promise<void> =>
+  toGms(campaignId, 'character.lasting.closed', (s) => s.emit('character.lasting.closed', { characterId, ids, ...(eventId && { eventId }) }));
+
+type Ended = EffectOutcome<{ ended: string[]; hp: CharacterHpInfo | null }>;
+const answered = answeredOnce<Ended>();
+
+/**
+ * The DM ends lasting changes on a character: one by hand (`id`), or those a spell ends (`by`), the `ids` offered of them. The
+ * ids ended. With `eventId` it answers that cast's offer, once: a second DM's answer is told the first's and does nothing.
+ */
+export async function endLastingChange(io: Server, member: EffectMember, data: LastingEndRequest): Promise<Ended> {
   if (member.role !== 'GM') return refuse('Only the DM can end a lasting change');
-  const named = (e: LastingEntry) => (data.id === undefined || e.id === data.id) && (data.by === undefined || e.lasting.ends === data.by);
+  return answered({ campaignId: member.campaignId, userId: '' }, data.eventId && `${data.characterId}:${data.eventId}`, () => end(io, member, data));
+}
+
+async function end(io: Server, member: EffectMember, data: LastingEndRequest): Promise<Ended> {
+  const named = (e: LastingEntry) => (data.id === undefined || e.id === data.id) && (data.ids === undefined || data.ids.includes(e.id)) && (data.by === undefined || endedBySpell(e, data.by));
+  let numbers = false;
   const outcome = await changeSheet<{ ended: string[] }>(member.campaignId, data.characterId, (sheet) => {
     const after = withoutLasting(sheet, named);
     if (after.ended.length === 0 && data.id !== undefined) return { error: data.by ? 'That spell does not end that change' : 'Lasting change not found' };
+    numbers = after.ended.some((e) => e.modifiers.some((m) => m.kind === 'bonus' || m.kind === 'set'));
     return { sheet: after.sheet, answer: { ended: after.ended.map((e) => e.id) } };
   });
   if ('error' in outcome) return refuse(outcome.error);
   const { ended } = outcome.answer;
-  const hp = ended.length > 0 ? await sendSheet(io, member.campaignId, outcome.character) : (await hitPointsSent(member.campaignId, [outcome.character]))(data.characterId, true);
+  const hp = ended.length > 0 ? await sendSheet(io, member.campaignId, outcome.character, numbers) : (await hitPointsSent(member.campaignId, [outcome.character]))(data.characterId, true);
+  if (ended.length > 0 || data.eventId) await sayClosed(member.campaignId, data.characterId, ended, data.eventId);
   return { ok: true, ended, hp };
+}
+
+/** One choice of the card: the changes it ends, and what it says (`ability`, `amount`: a score's, for its symbol and short words). */
+interface LastingChoice { id: string; ids: string[]; name: string; source: string; kind: LastingKind; ability?: string; amount?: number }
+
+/** What the DM is offered of these: the reductions of one ability score are one choice (SRD 5.1, Greater Restoration), every other change is its own. */
+function choicesOf(entries: readonly LastingEntry[]): LastingChoice[] {
+  const choices: LastingChoice[] = [];
+  for (const entry of entries) {
+    const kind = lastingKind(entry);
+    const score = lastingScore(entry);
+    const same = kind === 'scoreLower' ? choices.find((c) => c.kind === kind && c.ability === score?.ability) : undefined;
+    if (!same) {
+      choices.push({ id: entry.id, ids: [entry.id], name: entry.name, source: entry.source, kind, ...score });
+      continue;
+    }
+    same.ids.push(entry.id);
+    same.amount! += score!.amount;
+    same.name = lastingName({ kind: 'score', ability: score!.ability, reduceBy: same.amount! });
+    if (!same.source.split(', ').includes(entry.source)) same.source += `, ${entry.source}`;
+  }
+  return choices;
 }
 
 /**
  * A cast of Greater Restoration or Remove Curse that went through (combatEvents.ts carryOut, so after Counterspell), at the characters
- * it names. For each that bears changes the spell ends, the DM gets the choice (`character.lasting.offer`, to the DMs alone).
- * `automation.effects` auto ends the one that fits by itself and asks where more do; manual does nothing. The caster is told
- * nothing: their answer is the same with and without a change.
+ * it names. For each that bears changes the spell ends, the DMs get the choice (`character.lasting.offer`, to the DMs alone).
+ * `automation.effects` auto ends a DM's cast's one fit by itself and asks where more fit; a player's cast (`byDm` false) always
+ * asks, as a player's combat event waits for the DM; manual does nothing. The caster is told nothing: their answer is the same
+ * with and without a change.
  */
-export async function endBySpell(io: Server, campaignId: string, spell: string, characterIds: readonly string[]): Promise<void> {
+export async function endBySpell(io: Server, campaignId: string, spell: string, characterIds: readonly string[], cast: { eventId: string; byDm: boolean }): Promise<void> {
   const by = lastingSpellOf(spell);
   if (!by || characterIds.length === 0) return;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return;
   const sheets = await prisma.character.findMany({ where: { id: { in: [...characterIds] }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, name: true, gameSystem: true, data: true } });
   for (const { id, name, gameSystem, data } of sheets) {
-    const fits = lastingChanges(sheetAsRead(gameSystem, data)).filter((e) => e.lasting.ends === by);
+    const fits = lastingChanges(sheetAsRead(gameSystem, data)).filter((e) => endedBySpell(e, by));
     if (fits.length === 0) continue;
-    if (mode === 'auto' && fits.length === 1) {
-      const ended = await endLastingChange(io, { campaignId, userId: '', role: 'GM' }, { characterId: id, id: fits[0].id, by });
-      if (ended.ok) await tellGms(campaignId, spell, `${spell} ends ${fits[0].name} on ${name}.`);
+    const changes = choicesOf(fits);
+    if (mode === 'auto' && cast.byDm && changes.length === 1) {
+      const ended = await endLastingChange(io, { campaignId, userId: '', role: 'GM' }, { characterId: id, ids: changes[0].ids, by });
+      if (ended.ok) await tellGms(campaignId, spell, `${spell} ends ${changes[0].name} on ${name}.`);
       continue;
     }
-    const offer = { characterId: id, name, by, changes: fits.map((e) => ({ id: e.id, name: e.name, source: e.source })) };
+    const offer = { characterId: id, eventId: cast.eventId, name, by, changes };
     await toGms(campaignId, 'character.lasting.offer', (s) => s.emit('character.lasting.offer', offer));
   }
 }
@@ -166,7 +214,7 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
     if (!lastingChanges(sheet.data).some(meant)) continue;
     await bestEffort('lasting.time', async () => {
       const was = (await hitPointsSent(campaignId, [sheet]))(id, true)?.max ?? 0;
-      const outcome = await changeSheet<{ ended: number; said: Array<{ source: string; text: string }>; lowered?: string }>(campaignId, id, (stored) => {
+      const outcome = await changeSheet<{ ended: string[]; said: Array<{ source: string; text: string }>; lowered?: string }>(campaignId, id, (stored) => {
         const said: Array<{ source: string; text: string }> = [];
         const over = (e: LastingEntry) => !!rest && endedByRest(e, rest);
         if (byHand) for (const e of lastingChanges(stored).filter(over)) said.push({ source: e.source, text: `${name}, ${e.name}: a ${rest} rest ends it. End it by hand.` });
@@ -187,12 +235,13 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
           lowered = entry.source;
           return loweredFurther(entry, loss);
         });
-        return { sheet: { ...sheet, activeEffects }, answer: { ended: ended.length, said, ...(lowered && { lowered }) } };
+        return { sheet: { ...sheet, activeEffects }, answer: { ended: ended.map((e) => e.id), said, ...(lowered && { lowered }) } };
       });
       if ('error' in outcome) return;
       const { ended, said, lowered } = outcome.answer;
-      count += ended;
+      count += ended.length;
       const hp = await sendSheet(io, campaignId, outcome.character);
+      if (ended.length > 0) await sayClosed(campaignId, id, ended);
       for (const { source, text } of said) await tellGms(campaignId, source, text);
       if (lowered && was > 0 && hp?.max === 0) await sayMaximumZero(campaignId, name, lowered);
     });

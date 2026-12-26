@@ -78,6 +78,33 @@ export function lastingName(change: LastingChange): string {
   }
 }
 
+export type LastingKind = 'hpMax' | 'scoreLower' | 'scoreSet' | 'damage' | 'condition' | 'curse';
+
+/** What kind of change an entry is: it keeps only what it does. A curse changes nothing, or takes a daily loss. */
+export function lastingKind({ modifiers: [first], lasting }: LastingEntry): LastingKind {
+  if (!first || lasting.daily) return 'curse';
+  if (first.kind === 'bonus') return first.target === 'hpMax' ? 'hpMax' : 'scoreLower';
+  if (first.kind === 'set') return 'scoreSet';
+  return first.kind === 'resist' ? 'damage' : 'condition';
+}
+
+/**
+ * Whether a casting of `by` can end this entry (SRD 5.1): both spells a curse; Greater Restoration also a reduction of an
+ * ability score or of the hit point maximum; each whatever is marked for it. A score set counts only where marked: whether it
+ * lowered the score is not on the entry.
+ */
+export function endedBySpell(entry: LastingEntry, by: LastingSpell): boolean {
+  const kind = lastingKind(entry);
+  return entry.lasting.ends === by || kind === 'curse' || (by === 'greaterRestoration' && (kind === 'hpMax' || kind === 'scoreLower'));
+}
+
+/** The score an entry's modifier is about, and by or to how much; null for one about no score. */
+export function lastingScore({ modifiers: [first] }: LastingEntry): { ability: AbilityKey; amount: number } | null {
+  if ((first?.kind !== 'bonus' && first?.kind !== 'set') || !first.target.startsWith('score.')) return null;
+  const amount = first.kind === 'bonus' ? first.amount : first.value;
+  return typeof amount === 'number' ? { ability: first.target.slice(6) as AbilityKey, amount: Math.abs(amount) } : null;
+}
+
 /** The entry for a change. `until` says the rest that ends it to every reader of an active effect. */
 export function lastingEntry(change: LastingChange, given: { id: string; source: string; ends: LastingEnd; givenAt: string }): LastingEntry {
   const modifier = lastingModifier(change);

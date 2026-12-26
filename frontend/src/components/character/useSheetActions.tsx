@@ -670,10 +670,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   /** A cast from an item (useItemActions.tsx), told the same way: what the item spends is its `run`. */
-  const tellItemCast: TellItemCast = ({ item, spell, castFrom, run }) => {
+  const tellItemCast: TellItemCast = ({ item, spell, castFrom, run, dropped }) => {
     const table = toldFor(spell.name);
     return table && tellCast({
-      ...table, source: { key: `item:${item}:${spell.name}`, name: spell.name, symbol: <CastSymbol name={spell.name} className="size-5" />, sheet: character.id },
+      ...table, dropped, source: { key: `item:${item}:${spell.name}`, name: spell.name, symbol: <CastSymbol name={spell.name} className="size-5" />, sheet: character.id },
       spell: { name: spell.name, level: spell.level || null }, said: { from: item }, turn: { castFrom },
       cast: { spell: () => ({ name: spell.name, spellLevel: spell.level, slotLevel: spell.level || null, ritual: false, spend: false }), run },
     });

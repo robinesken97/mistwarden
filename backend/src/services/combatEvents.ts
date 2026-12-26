@@ -189,6 +189,7 @@ import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
 import { endBySpell } from './lastingChanges';
+import { lastingSpellOf } from '../utils/rules/effects/lasting';
 import { endHelp, entryList, helpStands, objectSlot, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid, transformSpell } from '../utils/rules/transform';
@@ -1093,6 +1094,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const instead = chance?.spell === true && !!request.spell && !(request.kind === 'attack' && request.groupId);
   const misfit = instead ? await insteadProblem(campaignId, chance!.moverId, request) : null;
   if (misfit && member.role !== 'GM') return refuse(misfit);
+  // SRD 5.1: Greater Restoration and Remove Curse touch one creature, Twinned Spell two.
+  const touched = request.spell && lastingSpellOf(request.spell.name) ? (request.casting?.metamagic?.includes('Twinned Spell') ? 2 : 1) : null;
+  if (touched && 'targetTokenIds' in request && request.targetTokenIds.length > touched) return refuse(`${request.spell!.name} names at most ${creatures(touched)}`);
   // A legendary action's attack is its own, whomever it is on.
   const legendary = !!chance && request.kind === 'attack' && !request.spell && entryList(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor!.statBlock, request.weapon?.name) === 'legendaryActions';
   const onMover = request.kind === 'attack' && !legendary && chance?.moverId === request.targetTokenId;
@@ -1383,7 +1387,7 @@ async function carryOut(
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event, told);
     // Not awaited: the caster's answer is the same whatever the target bears.
-    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? [])));
+    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }));
     return { ok: true };
   }
   if (request.kind === 'effect') {

@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-21.
 /** A lasting change the DM gives (rules/effects/lasting.ts), as every reader of the sheet counts it. */
-import { collectModifiers, conditionImmunities, defendedDamage, endedByRest, hpMaxBonus, hpMaxTerms, lastingAfter, lastingChanges, lastingEntry, loweredFurther, sheetModifiers, withoutLasting, type LastingChange, type LastingEnd } from '../effects';
+import { collectModifiers, conditionImmunities, defendedDamage, endedByRest, endedBySpell, hpMaxBonus, hpMaxTerms, lastingAfter, lastingChanges, lastingEntry, loweredFurther, sheetModifiers, withoutLasting, type LastingChange, type LastingEnd } from '../effects';
 import { turnStartHealing } from '../effects/turn';
 import { fifthEditionSaveBreakdown, sheetAbilityScore } from '../fifthEdition';
 import { withinMaximum } from '../../../services/sheetHp';
@@ -146,5 +146,24 @@ describe('a save by someone who is not the DM', () => {
     const out = keepLasting(sheet([curse]), sheet(many)).activeEffects!;
     expect(out).toHaveLength(50);
     expect(out).toContainEqual(curse);
+  });
+});
+
+describe('what a spell can end (SRD 5.1)', () => {
+  const both = (e: ReturnType<typeof entry>) => [endedBySpell(e, 'greaterRestoration'), endedBySpell(e, 'removeCurse')];
+
+  it('a curse by either, a daily loss being one; a lowered score or maximum by Greater Restoration alone', () => {
+    expect(both(entry({ kind: 'curse', name: 'Mummy rot' }))).toEqual([true, true]);
+    expect(both(entry({ kind: 'curse', name: 'Rot', daily: '3d6' }, 'removeCurse'))).toEqual([true, true]);
+    expect(both(entry({ kind: 'hpMax', reduceBy: 3 }, 'longRest'))).toEqual([true, false]);
+    expect(both(entry({ kind: 'score', ability: 'str', reduceBy: 3 }, 'longRest'))).toEqual([true, false]);
+  });
+
+  it('a score set, a resistance and an immunity only where marked for it', () => {
+    for (const change of [{ kind: 'score', ability: 'str', setTo: 1 }, { kind: 'damage', level: 'resistance', damage: 'fire' }, { kind: 'condition', immuneTo: 'Charmed' }] as LastingChange[]) {
+      expect(both(entry(change))).toEqual([false, false]);
+      expect(both(entry(change, 'greaterRestoration'))).toEqual([true, false]);
+      expect(both(entry(change, 'removeCurse'))).toEqual([false, true]);
+    }
   });
 });

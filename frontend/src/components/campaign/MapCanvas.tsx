@@ -7031,7 +7031,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Apply effect, from the token menu (the GM's), as from the token card. It goes with the token. */}
       {isGM && lastingFor && (() => {
         const token = tokens.find((t) => t.id === lastingFor);
-        return token?.characterId ? <LastingChangeDialog characterId={token.characterId} name={tokenDisplayName(token)} token={token} onClose={() => setLastingFor(null)} /> : null;
+        return token?.characterId ? <LastingChangeDialog characterId={token.characterId} name={tokenDisplayName(token)} onClose={() => setLastingFor(null)} /> : null;
       })()}
       {isGM && applyingFrom && (() => {
         const token = tokens.find((t) => t.id === applyingFrom);

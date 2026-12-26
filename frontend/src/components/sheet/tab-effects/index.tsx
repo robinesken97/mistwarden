@@ -386,7 +386,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
               {handHelping.map((row) => handRow(symbolOf, row))}
               {dice}
               {live && <AddEffect onAdd={live.addEffect} />}
-              {live && gm && props.character.campaignId && <AddLasting characterId={characterId} name={props.character.name} token={token} />}
+              {live && gm && props.character.campaignId && <AddLasting characterId={characterId} name={props.character.name} />}
             </RowGroup>
           )}
           {(againstCount > 0 || showExhaustion) && (

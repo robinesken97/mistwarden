@@ -44,10 +44,11 @@ if (theme) applyThemeColors(theme.colors);
 // A socket that takes every turn mark, so the turn line stands as a player's in a fight, and every use of a feature. A heal
 // without a target (Stillness of Mind) is asked back, so that the question can be seen.
 const OFFERS: LastingSocket = {
-  onLastingOffer: (show) => show({ characterId: 'aldric', name: 'Aldric', by: OFFER!, changes: [
-    { id: 'a', name: 'Strength lowered by 4', source: 'Shadow' }, { id: 'b', name: 'Curse of the Mummy', source: 'Mummy lord' },
+  onLastingOffer: (show) => show({ characterId: 'aldric', eventId: 'cast', name: 'Aldric', by: OFFER!, changes: [
+    { id: 'a', ids: ['a'], name: 'Strength reduced by 4', source: 'Shadow', kind: 'scoreLower', ability: 'str', amount: 4 },
+    { id: 'b', ids: ['b'], name: 'Curse of the Mummy', source: 'Mummy lord', kind: 'curse' },
   ] }),
-  off: () => {}, emitLastingEnd: async () => ({ ok: true, ended: [] }),
+  onLastingClosed: () => {}, off: () => {}, emitLastingEnd: async () => ({ ok: true, ended: [] }),
 };
 const FAKE_SOCKET = { socket: {
   on: () => {}, off: () => {}, isConnected: () => true, setEconomy: async () => ({ ok: true }),

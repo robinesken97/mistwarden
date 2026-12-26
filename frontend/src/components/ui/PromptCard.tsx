@@ -154,7 +154,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       </div>
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
       {/* On a screen too short for the card (a phone on its side, its keyboard up) the buttons go to the foot, where the column rests, and the notes scroll above them. */}
-      <div hidden={folded} className={cn('grid shrink-0 gap-3 [@media(max-height:360px)]:order-1', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
+      <div hidden={folded} className={cn('grid shrink-0 gap-2 [@media(max-height:360px)]:order-1', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
         <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
       </div>

@@ -10,42 +10,30 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import { ChartNoAxesColumn, FlameKindling, Hand, Heart, Hourglass, Infinity as LastingIcon, ListChecks, Moon, ScrollText } from 'lucide-react';
-import type { Token } from '@/types';
 import socket from '@/services/socket';
 import { ABILITY_KEYS } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, type AbilityKey, type DamageType, type EffectCondition } from '@/utils/rules/effects/model';
-import { LASTING_DICE, LASTING_SPELL_NAMES, type LastingChange, type LastingEnd } from '@/utils/rules/effects/lasting';
-import Modal from '@/components/ui/Modal';
+import { LASTING_DICE, LASTING_SPELL_NAMES, type LastingChange, type LastingEnd, type LastingKind } from '@/utils/rules/effects/lasting';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
-import { Row } from '@/components/ui/Row';
 import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import ElementIcon from '@/components/ui/ElementIcon';
-import StateIcon from '@/components/ui/StateIcon';
 import { nameOption } from '@/components/ui/nameSymbol';
-import { TokenSymbolAvatar } from './TokenSymbol';
+import { lastingSymbol } from './lastingSymbols';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { cn } from '@/utils/cn';
 
-const KINDS = ['hpMax', 'scoreLower', 'scoreSet', 'damage', 'condition', 'curse'] as const;
-type Kind = (typeof KINDS)[number];
-const KIND_WORDS: Record<Kind, string> = {
-  hpMax: 'Hit point maximum lower', scoreLower: 'Ability score lower', scoreSet: 'Ability score set to',
+const KINDS = ['hpMax', 'scoreLower', 'scoreSet', 'damage', 'condition', 'curse'] as const satisfies readonly LastingKind[];
+const KIND_WORDS: Record<LastingKind, string> = {
+  hpMax: 'Lower hit point maximum', scoreLower: 'Lower ability score', scoreSet: 'Set ability score',
   damage: 'Damage resistance or immunity', condition: 'Condition immunity', curse: 'Curse',
 };
-const KIND_SYMBOL: Record<Kind, (size: number) => ReactNode> = {
-  hpMax: (size) => <Heart aria-hidden="true" style={{ width: size, height: size }} />,
-  scoreLower: (size) => <ChartNoAxesColumn aria-hidden="true" style={{ width: size, height: size }} />,
-  scoreSet: (size) => <ChartNoAxesColumn aria-hidden="true" style={{ width: size, height: size }} />,
-  damage: (size) => <ElementIcon name="resisted" size={size} />,
-  condition: (size) => <ElementIcon name="immune" size={size} />,
-  curse: (size) => <StateIcon name="bane" size={size} />,
-};
 const END_WORDS: Record<LastingEnd, string> = {
-  shortRest: 'Short rest', longRest: 'Long rest', greaterRestoration: LASTING_SPELL_NAMES.greaterRestoration, removeCurse: LASTING_SPELL_NAMES.removeCurse, manual: 'By hand',
+  shortRest: 'Short Rest', longRest: 'Long Rest', greaterRestoration: LASTING_SPELL_NAMES.greaterRestoration, removeCurse: LASTING_SPELL_NAMES.removeCurse, manual: 'By hand',
 };
 const endSymbol = (end: LastingEnd, size: number): ReactNode => {
   if (end === 'greaterRestoration' || end === 'removeCurse') return <CastSymbol name={LASTING_SPELL_NAMES[end]} className={size > 14 ? 'size-4' : 'size-3.5'} />;
@@ -60,13 +48,11 @@ const whole = (text: string, min: number, max: number): number | null => (/^\d+$
 export interface LastingChangeDialogProps {
   characterId: string;
   name: string;
-  /** The character's token on the map, for its ring; without one the ring comes from the character. */
-  token?: Token;
   onClose: () => void;
 }
 
-export default function LastingChangeDialog({ characterId, name, token, onClose }: LastingChangeDialogProps) {
-  const [kind, setKind] = useState<Kind>('hpMax');
+export default function LastingChangeDialog({ characterId, name, onClose }: LastingChangeDialogProps) {
+  const [kind, setKind] = useState<LastingKind>('hpMax');
   const [amount, setAmount] = useState('');
   const [ability, setAbility] = useState<AbilityKey>('str');
   const [level, setLevel] = useState<'resistance' | 'immunity'>('resistance');
@@ -79,6 +65,8 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dead, setDead] = useState(false);
+  // The answer was lost after the change was sent: a second press would give it twice.
+  const [unknown, setUnknown] = useState(false);
   const ids = { kind: useId(), amount: useId(), ability: useId(), damage: useId(), condition: useId(), curse: useId(), daily: useId(), source: useId(), ends: useId() };
 
   const change = ((): LastingChange | null => {
@@ -93,7 +81,7 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
   })();
   const ready = !!change && !!source.trim();
 
-  const pickKind = (next: Kind) => {
+  const pickKind = (next: LastingKind) => {
     setKind(next);
     setAmount('');
     if (next === 'curse') setEnds('removeCurse');
@@ -105,7 +93,10 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
     setError('');
     const answer = await socket.emitLastingGive({ characterId, change, source: source.trim(), ends });
     setBusy(false);
-    if (!answer.ok) setError(answer.error);
+    if (!answer.ok && answer.local && !answer.unsent) {
+      setUnknown(true);
+      setError('No answer came, so it may have been added. Check the Effects tab before you add it again.');
+    } else if (!answer.ok) setError(answer.error);
     else if (answer.dies) setDead(true);
     else onClose();
   };
@@ -119,20 +110,23 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
       open
       onClose={onClose}
       title="Lasting change"
+      subtitle={name}
       closeDisabled={busy}
       footer={dead ? <Button type="button" variant="soft-accent" onClick={onClose}>Done</Button> : <>
         <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
-        <Button type="button" variant="soft-accent" onClick={give} loading={busy} disabled={!ready}>Give change</Button>
+        <Button type="button" variant="soft-accent" onClick={give} loading={busy} disabled={!ready || unknown}>Add change</Button>
       </>}
     >
       {dead ? (
         <p role="alert" className="text-base text-ink">The hit point maximum of {name} is 0, so {name} dies.</p>
       ) : (
+        <>
+        <ModalLead>Stays on the character until a rest, a spell or you end it.</ModalLead>
         <BlockStack>
           <Block>
             <FieldLabel htmlFor={ids.kind} icon={<ListChecks />}>What</FieldLabel>
-            <Select id={ids.kind} aria-label="What" value={kind} onChange={(e) => pickKind(e.target.value as Kind)} className={SELECT_BOX}
-              optionIcon={(key, closed) => KIND_SYMBOL[key as Kind](closed ? 14 : 16)}>
+            <Select id={ids.kind} aria-label="What" value={kind} onChange={(e) => pickKind(e.target.value as LastingKind)} className={SELECT_BOX}
+              optionIcon={(key, closed) => lastingSymbol(key as LastingKind, closed ? 14 : 16)}>
               {KINDS.map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}
             </Select>
           </Block>
@@ -148,7 +142,7 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
 
           {(score || kind === 'hpMax') && (
             <Block>
-              <FieldLabel htmlFor={ids.amount} icon={KIND_SYMBOL[kind](14)}>{numberLabel}</FieldLabel>
+              <FieldLabel htmlFor={ids.amount} icon={lastingSymbol(kind, 14)}>{numberLabel}</FieldLabel>
               <input id={ids.amount} type="number" inputMode="numeric" min={kind === 'scoreSet' ? 0 : 1} max={kind === 'hpMax' ? 999 : 30} value={amount}
                 onChange={(e) => setAmount(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
             </Block>
@@ -185,10 +179,6 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
             </Block>
           </>)}
 
-          <BlockRows>
-            <Row lead={<TokenSymbolAvatar token={token} name={name} characterId={characterId} type="PLAYER" disposition={token?.disposition} className="size-10" />} title={name} />
-          </BlockRows>
-
           <Block>
             <FieldLabel htmlFor={ids.source} icon={<ScrollText />}>Source</FieldLabel>
             <Input id={ids.source} value={source} maxLength={100} onChange={(e) => setSource(e.target.value)} />
@@ -205,6 +195,7 @@ export default function LastingChangeDialog({ characterId, name, token, onClose 
 
           {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
         </BlockStack>
+        </>
       )}
     </Modal>
   );
