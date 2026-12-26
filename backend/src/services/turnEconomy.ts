@@ -79,7 +79,7 @@ import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
-import { stirred } from './idleTurn';
+import { diceSaid, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
@@ -299,6 +299,7 @@ const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.camp
 export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
+  if (actor.role !== 'GM') diceSaid(actor.campaignId, { tokenId: data.tokenId }, data.dice);
   const settings = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);

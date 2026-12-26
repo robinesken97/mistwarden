@@ -46,6 +46,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState as putState } from '../initiativeState';
+import { diceSaid } from '../../services/idleTurn';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
@@ -7182,7 +7183,7 @@ describe('high class features of a hidden creature, and a disadvantage for a cre
  * Bob's character, and the marks of who attacked (services/idleTurn.ts).
  */
 describe('the states of features', () => {
-  const STATE_FORMS: Forms = { rage: /\brage\b/i, server: /stirred|switched/ };
+  const STATE_FORMS: Forms = { rage: /\brage\b/i, server: /stirred|switched|"dice":\{|"ends"/ };
   const acted = {} as Record<Who, Array<[string, unknown]>>;
   const kept: Array<[string, object]> = [];
   let before: ReturnType<typeof getState>;
@@ -7201,7 +7202,7 @@ describe('the states of features', () => {
     await barrier();
     for (const who of WHO) heard[who] = [];
     setState(campaignId, {
-      ...before, active: true, round: 9, currentTokenId: HIDDEN_TOKEN, turnId: randomUUID(),
+      ...before, active: true, round: 9, currentTokenId: HIDDEN_TOKEN, turnId: randomUUID(), stirred: undefined, dice: undefined,
       combatants: [HIDDEN_TOKEN, 'orc', 'bob'].map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : hiddenSheetId, economy: undefined })),
     });
     const { effect } = switchableStates(raging('x')).find((s) => s.key === 'rage')!;
@@ -7211,7 +7212,11 @@ describe('the states of features', () => {
     refused = await ask('bob', 'effect.end', { id: own.applied![0], undo: true });
     expect(await rage(bobPcId, { hidden: true })).toMatchObject({ ok: true });
     expect(await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'bob', -300, {}))).toMatchObject({ ok: true });
-    for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) await onTurnChange(server.io, campaignId, { prev, next, roundWrapped } as never);
+    // The hidden creature's turn after an attack, Bob's with a rage he does not know of, and one of the hidden creature's known to be idle.
+    for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) {
+      if (prev !== 'bob') diceSaid(campaignId, { tokenId: prev }, 'screen');
+      await onTurnChange(server.io, campaignId, { prev, next, roundWrapped, by: 'player' });
+    }
     await barrier();
     for (const who of WHO) acted[who] = [...heard[who]];
   });
@@ -7226,8 +7231,10 @@ describe('the states of features', () => {
   it('tells the GM all of it, so the checks below are meaningful', () => {
     const text = JSON.stringify(acted.gm);
     expect(text).toContain('Rage: is over: no attack on an enemy');
+    // Bob's, which only the DM can end by one press.
+    expect(text).toMatch(/Rage: ends now unless[^{}]*"ends":/);
     expect(text).toContain('"canUndo":true');
-    expect(text).not.toMatch(STATE_FORMS.server);
+    expect(text).not.toMatch(/stirred|switched|"dice":\{/);
   });
 
   it.each(MEMBERS)('%s reads none of it, and a player\'s Undo is answered as for an effect that is not there', (who) => {

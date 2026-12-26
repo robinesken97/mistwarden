@@ -532,6 +532,8 @@ export const EffectApplySchema = z.object({
   castEventId: id.optional(),
   /** Held by the source's concentration: ended with it. */
   concentration: z.boolean().optional(),
+  /** With a feature's state: where the player rolls, on screen or real dice by hand (services/idleTurn.ts). */
+  dice: z.enum(['screen', 'hand']).optional(),
   /** GM only: never sent to a player. */
   hidden: z.boolean().optional(),
   /**

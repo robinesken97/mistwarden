@@ -69,6 +69,8 @@ export interface EffectHookEvent {
   text: string;
   characterId?: string;
   tokenId?: string;
+  /** The effect one press ends, for the DM and the player alike: a rage that may be over. */
+  ends?: string;
 }
 
 /** What `time.pass` takes. */
@@ -96,6 +98,8 @@ export interface EffectApplyRequest {
   sourceTokenId?: string;
   /** GM only: whose turn start counts the rounds; the caster's where left out. */
   clockTokenId?: string;
+  /** With a feature's state: where the player rolls (utils/diceWord.ts). */
+  dice?: 'screen' | 'hand';
   /** Held by the source's concentration; needs a source. */
   concentration?: boolean;
   /** GM only: DM only, never sent to a player. */

@@ -14,7 +14,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(20000);
@@ -145,7 +145,7 @@ describe('a rage at the end of the turn', () => {
   it('ends where the clock is on auto and nothing kept it up, one kept by hand too', async () => {
     await setSheet(barbarian(5));
     await start();
-    await next();
+    expect(await player.timeout(5000).emitWithAck('initiative.endTurn', { tokenId: 'tokA', turnId: getState(campaignId).turnId, dice: 'screen' })).toMatchObject({ ok: true });
     await heard();
     expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Rage: is over: no attack on an enemy and no damage taken/)]);
     expect((await stored() as { activeEffects?: unknown[] }).activeEffects).toEqual([]);

@@ -240,50 +240,87 @@ describe('Rage', () => {
 
   describe('at the end of its turn', () => {
     const raging = async () => (await heroRows()).some((r) => (r.effect as { name: string }).name === 'Rage');
-    /** The hero's turn ends, the others' pass, and it is the hero's again. */
-    const pass = async () => { gm.emit('initiative.next'); await new Promise((r) => setTimeout(r, 300)); };
+    const settled = () => new Promise((r) => setTimeout(r, 300));
+    /** The DM's Next. */
+    const pass = async () => { gm.emit('initiative.next'); await settled(); };
+    /** The player's own End turn, with where they roll. */
+    const end = async (dice?: 'screen' | 'hand') => { expect(await call(player, 'initiative.endTurn', { tokenId: 'hero', turnId: getState(campaignId).turnId, ...(dice && { dice }) })).toMatchObject({ ok: true }); await settled(); };
+    /** The others' turns, up to the hero's next. */
+    const round = async () => { await pass(); await pass(); };
+    const dash = (dice?: 'screen' | 'hand') => call(player, 'economy.use', { tokenId: 'hero', action: 'dash', ...(dice && { dice }) });
+    const hints = () => seenByPlayer.filter((e) => e.includes('Rage: ends now unless you attacked')).map((e) => (JSON.parse(e) as [string, { ends?: string }])[1]);
+    const start = async (data: Extra = rager()) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await begin(data);
+      const { applied: [id] = [] } = await use(data, 'rage');
+      seenByPlayer.length = 0;
+      return id;
+    };
 
-    it('ends with no attack on an enemy and no damage taken; an attack on a friend is none', async () => {
-      await begin();
-      await use(rager(), 'rage');
-      expect(await attack('pal')).toMatchObject({ ok: true });
+    it('ends by itself where the turn is known to be idle: passed by its player on screen, or by the DM after the action went elsewhere', async () => {
+      await start();
+      await end('screen');
+      await eventually(raging, (on) => !on);
+      await start();
+      await dash('screen');
       await pass();
+      await eventually(raging, (on) => !on);
+      expect(hints()).toEqual([]);
+    });
+
+    it.each<[string, Extra, () => Promise<unknown>]>([
+      ['real dice, said as the turn ends', {}, () => end('hand')],
+      ['real dice, said by another device before', {}, async () => { await dash('hand'); await end('screen'); }],
+      ['a client that does not say where it rolls', {}, () => end()],
+      ['dice at the table', { dice: 'table' }, () => end('screen')],
+      ['damage by hand', { attackDamage: 'manual' }, () => end('screen')],
+      ['standard actions by hand', { standardActions: 'manual' }, () => end('screen')],
+      ['an action marked by hand', {}, async () => { await call(player, 'economy.set', { tokenId: 'hero', patch: { action: true } }); await end('screen'); }],
+      ['the DM\'s Next with nothing spent but the rage', {}, () => pass()],
+      ['Next round', {}, async () => { await dash('screen'); gm.emit('initiative.nextRound'); await settled(); }],
+      ['a surprised creature\'s turn', {}, async () => { await dash('screen'); setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'hero' ? { ...c, surprised: true } : c)) }); await pass(); }],
+      ['durations that only suggest', { effectClock: 'suggest' }, () => end('screen')],
+      ['durations by hand', { effectClock: 'manual' }, () => end('screen')],
+    ])('else it is only said, with the effect one press ends: %s', async (_when, rules, finish) => {
+      await automation(rules);
+      const id = await start();
+      await finish();
+      await eventually(hints, (h) => h.length === 1);
+      expect(hints()[0].ends).toBe(id);
+      expect(await raging()).toBe(true);
+      expect(await call(player, 'effect.end', { id: hints()[0].ends })).toMatchObject({ ok: true });
+      expect(await raging()).toBe(false);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['an attack, whomever it is made at', () => attack('pal')],
+      ['damage typed for it', () => call(gm, 'character.hp.update', { characterId: heroId, delta: -3 })],
+      ['hit points set lower', () => call(player, 'character.hp.update', { characterId: heroId, current: 30 })],
+      ['temporary hit points a save lowers', async () => http.put(`/api/characters/${heroId}`).send({ data: { ...(await heroSheet()), hp: { current: 40, maximum: 40, temporary: 2 } } })],
+      ['damage entered by hand with it as the attacker, on a creature', () => call(gm, 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 5 }], attackerCharacterId: heroId })],
+      ['and on a character', () => call(gm, 'character.hp.update', { characterId: friendId, delta: -5, attackerCharacterId: heroId })],
+    ])('goes on, with no word, after %s; once', async (_what, act) => {
+      await start(rager({ hp: { current: 40, maximum: 40, temporary: 6 } }));
+      await act();
+      await end('screen');
+      expect([await raging(), hints()]).toEqual([true, []]);
+      await round();
+      await end('screen');
       await eventually(raging, (on) => !on);
     });
 
-    it('goes on after an attack on an enemy, and after damage since the last turn, each once', async () => {
-      await begin();
-      await use(rager(), 'rage');
-      expect(await attack('orc')).toMatchObject({ ok: true });
-      await pass();
+    it('an attack on a villain with a sheet keeps it up', async () => {
+      await start();
+      await place(hero(), tok('villain', 2, { type: 'player', characterId: friendId }), foe('orc', 5), foe('pal', 6));
+      expect(await attack('villain')).toMatchObject({ ok: true });
+      await end('screen');
       expect(await raging()).toBe(true);
-      // The orc's turn: it hits the hero.
-      await call(gm, 'character.hp.update', { characterId: heroId, delta: -3 });
-      await pass(); await pass(); // the hero's turn again
-      await pass();
-      expect(await raging()).toBe(true);
-      await pass(); await pass();
-      await pass();
-      await eventually(raging, (on) => !on);
     });
 
-    it('Persistent Rage goes on; suggest and by hand only say it; so does an action marked by hand', async () => {
-      await begin(rager({}, 15));
-      await use(rager({}, 15), 'rage');
-      await pass();
-      expect(await raging()).toBe(true);
-      for (const setting of [{ effectClock: 'suggest' }, { effectClock: 'manual' }, { action: true }] as Extra[]) {
-        await prisma.activeEffect.deleteMany({ where: { campaignId } });
-        const { action, ...rules } = setting;
-        await automation(rules);
-        await begin();
-        await use(rager(), 'rage');
-        if (action) await call(player, 'economy.set', { tokenId: 'hero', patch: { action: true } });
-        seenByPlayer.length = 0;
-        await pass();
-        await eventually(() => seenByPlayer.join(), (t) => t.includes('Rage: ends now unless you attacked'));
-        expect(await raging()).toBe(true);
-      }
+    it('Persistent Rage goes on, with no word', async () => {
+      await start(rager({}, 15));
+      await end('screen');
+      expect([await raging(), hints()]).toEqual([true, []]);
     });
   });
 
@@ -350,6 +387,36 @@ describe('the other features, the same way', () => {
     await call(gm, 'economy.set', { tokenId: 'hero', patch: { bonus: false } });
     expect(await give()).toMatchObject({ ok: false });
     expect([await used(), economy()?.bonus]).toEqual([1, false]);
+  });
+});
+
+describe('what a start changes on the sheet', () => {
+  const warded = (extra: Extra = {}) => rager({
+    concentration: { spell: 'Bless', startedAt: '2026-01-01T00:00:00.000Z' }, hp: { current: 40, maximum: 40, temporary: 3 },
+    featuresAndTraits: [{ name: 'Rage', description: '', uses: { max: 3, used: 0, recharge: 'long' } }, { name: 'Battle Vigor', description: '', effects: [{ name: 'Battle Vigor', source: { kind: 'feature', name: 'Battle Vigor' }, modifiers: [{ kind: 'tempHp', amount: 10, on: 'rageStart' }] }] }], ...extra,
+  });
+  const temporary = async () => ((await heroSheet()).hp as { temporary: number }).temporary;
+
+  it('one the DM starts hidden leaves the concentration and the temporary hit points alone', async () => {
+    await automation({ concentration: 'auto' });
+    await begin(warded());
+    const { effect } = switchableStates(rager()).find((s) => s.key === 'rage')!;
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect, sourceCharacterId: heroId, hidden: true })).toMatchObject({ ok: true });
+    expect([(await heroSheet()).concentration, await temporary()]).toEqual([expect.objectContaining({ spell: 'Bless' }), 3]);
+  });
+
+  it.each<[string, number | null, number]>([
+    ['untouched: those held before are back', null, 3],
+    ['partly lost: what damage took comes off those before', 8, 1],
+    ['mostly lost: none are left', 4, 0],
+    ['replaced by more: they stay', 15, 15],
+  ])('Undo takes back the temporary hit points its start gave, %s', async (_what, now, left) => {
+    await begin(warded());
+    const { applied: [id] = [] } = await use(rager(), 'rage');
+    expect(await temporary()).toBe(10);
+    if (now !== null) { const sheetNow = await heroSheet(); await store({ ...sheetNow, hp: { ...(sheetNow.hp as object), temporary: now } }); }
+    expect(await undo(id)).toMatchObject({ ok: true });
+    expect([await temporary(), await used()]).toEqual([left, 0]);
   });
 });
 

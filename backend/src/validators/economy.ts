@@ -50,6 +50,8 @@ export const EconomyUseSchema = z.object({
   spendSlot: z.boolean().optional(),
   /** Without the material component that is missing, where that may be passed. */
   anyway: z.literal(true).optional(),
+  /** Where the player rolls: on screen, or real dice by hand (services/idleTurn.ts). */
+  dice: z.enum(['screen', 'hand']).optional(),
   /** Cast as a ritual: 10 minutes more, no slot. */
   ritual: z.literal(true).optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' })

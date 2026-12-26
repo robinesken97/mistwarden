@@ -9,12 +9,12 @@
  *   refused; the DM goes on and takes nothing. A sheet that does not count what pays gives nothing, and that is said.
  * - Its `action` of the turn, in a fight on its own turn, by `automation.standardActions` as every feature's (services/combatCosts.ts).
  * - It starts once: where the state is on already, from another device or by hand on the sheet, nothing is taken and nothing added.
- *   One the DM keeps hidden counts for the DM alone, so a player is not told of it, and one started hidden takes nothing.
+ *   One the DM keeps hidden counts for the DM alone, so a player is not told of it, and one started hidden takes and changes nothing on the sheet.
  * - With `concentration` the sheet concentrates on the feature from then on (SRD 5.1: "as if you were casting a concentration
  *   spell"), and what it concentrated on before is over with the effects that held. With `noSpells` (Rage) a concentration it holds
  *   ends where the campaign's concentration rule is on Auto.
  *
- * `undoSwitch` (`effect.end` with `undo`) takes it back: the effect ends, and the use, the points and the action come back. Only until
+ * `undoSwitch` (`effect.end` with `undo`) takes it back: the effect ends, and the use, the points and the action come back; the temporary hit points a rage's start gave go. Only until
  * its clock has run a round or, for one without rounds, for UNDO_MS. A concentration it ended does not come back.
  *
  * Every other effect goes on as services/effects.ts applyEffect puts it.
@@ -43,6 +43,7 @@ import { rollOneDie } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, endRows, inForce, mayEnd, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { featureUser } from './featureHeal';
+import { diceSaid } from './idleTurn';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints } from './sheetHp';
 import { formOf } from './transform';
@@ -90,6 +91,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   const barred = await spendRefusal(member, holder.id, 'the features');
   if (barred) return { ok: false, error: barred.error };
   if (formOf(sheetAsRead(holder.gameSystem, holder.data))?.mind === 'form') return { ok: false, error: 'A creature in that form does not have its own features' };
+  if (!gm) diceSaid(campaignId, { characterId: holder.id }, data.dice);
   const user = state.action ? await featureUser(member, holder.id) : null;
   if (user && !user.ok) return user;
   const warnings = [...(user?.warnings ?? [])];
@@ -113,13 +115,15 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
       if (spent && !spent.ok && !gm) throw new NotPaid(spent.error);
       if (spent && !spent.ok) warnings.push(spent.error);
       if (!price && state.cost && !data.hidden) warnings.push(`${costPayerNames(state.cost)[0]} is not counted on the sheet: nothing was taken for ${state.name}`);
+      let switched: Switched = {};
       if (spent?.ok) {
         changed.sheet = spent.character;
-        const switched: Switched = { name: spent.spent.from, amount: spent.spent.amount };
-        await tx.activeEffect.update({ where: { id }, data: { effect: toJson({ ...state.effect, switched }) } });
+        switched = { name: spent.spent.from, amount: spent.spent.amount };
         sheet = await read();
       }
 
+      // Nor does it touch what else the sheet shows: a concentration, temporary hit points.
+      if (data.hidden) return;
       let next = sheet;
       if (state.effect.concentration || (state.noSpells && sheet.concentration && (await concentrationMode(campaignId)) === 'auto')) {
         await endRows(tx, { campaignId, concentrationOf: holder.id, id: { notIn: [...applied] } }, ended);
@@ -127,12 +131,17 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
       }
       if (state.key === RAGE_STATE) {
         const tempered = withFeatureTempHp(next, 'rageStart', rollOneDie, [...others.map((o) => o.effect), state.effect]);
-        if (tempered.taken) { next = tempered.sheet; changed.tempHp = true; }
+        if (tempered.taken) {
+          switched = { ...switched, temp: { got: tempered.taken.amount, had: temporaryOf(next) } };
+          next = tempered.sheet;
+          changed.tempHp = true;
+        }
       }
+      if (Object.keys(switched).length > 0) await tx.activeEffect.update({ where: { id }, data: { effect: toJson({ ...state.effect, switched }) } });
       if (next !== sheet) changed.sheet = await tx.character.update({ where: { id: holder.id }, data: { data: toJson(next) } });
 
       // Last, as nothing after it can refuse: the turn is counted in memory, in one step with its check.
-      const claim = !data.hidden && user?.ok && user.own && state.action ? slotClaim(member.role, holder.gameSystem, user.settings, state.action, undefined) : null;
+      const claim = user?.ok && user.own && state.action ? slotClaim(member.role, holder.gameSystem, user.settings, state.action, undefined) : null;
       if (!claim || !user?.ok || !user.own) return;
       const taken = takeClaim(campaignId, user.own.token.id, id, claim);
       if (!taken.ok) throw new NotPaid(taken.error);
@@ -166,6 +175,20 @@ export function canUndoSwitch(row: Pick<ActiveEffect, 'effect' | 'remainingRound
   return 'rounds' in effect.duration ? row.remainingRounds === effect.duration.rounds : Date.now() - row.createdAt.getTime() < UNDO_MS;
 }
 
+const temporaryOf = (sheet: unknown): number => {
+  const held = (sheet as { hp?: { temporary?: unknown } } | null)?.hp?.temporary;
+  return typeof held === 'number' && held > 0 ? held : 0;
+};
+
+/** The sheet without the temporary hit points a rage's start gave, as far as they are still there: what damage took of them comes off those held before. More than it gave, or an effect's, are others that took their place. Null where nothing changes. */
+async function withoutTempHp(tx: Prisma.TransactionClient, id: string, { got, had }: NonNullable<Switched['temp']>): Promise<Character | null> {
+  const character = await tx.character.findUniqueOrThrow({ where: { id } });
+  const sheet = sheetAsRead(character.gameSystem, character.data) as { hp?: { temporaryFrom?: unknown } };
+  const held = temporaryOf(sheet);
+  if (held === 0 || held > got || sheet.hp?.temporaryFrom) return null;
+  return tx.character.update({ where: { id }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, temporary: Math.max(0, had - (got - held)) } }) } });
+}
+
 const GONE = { ok: false, error: 'Effect not found' } as const;
 
 /** `effect.end` with `undo`: the state ends and what it took comes back, once. */
@@ -177,7 +200,7 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
   const holderId = row.targetCharacterId;
   if (!(await mayEnd(member, row)) || (await spendRefusal(member, holderId, 'the features'))) return GONE;
   if (!canUndoSwitch(row)) return { ok: false, error: 'It is too late to take that back. End it instead.' };
-  const { name, amount } = switchedOf(row)!;
+  const { name, amount, temp } = switchedOf(row)!;
   // No rage, no frenzy: it goes too, with no exhaustion after it (services/frenzy.ts).
   const rage = readEffects([row.effect])?.[0]?.inState?.key === RAGE_STATE;
   const outcome = await prisma.$transaction(async (tx) => {
@@ -185,12 +208,15 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${holderId} FOR UPDATE`;
     if ((await tx.activeEffect.deleteMany({ where: { id, campaignId, remainingRounds: row.remainingRounds } })).count === 0) return null;
     if (rage) await endRows(tx, { campaignId, targetCharacterId: holderId, effect: { path: ['name'], equals: FRENZY } });
-    return { sheet: name && amount ? await giveNamedCostBack(tx, holderId, name, amount) : null };
+    const given = name && amount ? await giveNamedCostBack(tx, holderId, name, amount) : null;
+    const lost = temp ? await withoutTempHp(tx, holderId, temp) : null;
+    return { sheet: lost ?? given, tempHp: !!lost };
   });
   if (!outcome) return GONE;
   const tokenId = getState(campaignId).combatants.find((c) => c.economy?.counted?.some((act) => act.id === id))?.tokenId;
   if (tokenId && changeEconomy(campaignId, tokenId, (e) => giveBack(e, id)).ok) await resendInitiativeState(io, campaignId);
   if (outcome.sheet) await emitCharacterUpdated(campaignId, outcome.sheet, { characterId: holderId, userId: member.userId, tokensChanged: false });
+  if (outcome.tempHp) await emitHitPoints(io, campaignId, holderId);
   await resendEffects(campaignId, io);
   await clearEffectConditions([row]);
   return { ok: true };

@@ -176,7 +176,7 @@ describe('healing by a feature', () => {
     show(sorcerer(0));
     expect(button('Use Draconic Presence (Awe)')).toHaveTextContent('Awe');
     await userEvent.click(button('Use Draconic Presence (Fear)'));
-    expect(socket.emitEffectApply).toHaveBeenCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', effect: expect.objectContaining({ name: 'Draconic Presence (Fear)', concentration: true }) });
+    expect(socket.emitEffectApply).toHaveBeenCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', dice: 'screen', effect: expect.objectContaining({ name: 'Draconic Presence (Fear)', concentration: true }) });
     expect(setUses).not.toHaveBeenCalled();
     cleanup();
     show(sorcerer(14));
@@ -519,7 +519,7 @@ describe('the states of features', () => {
     expect(showToast).toHaveBeenLastCalledWith('Too many effects', 'error');
     socket.emitEffectApply.mockResolvedValueOnce({ ok: true, applied: ['e'], pending: [], warning: 'The action is used this turn' });
     await userEvent.click(button('Use Holy Nimbus'));
-    expect(socket.emitEffectApply).toHaveBeenLastCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', effect: expect.objectContaining({ name: 'Holy Nimbus', duration: { rounds: 10 }, inState: { key: 'holy-nimbus' } }) });
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', dice: 'screen', effect: expect.objectContaining({ name: 'Holy Nimbus', duration: { rounds: 10 }, inState: { key: 'holy-nimbus' } }) });
     expect(showToast).toHaveBeenLastCalledWith('The action is used this turn.', 'info');
     expect(setUses).not.toHaveBeenCalled();
     cleanup();
@@ -574,6 +574,25 @@ describe('the states of features', () => {
     show(paladin(1));
     await userEvent.click(screen.getByText('Channel Divinity'));
     expect(button('Sacred Weapon')).toBeDisabled();
+  });
+
+  it('a price the sheet counts nowhere is not none left: Use works, and the server says what it took', async () => {
+    const oath = { classes: [{ name: 'Paladin', level: 5, subclass: 'Oath of Devotion' }] };
+    show(of('Paladin', 5, [{ name: 'Channel Divinity: Sacred Weapon', ...uses(1) }], oath));
+    await userEvent.click(button(/^Use .*Sacred Weapon/));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Sacred Weapon' }) }));
+    cleanup();
+    show(of('Paladin', 5, [{ name: 'Channel Divinity: Sacred Weapon', ...uses(1, 1) }], oath));
+    expect(button(/^Use .*Sacred Weapon/)).toBeDisabled();
+    cleanup();
+    show(of('Monk', 18, [{ name: 'Empty Body' }]));
+    expect(screen.queryByText('Too few points left')).toBeNull();
+    await userEvent.click(button('Use Empty Body'));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Empty Body' }) }));
+    cleanup();
+    // Counted and too few: off, as before.
+    show(of('Monk', 18, [{ name: 'Empty Body' }, { name: 'Ki', pool: { max: 18, used: 16, recharge: 'short' } }]));
+    expect(button('Use Empty Body')).toBeDisabled();
   });
 
   it('Countercharm counts nothing and has its Use all the same', async () => {

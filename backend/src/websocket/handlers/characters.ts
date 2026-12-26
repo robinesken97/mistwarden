@@ -55,7 +55,7 @@ import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, rollRowSave, saveRoller } from '../../services/effectClock';
 import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
-import { stirred } from '../../services/idleTurn';
+import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
@@ -673,6 +673,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered === true || applied.endured?.as === 'used', taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead };
   }));
   if ('gone' in outcome) return false;
+  if (outcome.taken > 0) stirred(campaignId, { characterId });
   await sendHpUpdated(io, campaignId, character.userId, characterId, {
     ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
   }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
@@ -687,7 +688,6 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (character.gameSystem === 'FIFTH_EDITION') await tellDeath(campaignId, characterId, outcome.stoodSheet, outcome.data);
   await sayEndured(io, campaignId, character, outcome.endured);
   if (outcome.outright) await say(io, campaignId, character, 'Instant death', DIES_OUTRIGHT, true);
-  if (outcome.taken > 0) stirred(campaignId, { characterId });
   if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
@@ -958,6 +958,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       taken = true;
+      // Before anybody is told, so a turn ended on the answer finds it (services/idleTurn.ts).
+      if (outcome.taken > 0 || (setting && (!!outcome.formEnded || hitPointsFell(outcome.stoodSheet, outcome.data)))) stirred(socket.campaignId, { characterId });
+      if (attackerCharacterId) stirred(socket.campaignId, { characterId: attackerCharacterId });
       // Not where the sheet stores no current hit points: it stood at a full nobody counted.
       if (!setting && delta > 0 && outcome.room !== null && outcome.before !== null) regained = Math.max(0, outcome.room);
 
@@ -981,7 +984,6 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sayEndured(io, campaignId, character, outcome.endured);
       if (outcome.outright) await say(io, campaignId, character, 'Instant death', DIES_OUTRIGHT, true);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
-      if (outcome.taken > 0) stirred(campaignId, { characterId });
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
         await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));

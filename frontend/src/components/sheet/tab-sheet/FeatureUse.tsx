@@ -158,9 +158,9 @@ const onText = (props: Pick<UseProps, 'sheet' | 'views'>, state: StateOffer): st
   const now = stateNow(props, state);
   return ['On', now && now !== 'hand' ? effectLeft(now) : undefined].filter(Boolean).join(', ');
 };
-/** Whether the feature that pays for it has too little left. */
+/** Whether the feature that pays for it has too little left. Not counted on the sheet is not none left: the server answers then. */
 const tooLittle = (sheet: FifthEditionCharacterData, { cost }: StateOffer): boolean =>
-  !!cost && (namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) ?? 0) < costAmount(cost, sheet);
+  !!cost && (namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) ?? Infinity) < costAmount(cost, sheet);
 
 /** What this feature's row pays for and no row of its own stands for: Turn Undead and Sacred Weapon in Channel Divinity's opened row, Empty Body in Ki's. */
 export function paidUses(props: Omit<UseProps, 'icon'>): ReactElement[] {
@@ -246,7 +246,7 @@ function StateUse({ table, sheet, views, state, choice, spent, inside }: Omit<Us
   const now = stateNow({ sheet, views }, state);
   const view = now === 'hand' ? null : now;
   const start = async () => {
-    const answer = await table.socket.emitEffectApply({ targets: [{ characterId: table.characterId }], effect: state.effect, sourceCharacterId: table.characterId });
+    const answer = await table.socket.emitEffectApply({ targets: [{ characterId: table.characterId }], effect: state.effect, sourceCharacterId: table.characterId, dice: table.realDice ? 'hand' : 'screen' });
     if (!answer.ok) return refused(answer.error);
     if (answer.warning) told(answer.warning);
   };
