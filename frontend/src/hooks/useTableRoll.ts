@@ -53,7 +53,9 @@ function shotOf(roll: DiceRollEvent): Pick<DiceRollEvent, 'shot'> {
   if (roll.kind !== 'attack' || roll.extraD20 || roll.dieAction || roll.grantedDie?.alone) return {};
   // The map's menus name the token alone.
   const characterId = characterOf(roll) ?? (roll.tokenId ? useGameStore.getState().tokens[roll.tokenId]?.characterId : undefined);
-  const attack = rolledWith(roll).replace(/ \d+$/, '');
+  // A typed total's purpose ends in how it was typed (typedMark), no part of the weapon's name: read the name without it.
+  const purpose = roll.purpose?.replace(/ \(typed[^)]*\)$/, '');
+  const attack = rolledWith(purpose === roll.purpose ? roll : { ...roll, purpose, label: undefined }).replace(/ \d+$/, '');
   return characterId && attack ? { shot: { characterId, attack } } : {};
 }
 

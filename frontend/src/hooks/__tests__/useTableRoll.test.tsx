@@ -175,6 +175,11 @@ it('names the attack an attack roll fires, and nothing for any other roll', asyn
   expect(await sent({ expression: '1d20+5', purpose: 'Shortbow Attack (Advantage)', ...mine })).toEqual({ characterId: 'c1', attack: 'Shortbow' });
   expect(await sent({ expression: '17', purpose: 'Hand Crossbow (Off-hand) Attack', ...mine })).toEqual({ characterId: 'c1', attack: 'Hand Crossbow (Off-hand)' });
   expect(await sent({ expression: '1d6+3', purpose: 'Shortbow Damage', ...mine })).toBeUndefined();
+  // Real dice: the purpose ends in how the total was typed, which is no part of the weapon's name.
+  for (const purpose of ['Shortbow Attack (typed)', 'Shortbow Attack (Advantage) (typed, natural 20)', 'Shortbow Attack (Disadvantage: Prone) (typed, natural 1)']) {
+    expect(await sent({ expression: '17', purpose, ...mine })).toEqual({ characterId: 'c1', attack: 'Shortbow' });
+  }
+  expect(await sent({ expression: '7', purpose: 'Shortbow Damage (typed)', ...mine })).toBeUndefined();
   // A second die of the same attack.
   expect(await sent({ expression: '1d20', purpose: 'Shortbow Attack', ...mine, extraD20: { characterId: 'c1', featureIndex: 0, featureName: 'x' } })).toBeUndefined();
   expect(await sent({ expression: '1d20+5', purpose: 'Bite Attack' })).toBeUndefined();
