@@ -9,7 +9,7 @@ import { BlockRows } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { RarityRing } from '@/components/campaign/LibraryRow';
 import { ItemPicker, pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
@@ -55,7 +55,7 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
     const weapons = weaponsFor(items, kind);
     if (!weapons.length) return [];
     const name = `${kind.category}${kind.reach ? ` ${kind.reach}` : ''} weapon`;
-    // The line picked above names the kind: two labels stay on one line each, so the two boxes stand side by side.
+    // The line picked above names the kind. The boxes stand under each other: half the column is too narrow for "Crossbow, heavy".
     const label = kind.count > 1 ? `${['First', 'Second'][n] ?? n + 1} weapon` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
     const id = `builder-weapon-${key.replace(/\W+/g, '-')}-${n}`;
     const pick = (itemId: string) => {
@@ -66,14 +66,15 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
     };
     return [(
       <EditorField key={`${key}-${n}`} label={label} htmlFor={id}>
-        <Select id={id} aria-label={label} value={state.weaponPicks?.[key]?.[n]?.libraryItemId ?? ''} onChange={(e) => pick(e.target.value)} className={SELECT_BOX}>
+        <Select id={id} aria-label={label} value={state.weaponPicks?.[key]?.[n]?.libraryItemId ?? ''} onChange={(e) => pick(e.target.value)} className={SELECT_BOX}
+          optionIcon={(v, closed) => { const row = weapons.find((w) => w.id === v); return row && <SymbolGlyph src={itemSymbol(row.kind, row).src} className={closed ? 'size-3.5' : 'size-4'} />; }}>
           <option value="">Choose</option>
           {weapons.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
         </Select>
       </EditorField>
     )];
   });
-  return fields.length ? <div className={cn('field-row mt-4 grid gap-4', fields.length > 1 && 'grid-cols-2')}>{fields}</div> : null;
+  return fields.length ? <div className="field-row mt-4 grid gap-6">{fields}</div> : null;
 }
 
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {

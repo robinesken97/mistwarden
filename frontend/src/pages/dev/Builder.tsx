@@ -104,7 +104,7 @@ const CLASS_SKILLS: Record<string, { count: number; from: string[] }> = {
 };
 // A paladin's gear, for the weapon picks of the equipment step.
 const PALADIN_GEAR = [['A martial weapon and a shield', 'Two martial weapons'], ['Five javelins', 'Any simple melee weapon'], ['Priest’s pack', 'Explorer’s pack'], ['Chain mail'], ['Holy symbol']];
-const WEAPONS = ['Club', 'Longsword', 'Mace', 'Warhammer'].map((name) => ({ id: `w-${name}`, name, kind: 'weapon', source: 'srd', rarity: null, requiresAttunement: false, properties: [], damage: null }));
+const WEAPONS = ['Club', 'Crossbow, heavy', 'Longsword', 'Mace', 'Warhammer'].map((name) => ({ id: `w-${name}`, name, kind: 'weapon', source: 'srd', rarity: null, requiresAttunement: false, properties: [], damage: null }));
 const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
   id: `cl-${name.toLowerCase()}`, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
   progression: name === 'Wizard'
