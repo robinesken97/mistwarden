@@ -1233,8 +1233,24 @@ export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbran
   };
 }
 
-/** A speed typed by hand with the load on it, as the worked-out one takes it. */
-export const loadedSpeed = (feet: number, load: SpeedLoad): number => Math.min(load.over ? OVER_CAPACITY_SPEED : Infinity, Math.max(0, feet - load.feet));
+/**
+ * The terms so far with what slows every speed at the table, in this order: the load's feet, exhaustion by the campaign's
+ * rule where one is given, and the cap over the carrying capacity. For the speed worked out and for one typed by hand.
+ */
+function slowedTerms(terms: BreakdownTerm[], data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): BreakdownTerm[] {
+  const out = [...terms];
+  if (load.feet > 0 && sum(out) > 0) out.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(out)) });
+  const before = Math.max(0, sum(out));
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const slowed = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) - before : 0;
+  if (slowed) out.push({ label: `Exhaustion ${level}`, amount: slowed });
+  if (load.over && sum(out) > OVER_CAPACITY_SPEED) out.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(out) });
+  return out;
+}
+
+/** A speed typed by hand as it counts at the table: the load and exhaustion on it, as the worked-out one takes them. */
+export const typedSpeed = (feet: number, data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): Breakdown =>
+  breakdown(slowedTerms([{ label: 'Set by hand', amount: feet, base: true }], data, exhaustionRule, load));
 
 /** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
 export const ATTUNEMENT_BASE = 3;
@@ -1926,16 +1942,11 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
     const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
     if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
   }
-  if (load.feet > 0 && sum(terms) > 0) terms.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(terms)) });
-  const before = sum(terms);
-  const level = exhaustionLevel(recOf(data).exhaustionLevel);
-  const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
-  const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
-  if (load.over && sum(withExhaustion) > OVER_CAPACITY_SPEED) withExhaustion.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(withExhaustion) });
+  const slowed = slowedTerms(terms, data, exhaustionRule, load);
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
-  const left = sum(withExhaustion);
-  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left, kind: 'condition' }] : withExhaustion);
+  const left = sum(slowed);
+  return breakdown(stopped && left > 0 ? [...slowed, { label: stopped, amount: -left, kind: 'condition' }] : slowed);
 }
 
 /**

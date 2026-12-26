@@ -19,6 +19,7 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
+import { dropMootOpportunities } from '../services/reactions';
 import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -1732,6 +1733,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
 
     // Combatants that stood on it leave the order with it.
     const { lairRound } = getCombatState(campaignId);
+    await dropMootOpportunities(getSocketInstance(), campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
@@ -2990,6 +2992,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
 
     // What left this map has left its zones (a condition held only while inside).
     await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
+    await dropMootOpportunities(getSocketInstance(), campaignId);
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
     const state = getCombatState(campaignId);
@@ -3095,6 +3098,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
     const { lairRound } = getCombatState(campaignId);
+    await dropMootOpportunities(getSocketInstance(), campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));

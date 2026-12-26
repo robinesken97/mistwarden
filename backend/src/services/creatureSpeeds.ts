@@ -5,8 +5,8 @@
  * (services/turnEconomy.ts).
  *
  * - A 5E character: the sheet's walking speed, worked out (armor, features,
- *   the campaign's exhaustion rule) or as typed, and the speeds its features
- *   give (rules/fifthEdition.ts fifthEditionOtherSpeeds).
+ *   the campaign's exhaustion rule) or as typed (exhaustion counts on it too), and the
+ *   speeds its features give (rules/fifthEdition.ts fifthEditionOtherSpeeds).
  * - A Fantasy d20 character: the sheet's speeds.
  * - Any other token: its stat block's line ("30 ft., fly 60 ft."); a
  *   character in a form, its form's (services/transform.ts).
@@ -26,7 +26,7 @@ import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { Token } from '../websocket/shared';
 import { moveIsSlowed, standUpSpeedFt, type MoveMode } from '../utils/movementCost';
-import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, loadedSpeed, sheetAbilityScore, sheetSpeedLoad } from '../utils/rules/fifthEdition';
+import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, sheetAbilityScore, sheetSpeedLoad, typedSpeed } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { formOf } from './transform';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
@@ -63,7 +63,7 @@ export function speedsOf(
     const load = sheetSpeedLoad(sheet, tableRulesOf(rules), tracks, typeof stored === 'number' ? sheetAbilityScore(sheet, 'strength', stored) : 0, mods);
     const walk = fifthEditionSpeed(sheet, exhaustion, mods, load);
     const typed = feetOf(walk.value ?? (sheet as { speed?: unknown } | null)?.speed);
-    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : loadedSpeed(withEffects(typed, onTop), load);
+    speeds.walk = walk.mode === 'computed' ? walk.value ?? null : typed === null ? null : typedSpeed(withEffects(typed, onTop), sheet, exhaustion, load).total;
     for (const { kind, feet } of fifthEditionOtherSpeeds(sheet, exhaustion, mods, load)) speeds[kind] = feet;
   } else {
     // A Fantasy d20 sheet: the land speed, and the others as a list of words ("fly 30 feet").

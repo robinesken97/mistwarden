@@ -14,7 +14,11 @@
  */
 
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import { TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { hashPassword } from '../../services/auth';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
@@ -337,6 +341,59 @@ describe('opportunity attacks', () => {
     expect((await again).id).toBe(offer.id);
     expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'skip' })).ok).toBe(true);
     expect(economy('brann')?.reaction).toBe(false);
+  });
+});
+
+describe('an opportunity attack card whose cause is gone', () => {
+  /** Brann's player holds the card for the cultist that ran off, which the DM may have hidden since. */
+  const offerPlayer = async (): Promise<ReactionOffer> => {
+    await start();
+    const offered = waitForEvent<ReactionOffer>(player, 'reaction.offer');
+    await move('cultist', 5);
+    return offered;
+  };
+  const patch = async (tokenId: string, change: Record<string, unknown>) => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === tokenId ? { ...t, ...change } : t))) } });
+  };
+
+  it.each([true, false])('goes for the player and the DM as the mover drops to 0 hit points, in the same words where it is hidden (visible: %s)', async (visible) => {
+    const offer = await offerPlayer();
+    await patch('cultist', { hp: { current: 5, max: 5, temp: 0 }, visible });
+    const closed = [player, gm].map((s) => waitForEvent(s, 'reaction.resolved'));
+    expect((await call(gm, 'token.damage', { mapId, tokenId: 'cultist', parts: [{ amount: 9 }] })).ok).toBe(true);
+    // As one the DM let pass: nothing says why.
+    for (const told of closed) expect(await told).toEqual({ id: offer.id, choice: 'skip', by: 'dm' });
+    expect(await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).toEqual({ ok: false, error: 'That reaction is over' });
+    expect(economy('brann')?.reaction).toBe(false);
+  });
+
+  it('stays while the mover is only hurt', async () => {
+    const offer = await offerPlayer();
+    await patch('cultist', { hp: { current: 9, max: 9, temp: 0 } });
+    const none = expectNoEvent(player, 'reaction.resolved', 600);
+    expect((await call(gm, 'token.damage', { mapId, tokenId: 'cultist', parts: [{ amount: 2 }] })).ok).toBe(true);
+    await none;
+    expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).ok).toBe(true);
+  });
+
+  it('goes as the mover\'s token is taken off the map', async () => {
+    const offer = await offerPlayer();
+    const closed = waitForEvent(player, 'reaction.resolved');
+    await prisma.user.update({ where: { id: gmId }, data: { passwordHash: await hashPassword(TEST_PASSWORD) } });
+    const agent = request.agent(createTestApp());
+    await agent.post('/api/auth/login').send({ email: `econ-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD }).expect(200);
+    await agent.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/cultist`).expect(200);
+    expect(await closed).toEqual({ id: offer.id, choice: 'skip', by: 'dm' });
+  });
+
+  it('goes as the one who would react falls to 0 hit points', async () => {
+    const offer = await offerPlayer();
+    const closed = waitForEvent(player, 'reaction.resolved');
+    const data = { characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } };
+    expect((await call(gm, 'character.hp.update', { characterId: charId, delta: -10 })).ok).not.toBe(false);
+    expect(await closed).toEqual({ id: offer.id, choice: 'skip', by: 'dm' });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(data) } });
   });
 });
 
