@@ -26,8 +26,8 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
       <div className="mb-3"><Hint>A number such as 11 + PB replaces the printed one. +&nbsp;PB is added to it, at least 20 takes the higher one. With no owner, the summoner or the player's character counts.</Hint></div>
       <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6">
         {ORDER.map((key) => [key, LABELS[key]] as const).map(([key, label]) => (
-          // Hit points takes the whole row: its formula is the longest.
-          <div key={key} className={cn('min-w-0', key === 'hpMax' && 'col-span-2')}>
+          // The whole row for Hit points (the longest formula) and an imported value (its words and its trash).
+          <div key={key} className={cn('min-w-0', (key === 'hpMax' || drafts[key] === IMPORTED) && 'col-span-2')}>
           <EditorField label={label} icon={SYMBOLS[key]} htmlFor={`${id}-${key}`}>
             <div className="flex items-center gap-1">
               <input id={`${id}-${key}`} type="text" maxLength={80} value={drafts[key]} readOnly={drafts[key] === IMPORTED} placeholder={EXAMPLES[key]} onChange={(e) => onChange({ ...drafts, [key]: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0')} />
