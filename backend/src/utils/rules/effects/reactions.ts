@@ -33,8 +33,10 @@ export interface ReactionOption {
   hook: ReactionHook;
   /** Of an extra d20: which of the two dice counts. The feature's option stands twice, once for each. */
   pick?: D20Pick;
-  /** The feature that pays a use of its own besides the reaction: with `pick` this one, else the hook's `costs`. */
+  /** The feature that pays a use of its own besides the reaction: the hook's `costs`, else with `pick` this one. */
   payer?: string;
+  /** With `pick`: the feature's own name, for the log. */
+  feature?: string;
   /** A spell's: its own level. */
   level?: number;
   /** A spell's: the slot levels it can be cast with now, lowest first. */
@@ -91,12 +93,12 @@ export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: re
     if (modifier.kind !== 'reaction' || modifier.reaction.on !== on || source.kind === 'spell') continue;
     const hook = modifier.reaction;
     if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
-    const payer = hook.do === 'd20' ? source.name : hook.costs;
+    const payer = hook.costs ?? (hook.do === 'd20' ? source.name : undefined);
     // A feature that counts no uses, or has none left, offers none.
     if (payer && (namedLeft(collectSheetFeatures(sheet), [payer], sheet) ?? 0) < 1) continue;
     const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook, ...(payer && { payer }) };
     if (hook.do !== 'd20') add(option);
-    else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick });
+    else for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, feature: source.name });
   }
   const spells = rec(rec(sheet).spellcasting).spells;
   if (!Array.isArray(spells)) return out;

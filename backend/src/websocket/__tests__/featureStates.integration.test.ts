@@ -533,7 +533,7 @@ describe('what a player is sent of a state', () => {
 describe('a state that names one creature', () => {
   const oath = { name: 'Test Oath', source: { kind: 'feature', name: 'Test Oath' }, tone: 'beneficial', state: { key: 'test-oath', duration: { rounds: 10 }, action: 'bonus', cost: { from: 'Test Pool' }, foeWithin: 10 }, modifiers: [] };
   const sworn = (level = 5) => sheet('Paladin', level, { featuresAndTraits: [{ name: 'Test Pool', description: '', uses: { max: 1, used: 0, recharge: 'short' } }, { name: 'Test Oath', description: '', effects: [oath] }] });
-  const swear = (tokenId?: string) => call(player, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(sworn()).find((s) => s.key === 'test-oath')!.effect, sourceCharacterId: heroId, ...(tokenId && { markTarget: { tokenId } }) });
+  const swear = (tokenId?: string, socket = player) => call(socket, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(sworn()).find((s) => s.key === 'test-oath')!.effect, sourceCharacterId: heroId, ...(tokenId && { markTarget: { tokenId } }) });
   const markOf = async () => ((await heroRows())[0]?.effect as { markTargetId?: string } | undefined)?.markTargetId;
 
   it('asks for the creature, and keeps it beside what the use took', async () => {
@@ -549,6 +549,32 @@ describe('a state that names one creature', () => {
     const { applied: [id] = [] } = await swear('orc');
     expect(await call(player, 'effect.mark', { id, target: { tokenId: 'pal' } })).toMatchObject({ ok: false });
     expect(await markOf()).toBe('orc');
+  });
+
+  it('refuses a player one out of reach, and only warns the DM', async () => {
+    await begin(sworn());
+    await place(hero(), foe('orc', 5));
+    expect(await swear('orc')).toEqual({ ok: false, error: 'Test Oath reaches 10 feet, and the creature is 20 feet away' });
+    expect([await used(), economy()?.bonus ?? false, (await heroRows()).length]).toEqual([0, false, 0]);
+    expect(await swear('orc', gm)).toMatchObject({ ok: true, warning: expect.stringContaining('20 feet away') });
+    expect(await markOf()).toBe('orc');
+  });
+
+  it('tells a player no distance to a creature they are not sent', async () => {
+    await begin(sworn());
+    await place(hero(), foe('orc', 5, { visible: false }));
+    expect((await swear('orc')).error).not.toContain('feet');
+  });
+
+  it('ends as that creature\'s token is deleted, not as another\'s is', async () => {
+    await begin(sworn());
+    await swear('orc');
+    const dm = request.agent(app);
+    expect((await dm.post('/api/auth/login').send({ email: `fstates-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    expect((await dm.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pal`)).status).toBe(200);
+    expect(await heroRows()).toHaveLength(1);
+    expect((await dm.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/orc`)).status).toBe(200);
+    expect(await heroRows()).toHaveLength(0);
   });
 
   it('ends as that creature falls, not as another does; the player is not told why', async () => {

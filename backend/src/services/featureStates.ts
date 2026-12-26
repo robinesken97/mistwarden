@@ -34,20 +34,23 @@ import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetStates, switchableStates } from '../utils/rules/effects/evaluate';
 import { RAGE_STATE } from '../utils/rules/effects/states';
 import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
 import type { EffectApply } from '../validators/effects';
 import { getState } from '../websocket/initiativeState';
+import type { Token } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { FRENZY, slotClaim, takeClaim } from './combatCosts';
 import { concentrationMode } from './creatureConcentration';
 import { rollOneDie } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, endRows, inForce, mayEnd, resendEffects, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
+import { applyEffect, endRows, inForce, mayEnd, resendEffects, resolveTargets, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
 import { featureUser } from './featureHeal';
+import { placedTokens } from './fogCover';
 import { byHand } from './idleTurn';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints } from './sheetHp';
 import { formOf } from './transform';
-import { changeEconomy } from './turnEconomy';
+import { changeEconomy, mapTokens } from './turnEconomy';
 import { giveBack } from './turnCosts';
 
 /** How long a state that counts no rounds can be taken back. */
@@ -78,6 +81,21 @@ function priceOf(sheet: unknown, { name, cost }: { name: string; cost?: FeatureC
   return own ? { from: own.name } : null;
 }
 
+/** Why the creature a state names is not within its feet; null where it is, where the holder stands nowhere, and for one this member may not name (applyEffect refuses it). */
+async function tooFar(member: EffectMember, holderId: string, name: string, feet: number, foe: NonNullable<EffectApply['markTarget']>, held?: { token: Token; mapId: string }): Promise<string | null> {
+  const resolved = await resolveTargets(member, [foe]);
+  if (!resolved.ok) return null;
+  const [target] = resolved.targets;
+  const placed = await placedTokens(member.campaignId);
+  const own = held ?? placed.find((p) => p.token.characterId === holderId);
+  const map = own && await mapTokens(member.campaignId, own.mapId);
+  if (!map) return null;
+  const here = placed.filter((p) => p.mapId === own.mapId && ('tokenId' in foe && foe.tokenId ? p.token.id === foe.tokenId : 'characterId' in target && p.token.characterId === target.characterId));
+  if (here.length === 0) return `${name} reaches ${feet} feet, and the creature is not on its holder's map`;
+  const away = Math.min(...here.map((p) => tokenDistanceFt(own.token, p.token, map)));
+  return away > feet ? `${name} reaches ${feet} feet, and the creature is ${away} feet away` : null;
+}
+
 /** `applyEffect` for a request of a member: a feature's state goes on as the head of this file says. */
 export async function switchOn(io: Server, member: EffectMember, data: EffectApply, /** As applyEffect's, for an effect that is no such state. */ within?: WithinApply): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[]; warning?: string }>> {
   // A spell that puts its target into the same state is the spell's own effect.
@@ -96,6 +114,11 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   const user = state.action ? await featureUser(member, holder.id) : null;
   if (user && !user.ok) return user;
   const warnings = [...(user?.warnings ?? [])];
+  if (state.foeWithin) {
+    const far = await tooFar(member, holder.id, state.name, state.foeWithin, data.markTarget!, user?.own);
+    if (far && !gm) return { ok: false, error: far };
+    if (far) warnings.push(far);
+  }
   const ended: EndedRow[] = [];
   const changed: { sheet?: Character; tempHp?: true } = {};
   let turn: { undo: (() => boolean) | null } | null = null;

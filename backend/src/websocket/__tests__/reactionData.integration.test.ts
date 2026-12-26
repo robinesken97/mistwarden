@@ -198,7 +198,7 @@ describe('an opportunity attack on a creature that comes into reach', () => {
     await setTokens(at('orc', 1, 5));
     move('orc', 1, 3);
     await until(() => offersTo('alice').length === 1, 'the card');
-    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc enters your reach.', options: [{ key: 'attack', name: 'Attack with Glaive' }] });
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc enters your reach.', options: [{ key: 'attack', name: 'Attack with Glaive', weapons: ['Glaive'] }] });
     expect(await use('alice')).toEqual({ ok: true });
     expect(economy('pc')).toMatchObject({ reaction: true });
     clear();
@@ -792,6 +792,21 @@ describe('disadvantage on an attack, for a use of the feature', () => {
     expect(last('gm', eventId!)).toMatchObject({ roll: { mode: 'disadvantage' }, targets: [{ reactions: [{ name: NAME, disadvantage: true }] }] });
     expect(await usedNow()).toBe(1);
     expect(economy('pc')).toMatchObject({ reaction: true });
+  });
+
+  it('spends another feature\'s use, and the log names this one', async () => {
+    const other = (hook: object) => { const s = ward([reaction({ on: 'attacked', ...hook, costs: 'Test Pool' })]); return { ...s, featuresAndTraits: [{ name: 'Test Pool', uses: { max: 3, used: 0, recharge: 'long' } }, ...s.featuresAndTraits] }; };
+    for (const [hook, option] of [[{ do: 'disadvantage', feet: 30, sees: true }, undefined], [{ do: 'd20' }, 'feature:test ward:lower']] as const) {
+      clear();
+      mark('pc', { reaction: false });
+      await setSheet(aliceId, other(hook));
+      const { eventId } = await orcAttack('pc', {}, '1d20+5');
+      await until(() => offersTo('alice').length === 1, 'the card');
+      expect(await use('alice', option)).toEqual({ ok: true });
+      await settled(eventId!);
+      expect(last('gm', eventId!)?.targets[0].reactions).toEqual([expect.objectContaining({ name: NAME })]);
+      expect(await usedNow()).toBe(1);
+    }
   });
 
   it('is not offered with none left, nor against an attacker too far or not seen', async () => {

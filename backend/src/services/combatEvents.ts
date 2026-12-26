@@ -3156,7 +3156,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
 
   const by = creatureOf(token, card.mapId);
   const add = (to: { reactions?: CombatReaction[] }, more: Omit<CombatReaction, 'name' | 'by'>) => {
-    to.reactions = [...(to.reactions ?? []), { name: option.payer ?? option.name, by, ...more, ...(option.source === 'statBlock' && { hidden: true as const }) }];
+    to.reactions = [...(to.reactions ?? []), { name: option.feature ?? option.name, by, ...more, ...(option.source === 'statBlock' && { hidden: true as const }) }];
   };
   if (hook.do === 'counter') {
     const level = await castLevelOf(campaignId, event.spell!);

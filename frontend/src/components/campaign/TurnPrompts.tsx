@@ -166,9 +166,12 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   // A spell in the attack's place is cast from the sheet.
   const attacks = opportunity && (!option || option.key === ATTACK_OPTION);
   const creature = reactor?.characterId ? null : creatureMelee(reactor?.statBlock);
-  const weapons = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
-  // The first stands picked, or the one the offer's own words name.
-  const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons.find((w) => option?.name.toLowerCase().includes(w.name.toLowerCase())) ?? weapons[0] ?? null;
+  const able = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
+  // Where the server names the weapons it may be made with, those alone (a stored attack may be called "Glaive, two hands").
+  const called = option?.weapons && able.filter((w) => option.weapons!.some((name) => w.name.toLowerCase().includes(name.toLowerCase())));
+  const weapons = called?.length ? called : able;
+  // The first stands picked.
+  const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons[0] ?? null;
   // Until the reactor's sheet is read "Attack" would spend the reaction without a roll; a failed read says so instead.
   const unread = melee.unread || (!!reactor?.characterId && sheetQuery.isPending);
   const unreadable = melee.refused || (sheetQuery.isError && !sheet);

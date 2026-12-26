@@ -260,7 +260,7 @@ export interface ReactionOffer {
   expiresAt: number | null;
   /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
   eventId?: string;
-  options?: Array<{ key: string; name: string; slotLevels?: number[] }>;
+  options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[] }>;
 }
 
 /** `reaction.resolved`: the card closed. */

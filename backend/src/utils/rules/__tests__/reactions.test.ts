@@ -204,6 +204,13 @@ describe('one that spends another feature\'s use', () => {
     expect(reactionOptions(sheet(3), 'attacked', [], [flare])).toEqual([]);
     expect(modifierSchema.safeParse(flare.modifier).success).toBe(true);
   });
+
+  it('pays one more d20 the same way, under the feature\'s own name', () => {
+    const twist = { ...flare, modifier: { kind: 'reaction' as const, reaction: { on: 'attacked' as const, do: 'd20' as const, costs: 'Test Light' } } };
+    expect(modifierSchema.safeParse(twist.modifier).success).toBe(true);
+    expect(reactionOptions(sheet(2), 'attacked', [], [twist])).toEqual((['higher', 'lower'] as const).map((pick) => expect.objectContaining({ pick, payer: 'Test Light', feature: 'Test Glare' })));
+    expect(reactionOptions(sheet(3), 'attacked', [], [twist])).toEqual([]);
+  });
   it.each([[{ on: 'attacked', do: 'disadvantage', toAttacker: true }, false], [{ on: 'allyAttacked', do: 'disadvantage', feet: 30, toAttacker: true }, true], [{ on: 'hit', do: 'disadvantage' }, false]])('the schema reads %j: %s', (reaction, ok) => {
     expect(modifierSchema.safeParse({ kind: 'reaction', reaction }).success).toBe(ok);
   });
