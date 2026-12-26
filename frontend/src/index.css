@@ -1233,6 +1233,12 @@ select:not([multiple], [size]) {
 [data-sheet-wide] [data-sheet-tab='effects']:has(> .row-group ~ .row-group ~ .row-group):not(:has(> .row-group ~ .row-group ~ .row-group ~ .row-group)) > :nth-child(3 of .row-group) { margin-left: -1.5rem; padding-left: 1.5rem; border-left-width: 1px; }
 /* Heads side by side start on one line, 28 px under the tabs: none of them keeps the air of the group before it in the list. */
 [data-sheet-wide] :is([data-inventory-group='worn'], [data-inventory-group='attuned'], [data-inventory-group='purse'], [data-sheet-tab='effects'] > .row-group) > .group-head { --sub-air: 1.5rem !important; }
+/* Four carried columns on a narrow page leave a name no room at 48 px: 24 px for both blocks, so their lines still meet. */
+@media (min-width: 1150px) and (max-width: 1359px) {
+  [data-sheet-wide] [data-inventory-tab],
+  [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] { column-gap: 1.5rem; }
+  [data-sheet-wide] [data-inventory-tab] > :is([data-inventory-group='worn'], [data-inventory-group='attuned']) ~ :is([data-inventory-group='attuned'], [data-inventory-group='purse']) { margin-left: -.75rem; padding-left: .75rem; }
+}
 /* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
    a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
    back). A menu's group head has the menu's row height and stands in none of these. */
