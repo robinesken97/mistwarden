@@ -65,7 +65,7 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
               onChange={(e) => { setExpression(e.target.value); setError(null); }}
               onKeyDown={onEnter}
               placeholder="e.g. 2d6+3"
-              className="h-11 px-1 text-center font-mono text-base"
+              className="h-11 px-1 text-center font-mono text-base placeholder:font-sans"
             />
           )}
         </Field>

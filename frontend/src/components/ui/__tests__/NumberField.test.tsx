@@ -250,6 +250,19 @@ describe('a fraction box', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2');
   });
 
+  it('keeps nothing of "1,000" in a box that began empty', () => {
+    function Value() {
+      const [n, setN] = useState<number | undefined>();
+      return <><NumberField value={n} onChange={setN} integer={false} aria-label="w" /><span role="status">{n ?? 'none'}</span></>;
+    }
+    render(<Value />);
+    fireEvent.focus(box());
+    for (const typed of ['1', '1,', '1,0', '1,00', '1,000']) fireEvent.change(box(), { target: { value: typed } });
+    fireEvent.blur(box());
+    expect(box().value).toBe('0');
+    expect(screen.getByRole('status')).toHaveTextContent('0');
+  });
+
   it.each([['1,5', '1.5'], [' 1,25 ', '1.25'], ['1.000', '1'], ['   ', '0']])('reads "%s" as %s', (entry, read) => {
     render(<Weight />);
     fireEvent.change(box(), { target: { value: entry } });

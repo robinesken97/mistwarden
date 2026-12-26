@@ -116,8 +116,10 @@ export default function NumberField({
     // is already the committed one is not reported again: focus passing
     // through a box is not an edit.
     if (text.trim() !== '' && text !== '-' && !Number.isFinite(read(text))) {
-      setText(format(before.current));
-      if (before.current != null && before.current !== value) onChange(before.current);
+      // A box that began empty may have stored the digits typed so far ("1" of "1,000"): those go too.
+      const back = before.current ?? (value == null ? null : resolvedFallback);
+      setText(format(back ?? value));
+      if (back != null && back !== value) onChange(back);
       return;
     }
     if (text.trim() === '' || text === '-') {

@@ -1087,7 +1087,7 @@ export default function InitiativeTracker() {
         {fightItems.length > 0 ? (
           <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] gap-2">
             {primary}
-            <ScenesMenu label="More for the fight" title="More for the fight." sheetLead={<TitleTile icon={Swords} className="-ml-2.5 bg-fill-on" />} buttonClassName={cn(MORE_DOTS, 'bg-fill [&]:text-ink')} asPanel items={fightItems}>
+            <ScenesMenu label="More for the fight" title="More for the fight." sheetLead={<TitleTile icon={Swords} className="bg-fill-on" />} buttonClassName={cn(MORE_DOTS, 'bg-fill [&]:text-ink')} asPanel items={fightItems}>
               <Ellipsis className="size-[1.125rem]" aria-hidden="true" />
             </ScenesMenu>
           </div>

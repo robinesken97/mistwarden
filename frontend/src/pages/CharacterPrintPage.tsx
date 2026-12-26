@@ -86,7 +86,7 @@ function Notice({ children }: { children: React.ReactNode }) {
 /** A switch of the toolbar: label over the switch with its hint beside it, on a phone the hint under the label and the switch at the right. */
 function PrintSwitch({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[auto_auto] md:gap-x-2">
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 md:grid-cols-[auto_auto] md:gap-x-2 md:gap-y-3">
       <FieldLabel as="div" className="md:col-span-2">{label}</FieldLabel>
       <div className="col-start-2 row-span-2 row-start-1 flex h-10 items-center pointer-coarse:h-12 md:col-start-1 md:row-span-1 md:row-start-2">
         <OnOff label={label} checked={checked} onChange={onChange} />
