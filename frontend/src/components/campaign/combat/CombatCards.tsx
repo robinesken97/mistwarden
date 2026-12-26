@@ -34,6 +34,7 @@ import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { allEvents, type CombatEventsState } from '@/stores/combatEventsStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { ruledD20 } from '@/components/sheet/askedRoll';
@@ -312,6 +313,10 @@ function effectsOn(event: CombatEventSent, want: (c: CombatConsequence) => boole
 
 /** What an applied event did not put on, for its card and for whether it has one at all. */
 export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event, c));
+
+/** The applied events that did not put something on and whose card is not closed: shown after the results to apply, before the saves. */
+export const notSetCards = (s: Pick<CombatEventsState, 'events' | 'closed'>) =>
+  allEvents({ events: s.events, prompts: {}, offers: {} }).filter((e) => e.stage === 'applied' && !s.closed.includes(e.id) && notSet(e).size > 0);
 
 /** "28 [fire] fire damage rolled, half on a passed save." */
 function damageRolled(event: CombatEventSent): ReactNode {

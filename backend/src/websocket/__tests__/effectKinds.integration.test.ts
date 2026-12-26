@@ -25,7 +25,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { castSpellEffect } from '../../utils/rules/effects/upcast';
-import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
+import { zonesAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
 import { getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
@@ -302,11 +302,11 @@ describe('feature auras: Aura of Protection and Aura of Courage', () => {
     await syncZones(getSocketInstance(), campaignId, mapId);
     const down = paladinSheet(6, 0);
     await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(down) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, paladinChar, down);
+    await zonesAfterCharacter(getSocketInstance(), campaignId, paladinChar);
     expect(await rowsOn({ targetTokenId: ally })).toEqual([]);
     const up = paladinSheet(6, 5);
     await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(up) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, paladinChar, up);
+    await zonesAfterCharacter(getSocketInstance(), campaignId, paladinChar);
     expect(named(await rowsOn({ targetTokenId: ally }))).toEqual(['Aura of Protection']);
   });
 

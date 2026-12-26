@@ -154,8 +154,11 @@ export async function afterFogCrossed(io: Server, campaignId: string, mapId: str
   });
 }
 
-/** An edit of the map or of a token's size changed which tokens lie under the fog, once the map is sent: what hangs on them follows. `was`, `now`: the map before and after. */
-export async function afterFogEdited(io: Server, campaignId: string, mapId: string, was: FoggedMap & { tokens: unknown }, now: FoggedMap & { tokens: unknown }): Promise<void> {
+/** A map's tokens and what hides them: one state of it. */
+export type FoggedTokens = FoggedMap & { tokens: unknown };
+
+/** An edit of the map or of a token's size (by hand or by a form) changed which tokens lie under the fog, once the map is sent: what hangs on them follows. `was`, `now`: the map before and after. */
+export async function afterFogEdited(io: Server, campaignId: string, mapId: string, was: FoggedTokens, now: FoggedTokens): Promise<void> {
   if (!was.fogEnabled && !now.fogEnabled) return;
   await bestEffort('what follows an edit of the fog', async () => {
     const before = readTokens(was.tokens as Prisma.JsonValue);
@@ -169,7 +172,7 @@ export async function afterFogEdited(io: Server, campaignId: string, mapId: stri
 }
 
 /** The tokens under the fog on one of these two states of a map and not on the other. */
-export function tokensAcross(was: FoggedMap & { tokens: unknown }, now: FoggedMap & { tokens: unknown }): string[] {
+export function tokensAcross(was: FoggedTokens, now: FoggedTokens): string[] {
   if (!was.fogEnabled && !now.fogEnabled) return [];
   const stood = new Map(readTokens(was.tokens as Prisma.JsonValue).map((t) => [t.id, t]));
   const [coveredThen, coveredNow] = [underFogOf(was), underFogOf(now)];
@@ -178,6 +181,7 @@ export function tokensAcross(was: FoggedMap & { tokens: unknown }, now: FoggedMa
 
 /** A token moved, by whoever and however: where that took it across the edge of the fog, the same follows. The areas move with it by themselves (areaZones.ts followToken). */
 async function crossedByMove(event: TokenMovedEvent): Promise<void> {
+  if (event.fogFollowed) return;
   const map = await prisma.map.findUnique({ where: { id: event.mapId }, select: { tokens: true, ...FOG_SELECT } });
   const token = map?.fogEnabled ? readTokens(map.tokens).find((t) => t.id === event.tokenId) : undefined;
   if (!map || !token) return;

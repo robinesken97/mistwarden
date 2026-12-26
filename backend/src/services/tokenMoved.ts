@@ -11,6 +11,8 @@ export type TokenMovedEvent = {
   fromElevation?: number;
   path?: Array<{ x: number; y: number }>;
   byUserId?: string;
+  /** The mover judged this move's crossing of the fog itself, on the map as it was before the write (services/fogChange.ts afterFogEdited). */
+  fogFollowed?: true;
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
   group?: readonly string[];
   /** Where each token of the group stood before, by id, where the mover's handler says it: for what is judged on the map before the move. */

@@ -12,6 +12,7 @@
 // ============================================
 
 import { create } from 'zustand';
+import { optionalSessionStorage } from '@/utils/optionalStorage';
 import { COMBAT_EVENT_STAGES } from '@/utils/rules/effects/combatEvent';
 import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
@@ -31,6 +32,9 @@ export interface CombatEventsState {
   /** The GM's cards put aside with Later, by `cardKey`. */
   later: ReadonlySet<string>;
   setLater: (later: ReadonlySet<string>) => void;
+  /** The events whose "not set" card this tab closed: an applied event comes again after a reload while its round runs. */
+  closed: readonly string[];
+  close: (id: string) => void;
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
@@ -76,6 +80,9 @@ function withEvent(events: CombatEventsState['events'], event: CombatEventSent):
   return next;
 }
 
+const CLOSED_KEY = 'mistwarden.combat.notSetClosed';
+const readClosed = (): string[] => { try { const list: unknown = JSON.parse(optionalSessionStorage.getItem(CLOSED_KEY) ?? '[]'); return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : []; } catch { return []; } };
+
 export const useCombatEvents = create<CombatEventsState>((set) => ({
   events: {},
   prompts: {},
@@ -83,6 +90,12 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   moments: {},
   later: new Set(),
   setLater: (later) => set({ later }),
+  closed: readClosed(),
+  close: (id) => set((s) => {
+    const closed = [...s.closed, id].slice(-50);
+    optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(closed));
+    return { closed };
+  }),
   eventArrived: (event) => set((s) => {
     if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.

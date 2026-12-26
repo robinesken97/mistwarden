@@ -19,7 +19,8 @@ import { heldEffectsOn } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
 import { formOfToken, storedCreatureState, withDamageTaken, withSaveOwed } from '../../utils/creatureState';
 import { formDefenses } from '../../utils/creatureForms';
-import { GRID_FRAME_SELECT } from '../../validators/maps';
+import { afterFogEdited } from '../../services/fogChange';
+import { FOG_SELECT } from '../../services/fogCover';
 import { defendedNpcHit, type SourcedModifier } from '../../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits, type PartDefense } from '../../utils/rules/effects/res';
 import { itemHit } from '../../utils/rules/effects/attacks';
@@ -46,12 +47,12 @@ import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
-import { campaignSockets, stillInCampaign } from '../utils';
+import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
 import { sendInitiativeState } from './initiative';
 import { getState as getCombatState } from '../initiativeState';
 import type { AuthenticatedFields } from '../auth';
 import type { ChangedOnly } from '../changedOnly';
-import { SHARE_DEALT, claimShare } from '../../services/areaZones';
+import { SHARE_DEALT, claimShare, syncZones } from '../../services/areaZones';
 import { immersedAgainst } from '../../services/immersion';
 
 /** A hit's weapon from the Item Library, as `reader` may see it in the campaign: its damage type and traits. Null for an item not there for them. */
@@ -156,9 +157,10 @@ export async function damageToken(
   const mode = await campaignEffectsMode(campaignId);
   const acts = mode !== 'manual';
   const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' } as const;
     let tokens = readTokens(map.tokens);
+    const was = { ...map, tokens: [...tokens] };
     const index = tokens.findIndex((t) => t.id === tokenId);
     if (index === -1) return { error: 'Token not found on this map' } as const;
     let token = tokens[index];
@@ -200,13 +202,14 @@ export async function damageToken(
     const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + amount - met } }, tokens[index]);
     tokens[index] = hurt;
     const atZero = droppedToZero(hp.current, next.current) ? formEndedAtZero(tokens, tokenId, map) : null;
-    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(atZero?.tokens ?? tokens) } });
+    const now = { ...map, tokens: atZero?.tokens ?? tokens };
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(now.tokens) } });
     // A DM-only effect among the sources is never told to the table.
     const hidden = secretSources(held, token.hiddenConditions);
     const secret = hitBy.amount !== defended.amount || hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = !object && droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
     await within?.(tx, amount, kept ? UNDEAD_FORTITUDE : null);
-    return { hp: next, amount, met, broken, dc, kept, token, owesSave, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
+    return { was, now, hp: next, amount, met, broken, dc, kept, token, owesSave, dropped: atZero && { token: atZero.tokens[index], formEnded: atZero.ended }, defense: { parts: hitBy.parts, lines: [...defenseLines(hitBy.parts), ...(asObject?.reason ? [asObject.reason] : [])], unread: hitBy.unread }, secret, killed };
   });
   let saved: Awaited<ReturnType<typeof rollFortitude>> | null = null;
   let written = await write(null);
@@ -228,6 +231,8 @@ export async function damageToken(
     if (map) await broadcastMapData(io, campaignId, map, 'everyone', changed);
   }
   if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId, undefined, changed);
+  // A form it lost changes its size, which may take it across the fog.
+  await afterFogEdited(io, campaignId, mapId, written.was, written.now);
   if (written.dc !== null) {
     if (mode === 'suggest') saved = await rollFortitude(io, campaignId, tokenId, written.dc);
     await tellFortitude(io, campaignId, tokenId, written.dc, saved, written.kept);
@@ -270,6 +275,8 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     return { hp, gained };
   });
   if (!healed) return null;
+  // One that was down stands again: it takes the rows of the areas it is in.
+  await bestEffort('zones after healing', async () => { await syncZones(io, campaignId, mapId); });
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   if (current?.currentMapId === mapId) {
     const map = await prisma.map.findUnique({ where: { id: mapId } });

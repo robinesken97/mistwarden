@@ -130,8 +130,8 @@ function rowAt(inventory: readonly UseRow[], index: number, name: string | undef
   return { ok: true, row };
 }
 
-/** A piece suggest mode offers for an attack already rolled: `item.ammo.spend` with its `characterId` and `attack` takes it. */
-export interface AmmoOffer { characterId: string; attack: string; ammoName: string; left: number }
+/** A piece suggest mode offers for an attack already rolled: `item.ammo.spend` with its `characterId`, `attack` and `offerId` (its `id`) takes it, once. `ownerId` is the sheet's player. */
+export interface AmmoOffer { id: string; characterId: string; characterName: string; ownerId: string; attack: string; ammoName: string; left: number }
 /** What a throw or a shot took of the inventory (`piece`: the row it was of, as it stood; `ammo`: fired, so counted to be recovered), for giveThrownBack. */
 export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow; ammo?: true }; offer?: AmmoOffer }
 
@@ -181,7 +181,7 @@ export async function fireShot(actor: ItemActor, characterId: string, attack: st
     if (!shot?.ok) return { ok: true, inventory: null };
     if (shot.index === null) return { ok: true, inventory: null, warning: shot.warning };
     const row = inventory[shot.index]!;
-    if (mode === 'suggest' || isMagic(row)) return { ok: true, inventory: null, offer: { characterId, attack, ammoName: row.name, left: shot.left + 1 } };
+    if (mode === 'suggest' || isMagic(row)) return { ok: true, inventory: null, offer: { id: randomUUID(), characterId, characterName: character.name, ownerId: character.userId, attack, ammoName: row.name, left: shot.left + 1 } };
     return { ok: true, inventory: shot.inventory, piece: { characterId, row, ammo: true }, ...(shot.warning && { warning: shot.warning }) };
   });
 }
@@ -206,7 +206,14 @@ export async function giveThrownBack(actor: ItemActor, { characterId, row, ammo 
 /** What `item.ammo.spend` answers. */
 export interface AmmoAnswer { spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number; warning?: string }
 
+const shotTaken = answeredOnce<Outcome<AmmoAnswer>>();
+
+/** An offer's piece is one shot's: taken once, whoever presses it. So it is remembered by the sheet, not by who asked. */
 export async function spendAmmo(actor: ItemActor, character: Character, data: AmmoSpend): Promise<Outcome<AmmoAnswer>> {
+  return shotTaken({ campaignId: actor.campaignId, userId: character.id }, data.offerId, () => takeShot(actor, character, data));
+}
+
+async function takeShot(actor: ItemActor, character: Character, data: AmmoSpend): Promise<Outcome<AmmoAnswer>> {
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   return changeInventory<AmmoAnswer>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);

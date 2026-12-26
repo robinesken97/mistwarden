@@ -73,7 +73,8 @@ import { preferBookRows } from '../utils/preferBookRows';
 import { extractAssetId } from '../utils/asset-urls';
 import { canReadAsset, canReadAssetById } from './permissions';
 import { TokenSizeSchema, TokenSightRadiusSchema } from '../validators/tokens';
-import { GRID_FRAME_SELECT } from '../validators/maps';
+import { afterFogEdited, type FoggedTokens } from './fogChange';
+import { FOG_SELECT } from './fogCover';
 import { broadcastMapData } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
@@ -473,9 +474,9 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
       sheet = spent;
     }
     const looks: StoredForm['looks'] = [];
-    const changed: string[] = [];
+    const changed: Before = new Map();
     for (const mapId of mapIds) {
-      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true } });
+      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
       if (!map) continue;
       let touched = false;
       const tokens = readTokens(map.tokens).map((t) => {
@@ -489,7 +490,7 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
       });
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-        changed.push(mapId);
+        changed.set(mapId, map);
       }
     }
     if (effectId) {
@@ -528,8 +529,8 @@ export async function turnToken(io: Server, member: FormMember, { mapId, tokenId
   const block = rec(creature.statBlock);
   const size = TokenSizeSchema.safeParse(creature.size);
   const effectId = randomUUID();
-  const written = await withMapsLocked([mapId], async (tx): Promise<FormOutcome<{ token: Token }>> => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } });
+  const written = await withMapsLocked([mapId], async (tx): Promise<FormOutcome<{ token: Token; was: FoggedTokens }>> => {
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
     const token = readTokens(map?.tokens ?? null).find((t) => t.id === tokenId);
     if (!map || !isStatBlockCreature(token)) return refuse('Token not found on this map');
     if (token.turned) return refuse('The creature is in a form already: end that first');
@@ -545,17 +546,17 @@ export async function turnToken(io: Server, member: FormMember, { mapId, tokenId
     }, { effectId, name: creature.name, source, ...(spellLevel !== undefined && { spellLevel }), ...(rule.permanentAfterFull && { permanentAfterFull: true }) }, map);
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     await writeFormRow(tx, member, effectId, { tokenId }, creature.name, plan);
-    return { ok: true, token: tokens.find((t) => t.id === tokenId)! };
+    return { ok: true, token: tokens.find((t) => t.id === tokenId)!, was: map };
   });
   if (!written.ok) return written;
-  await tokenChanged(io, campaignId, mapId, written.token);
+  await tokenChanged(io, campaignId, mapId, written.token, written.was);
   await resendEffects(campaignId, io);
   return { ok: true };
 }
 
 /** The map, the order and the GM's view of a creature sent again after it took a form or left one. */
-async function tokenChanged(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
-  await afterChange(io, campaignId, null, [mapId], [{ tokenId: token.id, imageUrl: token.imageUrl, size: token.size }], null);
+async function tokenChanged(io: Server, campaignId: string, mapId: string, token: Token, was: FoggedTokens | null): Promise<void> {
+  await afterChange(io, campaignId, null, new Map([[mapId, was]]), [{ tokenId: token.id, imageUrl: token.imageUrl, size: token.size }], null);
   if (isStatBlockCreature(token)) await sendCreatureState(io, campaignId, mapId, token);
 }
 
@@ -564,7 +565,7 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
   const mapId = (await mapOfToken(campaignId, tokenId))?.mapId;
   if (!mapId) return;
   const done = await withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
+    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
     const stored = readTokens(map?.tokens ?? null);
     const turned = stored.find((t) => t.id === tokenId)?.turned;
     if (!map || turned?.effectId !== effectId) return null;
@@ -575,11 +576,11 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
     const token = tokens.find((t) => t.id === tokenId)!;
     if (lasts) await tx.activeEffect.create({ data: { id: token.turned!.effectId, campaignId, targetTokenId: tokenId, hidden, effect: lastingEffect(turned) as unknown as Prisma.InputJsonValue } });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return { token, lasts };
+    return { token, lasts, was: map };
   });
   if (!done) return;
   if (done.lasts) await resendEffects(campaignId, io);
-  else await tokenChanged(io, campaignId, mapId, done.token);
+  else await tokenChanged(io, campaignId, mapId, done.token, done.was);
 }
 
 /**
@@ -601,7 +602,8 @@ export async function creatureFormBroken(io: Server, campaignId: string, mapId: 
     await endRows(prisma, { id: effectId, campaignId }, rows);
     await resendEffects(campaignId, io);
     const token = (await mapOfToken(campaignId, tokenId))?.token;
-    if (token) await tokenChanged(io, campaignId, mapId, token);
+    // Whoever wrote the hit points follows what the size took across the fog.
+    if (token) await tokenChanged(io, campaignId, mapId, token, null);
     await endConcentrationOfEffects(rows);
   });
 }
@@ -768,9 +770,9 @@ export async function formEnded(
     const sensed = (t: Token) => t.characterId === characterId && t.formSight !== undefined;
     const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id) || sensed(t))).map((m) => m.id);
     const changed = mapIds.length ? await withMapsLocked(mapIds, async (tx) => {
-      const out: string[] = [];
+      const out: Before = new Map();
       for (const mapId of mapIds) {
-        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, ...FOG_SELECT } });
         if (!map) continue;
         const tokens = readTokens(map.tokens).map((t) => {
           const { formSight: _gone, ...own } = t;
@@ -779,10 +781,10 @@ export async function formEnded(
           return look ? { ...bare, imageUrl: look.imageUrl, size: look.size } : bare;
         });
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-        out.push(mapId);
+        out.set(mapId, map);
       }
       return out;
-    }) : [];
+    }) : new Map();
     // At 0 the hit point change that ended it has sent the hit points already.
     if (updated && reason !== 'zero') await emitHitPoints(io, campaignId, characterId);
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
@@ -793,18 +795,19 @@ export async function formEnded(
   }
 }
 
+/** The maps a form wrote, each as it was before; null where the caller follows the fog itself. */
+type Before = Map<string, FoggedTokens | null>;
+
 /** The sheet, the maps and the order sent again after a form changed. `imageUrl`: the order's pictures (null: as each token's look was). */
 async function afterChange(
   io: Server, campaignId: string,
   updated: SentCharacter | null,
-  mapIds: string[], looks: StoredForm['looks'], imageUrl: string | null,
+  maps: Before, looks: StoredForm['looks'], imageUrl: string | null,
 ): Promise<void> {
-  if (updated) await emitCharacterUpdated(campaignId, updated, { characterId: updated.id, tokensChanged: mapIds.length > 0 });
+  if (updated) await emitCharacterUpdated(campaignId, updated, { characterId: updated.id, tokensChanged: maps.size > 0 });
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
-  if (current?.currentMapId && mapIds.includes(current.currentMapId)) {
-    const map = await prisma.map.findUnique({ where: { id: current.currentMapId } });
-    if (map) await broadcastMapData(io, campaignId, map);
-  }
+  const shown = current?.currentMapId && maps.has(current.currentMapId) ? await prisma.map.findUnique({ where: { id: current.currentMapId } }) : null;
+  if (shown) await broadcastMapData(io, campaignId, shown);
   // The order keeps a picture of each combatant: the form's, or its own again.
   const state = getCombatState(campaignId);
   const byToken = new Map(looks.map((l) => [l.tokenId, l]));
@@ -818,6 +821,9 @@ async function afterChange(
   if (moved) setCombatState(campaignId, { ...state, combatants });
   // The order names the form too, on a token that came after the form began as well.
   if (moved || (updated && state.combatants.some((c) => c.characterId === updated.id))) await resendInitiativeState(io, campaignId);
+  // A new size may have taken a token across the fog.
+  const was = shown && maps.get(shown.id);
+  if (shown && was) await afterFogEdited(io, campaignId, shown.id, was, shown);
 }
 
 /**

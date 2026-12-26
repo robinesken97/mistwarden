@@ -26,7 +26,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
+import { zonesAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
 import { clearEffectConditions, endConcentration, type EndedRow } from '../../services/effects';
 import { onTurnChange, passTime, runHook } from '../../services/effectClock';
 import { rollInitiative } from '../../services/initiative';
@@ -215,10 +215,10 @@ describe('it ends with its source', () => {
     await cast({ resist: ['fire'] });
     await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
     await prisma.character.update({ where: { id: clericChar }, data: { data: toJson(clericSheet(0)) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, clericSheet(0));
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await areaRows()).toEqual([]);
     await prisma.character.update({ where: { id: clericChar }, data: { data: toJson(clericSheet(5)) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, clericSheet(5));
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await rowsOn({ characterId: allyChar })).toHaveLength(1);
   });
 });
@@ -281,7 +281,7 @@ describe('an aura that waits for a state', () => {
     await endStatesOfUnconscious(server.io, campaignId, { characterId: clericChar });
     await onAlly(0);
     await save(sworn());
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, sworn());
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await areaRows()).toEqual([]);
   });
 
@@ -296,10 +296,10 @@ describe('an aura that waits for a state', () => {
   it('follows a state kept by name on the sheet', async () => {
     const on = sworn({ activeEffects: [{ id: 'h', name: 'Test Vow', until: 'manual' }] });
     await save(on);
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, on);
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await rowsOn({ characterId: allyChar })).toHaveLength(1);
     await save(sworn());
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, sworn());
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await areaRows()).toEqual([]);
   });
 

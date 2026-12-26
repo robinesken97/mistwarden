@@ -46,7 +46,7 @@ export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** ITEM.AMMO.SPEND — one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. */
+  /** ITEM.AMMO.SPEND — one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. With the `offerId` of an `ammo.offer` its piece is taken once: sent again, by anyone, it is answered as before, with `repeated`. */
   socket.on('item.ammo.spend', (data: unknown, ack?: unknown) => handle('item.ammo.spend', AmmoSpendSchema, data, ack, (d, c) => spendAmmo(actor(), c, d)));
 
   /** ITEM.AMMO.RECOVER — the minute's search after the battle: half the ammunition each row fired comes back (AmmoRecoverSchema); answered with what came back. */
