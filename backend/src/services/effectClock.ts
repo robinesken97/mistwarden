@@ -43,7 +43,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
@@ -51,7 +51,8 @@ import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { spellDcOf } from '../utils/creatureSpells';
-import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, rollDiceExpression, rollReasons, sheetRollReasons, statTerms } from '../utils/rules/effects/evaluate';
+import { effectDiceTerms, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
 import type { TypedRoll } from '../validators/typedRoll';
@@ -77,7 +78,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
-import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, termsReadBy } from './effects';
 import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
@@ -431,7 +432,7 @@ export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceChara
 
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
 interface SaveRoller {
-  bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
+  bonus: number; /** What the bonus and the dice are made of, as the server knows it: told through effects.ts termsReadBy alone. */ terms: RollTerm[]; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
   /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** The stat block traits among the mode's reasons (creatureTraits.ts), the token's own or its form's: names for the GMs alone. */ traits: string[];
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
@@ -502,14 +503,12 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0, sheet?.currency),
       extra: [...given, ...byTrait],
     });
-    const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
+    const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, sheet);
     const form = inForm ? await formViewOf(sheet) : null;
     if (inForm && !form) return null;
-    const bonus = form
-      ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)!.value
-      : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total;
+    const worked = form ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)! : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods);
     return {
-      bonus, dice, mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
+      bonus: 'value' in worked ? worked.value : worked.total, terms: [...worked.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -522,7 +521,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     if (objectOf(token)) {
       const fails = objectFailsSave(ability);
       return {
-        traits: [], bonus: 0, dice: '', characterName: token.name ?? 'Object', tokenId: token.id, mapId: map.id, statBlock: { controlledBy: null },
+        traits: [], bonus: 0, terms: [], dice: '', characterName: token.name ?? 'Object', tokenId: token.id, mapId: map.id, statBlock: { controlledBy: null },
         mode: { mode: 'normal', modifier: 0, autoFail: fails, autoSuccess: !fails, reasons: [{ label: 'Object', effect: fails ? 'fail' : 'success' }] },
       };
     }
@@ -536,8 +535,9 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const given = [...rollReasons(sel, mods, tags), ...more];
     const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
     const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions, extra: [...given, ...byTrait] });
+    const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined);
     return {
-      traits: byTrait.map((r) => r.label), bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
+      traits: byTrait.map((r) => r.label), bonus: value.value, terms: [...value.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },
     };
   }
@@ -548,7 +548,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
  * A 5E character's death save: the bonuses to every saving throw, its sheet's and the table's effects' (Aura of Protection),
  * no ability's; where `conditionsOnRolls` is auto, with the advantage (Beacon of Hope) or disadvantage (exhaustion 3) that applies.
  */
-export async function deathSaveRoller(campaignId: string, character: { id: string; data: unknown }, hiddenToo: boolean): Promise<{ bonus: number; expression: string }> {
+export async function deathSaveRoller(campaignId: string, character: { id: string; data: unknown }, hiddenToo: boolean): Promise<{ bonus: number; expression: string; terms: RollTerm[] }> {
   const [applied, table] = await Promise.all([
     effectsOn(campaignId, { targetCharacterId: character.id, targetTokenId: null }, hiddenToo),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
@@ -562,7 +562,8 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
   });
   const bonus = deathSaveBonus(sheet, mods) + (ruled?.modifier ?? 0);
   const d20 = ruled?.mode === 'advantage' ? '2d20kh1' : ruled?.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-  return { bonus, expression: `${d20}${rollDiceExpression(rollDiceTerms(['save.all'], mods, sheet))}${bonus ? formatModifier(bonus) : ''}` };
+  const dice = effectDiceTerms(['save.all'], mods, sheet);
+  return { bonus, expression: `${d20}${rollDiceExpression(dice)}${bonus ? formatModifier(bonus) : ''}`, terms: [...statTerms(['save.all'], mods, sheet), ...ruledTerms(ruled), ...dice] };
 }
 
 /**
@@ -573,7 +574,7 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
  * `more`: reasons only the caller knows of (the light on what is looked at), weighed with the others; `ruled` is what came of them all, absent where nothing counts.
  * `rolling` false: only asked what would count (d20Ruling), nothing is told to anyone.
  */
-export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = [], rolling = true): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult }> {
+export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = [], rolling = true): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult; /** What this adds to `expression` (see SaveRoller.terms). */ terms?: RollTerm[] }> {
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
   if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
@@ -584,10 +585,11 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   ]);
   const inForm = sheet && formOf(sheet);
   const mods = collectModifiers({ sheet, applied, mind: inForm?.mind });
-  const dice = rollDiceExpression(rollDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet));
+  const diceTerms = effectDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet);
+  const dice = rollDiceExpression(diceTerms);
   const reasons = sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods);
   const floor = reasons.filter((r) => r.effect === 'min' && !r.conditional).map((r) => ({ value: r.amount!, reason: r.label })).sort((a, b) => b.value - a.value)[0];
-  if (conditionsOnRollsMode(table?.automation) !== 'auto') return { expression: `${picked}${dice}${bonus}`, floor };
+  if (conditionsOnRollsMode(table?.automation) !== 'auto') return { expression: `${picked}${dice}${bonus}`, floor, terms: diceTerms };
   const kept = new Set(hiddenToo ? [] : (token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
   const conditions = sheet ? sheet.conditions : (token.conditions ?? []).filter((c) => typeof c !== 'string' || !kept.has(c.trim().toLowerCase()));
   const strength = sheet?.stats?.strength?.score;
@@ -602,7 +604,7 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
     extra: [...reasons, ...more],
   }, { fearSourceInSight: fear === true });
   const { mode, modifier } = ruled;
-  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled };
+  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled, terms: [...ruledTerms(ruled), ...diceTerms] };
 }
 
 /** What changes a d20 its roller throws by hand: kept high or low, and a flat number. No reason: one could tell of something hidden. */
@@ -698,6 +700,7 @@ export async function rollRowSave(
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: typed ? typedExpression(typed) : `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
+    terms: await termsReadBy(campaignId, by, row, [...roller.terms, ...ruledTerms(roller.mode), ...(cover ? [{ ...cover, kind: 'ac' as const }] : [])]),
     characterName: roller.characterName,
     purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ` (Advantage${byTrait})` : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}${typed ? typedWords(typed) : ''}`,
     kind: 'save',

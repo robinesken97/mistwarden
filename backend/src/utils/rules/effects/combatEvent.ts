@@ -34,6 +34,7 @@ import type { BonusAttackBy } from './bonusAttacks';
 import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
+import type { RollTerm } from './rollTerms';
 import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
 
@@ -328,8 +329,10 @@ export interface CombatOnSuccess {
  * the outcome and the critical stay the hit's; the target's defenses, form and hit points are read when the damage is rolled.
  */
 export interface CombatHit {
+  /** The member who asked for the attack: its damage's `terms` are for them and the GMs alone, whoever rolls it. Absent on an older hit: the GMs alone. */
+  by?: string;
   /** The attack's own damage, as the request sent it. */
-  damage: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
+  damage: { expression: string; parts?: DamageRollPart[]; weapon?: boolean; terms?: RollTerm[] };
   /** As the hit was made: with the effects on the actor then (Magic Weapon). */
   traits: HitTraits;
   weaponAttack?: CombatAttackRequest['weaponAttack'];
@@ -543,7 +546,7 @@ export interface CombatAttackRequest {
    * the actor add (Bless, Bane) are the server's to add: one that stands here already counts once.
    */
   roll: {
-    expression: string; settled?: true;
+    expression: string; terms?: RollTerm[]; settled?: true;
     /**
      * What of the d20's mode is the attacker's own, whoever it attacks (its conditions, its sheet's features, water): sent beside a d20
      * that is not plain where `conditionsOnRolls` is auto and the mode was not picked by hand. Read where the attack is repeated against
@@ -555,7 +558,7 @@ export interface CombatAttackRequest {
    * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
    * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).
    */
-  damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
+  damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean; /** What its flat bonus is made of, for the roll's log row. */ terms?: RollTerm[] };
   /** What the hit is made with, for the defenses. */
   traits?: HitTraits;
   /**
@@ -630,7 +633,7 @@ export interface CombatSaveRequest {
   abilities?: AbilityKey[];
   /** GM only; a player's DC is their sheet's for the spell, read by the server. */
   dc?: number;
-  damage?: { expression: string; parts?: DamageRollPart[] };
+  damage?: { expression: string; parts?: DamageRollPart[]; terms?: RollTerm[] };
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none' | 'full';
   /** The stat block entry of the actor that asks for the save, by name: what else a failed one does follows from its text. */
@@ -653,7 +656,7 @@ interface CombatPlainRequest {
 /** A client asks the server to heal: one roll, the same for each target (one at least). `spell` absent: a potion or a feature. Where the spells table has an effect for the spell too (Aid), it goes on with it. */
 export interface CombatHealRequest extends CombatPlainRequest {
   kind: 'heal';
-  heal: { expression: string };
+  heal: { expression: string; terms?: RollTerm[] };
   spell?: { id?: string; name: string; slotLevel?: number };
 }
 

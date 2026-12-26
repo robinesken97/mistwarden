@@ -17,7 +17,7 @@
  *     exactly, never "corrected".
  */
 
-import type { NpcProficiencies, NpcStatBlock, ProficiencyLevel } from '@/types';
+import type { NpcProficiencies, NpcStatBlock, ProficiencyLevel, Token } from '@/types';
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
@@ -33,6 +33,8 @@ import {
   type AbilityKey,
 } from '@/utils/rules/fifthEdition';
 import { abilityCode } from '@/utils/libraryRowMeta';
+import { rollKindLabel, splitReason } from '@/utils/rollKinds';
+import { soundRollTerms, type RollTerm } from '@/utils/rules/effects/rollTerms';
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
 
 /** One row in the saves or skills editor. */
@@ -383,6 +385,20 @@ export function setProficiencyBonusOverride(
     ...statBlock,
     proficiencies: hasProficiencyData ? proficiencies : undefined,
   });
+}
+
+/** What a creature's check, save or initiative rolled off its stat block is made of (`terms` of a roll); undefined where the block does not say it. */
+export function creatureRollTerms(token: Pick<Token, 'characterId' | 'statBlock'> | undefined, expression: string, purpose: string): RollTerm[] | undefined {
+  const statBlock = token?.statBlock;
+  if (!statBlock || token.characterId) return undefined;
+  const { kind, label } = rollKindLabel({ purpose });
+  const { what } = splitReason(label, purpose);
+  const ability = kind === 'initiative' ? 'dex' : ABILITY_KEYS.find((key) => ABILITY_LABELS[key] === what);
+  const row = kind === 'check' ? rolledRows(statBlock, 'skills').find((r) => (r.isCustomSkill ? skillLabel(r.key) : r.label) === what)
+    : kind === 'save' ? rolledRows(statBlock, 'saves').find((r) => r.ability === ability) : undefined;
+  const terms = row ? proficiencyWorkings(statBlock, kind === 'save' ? 'saves' : 'skills', row).terms
+    : ability && (kind === 'check' || kind === 'initiative') ? [abilityTermOf(ability, abilityModifier(statBlock.abilities?.[ability] ?? 10))] : [];
+  return terms.some((t) => t.label === 'Set by hand') ? undefined : soundRollTerms(terms, expression) ?? undefined;
 }
 
 /** What a row's figure is made of, for the tooltip of a save or a skill ("DEX +2 | Proficiency +5"). */

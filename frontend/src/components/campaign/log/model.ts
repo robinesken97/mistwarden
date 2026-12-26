@@ -8,6 +8,7 @@
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
 import type { Message, Token } from '@/types';
 import type { RollTerm } from '@/utils/rollKinds';
+import type { RollTerm as BonusTerm } from '@/utils/rules/effects/rollTerms';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { SpellKind } from '@/utils/spellKinds';
 
@@ -230,6 +231,9 @@ export interface LogTerm {
   type: DamageType | null;
 }
 
+/** A part of a roll's bonus as the opened row lists it. `rolled`: what its dice showed, signed, absent where the data cannot say; `type`: where the damage has several. */
+export type LogSource = BonusTerm & { rolled?: number; type?: DamageType };
+
 /** A roll as its own equation. `terms` empty: the dice are not in this log, or the formula is no plain sum (`expression` shows it). */
 export interface LogRollLine {
   terms: LogTerm[];
@@ -241,6 +245,8 @@ export interface LogRollLine {
   reason: string | null;
   /** What the rules added, by name ("Disciple of Life +4"). */
   added: RollTerm[];
+  /** What its bonus is made of, for the roller and the DMs; absent where it is not known or says nothing new. */
+  parts?: LogSource[];
 }
 
 export type LogDetails =

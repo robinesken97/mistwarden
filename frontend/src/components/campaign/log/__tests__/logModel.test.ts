@@ -17,7 +17,7 @@ import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { eventEntry, type LogViewer } from '../eventEntry';
 import { logBlocks } from '../logBlocks';
 import type { LogBlock, LogGroup, LogRow, LogSaid } from '../model';
-import { rollEntry, savedRollSymbol } from '../rollEntry';
+import { namedIn, rollEntry, savedRollSymbol } from '../rollEntry';
 
 const token = (id: string) => ({ id }) as Token;
 const DM: LogViewer = { isGm: true, lookup: token, controls: () => false };
@@ -69,6 +69,16 @@ describe('an attack', () => {
     const roll = { rollId: null, total: 20, face: 15, dice: [{ name: 'Bless', dice: '1d4', total: 3 }, { name: 'Bane', dice: '-1d4', total: -2 }, { dice: '1d4', total: 1 }] };
     const { details } = eventEntry('k', event({ roll, targets: [target('bandit', { outcome: 'hit' })] }), [], PLAYER).rows[0];
     expect(details?.kind === 'attack' && details.toHit?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
+  });
+
+  it('says what a roll is made of in place of the sentence that names the same', () => {
+    const bless = { label: 'Bless', amount: 0, kind: 'spell' as const, dice: '1d4' };
+    const terms = [{ label: 'Strength', amount: 3, kind: 'ability' as const, key: 'strength' }, { label: 'Proficiency', amount: 2, kind: 'proficiency' as const }, bless];
+    const more = { roll: { rollId: 'hit', total: 25, face: 17, mode: 'advantage' as const, dice: [{ name: 'Bless', dice: '1d4', total: 3 }, { name: 'Bane', dice: '-1d4', total: -2 }] } };
+    const hit = (r: DiceRolledEvent) => { const { details } = one(attack({ outcome: 'hit' }, more), [r, bladeRoll]); return details?.kind === 'attack' ? details.toHit : null; };
+    expect(hit({ ...attackRoll, terms })).toMatchObject({ parts: terms, added: [{ text: 'Bane -2' }] });
+    expect(hit(attackRoll)?.parts).toBeUndefined();
+    expect(hit(attackRoll)?.added.map((a) => a.text)).toEqual(['Bless +3', 'Bane -2']);
   });
 
   it('opens to a ledger whose dice are the equation, a dropped die marked', () => {
@@ -401,7 +411,7 @@ describe('a plain roll', () => {
   it('shows a check\'s die, what is added and the total', () => {
     expect(plain(roll('r', '1d20+5', [[12, 20]], { kind: 'check', label: 'Perception' }))).toMatchObject({
       ring: { symbol: { kind: 'skill', name: 'Perception' } }, name: { text: 'Perception' }, second: [{ kind: 'text', text: 'Check' }],
-      middle: { show: { kind: 'die', die: { value: 12 }, figure: '+5' }, caption: { text: 'bonus' } }, result: { value: 17, of: 'total' }, tint: null,
+      middle: { show: { kind: 'die', die: { value: 12 }, figure: '+5' }, caption: null }, result: { value: 17, of: 'total' }, tint: null,
     });
   });
 
@@ -435,15 +445,15 @@ describe('a plain roll', () => {
     expect(plain(roll('r', '1d6*3', [[4, 6]])).details).toMatchObject({ roll: { terms: [], total: 12 } });
   });
 
-  it('calls nothing a bonus where the formula is no plain sum or takes the die off', () => {
+  it('shows what is added without a word under the die', () => {
     const middle = (expression: string, ...faces: Array<[number, number]>) => plain(roll('r', expression, faces)).middle;
     const term = (expression: string) => ({ show: { kind: 'term', expression }, caption: null, mode: null });
     expect(middle('1d6*3', [4, 6])).toEqual(term('1d6*3'));
     expect(middle('1d6/2', [4, 6])).toEqual(term('1d6/2'));
     expect(middle('10-1d4', [3, 4])).toEqual(term('-1d4 + 10'));
     expect(middle('1d8-1d4', [6, 8], [3, 4])).toEqual(term('1d8 - 1d4'));
-    expect(middle('1d6+3', [4, 6])).toEqual({ show: { kind: 'die', die: { faces: 6, value: 4 }, figure: '+3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null });
-    expect(middle('1d20-1d4', [12, 20], [3, 4])).toEqual({ show: { kind: 'die', die: { faces: 20, value: 12 }, figure: '-3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null });
+    expect(middle('1d6+3', [4, 6])).toEqual({ show: { kind: 'die', die: { faces: 6, value: 4 }, figure: '+3' }, caption: null, mode: null });
+    expect(middle('1d20-1d4', [12, 20], [3, 4])).toEqual({ show: { kind: 'die', die: { faces: 20, value: 12 }, figure: '-3' }, caption: null, mode: null });
   });
 
   it('failed by a condition has no dice', () => {
@@ -454,7 +464,7 @@ describe('a plain roll', () => {
   it('takes a slot from the label alone', () => {
     const cure = (label: string) => plain(roll('r', '1d8+3', [[6, 8]], { kind: 'heal', label }));
     expect(cure('Cure Wounds (1st level, WIS +3)')).toMatchObject({ ring: { symbol: { kind: 'spell', name: 'Cure Wounds' }, tone: 'helps' }, middle: { caption: { text: '1st level', slot: true } }, details: { roll: { added: [{ text: 'WIS +3' }] } } });
-    expect(cure('Cure Wounds').middle?.caption).toEqual({ text: 'bonus', tone: 'muted' });
+    expect(cure('Cure Wounds').middle?.caption).toBeNull();
   });
 
   it('never says whether an attack hit, and calls its damage rolled', () => {
@@ -691,5 +701,51 @@ describe('a sheet line among rolls and events', () => {
     const all = sheetBlocks([l], DM, undefined, [said(l)]);
     expect(all.filter((b) => b.kind === 'system')).toEqual([]);
     expect(groupsOf(all)).toHaveLength(1);
+  });
+});
+
+describe('what a roll is made of', () => {
+  const wisdom = { label: 'Wisdom', amount: 3, kind: 'ability' as const, key: 'wisdom' };
+  const parts = (purpose: string, label: string, terms: DiceRolledEvent['terms']) => {
+    const { details } = plain(roll('t', '1d20+3', [[14, 20]], { kind: 'check', purpose, label, terms }));
+    return details?.kind === 'roll' ? details.roll?.parts : 'no roll';
+  };
+
+  it('leaves out what the row says already, what has no name and what adds nothing', () => {
+    expect(parts('Perception Check', 'Perception', [wisdom])).toEqual([wisdom]);
+    expect(parts('Perception Check', 'Perception', [wisdom, { label: 'Proficiency', amount: 0, kind: 'proficiency' }])).toEqual([wisdom]);
+    expect(parts('Wisdom Check', 'Wisdom', [wisdom])).toBeUndefined();
+    expect(parts('Perception Check', 'Perception', [{ label: 'Other', amount: 3 }])).toBeUndefined();
+    expect(parts('Perception Check', 'Perception', undefined)).toBeUndefined();
+  });
+
+  it('reads a stored roll whose key or effect name would be a broken pattern', () => {
+    const odd = { ...wisdom, key: '(' };
+    expect(parts('Wisdom Check', 'Wisdom', [odd])).toEqual([odd]);
+    const { details } = plain(roll('t', '1d8+4', [[8, 5]], { kind: 'heal', purpose: 'Cure Wounds healing (WIS +3, +1 Banner +1)', label: 'Cure Wounds (WIS +3, +1 Banner +1)', terms: [wisdom, { label: '+1 Banner', amount: 1, kind: 'item', key: 'wondrous' }] }));
+    expect(details).toMatchObject({ roll: { parts: [wisdom, { label: '+1 Banner' }] } });
+    expect(namedIn([wisdom], '+1 Banner +1')).toBe(false);
+    expect(namedIn([wisdom], 'WIS +3')).toBe(true);
+  });
+
+  const die = (label: string, dice: string) => ({ label, amount: 0, kind: 'effect' as const, dice });
+  const listed = (entry: DiceRolledEvent) => { const { details } = plain(entry); return details?.kind === 'roll' ? details.roll?.parts : 'no roll'; };
+
+  it('gives each source its own die, from the last one back, with what it showed', () => {
+    const terms = [wisdom, die('Bless', '1d4'), die('Guidance', '1d4'), die('Bane', '-1d4')];
+    expect(listed(roll('t', '1d20+1d4+1d4-1d4+3', [[14, 20], [3, 4], [1, 4], [2, 4]], { kind: 'check', label: 'Perception', terms })))
+      .toEqual([wisdom, { ...terms[1], rolled: 3 }, { ...terms[2], rolled: 1 }, { ...terms[3], rolled: -2 }]);
+    // The weapon's own d4 stands first: the effect's is the one after it.
+    expect(listed(roll('t', '1d4+1d4+3', [[4, 4], [1, 4]], { kind: 'damage', terms: [wisdom, die('Hex', '1d4')] }))).toEqual([wisdom, { ...die('Hex', '1d4'), rolled: 1 }]);
+  });
+
+  it('names a damage type only where the damage has several, and a flat number\'s only where one type has any', () => {
+    const smite = die('Divine Smite', '2d8');
+    const several = (expression: string, types: Array<'slashing' | 'radiant'>) => listed(roll('t', expression, [[5, 8], [6, 8], [3, 8]], { kind: 'damage', terms: [wisdom, smite] },
+      expression.split(/\+(?=2d8)/).map((e, i) => ({ expression: e, type: types[i] }))));
+    expect(several('1d8+3+2d8', ['slashing', 'radiant'])).toEqual([{ ...wisdom, type: 'slashing' }, { ...smite, rolled: 9, type: 'radiant' }]);
+    expect(several('1d8+3+2d8', ['slashing', 'slashing'])).toEqual([wisdom, { ...smite, rolled: 9 }]);
+    expect(listed(roll('t', '1d8+1+2', [[5, 8]], { kind: 'damage', terms: [wisdom, { label: 'Rage', amount: 0, dice: '9d9' }] }, [{ expression: '1d8+1', type: 'slashing' }, { expression: '2', type: 'fire' }])))
+      .toEqual([wisdom, { label: 'Rage', amount: 0, dice: '9d9' }]);
   });
 });

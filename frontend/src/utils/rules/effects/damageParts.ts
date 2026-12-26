@@ -26,7 +26,7 @@ const EACH_TERM = new RegExp(`([+-]?)(${TERM})`, 'g');
 const asParsed = (expression: string) => expression.toLowerCase().replace(/\u2212/g, '-').trim().replace(/\s*([-+*/])\s*/g, '$1');
 
 /** The terms of an expression or of a roll's formula ("7 + 4 - 1"), each with its sign; null where it holds more than terms added and taken off. */
-function signedTerms(text: string): Array<{ sign: 1 | -1; term: string }> | null {
+export function signedTerms(text: string): Array<{ sign: 1 | -1; term: string }> | null {
   const parsed = asParsed(text);
   if (!TERMS.test(parsed)) return null;
   return [...parsed.matchAll(EACH_TERM)].map(([, sign, term]) => ({ sign: sign === '-' ? -1 : 1, term }));

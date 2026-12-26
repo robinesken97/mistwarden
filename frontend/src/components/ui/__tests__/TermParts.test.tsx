@@ -78,6 +78,18 @@ describe('TermParts', () => {
     expect(parts[1]).not.toHaveAttribute('data-line-start');
   });
 
+  it('draws a term with a key that is none by its name, as an old roll may carry it', () => {
+    const odd = ['constructor', '__proto__', 'toString', 'zzz', '(', ''];
+    const kinds = ['ability', 'proficiency', 'expertise', 'skill', 'save', 'die', 'damage', 'ac', 'hp', 'speed', 'distance', 'spell', 'item', 'feature', 'effect', 'condition'] as const;
+    for (const kind of kinds) for (const word of odd) {
+      for (const key of [word, `class:${word}`]) {
+        const { container, unmount } = render(<TermParts terms={[{ label: word || 'Ring', amount: 1, kind, key }]} />);
+        expect(container.querySelector('.library-row-parts')).toHaveTextContent(word || 'Ring');
+        unmount();
+      }
+    }
+  });
+
   it('draws Proficiency with circle-check-big and Expertise with check-check', () => {
     const { container } = render(<TermParts terms={[{ label: 'Proficiency', amount: 3, kind: 'proficiency' }, { label: 'Expertise', amount: 6, kind: 'expertise' }]} />);
     const [proficiency, expertise] = [...container.querySelectorAll('.library-row-parts svg')];

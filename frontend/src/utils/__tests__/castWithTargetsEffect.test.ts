@@ -54,7 +54,7 @@ describe.each(spells)('%s at a target', (name, level, linked, effect) => {
 
 describe('the damage of the first attack', () => {
   it.each([[2, '1d8+4'], [3, '1d8+4'], [4, '2d8+4'], [6, '3d8+4']])('Spiritual Weapon in a slot of level %i rolls %s', (slot, expression) => {
-    expect(requestsFor('Spiritual Weapon', 2, { attackType: 'melee' }, slot)).toEqual([expect.objectContaining({ damage: { expression, parts: [{ expression, type: 'force' }] } })]);
+    expect(requestsFor('Spiritual Weapon', 2, { attackType: 'melee' }, slot)).toEqual([expect.objectContaining({ damage: { expression, parts: [{ expression, type: 'force' }], terms: [{ label: 'Wisdom', amount: 4, kind: 'ability', key: 'wisdom' }] } })]);
   });
 
   it('is the row\'s own dice where it has some', () => {

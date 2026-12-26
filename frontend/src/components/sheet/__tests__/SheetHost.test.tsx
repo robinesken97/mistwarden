@@ -47,6 +47,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
     socket: { rollDice: (roll: unknown) => rollDice(roll), sendChatMessage: (line: unknown) => sendChatMessage(line), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() },
   }),
 }));
+// Its library read needs a query client; the terms have a test of their own (utils/__tests__/sheetRollTerms.test.ts).
+vi.mock('../useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new Error('Forbidden')), getCharacter } }));
 vi.mock('@/components/character/useSheetActions', async (original) => {
   const real = await original<typeof import('@/components/character/useSheetActions')>();

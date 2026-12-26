@@ -11,7 +11,8 @@ import type { ReactNode } from 'react';
 import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
-import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
+import { namedTerm } from '@/utils/sheetRollTerms';
+import type { ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
 import { srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
@@ -27,14 +28,8 @@ export interface WorkGroup { terms: BreakdownTerm[]; dice: ExtraDice[]; /** Tool
 const diceOf = (roll: string) => /^\d*d\d+/i.exec(roll)?.[0];
 const signed = (dice: string) => (dice.startsWith('-') || dice.startsWith('+') ? dice : `+${dice}`);
 
-/** A feature or a spell as a term: a class feature stands with its class's symbol, a running spell with its own. */
-const elementTerm = (label: string, amount = 0): BreakdownTerm => {
-  const key = featureSourceOf(label);
-  return key ? { label, amount, kind: 'feature', key } : { label, amount, kind: 'spell' };
-};
-
 /** What an option the player switched on adds to the number (Great Weapon Master: -5 to hit, +10 damage), as a part of it. */
-export const optionTerm = (name: string, amount: number): BreakdownTerm => elementTerm(name, amount);
+export const optionTerm = (name: string, amount: number): BreakdownTerm => namedTerm(name, amount);
 
 /**
  * The to-hit terms in the order they come up. A weapon the character is not proficient with has "Not proficient" in the place of the
@@ -119,7 +114,7 @@ export function DiceFigure({ dice, sign, type, size }: { dice: string; sign?: st
 function DicePart({ extra }: { extra: ExtraDice }) {
   return (
     <span className="whitespace-nowrap">
-      <TermName term={elementTerm(extra.label)} />{' '}
+      <TermName term={namedTerm(extra.label, 0)} />{' '}
       <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} type={extra.type} />
     </span>
   );

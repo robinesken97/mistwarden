@@ -220,7 +220,8 @@ function Caption({ caption, mode }: { caption: LogCaption | null; mode: 'advanta
       {PAUSE}
       {caption?.slot && <LogGem />}
       <span className="relative flex">
-        {mode && <span className="absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2"><ModeArrow mode={mode} /></span>}
+        {/* Left of its word; alone it takes the column's middle. */}
+        {mode && <span className={caption ? 'absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2' : 'flex'}><ModeArrow mode={mode} /></span>}
         {caption && <span className={cn(CAP, TONE[caption.tone], OUTCOME.has(caption.text) ? 'text-base font-bold' : 'text-sm font-semibold')}>{caption.text}</span>}
       </span>
     </span>

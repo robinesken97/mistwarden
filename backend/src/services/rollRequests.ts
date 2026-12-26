@@ -25,9 +25,10 @@ import { readTokens } from '../utils/prisma-json';
 import { spendRefusal } from '../utils/featureSpend';
 import { firstDieIs } from '../utils/foretold';
 import {
-  ABILITY_LABELS, abilityModifier, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, sheetAbilityModifier,
+  ABILITY_LABELS, abilityModifier, abilityTermOf, breakdown, FIFTH_EDITION_ABILITY_NAMES, ABILITY_KEYS, fifthEditionSkillBreakdown, findSkill, formatModifier, ruledTerms, sheetAbilityModifier, type Breakdown,
 } from '../utils/rules/fifthEdition';
 import { checkTerms, collectModifiers, grantedProficiencyTerms, statTerms } from '../utils/rules/effects/evaluate';
+import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import type { AbilityKey, StatTarget } from '../utils/rules/effects/model';
 import type { AskedCheck, CheckAnswer, CheckClose, CheckRequest } from '../validators/rollRequests';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -36,7 +37,7 @@ import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils
 import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 import { rollForMember } from './dice';
 import { d20Ruling, effectsOn, saveRoller, skillCheck, type D20Ruling } from './effectClock';
-import { seenBy, type Seen } from './effects';
+import { seenBy, termsReadBy, type Seen } from './effects';
 import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 import { fifthBlock, listedSkill, sheetHas } from './stealth';
@@ -132,17 +133,16 @@ export function blockCheckBonus(statBlock: unknown, ability: AbilityKey, skill?:
   return from === null || to === null ? null : listed - from + to;
 }
 
-/** A creature's bonus to a check with its effects' numbers, or null where nothing gives one. `hiddenToo` false leaves out the effects only the GM knows of. */
-export async function checkBonus(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, { ability, skill }: HeldRequest['check'], hiddenToo: boolean): Promise<number | null> {
+/** A creature's bonus to a check with its effects' numbers, by its terms, or null where nothing gives one. `hiddenToo` false leaves out the effects only the GM knows of. */
+export async function checkBonus(campaignId: string, sheet: unknown, token: Token | null, row: { targetCharacterId: string | null; targetTokenId: string | null }, { ability, skill }: HeldRequest['check'], hiddenToo: boolean): Promise<Breakdown | null> {
   const applied = await effectsOn(campaignId, row, hiddenToo);
   const form = formOf(sheet);
   const mods = collectModifiers({ sheet, applied, mind: form?.mind });
-  const sum = (terms: ReadonlyArray<{ amount: number }>) => terms.reduce((total, t) => total + t.amount, 0);
   if (row.targetCharacterId && !form) {
     if (!sheetHas(sheet, nameOf(ability), skill && findSkill(skill)?.ability === ability ? skill : '')) return null;
     return skill
-      ? fifthEditionSkillBreakdown(sheet, skill, mods, ability).total
-      : sheetAbilityModifier(sheet, nameOf(ability)) + sum(checkTerms(sheet, ability, mods));
+      ? fifthEditionSkillBreakdown(sheet, skill, mods, ability)
+      : breakdown([abilityTermOf(nameOf(ability), sheetAbilityModifier(sheet, nameOf(ability))), ...checkTerms(sheet, ability, mods)]);
   }
   const view = form ? await formViewOf(sheet) : null;
   if (form && !view) return null;
@@ -157,7 +157,7 @@ export async function checkBonus(campaignId: string, sheet: unknown, token: Toke
   const targets: StatTarget[] = [...(skill ? [`skill.${skill}` as StatTarget] : []), `check.${ability}`, 'check.all'];
   // Half a proficiency a feature gives (Jack of All Trades) goes with the character into its form.
   const granted = view && !(skill && view.skills[skill]?.proficient) ? grantedProficiencyTerms({ what: 'skill', skill: skill ?? null, ability }, 'none', mods, sheet) : [];
-  return base + sum([...granted, ...statTerms(targets, mods, sheet ?? {})]);
+  return breakdown([{ label: 'Stat block', amount: base }, ...granted, ...statTerms(targets, mods, sheet ?? {})]);
 }
 
 // ── Who is asked, and who is told ──
@@ -348,6 +348,7 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   let expression: string;
   let floor: Awaited<ReturnType<typeof skillCheck>>['floor'];
+  let terms: RollTerm[] | undefined;
   if (check.kind === 'save') {
     const roller = await saveRoller(campaignId, row, check.ability, data.mode ? [{ label: 'Chosen', effect: data.mode === 'advantage' ? 'adv' : 'dis' }] : [], hiddenToo);
     if (roller?.mode.autoFail || roller?.mode.autoSuccess) return { ok: true, total: null, passes: !roller.mode.autoFail };
@@ -358,15 +359,19 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
       const bonus = blank ? data.bonus : roller.bonus;
       if (bonus === undefined) return missing;
       const kept = roller?.mode.mode === 'advantage' ? '2d20kh1' : roller?.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+      if (roller && !blank) terms = [...roller.terms, ...ruledTerms(roller.mode)];
       expression = roller ? `${kept}${roller.dice}${formatModifier(bonus + roller.mode.modifier)}` : `${d20}${formatModifier(bonus)}`;
     }
   } else if (typed) {
     expression = typedExpression(typed);
   } else {
-    const bonus = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo) ?? data.bonus;
+    const worked = await checkBonus(campaignId, character?.data, found?.token ?? null, row, check, hiddenToo);
+    const bonus = worked?.total ?? data.bonus;
     if (bonus === undefined) return missing;
     // The skill's name alone picks what a feature gives it; a plain ability check names none.
-    ({ expression, floor } = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${formatModifier(bonus)}`, hiddenToo));
+    const made = await skillCheck(campaignId, found?.token ?? { id: '', characterId, conditions: [] }, check.skill ?? '', check.ability, `${d20}${formatModifier(bonus)}`, hiddenToo);
+    ({ expression, floor } = made);
+    if (worked) terms = [...worked.terms, ...(made.terms ?? [])];
   }
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
   if (data.face !== undefined) expression = expression.replace(/^2d20k[hl]1/, '1d20');
@@ -375,6 +380,7 @@ async function rollFor(io: Server, actor: EconomyActor, held: HeldRequest, creat
   const readers = players.filter((userId) => userId !== actor.userId);
   const rolled = await rollForMember(io, actor, {
     expression,
+    terms: await termsReadBy(campaignId, actor, row, terms),
     characterName: character?.name ?? found!.token.name,
     purpose: `${held.label}${/^2d20kh/.test(expression) ? ' (Advantage)' : /^2d20kl/.test(expression) ? ' (Disadvantage)' : ''}${typed ? typedWords(typed) : ''}`,
     kind: check.kind === 'save' ? 'save' : 'check',

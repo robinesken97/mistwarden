@@ -210,6 +210,7 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
             onEdit={host.onEdit}
             onRoll={rollHandler}
             onRollForResult={host.onRollForResult}
+            rollTerms={host.rollTerms}
             {...actions.sheetProps}
             tokenId={shown.ref.tokenId}
             viewerId={user?.id}

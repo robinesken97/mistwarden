@@ -98,6 +98,7 @@ import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../ut
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { MISS_HITS } from '../utils/rules/effects/dice';
 import { soundDamageParts, typesOfDice, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
+import { soundRollTerms } from '../utils/rules/effects/rollTerms';
 import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -550,6 +551,9 @@ export async function rollForMember(
   const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
 
   const facts: StoredRollFacts = {};
+  // Judged by what was rolled: a granted die or an extra d20 keeps the bonus, a dice action rolls none.
+  const terms = soundRollTerms(parsed.data.terms, expression);
+  if (terms) facts.terms = terms;
   // The character the roll is made for, where its roller may spend for it (checked above).
   const madeFor = (rerollRefusal ? null : rerollsBy) ?? foretold?.characterId ?? dieAction?.characterId ?? extraD20?.characterId ?? grantedDie?.characterId ?? tokenSheet;
   // A combat event says itself whether its attack is a critical hit (services/combatEvents.ts).
@@ -714,7 +718,7 @@ export async function rollForMember(
       const reader = readerOf(s);
       if (reader.role === 'GM' || combat.audience(reader.userId, reader.role)) s.emit('dice.rolled', copyFor(reader));
     }
-  } else if (!realName && !wordsFor && (!namedTo || namedAll) && !facts.fight && !facts.critMin) {
+  } else if (!realName && !wordsFor && (!namedTo || namedAll) && !facts.fight && !facts.critMin && !facts.terms) {
     // Normal roll - broadcast to all campaign members, who all read the same of it
     io.to(roller.campaignId).emit('dice.rolled', copyFor({ userId: undefined, role: undefined }));
   } else {

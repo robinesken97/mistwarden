@@ -24,7 +24,7 @@ import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentratesOn, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels, type SpellAoE } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
@@ -496,10 +496,10 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const pressAt = (slotLevel: number | null): SpellPressInput => {
     const level = innate ? innate.level || null : slotLevel;
     // Whether they are down is asked of the creatures chosen there, not of the one selected on the map.
-    const [heal, healDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down)?.expression);
+    const [healed, healedDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down));
     return {
       spell, linked, slotLevel: level, characterLevel, sheet, mods, attackBonus: fifthEditionSpellAttackBonus(sheet), dc: fifthEditionSpellSaveDC(sheet), innate: !!innate,
-      ...(heal !== undefined && { heal, healDown }), targets: aimTargets,
+      ...(healed && { heal: healed.expression, healDown: healedDown?.expression, healTerms: [...(abilityKey && healed.abilityMod ? [abilityTermOf(abilityKey, healed.abilityMod)] : []), ...healed.terms] }), targets: aimTargets,
     };
   };
   /** What the cast would ask of the map; null where it is cast as without one. */

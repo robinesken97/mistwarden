@@ -177,6 +177,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The party's preview no longer looks through a villain's token.
 
 ### Changed (table windows and cards)
+- An opened roll in the log lists what its bonus is made of, a row each: the symbol, the name and the amount (WIS +1, Proficiency +2, Bless +3 with what the die showed), an attack under its hit and its damage. Only the one who rolled and the DM are sent the parts. The word "bonus" under a rolled die is gone, and no line runs down an opened attack.
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
 

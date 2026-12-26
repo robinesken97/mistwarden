@@ -15,6 +15,8 @@ const said = vi.hoisted(() => ({ viewerId: undefined as string | undefined, logL
 const rollDice = vi.fn();
 const sendChatMessage = vi.fn();
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({

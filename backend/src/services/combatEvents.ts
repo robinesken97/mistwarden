@@ -120,7 +120,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
@@ -130,7 +130,8 @@ import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } fro
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
-import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
+import { damageByType, MAX_PARTS, signedTerms } from '../utils/rules/effects/damageParts';
+import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
@@ -859,6 +860,7 @@ async function rollDamage(io: Server, asked: EventRoller, eventId: string, audie
     expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}${cast?.overchannel ? ` (${OVERCHANNEL}: most damage)` : ''}`, label: name,
     // The extra dice are the weapon's, so on its part (the first) only, as attacks.ts attackDamage puts them.
     ...(damage.parts && { damageParts: damage.parts.map((p, i) => ({ ...p, expression: twice(p.expression, i === 0 ? extra : 0) })) }),
+    ...(damage.terms && { terms: damage.terms.map((t) => (t.dice ? { ...t, dice: twice(t.dice) } : t)) }),
     // No `weapon` for the dice service: it would reroll every die of the roll, a rider's too (gripReroll keeps to the weapon's).
     ...(secret && { secret: true }),
   }, cast, reroll);
@@ -1324,7 +1326,7 @@ async function carryOut(
     return { ok: true };
   }
   const audience = await audiences(campaignId, event);
-  if (request.kind === 'heal' && !(await rollHealing(io, asked, event, request.heal.expression, audience.event, cast))) {
+  if (request.kind === 'heal' && !(await rollHealing(io, asked, event, request.heal, audience.event, cast))) {
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The healing could not be rolled');
   }
@@ -1455,10 +1457,10 @@ function badDice(expressions: readonly string[]): string | null {
 }
 
 /** Roll a heal request once for every target and settle it. An undead or a construct is given none by the server: most healing has no effect on one (SRD 5.1, Cure Wounds), a potion does, so it is the GM's to give by hand. */
-async function rollHealing(io: Server, asked: Asked, event: CombatEvent, expression: string, audience: CombatRoll['audience'], cast: CastDice | null): Promise<boolean> {
+async function rollHealing(io: Server, asked: Asked, event: CombatEvent, { expression, terms }: { expression: string; terms?: RollTerm[] }, audience: CombatRoll['audience'], cast: CastDice | null): Promise<boolean> {
   const named = labelOf(event.spell?.name);
   const roll = await rollFor(io, asked, event.id, audience, {
-    expression, kind: 'heal', purpose: named ? `${named} healing` : 'Healing', label: named ?? 'Healing', ...(event.secret && { secret: true }),
+    expression, terms, kind: 'heal', purpose: named ? `${named} healing` : 'Healing', label: named ?? 'Healing', ...(event.secret && { secret: true }),
   }, cast);
   if (!roll) return false;
   // Never below 0 ("1d4-5"), as damage.
@@ -1495,8 +1497,15 @@ async function resolveAttack(
   const close = hindered !== ruled && lanceTooClose(asked, token, request);
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
   const d20s = heavy || escapes || close || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  // The dice the server adds join the request's terms, in place of the one the asker's page put in for the same die (withEffectDice); one only the DM knows of is not named to a player.
+  const own = [...(request.roll.terms ?? [])];
+  for (const { dice: die } of dice) {
+    const at = own.findIndex((t) => t.dice === die);
+    if (at >= 0) own.splice(at, 1);
+  }
+  const terms = request.roll.terms && [...own, ...dice.filter((d) => d.from !== 'dm' || asked.member.role === 'GM').map((d) => ({ label: d.name, amount: 0, kind: 'effect' as const, dice: d.dice }))];
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
+    expression: withEffectDice(d20s, dice.map((d) => d.dice)), terms, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
   const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : [])];
@@ -1537,7 +1546,7 @@ async function resolveAttack(
     const weapon = request.weaponAttack;
     const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf({ ...weapon, damageType: request.damage.parts?.[0]?.type }, mods, actorSheet.data).count : 0;
     const hit: CombatHit = {
-      damage, traits, ...(weapon && { weaponAttack: weapon }), ...(request.knockOut && { knockOut: true as const }),
+      by: asked.member.userId, damage, traits, ...(weapon && { weaponAttack: weapon }), ...(request.knockOut && { knockOut: true as const }),
       ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
       ...(extra > 0 && { critDice: extra }), ...at,
     };
@@ -1573,7 +1582,8 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
     const row = counted.find((h) => h.effect.modifiers?.includes(m.modifier));
     const from = !row ? 'sheet' as const : row.hidden || row.effect.source.kind === 'area' ? 'dm' as const : 'table' as const;
     return { name: m.effectName, dice, from };
-  })).slice(0, EFFECT_DICE_MAX);
+    // The unnamed ones first: the log takes the last free die for each named one (rollEntry.ts sourced).
+  })).slice(0, EFFECT_DICE_MAX).sort((a, b) => Number(b.from === 'dm') - Number(a.from === 'dm'));
 }
 
 /**
@@ -3160,10 +3170,21 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   const token = table?.tokens.find((t) => t.id === target.creature.tokenId);
   if (!hit || !table || !token) return TARGET_GONE;
   const own = hit.damage.parts ?? [{ expression: hit.damage.expression, type: null }];
-  const damage = additions.length === 0 ? hit.damage : {
-    ...hit.damage,
+  // The asker's page made the terms: a player who rolls the damage of another's attack (a GM's from the player's sheet) is told none.
+  const { terms: made, ...plain } = hit.damage;
+  const terms = member.role === 'GM' || hit.by === member.userId ? made : undefined;
+  // What a rider adds under its name: its flat number, and each of its dice.
+  const riderTerms = (name: string, expression: string): RollTerm[] => {
+    const signed = signedTerms(expression) ?? [];
+    const flat = signed.reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
+    const source = sourceTerm({ kind: 'feature', name: termLabel(name) }, flat);
+    return [...(flat ? [source] : []), ...signed.flatMap(({ sign, term }) => (term.includes('d') ? [{ ...source, amount: 0, dice: `${sign < 0 ? '-' : ''}${term}` }] : []))];
+  };
+  const damage = {
+    ...plain,
+    ...(terms && { terms: [...terms, ...additions.flatMap((a) => riderTerms(a.name, a.expression))] }),
     expression: [hit.damage.expression, ...additions.map((a) => a.expression)].join('+'),
-    parts: [...own, ...additions.map(({ expression, type }) => ({ expression, type: type ?? own[0].type }))],
+    ...(additions.length > 0 && { parts: [...own, ...additions.map(({ expression, type }) => ({ expression, type: type ?? own[0].type }))] }),
   };
   if (additions.length > 0 && damage.parts!.length > MAX_PARTS) return `A damage roll has at most ${MAX_PARTS} parts`;
   const bad = badDice([damage.expression, ...(target.critical ? [critExpression(damage.expression, hit.critDice)] : [])]);

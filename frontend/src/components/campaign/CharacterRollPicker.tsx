@@ -23,6 +23,7 @@
 
 import { Select } from '@/components/ui/Select';
 import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
+import { useSheetRollTerms } from '@/components/sheet/useSheetRollTerms';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import type { TypedRoll } from '@/types';
 import type { HitDieRoll } from '@/utils/hitDice';
@@ -46,6 +47,7 @@ import {
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks, useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -78,9 +80,9 @@ interface CharacterRollPickerProps {
    *
    * Resolves whether the roll was made, when the host can tell, so a hit die
    * is spent only for a roll that was. A weapon's damage comes with its typed
-   * parts, for the host to send with the roll.
+   * parts, and a roll with what its bonus is made of, for the host to send with the roll.
    */
-  onRoll: (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
+  onRoll: (expression: string, purpose: string, characterName?: string, damageParts?: DamageRollPart[], terms?: RollTerm[]) => void | Promise<boolean>;
   /**
    * The name to file rolls under in place of the character's. The dice log
    * goes to the whole table, so a picker opened from an obscured token passes
@@ -211,6 +213,7 @@ export default function CharacterRollPicker({
   const onCharacter = useEffectsOfCharacter(shown?.id);
   const applied = useMemo(() => onCharacter.filter((e) => !e.hidden), [onCharacter]);
   const target = useAttackTarget(shown?.id);
+  const termsOf = useSheetRollTerms(shown);
   // Keyed by its content, so a list read again in the same state does not rebuild the rolls.
   const derivedKey = JSON.stringify(fifth ? (libraryLinked && libraryAttacks) || sheetDerivedAttacks(fifth, [], { applied, target }) : []);
   const rolls: CharacterRolls | null = useMemo(
@@ -319,7 +322,12 @@ export default function CharacterRollPicker({
     // A hit die is rolled by its spend, once (character.hitdice.spend with heal).
     const hitDiceIndex = opt.hitDiceIndex;
     if (hitDiceIndex !== undefined) onSpendHitDie?.(hitDiceIndex, { expression, purpose, characterName: publicName ?? character?.name });
-    else onRoll(expression, purpose, publicName ?? character?.name, ...(opt.damageParts ? [opt.damageParts] : []));
+    else {
+      const { terms } = termsOf(expression, purpose);
+      const name = publicName ?? character?.name;
+      if (terms) onRoll(expression, purpose, name, opt.damageParts, terms);
+      else onRoll(expression, purpose, name, ...(opt.damageParts ? [opt.damageParts] : []));
+    }
     onClose();
   };
 

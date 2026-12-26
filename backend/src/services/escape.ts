@@ -27,13 +27,13 @@ import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readEffects, type AbilityKey, type Effect } from '../utils/rules/effects/model';
 import { spendRefusal } from '../utils/featureSpend';
-import { ABILITY_LABELS, formatModifier } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, formatModifier, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import type { EffectEscape } from '../validators/effects';
 import type { Token } from '../websocket/shared';
 import { getState } from '../websocket/initiativeState';
 import { gmRoller, rollForMember, type DiceRoller } from './dice';
 import { playerController, skillCheck } from './effectClock';
-import { endEffect, inForce } from './effects';
+import { endEffect, inForce, termsReadBy } from './effects';
 import { memberSent, playersSeeing, sightAudience } from './forcedMove';
 import { resendInitiativeState } from './initiative';
 import { playersSeeNumbers } from './mapAreas';
@@ -89,28 +89,31 @@ export async function escapeEffect(io: Server, actor: EconomyActor, data: Effect
   return answer;
 }
 
+/** A check with its bonus and what the bonus is made of. */
+interface BestCheck { check: EscapeCheck; bonus: number; terms: BreakdownTerm[] }
+
 /** The best of `checks` for this creature by its bonus, the first where they tie; null where nothing gives one. `hiddenToo`: what only the DM knows of counts, in a roll the DMs alone read. */
-async function bestCheck(campaignId: string, token: Token, checks: readonly EscapeCheck[], hiddenToo: boolean): Promise<{ check: EscapeCheck; bonus: number } | null> {
+async function bestCheck(campaignId: string, token: Token, checks: readonly EscapeCheck[], hiddenToo: boolean): Promise<BestCheck | null> {
   const sheet = await tokenSheet(campaignId, token);
   const row = sheet ? { targetCharacterId: token.characterId!, targetTokenId: null } : { targetCharacterId: null, targetTokenId: token.id };
-  let best: { check: EscapeCheck; bonus: number } | null = null;
+  let best: BestCheck | null = null;
   for (const check of checks) {
-    const bonus = await checkBonus(campaignId, sheet, token, row, { kind: check.skill ? 'skill' : 'ability', ...check }, hiddenToo);
-    if (bonus !== null && (!best || bonus > best.bonus)) best = { check, bonus };
+    const worked = await checkBonus(campaignId, sheet, token, row, { kind: check.skill ? 'skill' : 'ability', ...check }, hiddenToo);
+    if (worked && (!best || worked.total > best.bonus)) best = { check, bonus: worked.total, terms: worked.terms };
   }
   return best;
 }
 
 /** One check, made and logged as a contest's is: it names its creature to those who are sent it, and to nobody else. `dmOnly`: for the DMs alone. */
-async function roll(io: Server, campaignId: string, roller: DiceRoller, { token, mapId }: Placed, { check, bonus }: { check: EscapeCheck; bonus: number }, words: { purpose: string; label?: string }, dmOnly: boolean, typed?: TypedRoll): Promise<Outcome<{ total: number }>> {
+async function roll(io: Server, campaignId: string, roller: DiceRoller, { token, mapId }: Placed, { check, bonus, terms }: BestCheck, words: { purpose: string; label?: string }, dmOnly: boolean, typed?: TypedRoll): Promise<Outcome<{ total: number }>> {
   const sight = dmOnly || token.visible === false ? null : await playersSeeing(campaignId, token.id);
   const kept = !!sight && !sight.every;
-  const { expression, floor } = typed ? { expression: typedExpression(typed), floor: undefined }
+  const { expression, floor, terms: added = [] } = typed ? { expression: typedExpression(typed) }
     : await skillCheck(campaignId, token, check.skill ?? '', check.ability, `1d20${formatModifier(bonus)}`, dmOnly);
   // Its reroll rules (Lucky), where the roller may use them.
   const ownRules = !!token.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules'));
   const rolled = await rollForMember(io, roller, {
-    expression, characterName: token.name, purpose: `${words.purpose}${typed ? typedWords(typed) : ''}`, kind: 'check', tokenId: token.id, mapId,
+    expression, terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, [...terms, ...added]), characterName: token.name, purpose: `${words.purpose}${typed ? typedWords(typed) : ''}`, kind: 'check', tokenId: token.id, mapId,
     ...(words.label && { label: words.label }),
     ...(ownRules && { characterId: token.characterId }),
     ...((kept || dmOnly) && { secret: true }),

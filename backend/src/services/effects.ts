@@ -63,6 +63,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { playerSource } from '../utils/afflictions';
 import { auraHolderOf } from '../utils/rules/effects/aura';
+import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -484,6 +485,22 @@ async function ownersOf(campaignId: string, rows: readonly ActiveEffect[]): Prom
   if (ids.length === 0) return new Map();
   const characters = await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, userId: true } });
   return new Map(characters.map((c) => [c.id, c.userId]));
+}
+
+/**
+ * The terms of a roll the server worked out (rules/effects/rollTerms.ts) as its roller may read them. A GM reads them all. A player
+ * reads those of their own character's sheet, and none at all where one is named after an effect on it that they are not told of
+ * (projectEffects): the roll then shows its total alone, as a stat block's does.
+ */
+export async function termsReadBy(campaignId: string, by: { userId: string; role?: string | null }, target: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, terms: RollTerm[] | undefined): Promise<RollTerm[] | undefined> {
+  if (!terms || by.role === 'GM') return terms;
+  if (!target.targetCharacterId || !(await prisma.character.findFirst({ where: { id: target.targetCharacterId, campaignId, userId: by.userId }, select: { id: true } }))) return undefined;
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: target.targetCharacterId } });
+  if (rows.length === 0) return terms;
+  const [seen, owners] = await Promise.all([seenBy(campaignId, [{ userId: by.userId, role: 'PLAYER' }]), ownersOf(campaignId, rows)]);
+  const told = new Map(projectEffects(rows, { isGm: false, role: 'PLAYER', userId: by.userId }, seen.get(by.userId) ?? null, owners).map((v) => [v.id, v.effect.source.name]));
+  const unnamed = new Set(rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((e) => e.source.name).filter((name) => told.get(row.id) !== name)));
+  return terms.some((t) => unnamed.has(t.label)) ? undefined : terms;
 }
 
 /** The LevelRule of each of these readers for these rows, read once. */

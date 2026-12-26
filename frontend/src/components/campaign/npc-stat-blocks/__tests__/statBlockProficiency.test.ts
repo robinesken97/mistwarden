@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { NpcStatBlock } from '@/types';
 import {
   changeAbilitiesOrRating,
+  creatureRollTerms,
   formatSaveList,
   formatSkillList,
   getProficiencyBonus,
@@ -306,5 +307,24 @@ describe('formatSaveList and formatSkillList', () => {
 
   it('prints a save it does not know as written, uncut', () => {
     expect(formatSaveList({ fortitude: 5 })).toBe('Fortitude +5');
+  });
+});
+
+describe('creatureRollTerms', () => {
+  const of = (statBlock: NpcStatBlock, expression: string, purpose: string, characterId?: string) =>
+    creatureRollTerms({ statBlock, characterId } as never, expression, purpose)?.map((t) => `${t.label} ${t.amount}`);
+
+  it('names what a creature\'s check, save and initiative are made of', () => {
+    const proficient = setProficiencyLevel(commoner, 'skills', 'perception', 'proficient');
+    expect(of(proficient, '1d20+4', 'Perception Check')).toEqual(['Wisdom 2', 'Proficiency 2']);
+    expect(of(commoner, '1d20+2', 'Wisdom Save')).toEqual(['Wisdom 2']);
+    expect(of(goblin, '1d20+2', 'Initiative')).toEqual(['Dexterity 2']);
+  });
+
+  it('says nothing of a bonus set by hand, another number, an attack, or a character\'s token', () => {
+    expect(of({ ...goblin, skills: { stealth: 9 } }, '1d20+9', 'Stealth Check')).toBeUndefined();
+    expect(of(goblin, '1d20+5', 'Initiative')).toBeUndefined();
+    expect(of(goblin, '1d20+4', 'Scimitar Attack')).toBeUndefined();
+    expect(of(goblin, '1d20+2', 'Initiative', 'char-1')).toBeUndefined();
   });
 });

@@ -9,7 +9,8 @@ import { srdWeaponByName } from './rules/effects/attacks';
 import { mappingKeyParts, srdMappingByName } from './rules/effects/srdFeatures';
 
 /** The library's item symbols (components/ui/ItemKindIcon draws them). */
-export type ItemKindSymbol = 'weapon' | 'bow' | 'armor' | 'wondrous' | 'shield' | 'potion' | 'scroll' | 'ring' | 'rod' | 'staff' | 'wand' | 'gear' | 'tool' | 'mount' | 'vehicle' | 'trade' | 'condition';
+export const ITEM_KIND_SYMBOLS = ['weapon', 'bow', 'armor', 'wondrous', 'shield', 'potion', 'scroll', 'ring', 'rod', 'staff', 'wand', 'gear', 'tool', 'mount', 'vehicle', 'trade', 'condition'] as const;
+export type ItemKindSymbol = (typeof ITEM_KIND_SYMBOLS)[number];
 
 /**
  * The library symbol of an item by its name: armor and shield and weapons by the SRD tables, a ring, rod, staff, wand, potion and scroll by their
