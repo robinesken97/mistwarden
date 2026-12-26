@@ -113,3 +113,10 @@ describe('a mapping that gives proficiencies', () => {
     expect(featureMappingSchema.safeParse({ grants: [{ what: 'spell', give: ['x'] }] }).success).toBe(false);
   });
 });
+
+describe('a healing that works once per creature', () => {
+  it('is of one creature, never shared out among several', () => {
+    const ok = (more: object) => featureMappingSchema.safeParse({ effects: [{ name: 'Test Balm', source: { kind: 'feature', name: 'Test Balm' }, modifiers: [{ kind: 'heal', points: 'pool', action: 'action', ...more }] }] }).success;
+    expect([ok({ to: 'one', oncePerTarget: 'long' }), ok({ to: 'several' }), ok({ to: 'several', oncePerTarget: 'long' })]).toEqual([true, true, false]);
+  });
+});

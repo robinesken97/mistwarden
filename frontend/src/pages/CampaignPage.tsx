@@ -13,6 +13,7 @@
 // ============================================
 
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import CreatureConcentrationNotices from '@/components/campaign/CreatureConcentrationNotices';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { TableTriggerPrompts } from '@/components/campaign/map/TriggerPrompts';
@@ -372,6 +373,8 @@ function CampaignPageContent() {
       {/* A character of this user's: the death save prompt on its turn at 0 hit points, a concentration save owed; with no sheet open */}
       <TableNoticeHost />
       {user && <TableCharacterNotices userId={user.id} mine={myCharacterIds} isGm={userRole === 'GM'} />}
+      {/* A creature's concentration save, asked of the DM */}
+      {userRole === 'GM' && <CreatureConcentrationNotices />}
       {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} automation={campaign?.automation} />}
       {/* p10: a creature stepped on a trigger: the DM's card, Resolve or Skip */}
       {userRole === 'GM' && <TableTriggerPrompts />}

@@ -1,4 +1,5 @@
 // Added for Mistwarden on 2026-12-12.
+import type { TypedRoll } from '@/types';
 import type { DamageType, Effect } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 
@@ -8,6 +9,8 @@ import type { PartDefense } from '@/utils/rules/effects/res';
  * left of its rounds. The GM's copy also says where it came from.
  */
 /** `effect.escape`: whether the creature is free, and the check's total against its `dc` (none for a grapple's contest). `local`: no answer came, so it may have been rolled. */
+/** What the server would roll for a check thrown by hand (`ask`): nothing is rolled or spent. `floor`: a lower d20 counts as this. */
+export type AskedThrow = { ok: true; expression: string; floor?: number; purpose?: string } | { ok: false; error: string; local?: true };
 export type EscapeAck = { ok: true; free: boolean; total: number; dc?: number; warning?: string } | { ok: false; error: string; local?: true };
 
 export interface EffectView {
@@ -121,7 +124,7 @@ export type EffectMarkAck = { ok: true; markTargetId: string } | { ok: false; er
 /** `effect.dispel`'s answer (backend services/effectDispel.ts): whether it ended, and the check where one was rolled, its `dc` only to who is told the spell's level. */
 export type EffectDispelAck = { ok: true; ended: boolean; check?: { dc?: number; total: number; bonus: number } } | { ok: false; error: string };
 /** `effect.dispel`: Dispel Magic on one effect, with a slot of 3rd to 9th level, from a caster's sheet. */
-export interface EffectDispelRequest { id: string; slotLevel: number; casterCharacterId?: string; spellLevel?: number; checkBonus?: number; /** The caster's sheet spent the slot already (Dispel Magic cast from its spell list): nothing more is spent. */ slotSpent?: boolean }
+export interface EffectDispelRequest { id: string; slotLevel: number; casterCharacterId?: string; spellLevel?: number; checkBonus?: number; /** The caster's sheet spent the slot already (Dispel Magic cast from its spell list): nothing more is spent. */ slotSpent?: boolean; /** The check thrown by hand, used where one is needed. */ typed?: TypedRoll }
 
 /**
  * `token.damage` (GM only): one typed hit on a token without a sheet. One part per damage type

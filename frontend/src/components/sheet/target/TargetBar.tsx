@@ -175,7 +175,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
                 </Select>
               )}
               {/* Beside the level there is room for one button: the way without a target goes once a creature is marked. */}
-              {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
+              {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>{choice.withoutWord ?? 'Without target'}</Button>}
               {(need.kind === 'several' || need.kind === 'rays') && (!levels || marks.length > 0) && (
                 <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
                   {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
@@ -295,9 +295,10 @@ const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || 
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
   // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
   const now = core && menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
-  // With no slot left to list, a smite that is on (its slot taken off by hand) asks its kind alone and spends nothing.
-  const noSlot = !!now && !now.slotLevels.length;
-  const ask: HitAsk | undefined = now && (!noSlot || (!!now.rider.versus && !!kept?.picked && !kept.picked.spend)) ? { ...kept, option: now } : undefined;
+  // With no slot to take, a smite that is on (its slot taken off by hand, or spent with real dice) asks its kind alone and spends nothing.
+  const settled = !!kept?.picked?.spend && !!core?.data.riderUses?.some((u) => u.id === kept.picked!.id);
+  const noSlot = !!now && (settled || !now.slotLevels.length);
+  const ask: HitAsk | undefined = now && (!noSlot || (!!now.rider.versus && !!kept?.picked && (settled || !kept.picked.spend))) ? { ...kept, option: now } : undefined;
   const socket = useOptionalWebSocket()?.socket;
   const [level, setLevel] = useState<number | undefined>(() => ask && (noSlot || ask.option.slotLevels.includes(ask.picked?.level ?? -1) ? ask.picked!.level : ask.option.slotLevel));
   const [yes, setYes] = useState(false);

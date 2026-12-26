@@ -20,7 +20,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { endSheetConcentration } from '../../services/sheetConcentration';
+import { endConcentrationOf } from '../../services/concentration';
 import { takeOffCondition } from '../../services/effectConditions';
 import { onTurnChange } from '../../services/effectClock';
 import { getSocketInstance } from '../utils';
@@ -255,7 +255,7 @@ describe('the last effect of the spell ends', () => {
 
   it('ended from the sheet and by the effect at once: once, no error', async () => {
     const id = await row();
-    const [answer, fromSheet] = await Promise.all([end(gm, id), endSheetConcentration(campaignId, caster, (data) => !!(data as { concentration?: unknown }).concentration)]);
+    const [answer, fromSheet] = await Promise.all([end(gm, id), endConcentrationOf(campaignId, { characterId: caster }, (data) => !!(data as { concentration?: unknown }).concentration)]);
     expect(answer.ok || (answer as { error?: string }).error === 'Effect not found').toBe(true);
     expect(fromSheet.character.id).toBe(caster);
     expect(await storedSpell()).toBeNull();

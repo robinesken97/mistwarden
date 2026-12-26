@@ -246,9 +246,12 @@ export function stateId(affliction: Affliction, state: AfflictionState): string 
   return [`${PREFIX}${affliction.id}`, ...parts, ...(state.incubating ? ['i'] : []), ...(state.deep ? ['deep'] : []), ...(state.sense ? [state.sense] : [])].join(';');
 }
 
-/** An effect's source as a player is sent it: without the state an affliction keeps in its id (a DC, an incubation, a d100). */
+/** Ids that name tokens for the server alone: services/effects.ts NAMED and services/oncePerTarget.ts MARK. */
+const TOLD_NOBODY = [PREFIX, 'named:', 'once:'];
+
+/** An effect's source as a player is sent it: without the state an affliction keeps in its id (a DC, an incubation, a d100), or the names a creature had. */
 export function playerSource<T extends { id?: string }>(source: T): T {
-  if (!source.id?.startsWith(PREFIX)) return source;
+  if (!TOLD_NOBODY.some((prefix) => source.id?.startsWith(prefix))) return source;
   const { id: _state, ...shown } = source;
   return shown as T;
 }

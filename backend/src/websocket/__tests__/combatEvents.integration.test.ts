@@ -750,6 +750,21 @@ describe('a save with an area', () => {
     const shape = ({ outcome, damage }: { outcome?: unknown; damage?: unknown }) => ({ outcome, damage });
     beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } }); });
 
+    it('sends its roller the d20 to throw by ability, after a reload too: kept low for a condition, less 2024 exhaustion, nothing only the GMs know', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { areaHit: 'centre', exhaustion: '2024-stacking' } } });
+      await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), conditions: ['restrained'], exhaustionLevel: 2 }) } });
+      const prompt = () => heard.alice.filter(([e]) => e === 'combat.save.prompt').map(([, p]) => p as { eventId: string; d20?: object });
+      const eventId = await asked({ abilities: ['str', 'dex'] });
+      await until(() => prompt().length > 0, 'the prompt');
+      const d20 = { str: { modifier: -4 }, dex: { mode: 'disadvantage', modifier: -4 } };
+      expect(prompt().at(-1)).toMatchObject({ eventId });
+      expect(prompt().at(-1)!.d20).toEqual(d20);
+      heard.alice = [];
+      sockets.alice.emit('reactions.request_state');
+      await until(() => prompt().some((p) => p.eventId === eventId), 'the prompt again');
+      expect(prompt().find((p) => p.eventId === eventId)!.d20).toEqual(d20);
+    });
+
     it.each([[15, 'success'], [14, 'fail']])('a total of %s is a %s, as a roll of it', async (total, outcome) => {
       const rolled = (await result({ choice: 'face', face: total })).target;
       const { target } = await result({ choice: 'typed', total });
@@ -773,14 +788,19 @@ describe('a save with an area', () => {
       expect(typed).toEqual((await result({ choice: 'roll' })).target);
     });
 
-    it('is refused for another\'s creature, to a spectator, twice, out of range and where the app rolls', async () => {
+    it('is taken where the app rolls its dice too, and marked as typed', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'app' } } });
+      const { target } = await result({ choice: 'typed', total: 15 });
+      expect(target).toMatchObject({ outcome: 'success', roll: { total: 15, face: null } });
+      expect((await prisma.diceRoll.findUniqueOrThrow({ where: { id: target.roll!.rollId! } })).purpose).toMatch(/ \(typed\)$/);
+    });
+
+    it('is refused for another\'s creature, to a spectator, twice and out of range', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'app' } } });
       const eventId = await asked();
       const answer = { eventId, tokenId: 'pc', choice: 'typed', total: 15 };
       for (const who of ['bob', 'carl', 'spec'] as const) expect(await ask(who, 'combat.save', answer)).toMatchObject({ ok: false });
       for (const bad of [{ total: 100 }, { total: -21 }, { total: 1.5 }, { total: 15, natural: 2 }, { total: undefined }]) expect(await ask('alice', 'combat.save', { ...answer, ...bad })).toMatchObject({ ok: false });
-      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'app' } } });
-      expect(await ask('alice', 'combat.save', answer)).toEqual({ ok: false, error: FACE_REFUSAL });
-      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } });
       expect(last('gm', eventId)!.targets[0]).toMatchObject({ pending: true });
       expect(await ask('alice', 'combat.save', answer)).toEqual({ ok: true });
       expect(await ask('alice', 'combat.save', answer)).toEqual({ ok: false, error: 'That save is answered already' });

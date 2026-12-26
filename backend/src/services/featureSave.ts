@@ -40,8 +40,8 @@ import { sideOf } from './areaZones';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { sheetOf, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { endRows, inForce, sendEffectsState } from './effects';
-import { markUsedOn, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
+import { NAMED, endRows, inForce, sendEffectsState } from './effects';
+import { markUsedOn, toldOf, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { inLineOfSight } from './stealth';
 import { sheetReadByAll } from './sheetHp';
 import { formOf } from './transform';
@@ -67,8 +67,10 @@ export interface FeatureAsk {
   /** What the DM is told instead of being refused. */
   warnings: string[];
   leftOutBy: (token: Token) => Promise<CombatTarget['leftOut'] | null>;
-  /** Marks were left on the creatures for the DM, and what the DM alone is to know of them. */
-  once?: { tellGm: string | null };
+  /** Marks are left on the creature for the DM (services/oncePerTarget.ts). */
+  marks: boolean;
+  /** What the DM alone is to know: the player used it on this creature before, naming it another way. */
+  tellGm: string | null;
   /** A failure takes the creature to 0 hit points. */
   toZero?: true;
   /** What the use ended is over: its mark. Once the use is written. */
@@ -106,7 +108,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
   const others = named.filter((t) => t.id !== actor.id);
   let area: CombatArea | undefined;
   let extending = false;
-  /** Used before through another token of the creature: the DM's to know (services/oncePerTarget.ts). */
+  /** Used before on the creature named another way: the DM's to know (services/oncePerTarget.ts). */
   let tellGm: string | null = null;
   if (reach.shape === 'one') {
     if (place) return refuse(`${name} is used against one creature: it has no area`);
@@ -115,14 +117,18 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
     extending = attack.condition?.extend === true && await holdsCondition(campaignId, character.id, target, name, gm);
     if (!extending) {
       const feet = tokenDistanceFt(actor, target, map);
-      const bears = !attack.marked || (await rowsFrom(campaignId, character.id, target, name)).some((row) => gm || !row.hidden);
-      const refused = (!bears && against(NOT_SET(name))) || (!attack.marked && feet > reach.feet && against(`${name} reaches ${reach.feet} feet, and the target is ${feet} feet away`))
-        || (attack.immuneRounds && await isSafe(campaignId, character.id, actor, target, name) && against(`The target succeeded against ${name}: it cannot be used on it again yet`));
+      const bears = !attack.marked || await isMarked(member, character.id, target, name);
+      const refused = (!bears && against(NOT_SET(name))) || (!attack.marked && feet > reach.feet && against(`${name} reaches ${reach.feet} feet, and the target is ${feet} feet away`)) || null;
       if (refused) return refused;
+      const safe = attack.immuneRounds ? await isSafe(member, character.id, actor, target, name) : null;
+      const stillSafe = `The target succeeded against ${name}: it cannot be used on it again yet`;
+      const refusedSafe = safe && (safe === 'known' || gm) && against(stillSafe);
+      if (refusedSafe) return refusedSafe;
+      if (safe === 'unknown' && !gm) tellGm = stillSafe;
       const before = attack.oncePerTarget && await usedOnBefore(campaignId, character.id, name, onceTarget(target), member);
       const again = before && (before === 'known' || gm) && against(usedOnceText(name, attack.oncePerTarget!));
       if (again) return again;
-      if (before === 'unknown' && !gm) tellGm = usedOnceText(name, attack.oncePerTarget!);
+      if (before === 'unknown' && !gm) tellGm = [tellGm, usedOnceText(name, attack.oncePerTarget!)].filter(Boolean).join('. ');
     }
   } else {
     const about = reach.shape === 'sphere' && reach.range === undefined;
@@ -167,7 +173,7 @@ export async function askOfFeature(member: CombatMember, sent: CombatSaveRequest
       ...(dice && { damage: { expression: dice, parts: [{ expression: dice, type }] } }),
     },
     named: others, notOn: reach.shape === 'sphere' && reach.range !== undefined ? null : actor.id,
-    name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, ...(attack.oncePerTarget && { once: { tellGm } }),
+    name, effect: saveAttackEffect(name, facts), immunity: saveAttackImmunity(name, attack), extends: extending, slot: attack.action, warnings, marks: !!attack.oncePerTarget, tellGm,
     ...(attack.toZero && { toZero: true as const }),
     ...(attack.marked && { after: async () => {
       if (ended.length === 0) return;
@@ -200,31 +206,66 @@ const onceTarget = (token: Token): OnceTarget => ({ characterId: token.character
 
 /** The rows on a creature that this user's feature put there, by the effect's name. */
 const rowsFrom = (campaignId: string, userId: string, target: Token, effectName: string) => prisma.activeEffect.findMany({
-  where: { ...inForce(campaignId), ...markOf(userId, target, effectName) }, select: { hidden: true },
+  where: { ...inForce(campaignId), ...markOf(userId, target, effectName) }, select: { hidden: true, effect: true },
 });
 const markOf = (userId: string, target: Token, effectName: string): Prisma.ActiveEffectWhereInput => ({
   sourceCharacterId: userId, ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }),
   AND: [{ effect: { path: ['name'], equals: effectName } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }],
 });
+/**
+ * Whether this user's feature left its mark on the creature, as the asker may know: for a player only where they may be told that it is
+ * the creature they named then (oncePerTarget.ts toldOf), and no mark that is hidden.
+ */
+async function isMarked(member: CombatMember, userId: string, target: Token, name: string): Promise<boolean> {
+  const rows = await rowsFrom(member.campaignId, userId, target, name);
+  if (member.role === 'GM') return rows.length > 0;
+  const shown = rows.filter((row) => !row.hidden);
+  return shown.length > 0 && (await toldOf(member.campaignId, onceTarget(target), shown.flatMap((row) => namedIn(row.effect)), member)) === 'known';
+}
 const NOT_SET = (name: string) => `${name} is not set in that creature`;
 
 /** Whether the creature has the condition from this user already, as the asker may know. */
 const holdsCondition = async (campaignId: string, userId: string, target: Token, name: string, gm: boolean): Promise<boolean> =>
   (await rowsFrom(campaignId, userId, target, name)).some((row) => gm || !row.hidden);
 
-/** Whether the creature succeeded against this user's feature and is safe from it still: the row that says so, or an event that waits for the DM to put it on. */
-async function isSafe(campaignId: string, userId: string, actor: Token, target: Token, name: string): Promise<boolean> {
+/** The most ways of naming one creature an immunity keeps. */
+const NAMED_MAX = 8;
+const namedIn = (effect: unknown): string[] => {
+  const id = (effect as Effect | null)?.source?.id;
+  return typeof id === 'string' && id.startsWith(NAMED) ? id.slice(NAMED.length).split(' ').filter(Boolean) : [];
+};
+
+/**
+ * The immunity a success leaves on a creature with a sheet, with the token it was named by, and those of the immunity it takes
+ * the place of: `isSafe` tells a player of it only where they may know that it is the same creature.
+ */
+export async function immunityNamed(campaignId: string, userId: string | null | undefined, target: { tokenId: string; characterId?: string | null }, immunity: Effect): Promise<Effect> {
+  const before = userId ? await rowsFrom(campaignId, userId, { id: target.tokenId, characterId: target.characterId } as Token, immunity.name) : [];
+  const refs = [...new Set([target.tokenId, ...before.flatMap((row) => namedIn(row.effect))])].slice(0, NAMED_MAX);
+  return { ...immunity, source: { ...immunity.source, id: NAMED + refs.join(' ') } };
+}
+
+/**
+ * Whether the creature succeeded against this user's feature and is safe from it still: the row that says so, or an event that
+ * waits for the DM to put it on. `known` where the asker may be told, `unknown` where they named it another way then (oncePerTarget.ts).
+ */
+async function isSafe(member: CombatMember, userId: string, actor: Token, target: Token, name: string): Promise<'known' | 'unknown' | null> {
+  const { campaignId } = member;
   const mark = saveAttackImmunity(name, { immuneRounds: 1 } as FeatureSaveAttack)!.name;
-  if ((await rowsFrom(campaignId, userId, target, mark)).length > 0) return true;
+  const rows = await rowsFrom(campaignId, userId, target, mark);
   // shortcut: the newest 50 events that wait; one buried deeper no longer counts until it is applied.
   const waiting = await prisma.combatEvent.findMany({
     where: { campaignId, AND: [{ data: { path: ['stage'], equals: 'resolved' } }, { data: { path: ['feature', 'name'], equals: name } }] },
     select: { data: true }, orderBy: { createdAt: 'desc' }, take: 50,
   });
-  return waiting.some(({ data }) => {
+  const inEvents = waiting.flatMap(({ data }) => {
     const event = data as unknown as CombatEvent;
-    return event.actor?.tokenId === actor.id && event.targets.some((t) => t.creature.tokenId === target.id && t.consequences?.some((c) => c.kind === 'effect' && c.name === mark));
+    if (event.actor?.tokenId !== actor.id) return [];
+    return event.targets.filter((t) => (t.creature.tokenId === target.id || (!!target.characterId && t.creature.characterId === target.characterId))
+      && t.consequences?.some((c) => c.kind === 'effect' && c.name === mark)).map((t) => t.creature.tokenId);
   });
+  if (rows.length === 0 && inEvents.length === 0) return null;
+  return toldOf(campaignId, onceTarget(target), [...rows.flatMap((row) => namedIn(row.effect)), ...inEvents], member);
 }
 
 /** Why the feature does not work on this creature, or null: decided on what the server knows, whatever the asker does. */

@@ -383,7 +383,7 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
  * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
  * (Stillness of Mind), and costs nothing but its action where it heals nothing; `'spell'`: it ends one spell on the creature
- * (Cleansing Touch), for a use. `oncePerTarget`: once per creature until it rests.
+ * (Cleansing Touch), for a use. `oncePerTarget`, for one creature: once until it rests.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;

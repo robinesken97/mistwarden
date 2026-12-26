@@ -4,6 +4,10 @@
  * lists it, and what of it the server's checks accept. What happens at the table: websocket/__tests__/classFeaturesHigh.integration.test.ts.
  */
 import { collectModifiers, SRD_FEATURES, type Effect } from '../effects';
+import { collectTriggers, switchableStates } from '../effects/evaluate';
+import { auraGrantEffect } from '../effects/aura';
+import { saveAttackFacts, saveAttackOf } from '../effects/saveAttack';
+import { triggerFollowUps } from '../../hitFollowUps';
 import { bonusActionMoves } from '../effects/bonusAttacks';
 import { attackOptions } from '../effects/attacks';
 import { pickChoice, unpickChoice } from '../effects/choices';
@@ -27,6 +31,8 @@ it.each([
   'class:barbarian:relentless rage', 'class:ranger:vanish', 'subclass:path of the berserker:retaliation', 'subclass:hunter:uncanny dodge',
   'subclass:hunter:whirlwind attack', 'subclass:hunter:volley', 'subclass:oath of devotion:purity of spirit', 'subclass:oath of devotion:holy nimbus',
   'subclass:*:hurl through hell', 'subclass:*:fiendish resilience', 'class:paladin:cleansing touch',
+  "subclass:circle of the land:nature's sanctuary", 'subclass:way of the open hand:tranquility', 'subclass:way of the open hand:quivering palm',
+  'subclass:draconic bloodline:draconic presence', 'subclass:hunter:stand against the tide',
 ])('%s is data the server takes from an instance too', (key) => {
   for (const effect of SRD_FEATURES[key].effects!) expect(effectSchema.safeParse(effect)).toMatchObject({ success: true });
 });
@@ -117,4 +123,38 @@ it('Cleansing Touch costs one of its uses, and heals nothing', () => {
   if ('problem' in once) throw new Error(once.problem);
   expect(once.features[0].uses?.used).toBe(4);
   expect(healSpent(once.features, 0, heal, 0, data)).toEqual({ problem: 'No uses of Cleansing Touch left' });
+});
+
+describe('states and saves of the highest levels', () => {
+  const kept = (data: unknown, kind: string) => mods(data).filter(({ modifier }) => modifier.kind === kind).map(({ modifier }) => modifier);
+  it('Tranquility wards only while it is on', () => {
+    const monk = sheet('Monk', 11, { featuresAndTraits: listed('Tranquility') });
+    expect(kept(monk, 'ward')).toEqual([]);
+    const [{ effect }] = switchableStates(monk);
+    expect(effect).toMatchObject({ duration: { until: 'long' }, inState: { key: 'tranquility', ends: ['harming'] } });
+    expect(mods(monk, effect).filter(({ modifier }) => modifier.kind === 'ward')).toHaveLength(1);
+  });
+  it('Draconic Presence is one state for awe and one for fear, each for 5 points and held by concentration', () => {
+    const sorcerer = sheet('Sorcerer', 18, { featuresAndTraits: listed('Draconic Presence') });
+    expect(switchableStates(sorcerer)).toMatchObject(['Awe', 'Fear'].map((word) => ({ name: `Draconic Presence (${word})`, cost: { amount: 5 }, effect: { concentration: true, duration: { rounds: 10 } } })));
+  });
+  it('the save of its aura has the DC of the sorcerer\'s spells, as a number', () => {
+    const [aura] = SRD_FEATURES['subclass:draconic bloodline:draconic presence'].effects![1].modifiers;
+    if (aura.kind !== 'aura' || !('grants' in aura)) throw new Error('no aura');
+    // 8 + proficiency 5 + Charisma 4.
+    expect(auraGrantEffect(aura.grants, sheet('Sorcerer', 18, { spellcasting: { ability: 'charisma', slots: {}, spells: [] } }))).toMatchObject({ harmful: true, hooks: [{ at: 'turnStart', of: 'target', action: { auraSave: { ability: 'wis', dc: 17, gives: 'frightened', immuneRounds: 14400 } } }] });
+  });
+  it('Quivering Palm asks a Constitution save of the marked creature, and its mark lasts a day for each monk level alone', () => {
+    const monk = sheet('Monk', 17, { classes: [{ name: 'Monk', level: 17, subclass: 'Way of the Open Hand' }, { name: 'Fighter', level: 3 }], level: 20, featuresAndTraits: listed('Quivering Palm') });
+    const attack = saveAttackOf(monk, { name: 'Quivering Palm' })!;
+    expect(saveAttackFacts(monk, attack)).toMatchObject({ ability: 'con', dc: 15, dice: '10d10', type: 'necrotic', attack: { marked: true, toZero: true } });
+    const plans = (weapon: string) => triggerFollowUps(collectTriggers({ sheet: monk }, 'hit'), monk, weapon, true).filter((p) => p.name === 'Quivering Palm');
+    expect(plans('Unarmed Strike')).toMatchObject([{ mark: true, cost: { amount: 3 }, effect: { duration: { rounds: 17 * 14400 } } }]);
+    expect(plans('Quarterstaff')).toEqual([]);
+  });
+  it('Stand Against the Tide answers a melee attack that misses, once however it is listed', () => {
+    const data = sheet('Ranger', 15, { featuresAndTraits: listed("Superior Hunter's Defense: Stand Against the Tide", 'Stand Against the Tide') });
+    expect(reactionOptions(data, 'missed')).toMatchObject([{ name: 'Stand Against the Tide', hook: { do: 'redirect', attack: 'melee' } }]);
+    expect(reactionOptions(data, 'hit')).toEqual([]);
+  });
 });

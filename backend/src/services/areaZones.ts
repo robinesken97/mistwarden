@@ -185,6 +185,9 @@ export function sideOf(t: Pick<Token, 'type' | 'disposition' | 'characterId'>): 
   return t.disposition ?? 'hostile';
 }
 
+/** Whether two creatures are enemies: on two sides, or one of them marked hostile and the other not. A sheet alone puts a creature on the party's side (sideOf), the DM's own among them. */
+export const areFoes = (a: Token, b: Token): boolean => sideOf(a) !== sideOf(b) || (a.type !== 'player' && a.disposition === 'hostile') !== (b.type !== 'player' && b.disposition === 'hostile');
+
 /**
  * Whether the area acts on this token: Aura of Protection on its creature's side, a generic aura as its `reach` says (effects/aura.ts
  * auraReaches), an area that follows a creature on all but that side, any other on everyone. An object is hit only by damage that is no aura's, and only

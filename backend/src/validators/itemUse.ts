@@ -44,6 +44,8 @@ export type ChargesCast = z.infer<typeof ChargesCastSchema>;
  * rolls the ability check (d20 + the spellcasting ability modifier) in `mode`; `onClassList` is the GM's word where the
  * library does not say which lists hold the spell. `roll` files the check's roll; without it the server's own rule decides.
  * `typed`: the check as the reader rolled it with real dice, in place of the server's d20; left unused where no check is needed.
+ * `byHand`: the reader rolls real dice, so where a check is needed and none is typed nothing is rolled and the scroll stays:
+ * the answer is outcome 'check' with its DC.
  */
 export const ScrollReadSchema = z.object({
   characterId: id,
@@ -52,6 +54,7 @@ export const ScrollReadSchema = z.object({
   mode: z.enum(['normal', 'advantage', 'disadvantage']).optional(),
   onClassList: z.boolean().optional(),
   typed: TypedRollSchema.optional(),
+  byHand: z.boolean().optional(),
   // How the page files its rolls (name shown, token, secret), as `character.hitdice.spend` carries it: the check is logged so.
   roll: z.object({ characterName: name.optional(), tokenId: id.optional(), mapId: id.optional(), secret: z.boolean().optional() }).strict().optional(),
 }).strict();

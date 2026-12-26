@@ -19,6 +19,24 @@ type Entry = { name: string; description: string };
 type Ref = { list: EntryList; name: string; key: string };
 type Count = { max: number; used: number; left: number };
 
+/** A spell of a creature's list, its name lowercased as the server keeps it. */
+export interface CreatureSpell { name: string; note?: string; beforeCombat?: true }
+
+/** One of its spellcasting traits with what is left of it; `slots` null: cantrips. */
+export interface CreatureCasting {
+  trait: string;
+  innate: boolean;
+  ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
+  saveDc: number | null;
+  attackBonus: number | null;
+  casterLevel: number | null;
+  atWill: CreatureSpell[];
+  levels: Array<{ level: number; spells: CreatureSpell[]; slots: Count | null }>;
+  perDay: Array<CreatureSpell & Count>;
+  /** Set where the trait's name counts the uses: one counter for its spells. */
+  dailyKey?: string;
+}
+
 /** The creature as `token.creature.get` and `.state` send it (backend utils/creatureState.ts, the fields used here). */
 export interface CreatureView {
   recharge: Array<Ref & { recharge: { min: number } | { rest: 'short' | 'long' }; ready: boolean; rolled?: number }>;
@@ -28,6 +46,9 @@ export interface CreatureView {
   multiattack: { text: string; steps: Array<{ kind: 'use' | 'attack'; count: number; label: string; action: string | null }> } | null;
   /** `current` null: its true form. `unusable`: the entries it cannot use as it is now. */
   form: { current: string | null; options: Array<{ name: string; size: string | null }>; noActions: boolean; unusable: Array<{ list: EntryList; name: string }> } | null;
+  spellcasting?: CreatureCasting[];
+  /** Spellcasting traits the server could not read. */
+  spellsUnread?: string[];
 }
 
 /** What the card's block draws for the GM. */
@@ -42,6 +63,12 @@ export interface CreatureParts {
   legendaryButtons: RollButton[];
   /** A roll of the entry was made: a ready Recharge entry is spent by it. */
   rolled: (list: EntryList, item: Entry) => void;
+  /** Its spells, and what spends or gives back a slot or a use; each answers whether the server took it. */
+  casting: CreatureCasting[];
+  stepSlot: (level: number, step: 1 | -1) => Promise<boolean>;
+  stepSpell: (name: string, step: 1 | -1) => Promise<boolean>;
+  /** A spell list could not be read: the DM counts it by hand. */
+  unread?: boolean;
 }
 
 /** "Use" with what is left, muted. */
@@ -80,11 +107,12 @@ export function useCreatureParts(token: Token, gameSystem: GameSystem | null): C
 
   if (!wanted || !mapId || !view) return undefined;
 
-  const send = (change: Omit<CreatureUpdateRequest, 'mapId' | 'tokenId'>) => {
-    void Promise.resolve(socket.updateCreature({ mapId, tokenId: token.id, ...change })).then((ack) => {
+  const send = (change: Omit<CreatureUpdateRequest, 'mapId' | 'tokenId'>) =>
+    Promise.resolve(socket.updateCreature({ mapId, tokenId: token.id, ...change })).then((ack) => {
       if (ack?.ok) setView(ack.creature as CreatureView);
+      return !!ack?.ok;
     });
-  };
+  const casting = view.spellcasting ?? [];
   const rechargeOf = (list: EntryList, item: Entry) => view.recharge.find((r) => r.list === list && r.name === item.name);
   const rolled = (list: EntryList, item: Entry) => {
     const entry = rechargeOf(list, item);
@@ -122,6 +150,10 @@ export function useCreatureParts(token: Token, gameSystem: GameSystem | null): C
   };
 
   return {
+    casting,
+    unread: !!view.spellsUnread?.length,
+    stepSlot: (level, step) => send({ slot: { level, step } }),
+    stepSpell: (name, step) => send({ spell: { key: name, step } }),
     entry: (list, item) => {
       const recharge = rechargeOf(list, item);
       const daily = view.daily.find((d) => d.list === list && d.name === item.name);

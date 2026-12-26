@@ -32,7 +32,7 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { knownTypeOf } from './areaTriggers';
-import { sideOf } from './areaZones';
+import { areFoes } from './areaZones';
 // Cycles (combatEvents.ts and turnEconomy.ts import this file), used at call time only.
 import { harmful } from './bindingSources';
 import { sheetOf } from './combatEvents';
@@ -165,7 +165,7 @@ export function wardsAnswered(campaignId: string, tokenId: string): void {
  * beyond those are enemies, the end of the ward would tell of them, so the DM decides.
  */
 export async function endWardOf(io: Server, campaignId: string, actor: Token, affected: readonly Token[] | 'attack', sent: ReadonlySet<string> | null): Promise<void> {
-  const enemies = affected === 'attack' ? null : affected.filter((t) => t.id !== actor.id && !!sideOf(t) && sideOf(t) !== sideOf(actor));
+  const enemies = affected === 'attack' ? null : affected.filter((t) => t.id !== actor.id && areFoes(t, actor));
   if (enemies && enemies.length === 0) return;
   const sheet = await sheetOf(campaignId, actor);
   const creature = sheet ? { characterId: sheet.id } : { tokenId: actor.id };

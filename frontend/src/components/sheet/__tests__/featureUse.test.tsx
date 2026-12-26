@@ -170,6 +170,19 @@ describe('healing by a feature', () => {
     expect(socket.healByFeature.mock.lastCall![0].requestId).not.toBe(asked.requestId);
   });
 
+  it('Draconic Presence has a button for awe and one for fear, off with too few points; its cost is the server\'s to take', async () => {
+    const sorcerer = (used: number) => of('Sorcerer', 18, [{ name: 'Draconic Presence' }, { name: 'Sorcery Points', ...pool(18, used) }], { classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }] });
+    socket.emitEffectApply.mockResolvedValue({ ok: true });
+    show(sorcerer(0));
+    expect(button('Use Draconic Presence (Awe)')).toHaveTextContent('Awe');
+    await userEvent.click(button('Use Draconic Presence (Fear)'));
+    expect(socket.emitEffectApply).toHaveBeenCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', effect: expect.objectContaining({ name: 'Draconic Presence (Fear)', concentration: true }) });
+    expect(setUses).not.toHaveBeenCalled();
+    cleanup();
+    show(sorcerer(14));
+    expect(button('Use Draconic Presence (Awe)')).toBeDisabled();
+  });
+
   it('says a refusal, and sends the same id again where no answer came', async () => {
     socket.healByFeature.mockResolvedValue({ ok: false, error: 'No answer from the server.', local: true });
     show(fighter);

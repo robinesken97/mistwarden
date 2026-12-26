@@ -41,7 +41,7 @@ export function registerStealthHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** STEALTH.ROLL — a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. */
+  /** STEALTH.ROLL — a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. With `ask` only answered what it would roll (`expression`), for dice thrown by hand and sent as `typed`. */
   socket.on('stealth.roll', (data: unknown, ack?: unknown) => handle('stealth.roll', StealthRollSchema, data, ack, (d) => rollStealth(io, actor(), d)));
 
   /** STEALTH.CLEAR — a token hides no longer: its total is forgotten, by its player or the DM; the DM without `tokenId` clears every one (StealthClearSchema). */

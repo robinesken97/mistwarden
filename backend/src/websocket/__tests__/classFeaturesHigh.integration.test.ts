@@ -30,7 +30,7 @@ import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { onTurnChange, runHook } from '../../services/effectClock';
 import { readEffects } from '../../utils/rules/effects/model';
-import { endSheetConcentration } from '../../services/sheetConcentration';
+import { endConcentrationOf } from '../../services/concentration';
 import { settleIncapacitated } from '../../services/bindingConditions';
 import { clearWards } from '../../services/wards';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -657,7 +657,7 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
     await press('draconic-awe');
     await turn('hero', 'weak');
     await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.join() === 'Charmed');
-    await endSheetConcentration(campaignId, heroId, () => true);
+    await endConcentrationOf(campaignId, { characterId: heroId }, () => true);
     await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.length === 0);
     expect(await rowsOn({ targetCharacterId: heroId })).toEqual([]);
   });

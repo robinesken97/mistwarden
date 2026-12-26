@@ -3,6 +3,9 @@
 // &press=Use Healer's Kit on someone presses what has that name once the row is open, several one after another (&press=More for Club&press=Change curse).
 // &w=384&h=772&tab=spells&open=Fireball&theme=<id>. Each 5d slice adds its samples in ./sheet (part.ts), not here.
 
+import type { ComponentProps } from 'react';
+import { recordRiderUses, type RiderSpend } from '@/utils/sheetMechanics';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
@@ -16,6 +19,13 @@ import type { DevCase } from './sheet/part';
 
 const LIVE = { ...DEV_LIVE, ...fromParts('live') };
 
+/** The uses a switch saves are written back, as the server would: with real dice a smite shows its slot as spent. */
+function Case({ character, ...props }: Omit<ComponentProps<typeof Sheet>, 'onRoll'>) {
+  const [now, setNow] = useState(character);
+  const recordRiders = async (uses: readonly RiderSpend[]) => { setNow((c) => ({ ...c, data: recordRiderUses(c.data as FifthEditionCharacterData, [...uses]) })); return true; };
+  return <Sheet character={now} onRoll={() => {}} live={{ ...LIVE, recordRiders }} {...props} />;
+}
+
 const Q = new URLSearchParams(window.location.search);
 const WIDTH = Number(Q.get('w')) || 384;
 const HEIGHT = Number(Q.get('h')) || 772;
@@ -28,6 +38,7 @@ if (theme) applyThemeColors(theme.colors);
 const FAKE_SOCKET = { socket: {
   on: () => {}, off: () => {}, isConnected: () => true, setEconomy: async () => ({ ok: true }),
   takeStandardAction: async () => ({ ok: true, spent: true, economy: { action: true, bonus: false, reaction: false, movementFt: 0 } }), rollStealth: async ({ tokenId }: { tokenId: string }) => ({ ok: true, tokenId, total: 17, rollId: 'r' }), clearStealth: async () => ({ ok: true }),
+  askThrow: async () => ({ ok: true, expression: '1d20+3' }), emitEffectDispel: async () => ({ ok: true, ended: true }),
   turnUndead: async () => ({ ok: true }),
   healByFeature: async ({ targets, anyway }: { targets?: unknown; anyway?: true }) => (targets || anyway ? { ok: true, total: 5, healed: [] } : { ok: false, ask: 'cures', error: 'Nothing to be seen makes the character charmed or frightened' }),
 }, status: 'connected' } as unknown as React.ContextType<typeof WebSocketContext>;
@@ -120,7 +131,7 @@ export default function SheetDev() {
         <section key={id} data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
           <p className="font-mono text-xs text-accent-ink">{title}</p>
           <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--color-float-edge)]" style={{ height: `${HEIGHT / 16}rem` }}>
-            <Sheet character={character} onRoll={() => {}} live={LIVE} content={content} {...props} />
+            <Case character={character} content={content} {...props} />
           </div>
         </section>
       ))}

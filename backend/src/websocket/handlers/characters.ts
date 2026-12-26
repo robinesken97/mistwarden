@@ -40,13 +40,14 @@ import { resendInitiativeState } from '../../services/initiative';
 import { actingTurn, getState, markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 import { dropProposal, holdRoll, keepRoll, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
-import type { PendingConcentrationSave } from '../../utils/concentrationSaves';
+import { saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce } from '../../services/effects';
-import { endSheetConcentration } from '../../services/sheetConcentration';
+import { endConcentrationOf } from '../../services/concentration';
+import { concentrationMode } from '../../services/creatureConcentration';
 import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
@@ -741,9 +742,7 @@ async function campaignBuffersMode(campaignId: string, gameSystem: string | null
 
 /** The campaign's `concentration` automation mode; `suggest` where it never set one (sheetMechanics concentrationMode). */
 export async function campaignConcentrationMode(campaignId: string | null): Promise<AutomationMode> {
-  const campaign = campaignId ? await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } }) : null;
-  const mode = (campaign?.automation as { concentration?: unknown } | null | undefined)?.concentration;
-  return mode === 'auto' || mode === 'manual' ? mode : 'suggest';
+  return campaignId ? concentrationMode(campaignId) : 'suggest';
 }
 
 type ConcentrationSheet = { concentration?: { spell?: string; pendingSaves?: PendingConcentrationSave[] } | null; [key: string]: unknown };
@@ -760,12 +759,11 @@ async function takeConcentrationSave(characterId: string, back?: PendingConcentr
     const sheet = fresh?.data as ConcentrationSheet | undefined;
     const held = sheet?.concentration;
     if (!sheet || !held?.spell) return null;
-    const owed = held.pendingSaves ?? [];
-    const pendingSaves = back ? [back, ...owed] : owed.slice(1);
-    if (!back && owed.length === 0) return null;
-    const next = { ...sheet, concentration: { ...held, pendingSaves } };
+    const taken = saveTaken(held, back);
+    if (!taken) return null;
+    const next = { ...sheet, concentration: taken.held };
     await tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } });
-    return { save: back ?? owed[0], spell: held.spell, sheet: next };
+    return { save: taken.save, spell: held.spell, sheet: next };
   });
 }
 
@@ -1627,7 +1625,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const passed = total >= taken.save.dc;
       const ends = !passed && await campaignConcentrationMode(socket.campaignId) === 'auto';
       // Ended only while it still holds the spell the save was for.
-      const { character: updated } = await endSheetConcentration(socket.campaignId, characterId, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
+      const { character: updated } = await endConcentrationOf(socket.campaignId, { characterId }, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
       const { hidden, ...numbers } = taken.save;
       const result = { characterId, spell: taken.spell, total, passed, ended: ends };

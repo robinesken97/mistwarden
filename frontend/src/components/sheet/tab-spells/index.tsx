@@ -61,7 +61,7 @@ function Figure({ label, icon, value, onClick, parts, rollParts }: { label: stri
 
 /** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left.
  *  `multi` (several casting classes): the pact pool carries the Warlock's symbol; two pools stand 6 px tight with a hairline between. */
-function Slots({ level, pools, onMark, multi = false }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void; multi?: boolean }) {
+export function Slots({ level, pools, onMark, multi = false }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void; multi?: boolean }) {
   const two = multi && pools.length > 1;
   const Wrap = two ? 'span' : Fragment;
   return (

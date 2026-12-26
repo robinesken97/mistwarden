@@ -4,7 +4,7 @@
  * entry of the player's own, and what is chosen beside it (a phone opens the chosen row and shows it there).
  */
 
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { BookOpen, Coins, Dices, Footprints, Minus, Moon, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
@@ -67,11 +67,11 @@ export function ClassGlyph({ name, className }: { name: string; className?: stri
   return <svg className={cn('shrink-0', className)} viewBox={m.view} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m.icon} vectorEffect="non-scaling-stroke" /></svg>;
 }
 
-/** A class's ring in its colour; one of the player's own has a plus. */
+/** A class's ring in its colour, darkened on a light theme as a disc's (index.css .symbol-disc); one of the player's own has a plus. */
 export function ClassRing({ name, className = 'size-10', plain }: { name: string; className?: string; /** Its features' rows: the class's symbol, a grey ring. */ plain?: boolean }) {
   const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
   return (
-    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full border-[1.5px] text-ink-secondary', plain && 'border-ink/22', className)} style={plain ? undefined : { borderColor: m.ring }}>
+    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full border-[1.5px] text-ink-secondary', plain ? 'border-ink/22' : 'symbol-disc border-(--disc-ring)', className)} style={plain ? undefined : ({ '--ring': m.ring } as CSSProperties)}>
       <ClassGlyph name={name} className="size-[calc(50%+1.5px)]" />
     </span>
   );

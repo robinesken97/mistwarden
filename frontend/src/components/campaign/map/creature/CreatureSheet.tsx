@@ -3,7 +3,7 @@
 // The GM's alone (StatBlockCards).
 
 import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { Footprints, Info, ScrollText, Shield, Sparkles, Zap } from 'lucide-react';
+import { Footprints, Info, ScrollText, Shield, Sparkles, Undo2, Zap } from 'lucide-react';
 import type { GameSystem, NpcStatBlock, Token } from '@/types';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -31,10 +31,10 @@ import HeadTurn from '@/components/sheet-head/HeadTurn';
 import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import type { Turn } from '@/components/sheet-head/turnState';
-import type { FlatMenuItem } from '@/components/ui/menu';
+import type { FlatMenuItem, MenuCommand } from '@/components/ui/menu';
 import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
-import { useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
+import { STEP_ICON, useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
@@ -43,6 +43,7 @@ import { useCreatureParts } from '../creatureParts';
 import { CreatureFoot } from './CreatureBar';
 import { useCreatureAim } from './useCreatureAim';
 import BlockTab from './BlockTab';
+import SpellGroups from './SpellGroups';
 import InfoTab from './InfoTab';
 import { ABILITY_OF, immuneTypes, initiativeBonus, speedFacts, typeParts } from './model';
 
@@ -82,7 +83,7 @@ function CreatureTurn({ token }: { token: Token }) {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const set = (patch: Parameters<typeof socketClient.setEconomy>[0]['patch']) => void socket!.setEconomy({ tokenId: token.id, patch }).then((answer) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); });
-  const ways = useMoveMenu(token, combatant?.economy?.moving, (mode) => !!npcSpeedOf(token.statBlock?.speed, mode), set);
+  const ways = useMoveMenu(token, combatant?.economy?.moving, (mode) => !!npcSpeedOf(token.statBlock?.speed, mode), set, token.statBlock?.abilities?.str);
   if (!combatant) return null;
   const economy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const left = (spent: boolean) => ({ left: spent ? 0 : 1 });
@@ -91,11 +92,11 @@ function CreatureTurn({ token }: { token: Token }) {
     action: left(economy.action), bonus: left(economy.bonus), reaction: left(economy.reaction),
     ...(counted && typeof budget === 'number' && { movement: { left: Math.max(0, budget - economy.movementFt) } }),
   };
-  const command = (id: string, label: string, run: () => void): FlatMenuItem => ({ kind: 'command', id, label, run });
+  const command = (id: string, label: string, run: () => void, icon?: MenuCommand['icon']): FlatMenuItem => ({ kind: 'command', id, label, run, icon });
   const menu = socket && ((slot: 'action' | 'bonus' | 'reaction' | 'movement'): FlatMenuItem[] => {
     if (slot === 'movement') {
       const moved = economy.movementFt;
-      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 })), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }))] : []), ...ways];
+      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 }), STEP_ICON), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }), Undo2)] : []), ...ways];
     }
     return [economy[slot] ? command('undo', 'Undo last', () => set({ [slot]: false })) : command('use', 'Use', () => set({ [slot]: true }))];
   });
@@ -108,6 +109,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const aim = useCreatureAim(token.id);
   const effects = useEffectsOfToken(token);
   const socket = useOptionalWebSocket()?.socket;
+  const mapId = useGameStore((s) => s.tokensMapId);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
   const { ref: panel, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
@@ -204,6 +206,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       <div ref={panel} {...sheetTabPanel(id, tab)} className={cn('flex-1 px-4 pb-4', grip && cn('min-h-48 overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' })))}>
         {tab === 'block' && (
           <BlockTab statBlock={statBlock} creature={creature} onRoll={onRoll} aim={aim}
+            spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
             standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
         )}
@@ -218,8 +221,9 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
               onEnd={(effectId) => socket?.emitEffectEnd(effectId)}
               onAccept={(effectId) => socket?.emitEffectAccept(effectId)}
               onHide={(effectId, hidden) => socket?.emitEffectHide(effectId, hidden)}
+              onEndConcentration={mapId ? () => socket?.updateCreature({ mapId, tokenId: token.id, concentration: { end: true } }) : undefined}
             />
-            {badge === 0 && <p className="pt-6 text-center text-sm text-ink-muted">No effects or conditions.</p>}
+            {badge === 0 && !token.creatureState?.concentration && <p className="pt-6 text-center text-sm text-ink-muted">No effects or conditions.</p>}
             <Button variant="secondary" className="mt-4 w-full" onClick={onApply}>Apply effect</Button>
           </>
         )}

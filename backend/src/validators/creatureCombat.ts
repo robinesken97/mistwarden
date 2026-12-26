@@ -30,8 +30,14 @@ export const TokenCreatureUpdateSchema = z.object({
   clearDamage: z.literal(true).optional(),
   // A name of its Shapechanger trait, or null for the true form (utils/creatureForms.ts).
   form: z.string().trim().min(1).max(100).nullable().optional(),
-}).strict().refine(
-  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.slot !== undefined || u.spell !== undefined || u.clearDamage !== undefined || u.form !== undefined,
-  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily, slot, spell, clearDamage or form' },
+  // One of the three, and alone: it ends effects or rolls (services/creatureCombat.ts updateConcentration).
+  concentration: z.union([
+    z.object({ start: z.object({ spell: key, librarySpellId: id.optional() }).strict() }).strict(),
+    z.object({ end: z.literal(true) }).strict(),
+    z.object({ save: z.enum(['roll', 'dismiss']) }).strict(),
+  ]).optional(),
+}).strict().refine((u) => u.concentration === undefined || Object.keys(u).length === 3, { message: 'Send a change to the concentration alone' }).refine(
+  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.slot !== undefined || u.spell !== undefined || u.clearDamage !== undefined || u.form !== undefined || u.concentration !== undefined,
+  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily, slot, spell, clearDamage, form or concentration' },
 );
 export type TokenCreatureUpdate = z.infer<typeof TokenCreatureUpdateSchema>;

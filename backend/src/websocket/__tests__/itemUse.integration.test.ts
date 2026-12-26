@@ -10,7 +10,6 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
-import { FACE_REFUSAL } from '../../services/typedRolls';
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
@@ -81,7 +80,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  // The suite uses items faster than any player: on a quick machine more than the 50 a second one user may.
+  // The cases together use items faster than the 50 a second one user may, and no limit is what this file is about.
   jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   await automation({});
   await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, inventory: INVENTORY }) } });
@@ -210,21 +209,21 @@ describe('the Spell Scroll', () => {
     const cone = async (typed: unknown, by = player) => call(by, 'item.scroll.read', { characterId: charId, itemIndex: await at('Spell Scroll (Cone of Cold)'), typed });
     afterAll(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
 
-    it.each([[15, 'cast'], [14, 'failed'], [-3, 'failed']])('a total of %s is %s, as a roll of it is, and the log says that it was typed', async (total, outcome) => {
-      await table('table');
+    it.each([[15, 'cast', 'app'], [14, 'failed', 'table'], [-3, 'failed', 'table']] as const)('a total of %s is %s, as a roll of it is, and the log says that it was typed (dice in the %s)', async (total, outcome, where) => {
+      await table(where);
       expect(await cone({ total })).toMatchObject({ ok: true, outcome, usedUp: true, check: { total, dc: 15 } });
       const stored = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
       expect(stored).toMatchObject({ result: total, kind: 'check', purpose: 'Spell Scroll (Cone of Cold): spellcasting ability check (typed)' });
       expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
     });
 
-    it('is refused out of range, in the app\'s campaign and to a spectator, and the scroll stays', async () => {
-      await table('table');
+    it('is refused out of range and to a spectator, and the scroll stays', async () => {
+      await table('app');
       const rolls = await prisma.diceRoll.count({ where: { campaignId } });
       for (const typed of [{ total: 100 }, { total: -21 }, { total: 12.5 }, { total: '15' }, { total: 15, natural: 7 }, {}]) expect(await cone(typed)).toMatchObject({ ok: false });
       expect((await cone({ total: 15 }, spectator)).ok).toBe(false);
-      await table('app');
-      expect(await cone({ total: 15 })).toEqual({ ok: false, error: FACE_REFUSAL });
+      // Real dice with no total yet: the server says which check is needed, rolls nothing and keeps the scroll.
+      expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: await at('Spell Scroll (Cone of Cold)'), byHand: true })).toMatchObject({ ok: true, outcome: 'check', dc: 15, usedUp: false });
       expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
       expect(await at('Spell Scroll (Cone of Cold)')).not.toBe(-1);
     });

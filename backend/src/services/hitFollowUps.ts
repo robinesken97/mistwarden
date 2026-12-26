@@ -56,7 +56,7 @@ import { frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { sheetReadByAll } from './sheetHp';
 import { gmRoller, rollForMember } from './dice';
-import { applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
+import { NAMED, applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
@@ -408,7 +408,9 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
       const ended: EndedRow[] = [];
       const threw = await step(campaignId, event, 'follow-up', async () => {
         const done = await applyEffect(io, gm, {
-          targets: [{ tokenId: creature.tokenId }], effect, sourceTokenId: event.actor!.tokenId,
+          targets: [{ tokenId: creature.tokenId }], sourceTokenId: event.actor!.tokenId,
+          // A mark remembers how its creature was named (services/featureSave.ts isMarked).
+          effect: followUps[at].mark ? { ...effect, source: { ...effect.source, id: NAMED + creature.tokenId } } : effect,
           clockTokenId: followUps[at].clock === 'target' ? creature.tokenId : event.actor!.tokenId,
           // A mark is felt by nobody: one a creature of the DM's sets is the DM's to know.
           ...((event.secret || (followUps[at].mark && event.targets[i].consequences?.some((c) => c.followUp === at && c.hidden))) && { hidden: true }),

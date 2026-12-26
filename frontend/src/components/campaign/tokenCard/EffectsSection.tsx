@@ -64,7 +64,12 @@ function controlParts(view: EffectView, controller: string): ReactNode[] {
 /** A part of its own, so the token's card, which offers no Escape, asks for no connection. */
 function EscapeButton({ view, tokenId, say }: { view: EffectView; tokenId: string; say: (said: AfflictionSaid) => void }) {
   const escape = useEscape(tokenId, ({ text, refused }) => say({ text, ...(refused && { refused }) }));
-  return <Button variant="soft" aria-label={`Escape, ${view.effect.name}`} disabled={escape.pending || !escape.can(view)} onClick={() => escape.escape(view)}>Escape</Button>;
+  return (
+    <>
+      <Button variant="soft" aria-label={`Escape, ${view.effect.name}`} disabled={escape.pending || !escape.can(view)} onClick={() => escape.escape(view)}>Escape</Button>
+      {escape.dialog}
+    </>
+  );
 }
 
 export interface EffectsSectionProps extends TokenCardSlotProps {
@@ -74,9 +79,11 @@ export interface EffectsSectionProps extends TokenCardSlotProps {
   onHide?: (id: string, hidden: boolean) => void;
   /** Whether its effects offer Escape: in the creature's own block, not on the token's card. */
   escapes?: boolean;
+  /** Ends what a creature concentrates on, with all it holds up: the GM's, in the creature's own block. Without it the concentration is not listed. */
+  onEndConcentration?: () => void | Promise<unknown>;
 }
 
-export default function EffectsSection({ token, gmView, effects, interactive, onEnd, onAccept, onHide, escapes = false }: EffectsSectionProps) {
+export default function EffectsSection({ token, gmView, effects, interactive, onEnd, onAccept, onHide, escapes = false, onEndConcentration }: EffectsSectionProps) {
   // End, Decline and Accept wait for their answer, so a double click sends once.
   const inFlight = usePending();
   const previewing = useTableChrome((s) => s.playerPreview);
@@ -88,7 +95,8 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
   const [said, setSaid] = useState<(AfflictionSaid & { tokenId: string }) | null>(null);
   const answer = said?.tokenId === token.id ? said : null;
   const note = answer && <Hint role={answer.refused ? 'alert' : 'status'} className={answer.refused && 'text-danger-ink'}>{answer.text}</Hint>;
-  if (effects.length === 0) return note && <Block>{note}</Block>;
+  const concentration = gmView && onEndConcentration ? token.creatureState?.concentration : undefined;
+  if (effects.length === 0 && !concentration) return note && <Block>{note}</Block>;
   const shown = effects.slice(0, EFFECTS_SHOWN);
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
   const end = interactive && !!onEnd && shown.some((v) => v.canEnd);
@@ -108,8 +116,16 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
   ];
   return (
     <Block>
-      <BlockHeader tone="sub" as="div" count={effects.length}>Effects</BlockHeader>
+      <BlockHeader tone="sub" as="div" count={effects.length + (concentration ? 1 : 0)}>Effects</BlockHeader>
       <ul aria-label="Effects">
+        {concentration && (
+          <EffectRow
+            icon={<StateDisc icon="concentrating" kind="concentration" />} ring={KIND_RING.concentration} bare
+            name={`Concentrating on ${concentration.spell}`}
+            parts={concentration.round ? [`Since round ${concentration.round}`] : undefined}
+            under={<Button variant="soft" disabled={inFlight.pending('concentration')} onClick={() => void inFlight.run('concentration', async () => { await onEndConcentration?.(); })}>End concentration</Button>}
+          />
+        )}
         {shown.map((view) => {
           const state = effectState(view);
           const ring = state.ring;

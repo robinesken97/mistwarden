@@ -356,7 +356,7 @@ On a Fantasy d20 sheet it reads **Misfortune**, **Normal** and **Fortune**, whic
 
 **Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. Damage and hit dice still roll as written, and a choice in the roll's window goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character.
 
-**Roll real dice.** With **Roll real dice** switched on in the sheet's **...** menu, the sheet rolls nothing for you. A row shows what to roll, such as "d20 + 7", and where the sheet needs the result it asks you to type it: the die of **Second Wind** (your fighter level is added for you), a potion, a hit die, a concentration save or your initiative. Where you have no place of your own on the tracker, the sheet says what to tell the DM. A smite, **Sneak Attack** and other added damage are spent when you switch them on in the attack's row, and given back when you switch them off again in the same turn. **Grapple**, **Shove** and escaping only mark your action, and a held **Bardic Inspiration** die has a **Used** button on the **Effects** tab. Spell Scroll checks and saves asked by a combat event still roll in the app. The switch is kept for each character in this browser.
+**Roll real dice.** With **Roll real dice** switched on in the sheet's **...** menu, the sheet rolls nothing for you. A row shows what to roll, such as "d20 + 7", and where the sheet needs the result it asks you to type it: the die of **Second Wind** (your fighter level is added for you), a potion, a hit die, a concentration save or your initiative. Where you have no place of your own on the tracker, the sheet says what to tell the DM. A smite, **Sneak Attack** and other added damage are spent when you switch them on in the attack's row, and given back when you switch them off again in the same turn. **Grapple**, **Shove** and escaping only mark your action, and a held **Bardic Inspiration** die has a **Used** button on the **Effects** tab. A check or save the DM or a combat event asks for, the roll menu of your character on the map and in the initiative list, a **Grapple** or **Shove** and the attack of a reaction ask for the number the same way. Hit dice are spent on the sheet. For a second smite in the same turn, press **Again** in the smite's row. The app still rolls what it resolves on its own, such as a trap or an automatic save, and what you ask it for in the dice log. The switch is kept for each character in this browser.
 
 ---
 
@@ -572,7 +572,7 @@ If your DM marked your character **surprised** when the fight started, you can't
 
 **Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts basic poison on a weapon or ammunition you carry. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 
-**Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll** (for a saving throw against a spell or a trap, **Roll save**, or **Let it fail**). At a table with real dice you can type the d20 instead. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use** (**Attack** for an opportunity attack), or **Skip**.
+**Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll** (for a saving throw against a spell or a trap, **Roll save**, or **Let it fail**). At a table with real dice you can type the d20 instead, and with **Roll real dice** switched on in your sheet's **...** menu, **Roll** asks what your die shows. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use** (**Attack** for an opportunity attack), or **Skip**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
 
@@ -696,7 +696,9 @@ In a campaign, **Use** on a feature's row does what the feature says, and the us
 - **Action Surge** gives you your action back while a fight counts actions.
 - **Divine Intervention** rolls the percentile dice against your cleric level, and the roll in the log says whether your deity answers. After a success it rests for seven days of the campaign's time.
 - **Cleansing Touch** ends one spell on you or on a creature you touch. A harmful one ends by itself; where you see only others, you choose which one.
-- **Holy Nimbus** is on for a minute: enemies that start their turn within 30 feet of you take 10 radiant damage.
+- **Holy Nimbus** is on for a minute: enemies that start their turn within 30 feet of you take 10 radiant damage, and you save with advantage against the spells of fiends and undead.
+- **Tranquility** puts the effect of Sanctuary on you until your next long rest. Press it after a long rest.
+- **Draconic Presence** has **Awe** and **Fear** in place of **Use**. Either takes 5 sorcery points and your concentration. For a minute, enemies that start their turn within 60 feet of you make a Wisdom save, or are charmed or frightened until the aura ends.
 
 Some features need no press:
 
@@ -706,10 +708,15 @@ Some features need no press:
 - **Relentless Rage**: raging, a hit that would bring you to 0 hit points rolls your Constitution save. On a success you stand at 1. The DC starts at 10 and goes up by 5 with each save until you rest. Where your table keeps death saves by hand, the app only tells you the DC.
 - **Retaliation**: a creature within 5 feet damages you, and a card offers your reaction. After **Use**, roll the melee attack from your sheet.
 - **Whirlwind Attack** and **Volley**: a switch on the attack. While it is on, each creature you attack counts as one attack of the same action, each creature once.
-- **Purity of Spirit**: aberrations, celestials, elementals, fey, fiends and undead attack you with disadvantage, as with the spell Protection from Evil and Good.
+- **Purity of Spirit**: aberrations, celestials, elementals, fey, fiends and undead attack you with disadvantage, and you cannot be charmed or frightened by them, as with the spell Protection from Evil and Good. **Nature's Ward** keeps the charm and fear of elementals and fey off.
+- **Nature's Sanctuary**: a beast or plant that attacks you makes a Wisdom save first. If it fails, it must choose a new target or lose the attack.
+- **Quivering Palm**: a card offers it for 3 ki when you hit with an unarmed strike in a fight. Later, roll it from the feature's row against that creature: on a failed Constitution save it drops to 0 hit points, on a success it takes 10d10 necrotic damage. To end it without harm, take the effect off the creature.
+- **Stand Against the Tide**: an enemy next to you misses you with a melee attack, and a card offers to turn that attack on another creature in its reach. Pick which one.
 - **Hurl Through Hell**: a card offers it when you hit in a fight. The target is gone until the end of your next turn, then takes 10d10 psychic damage unless it is a fiend. The DM rolls that by hand for a creature whose type is not known, and decides whether its concentration and the grapples it holds end.
 - **Fiendish Resilience**: choose the damage type on the sheet as you choose other options; take the old one back first.
 - **Use Magic Device**: you can read a Spell Scroll of any class.
+
+The spell **Sanctuary** works the same for everyone: whoever attacks the warded creature or casts a harmful spell at it makes the save first, except with a spell that fills an area. After a failed save, choose a new target, or mark the attack as used if you lose it. The spell ends when the warded creature attacks or casts at an enemy.
 
 To only mark a use as spent, open the row and press **Use one**.
 
