@@ -1031,7 +1031,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
       <RowGroup title="New spells" icon={Sparkles} count={expected ? `${spells.length} of ${expected}` : `${spells.length} chosen`}>
         {offers.map((line) => <p key={line} className={cn(PROSE, 'mb-3')}>{line}</p>)}
         {lists.map((l) => <ListChoice key={l.feature} label={`${l.feature}: spell list`} value={l.value} options={l.options} onChange={(v) => onList(l.feature, v)} />)}
-        {spells.length === 0 ? <p className={PROSE}>No new spells chosen.</p> : (
+        {spells.length > 0 && (
           <BlockRows>
             {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen, remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
           </BlockRows>

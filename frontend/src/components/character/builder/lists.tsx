@@ -130,7 +130,8 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
 /** The head of what is chosen: its ring, its name and one line on it. */
 export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: string; intro?: string | null }) {
   return (
-    <div className="flex items-start gap-3">
+    // On a phone it follows its list in one column: a hairline parts the two.
+    <div className="flex items-start gap-3 max-sm:mt-3 max-sm:border-t max-sm:border-hairline max-sm:pt-4">
       {ring}
       <div className="flex min-w-0 flex-1 flex-col gap-3 pt-1.5">
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>

@@ -8,6 +8,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { BookOpen, Coins, Dices, Footprints, Minus, Moon, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
+import Price from '@/components/ui/Price';
 import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
 import { Select } from '@/components/ui/Input';
 import { RowGroup, Row } from '@/components/ui/Row';
@@ -341,7 +342,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const facts = d && (
     <FactList className={FACTS}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
-      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? `${d.gold} gp` : '—'}</Fact>
+      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
     </FactList>
   );
   const proficient = d && [...d.skills.map(skillWord), skillChoiceText(d) || null, d.tools.join(', ') || null].filter(Boolean);

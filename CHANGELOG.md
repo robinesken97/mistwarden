@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the builder, level-up and editor windows)
+- Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
+- Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
+- A creature's "Grows with its owner": the note stands under its head, Hit points has a row of its own.
+- Small repairs: no "No new spells chosen" beside a count, the Spells step's note under its own head, air over the backstory box, the phone's builder head names species, class and background, no weapon symbol on "+ Property".
+
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.

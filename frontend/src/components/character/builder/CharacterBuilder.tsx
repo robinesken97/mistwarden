@@ -189,7 +189,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   return (
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
-        open={{ 4: open.skills, 6: open.spells }} facts={facts} phoneFact={0} onStep={go} onNext={next} onSkip={skip}
+        open={{ 4: open.skills, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
