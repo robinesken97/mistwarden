@@ -143,6 +143,21 @@ export function levelSymbols(root: ParentNode): void {
   }
 }
 
+/**
+ * Runs `read` with the preview's zoom off. Under it lines round differently, and what is laid out from them (pages,
+ * columns, symbols) would print by the width of the window.
+ */
+export function atFullSize<T>(node: Element, read: () => T): T {
+  const root = node.closest<HTMLElement>('.print-root');
+  const zoom = root?.style.getPropertyValue('--pp-zoom') ?? '';
+  root?.style.setProperty('--pp-zoom', '1');
+  try {
+    return read();
+  } finally {
+    root?.style.setProperty('--pp-zoom', zoom);
+  }
+}
+
 /** A library drawing by the URL the app's symbol helpers give (utils/libraryRowContent). */
 export function PrintPicture({ src }: { src: string | undefined }) {
   const svg = src ? BY_URL.get(src) : undefined;
