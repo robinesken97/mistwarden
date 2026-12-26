@@ -879,10 +879,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 /** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts); a Silence ends the states it silences. */
 const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
   if (ids.length === 0) return;
-  const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true } });
-  for (const { targetCharacterId, targetTokenId, effect } of rows) {
+  const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true, hidden: true } });
+  for (const { targetCharacterId, targetTokenId, effect, hidden } of rows) {
     if (!isSilence((effect ?? {}) as { name?: unknown })) continue;
-    await endStates(io, campaignId, targetCharacterId ? { characterId: targetCharacterId } : { tokenId: targetTokenId! }, 'silenced');
+    await endStates(io, campaignId, targetCharacterId ? { characterId: targetCharacterId } : { tokenId: targetTokenId! }, 'silenced', hidden);
   }
   await aurasAfterEffects(io, campaignId, rows);
 });

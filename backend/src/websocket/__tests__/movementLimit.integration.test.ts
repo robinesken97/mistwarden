@@ -380,6 +380,51 @@ describe('the budget in the order', () => {
   });
 });
 
+describe('a condition or an effect only the DM knows of', () => {
+  const budgets = (socket: ClientSocket) => new Promise<Record<string, number | null | undefined>>((resolve) => {
+    socket.once('initiative.state', (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => resolve(Object.fromEntries(s.combatants.map((c) => [c.tokenId, c.economy.budgetFt]))));
+    socket.emit('initiative.request_state');
+  });
+  const both = async (conditions: string[], hiddenConditions: string[]) => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as unknown as Array<{ id: string }>).map((t) => (t.id === 'brann' || t.id === 'horse' ? { ...t, conditions, hiddenConditions } : t))) } });
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...(data as object), conditions: conditions.map((c) => c.toLowerCase()), hiddenConditions: hiddenConditions.map((c) => c.toLowerCase()) }) } });
+  };
+
+  it('stops a player\'s character and a creature of theirs without a number, beside the budget they know of', async () => {
+    await both(['Restrained'], ['Restrained']);
+    expect(await budgets(gm)).toMatchObject({ brann: 0, horse: 0 });
+    expect(await budgets(player)).toMatchObject({ brann: 30, horse: 60 });
+    expect(await drop(player, 'brann', { x: 2, y: 1 })).toBe('It cannot move there now');
+    // Past what they know of the numbers are theirs, and so is an open cause.
+    expect(await drop(player, 'brann', { x: 9, y: 1 })).toBe('That is 40 ft, 30 ft left this turn');
+    expect(await drop(gm, 'brann', { x: 2, y: 1 })).toBe('card: That is 5 ft, 0 ft left this turn');
+    fight('horse');
+    expect(await drop(player, 'horse', { x: 2, y: 8 })).toBe('It cannot move there now');
+    expect([await at('brann'), await at('horse')]).toEqual([{ x: 1, y: 1 }, { x: 1, y: 8 }]);
+    await both(['Restrained'], []);
+    expect(await budgets(player)).toMatchObject({ brann: 0, horse: 0 });
+    expect(await drop(player, 'horse', { x: 2, y: 8 })).toBe('That is 5 ft, 0 ft left this turn');
+  });
+
+  it('a hidden effect on the speed is not in the numbers either', async () => {
+    const slow = { name: 'Slow', source: { kind: 'spell', name: 'Slow' }, modifiers: [{ kind: 'speedScale', factor: 0.5 }], duration: { until: 'manual' }, tone: 'harmful' };
+    expect((await call(gm, 'effect.apply', { targets: [{ characterId: charId }], effect: slow, hidden: true })).ok).toBe(true);
+    expect([(await budgets(gm)).brann, (await budgets(player)).brann]).toEqual([15, 30]);
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toBe('It cannot move there now');
+    expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+  });
+
+  it('refuses a prone one to stand up without its speed of 0', async () => {
+    await both(['Prone', 'Restrained'], ['Restrained']);
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toEqual({ ok: false, error: 'It cannot stand up now' });
+    expect((await call(gm, 'economy.use', { tokenId: 'brann', action: 'standUp' })).error).toMatch(/Speed 0/);
+    await both(['Prone', 'Restrained'], []);
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).error).toMatch(/Speed 0/);
+  });
+});
+
 describe('a token update over REST', () => {
   const put = async (who: 'gm' | 'p', tokenId: string, body: Record<string, unknown>) => {
     const agent = request.agent(createTestApp());

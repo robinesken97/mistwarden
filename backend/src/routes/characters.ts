@@ -66,7 +66,7 @@ import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { attunementFullReason, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
 import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
-import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, reconcileSheetConditions, sameConditions, sheetConditions, sheetKeepingHiddenConditions, sheetWithoutHiddenConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
@@ -308,7 +308,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     // older version exported among them, is converted to the rebuilt sheet.
     // A sheet in the shape of a version before 1.3.0 has its older fields
     // moved where the sheet reads them first, since validation drops them.
-    const sent = sheetAsSent(finalGameSystem, data);
+    // The conditions only the DM saw go while the sheet still says which they are: validation drops the marks.
+    const sent = sheetWithoutHiddenConditions(sheetAsSent(finalGameSystem, data));
     const dataWithIdentity = applyIdentityToSheet(
       finalGameSystem,
       migrateLegacySheetFields(finalGameSystem, sent) as Record<string, unknown> | undefined,
@@ -390,7 +391,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
     if (npc !== undefined && !isGm) {
       return res.status(403).json({ error: 'Forbidden', message: 'Only the DM of the campaign can mark a character as an NPC or a player character' });
     }
-    if (!isGm || finalGameSystem === 'FIFTH_EDITION') sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
+    if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
     // Library links only to rows the creator is shown where the character goes;
     // others (a character file from elsewhere) are dropped, the rows kept.
     sheetData = await dropUnknownLinks(finalGameSystem ?? null, campaignId || null, { userId, isGm }, sheetData) as typeof sheetData;

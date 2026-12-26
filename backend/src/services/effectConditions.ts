@@ -251,6 +251,21 @@ export async function hideEffectConditions(row: Pick<ActiveEffect, 'campaignId' 
   if (settle.length > 0) await bestEffort('effects.conditions.hide', async () => { await onTarget(row, async (_tx, have) => ({ next: [...have], settle })); });
 }
 
+/**
+ * At the server's start: the effects that were hidden and in force before their conditions were marked as the DM's alone
+ * (`conditionsDue`, set by its migration). Once each, so what the DM or a player opened by hand since stays open.
+ * `campaignIds` keeps it to those campaigns (a test sharing its database with others). Never throws.
+ */
+export async function markConditionsHiddenBefore(campaignIds?: string[]): Promise<void> {
+  await bestEffort('effects.conditions.hiddenBefore', async () => {
+    const rows = await prisma.activeEffect.findMany({ where: { conditionsDue: true, ...(campaignIds && { campaignId: { in: campaignIds } }) }, select: ENDED_ROW_SELECT });
+    for (const row of rows) {
+      if (row.hidden && !row.pending) await hideEffectConditions(row);
+      await prisma.activeEffect.updateMany({ where: { id: row.id }, data: { conditionsDue: false } });
+    }
+  });
+}
+
 /** The creature type of what put an effect there; null where the row names nobody, or the creature's type is not known. */
 async function typeOfSource(campaignId: string, row: Pick<ActiveEffect, 'sourceTokenId' | 'sourceCharacterId'>): Promise<string | null> {
   const { sourceTokenId, sourceCharacterId } = row;

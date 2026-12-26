@@ -89,7 +89,7 @@ import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
-import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
+import { readMovers, speedsOfTokens, turnSpeed, type CreatureSpeeds } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { d20Ruling, skillCheck, type D20Ruling } from './effectClock';
@@ -432,14 +432,21 @@ export function isProne(token: Token): boolean {
 async function standUp(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings): Promise<Outcome<{ economy: TurnEconomy }>> {
   if (!isProne(token)) return refuse('The creature is not prone');
   const counted = movementRule(settings.automation) === 'auto';
-  const speeds = counted ? (await speedsOfTokens(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
+  const mover = counted ? (await readMovers(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
-    if (!speeds) return null;
+    if (!mover) return null;
     // Half the walking speed, out of what the best speed leaves: a flyer stands and flies on (SRD 5.1, Using Different Speeds).
-    const best = turnSpeed(speeds, undefined);
-    const speed = standUpSpeedFt(speeds.walk, best);
-    if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
-    return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    const stand = (speeds: CreatureSpeeds) => {
+      const best = turnSpeed(speeds, undefined);
+      const speed = standUpSpeedFt(speeds.walk, best);
+      if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
+      return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    };
+    const stood = stand(mover.speeds);
+    if (typeof stood !== 'string' || actor.role === 'GM') return stood;
+    // A player reads the refusal that follows from what they know; where none does, no more than that.
+    const known = stand(mover.told.speeds);
+    return typeof known === 'string' ? known : 'It cannot stand up now';
   });
   if (!changed.ok) return changed;
   await resendInitiativeState(io, actor.campaignId);

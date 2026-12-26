@@ -120,7 +120,7 @@ export async function settleHitPoints(campaignId: string, characterId: string, b
 
 /** The characters whose states ended with this unconsciousness, so a player told to take one off by hand is told once. */
 const asleep = new Set<string>();
-const unconscious = (conditions: readonly string[] | undefined): boolean => (conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious');
+export const unconscious = (conditions: readonly string[] | undefined): boolean => (conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious');
 
 /** A character fell unconscious: out of its rage at once. Also for a caller that saw it fall, whoever healed it since. */
 export async function fellUnconscious(campaignId: string, characterId: string): Promise<void> {

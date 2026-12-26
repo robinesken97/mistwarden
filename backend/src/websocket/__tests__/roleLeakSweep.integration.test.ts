@@ -8759,6 +8759,100 @@ describe('a hidden effect that gives a condition, uncovered, covered again and e
 });
 
 /**
+ * What a condition only the DM knows of does, on Alice's wizard and on an orc Carl controls: a hidden Restrained in a fight
+ * that counts the movement (the budget in the order, the refused move and the refused standing up: services/movement.ts,
+ * services/turnEconomy.ts), and a hidden Unconscious that ends a rage (services/unconsciousStates.ts).
+ */
+describe('a hidden condition that stops a creature, and one that ends its rage', () => {
+  const FORMS: Forms = { condition: /restrain|unconscious/i, effect: /Gloom (Knot|Torpor)/, mark: /hiddenConditions/, zero: /"(budget|walk)Ft":0|\b0 ft left|speed 0/i };
+  const OWN = { alice: 'pc', carl: 'orc' } as const;
+  const stopped = {} as Record<Who, Array<[string, unknown]>>;
+  const over = {} as Record<Who, Array<[string, unknown]>>;
+  const budgets = {} as Record<Who, Record<string, number | null | undefined>>;
+  let before: { automation: Prisma.InputJsonValue; tokens: Prisma.InputJsonValue; wizard: Prisma.InputJsonValue };
+  let fight: ReturnType<typeof getState>;
+
+  const place = (tokenId: string, characterId: string | null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId });
+  const apply = async (name: string, condition: string | null, hidden: boolean) => expect(await ask('gm', 'effect.apply', {
+    targets: [{ characterId: wizardId }, { tokenId: 'orc' }], hidden, effect: { name, source: { kind: 'manual', name }, modifiers: condition ? [{ kind: 'condition', condition }] : [] },
+  })).toMatchObject({ ok: true });
+  const quiet = async () => { await barrier(); for (const who of WHO) heard[who] = []; };
+  const texts = (list: Array<[string, unknown]>, event: string, key: string) => list.filter(([e]) => e === event).map(([, p]) => (p as Record<string, string>)[key]);
+
+  beforeAll(async () => {
+    before = {
+      automation: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation as Prisma.InputJsonValue,
+      tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Prisma.InputJsonValue,
+      wizard: (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as Prisma.InputJsonValue,
+    };
+    fight = getState(campaignId);
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', movement: 'auto', standardActions: 'auto' } } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), baseSpeed: 30, speedMode: 'computed', conditions: ['prone'] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens().map((t) => (
+      t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: { ...block, speed: '40 ft.' }, conditions: ['Prone'] } : t.id === 'pc' ? { ...t, conditions: ['Prone'] } : t))) } });
+    // The rage is everybody's to see.
+    await apply('Rage', null, false);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [place('pc', wizardId), place('orc', null)] });
+
+    await quiet();
+    await apply('Gloom Knot', 'restrained', true);
+    for (const [who, tokenId] of Object.entries(OWN) as Array<[Who, string]>) {
+      setState(campaignId, { ...getState(campaignId), currentTokenId: tokenId });
+      expect(await ask(who, 'economy.use', { tokenId, action: 'standUp' })).toMatchObject({ ok: false });
+      const refused = of(who, 'error').length;
+      sockets[who].emit('token.move.end', { tokenId, mapId, x: tokenId === 'pc' ? 0 : 3, y: tokenId === 'pc' ? 1 : 7 });
+      await until(() => of(who, 'error').length > refused, `${who}'s refused move`);
+    }
+    for (const who of WHO) {
+      const sent = of(who, 'initiative.state').length;
+      sockets[who].emit('initiative.request_state');
+      await until(() => of(who, 'initiative.state').length > sent, 'the order');
+      budgets[who] = Object.fromEntries((order(who)!.combatants as Array<{ tokenId: string; economy?: { budgetFt?: number | null } }>).map((c) => [c.tokenId, c.economy?.budgetFt]));
+    }
+    await barrier();
+    for (const who of WHO) stopped[who] = [...heard[who]];
+
+    await quiet();
+    await apply('Gloom Torpor', 'unconscious', true);
+    await until(() => of('gm', 'effect.hook').length >= 2, 'the end of both rages');
+    await barrier();
+    for (const who of WHO) over[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: before.automation } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before.tokens } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: before.wizard } });
+  });
+
+  it('leaves the DM the true speed and the cause', () => {
+    expect(budgets.gm).toEqual({ pc: 0, orc: 0 });
+    expect(found(JSON.stringify(stopped.gm), FORMS)).toEqual(Object.keys(FORMS));
+    expect(texts(over.gm, 'effect.hook', 'text')).toEqual(['Rage: is over: its holder fell unconscious', 'Rage: is over: its holder fell unconscious']);
+  });
+
+  it('refuses the move and the standing up of a creature its player controls, without a number or a cause, beside the budget they know of', () => {
+    expect({ alice: budgets.alice.pc, carl: budgets.carl.orc }).toEqual({ alice: 30, carl: 40 });
+    for (const who of Object.keys(OWN) as Array<keyof typeof OWN>) {
+      expect(texts(stopped[who], 'error', 'message')).toEqual(['It cannot move there now']);
+      expect(stopped[who].filter(([e]) => e === 'ack:economy.use').map(([, p]) => p)).toEqual([{ ok: false, error: 'It cannot stand up now' }]);
+    }
+  });
+
+  it('tells Alice that her rage is over, and not why', () => {
+    expect(texts(over.alice, 'effect.hook', 'text')).toEqual(['Rage: is over']);
+  });
+
+  it.each(MEMBERS)('%s reads neither the condition, its effect, its mark nor a speed of 0', (who) => {
+    expect(found(JSON.stringify(stopped[who]), FORMS)).toEqual([]);
+    expect(found(JSON.stringify(over[who]), FORMS)).toEqual([]);
+  });
+});
+
+/**
  * Two summoned creatures (services/summons.ts): one the GM hides, one everybody sees and Bob controls. Only the GM is sent
  * who cast the spell; Bob is sent its name and slot, and nobody else that either was summoned. The end of the hidden one
  * sends the members nothing at all.

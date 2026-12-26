@@ -91,7 +91,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
 
 ### Fixed (hidden effects)
-- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
+- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. Neither the speed left in a fight, a refused move nor the end of a rage tells a player of it, a sheet imported or published as a template leaves it out, and effects hidden before the update are covered at its first start. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
