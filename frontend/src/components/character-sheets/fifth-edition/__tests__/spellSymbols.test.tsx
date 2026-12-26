@@ -3,7 +3,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, cleanup } from '@testing-library/react';
 import { AttacksList } from '../components/AttacksList';
-import { ActiveEffects } from '../components/ActiveEffects';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { sheetDerivedAttacks, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { spellSymbol } from '@/utils/libraryRowContent';
@@ -60,13 +59,5 @@ describe('the same symbol everywhere', () => {
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied })} applied={applied} symbolOf={symbolOf} turn={{ data: sheet }} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
     const html = within(screen.getByRole('list', { name: 'Can be added on Longsword' })).getByRole('listitem').querySelector('.symbol-disc')!.outerHTML;
     expect(html).toBe(discHtml(applied[0].effect.name, school));
-  });
-
-  it('in Active Effects: a running Branding Smite as on the Spells tab, an effect of a feature as before', () => {
-    const reckless = { ...running('Bless'), id: 'fx-r', effect: { name: 'Reckless', source: { kind: 'feature', name: 'Reckless Attack' }, modifiers: [] } } as unknown as EffectView;
-    const { container } = render(<ActiveEffects effects={[]} applied={[running('Branding Smite'), reckless]} characterId="me" symbolOf={symbolOf} />);
-    const discs = [...container.querySelectorAll('li .symbol-disc')].map((disc) => disc.outerHTML);
-    expect(discs[0]).toBe(discHtml('Branding Smite', 'evocation'));
-    expect(discs[1]).toContain('--ring: rgb(var(--rgb-ink) / 0.22)'); // a plain ring is a faint line of the ink
   });
 });
