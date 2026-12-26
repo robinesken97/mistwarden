@@ -46,7 +46,6 @@ const JOIN_ALLOWED: Record<string, string> = {
   'components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': 'the terms of a roll in words',
   'components/character-sheets/fifth-edition/components/useSpellCast.tsx': 'the terms of a roll as sent',
   'components/character/builder/CharacterBuilder.tsx': 'held by level-up-look',
-  'components/character/builder/abilitySkillSteps.tsx': 'held by level-up-look',
   'components/character/builder/originSteps.tsx': 'held by level-up-look',
   'components/sheet/tab-inventory/index.tsx': 'one value of the fact list',
   'utils/featureUses.ts': 'a line of what changed, as sent',

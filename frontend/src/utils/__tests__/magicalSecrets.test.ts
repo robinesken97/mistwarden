@@ -5,6 +5,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { fifthEditionSpellSaveDC, spellIsToPrepare } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { learnOffers, levelUp, offerLine, pickedLesson, type LibraryClass, type LibrarySubclass } from '../levelUp';
+import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
 import srd from '@/test/srdClasses.json';
 
 const classes = srd as unknown as LibraryClass[];
@@ -23,10 +24,11 @@ const fireball = { name: 'Fireball', level: 3 };
 
 describe('Magical Secrets at a level-up', () => {
   it('offers two spells of any class, of a level the bard can cast then', () => {
-    expect(learnOffers(bard(9), choices)).toEqual([{ feature: 'Magical Secrets', pick: { count: 2, level: 5 } }]);
+    expect(learnOffers(bard(9), choices)).toEqual([{ feature: 'Magical Secrets', pick: { count: 2, level: 5, withinKnown: true } }]);
     expect(learnOffers(bard(5), choices)).toEqual([{ feature: 'Additional Magical Secrets', pick: { count: 2, level: 3 } }]);
     expect(learnOffers(bard(8), choices)).toEqual([]);
-    expect(offerLine('Magical Secrets', { count: 2, level: 5 })).toBe('Magical Secrets: add 2 spells up to level 5');
+    expect(offerLine('Magical Secrets', { count: 2, level: 5, withinKnown: true })).toBe('Magical Secrets: add 2 spells up to level 5, counted in the spells known');
+    expect(offerLine('Additional Magical Secrets', { count: 2, level: 3 })).toBe('Additional Magical Secrets: add 2 spells up to level 3');
   });
 
   it('counts the bard\'s own table, not the slots of another class beside it', () => {
@@ -56,5 +58,29 @@ describe('Magical Secrets at a level-up', () => {
     expect(isSpellOfClass(mixed, strike, 'Bard', ['Cleric'])).toBe(true);
     expect(withSpellAbility(mixed, strike, ['Cleric']).spellcasting!.ability).toBe('Charisma');
     expect(spellIsToPrepare(mixed, 'Bard', ['Cleric'])).toBe(false);
+  });
+});
+
+describe('Magical Secrets for a bard built at a higher level', () => {
+  const base = { strength: 8, dexterity: 14, constitution: 12, intelligence: 10, wisdom: 12, charisma: 16 };
+  const built = (level: number, more: object = {}) => ({ ...emptyBuilderState(), name: 'Vela', cls: { name: 'Bard', id: 'b', level, hitDie: 8, subclass: 'College of Lore' }, base, ...more }) as BuilderState;
+  const ctx = { cls: BARD, subclass: LORE, library: [BARD] };
+  const offers = (level: number) => previewBuild(built(level), ctx).lessons.map((l) => [l.key, l.pick]);
+
+  it('offers the college\'s two from 6th level and the bard\'s two from 10th, each up to the level it came with', () => {
+    const lore = ['College of Lore:Additional Magical Secrets', { count: 2, level: 3 }];
+    const own = (key: string, level: number) => [`Bard:Magical Secrets${key}`, { count: 2, level, withinKnown: true }];
+    expect(offers(5)).toEqual([]);
+    expect(offers(6)).toEqual([lore]);
+    expect(offers(10)).toEqual([lore, own('', 5)]);
+    expect(offers(18)).toEqual([lore, own('', 5), own(':2', 7), own(':3', 9)]);
+  });
+
+  it('writes the spells picked as the bard\'s, beside the class\'s own', () => {
+    const lessons = { 'College of Lore:Additional Magical Secrets': { spells: [fireball] }, 'Bard:Magical Secrets': { spells: [{ name: 'Flame Strike', level: 5 }] } };
+    const sheet = buildCharacter({ featuresAndTraits: [], stats: {} } as never, built(10, { spells: [{ name: 'Sleep', level: 1 }], lessons }), ctx);
+    expect(sheet.spellcasting!.spells!.map((s) => [s.name, s.level, s.class])).toEqual([['Sleep', 1, 'Bard'], ['Fireball', 3, 'Bard'], ['Flame Strike', 5, 'Bard']]);
+    // A bard of 6th level has the college's two only.
+    expect(buildCharacter({ featuresAndTraits: [], stats: {} } as never, built(6, { lessons }), ctx).spellcasting!.spells!.map((s) => s.name)).toEqual(['Fireball']);
   });
 });

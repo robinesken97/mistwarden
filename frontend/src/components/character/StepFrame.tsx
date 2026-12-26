@@ -54,6 +54,8 @@ export interface StepFrameProps {
   busy?: boolean;
   /** What went wrong: over the footer, where it is always seen. */
   problem?: ReactNode;
+  /** A word on the step that holds nothing up. */
+  note?: ReactNode;
   /** The step is not complete: Next (or the last button) is off. */
   nextDisabled?: boolean;
   onDraft?: () => void;
@@ -94,8 +96,10 @@ export function StepColumns({ children, aside, top, halves }: { children: ReactN
   return (
     <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? (halves ? 'grid-cols-[repeat(2,minmax(0,1fr))] gap-x-6 lg:gap-x-8' : 'grid-cols-[minmax(0,1fr)_300px] gap-x-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8') : '', !!top && LOW.columns)}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_1px_312px] lg:grid-cols-[minmax(0,1fr)_1px_360px]') : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
+        {/* Two columns with different jobs are parted by a hairline in the middle of the gap. */}
+        {aside && <span aria-hidden="true" data-divider="" className="my-6 bg-hairline" />}
         {aside && <Column>{aside}</Column>}
       </div>
     </div>
@@ -114,7 +118,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, note, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -197,6 +201,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           <main className="flex min-h-0 flex-1 flex-col px-4">{children}</main>
 
           {problem && <p role="alert" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-danger-ink">{problem}</p>}
+          {note && <p role="status" className="shrink-0 border-t border-hairline px-4 py-3 text-sm leading-5 text-ink-muted">{note}</p>}
           <footer className="flex shrink-0 items-center gap-6 border-t border-hairline p-4 max-sm:flex-wrap max-sm:gap-2 max-sm:pt-2 max-sm:pb-3 sm:short:py-1.5">
             <Button type="button" variant="soft" className="min-w-28 max-sm:min-w-0 disabled:opacity-100 disabled:text-ink-muted" disabled={!previous || busy}
               aria-label={previous ? `Back: ${previous.label}` : 'Back'} onClick={() => onStep(index - 1)}>

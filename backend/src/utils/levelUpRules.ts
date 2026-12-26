@@ -26,10 +26,20 @@ type Entry = { className?: unknown; classLevel?: unknown; level?: unknown; choic
 const classNames = (sheet: Sheet): string[] => (Array.isArray(sheet?.classes) ? sheet.classes : []).map((c) => (c as { name?: unknown } | null)?.name).filter((n): n is string => typeof n === 'string');
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const entryId = (e: unknown) => { const x = rec(e); return JSON.stringify([x.at, x.className, x.classLevel, x.level]); };
+/** The level-up entries the incoming sheet adds: those past the stored ones, or after the stored last one, as a full list (20 kept) does not grow. */
+export function addedLevelUps(stored: Sheet, next: Sheet): unknown[] {
+  const had = list(stored?.levelUps);
+  const now = list(next?.levelUps);
+  if (now.length > had.length || !had.length) return now.slice(had.length);
+  const at = now.map(entryId).lastIndexOf(entryId(had[had.length - 1]));
+  return at >= 0 ? now.slice(at + 1) : [];
+}
+
 /** Whether the incoming sheet adds a level-up entry or a class name: the only saves the rules above judge, so the rest need no campaign read. */
 export function addsLevelUpOrClass(stored: Sheet, next: Sheet): boolean {
   const held = classNames(stored);
-  return (Array.isArray(next?.levelUps) ? next.levelUps.length : 0) > (Array.isArray(stored?.levelUps) ? stored.levelUps.length : 0)
+  return addedLevelUps(stored, next).length > 0
     || classNames(next).some((n) => !held.some((h) => same(h, n)));
 }
 
@@ -58,14 +68,13 @@ function takesOptional(entry: Entry, rows: ReadonlyArray<{ name: string; progres
 
 /** A recorded level-up that takes an optional feature while the campaign's rule for them is off; the sheet keeps the ones it has. */
 export function optionalFeatureRefusal(stored: Sheet, next: Sheet, rows: ReadonlyArray<{ name: string; progression: unknown }>): LevelUpRefusal | null {
-  const added = list(next?.levelUps).slice(list(stored?.levelUps).length) as Entry[];
+  const added = addedLevelUps(stored, next) as Entry[];
   return added.some((entry) => takesOptional(entry, rows)) ? optionalRefused : null;
 }
 
 /** `own`: the minimums the campaign's class rows state (rules/tableRules.ts classMinimums); the SRD table for the others. */
 export function levelUpRefusal(rules: TableRules, multiclassing: boolean, stored: Sheet, next: Sheet, own?: ClassMinimums): LevelUpRefusal | null {
-  const had = Array.isArray(stored?.levelUps) ? stored.levelUps.length : 0;
-  const added = (Array.isArray(next?.levelUps) ? next.levelUps.slice(had) : []) as Entry[];
+  const added = addedLevelUps(stored, next) as Entry[];
   const listed = classNames(stored);
   // The class a recorded level-up began beside others, on a sheet that listed none before.
   const begun = listed.length > 0 ? undefined : added.find((e) => e?.classLevel === 1 && typeof e.level === 'number' && e.level > 1)?.className;

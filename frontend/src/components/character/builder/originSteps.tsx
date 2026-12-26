@@ -30,6 +30,7 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
 import { ChoiceList, ChoiceRow, DetailHead, Marks, OwnEntry, TwoUp } from './lists';
+import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -145,7 +146,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const phone = useMediaQuery('(max-width: 639px)');
   const row = species.find((s) => s.id === state.species?.id);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
   const found = species.filter((s) => contains(s.name, search));
 
   const marks = [
@@ -162,7 +163,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   );
   const pick = row && row.data.subspecies.length > 0 && (
     <EditorField label="Subspecies" htmlFor="builder-subspecies">
-      <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
+      <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
         <option value="">None</option>
         {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
       </Select>
@@ -211,7 +212,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
       </Detail>
     )}>
       <ChooseColumn noun="species" plural="species" group="Species" search={search} onSearch={setSearch} count={found.length}
-        onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
+        onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
         own={state.species && !row && <ChoiceRow selected title={state.species.name} line="Your own species" lead={speciesDisc(state.species)} onClick={() => undefined} />}>
         <TwoUp items={found} render={(s) => (
           <ChoiceRow key={s.id} selected={s.id === row?.id} title={s.name} lead={speciesDisc(s)} line={speciesLine(s)} onClick={() => choose(s)}
@@ -247,7 +248,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
   const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
   const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
-  const choose = (c: ClassListRow) => set({ cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
+  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const skills = prog?.skillChoices;
   const intro = row && detail?.id === row.id ? detail.description : state.cls && !row ? 'Your own class' : null;
@@ -265,7 +266,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
       {prog && level >= prog.subclassLevel && (
         <EditorField label="Subclass" htmlFor="builder-subclass" hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
-          <Select id="builder-subclass" value={state.cls.subclass ?? ''} onChange={(e) => set({ cls: { ...state.cls!, subclass: e.target.value || undefined } })} className={SELECT_BOX}>
+          <Select id="builder-subclass" value={state.cls.subclass ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass: e.target.value || undefined } })} className={SELECT_BOX}>
             <option value="">Choose later</option>
             {ownSubclasses.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
           </Select>
@@ -308,7 +309,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       </Detail>
     )}>
       <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
-        onOwn={(name, hitDie) => set({ cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
+        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
         own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
         <TwoUp items={found} render={(c) => (
           <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<ClassRing name={c.name} />}
