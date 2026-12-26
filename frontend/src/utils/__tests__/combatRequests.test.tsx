@@ -83,6 +83,17 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
+describe('what a repeated attack is worked out from', () => {
+  it('the attacker\'s own part of the mode goes with the d20', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2 }, { situation: { mode: 'disadvantage', own: { dis: true } } });
+    expect(built.ok && built.request.roll).toEqual({ expression: '2d20kl1+2', own: { dis: true } });
+  });
+  it('the reach goes with an attack that rolls no damage', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Glaive', attackBonus: 2, range: 10, properties: ['reach'] });
+    expect(built.ok && [built.request.damage, built.request.weaponAttack]).toEqual([undefined, { range: 10, properties: ['reach'] }]);
+  });
+});
+
 describe('weaponAttackRequest carries what the attack list rolls', () => {
   it('reads a type typed behind the dice, as the sheet does', () => {
     for (const row of [{ damageRoll: '1d8 + 3 slashing' }, { additionalDamage: [{ label: 'Blade', damageRoll: '1d8 + 3 slashing damage' }] }]) {

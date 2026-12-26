@@ -120,7 +120,8 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { areFoes } from '../utils/rules/effects/aura';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
@@ -128,9 +129,9 @@ import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } fro
 import { formulaValue } from '../utils/rules/effects/formula';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
-import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
+import { COVER_BONUS, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
-import { allyNearTarget, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
+import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
@@ -141,7 +142,7 @@ import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { dieChoices } from '../utils/rules/effects/dice';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
-import { conditionsOnRollsMode, formatModifier, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
   CombatAnnounced, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
   CombatOnSuccess, CombatReaction, CombatRequest, CombatRollDice, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatTarget,
@@ -158,7 +159,7 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
-import { areFoes, coveredFrame, frameOf } from './areaZones';
+import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
@@ -846,7 +847,7 @@ export const requestCombat = (io: Server, member: CombatMember, request: CombatR
   once(member, request.requestId, () => resolveRequest(io, member, request));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
-interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** An attack its target turned on another creature: it is not turned again. */ redirected?: true }
+interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string } }
 
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
 async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequest & TurnFields, asReaction?: AsReaction): Promise<RequestAnswer> {
@@ -868,12 +869,6 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // SRD 5.1, Charmed: nothing harmful against the charmer (services/bindingSources.ts). Before the claim, so a refused attack costs nothing.
   const charm = actor ? await againstCharmer(member, actor, mapId, checked.named.map((t) => t.id), request) : {};
   if (charm.refusal) return refuse(charm.refusal);
-  // SRD 5.1, Sanctuary: a save before the attack or the harmful spell (services/wards.ts). Before the claim too: a new target costs nothing.
-  // A later attack of a cast goes on at a creature the cast has got through to.
-  const named = request.kind === 'attack' && request.groupId ? await notYetIn(campaignId, request.groupId, checked.named) : checked.named;
-  const spellArea = (request.kind === 'save' && !!request.area) || (request.kind !== 'attack' && !!request.spell && !!(await spellRowOf(campaignId, request.spell))?.area);
-  const ward = actor ? await againstWard(io, member, actor, named, { request, area: spellArea, secret: request.secret === true }) : {};
-  if (ward.refusal) return refuse(ward.refusal);
 
   // A feature's save: completed from the actor's sheet, and resolved from here on as a spell's is (services/featureSave.ts).
   let ask: FeatureAsk | null = null;
@@ -950,7 +945,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     stage: 'rolled',
     groupId,
     actor: actor ? creatureOf(actor, mapId) : null,
-    targets: targets.map(({ token, added }) => ({ creature: creatureOf(token, mapId), ...(added && { added: true }) })),
+    targets: targets.map(({ token, added }) => ({ creature: creatureOf(token, mapId), ...(added && { added: true }), ...(asReaction?.redirected?.note && { byTraits: [asReaction.redirected.note] }) })),
     against: rolled ? { kind: 'ac' } : null,
     ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null } }),
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
@@ -1050,11 +1045,6 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     counted.undo?.();
     return piece;
   }
-  const forDm = claim?.forDm;
-  if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
-  if (counted.undo) await resendInitiativeState(io, campaignId);
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
-  const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
   if (reacting) {
     const taken = await takeReaction(campaignId, reacting, !unseen);
@@ -1062,8 +1052,23 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       if (piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
       return taken;
     }
-    await resendInitiativeState(io, campaignId);
   }
+  // SRD 5.1, Sanctuary: a save before the attack or the harmful spell (services/wards.ts), once nothing else can refuse it. What was taken
+  // goes back where the save fails: a new target costs nothing. A later attack of a cast goes on at a creature the cast has got through to.
+  const named = request.kind === 'attack' && request.groupId ? await notYetIn(campaignId, request.groupId, checked.named) : checked.named;
+  const spellArea = (request.kind === 'save' && !!request.area) || (request.kind !== 'attack' && !!request.spell && !!(await spellRowOf(campaignId, request.spell))?.area);
+  const ward = actor ? await againstWard(io, member, actor, named, { request, area: spellArea, secret: request.secret === true }) : {};
+  if (ward.refusal) {
+    counted.undo?.();
+    if (reacting) await giveReactionBack(io, campaignId, reacting.id);
+    if (piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
+    return refuse(ward.refusal);
+  }
+  const forDm = claim?.forDm;
+  if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
+  if (counted.undo || reacting) await resendInitiativeState(io, campaignId);
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
+  const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   const pay = ask?.pay ?? materials?.pay;
@@ -1268,6 +1273,23 @@ async function afterAttack(io: Server, { member, actor }: Pick<Asked, 'member' |
   return stands;
 }
 
+/** The text of the stat block entry an attack is made with, its form's in a form; empty for none of that name. */
+async function entryTextOf(name: string, actor: Token | null, sheet: unknown): Promise<string> {
+  const block = sheet ? (await formCreatureOf(sheet))?.statBlock : actor?.statBlock;
+  const same = (n: string) => baseEntryName(n).toLowerCase() === baseEntryName(name).toLowerCase();
+  return (['actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).flatMap((list) => entriesOf(block, list)).find((e) => same(e.name))?.description ?? '';
+}
+
+/** How far a melee attack reaches, in feet: as its request says, else its stat block entry's text ("reach 10 ft."), else the SRD's weapon of that name; 5 where nothing says. */
+async function meleeReachOf(request: CombatAttackRequest, actor: Token, sheet: unknown): Promise<number> {
+  const { range, thrown } = request.weaponAttack ?? {};
+  if (typeof range === 'number' && !thrown) return range;
+  const name = request.weapon?.name;
+  if (!name) return 5;
+  const told = /\breach\s+(\d+)\s*(?:ft|feet)/i.exec(await entryTextOf(name, actor, sheet))?.[1];
+  return told ? Number(told) : srdWeaponByName(name)?.properties.includes('reach') ? 10 : 5;
+}
+
 /**
  * Whether an attack is a melee or a ranged one, for the reactions that ask: a weapon's by the range its request names (up to 10
  * ft is melee), else by the text of the stat block entry it is made with, else by the SRD's table; a spell's is melee where its
@@ -1283,9 +1305,7 @@ async function attackKindOf(campaignId: string, table: Asked['table'], request: 
   if (typeof range === 'number') return range <= 10 ? 'melee' : 'ranged';
   const name = request.weapon?.name;
   if (!name) return null;
-  const block = sheet ? (await formCreatureOf(sheet))?.statBlock : actor?.statBlock;
-  const same = (n: string) => baseEntryName(n).toLowerCase() === baseEntryName(name).toLowerCase();
-  const [, both, one] = /\b(?:(melee or ranged)|(melee|ranged)) weapon attack/i.exec((['actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).flatMap((list) => entriesOf(block, list)).find((e) => same(e.name))?.description ?? '') ?? [];
+  const [, both, one] = /\b(?:(melee or ranged)|(melee|ranged)) weapon attack/i.exec(await entryTextOf(name, actor, sheet)) ?? [];
   if (one) return one.toLowerCase() as 'melee' | 'ranged';
   // A weapon for both is thrown at whoever is not next to its bearer.
   if (both && actor) return tokenDistanceFt(actor, target, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }) <= 5 ? 'melee' : 'ranged';
@@ -1390,7 +1410,7 @@ async function resolveAttack(
   });
   if (!roll) return false;
   const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : [])];
-  if (counted.length > 0) target.byTraits = counted;
+  if (counted.length > 0) target.byTraits = [...(target.byTraits ?? []), ...counted];
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
   // They stand last in the expression, in their order.
@@ -1698,16 +1718,16 @@ async function autoFailOf(campaignId: string, event: CombatEvent, token: Token, 
 }
 
 async function saveDamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<void> {
-  if (!event.damage) return;
-  // An object is unaffected where the save is another than Strength or Dexterity (its success: effectClock.ts saveRoller).
-  const ability = target.ability ?? (event.against?.kind === 'dc' ? event.against.ability : null);
-  if (objectOf(token) && ability && !objectFailsSave(ability)) return;
-  // Quivering Palm: a failure is no damage, the creature is at 0 hit points whatever it had (dropTarget).
+  // Quivering Palm: a failure is no damage, the creature is at 0 hit points whatever it had (dropTarget), also where damage is rolled by hand.
   if (event.feature?.toZero && target.outcome === 'fail') {
     const now = await hitPointsOf(campaignId, token);
     if (!objectOf(token) && (!now || now.hp.current > 0)) target.consequences = [...(target.consequences ?? []).filter((c) => !isZero(c)), { kind: (await zeroRuleOf(campaignId, token)) === 'character' ? 'down' : 'killed', status: 'proposed' }];
     return;
   }
+  if (!event.damage) return;
+  // An object is unaffected where the save is another than Strength or Dexterity (its success: effectClock.ts saveRoller).
+  const ability = target.ability ?? (event.against?.kind === 'dc' ? event.against.ability : null);
+  if (objectOf(token) && ability && !objectFailsSave(ability)) return;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   // Sculpt Spells: the creatures it names take nothing on their success, whatever the spell does on one.
   const onSuccess = target.passedBy === SCULPT_SPELLS ? 'none' : event.onSuccess?.damage ?? 'half';
@@ -2211,7 +2231,7 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
   const open = (await reactionsOf(campaignId, token, 'missed', rules, await mappingRows())).filter((o) => o.hook.do === 'redirect');
   const [option] = open.length > 0 ? await neededHold(campaignId, event, 'missed', token, open, actor) : [];
   if (!option) return false;
-  const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, request.weaponAttack?.range ?? 5);
+  const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, await meleeReachOf(request, actor, (await sheetOf(campaignId, actor))?.data));
   if (others.length === 0) return false;
   event.stage = 'awaitingReaction';
   event.redirect = { request, by: { userId: asked.member.userId, role: asked.member.role === 'GM' ? 'GM' : 'PLAYER' } };
@@ -2228,13 +2248,53 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
   return false;
 }
 
+/**
+ * The d20 of a repeated attack, for its new target: the attacker's own part of the mode (`roll.own`) with what the new target gives
+ * (its conditions, the effects on it, flanking, sight), as the attacker's client judges a target (sheet/target/reach.ts judgeTarget). A stat
+ * block's traits, fear and a heavy weapon are the server's to add as for any attack (resolveAttack). Where the campaign does not count
+ * conditions on rolls, or the mode was picked by hand or comes from an older client, the d20 stands as it was sent, and the DM reads so.
+ */
+async function rollAgainst(campaignId: string, request: CombatAttackRequest, userId: string | null): Promise<{ roll: CombatAttackRequest['roll']; note?: string }> {
+  const { roll } = request;
+  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(roll.expression) ?? [];
+  const plain = d20?.toLowerCase() === '1d20' && !roll.settled;
+  const table = await tableMap(campaignId, request.mapId);
+  const [actor, token] = [request.actorTokenId, request.targetTokenId].map((id) => table?.tokens.find((t) => t.id === id));
+  const own = roll.own ?? (plain ? {} : null);
+  if (!d20 || !own || !table || !actor || !token || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return { roll, ...(!plain && { note: SENT_FOR_FIRST }) };
+  const seen = userId ? (await seenBy(campaignId, [{ userId, role: 'PLAYER' }])).get(userId) : null;
+  const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.tokenIds.has(t.id) || t.id === actor.id));
+  const effects = (await Promise.all([actor, token].map(async (t) => (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, ...(h.hidden && { hidden: true as const }) }))))).flat();
+  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens };
+  const attacker = { ...actor, statBlock: undefined };
+  const ctx = targetContext(attacker, token, map, effects);
+  const areas = await prisma.mapArea.findMany({ where: { mapId: request.mapId, kind: 'area' } });
+  const placed = attackSituation(attacker, token, map, { reach: 5 }, optionalRulesOf(table.map.campaign.rules), { areas, effects, weapon: null, rules: tableRulesOf(table.map.campaign.rules) });
+  // A feature of the attacker's that asks for something of the target ("an ally beside it"): only what holds here and not everywhere.
+  const sheet = (await sheetOf(campaignId, actor))?.data;
+  const mods = sheet ? collectModifiers({ sheet, applied: effects.filter((e) => e.targetTokenId === actor.id && !e.hidden).map((e) => e.effect), mind: formOf(sheet)?.mind }) : [];
+  const counts = (tags: Record<string, boolean>) => (sheet ? sheetRollReasons(sheet, { kind: 'attack' }, mods, tags).filter((r) => !r.conditional) : []);
+  const everywhere = new Set(counts({}).map((r) => r.label));
+  const { mode, reasons } = rollModeFor({ kind: 'attack', extra: [
+    ...(own.adv ? [{ label: 'Its own', effect: 'adv' as const }] : []), ...(own.dis ? [{ label: 'Its own', effect: 'dis' as const }] : []),
+    ...targetReasons({ conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against }),
+    ...placed.reasons.filter((r) => ABOUT_TARGET.has(r.label) && r.label !== LANCE_TOO_CLOSE),
+    ...counts(Object.fromEntries(ctx.tags.map((t) => [t, true]))).filter((r) => !everywhere.has(r.label)),
+  ] });
+  const both = mode === 'normal' && (['adv', 'dis'] as const).every((e) => reasons.some((r) => !r.conditional && r.effect === e));
+  return { roll: { expression: `${{ advantage: '2d20kh1', disadvantage: '2d20kl1', normal: '1d20' }[mode]}${rest}`, ...(both && { settled: true as const }), own } };
+}
+/** Said to the DM of a repeated attack whose mode could not be worked out for its new target. */
+const SENT_FOR_FIRST = 'The d20 is as it was rolled against the first target';
+
 /** The attack turned on another creature: the same one, made anew by who made it, at no cost. What was said of the first creature (its cover, its state) is not said of this one. */
 async function redirectAttack(io: Server, campaignId: string, { redirect, id }: CombatEvent, name: string, targetTokenId: string): Promise<void> {
   const parsed = CombatRequestSchema.safeParse(redirect!.request);
   if (!parsed.success || parsed.data.kind !== 'attack') return;
   const { cover: _cover, autoCrit: _crit, requestId: _id, groupId: _group, reaction: _reaction, bonus: _bonus, feature: _feature, haste: _haste, ...request } = parsed.data as CombatAttackRequest & TurnFields;
   const { userId, role } = redirect!.by;
-  const done = await resolveRequest(io, { campaignId, userId, role }, { ...request, targetTokenId }, { pay: async () => ({ ok: true }), onSuccess: 'none', redirected: true });
+  const again = await rollAgainst(campaignId, { ...request, targetTokenId }, role === 'GM' ? null : userId);
+  const done = await resolveRequest(io, { campaignId, userId, role }, { ...request, targetTokenId, roll: again.roll }, { pay: async () => ({ ok: true }), onSuccess: 'none', redirected: { ...(again.note && { note: again.note }) } });
   if (!done.ok) await tellGms(campaignId, name, `${name}: the attack could not be repeated: ${done.error}. Make it by hand.`, targetTokenId);
   logger.debug('an attack was turned on another creature', { campaignId, eventId: id });
 }
@@ -2717,7 +2777,7 @@ async function eventStandsBeside(campaignId: string, card: ReactionOffer, key: s
   const [attacker, reactor] = [event?.actor?.tokenId, card.reactorTokenId].map((id) => table?.tokens.find((t) => t.id === id));
   if (!event?.redirect || !table || !attacker || !reactor) return false;
   const { request } = event.redirect as { request: CombatAttackRequest };
-  return (await redirectTargets(campaignId, table.map, table.tokens, attacker, reactor, request.weaponAttack?.range ?? 5)).some((t) => key.endsWith(`>${t.id}`));
+  return (await redirectTargets(campaignId, table.map, table.tokens, attacker, reactor, await meleeReachOf(request, attacker, (await sheetOf(campaignId, attacker))?.data))).some((t) => key.endsWith(`>${t.id}`));
 }
 
 /** The reaction a card's answer names, checked against the creature as it is now: a slot spent or a spell unprepared since the card was offered counts. */

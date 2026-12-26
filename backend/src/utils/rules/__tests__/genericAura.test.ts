@@ -17,6 +17,7 @@ import {
   ridersOf,
   sheetRollReasons,
   type AuraGrants,
+  type AuraReach,
   type Effect,
 } from '../effects';
 import { immuneConditions } from '../../sheetConditions';
@@ -31,21 +32,21 @@ const row = (grants: AuraGrants, holder: unknown = sheet()): Effect => {
 };
 
 describe('whom a generic aura reaches', () => {
-  it('allies (the default): its holder and its side, no foe', () => {
+  const [pc, friend, foe, villain, merchant] = [{ type: 'player' }, { disposition: 'friendly' }, {}, { disposition: 'hostile' }, { disposition: 'neutral' }];
+  const reached = (reach: AuraReach | undefined, holder: object) => [pc, friend, foe, villain, merchant].map((t) => auraReaches(reach, t, holder, t === holder));
+  it('allies (the default): its holder and its side, no foe and nobody neutral', () => {
     for (const reach of ['allies', undefined] as const) {
-      expect(auraReaches(reach, true, true)).toBe(true);
-      expect(auraReaches(reach, true, false)).toBe(true);
-      expect(auraReaches(reach, false, false)).toBe(false);
+      expect(reached(reach, pc)).toEqual([true, true, false, false, false]);
+      expect(reached(reach, villain)).toEqual([false, false, true, true, false]);
+      expect(reached(reach, merchant)).toEqual([false, false, false, false, true]);
     }
   });
-  it('enemies: the other sides only, never its holder', () => {
-    expect(auraReaches('enemies', true, true)).toBe(false);
-    expect(auraReaches('enemies', true, false)).toBe(false);
-    expect(auraReaches('enemies', false, false)).toBe(true);
+  it('enemies: the other side only, never its holder nor a neutral creature', () => {
+    expect(reached('enemies', pc)).toEqual([false, false, true, true, false]);
+    expect(reached('enemies', villain)).toEqual([true, true, false, false, false]);
+    expect(reached('enemies', merchant)).toEqual([false, false, false, false, false]);
   });
-  it('all: every creature, its holder too', () => {
-    expect([auraReaches('all', true, true), auraReaches('all', true, false), auraReaches('all', false, false)]).toEqual([true, true, true]);
-  });
+  it('all: every creature, its holder too', () => expect(reached('all', pc)).toEqual([true, true, true, true, true]));
 });
 
 describe('each grant on a creature in the aura', () => {

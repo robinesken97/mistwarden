@@ -99,7 +99,7 @@ const CombatAttackRequestSchema = z.object({
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
-  roll: z.object({ expression, settled: z.literal(true).optional() }).strict(),
+  roll: z.object({ expression, settled: z.literal(true).optional(), own: z.object({ adv: z.literal(true).optional(), dis: z.literal(true).optional() }).strict().optional() }).strict(),
   damage: attackDamage.optional(),
   traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
