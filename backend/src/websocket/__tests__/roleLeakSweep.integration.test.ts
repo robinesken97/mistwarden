@@ -2855,6 +2855,47 @@ describe('a spellcasting creature a player controls', () => {
   });
 });
 
+/** The damage of a told cast stands with its combat event (services/dice.ts castOf): a hidden creature's two are both the GM's. */
+describe('the damage of a hidden creature\'s told cast', () => {
+  const SPELL = `Gloom Lance ${runId}`;
+  const linked = async (id: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id }, select: { combatEventId: true } })).combatEventId;
+  const told = {} as Record<Who, string>;
+  const past = {} as Record<Who, string>;
+  let eventId = '';
+  let own: string | null = 'none';
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    eventId = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    const damage = await ask('gm', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: hiddenSheetId, tokenId: HIDDEN_TOKEN, mapId, castEventId: eventId });
+    expect(await linked(damage.id!)).toBe(eventId);
+    // A player who names the GM's cast for a roll of her own.
+    const tried = await ask('alice', 'dice.roll', { expression: '1d1', purpose: 'Claimed damage', kind: 'damage', sheetId: wizardId, castEventId: eventId });
+    own = await linked(tried.id!);
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+    for (const who of MEMBERS) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      past[who] = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    }
+  });
+
+  it('the GM is sent both as one, so their absence is meaningful', () => {
+    expect(told.gm).toContain(SPELL);
+    expect(told.gm).toContain(`"combatEventId":"${eventId}"`);
+    expect(own).toBeNull();
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of either, live or in the history', (who) => {
+    for (const text of [told[who], past[who]]) {
+      for (const sentinel of [SPELL, eventId, HIDDEN_NAME]) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
+    }
+  });
+});
+
 /**
  * What a creature concentrates on (services/creatureConcentration.ts): the GM's alone, also for one a player controls. Its
  * spell is on itself and hidden from the players, so that nothing of it is theirs to read, its beginning and its end least of all.

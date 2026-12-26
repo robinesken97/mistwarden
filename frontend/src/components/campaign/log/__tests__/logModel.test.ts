@@ -3,6 +3,8 @@
  * written by hand after backend/src/services/combatEventView.ts, as pages/dev/eventSample.ts writes its own.
  */
 
+import { sheetBlocks, type SheetLine } from '../sheetLines';
+import { lineText } from '@/utils/logLine';
 import { describe, expect, it } from 'vitest';
 import { sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
 import type { DiceRolledEvent, Token } from '@/types';
@@ -335,6 +337,29 @@ describe('healing, effects, casts', () => {
       expect(row.second.map((p) => 'text' in p && p.text)).toEqual(['Cast', 'Relic', 'Ritual', 'Overchannel']);
       expect(row.details).toBeNull();
     }
+  });
+
+  it('stands a told cast and the damage and healing rolled for it in one entry', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 } });
+    const damage = roll('d', '2d6', [[4, 6], [5, 6]], { kind: 'damage', purpose: 'Fireball damage', combatEventId: 'e' }, [{ expression: '2d6', type: 'fire' }]);
+    const heal = roll('h', '1d8+3', [[5, 8]], { kind: 'heal', purpose: 'Fireball healing (3rd level)', combatEventId: 'e' });
+    const entry = eventEntry('k', cast, [heal, damage], PLAYER);
+    expect(entry.dmOnly).toBe(false);
+    expect(entry.rows).toMatchObject([
+      { name: { text: 'Fireball' }, second: [{ text: 'Cast' }], middle: { caption: { text: '3rd level' } }, result: { value: 9, of: 'damage', types: [{ type: 'fire' }] }, details: { kind: 'roll', of: 'damage', roll: { total: 9 } } },
+      { name: { text: 'Fireball' }, second: [{ text: 'Healing' }], result: { value: 8, of: 'heal' }, details: { kind: 'roll', of: 'heal' } },
+    ]);
+    expect(entry.rows.map((r) => r.key)).toEqual(['k:head', 'k:head:2']);
+    // A roll nobody else was sent keeps its mark, the cast being public.
+    expect(eventEntry('k', cast, [{ ...damage, secret: true }], DM).dmOnly).toBe(true);
+  });
+
+  it('puts a total typed from real dice into its told cast\'s row', () => {
+    const cast = event({ kind: 'cast', against: null, spell: { id: null, name: 'Fireball', slotLevel: 3 } });
+    const line: SheetLine = { kind: 'line', key: 'l', who: 'Brann', text: `Brann ${lineText('rolls', 'Fireball', 'typed', '8d6 = 27')}`, at: '2026-12-22T20:16:30.000Z', userId: 'u' };
+    const entries = sheetBlocks([{ key: 'e', kind: 'event', event: cast, rolls: [] }, line], DM).flatMap((b) => (b.kind === 'group' ? b.entries : []));
+    expect(entries).toHaveLength(1);
+    expect(entries[0].rows).toMatchObject([{ second: [{ text: 'Cast' }, { text: 'typed' }], middle: { show: { expression: '8d6' }, caption: { text: '3rd level' } }, result: { value: 27 } }]);
   });
 
   it('puts an effect beside its target', () => {

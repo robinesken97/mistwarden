@@ -5,7 +5,7 @@
 // roll of the cast's damage, the cast's event) is said once, the server's way. The table's log and the play page's both come here.
 // ============================================
 
-import { logBlocks } from './logBlocks';
+import { HEAD_GAP_MS, logBlocks } from './logBlocks';
 import { rollName, type LogViewer } from './eventEntry';
 import { slotCaption } from './rollEntry';
 import type { LogBlock, LogResult, LogRow, LogSaid } from './model';
@@ -53,13 +53,20 @@ interface Line { verb: string; what: string; inside: string; said: string[]; lev
 export function readLine(text: string, who: string): Line | null {
   const parts = logParts(text, who);
   if (!parts) return null;
-  const verb = parts[1].text.trim();
+  let verb = parts[1].text.trim();
   const rolled = parts[parts.length - 2].text.trim() === '·';
   const found = rolled ? parts[parts.length - 1].text.split(NEXT_ROLL).map((r) => r.match(ROLL)) : [];
   if (found.some((r) => !r) || (!rolled && verb !== 'casts')) return null;
   // The parenthesis after the thing: a cast's level is its caption, the rest is said in the second line.
   const inside = parts.length > (rolled ? 5 : 3) ? parts[3].text.trim().slice(1, -1) : '';
-  const said = inside ? inside.split(', ') : [];
+  let said = inside ? inside.split(', ') : [];
+  // A total typed from real dice is a cast, said with 'rolls' beside the server's own telling (useSheetActions); a table's roll goes on after its total.
+  if (verb === 'rolls' && found.every((r) => !r![4]) && (said.includes('typed') || SRD_SPELL_KINDS.has(spellKey(parts[2].text)))) {
+    verb = 'casts';
+    if (!said.includes('typed')) said.push('typed');
+  }
+  // Worded as the event's row words it (eventEntry.ts castParts).
+  if (verb === 'casts') said = said.filter((t) => t !== '10 minutes longer').map((t) => (t === 'ritual' ? 'Ritual' : t.replace(/^from /, '')));
   const level = verb === 'casts' && LEVEL.exec(said[0] ?? '')?.[0] === said[0] ? said.shift() ?? null : null;
   return {
     verb, what: parts[2].text, inside, said, level,
@@ -97,7 +104,7 @@ function rowsOf(key: string, { verb, what, inside, said, level, rolls }: Line, k
   });
 }
 
-const near = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= NEAR_MS;
+const near = (a: string, b: string, within = NEAR_MS) => Math.abs(Date.parse(a) - Date.parse(b)) <= within;
 const bare = (expression: string) => expression.replace(/\s+/g, '').toLowerCase();
 
 /** Whether a roll of the server's is this roll of the line: the same sender and sheet, the same spell, level, dice and total. */
@@ -110,10 +117,10 @@ function isRoll(roll: DiceRolledEvent, line: SheetLine, { what, level }: Line, o
     && bare(roll.expression) === bare(own.expression) && (own.total === null || roll.result === own.total) && (!level || !at || level === at) && near(roll.timestamp, line.at);
 }
 
-/** Whether an event is the cast a line without a die says. */
-function isCast(item: Extract<Item, { kind: 'event' }>, line: SheetLine, { what, level }: Line): boolean {
+/** Whether an event is the cast a line says. */
+function isCast(item: Extract<Item, { kind: 'event' }>, line: SheetLine, { what, level }: Line, within?: number): boolean {
   const { spell, actor, createdAt } = item.event;
-  if (spell?.name !== what || (actor?.name !== line.who && (actor as { realName?: string } | null)?.realName !== line.who) || !near(createdAt, line.at)) return false;
+  if (spell?.name !== what || (actor?.name !== line.who && (actor as { realName?: string } | null)?.realName !== line.who) || !near(createdAt, line.at, within)) return false;
   return !level || !spell.slotLevel || Number.parseInt(level, 10) === spell.slotLevel;
 }
 
@@ -139,6 +146,8 @@ export function sheetBlocks(items: readonly Item[], viewer: LogViewer, kept?: Ma
   const claimed = new Set<object>();
   const rows = new Map<string, { rows: LogRow[]; line: SheetLine }>();
   const gone = new Set<string>();
+  /** Totals typed from real dice for a cast the server told, by its event: they stand in that cast's row. */
+  const typed = new Map<string, LogRow[]>();
   /** What a dropped line said that the server's roll does not, by that roll's row. */
   const extra = new Map<string, string[]>();
   // The fight of what came before: a line names no round of its own.
@@ -164,6 +173,16 @@ export function sheetBlocks(items: readonly Item[], viewer: LogViewer, kept?: Ma
       if (cast) {
         claimed.add(cast);
         gone.add(item.key);
+        return [];
+      }
+    }
+    if (line.rolls.length > 0 && line.said.includes('typed')) {
+      // The dice are thrown and typed after the cast is told: the latest such cast, as long ago as the turn's head holds.
+      const cast = events.filter((e) => !claimed.has(e) && e.event.kind === 'cast' && e.rolls.length === 0 && isCast(e, item, line, HEAD_GAP_MS)).pop();
+      if (cast) {
+        claimed.add(cast);
+        gone.add(item.key);
+        typed.set(cast.key, rowsOf(item.key, line, line.rolls.map((_, i) => i)));
         return [];
       }
     }
@@ -202,6 +221,17 @@ export function sheetBlocks(items: readonly Item[], viewer: LogViewer, kept?: Ma
     ? {
       ...block,
       entries: block.entries.map((entry) => {
+        const hand = typed.get(entry.key);
+        if (hand) {
+          const [cast] = entry.rows;
+          return {
+            ...entry,
+            rows: hand.map((row, i) => (i > 0 ? row : {
+              ...cast, second: [...cast.second, { kind: 'text' as const, text: 'typed' }],
+              middle: row.middle && { ...row.middle, caption: cast.middle?.caption ?? null }, result: row.result,
+            })),
+          };
+        }
         const made = rows.get(entry.key);
         return made ? { ...entry, rows: made.rows, line: { text: made.line.text, userId: made.line.userId } } : { ...entry, rows: entry.rows.map(withExtra) };
       }),

@@ -1236,6 +1236,7 @@ sequenceDiagram
     S->>S: Parse + evaluate expression
     S-->>C: emit('dice.rolled', result) [to all in campaign]
     Note right of S: a secret roll goes as dice.rolled to the roller alone and as dice.rolled.secret to the GM's sockets
+    Note right of S: a sheet's damage or healing for a cast the combat was told names it (castEventId) and joins that log entry, checked against the event
 
     C->>S: socket.disconnect()
     S->>S: socket.leave all rooms

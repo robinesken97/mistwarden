@@ -57,7 +57,7 @@ it('keeps a cast\'s name, level, dice and total', async () => {
   expect(cast).not.toHaveTextContent('8d6 = 27');
 });
 
-it('reads the sheet\'s own cast lines: a level alone is the slot, any other filler stays as written', async () => {
+it('reads the sheet\'s own cast lines: a level alone is the slot, a ritual is worded as the table words it', async () => {
   const log = await open([
     line('c0', castText('Fireball', { level: 4 }, '9d6 = 31')),
     line('c2', castText('Detect Magic', 'ritual')),
@@ -66,7 +66,7 @@ it('reads the sheet\'s own cast lines: a level alone is the slot, any other fill
   expect(entry(log, 'c0')).toHaveTextContent('4th level');
   // A cast without dice is a row too (log-a6's Misty Step): the name, "Cast" and what else the line says.
   expect(nameOf(entry(log, 'c2'))).toBe('Detect Magic');
-  expect(entry(log, 'c2')).toHaveTextContent('ritual, 10 minutes longer');
+  expect(entry(log, 'c2')).toHaveTextContent('Ritual');
   expect(entry(log, 'c3')).toHaveTextContent('2nd level');
   expect(entry(log, 'c3')).toHaveTextContent('Infernal Legacy');
 });

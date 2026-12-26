@@ -9,10 +9,11 @@ import type { DiceRolledEvent, Token } from '@/types';
 import { combatEventRows, eventWord, notSetOn, rowCreature, type CombatEventHead, type CombatTargetRow, type RowCreature } from '@/utils/combatEventRows';
 import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
+import { rollKindLabel } from '@/utils/rollKinds';
 import { spellKind } from '@/utils/spellKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRoller, LogRow, LogState } from './model';
-import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollLine, slotCaption } from './rollEntry';
+import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollEntry, rollLine, slotCaption } from './rollEntry';
 
 export interface LogViewer {
   isGm: boolean;
@@ -231,17 +232,31 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     return { ...common, middle, tint: natural?.tint ?? null, details };
   };
 
+  // What was rolled for a told cast is stored with it (backend services/dice.ts castOf): its numbers stand in the cast's rows.
+  const castRolls = told ? (['damage', 'heal'] as const).flatMap((kind) => rolls.filter((r) => rollKindLabel(r).kind === kind)) : [];
+  const castRow = (roll: DiceRolledEvent, i: number): LogRow => {
+    const cast = headRow();
+    const { result, details } = rollEntry(key, roll).rows[0];
+    return {
+      ...cast,
+      ...(i > 0 && { key: `${cast.key}:${i + 1}`, second: [{ kind: 'text', text: 'Healing' }] }),
+      middle: rolledMiddle(roll, i === 0 ? slot : null),
+      result,
+      details,
+    };
+  };
+
   const targets = rows.map((row, i) => targetRowOf(row, event.targets[i]));
   const caster = event.kind === 'cast' && head.spell?.slotLevel && event.actor && !('masked' in event.actor) ? event.actor.characterId : undefined;
   return {
     key,
     at: event.createdAt,
     who: null,
-    dmOnly: head.secret,
+    dmOnly: head.secret || castRolls.some((r) => r.secret === true),
     joined: false,
     status: statusOf(head, viewer),
     head: headed && !alone ? headRow() : null,
-    rows: alone ? [headRow()] : targets,
+    rows: castRolls.length > 0 ? castRolls.map(castRow) : alone ? [headRow()] : targets,
     ...(caster && { cast: { characterId: caster, spell: head.spell!.name, slotLevel: Number(event.spell!.slotLevel) } }),
   };
 }

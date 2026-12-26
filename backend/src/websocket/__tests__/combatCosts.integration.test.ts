@@ -27,7 +27,7 @@ const orders: Record<'gm' | 'player' | 'other', Array<{ combatants: Array<{ toke
 const hooks: Array<{ to: string; text: string }> = [];
 
 type Extra = Record<string, unknown>;
-type Answer = { ok: boolean; error?: string; eventId?: string; groupId?: string | null; warning?: string; economy?: TurnEconomy };
+type Answer = { ok: boolean; error?: string; id?: string; eventId?: string; groupId?: string | null; warning?: string; economy?: TurnEconomy };
 const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
   const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
   if (!answer.error?.startsWith('Too many')) return answer;
@@ -630,6 +630,46 @@ describe('a cast', () => {
     // A second class that knows its spells.
     await wizard([row('Blast', { class: 'Sorcerer' })], { level: 6, classes: [{ name: 'Wizard', level: 3 }, { name: 'Sorcerer', level: 3 }] } as never);
     expect((await castSpell('Blast')).ok).toBe(true);
+  });
+});
+
+describe('the damage or healing of a told cast', () => {
+  const told = async (extra: Extra = {}, socket = player) => (await castSpell('Blast', extra, socket)).eventId!;
+  /** A roll of Brann's sheet as the sheet sends it for a cast, and the event its stored row stands with. */
+  const rolled = async (castEventId: string, extra: Extra = {}, socket = player) => {
+    const answer = await call(socket, 'dice.roll', { expression: '8d6', purpose: 'Blast damage', kind: 'damage', sheetId: charId, castEventId, ...extra });
+    expect(answer.ok).toBe(true);
+    return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: answer.id! }, select: { combatEventId: true } })).combatEventId;
+  };
+
+  it('stands with the cast, one roll of each kind', async () => {
+    const eventId = await told();
+    expect(await rolled(eventId)).toBe(eventId);
+    // A second damage roll is a roll of its own: it must not vanish inside the row.
+    expect(await rolled(eventId)).toBeNull();
+    expect(await rolled(eventId, { purpose: 'Blast healing (1st level)', kind: 'heal' })).toBe(eventId);
+  });
+
+  it('stands alone for anyone but the caster, for another sheet, and for no damage or healing', async () => {
+    const eventId = await told();
+    expect(await rolled(eventId, {}, other)).toBeNull();
+    expect(await rolled(eventId, { sheetId: undefined })).toBeNull();
+    expect(await rolled(eventId, { purpose: 'Blast check', kind: 'check' })).toBeNull();
+    expect(await rolled('no-such-event')).toBeNull();
+    expect(await rolled(eventId)).toBe(eventId);
+  });
+
+  it('stands alone beside an old cast, beside an attack, and public beside a secret cast', async () => {
+    const old = await told();
+    await prisma.combatEvent.update({ where: { id: old }, data: { createdAt: new Date(Date.now() - 6 * 60_000) } });
+    expect(await rolled(old)).toBeNull();
+    fight();
+    const attack = (await swing()).eventId!;
+    expect(await rolled(attack)).toBeNull();
+    fight();
+    const hidden = await told({ secret: true }, gm);
+    expect(await rolled(hidden, {}, gm)).toBeNull();
+    expect(await rolled(hidden, { secret: true }, gm)).toBe(hidden);
   });
 });
 

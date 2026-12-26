@@ -1857,6 +1857,8 @@ export interface DiceRollEvent {
   damageParts?: DamageRollPart[];
   /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */
   attackRollId?: string;
+  /** The told cast this damage or healing belongs to: the server stores it with that event, so the log shows one row. */
+  castEventId?: string;
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */

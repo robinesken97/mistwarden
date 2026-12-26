@@ -85,7 +85,8 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { stirred } from './idleTurn';
 import { readerOf, creatureToldTo, hasToken, sheetReadByAll, sheetReadRule, type CreatureTold, type HpReader } from './sheetHp';
-import { canReadMap } from './permissions';
+import { canControlToken, canReadMap } from './permissions';
+import { CombatEventSchema } from '../validators/combatEvent';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { missToHit } from './combatEvents';
@@ -155,6 +156,25 @@ export interface CombatRoll {
   alsoNames?: string[];
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
   reroll?: (sides: number, value: number, at: { term: number }) => string | null;
+}
+
+/** How long after a cast its own damage or healing still stands with it. */
+const CAST_ROLL_MS = 5 * 60_000;
+
+/**
+ * The told cast (services/combatEvents.ts, kind 'cast') whose damage or healing this roll is, so both make one log entry:
+ * a recent one of this sheet's creature, which this roller may act with, no more open than the roll, and with no roll
+ * of this kind yet (a second one would disappear inside the row). Anything else is dropped and the roll stands alone.
+ */
+async function castOf(roller: DiceRoller, id: string, roll: { sheetId: string; kind: 'damage' | 'heal'; secret: boolean }): Promise<string | undefined> {
+  const row = await prisma.combatEvent.findFirst({
+    where: { id, campaignId: roller.campaignId, createdAt: { gte: new Date(Date.now() - CAST_ROLL_MS) } }, select: { data: true },
+  });
+  const event = row ? CombatEventSchema.safeParse(row.data).data : undefined;
+  if (event?.kind !== 'cast' || event.actor?.characterId !== roll.sheetId || (event.secret && !roll.secret)) return undefined;
+  const actor = (await rolledToken(roller, event.actor.tokenId, event.actor.mapId))?.token;
+  if (!actor || !canControlToken(roller.role, actor.controlledBy, roller.userId)) return undefined;
+  return (await prisma.diceRoll.count({ where: { combatEventId: id, kind: roll.kind } })) ? undefined : id;
 }
 
 /**
@@ -542,6 +562,9 @@ export async function rollForMember(
     if (attackRollId) facts.attackRollId = attackRollId;
   }
 
+  const castEventId = !combat && own && !lost && parsed.data.castEventId && (kind === 'damage' || kind === 'heal')
+    ? await castOf(roller, parsed.data.castEventId, { sheetId: own.id, kind, secret }) : undefined;
+
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
   const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
@@ -558,7 +581,7 @@ export async function rollForMember(
       kind,
       label,
       secret, // Mark as secret for visibility filtering
-      combatEventId: combat?.combatEventId ?? null,
+      combatEventId: combat?.combatEventId ?? castEventId ?? null,
     },
   });
   // Each spend locks its row and reads it afresh, so two in one roll from one sheet see each other's change.
@@ -626,7 +649,7 @@ export async function rollForMember(
     label,
     timestamp: diceRoll.rolledAt.toISOString(),
     secret,
-    ...(combat && { combatEventId: combat.combatEventId }),
+    ...((combat || castEventId) && { combatEventId: combat?.combatEventId ?? castEventId }),
   };
   // Everyone else's copy goes without the key at all.
   const gmData: RollSent = realName ? { ...rollData, realName } : rollData;

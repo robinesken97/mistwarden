@@ -83,7 +83,7 @@ describe('playLogBlocks', () => {
     expect(said(all)).toEqual([]);
     expect(rows(all)).toEqual([
       expect.objectContaining({ ring: expect.objectContaining({ symbol: { kind: 'spell', name: 'Misty Step' } }), name: { text: 'Misty Step' }, second: [{ kind: 'text', text: 'Cast' }], middle: { show: null, caption: { text: '2nd level', tone: 'muted', slot: true }, mode: null }, result: null, details: null }),
-      expect.objectContaining({ name: { text: 'Detect Magic' }, second: [{ kind: 'text', text: 'Cast' }, { kind: 'text', text: 'ritual, 10 minutes longer' }], middle: null }),
+      expect.objectContaining({ name: { text: 'Detect Magic' }, second: [{ kind: 'text', text: 'Cast' }, { kind: 'text', text: 'Ritual' }], middle: null }),
     ]);
   });
 
@@ -113,6 +113,21 @@ describe('playLogBlocks', () => {
     ]);
     // A drink helps, so its ring is the inventory's green; a wand or a feature stays grey.
     expect(all.map((r) => r.ring.kind === 'symbol' && r.ring.tone).slice(0, 2)).toEqual(['helps', 'plain']);
+  });
+
+  it('words a cast out of a line as the event\'s row does', () => {
+    const all = rows(blocks([line(1, castText('Alarm', 'ritual')), line(2, lineText('casts', 'Magic Missile', 'from Wand of Sparks', '3d4+3 = 10'))]));
+    expect(all.map((r) => r.second.map((p) => p.kind === 'text' && p.text))).toEqual([['Cast', 'Ritual'], ['Cast', 'Wand of Sparks']]);
+  });
+
+  it('draws a total typed from real dice as the cast it is, with the hand mark', () => {
+    const all = rows(blocks([
+      line(1, lineText('rolls', 'Fireball', null, '8d6 = 27')),
+      line(2, lineText('rolls', 'Gloom Lance', 'typed', '2d6 = 7')),
+      line(3, castText('Fireball', { level: 3 }, '8d6 = 21', ['typed'])),
+    ]));
+    expect(all.map((r) => r.second.map((p) => p.kind === 'text' && p.text))).toEqual([['Cast', 'typed'], ['Cast', 'typed'], ['Cast', 'typed']]);
+    expect(all.map((r) => r.ring.kind === 'symbol' && r.ring.symbol.kind)).toEqual(['spell', 'spell', 'spell']);
   });
 
   it('gives a line between two rolls of a fight their round, not "Outside a fight"', () => {
