@@ -2947,6 +2947,109 @@ describe('a spellcasting creature a player controls', () => {
   });
 });
 
+/** The damage of a told cast stands with its combat event (services/dice.ts castOf): a hidden creature's two are both the GM's. */
+describe('the damage of a hidden creature\'s told cast', () => {
+  const SPELL = `Gloom Lance ${runId}`;
+  const linked = async (id: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id }, select: { combatEventId: true } })).combatEventId;
+  const told = {} as Record<Who, string>;
+  const past = {} as Record<Who, string>;
+  let eventId = '';
+  let own: string | null = 'none';
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    eventId = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    const damage = await ask('gm', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: hiddenSheetId, tokenId: HIDDEN_TOKEN, mapId, castEventId: eventId });
+    expect(await linked(damage.id!)).toBe(eventId);
+    // A player who names the GM's cast for a roll of her own.
+    const tried = await ask('alice', 'dice.roll', { expression: '1d1', purpose: 'Claimed damage', kind: 'damage', sheetId: wizardId, castEventId: eventId });
+    own = await linked(tried.id!);
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+    for (const who of MEMBERS) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      past[who] = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    }
+  });
+
+  it('the GM is sent both as one, so their absence is meaningful', () => {
+    expect(told.gm).toContain(SPELL);
+    expect(told.gm).toContain(`"combatEventId":"${eventId}"`);
+    expect(own).toBeNull();
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of either, live or in the history', (who) => {
+    for (const text of [told[who], past[who]]) {
+      for (const sentinel of [SPELL, eventId, HIDDEN_NAME]) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
+    }
+  });
+});
+
+/** A public roll names its cast only where everyone who is sent the roll was sent the cast: the history keeps a cast's rolls from who was not. */
+describe('the damage of a cast one player was not sent', () => {
+  const SPELL = `Ember Lance ${runId}`;
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  const past = {} as Record<Who, string>;
+  let eventId = '';
+  let rollId = '';
+  let linked: string | null = 'none';
+  let open: Array<string | null> = [];
+
+  beforeAll(async () => {
+    // Bob stands east of a wall, Alice's creature west of it.
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [9, 9] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    eventId = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    rollId = (await ask('bob', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: bobPcId, tokenId: 'bob', mapId, castEventId: eventId })).id!;
+    linked = (await prisma.diceRoll.findUniqueOrThrow({ where: { id: rollId }, select: { combatEventId: true } })).combatEventId;
+    await barrier();
+    for (const who of WHO) told[who] = [...heard[who]];
+    for (const who of MEMBERS) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      past[who] = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    }
+    // On an unlit map again (as the later blocks expect it), everybody is sent the next cast.
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+    const seenByAll = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    const second = (await ask('bob', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: bobPcId, tokenId: 'bob', mapId, castEventId: seenByAll })).id!;
+    open = [(await prisma.diceRoll.findUniqueOrThrow({ where: { id: second }, select: { combatEventId: true } })).combatEventId, seenByAll];
+  });
+
+  // A later block's reload would send these casts again.
+  afterAll(async () => {
+    await prisma.combatEvent.deleteMany({ where: { id: { in: [eventId, open[1]!] } } });
+  });
+
+  it('a cast everybody was sent takes its roll', () => {
+    expect(open[0]).toBe(open[1]);
+  });
+
+  it('Alice is not sent the cast, so the check below is meaningful', () => {
+    expect(JSON.stringify(told.bob.filter(([e]) => e === 'combat.event'))).toContain(eventId);
+    expect(told.alice.filter(([e]) => e === 'combat.event')).toEqual([]);
+  });
+
+  it('the roll stands alone: no id of the cast live, and it is still there after a reload', () => {
+    expect(linked).toBeNull();
+    expect(JSON.stringify(told.alice)).not.toContain(eventId);
+    expect(JSON.stringify(told.alice)).toContain(rollId);
+    expect(past.alice).toContain(rollId);
+    expect(past.alice).not.toContain(eventId);
+  });
+});
+
 /**
  * What a creature concentrates on (services/creatureConcentration.ts): the GM's alone, also for one a player controls. Its
  * spell is on itself and hidden from the players, so that nothing of it is theirs to read, its beginning and its end least of all.
@@ -4954,11 +5057,14 @@ describe('what an NPC\'s sheet rolls and says', () => {
 
     it('is the sheet\'s own to the GM, live and in the history', async () => {
       expect(live('gm')).toEqual([NPC_NAME, HIDDEN_SHEET_NAME]);
-      expect(await kept('gm')).toEqual(expect.arrayContaining([{ sheetName: NPC_NAME }, { sheetName: HIDDEN_SHEET_NAME }]));
+      expect(await kept('gm')).toEqual(expect.arrayContaining([{ sheetName: NPC_NAME }, { sheetName: HIDDEN_SHEET_NAME, secret: true }]));
+      // The hidden creature's line says it is for the GMs alone, so it stands in the log as secret as it is.
+      expect(got.gm.flatMap(([e, p]) => (e === 'chat.message' ? [(p as { secret?: boolean }).secret] : []))).toEqual([undefined, true]);
     });
 
     it.each(MEMBERS)('is to %s the name its line starts with, and nothing else is kept with it', async (who) => {
       expect(live(who)).toEqual(['Warden']);
+      expect(got[who].filter(([e, p]) => e === 'chat.message' && 'secret' in (p as object))).toEqual([]);
       expect(await kept(who)).toEqual([{ sheetName: 'Warden' }]);
     });
 

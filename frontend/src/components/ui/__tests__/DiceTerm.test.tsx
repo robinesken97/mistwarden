@@ -21,6 +21,15 @@ describe('DiceTerm', () => {
     expect(container).toHaveTextContent(/^2d6 \+ 3$/);
   });
 
+  it('wraps a long formula between its terms where asked, never inside one', () => {
+    const { container } = render(<DiceTerm groups={[{ expression: '4d8+2d4+4' }]} wrap />);
+    const terms = [...container.querySelectorAll('[data-term]')];
+    expect(terms.map((t) => t.textContent)).toEqual(['4d8', ' + 2d4', ' + 4']);
+    terms.forEach((t) => expect(t).toHaveClass('whitespace-nowrap'));
+    expect(container.querySelectorAll('wbr')).toHaveLength(2);
+    expect(container).toHaveTextContent(/^4d8 \+ 2d4 \+ 4$/);
+  });
+
   it('marks the plus of a line, which a sheet row draws its own way', () => {
     const { container } = render(<DiceTerm groups={[{ expression: '2d8', type: 'bludgeoning' }, { expression: '4d6', type: 'cold' }]} />);
     expect(container.querySelector('[data-plus-in]')!.textContent).toBe('+ ');

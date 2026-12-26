@@ -113,7 +113,7 @@ export interface SheetActionsOptions {
   /** `secret`: the line of a spell that runs hidden, for the DMs only (the chat's `sheet.secret`). */
   logLine?: (text: string, secret?: boolean) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
-  rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
+  rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[], castEventId?: string) => Promise<number | null>;
   /** Real dice: the player's own total for a roll the sheet acts on; null where they cancel. */
   askTotal?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
   /** Real dice, for a roll the server takes as typed (useAskRoll `typedRoll`). */
@@ -572,13 +572,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         // The save cleared what stood there: the cast's own words come back after it.
         if (warning || notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
         if (held && concentrates && !concentratesOn(held, request)) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
-        const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
+        const own = told ? request.castEventId : undefined;
+        const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts, own) : null;
         const heal = request.heal?.onServer ? undefined : request.heal;
-        const healTotal = heal ? await rolled(heal.expression, heal.purpose) : null;
+        const healTotal = heal ? await rolled(heal.expression, heal.purpose, undefined, own) : null;
         const rolls = [damage && rollText(damage.expression, total), heal && `heals ${rollText(heal.expression, healTotal)}`].filter(Boolean).join(' · ');
         // The server's event is the log's line of a cast told to it (`castOrTell`); a total typed from real dice stands nowhere else.
-        if (!told) await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
-        else if (askTotal && rolls) await say(lineText('rolls', request.name, null, rolls), undefined, hidden);
+        // A total typed from real dice says so, as the table's typed rolls do (services/typedRolls.ts typedWords).
+        const byHand = askTotal && rolls ? 'typed' : null;
+        if (!told) await say(castText(request.name, how, rolls || null, byHand ? [...options, byHand] : options), 'The cast was saved but could not be posted to the chat.', hidden);
+        else if (byHand) await say(lineText('rolls', request.name, byHand, rolls), undefined, hidden);
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
         // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
         // save owed for hit points lost, routes/characters.ts withConcentrationSave). Saved here, the use counts in the same change as that damage, so a

@@ -35,12 +35,13 @@ function setup(opts: { /** The server's answer to a told cast. */ told?: object;
   const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
   const requestCombat = vi.fn(async (_request: object): Promise<object> => { order.push('told'); return opts.told ?? { ok: true, eventId: 'e1' }; });
   const castFromItem = vi.fn(async () => { order.push('charge'); return { ok: true, spell: 'Fireball', level: 3, charges: 1, spent: true, left: 6, saveDc: 15, attackBonus: 7, lastChargeD20: false }; });
+  const rollTotal = vi.fn(async (..._roll: unknown[]) => { order.push('rolled'); return 7; });
   const socket = { castFromItem, requestCombat, emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(opened);
     return useSheetActions({
       character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, viewerId: 'u', campaign: { id: 'camp', gameSystem: 'FIFTH_EDITION', automation: opts.automation, rules: opts.rules } as never,
-      logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; }, askTotal: opts.realDice ? async () => 7 : undefined,
+      logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal, askTotal: opts.realDice ? async () => 7 : undefined,
       socket: opts.noTable ? null : socket as never,
     });
   });
@@ -48,7 +49,7 @@ function setup(opts: { /** The server's answer to a told cast. */ told?: object;
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
   const asks = () => hook.result.current.sheetProps.live!.effectAsks!({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
-  return { hook, order, lines, requestCombat, castFromItem, emitEffectApply, sheet: () => stored.data as unknown as { concentration?: { spell: string }; spellcasting: { slots: Record<string, { expended: number }> } }, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
+  return { hook, order, lines, rollTotal, requestCombat, castFromItem, emitEffectApply, sheet: () => stored.data as unknown as { concentration?: { spell: string }; spellcasting: { slots: Record<string, { expended: number }> } }, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
 /** One of c1's tokens; its player is "u". */
@@ -297,6 +298,13 @@ describe('a cast without a target at the table', () => {
     await cast();
     expect(requestCombat).not.toHaveBeenCalled();
     expect(useTargets.getState().refusal?.text).toBeTruthy();
+  });
+
+  it('rolls the damage and healing of a cast told to the combat for its event', async () => {
+    onMap();
+    const { cast, rollTotal } = setup();
+    await cast({ damage: { expression: '1d4', purpose: 'Divine Favor damage' }, heal: { expression: '1d8', purpose: 'Divine Favor healing' } as never });
+    expect(rollTotal.mock.calls.map((roll) => roll[3])).toEqual(['e1', 'e1']);
   });
 
   it('says a total typed from real dice, which stands nowhere else', async () => {

@@ -245,7 +245,7 @@ function Middle({ middle }: { middle: LogMiddle }) {
   } else if (show?.kind === 'dice') {
     line = <span className="flex items-center gap-1">{show.dice.map((die, i) => <RolledDie key={i} faces={die.faces} value={die.value} state={die.state} size={32} trim="y" />)}</span>;
   } else if (show?.kind === 'term') {
-    line = <span className={FIGURE}><DiceTerm groups={[{ expression: show.expression }]} tap={false} fontSpace className={CAP} /></span>;
+    line = <span className={FIGURE}><DiceTerm groups={[{ expression: show.expression }]} tap={false} fontSpace wrap className={CAP} /></span>;
   } else if (show?.kind === 'total') {
     line = <span className={cn(FIGURE, 'text-ink')}><span className={CAP}>{show.total}</span></span>;
   } else if (show?.kind === 'reason') {

@@ -127,6 +127,9 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
 
 ### Changed (sheet, spells, items, print)
+- A character's own page (no campaign) shows its rolls and casts in the same log as the table.
+- In the log a spell cast without a die is a row with its slot level, potions, items, class features and Hit Dice carry their own symbols, and a long dice formula wraps between its terms.
+- In the log a cast is one row: its damage and healing join it, and a total typed from your own dice shows as the cast with a "typed" mark. A sheet's cast no longer stands under another creature's turn, and a hidden creature's turn keeps "DM only".
 - The roll menu, the contest card, saved rolls and the opened item show their facts with symbols: no pills, the price with its coin, a real minus on the creature block.
 - On a phone the print preview shows the whole page instead of cutting it off.
 - A picker without a search field stands closer under its head and over its buttons.

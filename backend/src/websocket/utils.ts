@@ -614,5 +614,5 @@ export function gmLineFor<M extends { content: string; metadata: unknown }>(mess
   const own = isGm ? gmContent : toViewer(told);
   // The name the line this reader gets starts with; `sheetName` as stored is that of the line for anyone else.
   const sheetName = (isGm ? gmName : toViewer(toldNames)) ?? rest.sheetName;
-  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: !sentTo ? rest : typeof sheetName === 'string' ? { sheetName } : null };
+  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: !sentTo ? rest : typeof sheetName === 'string' ? { sheetName, ...(rest.secret === true && { secret: true }) } : null };
 }
