@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { contact } from '@/test/pointer';
@@ -397,8 +397,10 @@ describe('the Spell area tool for a player with no token and no sheet here', () 
     expect(screen.getByText('It shows an area on the map and spends nothing.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /From spell/ })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Place for everyone' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Tokens inside' })).getByText('Damage'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Damage dice' }), { target: { value: '2d6' } });
     const pen = contact('pen', 1);
     await act(async () => { pen.down(surface(), { clientX: 300, clientY: 300 }); pen.up(surface(), { clientX: 300, clientY: 300 }); });
-    expect(h.sent.find(([event]) => event === 'area:add')?.[1]).toMatchObject({ mapId: 'map-a', area: { audience: 'ALL', shape: 'sphere' } });
+    expect(h.sent.find(([event]) => event === 'area:add')?.[1]).toMatchObject({ mapId: 'map-a', area: { audience: 'ALL', shape: 'sphere', effect: 'damage', damage: '2d6' } });
   });
 });
