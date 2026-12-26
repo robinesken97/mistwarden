@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { useEffect, useState } from 'react';
-import { render, screen, fireEvent, act, createEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, createEvent, within, waitFor } from '@testing-library/react';
 import { FileText } from 'lucide-react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
@@ -2057,13 +2057,13 @@ describe('the keys and a finger', () => {
 describe('two fingers', () => {
   // In the app the canvas sits beside the sidebar and under the header, so
   // the fingers' page position is not the canvas's.
-  const original = HTMLCanvasElement.prototype.getBoundingClientRect;
+  const original = HTMLDivElement.prototype.getBoundingClientRect;
   beforeEach(() => {
-    HTMLCanvasElement.prototype.getBoundingClientRect = () =>
+    HTMLDivElement.prototype.getBoundingClientRect = () =>
       ({ left: 100, top: 50, right: 1100, bottom: 1050, width: 1000, height: 1000, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
   });
   afterEach(() => {
-    HTMLCanvasElement.prototype.getBoundingClientRect = original;
+    HTMLDivElement.prototype.getBoundingClientRect = original;
   });
   const onPage = (x: number, y: number) => px(x + 100, y + 50);
 
@@ -2115,8 +2115,8 @@ describe('two fingers', () => {
     a.move(surface(), onPage(0, 500));
     b.move(surface(), onPage(1000, 500));
 
-    await nextFrame();
-    expect(zoom()).toBe('300%');
+    // The label follows once the fingers rest.
+    await waitFor(() => expect(zoom()).toBe('300%'));
   });
 });
 

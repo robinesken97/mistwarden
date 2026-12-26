@@ -178,7 +178,8 @@ import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, trueToken, ownLook, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
-import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
+import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer } from './map/layerCanvas';
+import { useMovingView } from './map/useMovingView';
 import api from '@/services/api';
 import { openSheet } from '@/stores/openSheetStore';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
@@ -337,6 +338,8 @@ const onTableCard = (target: EventTarget | null) => target instanceof Element &&
 
 /** No walls: the Select tool's box is drawn by the wall selection's drawing. */
 const NO_WALL_IDS: ReadonlySet<string> = new Set();
+/** One empty list for good: a new one at each render would draw the overlay again. */
+const NO_TOKENS: Token[] = [];
 /** The View menu's Look through groups that open in the list's place. */
 const LOOK_GROUPS = {
   players: { label: 'Players', help: 'Each as their own screen shows it.' },
@@ -664,8 +667,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // draw callbacks are defined below. The render loop and the animation hooks
   // call the newest closure through it.
   const drawLayerRef = useRef<(layer: MapLayer) => void>(() => {});
-  const commitViewRef = useRef<() => void>(() => undefined);
-  const { markDirty, markAll } = useRenderLoop(drawLayerRef, commitViewRef);
+  const moveViewRef = useRef<(dirty: Record<MapLayer, boolean>) => boolean>(() => false);
+  const { markDirty } = useRenderLoop(drawLayerRef, moveViewRef);
   // Mistwarden, 2026-11-27: this device's mist (DiceOverlay's sibling setting);
   // still under reduced motion.
   const [mist, setMist] = useState(fogMistMode);
@@ -997,9 +1000,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Down to the whole-map fit, which for a large map is below a tenth.
     minZoom: Math.min(0.1, wholeMapFit(openArea, currentMap)),
     maxZoom: 3,
-    onMove: markAll,
+    onMove: markDirty,
   });
-  commitViewRef.current = mapControls.commitMove;
+  // Whether something of the page stands at a point of the map: set below, once all of it is known.
+  const anchoredRef = useRef(false);
+  const { margin, beforeDraw, willDraw, paintView } = useMovingView({
+    canvases: { terrain: terrainCanvasRef, tokens: tokenCanvasRef, overlay: canvasRef },
+    size: canvasSize, dpr, controls: mapControls, anchoredRef, markDirty,
+  });
+  moveViewRef.current = beforeDraw;
 
   // The light tools (map/tools/useLightTool.ts).
   const {
@@ -1178,15 +1187,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (!areaFrame || canvasSize.width === 0 || drawnAreas.length === 0) return [false, false];
     const { zoom, panOffset } = { zoom: mapControls.zoom, panOffset: mapControls.panOffset };
     const visible = {
-      minX: -panOffset.x / zoom, minY: -panOffset.y / zoom,
-      maxX: (canvasSize.width - panOffset.x) / zoom, maxY: (canvasSize.height - panOffset.y) / zoom,
+      minX: -(panOffset.x + margin.x) / zoom, minY: -(panOffset.y + margin.y) / zoom,
+      maxX: (canvasSize.width + margin.x - panOffset.x) / zoom, maxY: (canvasSize.height + margin.y - panOffset.y) / zoom,
     };
     const here = drawnAreas.filter((a) => areaDrawn(a, areaShow));
     return [
       areasInView(here, areaFrame, isGM && !previewing, visible),
       areasMoveHere && !prefersReducedMotion && areasAnimate(here, areaFrame, isGM && !previewing, visible, areaSpells),
     ];
-  }, [areasMoveHere, prefersReducedMotion, areaFrame, drawnAreas, areaShow, isGM, previewing, mapControls.zoom, mapControls.panOffset, canvasSize.width, canvasSize.height, areaSpells]);
+  }, [areasMoveHere, prefersReducedMotion, areaFrame, drawnAreas, areaShow, isGM, previewing, mapControls.zoom, mapControls.panOffset, canvasSize.width, canvasSize.height, margin, areaSpells]);
   areasShownRef.current = areasShown;
   // The mist and moving areas repaint the overlay together, at the pace
   // overlayTickMs (map/layers/drawAreas.ts) picks from the budget and the repaint's cost.
@@ -1198,12 +1207,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (first === null) return;
     let timer = 0;
     const tick = () => {
-      markDirty('overlay');
+      // They hold still while the map moves, so a frame that only moves it draws nothing.
+      if (!mapControls.movingRef.current) markDirty('overlay');
       timer = window.setTimeout(tick, next() ?? 100);
     };
     timer = window.setTimeout(tick, first);
     return () => window.clearTimeout(timer);
-  }, [mistOnScreen, areasMoving, markDirty, areaFxCache, drawnAreas]);
+  }, [mistOnScreen, areasMoving, markDirty, mapControls.movingRef, areaFxCache, drawnAreas]);
 
   // Erasing one's own asks nothing of the session or the setting, as on the
   // server: a player who may not draw now is offered the eraser and Clear
@@ -1571,19 +1581,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     listen();
     return () => query?.removeEventListener('change', onChange);
   }, []);
-
-  /**
-   * Size the three canvases: their CSS size times the ratio in pixels. Done
-   * here, after React has written the page and before the browser paints,
-   * since assigning a canvas's size clears it; a change repaints every layer.
-   */
-  useLayoutEffect(() => {
-    let changed = false;
-    for (const canvas of [terrainCanvasRef.current, tokenCanvasRef.current, canvasRef.current]) {
-      if (canvas && sizeBackingStore(canvas, canvasSize.width, canvasSize.height, dpr)) changed = true;
-    }
-    if (changed) markDirty('terrain', 'tokens', 'overlay');
-  }, [canvasSize, dpr, markDirty]);
 
   // ============================================
   // Map Image Loading
@@ -2609,9 +2606,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // No map: the page's own empty state says so, over the cleared canvas.
     if (!currentMap || !terrainSource) return;
 
+    const { zoom, panOffset, visible } = paintView();
     const viewport: Viewport = {
-      zoom: mapControls.zoom,
-      panOffset: mapControls.panOffset,
+      zoom,
+      panOffset,
       gridSize: currentMap.gridSize,
       mapWidth: currentMap.width,
       mapHeight: currentMap.height,
@@ -2640,15 +2638,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         gmViewBothPlanes,
       }, viewport);
 
-      // The part of the map on screen, which the drawings are culled to.
-      const visible = canvasSize.width > 0 && canvasSize.height > 0
-        ? {
-          minX: -mapControls.panOffset.x / mapControls.zoom,
-          minY: -mapControls.panOffset.y / mapControls.zoom,
-          maxX: (canvasSize.width - mapControls.panOffset.x) / mapControls.zoom,
-          maxY: (canvasSize.height - mapControls.panOffset.y) / mapControls.zoom,
-        }
-        : null;
       // 1b. The ground layer's drawings, under the grid. Only the GM may draw
       //     there, and nothing does: a drawn map is painted into its picture.
       drawDrawings(ctx, { drawings: mapDrawings.drawings, layer: 'GROUND', showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
@@ -2715,7 +2704,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         }, viewport);
       }
     });
-  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, mapDrawings.drawings, drawingCache]);
 
   // What the token layer draws of a choice of targets, set below once its tool is.
   const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
@@ -2734,9 +2723,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     clearLayer(ctx);
     if (!currentMap || !mapShown) return;
 
+    const { zoom, panOffset } = paintView();
     const viewport: Viewport = {
-      zoom: mapControls.zoom,
-      panOffset: mapControls.panOffset,
+      zoom,
+      panOffset,
       gridSize: currentMap.gridSize,
       mapWidth: currentMap.width,
       mapHeight: currentMap.height,
@@ -2807,7 +2797,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, mapControls.panOffset, mapControls.zoom, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -2822,9 +2812,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     clearLayer(ctx);
     if (!currentMap || !mapShown) return;
 
+    const { zoom, panOffset, visible } = paintView();
     const viewport: Viewport = {
-      zoom: mapControls.zoom,
-      panOffset: mapControls.panOffset,
+      zoom,
+      panOffset,
       gridSize: currentMap.gridSize,
       mapWidth: currentMap.width,
       mapHeight: currentMap.height,
@@ -2853,14 +2844,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       let failed = false;
       // The template's size plate comes last (drawAoEOverlay).
       const aimPlates: Array<() => void> = [];
-      const visible = canvasSize.width > 0 && canvasSize.height > 0
-        ? {
-          minX: -mapControls.panOffset.x / mapControls.zoom,
-          minY: -mapControls.panOffset.y / mapControls.zoom,
-          maxX: (canvasSize.width - mapControls.panOffset.x) / mapControls.zoom,
-          maxY: (canvasSize.height - mapControls.panOffset.y) / mapControls.zoom,
-        }
-        : null;
       // The aim and a Move pick lie over the placed areas, and still never on a player's fog.
       let aimed: string[] = [];
       const drawAim = () => {
@@ -3165,13 +3148,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, paintView, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame]);
+
+  // The token bar and the corner handle, the lines of text being written, the area's card.
+  anchoredRef.current = selectedTokenIds.length > 0 || drawTool.textBox !== null || paint.textBox !== null || selectedArea !== null;
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers
   // redraw, at most once each per frame. Replaces the old
   // `useEffect(() => render())` + ~25 imperative `render()` calls.
   const drawLayer = useCallback((layer: MapLayer) => {
+    willDraw(layer);
     if (layer === 'terrain') drawTerrain();
     else if (layer === 'tokens') drawTokensLayer();
     else {
@@ -3179,15 +3166,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       drawOverlay();
       overlayMsRef.current = overlayMsRef.current * 0.9 + (performance.now() - started) * 0.1;
     }
-  }, [drawTerrain, drawTokensLayer, drawOverlay]);
+  }, [willDraw, drawTerrain, drawTokensLayer, drawOverlay]);
   drawLayerRef.current = drawLayer;
 
-  // Structural changes (world transform, canvas size, map identity) repaint
-  // every layer; so does this device's fog look (mist), which the GM's fog
+  // Structural changes (map identity; the view and the canvases' size are
+  // useMovingView's) repaint every layer; so does this device's fog look (mist), which the GM's fog
   // draws in the terrain and a player's in the overlay.
   useEffect(() => {
     markDirty('terrain', 'tokens', 'overlay');
-  }, [markDirty, mapControls.zoom, mapControls.panOffset, canvasSize, currentMap, terrainSource, mist]);
+  }, [markDirty, currentMap, terrainSource, mist]);
 
   // Terrain-only content.
   useEffect(() => {
@@ -3317,7 +3304,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const areaCovers = useMemo(
     () => (selectedArea && reachFrame && currentMap
       ? tokensInPlacedArea(drawnTokens, selectedArea, reachFrame)
-      : []),
+      : NO_TOKENS),
     [selectedArea, reachFrame, currentMap, drawnTokens]
   );
   const areaHighlightRef = useRef<Array<{ x: number; y: number; r: number }>>([]);
@@ -3512,10 +3499,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Helper: convert screen coords to map-space pixel coords (not grid coords)
   const screenToMapPx = (screenX: number, screenY: number) => {
-    return {
-      x: (screenX - mapControls.panOffset.x) / mapControls.zoom,
-      y: (screenY - mapControls.panOffset.y) / mapControls.zoom,
-    };
+    const { zoom, pan } = mapControls.viewRef.current;
+    return { x: (screenX - pan.x) / zoom, y: (screenY - pan.y) / zoom };
   };
 
   // Throttle token move events to 60fps (~16ms)
@@ -4032,8 +4017,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   /** Where a pointer is in the canvas's, the map's and the grid's spaces. */
   const pointerAt = (e: MapPointer, via: PointerAt['via']): PointerAt | undefined => {
-    if (!canvasRef.current) return undefined;
-    const rect = canvasRef.current.getBoundingClientRect();
+    if (!layersRef.current) return undefined;
+    const rect = layersRef.current.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
     const gridCoords = mapControls.screenToGrid({ x: screenX, y: screenY });
@@ -4325,9 +4310,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       if (g.phase === 'start') {
         doubleTapRef.current.reset();
         mapControls.pinchStart();
-      } else if (g.phase === 'move' && canvasRef.current) {
+      } else if (g.phase === 'move' && layersRef.current) {
         // The fingers are in page pixels; the zoom is about a canvas point.
-        const rect = canvasRef.current.getBoundingClientRect();
+        const rect = layersRef.current.getBoundingClientRect();
         mapControls.pinchBy(g.scale, { x: g.centre.x - rect.left, y: g.centre.y - rect.top }, g.dx, g.dy);
       } else {
         mapControls.settleMove();
@@ -4584,13 +4569,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     e.preventDefault();
     // Paint takes the map: nothing is placed on it meanwhile.
     if (inputOwner === 'paint') return;
-    if (!campaign?.id || !currentMap || userRole !== 'GM' || !canvasRef.current) return;
+    if (!campaign?.id || !currentMap || userRole !== 'GM' || !layersRef.current) return;
 
     const dragData = readCharacterTokenDrag(e.dataTransfer.getData('text/plain'));
     if (!dragData) return;
 
     // Convert screen position to map grid coordinates
-    const rect = canvasRef.current.getBoundingClientRect();
+    const rect = layersRef.current.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
     const gridCoords = mapControls.screenToGrid({ x: screenX, y: screenY });
@@ -4763,11 +4748,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const keepInView = (token: Token, area: { x: number; y: number; width: number; height: number } = openArea): { dx: number; dy: number } => {
     if (!currentMap) return { dx: 0, dy: 0 };
     const centre = tokenCentre(token, gridFrame(currentMap));
+    const view = mapControls.viewRef.current;
     const inArea = {
-      x: centre.x * mapControls.zoom + mapControls.panOffset.x - area.x,
-      y: centre.y * mapControls.zoom + mapControls.panOffset.y - area.y,
+      x: centre.x * view.zoom + view.pan.x - area.x,
+      y: centre.y * view.zoom + view.pan.y - area.y,
     };
-    const pan = panToKeepInView(inArea, area, keepInViewMargin(currentMap.gridSize * mapControls.zoom));
+    const pan = panToKeepInView(inArea, area, keepInViewMargin(currentMap.gridSize * view.zoom));
     if (pan.dx !== 0 || pan.dy !== 0) mapControls.panBy(pan.dx, pan.dy);
     return pan;
   };
@@ -4844,7 +4830,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * the whole map leaves nothing to pan into.
    */
   const keepInViewBeside = (token: Token, edge: SheetEdge) => {
-    const rect = canvasRef.current?.getBoundingClientRect();
+    const rect = layersRef.current?.getBoundingClientRect();
     if (!rect) return;
     keepInView(token, edge.side === 'right'
       ? { ...openArea, width: Math.min(openArea.x + openArea.width, edge.at - rect.left) - openArea.x }
@@ -4860,15 +4846,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * menu is held inside the map once its size is known.
    */
   const openTokenMenuAt = (token: Token) => {
-    if (!canvasRef.current || !currentMap) return;
-    const { dx, dy } = keepInView(token);
-    const rect = canvasRef.current.getBoundingClientRect();
+    if (!layersRef.current || !currentMap) return;
+    keepInView(token);
+    const { zoom, pan } = mapControls.viewRef.current;
+    const rect = layersRef.current.getBoundingClientRect();
     const centre = tokenCentre(token, gridFrame(currentMap));
     focusMenuOnOpenRef.current = true;
     setDoorContextMenu(null);
     setTokenMenuSubmenu(null);
-    const x = rect.left + centre.x * mapControls.zoom + mapControls.panOffset.x + dx;
-    const y = rect.top + centre.y * mapControls.zoom + mapControls.panOffset.y + dy;
+    const x = rect.left + centre.x * zoom + pan.x;
+    const y = rect.top + centre.y * zoom + pan.y;
     rememberMenuPoint(x, y);
     setTokenMenuTall(false);
     setContextMenu({ token, x, y, fromKeyboard: true });
@@ -5247,7 +5234,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * is offered exactly what a mouse is.
    */
   const openMenuAt = (clientX: number, clientY: number): boolean => {
-    if (!canvasRef.current || !currentMap) return false;
+    if (!layersRef.current || !currentMap) return false;
 
     // Always close any open door context menu first
     setDoorContextMenu(null);
@@ -5256,7 +5243,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (draggedToken) cancelHold();
 
     // Get grid + screen coordinates of click
-    const rect = canvasRef.current.getBoundingClientRect();
+    const rect = layersRef.current.getBoundingClientRect();
     const screenX = clientX - rect.left;
     const screenY = clientY - rect.top;
 
@@ -5305,8 +5292,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   /** Ping the map at page point (clientX, clientY), if that is on the map. */
   const pingAt = (clientX: number, clientY: number) => {
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
+    if (!layersRef.current) return;
+    const rect = layersRef.current.getBoundingClientRect();
     pingMapPx(screenToMapPx(clientX - rect.left, clientY - rect.top));
   };
   /** Ping map pixel `at` for the table, as Tab does, if it is on the map. */
@@ -5365,10 +5352,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const gestureOnRef = useRef(false);
   const handleWheel = useCallback(
     (e: WheelEvent) => {
-      if (!canvasRef.current) return;
+      if (!layersRef.current) return;
       // A Safari pinch already zooms by its gesture events; a Ctrl wheel during one would zoom twice.
       if (gestureOnRef.current && e.ctrlKey) { e.preventDefault(); return; }
-      const rect = canvasRef.current.getBoundingClientRect();
+      const rect = layersRef.current.getBoundingClientRect();
       wheelZoom(e, rect);
     },
     [wheelZoom]
@@ -5401,7 +5388,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const change = (e: Event) => {
       e.preventDefault();
       const g = e as Gesture;
-      const rect = canvas.getBoundingClientRect();
+      const rect = (layersRef.current ?? canvas).getBoundingClientRect();
       gestureBy(g.scale, { x: g.clientX - rect.left, y: g.clientY - rect.top });
     };
     canvas.addEventListener('gesturestart', start);
@@ -5475,7 +5462,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     let { x: adjustedX, y: adjustedY } = flipOntoScreen(contextMenu, rect, { width: window.innerWidth, height: window.innerHeight });
     // A menu opened by Enter sits at a token, which may be near any edge of
     // the map: it is held inside the map on all four.
-    const area = contextMenu.fromKeyboard ? canvasRef.current?.getBoundingClientRect() : undefined;
+    const area = contextMenu.fromKeyboard ? layersRef.current?.getBoundingClientRect() : undefined;
     if (area && area.width > 0 && area.height > 0) {
       adjustedX = Math.max(area.left, Math.min(contextMenu.x, area.right - rect.width));
       adjustedY = Math.max(area.top, Math.min(contextMenu.y, area.bottom - rect.height));
@@ -6352,7 +6339,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         aria-label="Map"
         data-tour="map"
         aria-describedby={mapHintId}
-        className="absolute inset-0 select-none [-webkit-touch-callout:none] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+        className="absolute inset-0 overflow-clip select-none [-webkit-touch-callout:none] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
         style={{
           // Re-checked here as well as on the server: a filter is CSS.
           filter: tint && isSafeVibeFilter(tint.filter) ? tint.filter : undefined,
@@ -6361,18 +6348,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       >
         <canvas
           ref={terrainCanvasRef}
-          className="absolute inset-0 pointer-events-none"
+          className="absolute inset-0 pointer-events-none will-change-transform"
         />
         {/* The weather lies on the ground, under the tokens with their names and rings, and under the fog. */}
         <AtmosphereOverlay effect={activeAtmosphereEffect} />
         <canvas
           ref={tokenCanvasRef}
-          className="absolute inset-0 pointer-events-none"
+          className="absolute inset-0 pointer-events-none will-change-transform"
         />
         {campaign?.id && needsSpells && <AreaSpellList campaignId={campaign.id} onList={setSpellList} />}
         <canvas
           ref={canvasRef}
-          className={`absolute inset-0 touch-none ${
+          className={`absolute inset-0 touch-none will-change-transform ${
             pingArmed ? 'cursor-crosshair' :
             draggedToken ? 'cursor-grabbing' :
             paint.on ? 'cursor-crosshair' :

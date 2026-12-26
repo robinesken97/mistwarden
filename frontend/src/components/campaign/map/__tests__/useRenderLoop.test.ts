@@ -64,7 +64,7 @@ it('logs a layer\'s error once while it repeats, and again once the layer has dr
 
 it('draws in the same frame what is marked before the draw, and asks for no second frame', async () => {
   const mark: { all?: () => void } = {};
-  const beforeDraw = { current: () => mark.all?.() };
+  const beforeDraw = { current: () => { mark.all?.(); return false; } };
   const { result } = renderHook(() => useRenderLoop(drawLayerRef, beforeDraw));
   mark.all = result.current.markAll;
   drawn = [];

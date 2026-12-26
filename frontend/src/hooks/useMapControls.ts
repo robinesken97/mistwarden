@@ -3,7 +3,7 @@
 // Manages zoom, pan, and coordinate conversions for map canvas
 // ============================================
 
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { cellAt, cellCentre, cellOnMap, type GridFrame } from '@/utils/tokenCentre';
 import { gridFrame } from '@/components/campaign/map/layers/types';
@@ -24,8 +24,9 @@ interface MapControlsConfig {
   /** Maximum zoom level */
   maxZoom?: number;
   /**
-   * A gesture (drag, wheel, pinch) has moved the view, and `commitMove` is due
-   * before the next draw. Without it every step sets state at once.
+   * The view has moved and a frame is due (map/useMovingView.ts). A gesture's
+   * steps (drag, wheel, pinch) then stay in `viewRef` until `commitMove` or
+   * the view rests. Without it every step sets state at once.
    */
   onMove?: () => void;
 }
@@ -49,6 +50,8 @@ interface PanOffset {
 const FILL_LIMIT = 3;
 /** The zoom buttons and Ctrl/Cmd + and - scale by a tenth: fine steps, the same share at every zoom. */
 const BUTTON_STEP = 1.1;
+/** A gesture's view rests once it has not moved for this long (ms). */
+const REST_MS = 120;
 
 /**
  * The zoom that fits the whole map in the canvas with a 5% margin on each
@@ -118,37 +121,47 @@ export function useMapControls(config: MapControlsConfig) {
   // updates on the next render, so two wheel notches before it both read the
   // old zoom and the second undid the first.
   const viewRef = useRef<{ zoom: number; pan: PanOffset }>({ zoom: 1, pan: { x: 0, y: 0 } });
-  // Whether a gesture's view waits in the ref for commitMove.
-  const movedRef = useRef(false);
+  // Whether a gesture is moving the view, and whether state is behind it.
+  const movingRef = useRef(false);
+  const behindRef = useRef(false);
+  const restTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(restTimerRef.current), []);
   const setView = useCallback((nextZoom: number, nextPan: PanOffset) => {
-    movedRef.current = false;
+    clearTimeout(restTimerRef.current);
+    movingRef.current = behindRef.current = false;
     viewRef.current = { zoom: nextZoom, pan: nextPan };
     setZoom(nextZoom);
     setPanOffset(nextPan);
-  }, []);
+    onMove?.();
+  }, [onMove]);
 
-  // A gesture sends its steps just before a frame, and React would render them
-  // just after it: the map was drawn a step behind the finger. So a step only
-  // sets the ref, and the frame commits the last one before it draws.
+  /** The gesture is over, or holds still: state is the view it came to. */
+  const settleMove = useCallback(() => {
+    if (movingRef.current) setView(viewRef.current.zoom, viewRef.current.pan);
+  }, [setView]);
+
+  // A render for every step would cost a fast screen its frames.
   const moveView = useCallback((nextZoom: number, nextPan: PanOffset) => {
     if (!onMove) {
       setView(nextZoom, nextPan);
       return;
     }
     viewRef.current = { zoom: nextZoom, pan: nextPan };
-    movedRef.current = true;
+    movingRef.current = behindRef.current = true;
+    clearTimeout(restTimerRef.current);
+    restTimerRef.current = setTimeout(settleMove, REST_MS);
     onMove();
-  }, [onMove, setView]);
+  }, [onMove, setView, settleMove]);
 
-  /** The gesture is over: what the next press reads is the view it ended at. */
-  const settleMove = useCallback(() => {
-    if (movedRef.current) setView(viewRef.current.zoom, viewRef.current.pan);
-  }, [setView]);
-
-  /** Render the view a gesture has moved to, now; nothing when none waits. */
+  /** Render the view a gesture has moved to, now; nothing when state is there. */
   const commitMove = useCallback(() => {
-    if (movedRef.current) flushSync(settleMove);
-  }, [settleMove]);
+    if (!behindRef.current) return;
+    behindRef.current = false;
+    flushSync(() => {
+      setZoom(viewRef.current.zoom);
+      setPanOffset(viewRef.current.pan);
+    });
+  }, []);
 
   /**
    * Zoom to `value`, keeping the screen point `about` where it is. Without
@@ -330,15 +343,16 @@ export function useMapControls(config: MapControlsConfig) {
    */
   const screenToGrid = useCallback(
     (screen: ScreenCoordinates): GridCoordinates => {
-      // Remove pan offset and zoom to get world coordinates
-      const worldX = (screen.x - panOffset.x) / zoom;
-      const worldY = (screen.y - panOffset.y) / zoom;
+      // Remove pan offset and zoom to get world coordinates, of the view now on screen
+      const { zoom: shown, pan } = viewRef.current;
+      const worldX = (screen.x - pan.x) / shown;
+      const worldY = (screen.y - pan.y) / shown;
 
       // The cell under that point, y counted from the bottom (the usual VTT
       // convention): a square, or the hex whose centre is nearest.
       return cellAt({ x: worldX, y: worldY }, frame);
     },
-    [zoom, panOffset, frame]
+    [frame]
   );
 
   /**
@@ -378,9 +392,11 @@ export function useMapControls(config: MapControlsConfig) {
   }, [gridSize, zoom]);
 
   return {
-    // State
+    // State, and the view on screen, which state is behind while a gesture moves it
     zoom,
     panOffset,
+    viewRef,
+    movingRef,
     isDragging: isDraggingRef.current,
 
     // Zoom controls

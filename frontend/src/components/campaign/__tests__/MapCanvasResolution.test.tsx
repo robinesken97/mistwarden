@@ -270,7 +270,7 @@ function surface(): HTMLCanvasElement {
   return input;
 }
 
-/** Each layer as [pixels wide, pixels high, CSS width, CSS height]. */
+/** Each layer as [pixels wide, pixels high, CSS width, CSS height]: the container and a quarter of it more on each side (map/useMovingView.ts). */
 function sizes() {
   return layers().map((c) => [c.width, c.height, c.style.width, c.style.height]);
 }
@@ -296,18 +296,18 @@ const cleared = (w: number, h: number) => [
 ];
 
 describe('the canvases at the screen ratio', () => {
-  it('at ratio 1 are the container size, as before', () => {
+  it('at ratio 1 are the container size and its margin', () => {
     render(<MapCanvas />);
 
     expect(layers()).toHaveLength(3);
-    expect(sizes()).toEqual(Array(3).fill([800, 600, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([1200, 900, '1200px', '900px']));
   });
 
-  it('at ratio 2 hold twice the container size in pixels and keep its CSS size', () => {
+  it('at ratio 2 hold twice their CSS size in pixels', () => {
     setRatio(2);
     render(<MapCanvas />);
 
-    expect(sizes()).toEqual(Array(3).fill([1600, 1200, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([2400, 1800, '1200px', '900px']));
   });
 
   it('drop the fraction of a pixel the layout gives the container', () => {
@@ -315,7 +315,7 @@ describe('the canvases at the screen ratio', () => {
     container.height = 600.25;
     render(<MapCanvas />);
 
-    expect(sizes()).toEqual(Array(3).fill([812, 600, '812px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([1218, 900, '1218px', '900px']));
   });
 
   it('follow the container when it grows', () => {
@@ -324,7 +324,7 @@ describe('the canvases at the screen ratio', () => {
 
     resizeContainer(1000, 700);
 
-    expect(sizes()).toEqual(Array(3).fill([2000, 1400, '1000px', '700px']));
+    expect(sizes()).toEqual(Array(3).fill([3000, 2100, '1500px', '1050px']));
   });
 });
 
@@ -334,18 +334,18 @@ describe('a change of ratio', () => {
   it('resizes the canvases and draws them again when the window moves to a screen of another density', async () => {
     render(<MapCanvas />);
     await nextFrame();
-    expect(sizes()[0]).toEqual([800, 600, '800px', '600px']);
+    expect(sizes()[0]).toEqual([1200, 900, '1200px', '900px']);
     for (const layer of layers()) drawing.take(layer);
 
     moveToScreen(2);
-    expect(sizes()).toEqual(Array(3).fill([1600, 1200, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([2400, 1800, '1200px', '900px']));
     // Resizing a canvas empties it, so each layer is drawn again at once.
     await nextFrame();
-    for (const layer of layers()) expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(1600, 1200));
+    for (const layer of layers()) expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(2400, 1800));
 
     // The query is asked again for the new ratio, so a move back is heard too.
     moveToScreen(1);
-    expect(sizes()).toEqual(Array(3).fill([800, 600, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([1200, 900, '1200px', '900px']));
   });
 
   it('keeps one listener on the screen resolution, and none once the map is closed', () => {
@@ -368,7 +368,7 @@ describe('a change of ratio', () => {
     container.height = 480;
     act(() => { window.dispatchEvent(new Event('resize')); });
 
-    expect(sizes()).toEqual(Array(3).fill([960, 720, '640px', '480px']));
+    expect(sizes()).toEqual(Array(3).fill([1440, 1080, '960px', '720px']));
   });
 });
 
@@ -407,10 +407,10 @@ describe('each layer at ratio 2', () => {
 
     const [terrain, tokensLayer, top] = layers();
     const drawn = drawing.take(terrain);
-    expect(drawn.slice(0, 2)).toEqual(cleared(1600, 1200));
+    expect(drawn.slice(0, 2)).toEqual(cleared(2400, 1800));
     expect(drawn.some((c) => c.method === 'fillText')).toBe(false);
     for (const layer of [tokensLayer, top]) {
-      expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(1600, 1200));
+      expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(2400, 1800));
     }
   });
 
@@ -423,7 +423,8 @@ describe('each layer at ratio 2', () => {
     // Fitted to 800 by 600 with a 5% margin: 54%, centred.
     expect(screen.getByText(/^\d+%$/).textContent).toBe('54%');
     const zoom = (600 * 0.9) / 1000;
-    const pan = { x: (800 - 1000 * zoom) / 2, y: (600 - 1000 * zoom) / 2 };
+    // 200 by 150 of margin beside the container.
+    const pan = { x: 200 + (800 - 1000 * zoom) / 2, y: 150 + (600 - 1000 * zoom) / 2 };
     for (const layer of layers()) {
       const transforms = drawing.take(layer).filter((c) => c.method === 'setTransform').map((c) => c.args);
       expect(transforms).toContainEqual([2 * zoom, 0, 0, 2 * zoom, 2 * pan.x, 2 * pan.y]);
@@ -447,11 +448,12 @@ describe('each layer at ratio 2', () => {
     // The remembered squares, one pixel each, drawn onto a screen-sized mask.
     const isExplored = (src: unknown) => src instanceof HTMLCanvasElement && src.width === 20 && src.height === 20;
     const mask = [...drawing.recorded].find(([canvas, calls]) =>
-      !canvas.isConnected && canvas.width === 1600 && canvas.height === 1200
+      !canvas.isConnected && canvas.width === 2400 && canvas.height === 1800
       && calls.some((c) => c.method === 'drawImage' && isExplored(c.args[0])))?.[0];
     expect(mask).toBeDefined();
     const zoom = (600 * 0.9) / 1000;
-    const pan = { x: (800 - 1000 * zoom) / 2, y: (600 - 1000 * zoom) / 2 };
+    // 200 by 150 of margin beside the container.
+    const pan = { x: 200 + (800 - 1000 * zoom) / 2, y: 150 + (600 - 1000 * zoom) / 2 };
     const transforms = drawing.take(mask!).filter((c) => c.method === 'setTransform').map((c) => c.args);
     expect(transforms).toContainEqual([2 * zoom, 0, 0, 2 * zoom, 2 * pan.x, 2 * pan.y]);
   });

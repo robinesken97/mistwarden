@@ -367,3 +367,21 @@ describe('a gesture with onMove', () => {
     expect(fitted.x).toBeCloseTo(50);
   });
 });
+
+describe('the view at rest', () => {
+  it('counts as moving until it has held still, then renders where it came to', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useMapControls({ ...CONFIG, onMove: () => undefined }));
+    act(() => { result.current.pinchStart(); result.current.pinchBy(2, { x: 0, y: 0 }, 0, 0); });
+    act(() => result.current.commitMove());
+    expect(result.current.zoom).toBe(2);
+    expect(result.current.movingRef.current).toBe(true);
+    act(() => { vi.advanceTimersByTime(100); result.current.pinchBy(2.2, { x: 0, y: 0 }, 0, 0); vi.advanceTimersByTime(100); });
+    expect(result.current.zoom).toBe(2);
+    expect(result.current.movingRef.current).toBe(true);
+    act(() => { vi.advanceTimersByTime(30); });
+    expect(result.current.zoom).toBeCloseTo(2.2);
+    expect(result.current.movingRef.current).toBe(false);
+    vi.useRealTimers();
+  });
+});

@@ -13,9 +13,10 @@
 // the loop always calls the newest closure (draw state changes every
 // render) without re-subscribing the frame.
 //
-// `beforeDrawRef` runs first in each frame: a gesture's view is rendered
-// there, so the closures drawn with and the HTML on the map are at this
-// frame's view. What that render marks dirty is drawn in the same frame.
+// `beforeDrawRef` runs first in each frame, with the flags: it moves the
+// canvases and marks those the view needs drawn (useMovingView.ts), and what
+// it marks is drawn in the same frame. It answers whether some are left for
+// the next one. `markDirty()` with no layer asks for a frame that only does this.
 //
 // Each layer fails alone: an error drawing one is logged and the others
 // are still drawn that frame, so a token the token layer cannot draw does
@@ -27,7 +28,7 @@ import { errorSummary } from '@/utils/errors';
 
 export type MapLayer = 'terrain' | 'tokens' | 'overlay';
 
-export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>, beforeDrawRef?: RefObject<() => void>) {
+export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>, beforeDrawRef?: RefObject<(dirty: Record<MapLayer, boolean>) => boolean>) {
   const dirtyRef = useRef({ terrain: true, tokens: true, overlay: true });
   const frameRef = useRef<number | null>(null);
   // The error each layer last failed with, logged once while it repeats
@@ -35,8 +36,9 @@ export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>
   const failedRef = useRef<Partial<Record<MapLayer, string>>>({});
 
   const flush = useCallback(() => {
+    let more: boolean;
     try {
-      beforeDrawRef?.current();
+      more = beforeDrawRef?.current(dirtyRef.current) ?? false;
     } finally {
       frameRef.current = null;
     }
@@ -59,6 +61,7 @@ export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>
     if (dirty.terrain) drawOne('terrain');
     if (dirty.tokens) drawOne('tokens');
     if (dirty.overlay) drawOne('overlay');
+    if (more) frameRef.current ??= requestAnimationFrame(flush);
   }, [drawLayerRef, beforeDrawRef]);
 
   const markDirty = useCallback((...layers: MapLayer[]) => {
