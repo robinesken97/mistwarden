@@ -954,7 +954,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     actor: actor ? creatureOf(actor, mapId) : null,
     targets: targets.map(({ token, added }) => ({ creature: creatureOf(token, mapId), ...(added && { added: true }), ...(asReaction?.redirected?.note && { byTraits: [asReaction.redirected.note] }) })),
     against: rolled ? { kind: 'ac' } : null,
-    ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null } }),
+    ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null, ...(request.kind === 'cast' && request.said?.from && { from: request.said.from }), ...(request.kind === 'cast' && request.castFrom === 'ritual' && { ritual: true as const }) } }),
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
     ...(request.kind === 'save' && request.action && { action: { name: request.action.name } }),
     ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }) } }),
@@ -1001,6 +1001,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       else if (cast.heightened === target.creature.tokenId && request.kind === 'save') target.disadvantage = 'Heightened Spell';
     }
   }
+  if (request.kind === 'cast' && request.said?.options?.length) event.options = [...new Set([...event.options ?? [], ...request.said.options])];
   // A new cast: not one gone on with, nor a later attack of it, nor a readied spell let go, which was cast as it was readied.
   const newCast = !!request.spell && !request.goesOn && claim?.uses !== 'readied' && !(request.kind === 'attack' && request.groupId);
   // SRD 5.1, Verbal: spoken aloud, but not with Subtle Spell nor from an item ("requires no components"); a scroll is read out.

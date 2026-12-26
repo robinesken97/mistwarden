@@ -509,6 +509,8 @@ describe('a casting time of a minute', () => {
     expect(economy('mira')?.casting).toBeDefined();
     expect((await call(player, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Alarm' }, castFrom: 'ritual' })).ok).toBe(true);
     expect(economy('mira')?.casting).toBeUndefined();
+    const { data } = await prisma.combatEvent.findFirstOrThrow({ where: { campaignId }, orderBy: { createdAt: 'desc' } });
+    expect((data as { spell?: object }).spell).toMatchObject({ name: 'Alarm', ritual: true });
   });
 
   it('tells the DM alone of the new rule as a casting begins, once, and keeps the choice', async () => {

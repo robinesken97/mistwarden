@@ -283,7 +283,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(!actorMasked && {
       ...(weapon && { weapon }),
       ...(feature && { feature: { name: feature.name } }),
-      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
+      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
     }),
     ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),

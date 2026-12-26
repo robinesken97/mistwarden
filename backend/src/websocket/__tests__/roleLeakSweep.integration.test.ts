@@ -6446,6 +6446,40 @@ describe('a caster\'s own effect while a hidden creature could counter the cast'
 });
 
 /**
+ * What a told cast says of itself (`said`, the ritual): Alice's to the table as her chat line said it, a hidden creature's to the
+ * GM alone, though its target sees something cast on them.
+ */
+describe('what a told cast says of itself', () => {
+  const RELIC = `Relic ${runId}`;
+  const SAID = { from: RELIC, options: ['Overchannel'] };
+  const events = { alice: '', hidden: '' };
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const [alice, hidden] = [
+      await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Misty Step', slotLevel: 2 }, said: SAID }),
+      await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['orc'], secret: false, spell: { name: 'Bane', slotLevel: 1 }, said: SAID }),
+    ];
+    expect([alice, hidden]).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
+    Object.assign(events, { alice: alice.eventId, hidden: hidden.eventId });
+    await barrier();
+  });
+
+  it('is told of Alice\'s cast to everybody, of the hidden creature\'s to the GM', () => {
+    for (const who of WHO) expect(last(who, events.alice)).toMatchObject({ spell: { name: 'Misty Step', from: RELIC }, options: ['Overchannel'] });
+    expect(last('gm', events.hidden)).toMatchObject({ spell: { name: 'Bane', from: RELIC }, options: ['Overchannel'] });
+  });
+
+  it.each(MEMBERS)('%s reads nothing of what the hidden creature cast from', (who) => {
+    const told = last(who, events.hidden);
+    expect(told).toMatchObject({ actor: { masked: true } });
+    expect(JSON.stringify(told)).not.toMatch(new RegExp(`${RELIC}|Bane|Overchannel`));
+  });
+});
+
+/**
  * A feature written as data that may roll one more d20 against an attack on Alice, answer a spell cast beside her and take no
  * damage on a save (rules/effects/model.ts ReactionHook): a hidden creature attacks her with a secret roll and casts beside
  * her, and no card, number or name of it reaches a member. Then the orc attacks and casts in sight: she chooses before anything is rolled.

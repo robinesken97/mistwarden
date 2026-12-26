@@ -7,7 +7,7 @@
 
 import type { ReactNode } from 'react';
 import { chooseTargets, sendTargets, useTargets } from '@/stores/targetStore';
-import type { CombatCasting } from '@/utils/rules/effects/combatEvent';
+import type { CombatCasting, CombatCastRequest } from '@/utils/rules/effects/combatEvent';
 import { secretOf, spellSent, type RequestContext } from '@/utils/combatRequests';
 import { sendPress, type PressSend } from './request';
 
@@ -16,16 +16,17 @@ export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agr
   source: { key: string; name: string; symbol: ReactNode; sheet: string };
   spell: { id?: string; name: string; level: number | null };
   casting?: CombatCasting;
+  said?: CombatCastRequest['said'];
 }
 
 /** True once it is taken with nothing left to say: the caller may put its own word in the bar. */
-export async function tellCast({ ctx, source, spell, casting, ...press }: ToldCast): Promise<boolean> {
+export async function tellCast({ ctx, source, spell, casting, said, ...press }: ToldCast): Promise<boolean> {
   const send = sendPress({
     ...press,
     pressed: {
       need: null, self: true, attack: false,
       build: () => ({ ok: true, notCarried: [], spent: [], requests: [{
-        kind: 'cast', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [], spell: spellSent(spell, { id: spell.id ?? '' }, spell.level), ...(casting && { casting }), ...secretOf(ctx as RequestContext),
+        kind: 'cast', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [], spell: spellSent(spell, { id: spell.id ?? '' }, spell.level), ...(casting && { casting }), ...(said && { said }), ...secretOf(ctx as RequestContext),
       }] }),
     },
   });
