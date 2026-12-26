@@ -129,6 +129,16 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, ownerId, otherId] } } });
 });
 
+const gmAgent = async () => {
+  const signed = await createTestUser({ email: `form-editor-${runId}-${randomUUID().slice(0, 4)}@test.mistwarden.local`, displayName: 'Form editor' });
+  const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: signed.id } });
+  await prisma.user.update({ where: { id: gmId }, data: { passwordHash } });
+  const agent = request.agent(createTestApp());
+  expect((await agent.post('/api/auth/login').send({ email: `form-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+  await prisma.user.delete({ where: { id: signed.id } });
+  return agent;
+};
+
 describe('Wild Shape', () => {
   beforeEach(() => reset());
 
@@ -205,15 +215,6 @@ describe('Wild Shape', () => {
     await prisma.user.delete({ where: { id: signed.id } });
   }));
 
-  const gmAgent = async () => {
-    const signed = await createTestUser({ email: `form-editor-${runId}-${randomUUID().slice(0, 4)}@test.mistwarden.local`, displayName: 'Form editor' });
-    const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: signed.id } });
-    await prisma.user.update({ where: { id: gmId }, data: { passwordHash } });
-    const agent = request.agent(createTestApp());
-    expect((await agent.post('/api/auth/login').send({ email: `form-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
-    await prisma.user.delete({ where: { id: signed.id } });
-    return agent;
-  };
   const tokenUrl = (id: string) => `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`;
 
   it('gives every token of the character the senses, though only twenty keep a look', () => withSenses('blindsight 60 ft.', async () => {
@@ -1038,6 +1039,42 @@ describe('the sheet', () => {
     const stored = { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 3, maximum: 11 } } };
     expect(withStoredForm(stored, { hp: { current: 5, maximum: 9, temporary: 0 } })).toEqual(stored);
     expect(withStoredForm({ hp: { current: 5, maximum: 9, temporary: 0 } }, { hp: { current: 5, maximum: 9, temporary: 0, form: { current: 99 } } })).toEqual({ hp: { current: 5, maximum: 9, temporary: 0 } });
+    // One that names no hit points loses neither the form nor the numbers under it.
+    expect(withStoredForm(stored, { level: 3 })).toEqual({ level: 3, ...stored });
+    expect(withStoredForm({ hp: { current: 5, maximum: 9 } }, { level: 3 })).toEqual({ level: 3 });
+  });
+
+  it.each(['without hit points', 'with hit points'])('a save %s sent without its version keeps the form as it stands under the lock, not as it was read', async (which) => {
+    const agent = await gmAgent();
+    const { hp: _hp, ...bare } = await sheetOf(druid) as unknown as Record<string, unknown>;
+    const form = { creatureId: wolf, name: 'Wolf', current: 7, maximum: 11, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] };
+    const formed = async (tx: { character: typeof prisma.character }, on: boolean) => {
+      const { hp, ...sheet } = (await tx.character.findUniqueOrThrow({ where: { id: druid } })).data as unknown as { hp: Record<string, unknown> };
+      const { form: _form, ...own } = hp;
+      await tx.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: on ? { ...own, form } : own }) } });
+    };
+    // `on`: a form starts between the save's read and its lock; else one ends there.
+    for (const on of [true, false]) {
+      await reset();
+      await formed(prisma, !on);
+      const { hp } = await sheetOf(druid);
+      let save: Promise<{ status: number }> | undefined;
+      await prisma.$transaction(async (tx) => {
+        const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${druid} FOR UPDATE`;
+        await formed(tx as unknown as typeof prisma, on);
+        save = agent.put(`/api/characters/${druid}`).send({ data: { ...bare, ...(which === 'with hit points' && { hp }) } }).then((r) => r);
+        const until = Date.now() + 10_000;
+        while ((await prisma.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`).length === 0) {
+          if (Date.now() > until) throw new Error('the save never reached the lock');
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      }, { timeout: 15_000 });
+      expect((await save!).status).toBe(200);
+      const after = (await sheetOf(druid)).hp;
+      if (on) expect(after.form).toMatchObject({ current: 7, maximum: 11 });
+      else expect(after?.form).toBeUndefined();
+    }
   });
 
   it('form.view gives the form\'s page: the printed block, its attacks as rows, the proficiency rule, the rounds left, who may revert', async () => {

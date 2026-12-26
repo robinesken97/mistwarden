@@ -1009,7 +1009,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // whatever the request sent for it, and writes none the stored sheet
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
-      const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
+      // The form stored now: one that started or ended since the read above is not put back.
+      const formed = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      const withRecord = sheetKeepingConversionRecord(sheetSystem, formed, storedData);
       // A 5E save that does not name the food count and its like keeps the stored ones: an older client drops them.
       // Which conditions only the DM sees is the server's to say (utils/sheetConditions.ts).
       const whole = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingHiddenConditions(sheetKeepingTravelFields(withRecord, storedData), storedData, isGm) : withRecord;

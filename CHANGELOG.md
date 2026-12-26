@@ -127,6 +127,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
 - A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
 - Builder, Spells step on a wide screen: the rows of the two columns stand on one line again.
+- A character in a form (Wild Shape, Polymorph) stays in it when its sheet is saved in the same moment, or by something that sends no hit points.
 
 ### Fixed (a character that leaves the table)
 - When a player leaves a campaign or is removed, or a character is deleted, what the character had going ends, as it did when it was unassigned: effects it cast, grapples and control it had taken. Now also, each time: the spell areas and summoned creatures its concentration held, a readied spell, and its open reaction cards.
