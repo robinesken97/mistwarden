@@ -20,13 +20,13 @@ import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, em
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
 import { dropMootOpportunities } from '../services/reactions';
-import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
+import { allInTrueForm, backFromCreature, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
 import { withSaveOwed } from '../utils/creatureState';
 import { droppedToZero } from '../services/featureKill';
 import { intoFormSight, rescaleSenses } from '../utils/tokenSenses';
-import { withFormSight } from '../services/transform';
+import { creatureFormBroken, withFormSight } from '../services/transform';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -2703,9 +2703,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** A concentration save. */ owes: boolean }>> => {
-      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...FOG_SELECT } });
-      const tokens = readTokens(fresh.tokens);
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; /** The map before, and the tokens that came under its fog or out of it. */ was: FoggedMap & { tokens: unknown }; across: string[]; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** The effect of a spell's form that ended at 0 hit points. */ broken: string | null; /** A concentration save. */ owes: boolean }>> => {
+      const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT, ...FOG_SELECT } });
+      let tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
       if (index === -1) return { status: 404, error: 'Not Found', message: 'Token not found on this map' };
       const current = tokens[index];
@@ -2781,7 +2781,20 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         if (!current.hp) return { status: 400, error: 'Validation Error', message: 'That token keeps no hit points' };
         tokens[index].hp = applyTokenHpChange(current.hp, hpChange);
       }
-      const hpBefore = current.hp && typeof current.hp.current === 'number' ? current.hp.current + (current.hp.temp || 0) : null;
+      // Down to 0 in a form a spell gave it: it is the creature it was, what a change by an amount had left over goes on (services/creatureCombat.ts).
+      let hpWas = current.hp;
+      const broken = current.turned && droppedToZero(current.hp?.current, tokens[index].hp?.current ?? 1) ? current.turned.effectId : null;
+      if (broken) {
+        const total = current.hp!.current + (current.hp!.temp || 0);
+        const left = hpChange && 'delta' in hpChange ? Math.max(0, -hpChange.delta - total) : 0;
+        tokens = backFromCreature(tokens, tokenId, fresh);
+        const own = tokens[index].hp;
+        if (own) {
+          tokens[index].hp = applyTokenHpChange(own, { delta: -left });
+          hpWas = { ...own, current: own.current + total };
+        }
+      }
+      const hpBefore = hpWas && typeof hpWas.current === 'number' ? hpWas.current + (hpWas.temp || 0) : null;
       // DM only applies to conditions the token still carries. On one bound to a character they are the sheet's, whatever was sent.
       const hiddenConditions = current.characterId
         ? keptHiddenConditions(marks, tokens[index].conditions, null)
@@ -2792,7 +2805,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const resized = !!shapes.value.size && (shapes.value.size.width !== current.size?.width || shapes.value.size.height !== current.size?.height);
       let next = formEndedByEdit(tokens, tokenId, fresh, resized);
       // A creature's form ends at 0 hit points as it does by damage (services/creatureCombat.ts).
-      const dropped = !current.characterId && droppedToZero(current.hp?.current, tokens[index].hp?.current ?? 1);
+      const dropped = !current.characterId && droppedToZero(hpWas?.current, tokens[index].hp?.current ?? 1);
       const atZero = dropped ? formEndedAtZero(next, tokenId, fresh) : null;
       if (atZero) next = atZero.tokens;
 
@@ -2843,11 +2856,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
       if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined) : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
-      const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
+      const { token, owes } = withSaveOwed({ ...current, hp: hpWas }, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
       const was = { ...fresh, tokens: before };
-      return { done: { token, map, sheet, moves: changedPositions(before, next), was, across: tokensAcross(was, map), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, owes } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), was, across: tokensAcross(was, map), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, broken, owes } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
@@ -2857,13 +2870,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const door = 'door' in written ? written.door : undefined;
       return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
     }
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, owes } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, was, across, hpBefore, atZero, formEnded, broken, owes } = written.done;
     // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
     if (across.length > 0) await resendIfCurrent(campaignId, updatedMap);
     else resendSoonIfCurrent(campaignId, mapId);
     // By its size alone; a move is followed as every move is (services/fogChange.ts registerFogCrossing).
     if (across.length > 0 && moves.length === 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
+    if (broken) await creatureFormBroken(getSocketInstance(), campaignId, mapId, tokenId, broken);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 

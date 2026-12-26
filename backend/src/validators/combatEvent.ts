@@ -350,6 +350,7 @@ export const CombatEventSchema = z.object({
     traits: traits.optional(),
   }).strict().optional(),
   awaitsDamage: z.literal(true).optional(),
+  awaitsForm: z.array(id).max(100).optional(),
   hit: combatHit.optional(),
   missed: combatHit.optional(),
   missedDown: z.literal(true).optional(),

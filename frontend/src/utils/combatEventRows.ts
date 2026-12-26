@@ -225,7 +225,7 @@ function saveAbility(event: CombatEventSent, t: CombatTargetSent): AbilityKey | 
  * A spell's effect or condition the server did not put on though the event is applied (refused, the caster no longer concentrates, cast again
  * since): it stays `proposed` there. Only a GM is sent one.
  */
-export const notSetOn = (stage: CombatEventStage, c: CombatConsequence): boolean => stage === 'applied' && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
+export const notSetOn = ({ stage, awaitsForm }: Pick<CombatEventSent, 'stage' | 'awaitsForm'>, c: CombatConsequence): boolean => stage === 'applied' && !awaitsForm && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
 
 export interface RowOptions {
   /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there), and healing that did not go on is said. */

@@ -36,6 +36,12 @@ it('asks in the creature\'s own bar where it has no sheet, opening none', () => 
   expect(useOpenSheet.getState().asked).toBeNull();
 });
 
+it('names a cast whose form is still to be chosen, and asks for it again', () => {
+  show(hit({ kind: 'cast', stage: 'applied', weapon: undefined, awaitsDamage: undefined, damageQuestion: undefined, spell: { name: 'Polymorph', slotLevel: 4 }, awaitsForm: ['orc'] }));
+  fireEvent.click(screen.getByRole('button', { name: 'Choose a beast' }));
+  expect(useTargets.getState()).toMatchObject({ result: { source: { name: 'Polymorph', sheet: 'c1' }, eventIds: ['e1'] } });
+});
+
 it.each([
   ['the question is not this viewer\'s', hit({ damageQuestion: undefined }), 'c1'],
   ['who attacked is not known', hit({ actor: { masked: true } }), 'c1'],

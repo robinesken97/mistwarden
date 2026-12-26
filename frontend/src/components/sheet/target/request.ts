@@ -30,6 +30,7 @@ import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import type { SaveAttackArea } from '@/utils/rules/effects/model';
 import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { noDamageOnCast, rollsLater } from '@/utils/spellDice';
+import { transformSpell } from '@/utils/rules/transform';
 import { spellRangeKind } from '@/utils/spells';
 import { isDown } from '@/utils/rules/targetContext';
 import { EARLIER_COUNTED, sending } from './keptIds';
@@ -90,7 +91,8 @@ export function effectRequest(ctx: RequestContext, { spell, linked, slotLevel, c
   if (linked.saveAbility || linked.attackType) return refused('The spell makes an attack or asks for a save');
   if (linked.damage && !noDamageOnCast(linked.name, linked.noCastDamage)) return refused('The damage beside the effect is not carried');
   if (CASTER_ONLY_SPELLS.has(spellKey(spell.name))) return refused('The effect is the caster\'s own');
-  if (!spellEffectFor(spell.name, mappings, slotLevel ?? undefined)) return refused('The server has no effect for the spell');
+  // Of a transforming spell the effect is the form, which is chosen after the cast.
+  if (!transformSpell(spell.name) && !spellEffectFor(spell.name, mappings, slotLevel ?? undefined)) return refused('The server has no effect for the spell');
   const problem = targetsProblem(targets);
   if (problem) return refused(problem);
   return {
@@ -222,6 +224,14 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
   const several = i.targets ? Math.min(TARGETS_MAX, i.targets.base + i.targets.per * above) : 1;
   // Twinned Spell pays for a second creature, so it takes both.
   const creatures: TargetNeed = twinned ? { kind: 'several', max: 2, min: 2 } : several > 1 ? { kind: 'several', max: several } : { kind: 'one' };
+  const turns = rolls ? null : transformSpell(spell.name);
+  if (turns) {
+    // Shapechange is its caster's own; Animal Shapes takes any number of willing creatures.
+    return {
+      need: turns.self ? { kind: 'one', own: true } : { kind: 'several', max: TARGETS_MAX }, self: true, attack: false,
+      build: (targets) => one(effectRequest(ctx, { ...i, targets: turns.self ? [ctx.actorTokenId] : targets })),
+    };
+  }
   if (spellRangeKind(linked.range) === 'self' && !area) return plain('The spell is the caster\'s own', true);
   if (rolls && rollsLater(linked.name, linked.noCastDamage)) return plain('Its attack or save comes after the cast', true);
   if (!rolls) {

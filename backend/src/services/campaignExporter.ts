@@ -31,6 +31,7 @@ import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from 
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
 import { MAX_TABLES } from '../validators/randomTables';
+import { backFromCreature } from './creatureCombat';
 
 // ── Exported types ──────────────────────────────────────────────────────────
 
@@ -226,7 +227,7 @@ export async function prepareCampaignExport(
     const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
-    const tokens = includeTokens ? readTokens(map.tokens) : [];
+    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), readTokens(map.tokens)) : [];
     for (const token of tokens) {
       if (token.imageUrl) {
         const tokenAssetRef = await registerAsset(token.imageUrl);

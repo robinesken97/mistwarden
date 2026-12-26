@@ -273,7 +273,7 @@ export interface CombatTarget {
    */
   byTraits?: string[];
   /**
-   * GMs only: a feature's save does not ask this creature, and why (SAVE_LEFT_OUT). It reads as a success without a roll, and to
+   * GMs only: a feature's or a spell's save does not ask this creature, and why (SAVE_LEFT_OUT). It reads as a success without a roll, and to
    * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
    */
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
@@ -287,8 +287,8 @@ export interface CombatTarget {
   followUps?: CombatFollowUp[];
 }
 
-/** Why a feature's save leaves a creature out: the user's side, its creature type, that it neither sees nor hears as it would have to, that it cannot be charmed. */
-export const SAVE_LEFT_OUT = ['ally', 'type', 'senses', 'charmImmune'] as const;
+/** Why a feature's save leaves a creature out: the user's side, its creature type, that it neither sees nor hears as it would have to, that it cannot be charmed; a transforming spell's (SRD 5.1, Polymorph): a shapechanger, one at 0 hit points. */
+export const SAVE_LEFT_OUT = ['ally', 'type', 'senses', 'charmImmune', 'shapechanger', 'zeroHp'] as const;
 
 /** The `reason` of a critical hit the request asked for and the server did not find. */
 export const NOT_CONFIRMED = 'not confirmed';
@@ -417,6 +417,11 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** A hit whose damage is still to be rolled: it waits for `combat.damage` (CombatDamageAnswer) or the GM's `combat.resolve`. */
   awaitsDamage?: true;
+  /**
+   * The targets, by token id, an applied spell turns into a creature still to be chosen (`character.form.start` with `cast`,
+   * services/castForms.ts). To a GM, and to the actor's controller for the targets they are sent unmasked.
+   */
+  awaitsForm?: string[];
   /** Server only: what a missed attack would have dealt, kept where its attacker's sheet can turn the miss into a hit (Stroke of Luck; services/combatEvents.ts missToHit), or a reaction made a hit that waited for its damage a miss. */
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */

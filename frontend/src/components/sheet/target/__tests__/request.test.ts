@@ -97,6 +97,17 @@ describe('event or plain roll, as the row is pressed', () => {
     expect(way({}, actionPress(gm, { name: 'Multiattack', description: 'The dragon makes three attacks.' }, none))).toMatchObject({ way: 'plain', hint: false });
   });
 
+  it('Shapechange turns its caster with nothing to choose, Animal Shapes the willing creatures named; Polymorph asks its save', () => {
+    const self = spellPress(ctx, spell('Shapechange', { range: 'Self' }, { slotLevel: 9 }), none);
+    expect(way({}, self).way).toBe('event');
+    expect(pressed(self)).toMatchObject({ need: { kind: 'one', own: true }, self: true });
+    expect(requests(self, ['orc'])).toMatchObject([{ kind: 'effect', targetTokenIds: [ctx.actorTokenId], spell: { name: 'Shapechange' } }]);
+    const many = spellPress(ctx, spell('Animal Shapes', { range: '30 feet' }, { slotLevel: 8 }), none);
+    expect(pressed(many).need).toEqual({ kind: 'several', max: TARGETS_MAX });
+    expect(requests(many, ['orc', 'wolf'])).toMatchObject([{ kind: 'effect', targetTokenIds: ['orc', 'wolf'] }]);
+    expect(requests(spellPress(ctx, spell('Polymorph', { range: '60 feet', saveAbility: 'wisdom' }, { slotLevel: 4 }), none), ['orc'])).toMatchObject([{ kind: 'save', targetTokenIds: ['orc'] }]);
+  });
+
   it('asks the weapon\'s row without a target before one is chosen, and for the chosen one after', () => {
     const rowOf = vi.fn(clubRow);
     const p = weaponPress(ctx, rowOf, none);

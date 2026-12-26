@@ -8,6 +8,9 @@ import { cn } from '@/utils/cn';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
 import { formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
+import { dieForExpression } from '@/utils/rollFormula';
+import { readDamageType } from '@/utils/rules/effects/res';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { DieButton } from '@/components/ui/DieButton';
 import { InlineGlyph } from '@/components/campaign/OptionIcon';
@@ -47,6 +50,12 @@ interface Props {
   /** "First the attack, then the target" (useCreatureAim); null where every entry rolls as before. */
   aim?: CreatureAim | null;
 }
+
+/** A fixed number (the Poisonous Snake's 1 piercing) has no die: its square carries the damage symbol. */
+const fixedSymbol = (expression: string, type: string | undefined) => {
+  const known = readDamageType(type);
+  return dieForExpression(expression) === null && known ? <DamageTypeIcon type={known} size={18} /> : true;
+};
 
 /** The attack rows' die buttons (sheet/tab-sheet/fight/AttackBlock). */
 const DIE = 'size-10! rounded-lg! bg-fill! text-ink! ring-0! hover:bg-hover! [&_svg]:size-[1.125rem]!';
@@ -152,8 +161,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
         )}
         {groups.length > 0 && (
           <div className={cn('flex min-h-10 min-w-0 flex-wrap items-center', rolls.attack ? 'gap-2' : 'gap-3', rolls.attack && HAIR)}>
-            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
-            <DiceTerm groups={groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
+            {damageRolls(item.description, rolls.damage).map((option, i) => <DieButton key={i} expression={option.expression} symbol={fixedSymbol(option.expression, groups[0]?.type)} aria-label={`Damage ${option.expression}`} onClick={start && !rolls.attack ? start : () => roll(option)} className={DIE} />)}
+            <DiceTerm groups={groups.length === 1 && dieForExpression(groups[0]!.expression) === null ? [{ ...groups[0]!, type: undefined }] : groups} size={16} tap={false} className="min-w-0 text-base [text-box:trim-both_cap_alphabetic]" />
           </div>
         )}
         {save && <span className={cn('flex min-h-10 items-center', HAIR)}><span className={TEXT}>{mark}</span></span>}

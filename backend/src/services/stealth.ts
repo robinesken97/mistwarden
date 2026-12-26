@@ -461,8 +461,8 @@ export interface AttackSight { targetUnseen: boolean; attackerUnseen: boolean }
 export async function attackSight(actor: EconomyActor, mapId: string, attackerId: string, targetId: string, secret: boolean): Promise<AttackSight | null> {
   const map = await litMap(actor.campaignId, mapId, { evenUnlit: true });
   if (!map) return null;
-  // One under the painted fog counts as hidden by hand.
-  const all = await asHidden(actor.campaignId, map, readTokens(map.tokens));
+  // One under the painted fog stands hidden there already (litMap).
+  const all = readTokens(map.tokens);
   const [attacker, target] = [attackerId, targetId].map((id) => all.find((t) => t.id === id));
   if (!attacker || !target || attacker.id === target.id) return null;
   // A secret attack's roll goes to the attacker's player too.

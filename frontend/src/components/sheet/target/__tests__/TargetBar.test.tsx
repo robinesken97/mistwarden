@@ -30,7 +30,7 @@ import { useSheetRolls } from '@/components/character-sheets/useSheetRolls';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
-  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
+  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), castFormOptions: vi.fn(async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [{ id: 'ape', name: 'Ape', challengeRating: '1/2', creatureType: 'Medium beast', speed: '30 ft.' }] })), startCastForm: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
 }));
 const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 } }));
 const slots = vi.hoisted(() => ({ mode: 'auto' }));
@@ -427,6 +427,81 @@ describe('the bar at the sheet\'s foot', () => {
     expect(document.querySelectorAll('[data-target-bar]')).toHaveLength(1);
     expect(slot).toBeEmptyDOMElement();
     slot.remove();
+  });
+});
+
+describe('the form a cast leaves to choose', () => {
+  const cast = (more: object = {}) => hit({
+    kind: 'cast', stage: 'applied', awaitsDamage: undefined, damageQuestion: undefined, weapon: undefined, roll: undefined, against: { kind: 'dc', dc: 15, ability: 'wisdom' },
+    spell: { name: 'Polymorph', slotLevel: 4 }, targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'fail' }], ...more,
+  });
+
+  it('comes up by itself once the DM applied the cast, takes the pick, and says no limit the server left out', async () => {
+    draw();
+    act(() => useTargets.setState({ result: { source: { key: 's', name: 'Polymorph', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: ['e1'] } }));
+    arrives(cast({ stage: 'resolved' }));
+    expect(screen.getByRole('status')).toHaveTextContent('The DM applies the result, then you choose the beast.');
+    expect(screen.queryByRole('button', { name: 'Choose a beast' })).toBeNull();
+    // The bar was put away in between, as by a reload.
+    act(() => useTargets.setState({ result: null, sent: {}, aside: [] }));
+    arrives(cast({ awaitsForm: ['orc'] }));
+    await userEvent.click(button('Choose a beast'));
+    expect(await screen.findByRole('dialog', { name: /Polymorph/ })).toHaveTextContent('Orc');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('CR 5');
+    await act(() => new Promise((done) => setTimeout(done, 450)));
+    await userEvent.click(button(/Ape/));
+    expect(socket.castFormOptions).toHaveBeenCalledWith({ eventId: 'e1', tokenId: 'orc' });
+    expect(socket.startCastForm).toHaveBeenCalledWith({ eventId: 'e1', tokenId: 'orc' }, 'ape');
+    arrives(cast());
+    expect(screen.queryByRole('button', { name: 'Choose a beast' })).toBeNull();
+  });
+
+  it('goes through several creatures one after the other, and says a refusal', async () => {
+    draw();
+    socket.startCastForm.mockResolvedValueOnce({ ok: false, error: 'The spell has ended' } as never);
+    arrives(cast({ spell: { name: 'True Polymorph', slotLevel: 9 }, awaitsForm: ['orc', 'pc'] }));
+    expect(screen.getByRole('status')).toHaveTextContent('Choose a creature for Orc, then for Aldric.');
+    await userEvent.click(button('Choose a creature'));
+    await screen.findByRole('dialog');
+    await act(() => new Promise((done) => setTimeout(done, 450)));
+    await userEvent.click(button(/Ape/));
+    expect(await screen.findByText('The spell has ended.')).toBeInTheDocument();
+  });
+
+  it('gives each creature that waits its own row with its ring, the button under the one in question', async () => {
+    draw();
+    const targets = ['pc', 'orc', 'wolf'].map((tokenId) => ({ creature: { tokenId, mapId: 'm', name: { pc: 'Aldric', orc: 'Orc', wolf: 'Wolf' }[tokenId] } }));
+    const animal = (awaitsForm: string[]) => cast({ kind: 'effect', against: null, spell: { name: 'Animal Shapes', slotLevel: 8 }, targets, awaitsForm });
+    const order = () => screen.getByRole('status').textContent!.replace(/Animal Shapes/g, '');
+    arrives(animal(['orc', 'pc']));
+    // The head names the spell and holds the one Close, for the whole question: no row has one of its own.
+    const bar = screen.getByRole('status');
+    expect(within(bar).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    expect(within(bar).getByRole('group', { name: 'Results' })).not.toContainElement(button('Close'));
+    expect(within(bar).getAllByText('Animal Shapes')).toHaveLength(1);
+    await userEvent.hover(button('Close'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Close. Choose the beast later from the log.');
+    // The wolf has its form already.
+    // The order stands under the head, before the rows.
+    expect(order()).toMatch(/^Choose a beast for Orc, then for Aldric\..*Orc.*Choose a beast.*Aldric/);
+    expect(order()).not.toContain('Wolf');
+    arrives(animal(['orc', 'pc', 'wolf']));
+    expect(order()).toContain('Choose a beast for Orc, then for 2 more.');
+    arrives(animal(['pc']));
+    expect(order()).toMatch(/Aldric.*Choose a beast/);
+    expect(order()).not.toMatch(/Orc|for Aldric/);
+  });
+
+  it.each([['Polymorph', 'beast'], ['Animal Shapes', 'beast'], ['True Polymorph', 'creature'], ['Shapechange', 'creature']])('%s lets you choose a %s', (name, word) => {
+    draw();
+    arrives(cast({ spell: { name, slotLevel: 9 }, awaitsForm: ['orc'] }));
+    expect(button(`Choose a ${word}`)).toBeEnabled();
+    // Put away and brought back by the next action's bar: the strip names the same thing, never a form.
+    act(() => useTargets.setState({ result: null }));
+    choose({ kind: 'one' });
+    const strip = document.querySelector('[data-target-bar]')!.textContent;
+    expect(strip).toContain(`${name}: ${word} not chosen yet.`);
+    expect(strip).not.toMatch(/\bform\b/i);
   });
 });
 

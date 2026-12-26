@@ -77,6 +77,10 @@ Going back means restoring the backup, not only checking out the older code: an 
 - An administrator can bring the SRD creatures up to date once they are imported (**Library**, **Creatures**, the "+" button: **Update SRD creatures**), as the spells can be. Pictures, favourites and your own creatures stay.
 - The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
 
+### Added (forms by a spell)
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on. The one turned reads who cast it and when the form ends, and where several wait, each creature has its own row and is asked for in turn.
+- In a form the sheet shows the creature's own proficiency bonus where the form keeps none of the character's, and a long form name wraps in the switch over the sheet.
+
 ### Fixed (spells at the table)
 - A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
 - A failed concentration save that leaves the spell running (**Concentration saves** not on Auto) is kept: the offer to end it or to keep it is still there after a reload, for the player and the DM, on characters and creatures. Keeping it in two places at once takes no save that is still owed, and it stays an offer after the saves are set to Auto.

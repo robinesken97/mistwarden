@@ -130,7 +130,7 @@ function TargetRow({ row, head, proposal, types, action }: TargetProps) {
   const kind = attack ? 'attack' : 'save';
   const mode = d20?.mode ?? null;
   const type = (head.damage?.parts.length === 1 && head.damage.parts[0].type) || null;
-  const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [{ name: c.condition, notSet: notSetOn(head.stage, c) }] : []));
+  const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [{ name: c.condition, notSet: notSetOn(head, c) }] : []));
   const amount = row.damage?.amount != null ? row.damage : null;
   // "SAVE [symbol] DEX": the kind word in its ink and the ability, inline on one baseline; left out where the card's head says it for every
   // row. No DC or Armor Class. An attack's mode arrow has no other place in a card: the kind word's line stays for it.

@@ -179,6 +179,7 @@ import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
 import { attackerModifiers, isDead, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
+import { transformable, transformLeftOut } from './castForms';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
 import { attackMade } from './idleTurn';
@@ -189,7 +190,7 @@ import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
 import { endHelp, entryList, helpStands, objectSlot, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
-import { isArchdruid } from '../utils/rules/transform';
+import { isArchdruid, transformSpell } from '../utils/rules/transform';
 import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/castMaterials';
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { attackSight, endHiding } from './stealth';
@@ -462,14 +463,17 @@ export async function armorClassOf(campaignId: string, token: Token): Promise<nu
  * A target's hit points now: its sheet's, by the maximum in force and no higher than it, as the change itself counts them
  * (sheetHp.ts withinMaximum), with the form it is in (formHpOf); else its token's.
  */
-export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp'>): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
+export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp' | 'turned'>): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
   const sheet = await sheetOf(campaignId, token);
   if (sheet) {
     const bonus = (await hpMaxBonuses(prisma, campaignId, [{ id: sheet.id, gameSystem: 'FIFTH_EDITION', data: sheet.data }])).get(sheet.id)?.all ?? 0;
     const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(withinMaximum(sheet.data, bonus) as Prisma.JsonValue));
     return hp ? { hp: { current: hp.current, max: effectiveMaxHitPoints(hp.max, bonus), temp: hp.temp }, form: formHpOf(sheet.data) } : null;
   }
-  return token.hp ? { hp: token.hp, form: null } : null;
+  const { hp, turned } = token;
+  // A creature a spell turned into another: its own hit points under the form's, as a sheet's.
+  if (hp && turned?.was.hp) return { hp: { ...turned.was.hp, temp: hp.temp }, form: { current: hp.current, maximum: hp.max } };
+  return hp ? { hp, form: null } : null;
 }
 
 /** Whose rules hold at 0 hit points: a PC sheet (Character.npc false; unmarked, null: its owner a PLAYER member), or a creature the GM marked; any other is a monster. */
@@ -504,7 +508,7 @@ export async function defend(campaignId: string, token: Token, parts: HitPart[],
 
 // ── Storing and sending ──
 
-async function readEvent(campaignId: string, id: string): Promise<CombatEvent | null> {
+export async function readEvent(campaignId: string, id: string): Promise<CombatEvent | null> {
   const row = await prisma.combatEvent.findFirst({ where: { id, campaignId }, select: { data: true } });
   const parsed = row ? CombatEventSchema.safeParse(row.data) : null;
   return parsed?.success ? parsed.data : null;
@@ -728,6 +732,7 @@ async function toldOf(campaignId: string, userId: string, events: ReadonlyMap<st
     const event = events.get(id)!;
     if (copy && !event.awaitsDamage) { delete copy.awaitsDamage; delete copy.damageQuestion; }
     if (copy && !(event.area && shapeStands(event))) delete copy.area;
+    if (copy && !event.awaitsForm) delete copy.awaitsForm;
     if (copy && !event.targets.some((t) => t.pending)) for (const target of copy.targets) delete target.pending;
     return [id, copy];
   }));
@@ -764,7 +769,7 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
 
 // One change at a time per event: two saves answered together must not overwrite each other.
 const busy = new Map<string, Promise<unknown>>();
-async function oneAtATime<T>(id: string, work: () => Promise<T>): Promise<T> {
+export async function oneAtATime<T>(id: string, work: () => Promise<T>): Promise<T> {
   const before = busy.get(id) ?? Promise.resolve();
   const run = before.then(work, work);
   const settled = run.catch(() => undefined);
@@ -941,6 +946,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // SRD 5.1, Surprise: no action on its first turn, refused as economy.use and contest.start refuse it (services/turnEconomy.ts).
   const fight = getCombatState(campaignId);
   const settings = await campaignSettings(campaignId);
+  // A transforming spell is asked for as its text says (rules/transform.ts): one an unwilling creature saves against with that save, "you assume the form" on its caster.
+  const turns = request.kind === 'cast' ? null : transformSpell(request.spell?.name);
+  if (turns && (request.kind === 'save') !== turns.noEffectAtZero) return refuse(turns.noEffectAtZero ? 'That spell asks its target for a saving throw' : 'That spell asks for no saving throw');
+  if (turns?.self && checked.named.some((t) => t.id !== actor?.id)) return refuse('That spell turns its caster alone');
   const surprised = actor && fight.active && !asReaction ? surpriseRefusal(fight.combatants.find((c) => c.tokenId === actor.id), settings.rules, 'act') : null;
   if (surprised) return refuse(surprised);
   // SRD 5.1, Incapacitated: no action; the DM is told in the answer (`warning`), not refused.
@@ -1109,6 +1118,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   };
   if (ask) for (const [i, { token }] of targets.entries()) {
     const why = await ask.leftOutBy(token);
+    if (why) event.targets[i].leftOut = why;
+  }
+  else if (request.kind === 'save' && transformSpell(request.spell?.name)?.noEffectAtZero) for (const [i, { token }] of targets.entries()) {
+    const why = await transformLeftOut(campaignId, token);
     if (why) event.targets[i].leftOut = why;
   }
   if (ask?.extends) {
@@ -1453,7 +1466,7 @@ async function takeReaction(campaignId: string, actor: Token, mark: boolean): Pr
 }
 
 /** Whether the sheet concentrates on this spell: its library row where both name one, else its name. */
-function concentratesOn(sheet: unknown, spell: { id?: string | null; name: string }): boolean {
+export function concentratesOn(sheet: unknown, spell: { id?: string | null; name: string }): boolean {
   const held = (sheet as { concentration?: { spell?: unknown; librarySpellId?: unknown; holding?: unknown } | null } | null)?.concentration;
   // One still held (services/heldSpells.ts) does not run yet.
   if (!held || held.holding) return false;
@@ -1945,7 +1958,8 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
   delete event.hit;
   const mode = await campaignEffectsMode(campaignId);
   // After the reaction window (every path passes here once), so a hit a Shield turned into a miss gets no effect.
-  if (mode !== 'manual') await proposeSpellEffect(campaignId, event).catch((err) => logger.warn('combat event effect not proposed', { err, campaignId, eventId: event.id }));
+  // The new form of a transforming spell is chosen by hand in any mode, so its targets are always kept.
+  if (mode !== 'manual' || transformSpell(event.spell?.name)) await proposeSpellEffect(campaignId, event).catch((err) => logger.warn('combat event effect not proposed', { err, campaignId, eventId: event.id }));
   await proposeFollowUps(io, campaignId, event, mode).catch((err) => logger.warn('combat event follow-ups not worked out', { err, campaignId, eventId: event.id }));
   // Stored before anything lands: a failure from here on leaves an event the GM applies the rest of, never one resolved again.
   await storeEvent(campaignId, event);
@@ -2003,7 +2017,11 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     if (await putFollowUpsOn(io, campaignId, event, failed)) return false;
   }
   if (failed.size > 0) return false;
-  await step(campaignId, event, 'close', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => { stored.stage = 'applied'; })));
+  await step(campaignId, event, 'close', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
+    stored.stage = 'applied';
+    const turned = transformSpell(stored.spell?.name) ? stored.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed')).map((t) => t.creature.tokenId) : [];
+    if (turned.length > 0) stored.awaitsForm = turned;
+  })));
   return event.stage === 'applied';
 }
 
@@ -2109,7 +2127,7 @@ export const harmsItsTarget = (effect: Effect): boolean =>
 /** The effect the event's spell, or its feature, leaves on a target that fails (or is hit, or was chosen for it), as `applyEffect` takes it; null where it leaves none, or the GM judges. */
 async function spellEffectOf(campaignId: string, event: CombatEvent): Promise<Effect | null> {
   if (event.feature) return readEffects([event.feature.effect])?.[0] ?? null;
-  if (!event.spell || GM_JUDGES.has(event.spell.name.trim().toLowerCase())) return null;
+  if (!event.spell || GM_JUDGES.has(event.spell.name.trim().toLowerCase()) || transformSpell(event.spell.name)) return null;
   const effect = spellEffectFor(event.spell.name, await mappingRows(), event.spell.slotLevel ?? undefined);
   // Who an attack or a save caught takes what harms only; the targets of the rest were chosen for it.
   if (!effect || (event.against && !harmsItsTarget(effect))) return null;
@@ -2139,6 +2157,10 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
     for (const t of event.targets) if (t.outcome === 'success') t.consequences = [...(t.consequences ?? []), { kind: 'effect', name: safe.name, status: 'proposed', hidden: true }];
   }
   const caught = event.targets.filter((t) => (!event.against || t.outcome === (event.against.kind === 'dc' ? 'fail' : 'hit')) && !t.consequences?.some((c) => c.kind === 'killed'));
+  if (event.spell && transformSpell(event.spell.name)) {
+    for (const target of await transformable(campaignId, event, caught)) target.consequences = [...(target.consequences ?? []), { kind: 'effect', name: event.spell.name, status: 'proposed' }];
+    return;
+  }
   const effect = caught.length > 0 ? await spellEffectOf(campaignId, event) : null;
   if (!effect) return;
   const conditions = [...new Set(effect.modifiers.flatMap((m) => (m.kind === 'condition' ? [m.condition] : [])))];
@@ -2248,7 +2270,7 @@ const notBegun = new Set<string>();
  * have waited while the concentration ended or went to another cast. True for any other caster, and where the campaign keeps
  * concentration by hand.
  */
-async function creatureStillHolds(campaignId: string, event: CombatEvent): Promise<boolean> {
+export async function creatureStillHolds(campaignId: string, event: CombatEvent): Promise<boolean> {
   if (!event.actor || !event.spell || notBegun.has(event.id)) return true;
   // Read now: the damage of this event may have ended it.
   const caster = (await mapOfToken(campaignId, event.actor.tokenId))?.token;
@@ -2264,7 +2286,7 @@ async function creatureStillHolds(campaignId: string, event: CombatEvent): Promi
  * one of the same cast, `groupId`, is no recast). Compared by the events' own `createdAt`, never the row's.
  * shortcut: only the newest 50 events from a minute before this one are read; a longer-lived event applied after more casts than that puts its effect on.
  */
-async function castAgainSince(campaignId: string, event: CombatEvent): Promise<boolean> {
+export async function castAgainSince(campaignId: string, event: CombatEvent): Promise<boolean> {
   if (!event.actor || !event.spell) return false;
   const name = event.spell.name.trim().toLowerCase();
   const made = Date.parse(event.createdAt);
@@ -2731,11 +2753,14 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
       await takeBackCastEffect(io, campaignId, characterId ?? null, castEffect, concentratesOn(sheet?.data, spell));
     });
   }
-  await bestEffort('combat.countered', async () => {
-    if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
-    const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));
-    if (ended) await emitCharacterUpdated(campaignId, character, { characterId, userId: character.userId, tokensChanged: false });
-  });
+  await bestEffort('combat.countered', () => endCasterConcentration(campaignId, { characterId, tokenId }, spell));
+}
+
+/** The caster stops concentrating on `spell`, where it still does: its sheet's, or its token's for a creature without one. */
+export async function endCasterConcentration(campaignId: string, { characterId, tokenId }: { characterId?: string | null; tokenId: string }, spell: { id?: string | null; name: string }): Promise<void> {
+  if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
+  const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));
+  if (ended) await emitCharacterUpdated(campaignId, character, { characterId, userId: character.userId, tokensChanged: false });
 }
 
 /** An event that waited before its roll goes on as it was asked, by who asked it, on the map as it is now (one that set off an opportunity attack where it stood then). A creature that is gone takes no part; without one it needs, the event is closed with nothing rolled. */
@@ -3424,7 +3449,7 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
 
 /**
  * The events still open for this member (a reload), oldest first, each as they may see it: those not applied yet (saves
- * waiting, reactions open, the GM's apply) and, in a fight, those of its current round.
+ * waiting, reactions open, the GM's apply), those whose new form is still to be chosen (`awaitsForm`) and, in a fight, those of its current round.
  * One that waits before its roll and lost its cards goes on from here (resumeLost).
  * shortcut: a fight has no start time to bound by, so open events count from the last day and the round's applied ones
  * from the last hour, the newest 50 of each; bound them by the fight once initiativeState records when it started.
@@ -3446,7 +3471,11 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
       orderBy: { createdAt: 'desc' }, take: 50, select,
     })
     : Promise.resolve([]);
-  const rows = new Map([...(await open), ...(await ofRound)].map((r) => [r.id, r]));
+  const unchosen = prisma.combatEvent.findMany({
+    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, data: { path: ['awaitsForm'], array_contains: [] } },
+    orderBy: { createdAt: 'desc' }, take: 50, select,
+  });
+  const rows = new Map([...(await open), ...(await unchosen), ...(await ofRound)].map((r) => [r.id, r]));
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
   if (events.length === 0) return [];

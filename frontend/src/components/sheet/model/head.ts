@@ -142,7 +142,8 @@ function identityOf(data: SheetCore['data'], campaignId: string | null | undefin
 function formLine({ form, formView }: SheetCore): string[] {
   // The creature's type holds its size word ("Large beast").
   const { creatureType, challengeRating }: Partial<NpcStatBlock> = formView?.printed ?? {};
-  return [form?.name, creatureType, challengeRating && `CR ${challengeRating}`].filter((part): part is string => !!part);
+  // With the form's page given, the switch under the line says the name.
+  return [formView ? undefined : form?.name, creatureType, challengeRating && `CR ${challengeRating}`].filter((part): part is string => !!part);
 }
 
 /** A figure to read, with a true minus sign as the sketches set it; a roll's expression keeps the hyphen. */
@@ -170,7 +171,8 @@ function stateRings({ data, mods, down, held }: SheetCore): HeadRing[] {
   const spell = down ? undefined : data.concentration?.spell;
   if (spell) rings.push({ key: 'concentration', label: `Concentrating on ${spell}`, tone: 'concentration', state: conditionState('Concentrating') });
   // The form's ring stands on both pages; it has no pictogram of a state (the head draws its paw).
-  if (held) rings.push({ key: 'form', label: `${held.source?.name ?? 'Wild Shape'}: ${held.name}`, tone: 'plain' });
+  // The paw is Wild Shape's: a spell's form says itself in its own line under the switch.
+  if (held && held.source?.kind !== 'spell') rings.push({ key: 'form', label: `${held.source?.name ?? 'Wild Shape'}: ${held.name}`, tone: 'plain' });
   for (const condition of mods.conditions) {
     const state = conditionState(condition);
     rings.push({ key: `condition:${condition}`, label: condition, tone: stateRingKind(state), state });

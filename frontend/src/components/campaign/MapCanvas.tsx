@@ -175,7 +175,7 @@ import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
 import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
-import { tokenCopyRequest, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
+import { tokenCopyRequest, trueToken, ownLook, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
@@ -5066,9 +5066,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     rollCreature: (token) => setNpcRollPicker({ tokenId: token.id, at: menuPointRef.current }),
     edit: (token) => onEditToken?.(token),
     addToInitiative: (token, mapId) => socket?.emitInitiativeAdd({ tokenId: token.id, mapId }),
-    duplicate: async (token) => {
+    duplicate: async (shown) => {
       if (!campaign?.id || !currentMap?.id) return;
       try {
+        const token = await ownLook(trueToken(shown));
         // Place the copy one cell along, clamped to the map
         const position = clampTokenPosition(
           { x: token.position.x + 1, y: token.position.y + 1 },
@@ -5092,8 +5093,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         showToast(apiErrorMessage(err) || 'Failed to duplicate the token.', 'error');
       }
     },
-    saveAsTemplate: async (token) => {
+    saveAsTemplate: async (shown) => {
       if (!campaign?.id) return;
+      // A sheet that cannot be read would leave the form's picture and size on the template for good.
+      const token = await ownLook(trueToken(shown)).catch(() => null);
+      if (!token) return void showToast('Could not save the token as a template.', 'error');
       // A template has no link to the library, so it takes the linked creature's description along.
       let statBlock = token.statBlock || null;
       let descriptionLost = false;
