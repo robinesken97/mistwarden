@@ -56,6 +56,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 - A feature's spell stored without a level (mapped on an older version) is shown at the level the library has for that spell, not as a cantrip. A spell nothing knows stands under "Other spells".
 - The scripts that fill sheets and library rows after an update keep what someone saves while they run.
+- A transformed character's attack rolls every part of its damage from the sheet (the Giant Toad's bite: piercing and poison), not the first alone.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.

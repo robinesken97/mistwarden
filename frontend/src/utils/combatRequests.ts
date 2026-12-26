@@ -118,6 +118,8 @@ export interface WeaponAttackInput {
    */
   hands?: 1 | 2;
   additionalDamage?: Array<{ label?: string; damageRoll?: string; damageType?: string }>;
+  /** A form's "plus" damage: every part, the first being `damageRoll` (types/game-systems/fifthEdition.ts). */
+  damageParts?: Array<{ expression: string; type: string | null }>;
   /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
   oneHandedDamageRoll?: string;
   riders?: AttackRider[];
@@ -212,7 +214,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   let damage: CombatAttackRequest['damage'];
   let spent: AttackRider[] = [];
   if (line) {
-    const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders] };
+    const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders], damageParts: attack.damageParts };
     const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label, added: o.added });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
     // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.

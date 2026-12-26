@@ -94,7 +94,7 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  * the riders', and doubled like theirs on a critical hit.
  */
 export function attackDamageRoll(
-  attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
+  attack: Parameters<typeof attackDamage>[0],
   options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
 ): { expression: string; purpose: string; damageParts: DamageRollPart[]; /** Who each part's dice come from, in the parts' order: for display only. */ sources: string[]; spent: AttackRider[] } {
   const rolled = attackDamage(attack, options);
