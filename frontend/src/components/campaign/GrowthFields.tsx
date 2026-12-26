@@ -12,6 +12,8 @@ import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { GROWTH_FIELDS, IMPORTED, type GrowthDrafts, type GrowthKey } from '@/utils/growthDrafts';
 import { cn } from '@/utils/cn';
 
+const ORDER: GrowthKey[] = ['ac', 'saveDc', 'hpMax', 'attack', 'damage'];
+const LABELS = Object.fromEntries(GROWTH_FIELDS) as Record<GrowthKey, string>;
 const SYMBOLS: Record<GrowthKey, ReactNode> = { ac: <Shield />, hpMax: <Heart />, attack: <Crosshair />, saveDc: <ShieldCheck />, damage: <Swords /> };
 const EXAMPLES: Record<GrowthKey, string> = { ac: '+ PB', hpMax: 'at least 4 x ranger level', attack: '+ PB', saveDc: '+ PB', damage: '+ PB' };
 
@@ -20,15 +22,21 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
   const { characters } = useCampaignCharacters(campaignId);
   return (
     <Block>
+      {/* The note stands under the group's head, the first field 24 px under it. */}
+      <div className="mb-3"><Hint>A number such as 11 + PB replaces the printed one. +&nbsp;PB is added to it, at least 20 takes the higher one. With no owner, the summoner or the player's character counts.</Hint></div>
       <div className="field-row grid grid-cols-2 gap-x-2 gap-y-6">
-        {GROWTH_FIELDS.map(([key, label]) => (
-          <EditorField key={key} label={label} icon={SYMBOLS[key]} htmlFor={`${id}-${key}`}>
+        {ORDER.map((key) => [key, LABELS[key]] as const).map(([key, label]) => (
+          // Hit points takes the whole row: its formula is the longest.
+          <div key={key} className={cn('min-w-0', key === 'hpMax' && 'col-span-2')}>
+          <EditorField label={label} icon={SYMBOLS[key]} htmlFor={`${id}-${key}`}>
             <div className="flex items-center gap-1">
-              <input id={`${id}-${key}`} type="text" maxLength={80} value={drafts[key]} readOnly={drafts[key] === IMPORTED} placeholder={EXAMPLES[key]} onChange={(e) => onChange({ ...drafts, [key]: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0 placeholder:text-xs', drafts[key] === IMPORTED ? 'px-0!' : 'px-2!')} />
+              <input id={`${id}-${key}`} type="text" maxLength={80} value={drafts[key]} readOnly={drafts[key] === IMPORTED} placeholder={EXAMPLES[key]} onChange={(e) => onChange({ ...drafts, [key]: e.target.value })} className={cn(FIELD_BOX, 'w-full min-w-0')} />
               {drafts[key] === IMPORTED && <IconButton icon={Trash2} label={`Remove ${label}`} onClick={() => onChange({ ...drafts, [key]: '' })} />}
             </div>
           </EditorField>
+          </div>
         ))}
+        <div className="col-span-2">
         <EditorField label="Owner" htmlFor={`${id}-owner`}>
           <Select id={`${id}-owner`} value={drafts.owner} onChange={(e) => onChange({ ...drafts, owner: e.target.value })} className={SELECT_BOX}>
             <option value="">None</option>
@@ -36,8 +44,8 @@ export default function GrowthFields({ campaignId, drafts, onChange }: { campaig
             {drafts.owner && !characters.some((c) => c.id === drafts.owner) && <option value={drafts.owner}>Not in this campaign</option>}
           </Select>
         </EditorField>
+        </div>
       </div>
-      <Hint>A number such as 11 + PB replaces the printed one. +&nbsp;PB is added to it, at least 20 takes the higher one. With no owner, the summoner or the player's character counts.</Hint>
     </Block>
   );
 }
