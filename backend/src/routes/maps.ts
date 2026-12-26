@@ -24,6 +24,7 @@ import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
 import { withSaveOwed } from '../utils/creatureState';
 import { droppedToZero } from '../services/featureKill';
+import { intoFormSight, rescaleSenses } from '../utils/tokenSenses';
 import { withFormSight } from '../services/transform';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
@@ -2753,7 +2754,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         if (reason) return { status: 400, error: 'Validation Error', message: reason };
       }
 
-      tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // In a form the senses that hold are the form's: an edit of them changes those (utils/tokenSenses.ts).
+      const edited = current.formSight ? intoFormSight(current.formSight, changes) : changes;
+      tokens[index] = { ...current, ...edited, ...(conditions && { conditions }), ...(metadata && { metadata }) };
       // A substance is an object's alone: a token made a creature loses it (utils/rules/worldRules.ts).
       if (tokens[index].object && tokens[index].type !== 'object') {
         if (changes.object) return { status: 400, error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE };
@@ -2964,7 +2967,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
         return { refused: `Token not found on this map: ${missing.join(', ')}` };
       }
       // Placed as the target map keeps tokens: on whole squares where they snap, as they were where they do not.
-      const travelling = sourceTokens.filter((t) => wanted.has(t.id));
+      const travelling = sourceTokens.filter((t) => wanted.has(t.id)).map((t) => rescaleSenses(t, source.feetPerSquare, target.feetPerSquare));
       const moved = tokensSnap(target)
         ? snapTokenPositions(travelling, target)
         : travelling.map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, target) }));

@@ -101,7 +101,7 @@ export function sightSquares(given: { sightRadius?: unknown; effectSightRadius?:
 }
 
 /** The special senses of the form a creature is in (Wild Shape, Polymorph), in grid squares; the server writes it (services/transform.ts). */
-export interface FormSight { darkvision: number; blindsight: number; truesight: number }
+export interface FormSight { darkvision: number; blindsight: number; truesight: number; /** The GM's switch, set while the form lasts. */ ignoresMagicalDarkness?: boolean }
 
 /**
  * `token` with the senses that count now. SRD 5.1, Wild Shape and Polymorph: in a form, the form's special senses stand in
@@ -110,7 +110,7 @@ export interface FormSight { darkvision: number; blindsight: number; truesight: 
 export function formSensed<T extends { formSight?: FormSight | null }>(token: T): T {
   const form = token.formSight;
   if (!form) return token;
-  return { ...token, formSight: undefined, sightRadius: form.darkvision, blindsightRadius: form.blindsight, truesightRadius: form.truesight, ignoresMagicalDarkness: false };
+  return { ...token, formSight: undefined, sightRadius: form.darkvision, blindsightRadius: form.blindsight, truesightRadius: form.truesight, ignoresMagicalDarkness: form.ignoresMagicalDarkness === true };
 }
 
 /** The token fields a viewer's senses are read from. */

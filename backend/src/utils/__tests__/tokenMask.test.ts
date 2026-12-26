@@ -1,4 +1,5 @@
 import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, hiddenByInvisibility, isAllyToken, isInvisibleToken, maskObscuredToken, tokenSentTo, type StatAction } from '../tokenMask';
+import { sensesOf } from '../visibilityRule';
 
 /**
  * What a player who does not control an obscured token is sent of it: a
@@ -134,6 +135,12 @@ describe('tokenSentTo', () => {
       expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
       expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
     }
+  });
+
+  it('sends the controller of a creature in a form what an effect gives along with the form\'s senses', () => {
+    const wolf = { ...token, sightRadius: 2, effectSightRadius: 12, formSight: { darkvision: 0, blindsight: 6, truesight: 0 } };
+    expect(sensesOf(tokenSentTo(wolf, true), 50)).toMatchObject({ darkvisionPx: 600, blindsightPx: 300 });
+    expect(tokenSentTo(wolf, false)).not.toHaveProperty('formSight');
   });
 
   it('notes invisibility on the copy a player is sent without sending it, though the condition is DM only or the token obscured', () => {

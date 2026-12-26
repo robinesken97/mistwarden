@@ -204,6 +204,60 @@ describe('Wild Shape', () => {
     await prisma.user.delete({ where: { id: signed.id } });
   }));
 
+  const gmAgent = async () => {
+    const signed = await createTestUser({ email: `form-editor-${runId}-${randomUUID().slice(0, 4)}@test.mistwarden.local`, displayName: 'Form editor' });
+    const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: signed.id } });
+    await prisma.user.update({ where: { id: gmId }, data: { passwordHash } });
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `form-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    await prisma.user.delete({ where: { id: signed.id } });
+    return agent;
+  };
+  const tokenUrl = (id: string) => `/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`;
+
+  it('gives every token of the character the senses, though only twenty keep a look', () => withSenses('blindsight 60 ft.', async () => {
+    const many = Array.from({ length: 22 }, (_, i) => ({ ...startTokens[0], id: `fern-${i}` }));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(many) } });
+    await takeForm();
+    expect((await tokens()).filter((t) => t.formSight?.blindsight === 12)).toHaveLength(22);
+    expect((await call(owner, 'character.form.revert', { characterId: druid })).ok).toBe(true);
+    expect((await tokens()).filter((t) => t.formSight !== undefined)).toEqual([]);
+  }));
+
+  it.each(['another token', 'the library'])('a token placed where the sheet holds no copy of the creature takes the senses from %s', (from) => withSenses('blindsight 60 ft.', async () => {
+    await takeForm();
+    const sheet = await sheetOf(druid);
+    delete (sheet.hp.form as { creature?: unknown }).creature;
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson(sheet) } });
+    if (from === 'the library') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([]) } });
+    const added = await (await gmAgent()).post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ name: 'Later', characterId: druid, position: { x: 3, y: 3 }, size: { width: 1, height: 1 } });
+    expect(added.status).toBeLessThan(300);
+    expect((await tokens()).at(-1)?.formSight).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
+  }));
+
+  it('what the DM sets during the form changes the form\'s values, and the character\'s own are back after it', () => withSenses('blindsight 60 ft.', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...startTokens[0], sightRadius: 8 }]) } });
+    await takeForm();
+    const saved = await (await gmAgent()).put(tokenUrl('fern')).send({ sightRadius: 4, blindsightRadius: 3, truesightRadius: 2, ignoresMagicalDarkness: true });
+    expect(saved.status).toBe(200);
+    expect(sensesOf(await druidToken(), 50)).toMatchObject({ darkvisionPx: 200, blindsightPx: 150, truesightPx: 100, ignoresDark: true });
+    expect((await call(owner, 'character.form.revert', { characterId: druid })).ok).toBe(true);
+    expect(sensesOf(await druidToken(), 50)).toMatchObject({ darkvisionPx: 400, blindsightPx: 0, truesightPx: 0, ignoresDark: false });
+  }));
+
+  it('keeps the senses\' reach in feet where the map\'s scale changes or the token moves to a map of another', () => withSenses('blindsight 60 ft.', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...startTokens[0], sightRadius: 8, effectSightRadius: 4 }]) } });
+    await takeForm();
+    const agent = await gmAgent();
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare: 10 })).status).toBe(200);
+    expect(await druidToken()).toMatchObject({ sightRadius: 4, effectSightRadius: 2, formSight: { blindsight: 6 } });
+    const wide = await prisma.map.create({ data: { campaignId, name: 'Plain', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, feetPerSquare: 5, annotations: [], tokens: toJson([]) } });
+    expect((await agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/move`).send({ tokenIds: ['fern'], targetMapId: wide.id })).status).toBe(200);
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: wide.id } })).tokens)[0]).toMatchObject({ sightRadius: 8, effectSightRadius: 4, formSight: { blindsight: 12 } });
+    await prisma.map.delete({ where: { id: wide.id } });
+    await prisma.map.update({ where: { id: mapId }, data: { feetPerSquare: 5 } });
+  }));
+
   it('meets the form\'s defenses with each type of one hit, and changes the form\'s hit points once', async () => {
     const block = (await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })).statBlock as object;
     await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson({ ...block, damageResistances: 'cold' }) } });

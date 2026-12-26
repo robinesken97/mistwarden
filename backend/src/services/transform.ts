@@ -45,6 +45,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import type { FormSight } from '../utils/visibilityRule';
+import { rescaleSenses } from '../utils/tokenSenses';
 import type { Token } from '../websocket/shared';
 import { withMapsLocked } from '../utils/mapTokens';
 import { parseChallengeRating, sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
@@ -209,17 +210,30 @@ function formSight(senses: unknown, feetPerSquare: number | null): FormSight {
   return { darkvision: squares(darkvision), blindsight: squares(blindsight), truesight: squares(truesight) };
 }
 
-/** `tokens` as they are placed or copied onto a map: one of a character in a form carries the form's senses, any other none. */
+/**
+ * `tokens` as they are placed or copied onto a map: one of a character in a form carries the form's senses, any other none.
+ * Its own where it has them (a copy), else another token's of the character, so that what the GM set holds; else those of the
+ * creature the form kept, else of the library's. Where none of these is left (a creature too large to keep, then deleted)
+ * the token keeps its own senses: nothing says what the form's were.
+ */
 export async function withFormSight<T extends { characterId?: string | null; formSight?: FormSight }>(
   db: Prisma.TransactionClient, campaignId: string, tokens: readonly T[], feetPerSquare: number | null,
 ): Promise<T[]> {
   const ids = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
-  const inForm = ids.length ? await db.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, data: true } }) : [];
-  const senses = new Map(inForm.flatMap((c) => {
-    const creature = formOf(c.data)?.creature;
-    return creature ? [[c.id, rec(creature.statBlock).senses] as const] : [];
-  }));
-  return tokens.map(({ formSight: _old, ...t }) => (t.characterId && senses.has(t.characterId) ? { ...t, formSight: formSight(senses.get(t.characterId), feetPerSquare) } : t) as T);
+  const characters = ids.length ? await db.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, data: true } }) : [];
+  const inForm = characters.flatMap((c) => { const form = formOf(c.data); return form ? [{ id: c.id, form }] : []; });
+  const maps = inForm.length ? await db.map.findMany({ where: { campaignId }, select: { tokens: true, feetPerSquare: true } }) : [];
+  const senses = new Map<string, FormSight>();
+  for (const { id, form } of inForm) {
+    const held = maps.flatMap((m) => readTokens(m.tokens).flatMap((t) => (t.characterId === id && t.formSight ? [rescaleSenses({ formSight: t.formSight }, m.feetPerSquare, feetPerSquare).formSight] : [])))[0];
+    const block = held ? undefined : form.creature?.statBlock ?? (await db.creatureTemplate.findUnique({ where: { id: form.creatureId }, select: { statBlock: true } }))?.statBlock;
+    const sight = held ?? (block ? formSight(rec(block).senses, feetPerSquare) : undefined);
+    if (sight) senses.set(id, sight);
+  }
+  return tokens.map(({ formSight: had, ...t }) => {
+    const sight = t.characterId ? senses.get(t.characterId) && (had ?? senses.get(t.characterId)) : undefined;
+    return (sight ? { ...t, formSight: sight } : t) as T;
+  });
 }
 
 /** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */
@@ -400,10 +414,13 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
       if (!map) continue;
       let touched = false;
       const tokens = readTokens(map.tokens).map((t) => {
-        if (t.characterId !== character.id || looks.length >= 20) return t;
-        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
+        if (t.characterId !== character.id) return t;
         touched = true;
-        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }), formSight: formSight(block.senses, map.feetPerSquare) };
+        // Every token of the character senses as the form does; only the looks kept for its end are limited.
+        const sensed = { ...t, formSight: formSight(block.senses, map.feetPerSquare) };
+        if (looks.length >= 20) return sensed;
+        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
+        return { ...sensed, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
       });
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });

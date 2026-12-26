@@ -285,7 +285,9 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   else delete sent.icon;
   if (!own && token.nameHidden === true) sent.name = '';
   // The controller is sent the sight that counts: its own or its effects', whichever reaches farther (visibilityRule.ts sightSquares).
-  if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
+  // In a form it is the form's darkvision that is read (formSensed), so what an effect gives goes there.
+  if (own && sent.formSight) sent.formSight = { ...(sent.formSight as FormSight), darkvision: sightSquares(token) };
+  else if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
   const summon = own ? summonSent(token.summon) : null;

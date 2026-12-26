@@ -1606,8 +1606,8 @@ describe('a character in a form: its page, and who may revert it', () => {
 
 describe('the senses of a character\'s form, on its token', () => {
   let beast: string;
-  const sensed = (who: Who) => (of(who, 'map.changed') as Array<{ mapData: { tokens: Array<{ id: string; formSight?: unknown }> } }>)
-    .map((m) => m.mapData.tokens.find((t) => t.id === 'pc')?.formSight);
+  const sent = (who: Who) => (of(who, 'map.changed') as Array<{ mapData: { tokens: Array<{ id: string; formSight?: unknown }> } }>)
+    .map((m) => m.mapData.tokens.find((t) => t.id === 'pc'));
 
   beforeAll(async () => {
     beast = (await prisma.creatureTemplate.create({ data: {
@@ -1627,11 +1627,11 @@ describe('the senses of a character\'s form, on its token', () => {
   });
 
   it.each(['gm', 'alice'] as const)('are sent to %s', (who) => {
-    expect(sensed(who).at(-1)).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
+    expect(sent(who).at(-1)?.formSight).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
   });
 
   it.each(['bob', 'carl', 'spec'] as const)('are not sent to %s', (who) => {
-    expect(sensed(who).length).toBeGreaterThan(0);
+    expect(sent(who).at(-1)).toMatchObject({ id: 'pc' });
     expect(JSON.stringify(heard[who])).not.toContain('formSight');
   });
 });
