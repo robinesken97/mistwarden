@@ -228,6 +228,22 @@ describe('a player\'s fog over one area and not the next', () => {
     expect(layers([area({ id: 'a' }), area({ id: 'b' })], () => true)).toEqual(['clear', 'draw', 'punch buffer', 'lay']);
   });
 
+  it('takes areas a square apart or less for near ones, though their boxes do not meet', () => {
+    // Circles of radius 100 px: `mine` ends at 430, `b` starts at 460, 30 px apart on a 50 px grid.
+    const near = [area({ id: 'a', anchorX: 900, exact: true }), area({ id: 'mine', anchorX: 330, exact: true }), area({ id: 'b', anchorX: 560, exact: true })];
+    expect(layers(near, (a) => a.id !== 'mine')).toEqual(
+      ['clear', 'draw', 'punch buffer', 'lay', 'clear', 'draw', 'lay', 'clear', 'draw', 'punch buffer', 'lay'],
+    );
+  });
+
+  it('looks at every area of a run, not only its first', () => {
+    // `y` joins the run of `x` far away; `over` lies on `y` alone and must not slip under it into the run of `a`.
+    const run = [area({ id: 'a', anchorX: 900 }), area({ id: 'x', anchorX: 1500 }), area({ id: 'y' }), area({ id: 'over', anchorX: 200 })];
+    expect(layers(run, (a) => a.id === 'a' || a.id === 'over')).toEqual(
+      ['clear', 'draw', 'punch buffer', 'lay', 'clear', 'draw', 'lay', 'clear', 'draw', 'punch buffer', 'lay'],
+    );
+  });
+
   it('counts the punch in what a moving frame costs, so the budget sees it', () => {
     const buffer = recordingContext(document.createElement('canvas'));
     const made = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(buffer.ctx as never);

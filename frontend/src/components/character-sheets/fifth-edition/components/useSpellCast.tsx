@@ -12,6 +12,7 @@ import { CircleStar, Heart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { SpellPressInput } from '@/components/sheet/target/request';
+import { useTargets } from '@/stores/targetStore';
 import { needCount, saidWithoutTarget, type AimedCast, type SpellAim } from '@/components/sheet/target/useSpellAim';
 import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
@@ -578,6 +579,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     return (!hasMenu && fitting.length > 0) || overchannels || (!!heal && (!auto || heal.selfTerms.length > 0));
   };
   const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true, unaimed = false, now = false) => {
+    // The offer to place the last cast's area goes with the next cast.
+    useTargets.setState({ offer: null });
     if (beginsLong(choice, now)) {
       close();
       // Kept: the other spell goes on, and this one is not begun.
@@ -594,9 +597,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     justShown();
     const decision = aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing) ? aim.to.look(pressAt(slotLevelOf(choice))) : null;
     void casting.run('cast', async () => {
-      await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }) });
+      const taken = await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }) });
       // Not where another concentration was kept: this spell then puts nothing on the map.
-      if (!keep) offerArea();
+      if (taken !== false && !keep) offerArea();
       // After the cast, which puts away what the bar said.
       if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
     });
@@ -621,7 +624,11 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       ...(choice === 'ritual' ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
       press: pressAt,
       request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)), ...(!effect && { noEffect: true }) }),
-      run: async (request) => { await latest.current.live?.cast(request); offerArea(); },
+      run: async (request) => {
+        const taken = await latest.current.live?.cast(request);
+        if (taken !== false) offerArea();
+        return taken;
+      },
       problem: (request) => latest.current.problem(request),
       // The effect asked about before the target is not asked about again.
       today: (level) => (asked ? latest.current.finish(asChosen(level), spend, false, effect, true, true) : latest.current.advance(asChosen(level), null, spend, false, true, true)),

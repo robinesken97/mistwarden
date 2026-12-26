@@ -3358,6 +3358,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       followTokenId: tokens.some((t) => t.id === zone.followTokenId) ? zone.followTokenId : null,
     };
     mapAreas.place(placed);
+    areaChoices.placed();
     // Wall of Fire's burning side: a trigger beside the DM's wall, on the same clock (map/spellWalls.ts).
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);

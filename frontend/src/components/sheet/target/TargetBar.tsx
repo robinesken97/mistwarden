@@ -34,7 +34,7 @@ import {
 import { damageWithAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import { levelName, spendsOnCast } from '@/utils/sheetMechanics';
+import { concentratesOn, levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { SheetCore } from '../model/core';
@@ -94,6 +94,14 @@ const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }
   const slot = (tokenId && creatureFoot) || tableFoot;
   const id = tokenId ?? props!.character.id;
   const openHit = useOpenHit(id);
+  // A concentration spell's offer goes once the sheet no longer holds it. Only after it did: the cast's own save may still be on its way.
+  const offer = useTargets((t) => t.offer);
+  const holds = !!offer?.holds && concentratesOn(core?.data.concentration, offer.holds);
+  const held = useRef<typeof offer>(null);
+  useEffect(() => {
+    if (holds) held.current = offer;
+    else if (offer && held.current === offer) useTargets.setState({ offer: null });
+  }, [offer, holds]);
 
   useEffect(() => () => {
     const at = barOf(useTargets.getState());
@@ -117,7 +125,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
   const smallRing = (tokenId: string) => <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(tokenId)}</span>;
   const nameOf = (tokenId: string) => (tokens[tokenId] ? tokenDisplayName(tokens[tokenId]) : 'Unknown creature');
 
-  let body: ReactNode = null;
+  let body: ReactNode;
   if (result) body = <Result key={result.eventIds.join()} props={props} core={core} result={result} />;
   else if (choice && sending) {
     const target = marks.length === 1 ? marks[0] : undefined;
@@ -186,20 +194,21 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
         </div>
       </Ask>
     </>;
-  } else if (offer) {
-    // A lasting area cast with nobody in it, or without a target: it still has to get onto the map.
-    body = (
-      <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet." onClose={closeTargetResult} closeLabel="Close">
-        <PlaceOffer />
-      </Ask>
-    );
-  } else if (refusal) {
-    body = (
-      <div role="status" className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
-        <p className={`min-w-0 flex-1 ${QUIET}`}>{refusal.text}</p>
-        <span className="-my-4 -mr-3 flex"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>
-      </div>
-    );
+  } else {
+    // A refusal is said first. Under it, or alone: a lasting area cast with nobody in it, or without a target, still has to get onto the map.
+    body = <>
+      {refusal && (
+        <div role="status" className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
+          <p className={`min-w-0 flex-1 ${QUIET}`}>{refusal.text}</p>
+          <span className="-my-4 -mr-3 flex"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>
+        </div>
+      )}
+      {offer && (
+        <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet." onClose={closeTargetResult} closeLabel="Close">
+          <PlaceOffer core={core} />
+        </Ask>
+      )}
+    </>;
   }
 
   return <div {...{ [TARGET_BAR]: '' }} role="group" aria-label="Target" tabIndex={-1} className="outline-hidden">{body}</div>;
@@ -219,7 +228,7 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   if (!mine.length) {
     return (
       <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close">
-        {offered && <PlaceOffer />}
+        {offered && <PlaceOffer core={core} />}
       </Ask>
     );
   }
@@ -235,17 +244,17 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
         </div>
       ) : lines}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
-      {offered && <PlaceOffer />}
+      {offered && <PlaceOffer core={core} />}
     </div>
   );
 };
 
 /** The area of the spell just cast, onto the map (the AoE tool, filled with its caster's DC and concentration). */
-const PlaceOffer: FC = () => (
+const PlaceOffer: FC<{ core?: SheetCore }> = ({ core }) => (
   <Button variant="soft-accent" onClick={() => {
     const { offer } = useTargets.getState();
     useTargets.setState({ offer: null });
-    offer?.place();
+    offer?.place(!!offer.holds && concentratesOn(core?.data.concentration, offer.holds));
   }}>Place area</Button>
 );
 

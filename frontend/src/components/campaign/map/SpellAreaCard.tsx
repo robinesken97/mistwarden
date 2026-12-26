@@ -118,6 +118,9 @@ export function useAreaChoices() {
   // D2: the spell needs concentration, and whose holds the area (a character id, or a creature's token id): it ends with that concentration.
   const [concentration, setConcentration] = useState(false);
   const [concentrationOf, setConcentrationOf] = useState<string | null>(null);
+  // Filled in by a cast (the sheet's Place area), not picked here: it holds for that one area only.
+  const [casterFilled, setCasterFilled] = useState(false);
+  const dropFilledCaster = () => { if (casterFilled) { setConcentrationOf(null); setCasterFilled(false); } };
   // Faerie Fire's outline (utils/spellAreaPresets.ts): a light on each token in the area, which the DM's placement adds (map/spellLights.ts).
   const [tokenLight, setTokenLight] = useState<TokenLight | null>(null);
   // The inventory item the area was placed from (terrain mock 15), until the shape changes or a spell is picked.
@@ -150,6 +153,8 @@ export function useAreaChoices() {
     setConcentration(!!aoe.concentration);
     if (!aoe.concentration) setConcentrationOf(null);
     else if (aoe.casterId) setConcentrationOf(aoe.casterId);
+    else dropFilledCaster();
+    setCasterFilled(!!(aoe.concentration && aoe.casterId));
     setDamageWhen(aoe.zone?.damageWhen ?? 'enter');
     setFromItem(aoe.fromItem ?? null);
     // A wall spell's wall: the DM's switches start as the spell's wall blocks (zone() sends them for the DM's line only).
@@ -244,14 +249,17 @@ export function useAreaChoices() {
     /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
     setSpellId: (id: string | null) => {
       setSpellId(id);
-      if (id === null) { setFromItem(null); setSight(null); setBurningSide(null); setMovementCost(null); setDamageWhen('enter'); setConcentration(false); setTokenLight(null); }
+      if (id === null) { dropFilledCaster(); setFromItem(null); setSight(null); setBurningSide(null); setMovementCost(null); setDamageWhen('enter'); setConcentration(false); setTokenLight(null); }
     },
     /** Feet a foot inside costs, with Difficult terrain (Plant Growth: 4); null: double. */
     movementCost,
     /** When the dice are dealt (constants/areaLimits.ts AREA_DAMAGE_WHEN), from the spell. */
     damageWhen,
     /** Whether the spell needs concentration, and whose holds the area. */
-    concentration, concentrationOf, setConcentrationOf,
+    concentration, concentrationOf,
+    setConcentrationOf: (id: string | null) => { setConcentrationOf(id); setCasterFilled(false); },
+    /** An area was placed with these choices. */
+    placed: dropFilledCaster,
     /** What the area does to sight (heavily obscured, magical darkness, a light), from its spell; null for nothing. */
     sight,
     /** A wall spell's burning side, which the DM's placement adds as a trigger (map/spellWalls.ts). */

@@ -58,6 +58,7 @@ const spells = [
 // Lasting areas, for the Place area offer: not in the caster's usual list.
 const web = spell('Web', 2, '60 feet', { saveAbility: 'dexterity', area: { shape: 'cube', sizeFt: 20 } as never, duration: 'Concentration, up to 1 hour', concentration: true });
 const grease = spell('Grease', 1, '60 feet', { saveAbility: 'dexterity', area: { shape: 'cube', sizeFt: 10 } as never, duration: '1 minute' });
+const misty = spell('Misty Step', 2, 'Self', { castingTime: '1 bonus action' });
 queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
@@ -650,34 +651,90 @@ describe('a lasting area just cast is offered to be placed', () => {
   const placed: SpellAoE[] = [];
   const keep = (e: Event) => placed.push((e as CustomEvent<SpellAoE>).detail);
   beforeEach(() => { placed.length = 0; window.addEventListener(PLACE_SPELL_AREA_EVENT, keep); });
-  afterEach(() => window.removeEventListener(PLACE_SPELL_AREA_EVENT, keep));
+  afterEach(() => { window.removeEventListener(PLACE_SPELL_AREA_EVENT, keep); cast.mockReset(); });
   // One slot level each, so no level menu comes first.
   const lasting = (level: 1 | 2) => caster({ [level]: { total: 4, expended: 0 } }, {}, { spells: [level === 1 ? grease : web] });
-  // The campaign page's: without it the sheet knows of no map to place on.
+  // The campaign page's: without it the sheet knows of no map to place on. Gives back what the sheet becomes meanwhile.
   const openOnMap = async (character: Character) => {
-    render(<SpellAreaCampaign.Provider value={CAMPAIGN}><QueryClientProvider client={queryClient}><ToastProvider><Sheet character={character} live={live()} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider></SpellAreaCampaign.Provider>);
+    const sheet = (c: Character) => <SpellAreaCampaign.Provider value={CAMPAIGN}><QueryClientProvider client={queryClient}><ToastProvider><Sheet character={c} live={live()} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider></SpellAreaCampaign.Provider>;
+    const { rerender } = render(sheet(character));
     await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    return (c: Character) => act(async () => rerender(sheet(c)));
   };
+  const concentrating = (character: Character, name: 'Web' | null) => ({ ...character, data: { ...character.data, concentration: name ? { spell: name, librarySpellId: web.librarySpellId, startedAt: '2026-12-26T12:00:00Z' } : null } }) as unknown as Character;
+  const offered = () => screen.queryByRole('button', { name: 'Place area' });
 
   it('Web, cast without a target: the bar offers it, with its caster\'s concentration and save DC', async () => {
+    const sheetBecomes = await openOnMap(lasting(2));
+    await press('Web');
+    expect(cast).toHaveBeenCalledOnce();
+    await sheetBecomes(concentrating(lasting(2), 'Web'));
+    await userEvent.click(await waitFor(() => button('Place area')));
+    expect(placed).toEqual([expect.objectContaining({ label: 'Web', casterId: 'c1', concentration: true, zone: expect.objectContaining({ saveDc: 15 }) })]);
+    expect(offered()).toBeNull();
+  });
+
+  it('names no caster where the sheet does not concentrate on it (the rule by hand)', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await userEvent.click(await waitFor(() => button('Place area')));
+    expect(placed).toEqual([expect.objectContaining({ label: 'Web' })]);
+    expect(placed[0].casterId).toBeUndefined();
+  });
+
+  it('goes once the sheet no longer concentrates on the spell', async () => {
+    const sheetBecomes = await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    await sheetBecomes(concentrating(lasting(2), 'Web'));
+    expect(offered()).not.toBeNull();
+    await sheetBecomes(concentrating(lasting(2), null));
+    expect(offered()).toBeNull();
+  });
+
+  it('goes when the next cast starts, one that names no target too', async () => {
+    await openOnMap(caster({ '2': { total: 4, expended: 0 } }, {}, { spells: [web, misty] }));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    await press('Misty Step');
+    expect(cast).toHaveBeenCalledTimes(2);
+    expect(offered()).toBeNull();
+  });
+
+  it('is not made where the sheet did not take the cast, and an aimed one then says the slot goes by hand', async () => {
+    cast.mockResolvedValue(false);
     await openOnMap(lasting(2));
     await press('Web');
     expect(cast).toHaveBeenCalledOnce();
-    await userEvent.click(await waitFor(() => button('Place area')));
-    expect(placed).toEqual([expect.objectContaining({ label: 'Web', casterId: 'c1', concentration: true, zone: expect.objectContaining({ saveDc: 15 }) })]);
-    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+    expect(offered()).toBeNull();
+    cleanup();
+    await openOnMap(lasting(1));
+    await press('Grease');
+    await bar();
+    await place();
+    // Said under the result once its event is in (the waiting bar shows none).
+    await waitFor(() => expect(useTargets.getState().result?.warning).toContain('Take the slot off by hand.'));
+    expect(offered()).toBeNull();
+  });
+
+  it('stands under a refusal, not over it', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    act(() => useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } }));
+    expect(screen.getByText(WITHOUT_TARGET).compareDocumentPosition(button('Place area')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('after an aimed one (Grease), under the result; X puts it away; also after "Without target"', async () => {
     await openOnMap(lasting(1));
     await press('Grease');
     await bar();
-    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+    expect(offered()).toBeNull();
     await place();
     await waitFor(() => button('Place area'));
     expect(screen.getByText('Waiting for the result.')).toBeTruthy();
     await answer('Close');
-    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+    expect(offered()).toBeNull();
     await press('Grease');
     await answer('Without target');
     await waitFor(() => screen.getByText('Its area is not on the map yet.'));

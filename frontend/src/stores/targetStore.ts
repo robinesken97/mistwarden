@@ -77,7 +77,7 @@ interface TargetState {
   refusal: { text: string; anyway: boolean; sheet?: string } | null;
   result: TargetResult | null;
   /** A lasting area just cast (Web), not on the map yet: the bar offers `place`. */
-  offer: (TargetChoice['source'] & { place: () => void }) | null;
+  offer: (TargetChoice['source'] & { holds?: { id?: string | null; name: string }; place: (held: boolean) => void }) | null;
   /** The one target of the last action sent, for "again". */
   last: { mapId: string; actorTokenId: string; key: string; target: string } | null;
   /** The last action no answer came for: until one does, or its turn is over, it is not rolled without a target too. */
