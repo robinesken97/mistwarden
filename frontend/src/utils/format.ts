@@ -109,3 +109,6 @@ export function formatFileSize(bytes: number, options: FileSizeOptions = {}): st
 
 /** Words of the server's as a sentence: with a period where they end without one. */
 export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
+
+/** A whole number as the app writes it: ungrouped up to four digits, a point between thousands from five, whatever the locale. */
+export const formatCount = (n: number): string => (Math.abs(n) < 10_000 ? String(n) : n.toLocaleString('de-DE'));
