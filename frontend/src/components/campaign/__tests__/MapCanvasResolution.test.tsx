@@ -459,6 +459,73 @@ describe('each layer at ratio 2', () => {
   });
 });
 
+describe("a player's fog and darkness while the map moves", () => {
+  const drawing = recordDrawing();
+  const transforms = () => layers().map((c) => c.style.transform);
+  const drawn = () => layers().map((c) => drawing.take(c).length > 0);
+  /** Every frame the drawing takes until it rests. */
+  const settle = async () => { for (let i = 0; i < 6; i++) await nextFrame(); drawn(); };
+
+  beforeEach(async () => {
+    h.set({
+      userRole: 'PLAYER',
+      currentMap: mapWith({ fogEnabled: true, lightingEnabled: true, explorationEnabled: true, globalIllumination: false }),
+    });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token], 'map-a'); });
+    fire('exploration:state', { mapId: 'map-a', userId: 'me', cells: [0, 1, 2, 21] });
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    await settle();
+  });
+
+  /** Press the empty map at (400, 100) and carry it `x` to the right. */
+  const press = () => mouse.down(surface(), onPage(400, 100));
+  const carryTo = (x: number) => mouse.move(surface(), onPage(400 + x, 100), 1);
+
+  it('lie on the map as it was drawn, and are drawn in the frame that would bare a strip beside them', async () => {
+    press();
+    carryTo(40);
+    await nextFrame();
+    expect(drawn()).toEqual([false, false, false]);
+    expect(new Set(transforms())).toEqual(new Set(['translate(40px) scale(1)']));
+
+    // Past the margin at once: nothing below is left without them.
+    carryTo(390);
+    await nextFrame();
+    expect(drawn()).toEqual([true, true, true]);
+    expect(new Set(transforms())).toEqual(new Set(['translate(0px) scale(1)']));
+  });
+
+  it('are drawn at once when the fog changes under the hand, still lying on the map', async () => {
+    press();
+    carryTo(40);
+    await nextFrame();
+    drawn();
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [182] });
+    await nextFrame();
+    expect(drawn()[2]).toBe(true);
+    expect(new Set(transforms())).toEqual(new Set(['translate(40px) scale(1)']));
+
+    // A token the server hides goes in the same frame as its news.
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-me'] } });
+    await nextFrame();
+    expect(drawn().slice(1)).toEqual([true, true]);
+  });
+
+  it('hide the map and the tokens while their canvas is lost, until it is drawn again', async () => {
+    const [terrain, tokensLayer, top] = layers();
+    const seen = () => [terrain, tokensLayer].map((c) => c.style.visibility);
+    act(() => { top.dispatchEvent(new Event('contextlost')); });
+    expect(seen()).toEqual(['hidden', 'hidden']);
+
+    act(() => { top.dispatchEvent(new Event('contextrestored')); });
+    expect(seen()).toEqual(['hidden', 'hidden']);
+    await nextFrame();
+    expect(drawn()[2]).toBe(true);
+    expect(seen()).toEqual(['', '']);
+  });
+});
+
 // ── Fitting a new map to the view ────────────────────────────────────────────
 
 describe('fitting a new map to the view', () => {

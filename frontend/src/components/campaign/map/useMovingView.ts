@@ -28,12 +28,30 @@ const GROWTH = 1.5;
 /** How far a drawn canvas is scaled before it is drawn again: its text and rings keep their size on screen. */
 const MAX_SCALE = 1.2;
 
-/** The margin on each side in CSS pixels, whole canvas pixels, within what one canvas may hold. */
-export function canvasMargin({ width, height }: Size, dpr: number): Point {
+/**
+ * What all the view-sized canvases of a map may hold together on a touch
+ * screen, in map boxes: 90 MB on an iPhone, 200 on a large iPad. Safari there
+ * blanks or refuses canvases past a total of its own, and seven of them, one
+ * box each, were in use before they had a margin.
+ */
+const TOUCH_BOXES = 8.9;
+
+/** How many canvases of the view's size a map has at once (canvasMargin's `canvases`), and whether the touch budget holds for them. */
+export interface CanvasBudget { canvases: number; touch: boolean }
+
+/** The margin on each side in CSS pixels, whole canvas pixels, within what one canvas may hold and, on a touch screen, what all may. */
+export function canvasMargin({ width, height }: Size, dpr: number, { canvases, touch }: CanvasBudget): Point {
   const area = width * height * dpr * dpr;
   if (!(area > 0)) return { x: 0, y: 0 };
-  const share = Math.max(0, Math.min(GROWTH, Math.sqrt(MAX_BACKING_PIXELS / area)) - 1) / 2;
+  const boxes = Math.min(MAX_BACKING_PIXELS / area, touch ? TOUCH_BOXES / canvases : Infinity);
+  const share = Math.max(0, Math.min(GROWTH, Math.sqrt(boxes)) - 1) / 2;
   return { x: Math.floor(width * dpr * share) / dpr, y: Math.floor(height * dpr * share) / dpr };
+}
+
+/** The bytes all of a map's view-sized canvases hold together. The lighting's canvases, which are the map's size, and the picture come on top. */
+export function canvasMemory(size: Size, dpr: number, budget: CanvasBudget): number {
+  const margin = canvasMargin(size, dpr, budget);
+  return budget.canvases * 4 * (size.width + 2 * margin.x) * (size.height + 2 * margin.y) * dpr * dpr;
 }
 
 /** Where a canvas drawn at `drawn` lies when the view is `live`: scaled about its corner, then shifted, by whole screen pixels where it is not scaled. */
@@ -62,6 +80,7 @@ interface MovingViewArgs {
   canvases: Record<MapLayer, RefObject<HTMLCanvasElement | null>>;
   size: Size;
   dpr: number;
+  budget: CanvasBudget;
   /** useMapControls: the view now, whether a gesture is moving it, and the render that brings the page's own parts to it. */
   controls: { viewRef: RefObject<MapView>; movingRef: RefObject<boolean>; commitMove: () => void };
   /** Whether something of the page stands at a point of the map, and follows every step. */
@@ -69,9 +88,9 @@ interface MovingViewArgs {
   markDirty: (...layers: MapLayer[]) => void;
 }
 
-export function useMovingView({ canvases, size, dpr, controls, anchoredRef, markDirty }: MovingViewArgs) {
+export function useMovingView({ canvases, size, dpr, budget: { canvases: count, touch }, controls, anchoredRef, markDirty }: MovingViewArgs) {
   const { viewRef, movingRef, commitMove } = controls;
-  const margin = useMemo(() => canvasMargin(size, dpr), [size, dpr]);
+  const margin = useMemo(() => canvasMargin(size, dpr, { canvases: count, touch }), [size, dpr, count, touch]);
   // The view the canvases are drawn at, and the one each was last drawn at.
   const paintRef = useRef<MapView>(viewRef.current);
   const drawnRef = useRef<Partial<Record<MapLayer, MapView>>>({});
@@ -115,8 +134,10 @@ export function useMovingView({ canvases, size, dpr, controls, anchoredRef, mark
       const scale = live.zoom / paintRef.current.zoom;
       return left(paintRef.current) < 0.5 || scale > MAX_SCALE || scale < 1 / MAX_SCALE;
     };
+    // A new view waits until every canvas has had its turn at the last one: with a zoom key held the
+    // view rests at another step each frame, and the later canvases would never be drawn.
     const repaint = !sameView(live, paintRef.current)
-      && (!movingRef.current || left(paintRef.current) < 0 || (behind().length === 0 && worn()));
+      && (left(paintRef.current) < 0 || (behind().length === 0 && (!movingRef.current || worn())));
     if (repaint) paintRef.current = live;
     if (repaint || anchoredRef.current) commitMove();
 
@@ -128,7 +149,7 @@ export function useMovingView({ canvases, size, dpr, controls, anchoredRef, mark
       const drawn = drawnRef.current[layer];
       if (drawn && !dirty[layer]) place(layer, drawn);
     }
-    return stale.some((layer) => !dirty[layer]);
+    return stale.some((layer) => !dirty[layer]) || (!movingRef.current && !sameView(live, paintRef.current));
   }, [viewRef, movingRef, commitMove, size, margin, dpr, anchoredRef, place]);
 
   /** A canvas is about to be drawn: at the paint view, and laid out by it. */

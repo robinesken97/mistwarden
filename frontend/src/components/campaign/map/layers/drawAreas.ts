@@ -231,7 +231,6 @@ const dotRim = (): string => mapRgb('bg-base', '9 9 8');
 
 /** What is kept beside the effects' cache across repaints. */
 interface Kept {
-  buffer: CanvasRenderingContext2D | null;
   /** When each instant area's burst began (performance.now). */
   bursts: Map<string, number>;
   seen: Set<string>;
@@ -243,17 +242,16 @@ interface Kept {
 const keptBy = new WeakMap<AreaFxCache, Kept>();
 function keptFor(cache: AreaFxCache): Kept {
   let kept = keptBy.get(cache);
-  if (!kept) keptBy.set(cache, (kept = { buffer: null, bursts: new Map(), seen: new Set(), sides: new Map(), outlines: new Map() }));
+  if (!kept) keptBy.set(cache, (kept = { bursts: new Map(), seen: new Set(), sides: new Map(), outlines: new Map() }));
   return kept;
 }
 export const plateSides = (cache: AreaFxCache) => keptFor(cache).sides;
 
 /** A clear buffer the size of `ctx`'s canvas with its transform, or null where there is none to be had (tests). */
-function groundBuffer(ctx: CanvasRenderingContext2D, kept: Kept): CanvasRenderingContext2D | null {
+function groundBuffer(ctx: CanvasRenderingContext2D, { scratch }: AreaFxCache): CanvasRenderingContext2D | null {
   const { canvas } = ctx;
   if (!canvas || typeof ctx.getTransform !== 'function') return null;
-  kept.buffer ??= document.createElement('canvas').getContext('2d');
-  const g = kept.buffer;
+  const g = (scratch.current ??= document.createElement('canvas')).getContext('2d');
   if (!g) return null;
   if (g.canvas.width !== canvas.width || g.canvas.height !== canvas.height) {
     g.canvas.width = canvas.width;
@@ -310,7 +308,7 @@ function layDown(ctx: CanvasRenderingContext2D, buffer: CanvasRenderingContext2D
 
 /** `draw` so that it lies under the tokens: on a buffer they are cut out of. Without a token layer, straight onto `ctx`. */
 export function onGround(ctx: CanvasRenderingContext2D, cache: AreaFxCache, under: Under, zoom: number, draw: (g: CanvasRenderingContext2D) => void) {
-  const buffer = under.tokenLayer ? groundBuffer(ctx, keptFor(cache)) : null;
+  const buffer = under.tokenLayer ? groundBuffer(ctx, cache) : null;
   const g = buffer ?? ctx;
   g.save();
   draw(g);
@@ -346,7 +344,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   // The lit squares reach up to one square past an outline: with them on, an area is still drawn while only they are on the screen.
   const view = state.show?.hits && state.visible ? grown(state.visible, state.frame.gridSize) : state.visible;
   const kept = keptFor(fx);
-  const buffer = groundBuffer(ctx, kept);
+  const buffer = groundBuffer(ctx, fx);
   const ground = buffer ?? ctx;
   const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string; alpha?: number }> = [];
   const over: Array<() => void> = [];
@@ -374,7 +372,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       else runs.push([e]);
     }
     for (const group of runs) {
-      if (buffer && laid) groundBuffer(ctx, kept); // cleared for the next run
+      if (buffer && laid) groundBuffer(ctx, fx); // cleared for the next run
       draw(group);
       if (!buffer) continue;
       const started = performance.now();

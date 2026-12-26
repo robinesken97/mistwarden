@@ -31,7 +31,11 @@ export function recordingContext(canvas: HTMLCanvasElement): { ctx: CanvasRender
       return (...args: unknown[]) => {
         calls.push({ method: prop, args });
         if (prop === 'createImageData') return pixels(args[0], args[1]);
-        if (prop === 'getImageData') return pixels(args[2], args[3]);
+        if (prop === 'getImageData') {
+          const read = pixels(args[2], args[3]);
+          // A canvas of one pixel is the look whether another still holds what is drawn on it (map/useOverlayGuard.ts).
+          return canvas.width === 1 && canvas.height === 1 ? { ...read, data: read.data.fill(255) } : read;
+        }
         return answer;
       };
     },

@@ -8,25 +8,49 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { MapLayer } from '../useRenderLoop';
-import { canvasMargin, canvasShift, marginLeft, useMovingView, type MapView } from '../useMovingView';
+import { canvasMargin, canvasMemory, canvasShift, marginLeft, useMovingView, type MapView } from '../useMovingView';
 
 const view = (x: number, y = 0, zoom = 1): MapView => ({ zoom, pan: { x, y } });
 
+const desktop = { canvases: 5, touch: false };
+const MB = 2 ** 20;
+
 describe('the margin', () => {
   it('is a quarter of the box on each side, in whole canvas pixels', () => {
-    expect(canvasMargin({ width: 800, height: 600 }, 2)).toEqual({ x: 200, y: 150 });
-    expect(canvasMargin({ width: 402, height: 700 }, 3).x * 3 % 1).toBe(0);
+    expect(canvasMargin({ width: 800, height: 600 }, 2, desktop)).toEqual({ x: 200, y: 150 });
+    expect(canvasMargin({ width: 402, height: 700 }, 3, desktop).x * 3 % 1).toBe(0);
   });
 
   it.each([[2560, 1440, 1.5], [1512, 855, 3], [2560, 1440, 2]])('keeps a canvas for %i by %i at ratio %f within its pixels', (width, height, dpr) => {
-    const { x, y } = canvasMargin({ width, height }, dpr);
+    const { x, y } = canvasMargin({ width, height }, dpr, desktop);
     expect((width + 2 * x) * (height + 2 * y) * dpr * dpr).toBeLessThanOrEqual(MAX_BACKING_PIXELS);
     expect(x).toBeGreaterThan(0);
   });
 
   it('is none where the box alone fills a canvas, or has no size', () => {
-    expect(canvasMargin({ width: 5000, height: 4000 }, 1)).toEqual({ x: 0, y: 0 });
-    expect(canvasMargin({ width: 0, height: 0 }, 1)).toEqual({ x: 0, y: 0 });
+    expect(canvasMargin({ width: 5000, height: 4000 }, 1, desktop)).toEqual({ x: 0, y: 0 });
+    expect(canvasMargin({ width: 0, height: 0 }, 1, desktop)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('what the canvases hold together', () => {
+  // On a touch screen at most 1.3 times the seven canvases without a margin there were before.
+  it.each([
+    ['iPhone', 402, 700, 3, true, 93],
+    ['iPad, 13 inch', 1024, 1366, 2, true, 200],
+    ['iPad, 11 inch', 1180, 820, 2, true, 135],
+    ['MacBook', 1512, 855, 2, false, 270],
+    ['2560 by 1440', 2560, 1440, 1, false, 200],
+    ['4K at 1.5', 2560, 1440, 1.5, false, 384],
+  ])('%s: %i by %i at ratio %f stays within its budget with every canvas in use', (_name, width, height, dpr, touch, most) => {
+    for (const canvases of [4, 5, 6]) {
+      expect(canvasMemory({ width, height }, dpr, { canvases, touch })).toBeLessThanOrEqual(most * MB);
+      expect(canvasMargin({ width, height }, dpr, { canvases, touch }).x).toBeGreaterThan(width / 12);
+    }
+  });
+
+  it('is that of the boxes alone where the browser had no room', () => {
+    expect(canvasMargin({ width: 1024, height: 1366 }, 2, { canvases: Infinity, touch: true })).toEqual({ x: 0, y: 0 });
   });
 });
 
@@ -75,7 +99,7 @@ describe('a frame', () => {
     controls.movingRef.current = false;
     controls.commitMove.mockClear();
     anchoredRef.current = false;
-    const { result } = renderHook(() => useMovingView({ canvases, size, dpr: 1, controls, anchoredRef, markDirty: () => undefined }));
+    const { result } = renderHook(() => useMovingView({ canvases, size, dpr: 1, budget: desktop, controls, anchoredRef, markDirty: () => undefined }));
     frame = (...marked) => {
       const dirty = { terrain: marked.includes('terrain'), tokens: marked.includes('tokens'), overlay: marked.includes('overlay') };
       const more = result.current.beforeDraw(dirty);
@@ -133,6 +157,17 @@ describe('a frame', () => {
     move(view(40));
     frame();
     controls.movingRef.current = false;
+    expect([frame(), frame(), frame(), frame()]).toEqual(['terrain +', 'tokens +', 'overlay', '']);
+    expect(shifts()).toEqual(Array(3).fill('translate(0px) scale(1)'));
+  });
+
+  it('gives every canvas its turn while a held key zooms on, a resting view with each step', () => {
+    const drawn = Array.from({ length: 9 }, (_, i) => {
+      controls.viewRef.current = view(0, 0, 1.03 ** (i + 1));
+      return frame();
+    });
+    expect(drawn).toEqual(Array(3).fill(['terrain +', 'tokens +', 'overlay +']).flat());
+    // The last step is drawn on all three, and then no more.
     expect([frame(), frame(), frame(), frame()]).toEqual(['terrain +', 'tokens +', 'overlay', '']);
     expect(shifts()).toEqual(Array(3).fill('translate(0px) scale(1)'));
   });
