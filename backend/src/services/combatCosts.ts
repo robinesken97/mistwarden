@@ -220,7 +220,7 @@ function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spel
  * caster (Spiritual Weapon) that no other creature put there. An effect the player keeps on the sheet names no caster: it counts for a
  * spell the sheet lists.
  */
-async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
+export async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
   const name = lower(spell.name);
   // A creature's token keeps it in the shape a sheet does.
   const held = rec(rec(sheet ?? caster.creatureState).concentration);

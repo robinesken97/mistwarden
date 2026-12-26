@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-/** The sheet's attacks as the old view hands them to AttacksList: the stored rows, then the worked-out ones; in a form, the creature's alone. */
+/** The sheet's attacks as the old view hands them to AttacksList: the stored rows, then the worked-out ones; in a form, the creature's and a running spell's. */
 
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
@@ -13,6 +13,8 @@ export function useSheetAttacks({ core, props }: Pick<TabProps, 'core' | 'props'
   const { linked } = useLinkedItems(campaignId, inventory);
   const target = useAttackTarget(props.character.id);
   // A form's stat block lists the creature's attacks; what the character's own gear and features work out is on its own sheet.
-  const derived = form ? [] : sheetDerivedAttacks(data, linked, { applied: core.mods.applied, target });
+  // With a mind of its own the attack of a spell already cast goes on (SRD 5.1, Wild Shape).
+  const worked = form && form.mind !== 'own' ? [] : sheetDerivedAttacks(data, linked, { applied: core.mods.applied, target });
+  const derived = form ? worked.filter((a) => a.spellAttack) : worked;
   return { list: data.attacks ?? [], derived, inventory, linked, target };
 }

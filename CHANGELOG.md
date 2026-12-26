@@ -6,7 +6,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (spells at the table)
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
-- A creature held by Web, Entangle or Black Tentacles has "Escape", for players and the DM: a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
+- A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
+- In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
+- Spiritual Weapon is no longer offered for an Opportunity Attack.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.

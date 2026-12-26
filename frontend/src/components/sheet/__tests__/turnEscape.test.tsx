@@ -53,9 +53,10 @@ describe('Escape on the turn', () => {
     expect(screen.getByRole('button', { name: /^Escape/ }).querySelector('svg, [data-symbol]')!.tagName).toBe('svg');
   });
 
-  it('stands for a hold whose DC the server keeps (a spell\'s save DC)', () => {
-    show([{ ...effect('web', { name: 'Web', source: { kind: 'area', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] }), canEscape: true }]);
-    expect(screen.getByRole('button', { name: 'Escape' })).toBeTruthy();
+  it('stands for a hold whose DC the server keeps (a spell\'s save DC), each named for its area', () => {
+    const held = (name: string) => ({ ...effect(name, { name, source: { kind: 'area', name }, modifiers: [{ kind: 'condition', condition: 'restrained' }] }), canEscape: true as const });
+    show([held('Web'), held('Entangle'), held('Unknown')]);
+    for (const name of ['Escape the web', 'Escape the entangle', 'Escape']) expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 
   it('is off once the action is used', () => {
