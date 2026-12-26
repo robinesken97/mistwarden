@@ -25,5 +25,7 @@ export const XpAwardSchema = z.object({
   characterIds: characterIds.min(1, 'Name at least one character'),
   pointsEach: points.optional(),
   total: points.optional(),
+  // The creature tokens this pays for: they are marked, and none is paid twice.
+  tokenIds: z.array(id).max(MAX_XP_TOKENS, `At most ${MAX_XP_TOKENS} tokens at once`).optional(),
 }).strict().refine((body) => (body.pointsEach === undefined) !== (body.total === undefined), { message: 'Give either pointsEach or total' });
 export type XpAward = z.infer<typeof XpAwardSchema>;

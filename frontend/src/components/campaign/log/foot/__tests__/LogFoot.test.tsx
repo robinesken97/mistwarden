@@ -248,6 +248,14 @@ it('opens the result window for your own secret roll only, until the foot goes',
   expect(listeners.size).toBe(0);
 });
 
+it('names the DM\'s own secret roll after the creature, not the name the table reads', () => {
+  foot({ role: CampaignRole.GM });
+  arrive(rolled({ characterName: 'Unknown creature', realName: 'Goblin' }));
+  const window_ = screen.getByRole('dialog', { name: 'Secret roll' });
+  expect(within(window_).getByText('Goblin')).toBeInTheDocument();
+  expect(within(window_).queryByText('Unknown creature')).not.toBeInTheDocument();
+});
+
 it.each([
   ['a result to apply', { id: 'e1', stage: 'resolved', targets: [] }],
   ['saves to come', { id: 'e1', stage: 'rolled', targets: [{ pending: true }] }],
@@ -277,6 +285,16 @@ it.each([
   arrive(rolled({ secret: false }));
   cards({});
   expect(dialog()).not.toBeInTheDocument();
+});
+
+it('does not open again after Apply for a save the DM saw on the card', () => {
+  foot({ role: CampaignRole.GM });
+  const cards = (events: object) => act(() => useCombatEvents.setState({ events: events as never }));
+  // The roll is here before its card, as the server sends them.
+  arrive(rolled({ id: 'r1' }));
+  cards({ e1: { id: 'e1', stage: 'resolved', targets: [{ roll: { rollId: 'r1' } }] } });
+  cards({});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {

@@ -5,7 +5,7 @@
  * one, resolves, applies once, puts a card away, and is told what was not set.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
@@ -86,6 +86,17 @@ describe('the player\'s save prompt', () => {
     // A reload's re-send after the answer: the event says the save is in, so a late prompt stays closed.
     act(() => { store().reset(); store().eventArrived(resolved()); store().promptArrived(PROMPT); });
     expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('names the creature action that asks, and on the GM\'s card too', () => {
+    store().promptArrived({ ...PROMPT, spell: null, action: 'Acid Breath (Recharge 5-6)' });
+    player();
+    expect(screen.getByRole('region', { name: 'Saving throw' })).toHaveTextContent('Acid Breath asks for a saving throw');
+    cleanup();
+    store().reset();
+    store().eventArrived(event({ spell: undefined, action: { name: 'Acid Breath (Recharge 5-6)' } }));
+    gm();
+    expect(screen.getByRole('region', { name: 'Acid Breath, saves' })).toHaveTextContent('Acid Breath asks for a saving throw');
   });
 
   it('letters the own symbol by the prompt\'s name where no token is on screen', () => {

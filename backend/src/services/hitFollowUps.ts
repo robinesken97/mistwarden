@@ -148,7 +148,7 @@ async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, tar
 }
 
 /** Dead: a creature that dies at 0 hit points, or a character whose sheet says so (sheetIsDead). */
-async function isDead(campaignId: string, token: Token): Promise<boolean> {
+export async function isDead(campaignId: string, token: Token): Promise<boolean> {
   if (sheetIsDead((await sheetOf(campaignId, token))?.data)) return true;
   const now = await hitPointsOf(campaignId, token);
   return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token)) === 'monster';

@@ -479,9 +479,12 @@ campaign's maps. It answers `creatures` (`tokenId`, `name`, `points`), `sum`,
 `unknown` (how many creatures have no points and are left out of the sum),
 `unknownTokenIds`, `share` (`each`, `rest`, `characterIds`; `null` without
 characters) and `skipped`. A creature is worth its stat block's `xp`, else what
-its challenge rating is worth. Nothing is written.
+its challenge rating is worth, and `paid: true` marks one XP was awarded for.
+Nothing is written.
 
-`award` takes `{ requestId, characterIds }` and either `pointsEach` or `total`.
+`award` takes `{ requestId, characterIds, tokenIds? }` and either `pointsEach` or
+`total`. The creature tokens of `tokenIds` are marked as paid for, and an award
+that names one already paid is refused with `409`.
 A `total` is split equally, rounded down, among the characters that take points,
 and `rest` says what is left over. It answers `each`, `rest`, `awarded`
 (`characterId`, `name`, `experiencePoints`, and `reachesLevel`: the next level

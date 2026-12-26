@@ -18,6 +18,7 @@
 import { useState, type FC } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { cancelTargets, useTargets } from '@/stores/targetStore';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -458,6 +459,26 @@ describe('Actions', () => {
     await userEvent.click(button('Use Grapple'));
     expect(socket.startContest).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith('Select the creature on the map first.', 'info');
+  });
+
+  // Robin's rule for choosing a target: the map rings who is in reach and dims the rest, which can still be pressed.
+  it('chooses whom to grapple or shove on the map shown, as an attack does', async () => {
+    table.campaign = { campaign: {}, viewedMap: { id: 'm1' } };
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).not.toHaveBeenCalled();
+    const choice = useTargets.getState().choice!;
+    expect([choice.source.name, choice.actorTokenId, choice.mapId, choice.self, choice.reachFt]).toEqual(['Grapple', 't', 'm1', false, { near: 5 }]);
+    await act(() => choice.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'grapple' });
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    await act(() => useTargets.getState().choice!.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+    cancelTargets();
   });
 
   it('takes a readied action back: it stands open with its Active button', async () => {

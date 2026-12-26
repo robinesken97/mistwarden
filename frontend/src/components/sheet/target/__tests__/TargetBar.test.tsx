@@ -444,7 +444,14 @@ describe('the result after a cast on several targets', () => {
     const strip = resulted({ kind: 'cast', targets: [on('Orc'), on('Wolf'), on('Bren')] });
     expect(strip).toHaveTextContent('Orc, Wolf, Bren');
     expect(within(strip).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
-    expect(strip.querySelector('.w-18')).toBeNull();
+    expect(strip.querySelector('.min-w-18')).toBeNull();
+  });
+
+  it('keeps a natural 1 on one line: the word does not wrap, and its column takes the width', () => {
+    const strip = resulted({ kind: 'attack', spell: undefined, weapon: { name: 'Shortbow' }, roll: { rollId: 'r', total: 5, face: 1, mode: 'disadvantage' }, against: { kind: 'ac' }, targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'miss' }] });
+    const word = within(strip).getByText('Natural 1');
+    expect(word.parentElement).toHaveClass('whitespace-nowrap');
+    expect(word.closest('.min-w-18')).not.toBeNull();
   });
 
   it('gives their count where the names do not fit', () => {

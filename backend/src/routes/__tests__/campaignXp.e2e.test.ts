@@ -119,6 +119,17 @@ describe('experience points for the party', () => {
     expect((await preview({ tokenIds: ['rated'] })).body.share).toBeNull();
   });
 
+  it('pays a creature once: an award marks its token, and a second one for it is refused', async () => {
+    expect((await award({ characterIds: [bram], pointsEach: 150, tokenIds: ['own'] })).status).toBe(200);
+    const listed = (await preview({ tokenIds: ['own', 'rated'] })).body.creatures;
+    expect(listed.map((c: { paid?: boolean }) => c.paid ?? false)).toEqual([true, false]);
+    const again = await award({ characterIds: [bram], pointsEach: 200, tokenIds: ['own', 'rated'] });
+    expect(again.status).toBe(409);
+    expect(await xpOf(bram)).toBe(150);
+    expect((await award({ characterIds: [bram], pointsEach: 50, tokenIds: ['rated'] })).status).toBe(200);
+    expect(await xpOf(bram)).toBe(200);
+  });
+
   it.each(['player', 'spectator', 'stranger'])('refuses a %s both routes, with no number in the answer', async (who) => {
     const agent = { player, spectator, stranger }[who]!;
     for (const res of [await preview({ tokenIds: ['own'] }, agent), await award({ characterIds: [bram], pointsEach: 10 }, agent)]) {

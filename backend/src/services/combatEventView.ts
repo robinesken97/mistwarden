@@ -231,8 +231,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
 export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | 'shaped' | 'kept'>> = {
   id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped',
-  heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', area: 'shaped',
-  missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', action: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
+  heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
+  missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
@@ -278,7 +278,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
+  const { action, breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
@@ -301,6 +301,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     actor,
     ...(!actorMasked && {
       ...(weapon && { weapon }),
+      ...(action && { action: { name: action.name } }),
       ...(feature && { feature: { name: feature.name } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),

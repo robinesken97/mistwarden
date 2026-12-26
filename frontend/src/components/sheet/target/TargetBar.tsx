@@ -257,7 +257,7 @@ const linesOf = (entry: ReturnType<typeof eventEntry>) => {
   return { together, rows: together ? entry.rows.slice(0, 1) : entry.rows };
 };
 
-const COLUMN = 'flex w-18 shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-hairline pl-3';
+const COLUMN = 'flex min-w-18 shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-hairline pl-3';
 const TONES = { success: 'text-success-ink', danger: 'text-danger-ink', critical: 'text-warning-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
 
 /** Every name, or how many there are where two lines do not hold them all. */
@@ -319,8 +319,8 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
                 </span>
               )}
               {caption && (
-                <span className="relative flex">
-                  {row.middle?.mode && <span className="absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2"><ModeArrow mode={row.middle.mode} /></span>}
+                <span className="flex items-center gap-1 whitespace-nowrap">
+                  {row.middle?.mode && <ModeArrow mode={row.middle.mode} />}
                   <span className={`text-sm font-semibold ${CAPS} ${TONES[caption.tone]}`}>{caption.text}</span>
                 </span>
               )}

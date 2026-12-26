@@ -798,6 +798,27 @@ describe('the shape of a cast on everyone\'s map', () => {
 });
 
 describe('a save with an area', () => {
+  it('names a creature\'s action on its save prompt, to a player only where they are sent the creature', async () => {
+    for (const [actorTokenId, told] of [['orc', 'Acid Breath'], ['lurker', undefined]] as const) {
+      heard.alice = [];
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['pc'], ability: 'dex', dc: 39, secret: false, action: { name: 'Acid Breath' } });
+      await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+      expect(heard.alice.find(([e]) => e === 'combat.save.prompt')![1]).toMatchObject({ eventId });
+      expect((heard.alice.find(([e]) => e === 'combat.save.prompt')![1] as { action?: string }).action).toBe(told);
+      expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'fail' })).toMatchObject({ ok: true });
+    }
+  });
+
+  it('asks no dead creature in the area: a character at 0 hit points still is asked', async () => {
+    await place({ orc: { hp: { current: 0, max: 9887, temp: 0 } } });
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } }) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: [], ability: 'dex', dc: 39, secret: true, area: { shape: 'sphere', anchorX: 250, anchorY: 250, sizeFt: 500 } });
+    await until(() => !!last('gm', eventId!), 'the event');
+    const asked = last('gm', eventId!)!.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : '?'));
+    expect(asked).not.toContain('orc');
+    expect(asked).toEqual(expect.arrayContaining(['pc', 'bob', 'lurker']));
+  });
+
   it('rolls a secret save of a player\'s creature on the server: no prompt its player could not answer, none again on a reload', async () => {
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'orc'], ability: 'dex', dc: 39, secret: true });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
