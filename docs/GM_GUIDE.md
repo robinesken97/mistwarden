@@ -735,7 +735,7 @@ A text can also say what the app is to do with the feature. Write a paragraph of
 | `**In items at once:** 2; 6th level: 3` | The chosen options go into items, so many at once |
 | `**In an item:** weapon or armor, +1, attunement, resistance to cold` | In the text of such an option: what the item gains |
 
-In the text of a magic weapon, `**On a natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class 11 + PB; hit points 5 + 5 x level; attack bonus PB; save DC 8 + PB; damage PB`. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level.
+In the text of a magic weapon, `**On a natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class + PB; hit points at least 4 x ranger level; attack bonus + PB; save DC + PB; damage + PB`. A number such as `11 + PB` replaces the printed one, `+ PB` is added to it (each attack and damage keeps its own number), and `at least 20` takes the higher of the two. A word there that is no class of the rules or of your library is refused with a sentence. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level.
 
 What you or an administrator set for a feature before is never written over, and rules set by an import stay when the book is deleted. Players' sheets take them with **Update features**.
 

@@ -1,18 +1,21 @@
 // Added for Mistwarden on 2026-12-26.
 /**
  * A stat block's `growth` (backend/src/utils/companionGrowth.ts) as the creature editor's text fields hold it: each number as
- * the importer's trait writes it ("11 + PB", "5 x ranger level"), read back with the same reader. A field left as it was opened
- * keeps the stored formula, also one no text can write (a table, a minimum), so an unchanged save changes nothing.
+ * the importer's trait writes it ("+ PB", "at least 4 x ranger level"), read back with the same reader. A field left as it was
+ * opened keeps the stored formula, also one no text can write (a table, a minimum), so an unchanged save changes nothing.
  */
 
-import { readFormulaText } from './formulaText';
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from './rules/fifthEdition';
+import { readGrowthFormula, type GrowthFormula } from './formulaText';
+import { ABILITY_KEYS, ANY_CLASS, FIFTH_EDITION_ABILITY_NAMES } from './rules/fifthEdition';
 import type { Formula } from './rules/effects/model';
 
 export const GROWTH_FIELDS = [['ac', 'Armor class'], ['hpMax', 'Hit points'], ['attack', 'Attack bonus'], ['saveDc', 'Save DC'], ['damage', 'Damage bonus']] as const;
 export type GrowthKey = (typeof GROWTH_FIELDS)[number][0];
-export type CompanionGrowth = Partial<Record<GrowthKey, Formula>> & { owner?: string };
+/** `printed`: what stood there before a number grew; the server's (utils/companionGrowth.ts), only carried here. */
+export type CompanionGrowth = Partial<Record<GrowthKey, GrowthFormula>> & { owner?: string; printed?: Partial<Record<GrowthKey, Array<[number, number]>>> };
 export type GrowthDrafts = Record<GrowthKey, string> & { owner: string };
+/** What a field shows for a stored formula no text writes (JSON, a level table): it is kept, or removed. */
+export const IMPORTED = 'Set by an import.';
 
 /** The text of a formula that reads back as it, or null. */
 export function formulaText(formula: Formula): string | null {
@@ -29,11 +32,19 @@ export function formulaText(formula: Formula): string | null {
     const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(formula.ability)];
     return only('ability') ? `${name.replace(/^./, (c) => c.toUpperCase())} modifier` : null;
   }
-  return only('class', 'times') ? `${times(formula.times)}${formula.class} level` : null;
+  return only('class', 'times') ? `${times(formula.times)}${formula.class === ANY_CLASS ? '' : `${formula.class} `}level` : null;
+}
+
+/** A field's text for a stored number: with its word, and only where that reads back. */
+function growthText(value: GrowthFormula): string {
+  const [word, formula]: [string, Formula] = typeof value === 'object' && 'add' in value ? ['+ ', value.add]
+    : typeof value === 'object' && 'atLeast' in value ? ['at least ', value.atLeast] : ['', value];
+  const text = formulaText(formula);
+  return text === null || readGrowthFormula(word + text) === null ? IMPORTED : word + text;
 }
 
 export function growthDrafts(growth: CompanionGrowth | undefined): GrowthDrafts {
-  const text = (key: GrowthKey) => (growth?.[key] === undefined ? '' : formulaText(growth[key]!) ?? '');
+  const text = (key: GrowthKey) => (growth?.[key] === undefined ? '' : growthText(growth[key]!));
   return { ac: text('ac'), hpMax: text('hpMax'), attack: text('attack'), saveDc: text('saveDc'), damage: text('damage'), owner: growth?.owner ?? '' };
 }
 
@@ -50,11 +61,12 @@ export function growthFromDrafts(stored: CompanionGrowth | undefined, drafts: Gr
     if (drafts[key] === opened[key]) {
       if (stored?.[key] !== undefined) growth[key] = stored[key];
     } else if (text) {
-      const formula = readFormulaText(text);
+      const formula = readGrowthFormula(text);
       if (formula === null) return { unread: label };
       growth[key] = formula;
     }
   }
   if (drafts.owner) growth.owner = drafts.owner;
-  return { growth: Object.keys(growth).length > 0 ? growth : undefined };
+  if (Object.keys(growth).length === 0) return { growth: undefined };
+  return { growth: { ...growth, ...(stored?.printed && { printed: stored.printed }) } };
 }

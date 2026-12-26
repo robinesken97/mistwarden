@@ -133,6 +133,15 @@ describe('a creature whose numbers are sentences', () => {
 });
 
 describe('POST /api/creatures/import-markdown', () => {
+  it('reads a growth that adds and one that takes the higher number, and keeps a word that is no class as text', async () => {
+    const markdown = `${block(`Trail Hound ${run}`).replace('**Actions**', '***Grows with Its Owner.*** Armor Class + PB; hit points at least 4 x ranger level; damage + rnager level.\n\n**Actions**')}`;
+    const res = await importFile(admin.agent, { markdown, sourceTag: `${tag}g` });
+    expect(res.body.counts).toMatchObject({ imported: 1, errors: 0 });
+    expect(res.body.rows[0].warnings).toEqual(expect.arrayContaining(['"Grows with Its Owner": There is no class called rnager.']));
+    const stored = await prisma.creatureTemplate.findFirstOrThrow({ where: { source: `custom:${tag}g` } });
+    expect((stored.statBlock as { growth?: unknown }).growth).toEqual({ ac: { add: { proficiency: true } }, hpMax: { atLeast: { class: 'ranger', times: 4 } } });
+  });
+
   it('is an administrator\'s alone', async () => {
     expect((await request(app).post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014' })).status).toBe(401);
     expect((await importFile(gm.agent, {})).status).toBe(403);

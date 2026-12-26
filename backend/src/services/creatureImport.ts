@@ -29,6 +29,7 @@ import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
 import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
 import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow, type ReadCreature } from './statblockMarkdown';
+import { GROWTH_TRAIT, growthOf, noClassSentence, unknownGrowthClasses } from '../utils/companionGrowth';
 
 /** What an imported creature's source starts with; the tag follows. */
 export const IMPORT_SOURCE_PREFIX = 'custom:';
@@ -95,6 +96,20 @@ const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 
 const refused = (message: string): ImportOutcome => ({ status: 400, body: { error: 'Validation Error', message } });
 
+/** A growth number naming a class that neither the rules nor the instance's library has is kept as text only, and said. */
+function dropUnknownClasses({ creature, warnings }: Extract<MarkdownBlockRow, { status: 'creature' }>, library: readonly string[]): void {
+  const unknown = unknownGrowthClasses(creature.statBlock, library);
+  if (!unknown.length) return;
+  const trait = (creature.statBlock.traits as Array<{ name: string }> | undefined)?.find((t) => GROWTH_TRAIT.test(t.name));
+  const growth = { ...growthOf(creature.statBlock) };
+  for (const [key, name] of unknown) {
+    delete growth[key];
+    warnings.push(`"${trait?.name}": ${noClassSentence(name)}`);
+  }
+  if (growthOf({ growth })) creature.statBlock.growth = growth;
+  else delete creature.statBlock.growth;
+}
+
 /** Read a file's stat blocks and, unless it is a dry run, store them under the tag. */
 export async function importCreatureMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportMarkdownSchema.safeParse(input);
@@ -109,6 +124,12 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     throw error;
   }
   const source = importSource(sourceTag);
+  // The library is asked only for a growth that names a class the rules do not have.
+  const named = read.rows.filter((row): row is Extract<MarkdownBlockRow, { status: 'creature' }> => row.status === 'creature' && unknownGrowthClasses(row.creature.statBlock, []).length > 0);
+  if (named.length) {
+    const library = (await prisma.classTemplate.findMany({ where: { campaignId: null }, select: { name: true } })).map((c) => c.name);
+    for (const row of named) dropUnknownClasses(row, library);
+  }
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {
     const existing = await db.creatureTemplate.findMany({ where: { source, campaignId: null }, select: { id: true, name: true } });
