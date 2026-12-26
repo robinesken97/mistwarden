@@ -176,7 +176,9 @@ export function natural1Draft({ modifiers, trigger, hooks }: Effect): EffectDraf
   const d: EffectDraft = { ...NEW_EFFECT, what: 'natural1' };
   if ('prompt' in action) return { ...d, does: 'text', text: action.prompt };
   if ('damage' in action) {
-    const { count, sides } = action.damage;
+    const { damage } = action;
+    if (typeof damage !== 'object' || !('sides' in damage)) return null;
+    const { count, sides } = damage;
     return whole(count) && count <= 99 && DICE.includes(`d${sides}`) ? { ...d, dice: String(count), die: `d${sides}`, type: action.type } : null;
   }
   if (!('modifiers' in action)) return null;
