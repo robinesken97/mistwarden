@@ -175,7 +175,7 @@ import { say } from './featureTurn';
 import { bestSaveAbility, d20Ruling, effectsOn, playerController, rollRowSave, saveRoller, saveTags, skillCheck } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
-import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, isDead, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
@@ -926,6 +926,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     for (const token of tokensInArea(creatures, outline, frame, areaHitFor(a, frame))) {
       if (!targets.some((t) => t.token.id === token.id)) targets.push({ token, added: true });
     }
+    // A dead creature in the area makes no save and takes no damage; a character at 0 hit points that lives still does.
+    const dead = await Promise.all(targets.map(({ token }) => isDead(campaignId, token)));
+    targets = targets.filter((_, i) => !dead[i]);
   }
   const actorSheet = actor ? await sheetOf(campaignId, actor) : null;
   // A flask thrown goes by its own numbers from here on (services/thrownFlasks.ts).

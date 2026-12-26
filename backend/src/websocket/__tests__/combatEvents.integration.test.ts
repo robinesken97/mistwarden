@@ -594,6 +594,16 @@ describe('a save\'s area by the squares it touches (table rule areaHit)', () => 
 });
 
 describe('a save with an area', () => {
+  it('asks no dead creature in the area: a character at 0 hit points still is asked', async () => {
+    await place({ orc: { hp: { current: 0, max: 9887, temp: 0 } } });
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } }) } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: [], ability: 'dex', dc: 39, secret: true, area: { shape: 'sphere', anchorX: 250, anchorY: 250, sizeFt: 500 } });
+    await until(() => !!last('gm', eventId!), 'the event');
+    const asked = last('gm', eventId!)!.targets.map((t) => ('tokenId' in t.creature ? t.creature.tokenId : '?'));
+    expect(asked).not.toContain('orc');
+    expect(asked).toEqual(expect.arrayContaining(['pc', 'bob', 'lurker']));
+  });
+
   it('rolls a secret save of a player\'s creature on the server: no prompt its player could not answer, none again on a reload', async () => {
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'orc'], ability: 'dex', dc: 39, secret: true });
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
