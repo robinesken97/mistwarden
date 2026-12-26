@@ -42,7 +42,7 @@ export interface CastRequest {
    */
   heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean; /** Rolled by the server with the request (utils/combatCast.ts): the sheet neither rolls nor logs it. */ onServer?: boolean };
   /** A spell a feature gives without a slot (utils/innateSpells.ts): `spend` then spends the feature's use, not a slot. */
-  innate?: { key: string; source: string; /** The level the feature gives it at. */ level: number };
+  innate?: { key: string; source: string; /** The level the feature gives it at; absent where nothing knows the spell. */ level?: number };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */

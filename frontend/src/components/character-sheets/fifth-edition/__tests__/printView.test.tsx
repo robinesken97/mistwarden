@@ -484,6 +484,19 @@ describe('the print view', () => {
     expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('long');
   });
 
+  it('heads a feature’s spell mapped without a level by the library’s, and one nothing knows as other, never as a cantrip', async () => {
+    const old = (spell: string) => ({ name: spell, source: { kind: 'feature', name: spell }, modifiers: [{ kind: 'spell', spell, noSlot: true }] });
+    const c = fifthEditionCharacter({
+      characterName: 'Mira', featuresAndTraits: [{ name: 'Old Legacy', effects: [old('Magic Missile'), old('Old Rite')] }],
+      spellcasting: { slots: {}, spells: [] },
+    });
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    await waitFor(() => expect(screen.getAllByRole('heading', { name: '1st level' }).length).toBeGreaterThan(0));
+    expect(screen.getAllByRole('heading', { name: 'Other spells' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('heading', { name: 'Cantrips' })).toBeNull();
+  });
+
   it('says the sheet’s numbers in a spell’s text, as the Spells tab does', async () => {
     TEXT.shield = 'It regains 1d4 plus your spellcasting ability modifier.';
     renderPage('?show=spells');
