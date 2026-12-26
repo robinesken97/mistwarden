@@ -85,7 +85,7 @@ export async function transformable(campaignId: string, event: CombatEvent, caug
   return out;
 }
 
-interface Asked { event: CombatEvent; spell: TransformSpell; target: Token; caster: Token | null; mapId: string; /** Null for a creature whose stat block is on its token. */ sheet: Awaited<ReturnType<typeof sheetOf>>; rule: TransformRule; /** The member reads the target's sheet whole, or its stat block (the GM alone). */ whole: boolean }
+interface Asked { event: CombatEvent; spell: TransformSpell; target: Token; caster: Token | null; mapId: string; /** Null for a creature whose stat block is on its token. */ sheet: Awaited<ReturnType<typeof sheetOf>>; rule: TransformRule; /** The member reads the target's sheet whole, or the creature is theirs to play. */ whole: boolean }
 
 /** The spell's rule on a stat block: by its challenge rating, for a spell on its caster by the level it casts at where the block says. One without either: the GM's call. */
 function ruleOfBlock(spell: TransformSpell, statBlock: unknown, gm: boolean): TransformRule {
@@ -112,7 +112,7 @@ async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | {
   }
   const { mapId, token: target } = found;
   const sheet = await sheetOf(campaignId, target);
-  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: gm } : { gone: event };
+  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: canControlToken(member.role, target.controlledBy, member.userId) } : { gone: event };
   const { level } = rec(sheet.data);
   const reader = { userId: member.userId, role: member.role };
   const whole = gm || (await sheetReadRule(campaignId, [sheet], [reader])).whole(reader, sheet);

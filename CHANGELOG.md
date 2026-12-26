@@ -53,7 +53,8 @@ To clean up by hand:
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
 ### Added (forms by a spell)
-- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on.
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on. The one turned reads who cast it and when the form ends, and where several wait, each creature has its own row and is asked for in turn.
+- In a form the sheet shows the creature's own proficiency bonus where the form keeps none of the character's, and a long form name wraps in the switch over the sheet.
 
 ### Fixed (spells at the table)
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.

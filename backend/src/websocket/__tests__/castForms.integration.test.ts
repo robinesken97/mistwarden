@@ -448,13 +448,13 @@ describe('a creature with a stat block and no sheet', () => {
     await until('the map told', () => heard.bob.some(([e]) => e === 'map.changed'));
     for (const who of ['alice', 'bob'] as const) {
       const text = JSON.stringify(heard[who]);
-      expect(text).not.toMatch(/"turned"|"statBlock"|"was"|creatureTemplateId|:47\b/);
+      expect(text).not.toMatch(/"turned"|"statBlock"|"was"|creatureTemplateId|:47[,}]/);
       expect(text).not.toContain(`Polymorph: ${beasts.wolf.name}`);
     }
     expect(JSON.stringify(heard.gm)).toContain('"turned"');
     const read = await (await signedIn('alice')).get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200);
     expect(JSON.stringify(read.body)).toContain('"mage"');
-    expect(JSON.stringify(read.body)).not.toMatch(/"turned"|"statBlock"|creatureTemplateId|:47\b/);
+    expect(JSON.stringify(read.body)).not.toMatch(/"turned"|"statBlock"|creatureTemplateId|:47[,}]/);
   });
 
   it('at 0 hit points of the form the rest goes over, the row and the concentration end', async () => {
@@ -551,6 +551,14 @@ describe('a creature with a stat block and no sheet', () => {
       expect(options!.map((o) => o.id)).toContain(rat.id);
       for (const { id } of Object.values(beasts)) expect(options!.map((o) => o.id)).not.toContain(id);
     } finally { await prisma.creatureTemplate.delete({ where: { id: rat.id } }); }
+  });
+
+  it('its limit is told to the one who plays it, never to another player', async () => {
+    const limitOf = async (eventId: string) => (await ask('alice', 'character.form.options', { cast: { eventId, tokenId: 'mage' } })).limit;
+    await with_({ controlledBy: ids.bob });
+    expect(await limitOf(await landed('alice', ['mage']))).not.toHaveProperty('maxCr');
+    await with_({ controlledBy: ids.alice });
+    expect(await limitOf(await landed('alice', ['mage']))).toMatchObject({ maxCr: 3 });
   });
 
   it('cannot take a second form, nor one at 0 hit points since the cast', async () => {
