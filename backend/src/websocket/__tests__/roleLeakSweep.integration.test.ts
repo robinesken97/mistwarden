@@ -6632,6 +6632,7 @@ describe('a Perception check that looks at what a player is and is not sent', ()
  */
 describe('an attack with advantage by a creature some members are not sent', () => {
   type Sent = CombatEventSent & { roll?: { total?: number; mode?: string } };
+  // Picked by hand (`settled`): the wall between the two would cancel it otherwise (services/stealth.ts attackSight).
   const ADV = '2d20kh1+5';
   let open = '';
   let secretId = '';
@@ -6648,10 +6649,10 @@ describe('an attack with advantage by a creature some members are not sent', () 
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
     await barrier();
     for (const who of WHO) heard[who] = [];
-    const asked = await ask('gm', 'combat.request', { ...attack('orc', 'pc', 110), roll: { expression: ADV } });
+    const asked = await ask('gm', 'combat.request', { ...attack('orc', 'pc', 110), roll: { expression: ADV, settled: true } });
     expect(asked).toMatchObject({ ok: true });
     open = asked.eventId!;
-    const secret = await ask('gm', 'combat.request', { ...attack('orc', 'bob', 110, { secret: true }), roll: { expression: ADV } });
+    const secret = await ask('gm', 'combat.request', { ...attack('orc', 'bob', 110, { secret: true }), roll: { expression: ADV, settled: true } });
     expect(secret).toMatchObject({ ok: true });
     secretId = secret.eventId!;
     await until(() => !!last('gm', open)?.roll && !!last('gm', secretId)?.roll, 'the GM\'s two attack rolls');
