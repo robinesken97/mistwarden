@@ -12,7 +12,8 @@ import { build } from 'vite';
 
 /** What src/test/lightingScenes.ts hands out, as far as a test reads it. */
 interface Scenes {
-  walk(name: string): { remembered: number; wrong: number[]; grey: number; leaked: number };
+  walk(name: string): { remembered: number; wrong: number[]; grey: number; soft: number; leaked: number; behindWall: number };
+  edge(name: string, gmPreview: boolean): { lighter: number; softened: number; softenedAtWall: number };
 }
 
 const src = path.resolve(import.meta.dirname, '../src');
@@ -33,11 +34,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 const walk = (page: Page, name: string) => page.evaluate((scene) => {
-  const { remembered, wrong, grey, leaked } = (globalThis as unknown as { scenes: Scenes }).scenes.walk(scene);
-  return { remembered, wrong, grey, leaked };
+  const { remembered, wrong, grey, soft, leaked, behindWall } = (globalThis as unknown as { scenes: Scenes }).scenes.walk(scene);
+  return { remembered, wrong, grey, soft, leaked, behindWall };
 }, name);
 
-const SCENES = ['torch', 'darkvision', 'blindsight', 'door', 'bothSides', 'corner', 'darkness', 'fog', 'daylight'];
+const SCENES = ['torch', 'darkvision', 'blindsight', 'door', 'bothSides', 'corner', 'slanted', 'darkness', 'fog', 'daylight'];
 
 for (const name of SCENES) {
   test(`${name}: remembers what was seen and nothing beside it`, async ({ page }) => {
@@ -46,5 +47,19 @@ for (const name of SCENES) {
     expect(found.wrong).toEqual([]);
     expect(found.grey).toBeGreaterThan(100);
     expect(found.leaked).toBe(0);
+    expect(found.behindWall).toBe(0);
+    expect(found.soft).toBeGreaterThan(name === 'daylight' ? 0 : 100);
+  });
+
+  test(`${name}: the edge of sight is soft, inwards only, and stays on a wall`, async ({ page }) => {
+    for (const gmPreview of [false, true]) {
+      const found = await page.evaluate(
+        ([scene, gm]) => (globalThis as unknown as { scenes: Scenes }).scenes.edge(scene, gm),
+        [name, gmPreview] as const
+      );
+      expect(found.lighter).toBe(0);
+      expect(found.softened).toBeGreaterThan(100);
+      expect(found.softenedAtWall).toBe(0);
+    }
   });
 }

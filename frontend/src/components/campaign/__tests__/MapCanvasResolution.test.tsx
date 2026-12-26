@@ -432,7 +432,7 @@ describe('each layer at ratio 2', () => {
 
   // The memory pass works on canvases the size of the screen's pixels, so the
   // ratio the map draws at has to reach it.
-  it('builds the explored-memory mask of a lit map through the same transform', async () => {
+  it('draws the remembered ground of a lit map through the same transform', async () => {
     setRatio(2);
     h.set({
       userRole: 'PLAYER',
@@ -444,15 +444,14 @@ describe('each layer at ratio 2', () => {
     pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
-    // The remembered squares, one pixel each, drawn onto a screen-sized mask.
-    const isExplored = (src: unknown) => src instanceof HTMLCanvasElement && src.width === 160 && src.height === 160;
-    const mask = [...drawing.recorded].find(([canvas, calls]) =>
+    // The screen-sized grey copy of the ground, kept only where the darkness is.
+    const memory = [...drawing.recorded].find(([canvas, calls]) =>
       !canvas.isConnected && canvas.width === 1600 && canvas.height === 1200
-      && calls.some((c) => c.method === 'drawImage' && isExplored(c.args[0])))?.[0];
-    expect(mask).toBeDefined();
+      && calls.some((c) => c.method === 'drawImage' && c.args[3] === 1000))?.[0];
+    expect(memory).toBeDefined();
     const zoom = (600 * 0.9) / 1000;
     const pan = { x: (800 - 1000 * zoom) / 2, y: (600 - 1000 * zoom) / 2 };
-    const transforms = drawing.take(mask!).filter((c) => c.method === 'setTransform').map((c) => c.args);
+    const transforms = drawing.take(memory!).filter((c) => c.method === 'setTransform').map((c) => c.args);
     expect(transforms).toContainEqual([2 * zoom, 0, 0, 2 * zoom, 2 * pan.x, 2 * pan.y]);
   });
 });

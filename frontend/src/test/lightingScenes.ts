@@ -13,7 +13,7 @@ import type { LightSource, WallSegment } from '@/types/walls';
 import { computeVisionState } from '@/components/campaign/map/vision';
 import { drawDynamicLighting, type LightingDrawState } from '@/components/campaign/map/layers/drawLights';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { exploredPartsFromCoverage, memoryPicture } from '@/components/campaign/map/exploration';
+import { exploredPartsFromCoverage, memoryPicture, type MemoryPicture } from '@/components/campaign/map/exploration';
 import { addParts, emptyParts, hasPart, partRaster } from '@/utils/exploredParts';
 import { sightTest, type AreaOutline } from '@/utils/areaGeometry';
 import { isPointVisible } from '@/utils/raycasting';
@@ -48,6 +48,8 @@ export const SCENES = {
   door: { from: [{ x: 475, y: 325 }], torch: { bright: 6, dim: 9 }, walls: DOOR },
   bothSides: { from: [{ x: 475, y: 275 }, { x: 475, y: 575 }], torch: { bright: 6, dim: 9 }, walls: DOOR },
   corner: { from: [A], torch: { bright: 4, dim: 7 }, walls: [[525, 325, 525, 525], [525, 325, 800, 325], [525, 525, 800, 525]] },
+  /** A wall across the parts, not along them. */
+  slanted: { from: [A], torch: { bright: 4, dim: 7 }, walls: [[520, 200, 570, 700]] },
   darkness: { from: [A], torch: { bright: 4, dim: 7 }, darkness: [CIRCLE] },
   fog: { from: [A], torch: { bright: 4, dim: 7 }, fog: [CIRCLE] },
   daylight: { from: [A], globalIllumination: true, walls: [[525, 325, 525, 525], [225, 125, 325, 175]] },
@@ -60,6 +62,7 @@ const AWAY = { x: 1475, y: 725 };
 function canvas(width: number, height: number): HTMLCanvasElement {
   return Object.assign(document.createElement('canvas'), { width, height });
 }
+const shownAt = (c: HTMLCanvasElement, at: { x: number; y: number }) => c.getContext('2d')!.getImageData(at.x, at.y, 1, 1).data[1];
 const pixelsOf = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
 
 function stage(name: SceneName) {
@@ -67,8 +70,10 @@ function stage(name: SceneName) {
   const viewport: Viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: GRID, mapWidth: MAP.width, mapHeight: MAP.height };
   const walls: WallSegment[] = (scene.walls ?? []).map(([x1, y1, x2, y2], i) => ({ id: `w${i}`, x1, y1, x2, y2, type: 'wall' }));
   const holders = {
-    lightingCanvas: { current: null }, coverageCanvas: { current: null as HTMLCanvasElement | null }, lightCanvas: { current: null },
-    memoryMaskCanvas: { current: null }, memoryCanvas: { current: null },
+    lightingCanvas: { current: null as HTMLCanvasElement | null }, coverageCanvas: { current: null as HTMLCanvasElement | null }, lightCanvas: { current: null },
+    edgeCanvas: { current: null },
+    blurCanvas: { current: null },
+    memoryCanvas: { current: null },
   };
   const compositeCache: LightingDrawState['compositeCache'] = { current: null };
   const ground = canvas(W, H);
@@ -77,7 +82,7 @@ function stage(name: SceneName) {
   g.fillRect(0, 0, W, H);
 
   /** The scene from `at`: what is shown, and what the shared visibility rule says of a point. */
-  const look = (at: { x: number; y: number }, explored: HTMLCanvasElement | null, gmPreview = false) => {
+  const look = (at: { x: number; y: number }, explored: MemoryPicture | null, gmPreview = false) => {
     const token = {
       id: 'viewer', position: { x: (at.x - GRID / 2) / GRID, y: MAP.height - (at.y + GRID / 2) / GRID }, size: { width: 1, height: 1 }, sightRadius: 0, ...scene.senses,
     } as unknown as Token;
@@ -90,27 +95,64 @@ function stage(name: SceneName) {
     ctx.drawImage(ground, 0, 0);
     drawDynamicLighting(ctx, {
       ...holders, ...vision, myTokens: [token], enabledLights: lights, globalIllumination: scene.globalIllumination ?? false,
-      darkness: scene.darkness, fog: scene.fog, explored, terrainCanvas: ground, dpr: 1, compositeCache, gmPreview,
+      darkness: scene.darkness, fog: scene.fog, explored, walls, terrainCanvas: ground, dpr: 1, compositeCache, gmPreview,
     }, viewport);
     const viewer: Viewer = { cx: at.x, cy: at.y, sight: vision.tokenSight[0].poly, selfPx: GRID / 2, ...sensesOf(token, GRID) };
     const lits: Lit[] = lights.map((l, i) => ({ cx: l.x, cy: l.y, reach: vision.lightVision[i].poly, brightPx: l.brightRadius * GRID, dimPx: l.dimRadius * GRID }));
     const dark = sightTest(scene.darkness ?? [], (scene.fog ?? []).map((outline) => ({ outline })));
     const sees = (x: number, y: number) =>
       isSeen({ x, y }, [viewer], lits, scene.globalIllumination ?? false, (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly), dark);
-    return { shown, coverage: holders.coverageCanvas.current!, sees };
+    return { shown, coverage: holders.coverageCanvas.current!, darkness: holders.lightingCanvas.current!, sees };
   };
-  return { scene, look };
+  return { scene, walls, look };
+}
+
+/** The nearest wall to a point: how far off it is, how far along it from its nearer end, and the point mirrored in it. */
+function nearestWall(walls: readonly WallSegment[], x: number, y: number) {
+  let nearest = { off: Infinity, along: 0, mirror: [x, y] as const };
+  for (const { x1, y1, x2, y2 } of walls) {
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const [ux, uy] = [(x2 - x1) / length, (y2 - y1) / length];
+    const along = (x - x1) * ux + (y - y1) * uy;
+    const off = (x - x1) * -uy + (y - y1) * ux;
+    if (along < 0 || along > length || Math.abs(off) >= nearest.off) continue;
+    nearest = { off: Math.abs(off), along: Math.min(along, length - along), mirror: [x + 2 * off * uy, y - 2 * off * ux] };
+  }
+  return nearest;
+}
+
+/** The darkness laid over the map against the hard-edged one, the coverage taken from full dark. */
+export function edge(name: SceneName, gmPreview: boolean) {
+  const { scene, walls, look } = stage(name);
+  const { coverage, darkness } = look(scene.from[0], null, gmPreview);
+  const [seen, dark] = [pixelsOf(coverage), pixelsOf(darkness)];
+  /** Pixels lighter than with the hard edge, pixels the softness makes darker, and those of them right at the middle of a wall. */
+  let lighter = 0;
+  let softened = 0;
+  let softenedAtWall = 0;
+  for (let i = 0; i < W * H; i++) {
+    const added = dark[i * 4 + 3] - (255 - seen[i * 4 + 3]);
+    // Two sums rounded apart.
+    if (added < -1) lighter += 1;
+    if (added < 25) continue;
+    softened += 1;
+    const wall = nearestWall(walls, (i % W) + 0.5, Math.floor(i / W) + 0.5);
+    if (wall.off < 3 && wall.along > GRID / 2) softenedAtWall += 1;
+  }
+  return { lighter, softened, softenedAtWall };
 }
 
 /** The scene looked at from every place it names, and then from AWAY with what was seen remembered. */
 export function walk(name: SceneName) {
-  const { scene, look } = stage(name);
+  const { scene, walls, look } = stage(name);
   const raster = partRaster(MAP);
   const partPx = W / raster.cols;
   const memory = emptyParts(raster);
   const rules: Array<(x: number, y: number) => boolean> = [];
+  let seen!: HTMLCanvasElement;
   for (const at of scene.from) {
-    const { coverage, sees } = look(at, null);
+    const { shown, coverage, sees } = look(at, null);
+    seen = shown;
     rules.push(sees);
     addParts(memory, exploredPartsFromCoverage(coverage, raster, { current: null })!);
   }
@@ -127,18 +169,26 @@ export function walk(name: SceneName) {
     if ([[2, 0], [-2, 0], [0, 2], [0, -2]].every(([dx, dy]) => sees(x + dx, y + dy) === seen)) wrong.push(i);
   }
 
-  const after = look(AWAY, memoryPicture({ ...raster, parts: memory }));
+  const after = look(AWAY, memoryPicture({ ...raster, parts: memory }, walls, { w: W, h: H }));
   const shown = pixelsOf(after.shown);
   /** Shown pixels that lie further than a part from anything seen, then or now. */
   let leaked = 0;
+  /** Shown pixels behind a wall whose near side alone was seen. */
+  let behindWall = 0;
+  /** Remembered ground neither dark nor at its full: the soft edge. */
+  const full = shownAt(after.shown, scene.from[0]);
+  let soft = 0;
   let grey = 0;
   for (let y = 0; y < H; y += 2) {
     for (let x = 0; x < W; x += 2) {
       const light = shown[(y * W + x) * 4 + 1];
       if (light <= 14 || after.sees(x, y)) continue;
       grey += 1;
+      if (light < full - 10) soft += 1;
+      const wall = nearestWall(walls, x + 0.5, y + 0.5);
+      if (wall.off > 1 && wall.off < partPx && wall.along > 2 * partPx && !sees(x, y) && sees(...wall.mirror)) behindWall += 1;
       if (![0, 1, -1].some((dx) => [0, 1, -1].some((dy) => sees(x + dx * partPx, y + dy * partPx) || after.sees(x + dx * partPx, y + dy * partPx)))) leaked += 1;
     }
   }
-  return { remembered, wrong, grey, leaked, picture: after.shown };
+  return { remembered, wrong, grey, soft, leaked, behindWall, seen, picture: after.shown };
 }
