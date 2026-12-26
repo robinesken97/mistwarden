@@ -111,7 +111,7 @@ export default function InvitationModal({
         onClose={onClose}
         title="Campaign invitation"
         icon={Users}
-        size="lg"
+        size="md"
         closeDisabled={processing}
         fitContent
         footer={

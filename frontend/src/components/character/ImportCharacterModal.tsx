@@ -167,9 +167,9 @@ export default function ImportCharacterModal({
     <Modal mid
       open
       onClose={onClose}
-      title={isTemplate ? 'Import Template' : 'Import Character'}
+      title={isTemplate ? 'Import template' : 'Import character'}
       icon={Upload}
-      size="lg"
+      size="md"
       closeDisabled={isLoading}
       fitContent
       phoneSheet
@@ -191,7 +191,7 @@ export default function ImportCharacterModal({
             ) : (
               <>
                 <Upload className="w-4 h-4" />
-                {isTemplate ? 'Publish as Template' : 'Import Character'}
+                {isTemplate ? 'Publish as template' : 'Import character'}
               </>
             )}
           </Button>

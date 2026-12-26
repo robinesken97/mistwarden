@@ -296,7 +296,7 @@ export default function NewCharacterModal({
 
   const nameField = (
     <>
-      <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
+      <FieldLabel htmlFor="characterName">Character name</FieldLabel>
       <input
         type="text"
         id="characterName"
@@ -322,7 +322,7 @@ export default function NewCharacterModal({
         disabled={loading || loadingCampaigns}
         className={SELECT_BOX}
       >
-        <option value="">Unassigned Character</option>
+        <option value="">Unassigned character</option>
         {availableCampaigns.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
@@ -336,7 +336,7 @@ export default function NewCharacterModal({
   const systemField = (
     <Block>
       <FieldLabel htmlFor="gameSystem">
-        Game System{' '}
+        Game system{' '}
         <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
       </FieldLabel>
       <Select
@@ -362,7 +362,7 @@ export default function NewCharacterModal({
     </Block>
   );
   const templateList = (
-    <RadioList label="Character Template">
+    <RadioList label="Character template">
       {getTemplateOptions().map((template) => (
         <RadioRow
           key={template.value}
@@ -380,7 +380,7 @@ export default function NewCharacterModal({
   );
   const note = (
     <Hint>
-      <strong className="text-brand-ink">Note:</strong> After
+      After
       creation, the character appears in your list. Choose Edit
       Character from its card&apos;s menu to fill in the rest of
       its sheet.
@@ -391,9 +391,9 @@ export default function NewCharacterModal({
     <Modal mid
       open={isOpen}
       onClose={handleClose}
-      title="Create New Character"
+      title="Create new character"
       icon={User}
-      size="lg"
+      size="md"
       closeDisabled={loading}
       footer={
         <>
@@ -409,20 +409,9 @@ export default function NewCharacterModal({
             ) : (
               <>
                 <User className="w-4 h-4 inline-block mr-2" />
-                Create Character
+                Create character
               </>
             )}
-          </Button>
-          {/* Publish the same sheet for others to copy, in one step. Not a submit button: Enter must only create. */}
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={loading || !isFormValid}
-            onClick={publishAndCreate}
-            title="Create this character and also publish it as a template others can copy."
-            className="disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Create &amp; Publish as Template
           </Button>
         </>
       }
@@ -450,6 +439,17 @@ export default function NewCharacterModal({
                   )}
                 </BlockStack>
                 {note}
+                {/* Publish the same sheet for others to copy, in one step. Not a submit button: Enter must only create. It stands here, so Cancel and the main action share the footer. */}
+                <Button
+                  type="button"
+                  variant="soft"
+                  disabled={loading || !isFormValid}
+                  onClick={publishAndCreate}
+                  title="Create this character and also publish it as a template others can copy."
+                  className="disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Create &amp; publish as template
+                </Button>
               </form>
     </Modal>
   );

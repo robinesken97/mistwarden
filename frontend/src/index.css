@@ -1121,7 +1121,7 @@ select:not([multiple], [size]) {
 /* A modal's first head, however deep in first parts of its body. */
 [data-modal-head-box] + .group-head, [data-modal-head-box] + * .group-head:first-child:not([data-modal-head-box] + * :not(:first-child) .group-head) { --sub-above: 0rem; }
 /* The group head's own 28 px are the whole gap under the head's line: margins would collapse in a block body and add up in a flex one. */
-[data-modal-head-box]:has(+ .group-head, + * > .group-head:first-child, + * > :first-child > .group-head:first-child) { margin-bottom: 0; }
+[data-modal-head-box]:has(+ .group-head, + * > .group-head:first-child, + * > :first-child > .group-head:first-child, + * > :first-child > :first-child > .group-head:first-child, + * > :first-child > :first-child > :first-child > .group-head:first-child) { margin-bottom: 0; }
 /* The head's tile in a window, as the pixel-checked windows draw it: the step over the fill, radius 8, its symbol 22 px. */
 [data-modal-head-box] [data-title-tile] { background-color: var(--color-fill-on); border-radius: .5rem; }
 [data-modal-head-box] [data-title-tile] > svg { width: 1.375rem; height: 1.375rem; }
@@ -1158,7 +1158,7 @@ select:not([multiple], [size]) {
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
 /* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
 [data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
-[data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child { border-top: 0; }
+[data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child > :first-child { border-top: 0; }
 /* A list last over a dialog's footer keeps its last row's air: 16 px from the row's box to the buttons. */
 :has(+ [data-modal-foot]) > .row-list:last-child, .row-list:has(+ [data-modal-foot]) { margin-bottom: 0; }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
