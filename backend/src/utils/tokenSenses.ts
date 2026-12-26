@@ -15,8 +15,9 @@ interface Sensing {
 
 /** The most a radius may be, in squares (validators/tokens.ts TokenSightRadiusSchema). */
 const MOST = 200;
-/** The most a light's radius may be, in squares (validators/walls.ts CarriedLightSchema). */
+/** The most a light's radius may be, and the least its dim one may, in squares (validators/walls.ts CarriedLightSchema). */
 const MOST_LIT = 100;
+const LEAST_DIM = 0.5;
 const RADII = ['sightRadius', 'effectSightRadius', 'blindsightRadius', 'truesightRadius'] as const;
 
 /** `token`, its radii and those of its light (squares) reaching as many feet on a map of `to` feet a square as they did on one of `from`. */
@@ -32,7 +33,7 @@ export function rescaleSenses<T extends object>(token: T, from: number | null, t
   const form = out.formSight;
   if (form) (out as Sensing).formSight = { ...form, darkvision: squares(form.darkvision), blindsight: squares(form.blindsight), truesight: squares(form.truesight) };
   const { light } = out;
-  if (light) (out as Sensing).light = { ...light, brightRadius: Math.min(MOST_LIT, light.brightRadius * factor), dimRadius: Math.min(MOST_LIT, light.dimRadius * factor) };
+  if (light) (out as Sensing).light = { ...light, brightRadius: Math.min(MOST_LIT, light.brightRadius * factor), dimRadius: Math.max(LEAST_DIM, Math.min(MOST_LIT, light.dimRadius * factor)) };
   return out;
 }
 

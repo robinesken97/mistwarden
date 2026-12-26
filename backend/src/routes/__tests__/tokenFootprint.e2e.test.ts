@@ -20,6 +20,7 @@ import { randomUUID } from 'crypto';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { CarriedLightSchema } from '../../validators/walls';
 
 const app = createTestApp();
 let gmId: string;
@@ -230,6 +231,15 @@ describe('a light a token carries', () => {
     expect((await storedTokens(mapId))[0]).toMatchObject({ sightRadius: 6, light: { ...torch, brightRadius: 2, dimRadius: 4 } });
     await setFeet(5);
     expect((await storedTokens(mapId))[0].light).toEqual(torch);
+  });
+
+  it('never scales below what a light may be, so that an export keeps it', async () => {
+    const candle = { ...torch, brightRadius: 0, dimRadius: 1 };
+    const mapId = await newMap([token({ size: { width: 1, height: 1 }, light: candle })]);
+    expect((await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare: 50 })).status).toBe(200);
+    const [{ light }] = await storedTokens(mapId);
+    expect(light).toEqual({ ...candle, dimRadius: 0.5 });
+    expect(CarriedLightSchema.safeParse(light).success).toBe(true);
   });
 
   it('keeps them on a map of another scale it travels to', async () => {
