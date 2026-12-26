@@ -54,7 +54,7 @@ import logger from '../utils/logger';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import type { Server } from 'socket.io';
 
-/** The sheet's concentration as the 5E sheet keeps it (SpellcastingBlock's cast). */
+/** The sheet's concentration as the 5E sheet keeps it (the sheet's cast, useSpellCast). */
 interface Held { spell?: unknown; librarySpellId?: unknown; startedAt?: unknown }
 
 const heldOf = (sheet: unknown): Held | null => {

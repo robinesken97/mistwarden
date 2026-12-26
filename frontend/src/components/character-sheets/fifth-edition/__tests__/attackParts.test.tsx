@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AttacksList } from '../components/AttacksList';
+import { drawAttacks } from '@/test/attacksTab';
 import WideSheet from '@/test/wideSheet';
 import { damageTerms, optionTerm, termsTotal, toHitTerms } from '../components/attackParts';
 import { fifthEditionArmorClass, fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
@@ -85,11 +85,10 @@ describe('the attack rows on the sheet', () => {
     expect(hit.querySelector('.library-row-parts')!.textContent).toBe('To hitSTR +3Proficiency +2');
   });
 
-  it('an attack typed by hand has no arrow and the same rows', () => {
-    render(<AttacksList attacks={[{ name: 'Bite', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 5 }] as never} onRollAttack={() => {}} onRollDamage={() => {}} />);
-    expect(screen.getByText('Bite')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /is worked out/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /To hit \+4/ })).toBeInTheDocument();
+  it('an attack typed by hand rolls the numbers as typed', () => {
+    drawAttacks({ sheet: { inventory: [], attacks: [{ name: 'Bite', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 5 }] } as unknown as FifthEditionCharacterData });
+    expect(screen.getByRole('button', { name: 'Roll Bite: to hit +4' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roll Bite: damage 1d6+2' })).toBeInTheDocument();
   });
 
   it('a save shows its parts in a styled tip on hover (no native title), and hides it again', async () => {

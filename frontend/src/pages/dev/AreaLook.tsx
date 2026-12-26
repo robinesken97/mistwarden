@@ -221,7 +221,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
 
 const tokenCanvas = document.createElement('canvas');
 const overCanvas = document.createElement('canvas');
-const dots = (tokens: Token[]) => tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size, mine: t.id === 'tamsin', name: t.name }));
+const dots = (tokens: Token[]) => tokens.map((t) => ({ id: t.id, ...middle(t), r: CELL / 2, position: t.position, size: t.size, mine: t.id === 'tamsin', name: t.name }));
 
 /** The built look: the app's token layer and its overlay on canvases of their own, as MapCanvas stacks them. */
 function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number, cache: ReturnType<typeof createAreaFxCache>, castAt: string) {
@@ -234,12 +234,19 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
     c.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
     return c;
   };
-  drawTokens(prepare(tokenCanvas), tokenDraw(tokens, s, null), vp);
+  const aim = s.aim ? {
+    config: { shape: 'sphere' as const, sizeFt: 20 }, anchor: null, hoverMapPx: s.aim, aimMapPx: null, hoverExact: true,
+    feetPerSquare: 5, coneRule: 'width-equals-distance' as const, hits: FRAME, lightMap: !s.dark,
+    rgb: areaLook(FIREBALL.area).rgb, targets: dots(tokens),
+  } : null;
+  // The ringed tokens' bar and name make room, as in the app: a first pass says which they are.
+  const aimed = aim ? drawAoEOverlay(prepare(overCanvas), aim, vp) : [];
+  drawTokens(prepare(tokenCanvas), { ...tokenDraw(tokens, s, null), aimed: new Set(aimed) }, vp);
   const over = prepare(overCanvas);
-  // An instant spell's area stands from its cast until its damage is dealt.
-  const instant = s.cast !== null && (s.cast ?? 9) >= 0 && (s.left ?? 1) >= 0.5;
+  // An instant spell's area stands from its cast until its damage is dealt; the app's layer fades its outline then.
+  const instant = s.cast !== null && (s.cast ?? 9) >= 0 && (s.left ?? 1) === 1;
   const areas = s.spells.filter((x) => !INSTANT.includes(x) || instant)
-    .map((x) => (INSTANT.includes(x) ? { ...x.area, spellId: x.area.id, createdAt: castAt } : x.area));
+    .map((x) => (INSTANT.includes(x) ? { ...x.area, id: `cast:${x.area.id}`, spellId: x.area.id, createdAt: castAt } : x.area));
   // In the app's order: the placed areas, then the template being aimed, over them.
   const plates: Array<() => void> = [];
   drawAreas(over, {
@@ -247,13 +254,10 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
     cache, lightMap: !s.dark, dotTokens: dots(tokens), tokenLayer: tokenCanvas, plates,
     spells: new Map(INSTANT.map((x) => [x.area.id, { name: x.area.label!, instant: true }])),
   }, vp);
-  if (s.aim) {
+  if (aim) {
     drawAoEOverlay(over, {
-      plates,
+      ...aim, plates, sides: plateSides(cache),
       ground: (draw) => onGround(over, cache, { tokenLayer: tokenCanvas }, zoom, draw),
-      config: { shape: 'sphere', sizeFt: 20 }, anchor: null, hoverMapPx: s.aim, aimMapPx: null, hoverExact: true,
-      feetPerSquare: 5, coneRule: 'width-equals-distance', hits: FRAME, lightMap: !s.dark,
-      rgb: areaLook(FIREBALL.area).rgb, targets: dots(tokens), sides: plateSides(cache),
     }, vp);
   }
   for (const draw of plates) draw();

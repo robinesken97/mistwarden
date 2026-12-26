@@ -16,8 +16,7 @@ import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Spark
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { canCarryMark, MARK_NAMES, WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/InventoryList';
-import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { LibraryChangedNotice, WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import ChargeSpend, { SpendAsk } from '@/components/character-sheets/fifth-edition/components/ChargeSpend';
 import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
@@ -88,7 +87,7 @@ import { GearPanel, sentence, useTableItems } from './gear';
 import ImbueWindow from './ImbueWindow';
 import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
-import { armorClassOf, attackNamed, chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponFacts, type GroupId, type Spot } from './model';
+import { armorClassOf, attackNamed, chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponFacts, type GroupId, type Spot, canCarryMark, MARK_NAMES } from './model';
 import '@/styles/note-markdown.css';
 
 type Linked = ItemSummary | null | undefined;

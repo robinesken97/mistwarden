@@ -632,7 +632,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!socket || !campaign || playedGameSystem(campaign.gameSystem) !== 'FIFTH_EDITION' || !own || (own.layer ?? 'token') !== 'token' || !tokensMapId) return null;
     return { ctx: { mapId: tokensMapId, actorTokenId: own.id, secret: !!rollContext?.secret || runsHidden(spell) }, ask: (sent) => socket.requestCombat(sent, true) };
   };
-  /** The sheet's cast. At the table one that was not sent at targets is told to the server first, for a token the viewer may act with; a reaction's goes by its card. */
+  /**
+   * The sheet's cast. At the table one that was not sent at targets is told to the server first, for a token the viewer may act with; a reaction's goes by its card.
+   * Answers whether the sheet took it, as `cast` does.
+   */
   const castOrTell = (request: CastRequest) => {
     const table = toldFor(request.name);
     if (request.castEventId || request.cost === 'reaction' || !table) return cast(request);
@@ -640,6 +643,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // The rest of what the chat line of a cast says stands in the event for the log alone.
     const options: NonNullable<NonNullable<ToldCast['said']>['options']> = [...(request.metamagic ?? []).filter((option) => ROLLED_OPTIONS.has(option)), ...(request.overchannel ? [OVERCHANNEL] as const : [])];
     const said = { ...(request.innate && { from: request.innate.source }), ...(options.length > 0 && { options }) };
+    // The bar's own answer says only whether it has something left to say, a warning under a cast it took among it.
+    let took = false, answered = false;
     return tellCast({
       ...table,
       source: { key: `cast:${request.name}`, name: request.name, symbol: <CastSymbol name={request.name} className="size-5" />, sheet: character.id },
@@ -649,10 +654,19 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       turn: request.ritual ? { castFrom: 'ritual' } : request.innate ? { castFrom: 'feature' } : {},
       agreed: request.agreed,
       cast: {
-        spell: () => request, run: (taken) => latest.current.cast(taken, true),
+        spell: () => request,
+        run: async (told) => {
+          const done = await latest.current.cast(told, true);
+          if (done !== false) {
+            took = true;
+            // "Cast anyway", after this cast's answer: whoever waited for it has gone on.
+            if (answered) request.takenLater?.();
+          }
+          return done;
+        },
         problem: (asked) => { try { sheetAfterSpend(latest.current.sheetNow, asked); return null; } catch (error) { return (error as Error).message; } },
       },
-    });
+    }).then(() => { answered = true; return took; });
   };
 
   /** A cast from an item (useItemActions.tsx), told the same way: what the item spends is its `run`. */

@@ -22,9 +22,6 @@
 import type { DiceRolledEvent } from '@/types';
 import type { CombatRoll } from '@/utils/rules/effects/combatEvent';
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
-import { FOLD_AT } from '@/components/ui/DiceFold';
-import { dieForExpression, type DieFace } from '@/utils/rollFormula';
-import { damageTermTypes, displayExpression } from '@/utils/rollKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { COMBAT_CONSEQUENCE_KINDS } from '@/utils/rules/effects/combatEvent';
 import type {
@@ -37,7 +34,7 @@ import type {
   CombatOutcome,
   CombatTargetSent,
 } from '@/utils/rules/effects/combatEvent';
-import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
+import type { AbilityKey } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
 
 // ── Creatures ──
@@ -325,77 +322,6 @@ export function combatColumns(events: readonly CombatEventSent[], others: readon
     }
   }
   return { totals, digits: Math.max(2, ...totals.map((s) => s.length)), damage, amountDigits, maxMarks, conditions };
-}
-
-// ── The head's dice (DieRow, DiceFold, the sums beside their groups) ──
-
-/** One damage type's dice in the head: a DieRow of `faces`; `sum` is the type's sum (with its flat terms) for the raster variant's sum beside the group. */
-export interface DamageDiceLine {
-  type: DamageType | null;
-  /** The type's dice terms as rolled ("8d6", "2d6+1d8"). */
-  expression: string;
-  faces: number[];
-  sum: number | null;
-}
-
-export interface DamageDice {
-  lines: DamageDiceLine[];
-  /** Every die rolled. */
-  count: number;
-  /** More than FOLD_AT dice: the boxes fold to "[die] 40 dice" (DiceFold). */
-  folded: boolean;
-  /** The fold's die symbol: the one die size rolled, null for mixed sizes. */
-  foldFace: DieFace | null;
-  /** A folded roll of several types: its sums per type over the total in the right column. */
-  sums: HitPart[];
-  /** The roll's formula as the log prints it (displayExpression) and the type of each of its dice terms (DiceResult Formula). */
-  formula: string;
-  types: Array<DamageType | null> | null;
-  /** The formula has a flat part ("1d8 + 3"), which `lines` leaves out. */
-  flat: boolean;
-}
-
-/**
- * The head's rolled dice, from the event's damage roll as the dice log has it: the event names its sums only, the faces are in that
- * `dice.rolled` (by `damage.rollId`, else the event's damage roll by `combatEventId`). Null where that roll is not in the list (the history
- * not read that far): the head shows its total and sums alone. Types per dice term as DiceResult reads them (damageTermTypes).
- */
-export function eventDamageDice(event: CombatEventSent, rolls: readonly DiceRolledEvent[]): DamageDice | null {
-  const damage = event.damage;
-  if (!damage) return null;
-  const roll = (damage.rollId !== null ? rolls.find((r) => r.id === damage.rollId) : undefined)
-    ?? rolls.find((r) => r.combatEventId === event.id && r.kind === 'damage');
-  if (!roll) return null;
-  const groups = (Array.isArray(roll.breakdown?.rolls) ? roll.breakdown.rolls : []).filter((g) => g.type === 'dice');
-  const termTypes = damageTermTypes(roll);
-  // Unread types: one type rolled is every term's; several, none (the sums stay the head's).
-  const fallback = damage.parts.length === 1 ? damage.parts[0].type ?? null : null;
-  const lines: DamageDiceLine[] = [];
-  groups.forEach((g, i) => {
-    const type = termTypes?.length === groups.length ? termTypes[i] : fallback;
-    const term = g.notation ?? `${g.count ?? g.results?.length ?? 0}d${g.sides ?? 0}`;
-    const line = lines.find((l) => l.type === type);
-    if (line) {
-      line.expression += `+${term}`;
-      line.faces.push(...(g.results ?? []));
-    } else {
-      lines.push({ type, expression: term, faces: [...(g.results ?? [])], sum: damage.parts.find((p) => (p.type ?? null) === type)?.amount ?? null });
-    }
-  });
-  const count = lines.reduce((n, l) => n + l.faces.length, 0);
-  const sides = new Set(groups.flatMap((g) => (g.sides !== undefined ? [g.sides] : [])));
-  const folded = count > FOLD_AT;
-  const formula = displayExpression(roll.expression, roll.breakdown);
-  return {
-    lines,
-    formula,
-    types: termTypes,
-    flat: /(?:^|\s)\d+$/.test(formula),
-    count,
-    folded,
-    foldFace: sides.size === 1 ? dieForExpression(`1d${[...sides][0]}`) : null,
-    sums: folded && lines.length > 1 ? damage.parts : [],
-  };
 }
 
 // ── The dice log's double rolls (rule 4) ──

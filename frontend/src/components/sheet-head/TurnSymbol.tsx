@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-22.
-/** The turn's four symbols, as the app draws them elsewhere (TurnFields). */
+/** The turn's four symbols. */
 
 import { CirclePlus, Footprints, Sword } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';

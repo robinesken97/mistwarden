@@ -8,14 +8,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from '@/components/character-sheets/fifth-edition/__tests__/spellsSheet';
 import { applyRollMode } from '@/utils/rollModes';
 import { getCharacterRolls, rollConditionsOf } from '@/utils/characterRolls';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { sheetModifiers } from '@/utils/rules/effects';
 import { pickHand } from '@/utils/sheetMechanics';
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const wizard = {
@@ -48,9 +49,10 @@ describe('armor without proficiency', () => {
     const live = { cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'manual', equipSlots };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <SpellcastingBlock spellcasting={wizard.spellcasting!} character={wizard} live={live as never} />
+        <SpellsSheet spellcasting={wizard.spellcasting!} character={wizard} live={live as never} />
       </QueryClientProvider>,
     );
+    openSpells();
     return live;
   };
   it('turns Cast off at Auto, with the reason', () => {

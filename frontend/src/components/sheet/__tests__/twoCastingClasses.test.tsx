@@ -1,11 +1,9 @@
 // Added for Mistwarden on 2026-12-25.
-/** A cleric and wizard (SRD 5.1, Multiclassing): each spell shows the save DC and attack of its own class's ability, on the new sheet and the old one. */
+/** A cleric and wizard (SRD 5.1, Multiclassing): each spell shows the save DC and attack of its own class's ability, on the sheet. */
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { fifthEditionCharacter } from '@/components/character-sheets/fifth-edition/__tests__/fifthEditionFixture';
-import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import Sheet from '../Sheet';
@@ -37,10 +35,9 @@ const client = () => {
   qc.setQueryData(queryKeys.campaignSpells('camp'), LIBRARY);
   return qc;
 };
-const live = { cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'suggest' } as unknown as SheetLive;
 
 describe('a spell of a second casting class', () => {
-  it('on the new sheet: its own DC and attack, by the row\'s class or the class lists', () => {
+  it('its own DC and attack, by the row\'s class or the class lists', () => {
     render(<QueryClientProvider client={client()}><Sheet character={character} onRoll={vi.fn()} /></QueryClientProvider>);
     fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     const row = (name: string) => within(screen.getByRole('button', { name }).closest<HTMLElement>('[data-row-item]')!);
@@ -50,12 +47,4 @@ describe('a spell of a second casting class', () => {
     expect(row('Fire Bolt').getByRole('button', { name: 'Roll spell attack for Fire Bolt, +7' })).toBeInTheDocument();
   });
 
-  it('on the old sheet too', () => {
-    const data = character.data as Record<string, unknown>;
-    render(<QueryClientProvider client={client()}><SpellcastingBlock spellcasting={data.spellcasting as never} character={data} campaignId="camp" live={live} onRollAttack={vi.fn()} onRollDamage={vi.fn()} /></QueryClientProvider>);
-    for (const name of ['Sacred Flame', 'Fire Bolt', 'Fireball']) fireEvent.click(screen.getByRole('button', { name: `Details of ${name}` }));
-    expect(screen.getByText(/DC 14/)).toBeInTheDocument();
-    expect(screen.getByText(/DC 15/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Attack.*\+7.*Fire Bolt|Fire Bolt.*\+7/ })).toBeInTheDocument();
-  });
 });

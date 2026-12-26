@@ -24,7 +24,7 @@ import { fillSymbolDisc, SYMBOL_INK, tokenIcon, tokenLetter } from '../tokenSymb
 import { mapRgb } from '../themeRgb';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
-import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -100,6 +100,8 @@ export interface TokenDrawState {
   selectedTokenId: string | null;
   /** Every selected token (the Select tool, Shift-click), each ringed as the selected one is. */
   selectedTokenIds?: ReadonlySet<string> | null;
+  /** Tokens the aimed template rings (drawAoEOverlay): their bar and name plate stand clear of that ring. */
+  aimed?: ReadonlySet<string> | null;
   /** Tokens this page carries along with the held one, drawn faded where they would land (`heldAt`). */
   heldFaded?: ReadonlySet<string> | null;
   /** Targets are being chosen: who can be taken, is marked or out of reach. The selection is not ringed meanwhile. */
@@ -801,7 +803,9 @@ export function drawTokens(
     /** Where a name plate starts: under the token. */
     // Every plate hangs under its outermost ring (disposition, selection or turn, with the dark edge the outermost one has), 2 px clear of it.
     // The gold and lilac rings carry a 1 px dark edge that counts as air; the disposition rim has none, so it is counted with one: every plate reads 3 px of visible gap.
-    const outerRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : targeted ? turnBase + SELECTION_RING_EDGE / zoom : rimWidth > 0 ? rimWidth + SELECTION_RING_EDGE / zoom : 0;
+    const aimed = state.aimed?.has(token.id) ?? false;
+    const ownRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : targeted ? turnBase + SELECTION_RING_EDGE / zoom : rimWidth > 0 ? rimWidth + SELECTION_RING_EDGE / zoom : 0;
+    const outerRing = aimed ? Math.max(ownRing, AIM_RING_REACH / zoom) : ownRing;
     const underneath = tokenBottom + Math.max(
       ((flying ? UNDER_FLYING_TOKEN_GAP : UNDER_TOKEN_GAP) * scale) / zoom,
       hang.below > 0 ? (hang.below + 2) / zoom : 0,
@@ -813,7 +817,7 @@ export function drawTokens(
       // As the plate stands under the token: 2 px clear of a badge or mark, and above the outermost ring a selected or acting token carries (the lilac edge or the gold).
       const barRoom = Math.max(
         Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2, barSlot > 0 ? barSlot + 2 : 0) / zoom,
-        active || selected || targeted ? outerRing + PLATE_BELOW_RING / zoom : 0,
+        active || selected || targeted || aimed ? outerRing + PLATE_BELOW_RING / zoom : 0,
       );
       const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.

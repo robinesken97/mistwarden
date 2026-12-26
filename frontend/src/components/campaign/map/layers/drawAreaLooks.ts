@@ -342,6 +342,54 @@ function puddles(d: LookDraw) {
   }
 }
 
+/** The smoke over a Darkness, as the approved picture has it: painted once, then only turned (no gradient per frame). */
+let smoke: HTMLCanvasElement | null | undefined;
+function smokeLayer(): HTMLCanvasElement | null {
+  if (smoke !== undefined) return smoke;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  if (!ctx) return (smoke = null);
+  // The picture's own puffs: 15 ft of radius, three squares of 5 ft.
+  puffs({ ctx, outline: { kind: 'circle', centre: { x: 128, y: 128 }, radius: 128 }, look: 'darkness', rgb: LOOK_RGB.darkness, t: 0, cell: 128 / 3, zoom: 1, seed: 'darkness' }, '0 0 0', 44, 0.45, 0.9);
+  return (smoke = c);
+}
+
+/**
+ * Darkness: a dark core and calm rings, each a shade lighter towards the edge (the approved picture), breathing slightly, under
+ * faint streaks that turn slowly and hide the steps. One gradient with hard stops, so the area is filled once.
+ */
+function bands(d: LookDraw) {
+  const { ctx, outline, rgb, t } = d;
+  const m = centreOf(outline);
+  const rings = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, sizeOf(outline));
+  let from = 0, colour = 'rgba(0, 0, 0, 0.14)';
+  [[0.56, 0.028], [0.71, 0.07], [0.83, 0.14], [0.92, 0.22]].forEach(([at, alpha], i) => {
+    const to = at + 0.006 * Math.sin(t * 0.8 - i);
+    // Each step runs over a short way: a hard one reads as a disc on a disc.
+    rings.addColorStop(from ? from + 0.012 : 0, colour);
+    rings.addColorStop(to - 0.012, colour);
+    from = to;
+    colour = withAlpha(rgb, alpha);
+  });
+  rings.addColorStop(from + 0.012, colour);
+  rings.addColorStop(1, colour);
+  traceArea(ctx, outline);
+  ctx.fillStyle = rings;
+  ctx.fill();
+  const layer = smokeLayer();
+  if (!layer) return;
+  // Over the whole shape: a line or a cone reaches further than the radius of its rings.
+  const b = areaBounds(outline);
+  const r = Math.max(b.maxX - b.minX, b.maxY - b.minY) / 2;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.rotate(t * 0.03);
+  ctx.globalAlpha = 0.55;
+  ctx.drawImage(layer, -r, -r, r * 2, r * 2);
+  ctx.restore();
+}
+
 /**
  * What a player is shown where nothing can be seen through: the ground painted over. Under the tokens,
  * so whatever the viewer is sent stands on it as before.
@@ -351,7 +399,8 @@ export function drawBlind(d: LookDraw, dark: boolean) {
     traceArea(d.ctx, d.outline);
     d.ctx.fillStyle = dark ? 'rgb(5, 3, 10)' : 'rgb(128, 134, 143)';
     d.ctx.fill();
-    puffs(d, dark ? '40 30 70' : '222 226 232', 50, dark ? 0.3 : 0.5, 0.95);
+    if (dark) bands(d);
+    else puffs(d, '222 226 232', 50, 0.5, 0.95);
   });
 }
 
@@ -362,10 +411,9 @@ export function drawGround(d: LookDraw) {
   if (look === 'darkness') {
     clipped(ctx, outline, () => {
       traceArea(ctx, outline);
-      ctx.fillStyle = 'rgba(6, 3, 14, 0.64)';
+      ctx.fillStyle = 'rgba(6, 3, 14, 0.58)';
       ctx.fill();
-      puffs(d, '0 0 0', 44, 0.45, 0.9);
-      drawRim(ctx, outline, rgb, cell, 0.7);
+      bands(d);
     });
     return;
   }

@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** Which of the four tabs the sheet has, and the Effects tab's count. */
 
-import { innateEntries } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { innateEntries } from '@/utils/sheetSpells';
 import type { EffectView } from '@/types/effects';
 import { hasSpellcasting } from '@/utils/rules/fifthEdition';
 import { effectCount } from '../tab-effects/model';

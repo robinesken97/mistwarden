@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import { NO_DAMAGE_ON_CAST } from '@/utils/spellDice';
 import type { SheetLive } from '../sheetLive';
 
@@ -12,20 +12,22 @@ const footCast = () => within(document.querySelector('[data-cast-picker]') as HT
 const row = (level: number) => document.querySelector(`[data-cast-row="${level}"]`) as HTMLElement;
 const pick = (level: number) => fireEvent.click(row(level));
 
-const HEAL = { id: 'h', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
-const CURE = { id: 'c', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
-const DOOR = { id: 'd', name: 'Dimension Door', level: 4, school: 'Conjuration', classes: ['Cleric'], damage: '4d6 force' };
+const HEAL = { id: 'h', source: 'srd', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
+const CURE = { id: 'c', source: 'srd', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
+const DOOR = { id: 'd', source: 'srd', name: 'Dimension Door', level: 4, school: 'Conjuration', classes: ['Cleric'], damage: '4d6 force' };
 // Entries that add up, alternatives, and one of five rays.
-const STRIKE = { id: 'f', name: 'Flame Strike', level: 5, school: 'Evocation', classes: ['Cleric'], damage: '4d6 fire; 4d6 radiant' };
-const SPIRITS = { id: 's', name: 'Spirit Guardians', level: 3, school: 'Conjuration', classes: ['Cleric'], damage: '3d8 radiant; 3d8 necrotic' };
-const SPRAY = { id: 'p', name: 'Prismatic Spray', level: 7, school: 'Evocation', classes: ['Cleric'], damage: '10d6 fire; 10d6 acid; 10d6 lightning; 10d6 poison; 10d6 cold' };
+const STRIKE = { id: 'f', source: 'srd', name: 'Flame Strike', level: 5, school: 'Evocation', classes: ['Cleric'], damage: '4d6 fire; 4d6 radiant' };
+const SPIRITS = { id: 's', source: 'srd', name: 'Spirit Guardians', level: 3, school: 'Conjuration', classes: ['Cleric'], damage: '3d8 radiant; 3d8 necrotic' };
+const SPRAY = { id: 'p', source: 'srd', name: 'Prismatic Spray', level: 7, school: 'Evocation', classes: ['Cleric'], damage: '10d6 fire; 10d6 acid; 10d6 lightning; 10d6 poison; 10d6 cold' };
 // Invented rows whose own noCastDamage flag says so (no SRD name the app knows).
-const LATENT = { id: 'l', name: 'Twin Blast', level: 1, school: 'Evocation', classes: ['Cleric'], damage: '4d6 force', higherLevel: '1d6', noCastDamage: true };
-const MEND = { id: 'm', name: 'Slow Mend', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8', noCastDamage: true };
-const HARM = { id: 'x', name: 'Harm', level: 6, school: 'Necromancy', classes: ['Cleric'], damage: '14d6 necrotic' };
+const LATENT = { id: 'l', source: 'srd', name: 'Twin Blast', level: 1, school: 'Evocation', classes: ['Cleric'], damage: '4d6 force', higherLevel: '1d6', noCastDamage: true };
+const MEND = { id: 'm', source: 'srd', name: 'Slow Mend', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8', noCastDamage: true };
+const HARM = { id: 'x', source: 'srd', name: 'Harm', level: 6, school: 'Necromancy', classes: ['Cleric'], damage: '14d6 necrotic' };
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('../components/LibraryLink', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('../components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
   useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'l' ? LATENT : row.librarySpellId === 'm' ? MEND : row.librarySpellId === 'x' ? HARM : row.librarySpellId === 'f' ? STRIKE : row.librarySpellId === 's' ? SPIRITS : row.librarySpellId === 'p' ? SPRAY : row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
@@ -46,9 +48,10 @@ function open(features: string[], { mode = 'auto', spells, slots, name = 'Cure W
   const data = sheet(features, spells, slots);
   render(
     <QueryClientProvider client={client}>
-      <SpellcastingBlock spellcasting={data.spellcasting as never} character={data} campaignId="c" live={live} onRollDamage={roll} />
+      <SpellsSheet spellcasting={data.spellcasting as never} character={data} campaignId="c" live={live} onRollDamage={roll} />
     </QueryClientProvider>,
   );
+  openSpells();
   fireEvent.click(screen.getByRole('button', { name: `Cast ${name}` }));
   return { cast, roll };
 }
@@ -128,7 +131,8 @@ describe('casting a healing spell', () => {
     const data = sheet([], [{ name: 'Aid', level: 2, prepared: true }], { 2: { total: 2, expended: 0 } }) as { spellcasting: Record<string, unknown> };
     data.spellcasting.pactSlots = { level: 3, total: 2, expended: 1 };
     const live = { cast: vi.fn(), slotsOnCast: 'suggest', concentrationMode: 'manual' } as unknown as SheetLive;
-    render(<QueryClientProvider client={client}><SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
+    render(<QueryClientProvider client={client}><SpellsSheet spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
+    openSpells();
     fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
     expect(row(2)).toHaveTextContent('2 left');
     // With ordinary slots too, the pact slots are a row of their own; the 3rd level has no ordinary ones.
@@ -145,7 +149,8 @@ describe('casting a healing spell', () => {
       data.spellcasting.pactSlots = { level: 2, total: 2, expended: 2 - pact };
       const cast = vi.fn();
       const live = { cast, slotsOnCast: mode, concentrationMode: 'manual' } as unknown as SheetLive;
-      render(<QueryClientProvider client={new QueryClient()}><SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
+      render(<QueryClientProvider client={new QueryClient()}><SpellsSheet spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
+      openSpells();
       fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
       return cast;
     };
@@ -223,7 +228,7 @@ describe('a spell with several damage entries', () => {
     ['Flame Strike', 'f', 5, true], ['Spirit Guardians', 's', 3, false], ['Prismatic Spray', 'p', 7, false],
   ] as const)('%s joins them with a plus only where they add up', (name, id, level, sum) => {
     open([], { name, spells: [{ name, level, prepared: true, librarySpellId: id }], slots: { [level]: { total: 1, expended: 0 }, [level + 1]: { total: 1, expended: 0 } } });
-    const facts = [...document.querySelectorAll('[data-fact^="effect"]')];
+    const facts = [...document.querySelectorAll('[data-spells-tab] [data-row-item] .library-row-parts > span')].filter((part) => part.querySelector('[data-dice-term]'));
     const count = name === 'Prismatic Spray' ? 5 : 2;
     expect(facts).toHaveLength(sum ? 1 : count);
     expect(facts.map((fact) => fact.textContent).join('').includes('+')).toBe(sum);
@@ -235,7 +240,7 @@ describe('a spell with several damage entries', () => {
   it('writes the healing heart behind its dice, in the row and in the cast menu', () => {
     open([], { mode: 'manual' });
     const before = (box: Element) => box.querySelector('[data-dice-term]')!.compareDocumentPosition(box.querySelector('[aria-label="Healing"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(before(document.querySelector('[data-fact="effect"]')!)).toBeTruthy();
+    expect(before(document.querySelector('[data-spells-tab] [data-row-item] .library-row-parts')!)).toBeTruthy();
     expect(before(row(1))).toBeTruthy();
   });
 });

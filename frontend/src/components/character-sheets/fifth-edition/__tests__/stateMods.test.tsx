@@ -8,13 +8,12 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // First: it and LibraryLink import each other, and loaded the other way round the sheet gets the module without the mock below.
 import '@/components/campaign/SpellLibrary';
-import { AttacksList } from '../components/AttacksList';
+import { drawAttacks } from '@/test/attacksTab';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import Sheet from '@/components/sheet/Sheet';
 import { useGameStore } from '@/stores/gameStore';
 import { stateEffect, type Effect } from '@/utils/rules/effects';
-import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -60,7 +59,7 @@ describe.each<[string, EffectView[], string]>([['off', [], '8d6'], ['on', [on], 
   it('a weapon\'s Cast row', async () => {
     const data = caster.data as unknown as FifthEditionCharacterData;
     const l = live();
-    wrapped(<AttacksList attacks={[]} derived={sheetDerivedAttacks(data, [], { applied: effects })} applied={effects} mods={sheetAttackModifiers(data, effects)} turn={{ data }} casting={{ live: l, campaignId: 'c' }} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
+    drawAttacks({ sheet: data, applied: effects, live: l });
     await userEvent.click(screen.getAllByRole('button', { name: 'Cast Divine Favor' })[0]);
     await userEvent.click(document.querySelector<HTMLElement>('[data-cast-row="2"]')!);
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ damage: expect.objectContaining({ expression: dice.replace('8d6', '2d4') }) }));

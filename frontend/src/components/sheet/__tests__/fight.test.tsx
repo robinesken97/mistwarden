@@ -73,9 +73,9 @@ const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() 
 /** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
 const held: ((ok: boolean) => void)[] = [];
 let picks: Record<string, { name: string; id: string }[]> = {};
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; kill?: string; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, kill, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
@@ -91,7 +91,7 @@ function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit
     if (!ok) setSheet((now) => uses.reduce((left, u) => takeBackRiderUse(left, u.id, u.spend), now));
     return ok;
   }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
-  const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
+  const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: kill ?? null } as unknown as TabProps['roll'];
   return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={controlled ? undefined : live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
 const draw = (props: React.ComponentProps<typeof Tab>) => {
@@ -156,8 +156,15 @@ describe('Attacks', () => {
     await userEvent.click(toggle);
     await userEvent.click(button('Roll Greatsword: to hit +1'));
     expect(roll.attack).toHaveBeenLastCalledWith('1d20+1', 'Greatsword Attack');
+    expect(screen.getByText('−5 to hit')).toBeInTheDocument();
     await userEvent.click(button('Roll Greatsword: damage 2d6+3+10'));
-    expect(roll.damage.mock.lastCall![0]).toBe('2d6+3+10');
+    expect(roll.damage.mock.lastCall).toEqual(['2d6+3+10', 'Greatsword Damage (slashing, Heavy Swing +10)', [{ expression: '2d6+3', type: 'slashing' }, { expression: '10', type: 'slashing' }], true]);
+    // After a critical hit the dice are doubled, the 10 is not.
+    cleanup();
+    draw({ start: fighter, crit: 'Greatsword' });
+    await userEvent.click(screen.getByRole('switch', { name: 'Heavy Swing on Greatsword' }));
+    await userEvent.click(button(/^Roll Greatsword: Crit.* 4d6\+3\+10$/));
+    expect(roll.damage.mock.lastCall![0]).toBe('4d6+3+10');
   });
 
   it('rolls the attack of a carried flask that deals no damage at once, with no damage to roll', async () => {
@@ -179,10 +186,42 @@ describe('Attacks', () => {
   it('rolls the damage by itself once for a hit the table settles, and not for one it only offers', () => {
     const view = draw({ start: fighter, hit: { name: 'Greatsword', then: 'offer', at: 1 } });
     expect(roll.damage).not.toHaveBeenCalled();
+    expect(screen.getByText(/Roll the damage if it hits/)).toBeInTheDocument();
+    expect(screen.getByText('Automation, Attack and damage')).toBeInTheDocument();
     view.rerender(<Tab start={fighter} hit={{ name: 'Greatsword', then: 'roll', at: 2 }} />);
     view.rerender(<Tab start={fighter} hit={{ name: 'Greatsword', then: 'roll', at: 2 }} />);
     expect(roll.damage).toHaveBeenCalledTimes(1);
-    expect(roll.damage.mock.lastCall![0]).toBe('2d6+3');
+    expect(roll.damage.mock.lastCall).toEqual(['2d6+3', 'Greatsword Damage (slashing)', [{ expression: '2d6+3', type: 'slashing' }], true]);
+    expect(screen.getByText(/A hit: the app rolled the damage/)).toBeInTheDocument();
+    // The next attack's hit rolls again.
+    view.rerender(<Tab start={fighter} hit={{ name: 'Greatsword', then: 'roll', at: 3 }} />);
+    expect(roll.damage).toHaveBeenCalledTimes(2);
+  });
+
+  it('rolls the critical damage by itself after a natural 20, and only shows the damage where no hit is told', () => {
+    draw({ start: fighter });
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Roll the damage if it hits/)).toBeNull();
+    button('Roll Greatsword: damage 2d6+3');
+    cleanup();
+    draw({ start: fighter, crit: 'Greatsword', hit: { name: 'Greatsword', then: 'roll', at: 3 } });
+    expect(roll.damage.mock.lastCall![0]).toBe('4d6+3');
+  });
+
+  it('says a note waiting for a critical hit or a kill on the attack that killed, and before that among its facts', async () => {
+    const cleaver = sheetOf({ classes: fighter.classes, inventory: fighter.inventory, featuresAndTraits: [{ name: 'Heavy Swing', effects: [{ name: 'Heavy Swing', source: { kind: 'feature', name: 'Heavy Swing' }, modifiers: [
+      { kind: 'attackNote', on: 'melee', text: 'Bonus action: one melee weapon attack', after: 'critOrKill' },
+    ] }] }] });
+    draw({ start: cleaver, kill: 'Greatsword' });
+    expect(screen.getByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeInTheDocument();
+    cleanup();
+    draw({ start: cleaver, crit: 'Greatsword' });
+    expect(screen.getByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeInTheDocument();
+    cleanup();
+    draw({ start: cleaver, kill: 'Longbow' });
+    expect(screen.queryByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeNull();
+    await userEvent.click(button('Greatsword'));
+    expect(screen.getByText(/after a critical hit or a kill \(Heavy Swing\)/)).toBeInTheDocument();
   });
 
   it('has Improved Divine Smite on from the start, and keeps it off once it is switched off', async () => {
@@ -582,12 +621,37 @@ describe('a running spell on a stored row only', () => {
 });
 
 describe('Reckless Attack', () => {
-  const barbarian = sheetOf({ level: 2, classes: [{ name: 'Barbarian', level: 2 }], featuresAndTraits: [{ name: 'Reckless Attack', description: '', ...srdFeatureBlocks('Reckless Attack') }], inventory: [{ name: 'Greatsword', equipped: true }] });
+  const barbarian = sheetOf({ level: 2, classes: [{ name: 'Barbarian', level: 2 }], featuresAndTraits: [{ name: 'Reckless Attack', description: '', ...srdFeatureBlocks('Reckless Attack') }], inventory: [{ name: 'Greatsword', equipped: true }, { name: 'Longbow', equipped: true }] });
+  const reckless = { ...running('Divine Favor'), id: 'fx-reckless', effect: recklessEffect('Reckless Attack') };
+
+  it('is offered on the Strength melee attack only', () => {
+    draw({ start: barbarian });
+    expect(screen.queryByRole('switch', { name: 'Reckless Attack on Longbow' })).toBeNull();
+    screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' });
+  });
+
+  it('held back as a GM-only effect, its switch is off and not to press, and says why after its facts', async () => {
+    effects({ ...reckless, hidden: true });
+    draw({ start: barbarian });
+    const toggle = screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(toggle.closest('[data-attack-switch]')!.textContent).toMatch(/Advantage.*Attacks on you too.*Hidden, not counted in open rolls\./);
+    await userEvent.click(toggle);
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+  });
+
+  it('says on its row why the table refused it', async () => {
+    socket.emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'A creature carries at most 20 effects' } as never);
+    draw({ start: barbarian });
+    await userEvent.click(screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' }));
+    expect((await screen.findAllByText('A creature carries at most 20 effects')).length).toBeGreaterThan(0);
+  });
 
   it('puts Reckless on the character when switched on, and ends it when switched off', async () => {
     draw({ start: barbarian });
     await userEvent.click(screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' }));
-    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ targets: [{ characterId: 'c1' }], effect: recklessEffect('Reckless Attack') }));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith({ targets: [{ characterId: 'c1' }], effect: recklessEffect('Reckless Attack'), sourceCharacterId: 'c1' });
     cleanup();
     effects({ ...running('Divine Favor'), id: 'fx-reckless', effect: recklessEffect('Reckless Attack') });
     draw({ start: barbarian });

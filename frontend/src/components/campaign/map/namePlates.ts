@@ -43,6 +43,8 @@ export const UNDER_TOKEN_GAP = 3;
 export const UNDER_FLYING_TOKEN_GAP = 12;
 /** The room between the HP bar and the token under it: the plate's, so the bar and the plate stand equally far off. */
 export const OVER_TOKEN_GAP = UNDER_TOKEN_GAP;
+/** How far the aim's target ring reaches past a token, in screen px: the bar and the name plate of a ringed token clear it. */
+export const AIM_RING_REACH = 7;
 
 /**
  * How big a token's bar, plate and badges are drawn: the mock's sizes where
