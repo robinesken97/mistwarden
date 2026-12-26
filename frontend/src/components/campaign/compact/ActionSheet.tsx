@@ -24,7 +24,7 @@
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { PartsLine } from '@/components/ui/TermParts';
-import { motion } from 'framer-motion';
+import { motion, useDragControls } from 'framer-motion';
 import { ChevronLeft, X, type LucideIcon } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { submenuRows, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
@@ -47,7 +47,7 @@ export interface ActionSheetProps {
   /** A line under the title: whose it is, its hit points. */
   /** One part, or several with a short hairline between them. */
   subtitle?: string | readonly string[];
-  /** Drawn before the title, such as the token's picture. */
+  /** Drawn before the title, 40 px as every head's: the token's picture, a TitleTile. */
   leading?: ReactNode;
   /**
    * Told, as the sheet opens, which edge of the screen it stands on and where
@@ -87,6 +87,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
     placed(sideways ? { side: 'right', at: rect.left } : { side: 'bottom', at: rect.top });
   }, [open, rootRef, sideways]);
   const motionProps = useSheetMotion(open, sideways ? 'right' : 'bottom');
+  const drag = useDragControls();
   const titleId = useId();
   const pageRef = useRef<HTMLDivElement>(null);
   // The submenu whose choices are the page shown, by its command's id: read
@@ -133,9 +134,19 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
         // which takes the focus as the sheet opens; as the popover's guard.
         onKeyDown={(event) => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); }}
       >
-        <motion.div {...motionProps} className={cn('flex flex-col', sideways ? 'h-full justify-end' : 'max-h-[calc(100dvh-1rem)]')}>
-          <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-2xl border border-float-edge bg-surface shadow-2xl', open && 'pointer-events-auto')}>
+        <motion.div
+          {...motionProps}
+          drag={sideways ? false : 'y'}
+          dragControls={drag}
+          dragListener={false}
+          dragConstraints={{ top: 0, bottom: 0 }}
+          dragElastic={{ top: 0, bottom: 1 }}
+          onDragEnd={(_, { offset, velocity }) => { if (offset.y > 80 || velocity.y > 500) onClose(); }}
+          className={cn('flex flex-col', sideways ? 'h-full justify-end' : 'max-h-[calc(100dvh-1rem)]')}>
+          <div className={cn('relative flex min-h-0 flex-col overflow-hidden rounded-2xl border border-float-edge bg-surface shadow-2xl', open && 'pointer-events-auto')}>
             {!sideways && <span className="mx-auto mt-2 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25" aria-hidden="true" />}
+            {/* The handle's grip, over the head up to the X: a pull down closes the sheet. */}
+            {!sideways && <div data-sheet-handle="" aria-hidden="true" onPointerDown={(event) => drag.start(event)} className="absolute inset-x-0 top-0 z-10 h-11 cursor-grab touch-none" />}
             <div className="relative flex min-h-0 flex-col">
             {/* 16 px of ink over and under the head, by the leading disc or, with none, by the title. */}
             <div className="flex shrink-0 items-center gap-3 border-b border-hairline py-4 pr-13 pl-4">
@@ -167,7 +178,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
               )}
             </div>
             {/* After the rows, so the first of them takes the focus; drawn on the middle of the head's first line. */}
-            <button type="button" onClick={onClose} aria-label="Close menu" className={cn(CLOSE_BUTTON_FLUSH, 'absolute! right-0', leading ? 'top-3.5' : 'top-px')}>
+            <button type="button" onClick={onClose} aria-label="Close menu" className={cn(CLOSE_BUTTON_FLUSH, 'absolute! right-0 z-20', leading ? 'top-3.5' : 'top-px')}>
               <X aria-hidden="true" />
             </button>
             </div>

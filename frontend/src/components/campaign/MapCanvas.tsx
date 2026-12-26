@@ -248,6 +248,7 @@ import { findCommand, flipOntoScreen, moveFocus } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import TitleTile from '@/components/ui/TitleTile';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/compact/ActionSheet';
 import { PartsLine } from '@/components/ui/TermParts';
@@ -7098,7 +7099,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <ActionSheet
             open
             title={menu.title}
-            leading={menu.icon ? <menu.icon className="size-6 shrink-0 text-brand-ink" aria-hidden="true" /> : undefined}
+            leading={menu.icon && <TitleTile icon={menu.icon} />}
             items={menu.items}
             onClose={() => setDoorContextMenu(null)}
           />

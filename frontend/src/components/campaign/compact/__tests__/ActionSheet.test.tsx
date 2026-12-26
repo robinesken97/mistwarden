@@ -134,6 +134,11 @@ describe('an action sheet', () => {
     expect(card.className).toContain('pointer-events-auto');
   });
 
+  it('has a handle to pull it down by', () => {
+    const { container } = render(<Sheet items={[]} />);
+    expect(container.ownerDocument.querySelector('[data-sheet-handle]')).not.toBeNull();
+  });
+
   it('closes on the browser’s Back', async () => {
     const onClose = vi.fn();
     render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} onClose={onClose} />);
