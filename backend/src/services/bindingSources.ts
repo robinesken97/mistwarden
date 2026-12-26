@@ -41,6 +41,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 // Cycles (each reaches turnEconomy.ts or bindingConditions.ts, which import this file), used at call time only.
 import { harmsItsTarget } from './combatEvents';
 import { effectConditions, secretConditions } from './effectConditions';
+import { asHiddenOn } from './fogCover';
 import { seenBy, inForce, resendEffects } from './effects';
 import { tellGms } from './falls';
 import { mappingRows } from './featureMappings';
@@ -171,7 +172,7 @@ export async function fearInSight(campaignId: string, creature: Creature, hidden
   const map = maps.find((m) => readTokens(m.tokens).some((t) => t.id === creature.id));
   if (!map) return null;
   const tokens = readTokens(map.tokens);
-  const self = tokens.find((t) => t.id === creature.id)!;
+  const self = await asHiddenOn(campaignId, map.id, tokens.find((t) => t.id === creature.id)!);
   const sources = await sourcesOf(campaignId, tokens, self, 'frightened');
   if (sources.length === 0) return null;
   const seen: Source[] = [];

@@ -8253,7 +8253,7 @@ describe('the states of features', () => {
  * an attack Bob's character may turn on another with the hidden creature beside it (services/effectClock.ts auraSaveHook,
  * hitFollowUps.ts `mark`, wards.ts, combatEvents.ts openMissedWindow).
  */
-describe('a presence, a mark and a ward the DM hides, and an attack turned away beside a hidden creature', () => {
+describe.each([['hidden by hand', false], ['under the painted fog', true]])('a presence, a mark and a ward the DM hides, and an attack turned away beside a creature %s', (_, fogged) => {
   const FEATURE_FORMS: Forms = { presence: /draconic|presence/i, palm: /quivering|"mark"/i, ward: /sanctuary/i, server: /"redirect|toZero|auraSave/ };
   const acted = {} as Record<Who, Array<[string, unknown]>>;
   const kept: Array<[string, object]> = [];
@@ -8265,7 +8265,9 @@ describe('a presence, a mark and a ward the DM hides, and an attack turned away 
     before = getState(campaignId);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     const change: Record<string, object> = { bob: { position: { x: 5, y: 5 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 4 } }, orc: { position: { x: 4, y: 5 } }, pc: { position: { x: 3, y: 5 } } };
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...change[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    // Under the fog the creature is not hidden by hand, and neither is its presence.
+    if (fogged) change[HIDDEN_TOKEN] = { ...change[HIDDEN_TOKEN], visible: true };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...change[t.id] }))), lightingEnabled: false, wallSegments: toJson([]), fogEnabled: fogged, fogData: fogged ? noFog({ x: 4, y: 4 }) : noFog() } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'auto' } } });
     const terror = {
       ...sheet(HIDDEN_SHEET_NAME), classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }, { name: 'Monk', level: 17 }], hp: { maximum: 200, current: 200, temporary: 0 }, concentration: null,
@@ -8284,7 +8286,7 @@ describe('a presence, a mark and a ward the DM hides, and an attack turned away 
     const card = (eventId: string, text: string) => (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId && o.text?.includes(text));
     // The presence: Bob's turn starts in it, his d20 a 1.
     const { effect } = switchableStates(terror).find((s) => s.key === 'draconic-fear')!;
-    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect, sourceCharacterId: hiddenSheetId, hidden: true })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect, sourceCharacterId: hiddenSheetId, hidden: !fogged })).toMatchObject({ ok: true });
     turnOf('bob');
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
     await onTurnChange(server.io, campaignId, { prev: 'orc', next: 'bob', roundWrapped: false } as never);
@@ -8318,7 +8320,7 @@ describe('a presence, a mark and a ward the DM hides, and an attack turned away 
     setState(campaignId, before);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     for (const [id, data] of kept) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogEnabled: false, fogData: noFog() } });
   });
 
   it('tells the GM all of it, so the checks below are meaningful', () => {

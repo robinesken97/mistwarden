@@ -81,6 +81,7 @@ import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffects
 import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
+import { asHiddenOn } from './fogCover';
 import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
 import { immuneConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { markSafe } from './oncePerTarget';
@@ -297,7 +298,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   const holderId = auraHolderOf(effect);
   const at = holderId ? await mapOfToken(campaignId, holderId) : null;
   if (!at) return;
-  const holder = at.token;
+  const holder = await asHiddenOn(campaignId, at.mapId, at.token);
   const sheet = holder.characterId ? await prisma.character.findFirst({ where: { id: holder.characterId, campaignId }, select: { id: true, userId: true, npc: true, data: true } }) : null;
   const name = effect.name.replace(/\s*\([^)]*\)\s*$/, '').trim() || effect.name;
   const source = sheet ? { sourceCharacterId: sheet.id } : { sourceTokenId: holder.id };
