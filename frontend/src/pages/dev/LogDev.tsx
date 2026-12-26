@@ -88,7 +88,7 @@ const PLAY_CASES: PlayLogEntry[] = [
     term('Aura of Protection', 3, 'feature', 'class:paladin'), term('Cloak of Protection', 1, 'item'), term('Ring of Protection', 1, 'item'), term('Stone of Good Luck', 1, 'item'),
     term('A very long name of a blessing that the whole company shares while the oath holds', 1, 'feature', 'class:paladin'), term('Exhaustion', -2, 'condition'), term('Magic weapon', 1, 'item', 'weapon'), term('Other', -2, 'effect'),
   ] }),
-  { key: 'r2', kind: 'roll', roll: parsed('r2', 3, 'Tamsin', '2d8+3+4d8', [[5, 8], [7, 8], [6, 8], [3, 8], [8, 8], [2, 8]], { userId: OWNER.id, kind: 'damage', label: 'Longsword', purpose: 'Longsword Damage (slashing, radiant, Divine Smite +4d8, critical)', critical: true, terms: [STR, { ...term('Divine Smite', 0, 'feature', 'class:paladin'), dice: '4d8' }] }, [{ expression: '2d8+3', type: 'slashing' }, { expression: '4d8', type: 'radiant' }]) },
+  { key: 'r2', kind: 'roll', roll: parsed('r2', 3, 'Tamsin', '2d8+3+4d8', [[5, 8], [7, 8], [6, 8], [3, 8], [8, 8], [2, 8]], { userId: OWNER.id, kind: 'damage', label: 'Longsword (slashing)', purpose: 'Longsword Damage (slashing, radiant, Divine Smite +4d8, critical)', critical: true, terms: [term('Strength', 3, 'ability', 'strength'), { ...term('Divine Smite', 0, 'feature', 'class:paladin'), dice: '4d8' }] }, [{ expression: '2d8+3', type: 'slashing' }, { expression: '4d8', type: 'radiant' }]) },
 ];
 /** ?events&parts: Brann's hit with Bless and a Divine Smite. */
 const HIT_ROLLS: Record<string, Partial<DiceRolledEvent>> = {
