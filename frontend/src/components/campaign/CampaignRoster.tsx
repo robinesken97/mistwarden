@@ -345,11 +345,12 @@ export default function CampaignRoster({ onLeft, standIn }: {
     // it either: /characters/:id/assign moves a character between
     // *campaigns*, not between owners. Better absent than advertised.
     // It comes back when the endpoint does.
+    const seat = seatItems(menu.characterUserId);
+    if (seat.length > 0) items.push({ kind: 'separator', id: 'seat-sep' }, ...seat);
+    // Last, as every entry that removes something.
     if (canRemoveCharacterFromCampaign(viewer, owner, membership)) {
       items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
-    const seat = seatItems(menu.characterUserId);
-    if (seat.length > 0) items.push({ kind: 'separator', id: 'seat-sep' }, ...seat);
     return items;
   };
 
