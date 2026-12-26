@@ -26,6 +26,7 @@ const library = vi.hoisted(() => [
   { id: 'is', name: 'Ice Storm', level: 4, school: 'Evocation', castingTime: '1 action', range: '300 feet', saveAbility: 'dexterity', damage: '2d8 bludgeoning;4d6 cold' },
   { id: 'cc', name: 'Cone of Cold', level: 5, school: 'Evocation', castingTime: '1 action', range: 'Self', area: { shape: 'cone', sizeFt: 60 }, saveAbility: 'constitution', damage: '8d8 cold', concentration: true },
   { id: 'ma', name: 'Mage Armor', level: 1, school: 'Abjuration', castingTime: '1 action', range: 'Touch', duration: '8 hours' },
+  { id: 'sw', name: 'Spiritual Weapon', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: '60 feet', attackType: 'melee' },
   { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
@@ -131,6 +132,17 @@ describe('a creature\'s spells in its block', () => {
     await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
   });
 
+  // No sheet to derive the weapon from: 1d8 + the trait's ability modifier (WIS 12, +1; INT 17, +3), one die more per two slot levels above 2nd.
+  it.each([[2, 'wis', '1d8+1'], [3, 'int', '1d8+3'], [4, 'int', '2d8+3'], [6, 'str', '3d8-1']] as const)('sends the first attack of Spiritual Weapon from a slot of level %i with its damage (%s)', async (level, ability, expression) => {
+    show({ ...list('spiritual weapon', level), ability });
+    await press('Cast Spiritual Weapon');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    await act(async () => pressTarget('orc'));
+    await waitFor(() => expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ kind: 'attack', damage: { expression, parts: [{ expression, type: 'force' }] } }), expect.anything()));
+  });
+
+  const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });
+
   it('asks for the target first and spends once the server took the cast', async () => {
     show(first);
     await press('Cast Guiding Bolt');
@@ -234,7 +246,6 @@ describe('a creature\'s spells in its block', () => {
     expect(document.body.textContent).toContain('AC 15');
   });
 
-  const list = (name: string, level = 1): Partial<CreatureCasting> => ({ levels: [], perDay: [], atWill: level ? [] : [{ name }], ...(level && { levels: [{ level, spells: [{ name }], slots: { max: 4, used: 0, left: 4 } }] }) });
   const without = async () => { await waitFor(() => expect(useTargets.getState().choice).toBeTruthy()); await act(async () => { useTargets.getState().choice!.without!(); }); };
 
   it('rolls each dart of Magic Missile, and says so on its line', async () => {

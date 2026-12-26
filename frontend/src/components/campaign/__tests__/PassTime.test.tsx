@@ -5,12 +5,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PassTime from '../PassTime';
 
-const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean }> => Promise.resolve({ ok: true }));
+const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean; error?: string; anyway?: true }> => Promise.resolve({ ok: true }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
 const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
 vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p>, newTravelDay: () => ({ unsure: false }), keptTravelDay: () => null, keepTravelDay: () => undefined }));
+
+vi.mock('../Downtime', () => ({ default: () => <p>The downtime window</p>, newDowntime: () => ({ unsure: false }) }));
 
 const open = (rules?: unknown) => {
   const onClose = vi.fn();
@@ -53,6 +55,25 @@ describe('PassTime', () => {
     await userEvent.click(screen.getByRole('button', { name: /^1 minute/ }));
     expect(onClose).not.toHaveBeenCalled();
     expect(document.querySelector('[data-pass-time-said]')).toHaveTextContent('');
+  });
+
+  it('asks before a second long rest in 24 hours, and takes it anyway', async () => {
+    emitTimePass.mockClear();
+    emitTimePass.mockResolvedValueOnce({ ok: false, anyway: true, error: 'One long rest in 24 hours. Mira: the last one ended 9 hours ago' });
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^Long rest/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('One long rest in 24 hours. Mira: the last one ended 9 hours ago.');
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Rest anyway' }));
+    expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', anyway: true });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('opens the days between adventures in their own place', async () => {
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^Days of downtime/ }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByText('The downtime window')).toBeInTheDocument();
   });
 
   // The rest variant (Rules tab) sets how long a rest takes; the server passes that much time.

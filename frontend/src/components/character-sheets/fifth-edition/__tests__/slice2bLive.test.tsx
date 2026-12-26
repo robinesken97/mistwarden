@@ -142,6 +142,11 @@ describe('by hand', () => {
     expect(screen.queryByRole('button', { name: 'Concentrate' })).toBeNull();
     expect(screen.getByText('Concentrating on this spell.')).toBeInTheDocument();
     unmount();
+    // In another case too: one spell by its name.
+    const other = render(<WideSheet character={wizard({ concentration: { spell: 'FLY' } })} live={live()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Fly' }));
+    expect(screen.getByText('Concentrating on this spell.')).toBeInTheDocument();
+    other.unmount();
     render(<WideSheet character={wizard()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Fly' }));
     expect(screen.queryByRole('button', { name: 'Concentrate' })).toBeNull();

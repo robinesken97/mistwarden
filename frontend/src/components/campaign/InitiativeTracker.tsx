@@ -512,6 +512,7 @@ function CombatantRow({
               ref={inputRef}
               type="number"
               value={inputVal}
+              onFocus={(e) => e.target.select()}
               onChange={(e) => setInputVal(e.target.value)}
               onBlur={commitEdit}
               onKeyDown={(e) => {

@@ -52,4 +52,12 @@ describe('saidEntry', () => {
     expect(saidEntry('k', message({ userId: 'x', user: { id: 'x', displayName: 'Ash' } }), about)).toMatchObject({ name: 'Ash', own: false });
     expect(saidEntry('k', message({ userId: null }), { ...about, viewerId: undefined })).toMatchObject({ name: 'A deleted account', own: false });
   });
+
+  it('heads a sheet\'s line with the name the server said it under, an older one with its player\'s', () => {
+    const names = new Map([['a', 'Sol']]);
+    const line = (metadata: Message['metadata'], type = 'PLAYER') => saidEntry('k', message({ content: 'Finn casts Healing Word', metadata, type: type as Message['type'] }), { ...about, names });
+    expect(line({ sheetName: 'Finn' })).toMatchObject({ name: 'Finn' });
+    expect(line(null)).toMatchObject({ name: 'Sol' });
+    expect(line({ sheetName: 'Finn' }, 'GM')).toMatchObject({ name: DM });
+  });
 });

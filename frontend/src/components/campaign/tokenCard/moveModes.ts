@@ -8,7 +8,7 @@
  */
 
 import { createElement, useState } from 'react';
-import { ArrowUpFromLine, Footprints } from 'lucide-react';
+import { Footprints } from 'lucide-react';
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { ACTION_ICON_GLYPHS, type ActionIconName } from '@/components/campaign/map/actionIconData';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -72,9 +72,9 @@ function jumpRows(strength: number | undefined): FlatMenuItem[] {
   if (!strength) return [];
   const row = (id: string, name: string, jump: typeof longJump | typeof highJump): FlatMenuItem => {
     const most = (runUpFt: number) => jump({ strengthScore: strength, runUpFt, movementLeftFt: 0 }).maxFt;
-    return { kind: 'text', id, icon: ArrowUpFromLine, label: `${name} ${most(JUMP_RUN_UP_FT)} ft`, note: `${most(0)} ft standing` };
+    return { kind: 'text', id, label: `${name} ${most(JUMP_RUN_UP_FT)} ft`, note: `${most(0)} ft standing` };
   };
-  return [{ kind: 'separator', id: 'jumps' }, row('long-jump', 'Long jump', longJump), row('high-jump', 'High jump', highJump)];
+  return [{ kind: 'heading', id: 'jumps', label: 'Jump' }, row('long-jump', 'Long', longJump), row('high-jump', 'High', highJump)];
 }
 
 /** The Strength a character jumps with, by its sheet; none in a form, whose own Strength the sheet does not say. */

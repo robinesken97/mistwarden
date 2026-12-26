@@ -1585,6 +1585,31 @@ The **...** menu at the foot of the **Initiative** tab has three more windows in
 
 Choose **End combat** in the **...** menu beside **Next turn** and confirm with **End combat**. The order is cleared for everyone; the initiative values stay on the tokens, and the next fight starts from an empty order as you add combatants to it.
 
+### Rare Rules in a Fight
+
+- **A readied spell.** A player picks the spell with **Ready**. When its trigger happens, press **Fire** on the creature's Ready row as for any readied action. Once they use the reaction they cast the spell from the sheet, without a slot. You are told when a readied spell is lost. A creature without a sheet concentrates on the spell it holds as a character does: readying one ends its old concentration, and with the concentration the spell is lost. Mark its slot yourself.
+- **Long casting times.** In a fight a spell that takes a minute or more needs the action of ten turns a minute. With **Standard actions** on **Auto** a player cannot cast it with one action; on **Suggest**, and for you always, **Cast** asks: **Begin casting** starts it, **Cast anyway** casts the spell at once, on another creature's turn too. A casting begun as a ritual counts for the ritual only. Switch it off with **Long casting times** in the Rules tab. When the fight ends, a casting under way ends too: outside a fight the spell is simply cast.
+- **Under water.** A creature that moves by swimming, or stands in an area of water, takes half damage from fire. Water a spell made and water hidden from the players do not count. **Fire under water** in the Rules tab switches it off.
+- **Squeezing.** Give a creature in a space one size too small the **Squeezing** mark, in the list under the conditions. Its movement costs double, its attacks and Dexterity saves have disadvantage, and attacks against it have advantage. The map does not set it by itself, as it does not know how wide a gap is.
+- **Dodge** does not count against an attacker the creature cannot see, nor while it is incapacitated, grappled or restrained. When your own creature attacks out of the dark, only you are told that the Dodge would not count, and you choose the roll.
+
+The first time long casting times, fire under water or the limit on long rests acts in your campaign, a notice tells you so and where to switch it off.
+
+### One Long Rest in 24 Hours
+
+A character's sheet keeps how much of the campaign's time has passed since its last long rest. **Long rest** in **Pass time** asks you first if a character finished one too recently, and **Rest anyway** goes on. If a player takes a second one from the sheet, you are told and the rest stands. The app only knows the time you let pass, so nothing is said if you pass none. The rule holds for the normal length of rests; **One long rest a day** in the Rules tab switches it off.
+
+### Days Between Adventures
+
+**Pass time** in a 5E campaign also has **Days of downtime**. Set the days, the lifestyle and what the characters do, and the window lists what each one pays.
+
+1. **Craft an item** asks for its market value: half of it goes into materials when it is begun, and each crafter makes 5 gp of it a day. **Train a language or tool** takes 250 days at 1 gp a day. Both go on under the same name where they stopped.
+2. **Practice a profession** pays for the lifestyle, **Research** costs 1 gp a day more, and after three days of **Recuperate** the save is rolled for the player and you. What a success ends is yours to do.
+3. **Services** adds hirelings for all the days, and a spell cast for the character at your price.
+4. **Characters** says for whom. If they do different things, apply the days for one after the other and let the time pass only once, under **Afterwards**.
+
+**Apply** takes the coins. A purse that holds too little pays nothing and gets nothing. The days end with a long rest for the effects on the table; the sheets' own rests are the players'.
+
 ### A Day of Travel
 
 **Pass time**, in the tracker's **...** menu or at its foot, lets minutes or a rest pass. In a 5E campaign it also has **Travel day**, which works out a day on the road by the SRD's rules.
