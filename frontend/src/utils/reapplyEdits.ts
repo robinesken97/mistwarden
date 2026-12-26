@@ -158,6 +158,17 @@ const WORDS: ReadonlyMap<string, string> = new Map([
   ['ac', 'AC'],
   ['dc', 'DC'],
   ['xp', 'XP'],
+  // Coins as the purse writes them.
+  ...['cp', 'sp', 'ep', 'gp', 'pp'].map((coin) => [coin, coin] as const),
+]);
+
+/** Fields whose two words read badly one after the other ("HP › Current"), by their first two keys. */
+const NAMES: ReadonlyMap<string, string> = new Map([
+  ['hp.current', 'Current HP'],
+  ['hp.maximum', 'Max HP'],
+  ['hp.temporary', 'Temporary HP'],
+  ['deathSaves.successes', 'Death save successes'],
+  ['deathSaves.failures', 'Death save failures'],
 ]);
 
 /** "hitDice" → "Hit dice"; an all-capitals key such as "STR" stays as it is. */
@@ -185,9 +196,15 @@ function entryName(entry: unknown): string | null {
  * `sheet` where it has one, and by its position otherwise.
  */
 export function describePath(path: EditPath, sheet: unknown): string {
-  const parts: string[] = [];
+  const named = NAMES.get(path.slice(0, 2).join('.'));
+  const parts: string[] = named ? [named] : [];
   let node: unknown = sheet;
-  for (const segment of path) {
+  let rest = path;
+  if (named) {
+    rest = path.slice(2);
+    for (const segment of path.slice(0, 2)) node = isPlain(node) ? node[segment] : undefined;
+  }
+  for (const segment of rest) {
     if (typeof segment === 'number') {
       const entry = Array.isArray(node) ? node[segment] : undefined;
       parts.push(entryName(entry) ?? `Entry ${segment + 1}`);
