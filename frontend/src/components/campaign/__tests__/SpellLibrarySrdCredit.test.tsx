@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The SRD 5.1 credit in the Spell Library, which its CC BY 4.0 licence asks
  * for wherever the material is shown: at the foot of the library whenever it
- * may list an SRD spell, word for word, with the line saying CozyVTT changed it.
+ * may list an SRD spell, word for word, with the line saying it was changed.
  */
 
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
@@ -41,7 +42,7 @@ const CREDIT = /System Reference Document 5\.1/;
 beforeEach(() => vi.clearAllMocks());
 
 describe('the SRD credit in the Spell Library', () => {
-  it('shows while the library lists an SRD spell, with the line saying CozyVTT changed it', async () => {
+  it('shows while the library lists an SRD spell, with the line saying it was changed', async () => {
     api.listCampaignSpells.mockResolvedValue([spell({}), spell({ id: 'srd1', name: 'Fireball', source: 'srd', campaignId: null, level: 3 })]);
     api.getSpellSeedStatus.mockResolvedValue({ srdCount: 319, seedInProgress: false, canSeed: false });
     renderLibrary();

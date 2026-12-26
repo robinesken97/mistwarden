@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The migration that gives the stored game systems and the GM's role
- * CozyVTT's own names.
+ * the app's own names.
  *
  * A database is built in a schema of its own as 1.6.0 left it, by every
  * migration before this one in order, and given rows holding every old value:

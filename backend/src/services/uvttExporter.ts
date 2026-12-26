@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * uvttExporter.ts
- * Export a CozyVTT map to Universal VTT (.uvtt) format.
+ * Export a map of the app to Universal VTT (.uvtt) format.
  *
  * The UVTT format is JSON containing:
  *   - format       : version number (0.3)
@@ -10,7 +11,7 @@
  *   - portals      : door/window segments in grid-square units
  *   - lights       : light sources in grid-square units
  *
- * All CozyVTT coordinates are in pixels. We convert to grid-square units
+ * All of the app's coordinates are in pixels. We convert to grid-square units
  * by dividing by gridSizePx.
  */
 
@@ -36,7 +37,7 @@ interface UVTTLight {
   range: number;
   intensity: number;
   color: string;
-  /** Not part of the format: other tools skip it, CozyVTT reads it back. */
+  /** Not part of the format: other tools skip it, the app reads it back. */
   bright_range: number;
   /** Not part of the format: false for a light that is switched off. */
   enabled: boolean;
@@ -150,7 +151,7 @@ function mergeWallPolylines(segments: WallSegment[]): UVTTPoint[][] {
 // ── Exporter ──────────────────────────────────────────────────────────────────
 
 /**
- * Build a UVTT file buffer from CozyVTT map data.
+ * Build a UVTT file buffer from map data.
  *
  * @returns Buffer containing the JSON UVTT file content
  */
@@ -203,7 +204,7 @@ export function buildUVTT(input: UVTTExportInput): Buffer {
   // Convert light sources to UVTT format. The format has one range and an
   // intensity: range is the dim radius, and a switched-off light gets
   // intensity 0 so other tools show it dark. The bright radius and the on/off
-  // state are also written under their own keys so that CozyVTT can read them
+  // state are also written under their own keys so that the app can read them
   // back; every light is kept, on or off.
   const uvttLights: UVTTLight[] = lights.map((l) => ({
     position: {

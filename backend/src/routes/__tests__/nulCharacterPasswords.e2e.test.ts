@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * A password holding U+0000, the null character, is taken as 1.5.4 took it.
  *
@@ -18,7 +19,7 @@ jest.mock('../../services/systemSettings', () => ({
   getSystemSettings: jest.fn().mockResolvedValue({
     id: 'test-settings',
     setupCompleted: true,
-    instanceName: 'CozyVTT Test',
+    instanceName: 'Mistwarden Test',
     timezone: 'UTC',
     allowRegistration: true,
     requireAdminApproval: true,

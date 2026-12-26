@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Game Systems Validation Index
  * Exports validation schemas and helper functions
@@ -153,7 +154,7 @@ const SHEET_NAME_FIELD: Record<SupportedGameSystem, string> = {
   [GameSystem.HORROR_D100]: 'characterName',
 };
 
-/** The name field of a stored row's system; none for one CozyVTT no longer supports. */
+/** The name field of a stored row's system; none for one the app no longer supports. */
 function sheetNameField(gameSystem: GameSystem | null | undefined): string | undefined {
   return isSupportedGameSystem(gameSystem) ? SHEET_NAME_FIELD[gameSystem] : undefined;
 }

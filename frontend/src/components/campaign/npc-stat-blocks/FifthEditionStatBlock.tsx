@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * FifthEditionStatBlock
  * 5E-styled NPC stat block with the classic parchment/red-accent look,
- * adapted to fit CozyVTT's warm aesthetic.
+ * adapted to fit the app's warm aesthetic.
  */
 
 import type { ReactNode } from 'react';

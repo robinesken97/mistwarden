@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Campaign import and its preview, end to end.
  *
@@ -35,7 +36,7 @@ const IMPORT_TEMP = path.join(UPLOAD_DIR, 'temp', 'campaign-imports');
 const manifest = JSON.stringify({
   formatVersion: 1,
   exportedAt: '2026-10-06T00:00:00.000Z',
-  exportedFrom: 'CozyVTT test',
+  exportedFrom: 'Mistwarden test',
   campaignName: 'Crafted',
   gameSystem: 'FIFTH_EDITION',
   mapCount: 0,

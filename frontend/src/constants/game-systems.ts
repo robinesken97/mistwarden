@@ -100,7 +100,7 @@ export function getGameSystemLabel(
 
 /**
  * Whether `code` names a game system this build knows. A character or
- * campaign stored with the value of a system CozyVTT no longer supports
+ * campaign stored with the value of a system the app no longer supports
  * names one it does not, as can a file made on another instance.
  */
 export function isGameSystem(code: unknown): code is GameSystem {
@@ -110,7 +110,7 @@ export function isGameSystem(code: unknown): code is GameSystem {
 /**
  * Whether a character, template or campaign has a game system this build
  * knows, or none: what can be edited, used or published as a template. The
- * value of a system CozyVTT no longer supports is neither, and its sheet is
+ * value of a system the app no longer supports is neither, and its sheet is
  * shown read-only.
  */
 export function isSupportedOrNoSystem(code: unknown): boolean {

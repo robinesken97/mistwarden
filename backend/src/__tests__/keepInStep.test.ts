@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Facts recorded in more than one place, with nothing keeping them in
  * step but a comment. A comment is not a check, so these are.
@@ -733,7 +734,7 @@ describe('sight on the map', () => {
   });
 });
 
-// A map drawn in CozyVTT is made no wider or taller than the server keeps,
+// A map drawn in the app is made no wider or taller than the server keeps,
 // so its picture is never refused on Save.
 describe('the largest side a picture may have', () => {
   it('is the same file in the browser and on the server', () => {

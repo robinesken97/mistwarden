@@ -44,7 +44,7 @@ interface CampaignImportDialogProps {
 type ImportStep = 'upload' | 'preview' | 'importing' | 'done' | 'error';
 
 /**
- * A web proxy in front of CozyVTT refuses a body over its own size limit
+ * A web proxy in front of Mistwarden refuses a body over its own size limit
  * with 413 and a page of HTML, before the server has seen it, so there is no
  * message of the server's to show.
  */

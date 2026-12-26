@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * GenericStatBlock
  * System-agnostic stat block renderer used for a campaign with no game system,
- * or one CozyVTT no longer supports.
+ * or one the app no longer supports.
  * Shows all available data in a clean, neutral layout.
  */
 

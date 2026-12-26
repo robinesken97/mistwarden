@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Create New Character.
  */
@@ -89,7 +90,7 @@ describe('the game system', () => {
 });
 
 // A campaign stored with a system this build does not have, such as the
-// value of one CozyVTT no longer supports, is played as one with none.
+// value of one the app no longer supports, is played as one with none.
 describe('a campaign of a system this build does not have', () => {
   it('chooses Flexible, held, and creates a Flexible character in it', async () => {
     listCampaigns.mockResolvedValue({ campaigns: [{ id: 'camp-old', name: 'Old Campaign', gameSystem: 'SOMETHING_ELSE' }] });
