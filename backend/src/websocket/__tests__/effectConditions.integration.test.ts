@@ -21,6 +21,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { conditionsThroughSheet, coupledCharacter } from '../../utils/sheetConditions';
+import { changeInventory } from '../../services/itemGive';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { collectModifiers, deriveAttacks, readEffects, switchableStates, type Effect } from '../../utils/rules/effects';
 import { clearState } from '../initiativeState';
@@ -167,6 +168,15 @@ describe('an effect with a condition', () => {
       await end(second);
       expect([await tokenConditions(id), await marks(id)]).toEqual([[], []]);
     }
+  });
+
+  it('stays the DM\'s alone when the character is given an item', async () => {
+    const score = { score: 10, modifier: 0 };
+    await setSheet({ class: 'Fighter', level: 1, race: 'Human', proficiencyBonus: 2, stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score } });
+    const [id] = await apply([{ characterId: charA }], gives('Drow Poison', 'poisoned'), { hidden: true });
+    expect(await changeInventory(campaignId, charA, (inventory) => { inventory.push({ id: randomUUID(), name: 'Rope', quantity: 1 }); return { body: {} }; })).toMatchObject({ status: 200 });
+    expect(await sheetOf()).toMatchObject({ inventory: [{ name: 'Rope' }], conditions: ['poisoned'], hiddenConditions: ['poisoned'] });
+    await end(id);
   });
 
   it('is not taken from view by a hidden effect where it was there before', async () => {

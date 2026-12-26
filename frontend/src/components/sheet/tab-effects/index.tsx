@@ -40,7 +40,7 @@ import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { HiddenMark } from '@/components/ui/HiddenMark';
-import { conditionKey } from '@/utils/conditions';
+import { conditionKey, keptConditions } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
 import { effectLeft, timeSpan } from '@/utils/effectView';
@@ -281,7 +281,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const handHelping = hand.filter((h) => h.ring !== 'harms');
   const handAgainst = hand.filter((h) => h.ring === 'harms');
 
-  const kept = new Set((data.hiddenConditions ?? []).map(conditionKey));
+  const kept = keptConditions(data);
   const conditions = conditionRows(mods.conditions, data.conditions ?? []);
   const level = shownExhaustion(data.exhaustionLevel, mods.conditions);
   const hasWord = (names: readonly string[]) => names.some((name) => conditionKey(name) === 'exhausted');

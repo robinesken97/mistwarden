@@ -504,8 +504,6 @@ export interface FifthEditionCharacterData extends SheetChrome {
   portraitUrl?: string;
   hp?: FifthEditionHitPoints;
   conditions?: string[];
-  /** Those of `conditions` that only hidden effects give (lower case). The server's; only the DM is sent them. */
-  hiddenConditions?: string[];
   /** Exhaustion 0-6; six cumulative levels, not a yes/no condition. */
   exhaustionLevel?: number;
   /** Days without food, in halves; absent is 0. */
