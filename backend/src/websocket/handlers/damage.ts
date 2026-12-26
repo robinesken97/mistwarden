@@ -47,12 +47,12 @@ import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
 import { ackFrom, refuseRequest } from '../ack';
 import { broadcastMapData, withinCeiling } from '../shared';
-import { campaignSockets, stillInCampaign } from '../utils';
+import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
 import { sendInitiativeState } from './initiative';
 import { getState as getCombatState } from '../initiativeState';
 import type { AuthenticatedFields } from '../auth';
 import type { ChangedOnly } from '../changedOnly';
-import { SHARE_DEALT, claimShare } from '../../services/areaZones';
+import { SHARE_DEALT, claimShare, syncZones } from '../../services/areaZones';
 import { immersedAgainst } from '../../services/immersion';
 
 /** A hit's weapon from the Item Library, as `reader` may see it in the campaign: its damage type and traits. Null for an item not there for them. */
@@ -275,6 +275,8 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     return { hp, gained };
   });
   if (!healed) return null;
+  // One that was down stands again: it takes the rows of the areas it is in.
+  await bestEffort('zones after healing', async () => { await syncZones(io, campaignId, mapId); });
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   if (current?.currentMapId === mapId) {
     const map = await prisma.map.findUnique({ where: { id: mapId } });

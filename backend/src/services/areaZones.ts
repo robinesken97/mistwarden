@@ -282,10 +282,10 @@ export async function zonesAfterWalls(io: Server, campaignId: string, mapId: str
 }
 
 /** The followed creature's Charisma modifier, at least +1 (Aura of Protection): its sheet, else its stat block. */
-async function protectionBonus(campaignId: string, follow: Token | undefined): Promise<number> {
+async function protectionBonus(campaignId: string, follow: Token | undefined, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<number> {
   if (!follow) return 1;
   if (follow.characterId) {
-    const c = await prisma.character.findFirst({ where: { id: follow.characterId, campaignId }, select: { data: true, gameSystem: true } });
+    const c = await db.character.findFirst({ where: { id: follow.characterId, campaignId }, select: { data: true, gameSystem: true } });
     if (c?.gameSystem === 'FIFTH_EDITION') return Math.max(1, formulaValue({ ability: 'cha', min: 1 }, sheetAsRead(c.gameSystem, c.data)));
   }
   const score = (follow.statBlock?.abilities as Record<string, unknown> | undefined)?.cha;
@@ -429,7 +429,7 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     // shortcut: likewise a generic aura's grants, worked out on its holder's sheet as the row is made.
     for (const area of zones) {
       const unseen = unshown(byId.get(area.followTokenId ?? ''));
-      const effect = zoneEffect(area, area.effect === 'protection' ? await protectionBonus(campaignId, byId.get(area.followTokenId ?? '')) : 0, area.grant, false, unseen);
+      const effect = zoneEffect(area, area.effect === 'protection' ? await protectionBonus(campaignId, byId.get(area.followTokenId ?? ''), tx) : 0, area.grant, false, unseen);
       if (effect) effects.set(area.id, effect);
       if (area.grant?.holderHooks.length) holderEffects.set(area.id, zoneEffect(area, 0, area.grant, true, unseen)!);
     }
@@ -464,8 +464,9 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     const count = over.length ? await endRows(tx, { id: { in: over.map((r) => r.id) } }, ended) : 0;
     // A dead creature gets no new row; one it has stays until it leaves.
     const added = wanted.filter((w) => !haveKeys.has(`${w.areaId}|${targetKey(w)}`));
-    const dead = await Promise.all(added.map((w) => isDead(campaignId, byId.get(w.via)!)));
-    const entered = added.filter((_w, i) => !dead[i]);
+    const dead = new Set<string>();
+    for (const id of new Set(added.map((w) => w.via))) if (await isDead(campaignId, byId.get(id)!, tx)) dead.add(id);
+    const entered = added.filter((w) => !dead.has(w.via));
     const areaById = new Map(zones.map((a) => [a.id, a]));
     if (entered.length) {
       await tx.activeEffect.createMany({
@@ -1160,6 +1161,8 @@ export async function onAreaTurn(io: Server, campaignId: string, change: TurnCha
     forgetEndedTurn(campaignId);
     const token = map && change.next ? readTokens(map.tokens).find((t) => t.id === change.next) : undefined;
     if (!map || !token) return;
+    // The net under every way a creature stands again: whoever does takes its rows before their dice.
+    await bestEffort('zones at a turn start', async () => { await syncZones(io, campaignId, map.id); });
     // A Wall of Fire deals at a turn's end, not its start.
     const burning = new Set((await fireWallsOn(map.id, frameOf(map, map.campaign.gameSystem, map.campaign.rules))).flatMap((w) => (w.wall ? [w.wall.id] : [])));
     await dealAll(io, campaignId, map.id, token, (await damageRowsOn(campaignId, map.id, token)).filter((h) => !burning.has(h.area.id)), 'turnStart');
@@ -1254,21 +1257,6 @@ async function mayHoldFeatureAura(campaignId: string, mapId: string): Promise<bo
   return characters.some((c) => { const sheet = sheetAsRead(c.gameSystem, c.data); return featureAuras(collectModifiers({ sheet, applied: applied.get(`c:${c.id}`) }), sheet).length > 0; });
 }
 
-/**
- * A character's sheet changed: where it gives a feature aura, or one of its
- * tokens holds one, the zones of each map with its token are worked out
- * again (it fell unconscious, came to, or gained the level that widens it).
- */
-export async function aurasAfterCharacter(io: Server, campaignId: string, characterId: string, sheet: unknown): Promise<void> {
-  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
-  const holding = maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId));
-  if (holding.length === 0) return;
-  const applied = (await appliedAurasOn(prisma, campaignId, [characterId], [])).get(`c:${characterId}`) ?? [];
-  const gives = featureAuras(collectModifiers({ sheet, applied }), sheet).length > 0;
-  if (!gives && !(await radiating(campaignId, new Set(holding.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === characterId).map((t) => t.id)))))) return;
-  for (const map of holding) await syncZones(io, campaignId, map.id);
-}
-
 /** The side of creatures on these maps changed (a controller an effect gave or took, a summon let go): whom the auras reach is worked out again. */
 export async function zonesAfterSides(io: Server, campaignId: string, mapIds: Iterable<string>): Promise<void> {
   for (const mapId of mapIds) await bestEffort('zones after a changed side', async () => { await syncZones(io, campaignId, mapId); });
@@ -1280,8 +1268,11 @@ export async function zonesAfterMembers(io: Server, campaignId: string): Promise
   await zonesAfterSides(io, campaignId, shown?.currentMapId ? [shown.currentMapId] : []);
 }
 
-/** The same for a sheet marked an NPC's or a player's character anew (routes/characters.ts). */
-export async function zonesAfterMark(io: Server, campaignId: string, characterId: string): Promise<void> {
+/**
+ * The same on each map with its token, for a character whose sheet changed (its aura came, widened or ended, or it
+ * was revived and takes the rows it was refused while dead) or was marked an NPC's or a player's anew.
+ */
+export async function zonesAfterCharacter(io: Server, campaignId: string, characterId: string): Promise<void> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   await zonesAfterSides(io, campaignId, maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId)).map((m) => m.id));
 }
@@ -1351,8 +1342,7 @@ export async function aurasAfterEffects(io: Server, campaignId: string, rows: Re
 async function aurasAfterStates(io: Server, campaignId: string, rows: ReadonlyArray<Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>>): Promise<void> {
   const characterIds = [...new Set(rows.flatMap((r) => (r.targetCharacterId ? [r.targetCharacterId] : [])))];
   if (characterIds.length > 0) {
-    const characters = await prisma.character.findMany({ where: { id: { in: characterIds }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true, gameSystem: true } });
-    for (const c of characters) await aurasAfterCharacter(io, campaignId, c.id, sheetAsRead(c.gameSystem, c.data));
+    for (const id of characterIds) await zonesAfterCharacter(io, campaignId, id);
   }
   const tokenIds = new Set(rows.flatMap((r) => (r.targetTokenId ? [r.targetTokenId] : [])));
   if (tokenIds.size === 0) return;
@@ -1536,7 +1526,7 @@ export function registerAreaZoneHooks(): void {
   const moves = onTokenMoved((event) => areasAfterMove(getSocketInstance(), event));
   const changes = onCharacterUpdated((event) => {
     if (event.gameSystem !== 'FIFTH_EDITION') return;
-    void bestEffort('areas.auras', () => aurasAfterCharacter(getSocketInstance(), event.campaignId, event.characterId, sheetAsRead(event.gameSystem, event.data)));
+    void bestEffort('areas.auras', () => zonesAfterCharacter(getSocketInstance(), event.campaignId, event.characterId));
   });
   unhook = () => { moves(); changes(); };
 }
