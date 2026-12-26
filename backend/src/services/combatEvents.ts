@@ -2629,11 +2629,14 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
       await takeBackCastEffect(io, campaignId, characterId, castEffect, concentratesOn(sheet?.data, spell));
     });
   }
-  await bestEffort('combat.countered', async () => {
-    if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
-    const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));
-    if (ended) await emitCharacterUpdated(campaignId, character, { characterId, userId: character.userId, tokensChanged: false });
-  });
+  await bestEffort('combat.countered', () => endCasterConcentration(campaignId, { characterId, tokenId }, spell));
+}
+
+/** The caster stops concentrating on `spell`, where it still does: its sheet's, or its token's for a creature without one. */
+export async function endCasterConcentration(campaignId: string, { characterId, tokenId }: { characterId?: string | null; tokenId: string }, spell: { id?: string | null; name: string }): Promise<void> {
+  if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
+  const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));
+  if (ended) await emitCharacterUpdated(campaignId, character, { characterId, userId: character.userId, tokensChanged: false });
 }
 
 /** An event that waited before its roll goes on as it was asked, by who asked it, on the map as it is now. A creature that is gone takes no part; without one it needs, the event is closed with nothing rolled. */

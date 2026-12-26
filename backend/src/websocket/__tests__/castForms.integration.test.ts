@@ -79,6 +79,7 @@ const put = (list: object[]) => prisma.map.update({ where: { id: mapId }, data: 
 const setSheet = (id: string, data: object) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
 const formOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number; form?: { name: string; ownScores?: true; effectId?: string } } }).hp;
 const rows = () => prisma.activeEffect.findMany({ where: { campaignId } });
+const concentrating = async () => !!((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: unknown }).concentration;
 const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
 
 const stored = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
@@ -344,7 +345,37 @@ describe('its kin, and who else casts', () => {
     await until('the first form gone', async () => (await rows()).length === 0 && !(await formOf(friend)).form);
     expect(await pick('alice', eventId, 'brute', 'wolf')).toEqual({ ok: true });
     expect(await ask('gm', 'effect.end', { id: (await rows())[0].id })).toMatchObject({ ok: true });
-    await until('the concentration ended with the last', async () => !((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: unknown }).concentration);
+    await until('the concentration ended with the last', async () => !(await concentrating()));
+  });
+
+  it('Animal Shapes: the last one waited for is let go and no form is left, so the concentration ends', async () => {
+    await setSheet(caster, holding('Animal Shapes'));
+    const eventId = await given('Animal Shapes', ['bram', 'brute']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
+    expect(await ask('gm', 'character.hp.update', { characterId: friend, delta: -11 })).toMatchObject({ ok: true });
+    await until('the first form carried through', () => heard.gm.some(([e]) => e === 'character.form.ended'));
+    await put((await stored()).filter((t) => t.id !== 'brute'));
+    expect(await ask('alice', 'character.form.options', { cast: { eventId, tokenId: 'brute' } })).toEqual({ ok: false, error: 'It cannot take a form now' });
+    expect(await concentrating()).toBe(false);
+  });
+
+  it('Animal Shapes: one still holds its form as the last waited for is let go, and the concentration stays', async () => {
+    await setSheet(caster, holding('Animal Shapes'));
+    const eventId = await given('Animal Shapes', ['bram', 'brute']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
+    await put((await stored()).filter((t) => t.id !== 'brute'));
+    expect(await ask('alice', 'character.form.options', { cast: { eventId, tokenId: 'brute' } })).toEqual({ ok: false, error: 'It cannot take a form now' });
+    expect(await concentrating()).toBe(true);
+    expect((await formOf(friend)).form).toBeDefined();
+  });
+
+  it('Animal Shapes: a form that ran out its time ends the concentration, whoever still waits', async () => {
+    await setSheet(caster, holding('Animal Shapes'));
+    const eventId = await given('Animal Shapes', ['bram', 'brute']);
+    expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 1 } });
+    sockets.gm.emit('time.pass', { minutes: 1 }, () => undefined);
+    await until('the concentration ended with its time', async () => !(await concentrating()));
   });
 
   it('is asked for as the spell says: with its save, or on the caster alone', async () => {
@@ -568,6 +599,8 @@ describe('a creature with a stat block and no sheet', () => {
     await with_({ hp: { current: 0, max: 40, temp: 0 } });
     expect(await pick(dropped)).toEqual({ ok: false, error: 'It cannot take a form now' });
     await with_({});
+    // That ended the concentration: a new cast takes it up again, as the caster's sheet does.
+    await setSheet(caster, holding('Polymorph'));
     expect(await pick(await landed('alice', ['mage']))).toEqual({ ok: true });
     expect(await pick(await landed('alice', ['mage']))).toEqual({ ok: false, error: 'It cannot take a form now' });
     expect(await rows()).toHaveLength(1);

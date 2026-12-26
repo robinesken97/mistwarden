@@ -37,7 +37,7 @@ import { traitNamed } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
 import type { Token } from '../websocket/shared';
 // Cycles (combatEvents.ts reaches this file), used at call time only.
-import { castAgainSince, concentratesOn, creatureStillHolds, eventTokens, hitPointsOf, oneAtATime, readEvent, sendCombatEvent, sheetOf } from './combatEvents';
+import { castAgainSince, concentratesOn, creatureStillHolds, endCasterConcentration, eventTokens, hitPointsOf, oneAtATime, readEvent, sendCombatEvent, sheetOf } from './combatEvents';
 import { isStatBlockCreature, mapOfToken } from './creatureCombat';
 import { concentrationModeOf } from './creatureConcentration';
 import { seenBy } from './effects';
@@ -155,6 +155,17 @@ async function letGo(io: Server, campaignId: string, event: CombatEvent, tokenId
   const name = titleOf(event.spell!.name);
   const creature = event.targets.find((t) => t.creature.tokenId === tokenId)?.creature;
   await tellGms(campaignId, name, `${name}: ${creature?.realName ?? creature?.name ?? 'A creature'}: ${why}.`, tokenId);
+  await endIfNothingTaken(campaignId, event.id);
+}
+
+/** No target waits and the caster's concentration holds nothing, so no form was taken or is left: it ends. */
+async function endIfNothingTaken(campaignId: string, eventId: string): Promise<void> {
+  const event = await readEvent(campaignId, eventId);
+  if (!event?.actor || !event.spell || event.awaitsForm) return;
+  const concentrationOf = event.actor.characterId ?? event.actor.tokenId;
+  if ((await prisma.activeEffect.count({ where: { campaignId, concentrationOf } })) > 0) return;
+  if (concentrationModeOf((await campaignSettings(campaignId)).automation) === 'manual' || (await castAgainSince(campaignId, event))) return;
+  await endCasterConcentration(campaignId, event.actor, event.spell);
 }
 
 /** The asked cast once it is known to hold still; one that is over stops waiting. */
