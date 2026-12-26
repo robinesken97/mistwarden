@@ -458,14 +458,17 @@ export async function armorClassOf(campaignId: string, token: Token): Promise<nu
  * A target's hit points now: its sheet's, by the maximum in force and no higher than it, as the change itself counts them
  * (sheetHp.ts withinMaximum), with the form it is in (formHpOf); else its token's.
  */
-export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp'>): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
+export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp' | 'turned'>): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
   const sheet = await sheetOf(campaignId, token);
   if (sheet) {
     const bonus = (await hpMaxBonuses(prisma, campaignId, [{ id: sheet.id, gameSystem: 'FIFTH_EDITION', data: sheet.data }])).get(sheet.id)?.all ?? 0;
     const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(withinMaximum(sheet.data, bonus) as Prisma.JsonValue));
     return hp ? { hp: { current: hp.current, max: effectiveMaxHitPoints(hp.max, bonus), temp: hp.temp }, form: formHpOf(sheet.data) } : null;
   }
-  return token.hp ? { hp: token.hp, form: null } : null;
+  const { hp, turned } = token;
+  // A creature a spell turned into another: its own hit points under the form's, as a sheet's.
+  if (hp && turned?.was.hp) return { hp: { ...turned.was.hp, temp: hp.temp }, form: { current: hp.current, maximum: hp.max } };
+  return hp ? { hp, form: null } : null;
 }
 
 /** Whose rules hold at 0 hit points: a PC sheet (Character.npc false; unmarked, null: its owner a PLAYER member), or a creature the GM marked; any other is a monster. */

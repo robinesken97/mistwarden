@@ -11,7 +11,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
 
 ### Added (forms by a spell)
-- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it.
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on.
 
 ### Upgrading from 1.2.0
 

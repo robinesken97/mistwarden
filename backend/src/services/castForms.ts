@@ -5,7 +5,8 @@
  * cast is a combat event as any other: its saves, its reactions, the GM's
  * apply. What it takes hold of then waits for its new form (`awaitsForm` of the
  * applied event), which is chosen here and started through
- * services/transform.ts turnCharacter.
+ * services/transform.ts turnCharacter, or turnToken for a creature with a stat
+ * block and no sheet.
  *
  * Who chooses: the GM, or whoever controls the caster's token, for a target
  * they are sent. Never the one affected. Everyone else, and every wrong or
@@ -24,20 +25,22 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import type { CombatConsequence, CombatEvent, CombatTarget } from '../utils/rules/effects/combatEvent';
 import { formRefusal, spellRule, transformSpell, type TransformRule, type TransformSpell } from '../utils/rules/transform';
+import { parseChallengeRating } from '../utils/rules/fifthEdition';
 import { objectOf } from '../utils/rules/worldRules';
 import { mappingName } from '../utils/rules/effects/resync';
 import { toJson } from '../utils/prisma-json';
 import { traitNamed } from '../utils/creatureForms';
+import { spellcastingOf } from '../utils/creatureSpells';
 import type { Token } from '../websocket/shared';
 // Cycles (combatEvents.ts reaches this file), used at call time only.
 import { castAgainSince, concentratesOn, creatureStillHolds, eventTokens, hitPointsOf, oneAtATime, readEvent, sendCombatEvent, sheetOf } from './combatEvents';
-import { mapOfToken } from './creatureCombat';
+import { isStatBlockCreature, mapOfToken } from './creatureCombat';
 import { concentrationModeOf } from './creatureConcentration';
 import { seenBy } from './effects';
 import { tellGms } from './falls';
 import { canControlToken } from './permissions';
 import { sheetReadRule } from './sheetHp';
-import { libraryCreature, optionsFor, titleOf, turnCharacter, type FormLimit, type FormMember, type FormOption, type FormOutcome } from './transform';
+import { libraryCreature, optionsFor, titleOf, turnCharacter, turnToken, type FormLimit, type FormMember, type FormOption, type FormOutcome, type FormPlan } from './transform';
 import { campaignSettings } from './turnEconomy';
 
 export interface WaitingCast { eventId: string; tokenId: string }
@@ -57,7 +60,7 @@ export async function transformLeftOut(campaignId: string, token: Token): Promis
   return now && now.hp.current <= 0 ? 'zeroHp' : null;
 }
 
-/** Which of the targets a transforming spell takes hold of can be given a form: each sheet once, never an object. */
+/** Which of the targets a transforming spell takes hold of can be given a form: each sheet once and every creature with a stat block, never an object. */
 export async function transformable(campaignId: string, event: CombatEvent, caught: CombatTarget[]): Promise<CombatTarget[]> {
   const tokens = await eventTokens(campaignId, event);
   const sheets = new Set<string>();
@@ -66,17 +69,24 @@ export async function transformable(campaignId: string, event: CombatEvent, caug
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || objectOf(token)) continue;
     const sheet = await sheetOf(campaignId, token);
-    if (!sheet) {
-      await tellGms(campaignId, event.spell!.name, `${event.spell!.name}: ${token.name} has no character sheet to take a form: change its token by hand.`, token.id);
-    } else if (!sheets.has(sheet.id)) {
-      sheets.add(sheet.id);
+    if (!sheet && !token.statBlock) {
+      await tellGms(campaignId, event.spell!.name, `${event.spell!.name}: ${token.name} has no character sheet and no stat block to take a form: change its token by hand.`, token.id);
+    } else if (!sheet || !sheets.has(sheet.id)) {
+      if (sheet) sheets.add(sheet.id);
       out.push(target);
     }
   }
   return out;
 }
 
-interface Asked { event: CombatEvent; spell: TransformSpell; target: Token; caster: Token | null; sheet: NonNullable<Awaited<ReturnType<typeof sheetOf>>>; rule: TransformRule; /** The member reads the target's sheet whole. */ whole: boolean }
+interface Asked { event: CombatEvent; spell: TransformSpell; target: Token; caster: Token | null; mapId: string; /** Null for a creature whose stat block is on its token. */ sheet: Awaited<ReturnType<typeof sheetOf>>; rule: TransformRule; /** The member reads the target's sheet whole, or its stat block (the GM alone). */ whole: boolean }
+
+/** The spell's rule on a stat block: by its challenge rating, for a spell on its caster by the level it casts at where the block says. One without either: the GM's call. */
+function ruleOfBlock(spell: TransformSpell, statBlock: unknown, gm: boolean): TransformRule {
+  const limit = (spell.self && spellcastingOf(statBlock).casting[0]?.casterLevel) || parseChallengeRating(rec(statBlock).challengeRating as string | undefined);
+  const rule = spellRule(spell, limit ?? 0);
+  return limit === null && gm && spell.crAtMost === 'level' ? { ...rule, maxCr: null } : rule;
+}
 
 /** The waiting cast, where this member may choose its form. */
 async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | null> {
@@ -88,13 +98,15 @@ async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | n
   const caster = event.actor ? (await mapOfToken(campaignId, event.actor.tokenId))?.token ?? null : null;
   if (!canControlToken(member.role, caster?.controlledBy, member.userId)) return null;
   if (!gm && !(await seenBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId)?.tokenIds.has(cast.tokenId)) return null;
-  const target = (await mapOfToken(campaignId, cast.tokenId))?.token;
-  const sheet = target && (await sheetOf(campaignId, target));
-  if (!target || !sheet) return null;
+  const found = await mapOfToken(campaignId, cast.tokenId);
+  if (!found) return null;
+  const { mapId, token: target } = found;
+  const sheet = await sheetOf(campaignId, target);
+  if (!sheet) return isStatBlockCreature(target) ? { event, spell, target, mapId, caster, sheet: null, rule: ruleOfBlock(spell, target.statBlock, gm), whole: gm } : null;
   const { level } = rec(sheet.data);
   const reader = { userId: member.userId, role: member.role };
   const whole = gm || (await sheetReadRule(campaignId, [sheet], [reader])).whole(reader, sheet);
-  return { event, spell, target, caster, sheet, rule: spellRule(spell, typeof level === 'number' ? level : 1), whole };
+  return { event, spell, target, mapId, caster, sheet, rule: spellRule(spell, typeof level === 'number' ? level : 1), whole };
 }
 
 /** Whether the cast can still turn anyone: its caster still concentrates on it, by this cast (as services/combatEvents.ts puts on a spell's effect). */
@@ -151,18 +163,21 @@ export async function startCastForm(io: Server, member: FormMember, cast: Waitin
   return oneAtATime(cast.eventId, async () => {
     const asked = await heldCast(io, member, cast);
     if ('ok' in asked) return asked;
-    const { event, spell, target, caster, sheet, rule, whole } = asked;
+    const { event, spell, target, mapId, caster, sheet, rule, whole } = asked;
     const creature = await libraryCreature(member, creatureId);
     if (!creature) return refuse('Creature not found');
     const why = formRefusal(creature, rule);
     if (why) return refuse(whole ? why : `${creature.name} is not on the list`);
     const by = caster && (await sheetOf(member.campaignId, caster));
     const name = titleOf(event.spell!.name);
-    const done = await turnCharacter(io, member, sheet, creature, {
+    const plan: FormPlan = {
       rule, source: { kind: 'spell', name }, spellLevel: event.spell!.slotLevel ?? spell.level, hidden: event.secret,
       caster: by ? { characterId: by.id } : caster ? { tokenId: caster.id } : null,
       within: async (tx, effectId) => ((await closeWaiting(tx, event.id, [cast.tokenId], effectId)) ? null : NOT_YOURS),
-    });
+    };
+    // Dropped to 0 hit points since the cast took hold: the spell has no effect on it any more.
+    const done = spell.noEffectAtZero && (await transformLeftOut(member.campaignId, target)) === 'zeroHp' ? refuse('It has 0 hit points')
+      : sheet ? await turnCharacter(io, member, sheet, creature, plan) : await turnToken(io, member, { mapId, tokenId: target.id }, creature, plan);
     if (!done.ok) {
       if (whole) return done;
       await tellGms(member.campaignId, name, `${name}: ${target.name}: ${done.error}.`, target.id);

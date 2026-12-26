@@ -27,6 +27,10 @@
  *   new row with no clock and no concentration, with the spell's level, which
  *   Dispel Magic, End by hand and Revert end.
  *
+ * - A creature with a stat block and no sheet carries its form on its token
+ *   (`turned`, turnToken): the token is the new creature, what it was is
+ *   kept beside it and comes back by the same row, or at 0 hit points.
+ *
  * - A copy of the creature (`hp.form.creature`): a creature deleted from the
  *   library while the form runs leaves the form whole, its values read from
  *   the copy (formCreatureOf).
@@ -69,8 +73,9 @@ import { preferBookRows } from '../utils/preferBookRows';
 import { extractAssetId } from '../utils/asset-urls';
 import { canReadAsset, canReadAssetById } from './permissions';
 import { TokenSizeSchema, TokenSightRadiusSchema } from '../validators/tokens';
+import { GRID_FRAME_SELECT } from '../validators/maps';
 import { broadcastMapData } from '../websocket/shared';
-import { emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints, emitToSheetHpReaders, sheetReadRule } from './sheetHp';
@@ -85,6 +90,8 @@ import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
+// A cycle (creatureCombat.ts reaches this file), used at call time only.
+import { backFromCreature, intoCreature, isStatBlockCreature, mapOfToken, sendCreatureState } from './creatureCombat';
 import { campaignLibrary, type CampaignLibrary } from './librarySources';
 
 /** A form as the sheet keeps it in `hp.form`. */
@@ -405,10 +412,33 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   return turnCharacter(io, member, character, creature, plan);
 }
 
+/** The row of the table's effects that times a form on a sheet or a token. */
+async function writeFormRow(tx: Prisma.TransactionClient, { campaignId, userId }: FormMember, effectId: string, target: { characterId: string } | { tokenId: string }, creature: string, { rule, source, spellLevel, caster, hidden }: FormPlan): Promise<void> {
+  const effect: Effect = {
+    name: `${source.name}: ${creature}`,
+    source: { kind: source.kind, name: source.name },
+    modifiers: [],
+    ...(rule.rounds !== null && { duration: { rounds: rule.rounds } }),
+    ...(rule.concentration && { concentration: true }),
+    ...(spellLevel !== undefined && { spellLevel }),
+    form: true,
+  };
+  const by = caster ?? target;
+  const clock = getCombatState(campaignId).combatants.find((c) => ('tokenId' in by ? c.tokenId === by.tokenId : c.characterId === by.characterId))?.tokenId ?? null;
+  await tx.activeEffect.create({
+    data: {
+      id: effectId, campaignId, ...('tokenId' in target ? { targetTokenId: target.tokenId } : { targetCharacterId: target.characterId }), appliedById: userId, ...(hidden && { hidden: true }),
+      // A spell with no caster named has none: its target is not who may end it.
+      ...(caster ? ('tokenId' in caster ? { sourceTokenId: caster.tokenId } : { sourceCharacterId: caster.characterId }) : source.kind === 'feature' && 'characterId' in target && { sourceCharacterId: target.characterId }),
+      concentrationOf: rule.concentration && caster ? ('tokenId' in caster ? caster.tokenId : caster.characterId) : null, clockTokenId: clock, remainingRounds: rule.rounds, effect: effect as unknown as Prisma.InputJsonValue,
+    },
+  });
+}
+
 /** Turn `character` into `creature` as `plan` says, all of it or none. Who may is the caller's to decide. */
 export async function turnCharacter(io: Server, member: FormMember, character: { id: string }, creature: FormSubject, plan: FormPlan): Promise<FormOutcome<{ form: StoredForm; view: FormView }>> {
   const { campaignId } = member;
-  const { rule, spellLevel, caster, source } = plan;
+  const { rule, spellLevel, source } = plan;
   const chosen: FormCreature = { name: creature.name, challengeRating: creature.challengeRating, creatureType: creature.creatureType, statBlock: creature.statBlock };
   const refusal = formRefusal(chosen, rule);
   if (refusal) return refuse(refusal);
@@ -458,26 +488,7 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
       }
     }
     if (effectId) {
-      const effect: Effect = {
-        name: `${source.name}: ${creature.name}`,
-        source: { kind: source.kind, name: source.name },
-        modifiers: [],
-        ...(rule.rounds !== null && { duration: { rounds: rule.rounds } }),
-        ...(rule.concentration && { concentration: true }),
-        ...(spellLevel !== undefined && { spellLevel }),
-        form: true,
-      };
-      const combatants = getCombatState(campaignId).combatants;
-      const by = caster ?? { characterId: character.id };
-      const clock = combatants.find((c) => ('tokenId' in by ? c.tokenId === by.tokenId : c.characterId === by.characterId))?.tokenId ?? null;
-      await tx.activeEffect.create({
-        data: {
-          id: effectId, campaignId, targetCharacterId: character.id, appliedById: member.userId, ...(plan.hidden && { hidden: true }),
-          // A spell with no caster named has none: its target is not who may end it.
-          ...(caster ? ('tokenId' in caster ? { sourceTokenId: caster.tokenId } : { sourceCharacterId: caster.characterId }) : source.kind === 'feature' && { sourceCharacterId: character.id }),
-          concentrationOf: rule.concentration && caster ? ('tokenId' in caster ? caster.tokenId : caster.characterId) : null, clockTokenId: clock, remainingRounds: rule.rounds, effect: effect as unknown as Prisma.InputJsonValue,
-        },
-      });
+      await writeFormRow(tx, member, effectId, { characterId: character.id }, creature.name, plan);
     }
     const kept = formCreatureCopy({ challengeRating: creature.challengeRating, creatureType: creature.creatureType, statBlock: creature.statBlock });
     const form: StoredForm = {
@@ -498,6 +509,89 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
   await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
   return { ok: true, form: publicForm(outcome.form), view };
 }
+
+/**
+ * Turn a creature that is only a token with a stat block (services/creatureCombat.ts isStatBlockCreature) into `creature`: its
+ * stat block, hit points, size, senses and picture are the form's, what it was is kept on the token (`turned`, the GM's
+ * alone) and comes back with the end of the row that times it (endTokenForm). It keeps its name. Who may is the caller's to decide.
+ */
+export async function turnToken(io: Server, member: FormMember, { mapId, tokenId }: { mapId: string; tokenId: string }, creature: FormSubject, plan: FormPlan): Promise<FormOutcome> {
+  const { campaignId } = member;
+  const { rule, source, spellLevel } = plan;
+  const refusal = formRefusal(creature, rule);
+  if (refusal) return refuse(refusal);
+  const block = rec(creature.statBlock);
+  const size = TokenSizeSchema.safeParse(creature.size);
+  const effectId = randomUUID();
+  const written = await withMapsLocked([mapId], async (tx): Promise<FormOutcome<{ token: Token }>> => {
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } });
+    const token = readTokens(map?.tokens ?? null).find((t) => t.id === tokenId);
+    if (!map || !isStatBlockCreature(token)) return refuse('Token not found on this map');
+    if (token.turned) return refuse('The creature is in a form already: end that first');
+    const late = await plan.within?.(tx, effectId);
+    if (late) return refuse(late);
+    const { int, wis, cha } = rec(rec(token.statBlock).abilities);
+    // shortcut: of its own mind (Shapechange) only the three scores stay; its proficiencies when a stat block casts it at a table.
+    const abilities = { ...rec(block.abilities), ...((rule.ownScores || rule.mind === 'own') && { int, wis, cha }) };
+    const tokens = intoCreature(readTokens(map.tokens), tokenId, {
+      statBlock: { creatureType: creature.creatureType ?? undefined, challengeRating: creature.challengeRating ?? undefined, ...block, abilities },
+      creatureTemplateId: creature.id, formSight: formSight(block.senses, map.feetPerSquare), hpMax: Math.trunc(block.hpMax as number),
+      ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }),
+    }, { effectId, name: creature.name, source, ...(spellLevel !== undefined && { spellLevel }), ...(rule.permanentAfterFull && { permanentAfterFull: true }) }, map);
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    await writeFormRow(tx, member, effectId, { tokenId }, creature.name, plan);
+    return { ok: true, token: tokens.find((t) => t.id === tokenId)! };
+  });
+  if (!written.ok) return written;
+  await tokenChanged(io, campaignId, mapId, written.token);
+  await resendEffects(campaignId, io);
+  return { ok: true };
+}
+
+/** The map, the order and the GM's view of a creature sent again after it took a form or left one. */
+async function tokenChanged(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
+  await afterChange(io, campaignId, null, [mapId], [{ tokenId: token.id, imageUrl: token.imageUrl, size: token.size }], null);
+  if (isStatBlockCreature(token)) await sendCreatureState(io, campaignId, mapId, token);
+}
+
+/** The row `effectId` that made this token another creature has ended: it is what it was again, or stays for good where a True Polymorph ran its whole duration. */
+async function endTokenForm(io: Server, campaignId: string, tokenId: string, effectId: string, reason: FormEndReason): Promise<void> {
+  const mapId = (await mapOfToken(campaignId, tokenId))?.mapId;
+  if (!mapId) return;
+  const done = await withMapsLocked([mapId], async (tx) => {
+    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } });
+    const stored = readTokens(map?.tokens ?? null);
+    const turned = stored.find((t) => t.id === tokenId)?.turned;
+    if (!map || turned?.effectId !== effectId) return null;
+    const lasts = reason === 'duration' && turned.permanentAfterFull && !turned.permanent;
+    const tokens = lasts
+      ? stored.map((t) => (t.id === tokenId ? { ...t, turned: { ...turned, effectId: randomUUID(), permanent: true as const } } : t))
+      : backFromCreature(stored, tokenId, map);
+    const token = tokens.find((t) => t.id === tokenId)!;
+    if (lasts) await tx.activeEffect.create({ data: { id: token.turned!.effectId, campaignId, targetTokenId: tokenId, effect: lastingEffect(turned) as unknown as Prisma.InputJsonValue } });
+    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+    return { token, lasts };
+  });
+  if (!done) return;
+  if (done.lasts) await resendEffects(campaignId, io);
+  else await tokenChanged(io, campaignId, mapId, done.token);
+}
+
+/** Damage took such a form's hit points to 0 and the creature is itself again (services/creatureCombat.ts creatureBroken, by the caller, who sends the map): its row ends, the concentration with it. Never throws. */
+export async function creatureFormBroken(io: Server, campaignId: string, mapId: string, tokenId: string, effectId: string): Promise<void> {
+  await bestEffort('forms.token.zero', async () => {
+    const rows: EndedRow[] = [];
+    await endRows(prisma, { id: effectId, campaignId }, rows);
+    await resendEffects(campaignId, io);
+    const token = (await mapOfToken(campaignId, tokenId))?.token;
+    if (token) await tokenChanged(io, campaignId, mapId, token);
+    await endConcentrationOfEffects(rows);
+  });
+}
+
+/** What keeps a form that outlasted its spell: a row with no clock and no concentration, for Dispel Magic and End to reach. */
+const lastingEffect = ({ name, source, spellLevel }: Pick<StoredForm, 'name' | 'source' | 'spellLevel'>): Effect =>
+  ({ name: `${source.name}: ${name}`, source, modifiers: [], ...(spellLevel !== undefined && { spellLevel }), form: true });
 
 export const titleOf = (name: string): string => name.trim().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
@@ -545,13 +639,9 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
     const form = fresh ? formOf(fresh.data) : null;
     if (!form || (onlyRow !== undefined && form.effectId !== onlyRow) || (onlyIf && !onlyIf(fresh!.data))) return null;
     if (onlyRow !== undefined && reason === 'duration' && form.permanentAfterFull && !form.permanent) {
-      // Held its whole duration: it lasts until dispelled. A row with no clock and no concentration keeps it, for Dispel Magic and End to reach.
+      // Held its whole duration: it lasts until dispelled.
       const effectId = randomUUID();
-      const effect: Effect = {
-        name: `${form.source.name}: ${form.name}`, source: form.source, modifiers: [],
-        ...(form.spellLevel !== undefined && { spellLevel: form.spellLevel }), form: true,
-      };
-      await tx.activeEffect.create({ data: { id: effectId, campaignId, targetCharacterId: characterId, effect: effect as unknown as Prisma.InputJsonValue } });
+      await tx.activeEffect.create({ data: { id: effectId, campaignId, targetCharacterId: characterId, effect: lastingEffect(form) as unknown as Prisma.InputJsonValue } });
       const s = rec(fresh!.data);
       const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...s, hp: { ...rec(s.hp), form: { ...form, effectId, permanent: true } } }) } });
       return { form, updated, permanent: true as const };
@@ -719,12 +809,13 @@ async function afterChange(
  * duration's end, which a True Polymorph outlasts. Called from
  * clearEffectConditions; never throws.
  */
-export async function endFormsOfRows(io: Server, rows: ReadonlyArray<{ id: string; campaignId: string; targetCharacterId: string | null; effect: unknown; remainingRounds?: number | null }>): Promise<void> {
+export async function endFormsOfRows(io: Server, rows: ReadonlyArray<{ id: string; campaignId: string; targetCharacterId: string | null; targetTokenId: string | null; effect: unknown; remainingRounds?: number | null }>): Promise<void> {
   for (const row of rows) {
-    if (!isFormRow(row) || !row.targetCharacterId) continue;
+    if (!isFormRow(row)) continue;
     try {
       const reason: FormEndReason = typeof row.remainingRounds === 'number' && row.remainingRounds <= 0 ? 'duration' : 'ended';
-      await endForm(io, row.campaignId, row.targetCharacterId, reason, row.id);
+      if (row.targetCharacterId) await endForm(io, row.campaignId, row.targetCharacterId, reason, row.id);
+      else if (row.targetTokenId) await endTokenForm(io, row.campaignId, row.targetTokenId, row.id, reason);
     } catch (err) {
       logger.warn('a form did not end with its effect', { err, campaignId: row.campaignId, effectId: row.id });
     }

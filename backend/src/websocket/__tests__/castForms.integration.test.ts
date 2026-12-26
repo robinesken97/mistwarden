@@ -7,12 +7,21 @@
  */
 
 import { randomUUID } from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
-import { createTestUser } from '../../__tests__/helpers/db';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { readZip } from '../../__tests__/helpers/zipFixtures';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { toJson } from '../../utils/prisma-json';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { endConcentrationOf } from '../../services/concentration';
+import { prepareCampaignExport } from '../../services/campaignExporter';
+import type { Token } from '../shared';
 import { clearState } from '../initiativeState';
 
 jest.setTimeout(40000);
@@ -323,5 +332,163 @@ describe('its kin, and who else casts', () => {
   it.each(['auto', 'manual'])('effects %s: the form still waits to be chosen', async (effects) => {
     await automation({ damage: 'suggest', effects, concentration: 'auto' });
     expect(waits('gm', await landed('alice', ['bram']))).toEqual(['bram']);
+  });
+});
+
+describe('a creature with a stat block and no sheet', () => {
+  type Stored = Token & { hp: { current: number; max: number; temp: number } };
+  const mage = async (map = mapId): Promise<Stored> => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: map } })).tokens).find((t) => t.name === 'Mage') as Stored;
+  const with_ = (over: object) => put(tokens().map((t) => (t.id === 'mage' ? { ...t, statBlock: { ...block, challengeRating: '3' }, ...over } : t)));
+  /** The mage turned by Aldra's spell. */
+  const turned = async (creature: keyof typeof beasts = 'bear', name = 'Polymorph') => {
+    await setSheet(caster, holding(name));
+    const eventId = await landed('alice', ['mage'], { spell: { name, slotLevel: 9 } });
+    expect(waits('alice', eventId)).toEqual(['mage']);
+    expect(await ask('alice', 'character.form.start', { cast: { eventId, tokenId: 'mage' }, creatureId: beasts[creature].id })).toEqual({ ok: true });
+    return eventId;
+  };
+  const isItself = (t: Stored, current: number) => {
+    expect(t).toMatchObject({ statBlock: { ac: 13, challengeRating: '3' }, hp: { current, max: 40 }, size: { width: 1, height: 1 }, imageUrl: '' });
+    expect(t).not.toHaveProperty('turned');
+    expect(t).not.toHaveProperty('formSight');
+  };
+  const signedIn = async (who: Who = 'gm') => {
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `castform-${who}-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    return agent;
+  };
+  const hit = (amount: number) => ask('gm', 'token.damage', { mapId, tokenId: 'mage', parts: [{ amount, type: 'slashing' }] });
+
+  it('takes the form on its token and is itself again when the caster ends it', async () => {
+    await prisma.creatureTemplate.update({ where: { id: beasts.bear.id }, data: { size: { width: 2, height: 2 }, imageUrl: '/api/assets/tokens/bear.png', statBlock: { ac: 12, hpMax: 34, speed: '40 ft.', senses: 'darkvision 60 ft.', abilities: { str: 19, dex: 10, con: 16, int: 2, wis: 13, cha: 7 }, actions: [] } } });
+    await with_({ hp: { current: 25, max: 40, temp: 0 } });
+    await turned();
+    const now = await mage();
+    expect(now).toMatchObject({ name: 'Mage', statBlock: { ac: 12, speed: '40 ft.', abilities: { int: 2 } }, hp: { current: 34, max: 34, temp: 0 }, size: { width: 2, height: 2 }, imageUrl: '/api/assets/tokens/bear.png', creatureTemplateId: beasts.bear.id, turned: { name: beasts.bear.name } });
+    expect(now.formSight).toBeTruthy();
+    const [row] = await rows();
+    expect(row).toMatchObject({ targetTokenId: 'mage', targetCharacterId: null, sourceCharacterId: caster, concentrationOf: caster, remainingRounds: 600 });
+    expect(await ask('bob', 'effect.end', { id: row.id })).toMatchObject({ ok: false });
+    expect(await ask('alice', 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    isItself(await mage(), 25);
+  });
+
+  it('is limited by its challenge rating, which a player is not told, nor what it was or has left', async () => {
+    await with_({ statBlock: { ...block, challengeRating: '2' }, hp: { current: 23, max: 47, temp: 0 }, nameHidden: true });
+    const eventId = await landed('alice', ['mage']);
+    const target = { eventId, tokenId: 'mage' };
+    const options = await ask('alice', 'character.form.options', { cast: target });
+    expect(options.options!.map((o) => o.id)).toContain(beasts.wolf.id);
+    expect(options.options!.map((o) => o.id)).not.toContain(beasts.bear.id);
+    expect(options.limit).not.toHaveProperty('maxCr');
+    expect((await ask('gm', 'character.form.options', { cast: target })).limit).toMatchObject({ maxCr: 2 });
+    expect((await ask('alice', 'character.form.start', { cast: target, creatureId: beasts.bear.id })).error).not.toMatch(/challenge|\d\b.*at most|rating/i);
+    expect(await ask('alice', 'character.form.start', { cast: target, creatureId: beasts.wolf.id })).toEqual({ ok: true });
+    await until('the map told', () => heard.bob.some(([e]) => e === 'map.changed'));
+    for (const who of ['alice', 'bob'] as const) {
+      const text = JSON.stringify(heard[who]);
+      expect(text).not.toMatch(/"turned"|"statBlock"|"was"|creatureTemplateId|:47\b/);
+      expect(text).not.toContain(`Polymorph: ${beasts.wolf.name}`);
+    }
+    expect(JSON.stringify(heard.gm)).toContain('"turned"');
+    const read = await (await signedIn('alice')).get(`/api/campaigns/${campaignId}/maps/${mapId}`).expect(200);
+    expect(JSON.stringify(read.body)).toContain('"mage"');
+    expect(JSON.stringify(read.body)).not.toMatch(/"turned"|"statBlock"|creatureTemplateId|:47\b/);
+  });
+
+  it('at 0 hit points of the form the rest goes over, the row and the concentration end', async () => {
+    await with_({});
+    await turned('wolf');
+    expect(await hit(4)).toMatchObject({ ok: true });
+    expect((await mage()).hp.current).toBe(7);
+    expect(await hit(12)).toMatchObject({ ok: true });
+    isItself(await mage(), 35);
+    await until('the row gone', async () => (await rows()).length === 0);
+    await until('the concentration ended', async () => !((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: unknown }).concentration);
+  });
+
+  it('the temporary hit points go first, and it goes on concentrating with the save its whole damage owes', async () => {
+    await with_({ creatureState: { concentration: { spell: 'Bless', startedAt: '2026-12-18T10:00:00.000Z' } } });
+    await turned('wolf');
+    const now = await mage();
+    expect(now.creatureState).toMatchObject({ concentration: { spell: 'Bless' } });
+    await put([...readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === 'mage' ? { ...t, hp: { current: 11, max: 11, temp: 5 } } : t))]);
+    expect(await hit(15)).toMatchObject({ ok: true });
+    expect((await mage()).turned).toBeDefined();
+    await automation({ damage: 'suggest', effects: 'suggest', concentration: 'suggest' });
+    expect(await hit(30)).toMatchObject({ ok: true });
+    isItself(await mage(), 11);
+    expect(JSON.stringify((await mage()).creatureState)).toMatch(/"dc":15\b/);
+  });
+
+  it('the DM lowering its hit points by hand to nothing ends the form too', async () => {
+    const agent = await signedIn();
+    for (const [change, left] of [[{ hpChange: { delta: -16 } }, 35], [{ hpChange: { current: 0 } }, 40], [{ hp: { current: 0, max: 11, temp: 0 } }, 40]] as const) {
+      await with_({});
+      await turned('wolf');
+      await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/mage`).send(change).expect(200);
+      isItself(await mage(), left);
+      expect(await rows()).toHaveLength(0);
+    }
+  });
+
+  it('ends with the concentration', async () => {
+    await with_({});
+    await turned('wolf');
+    await endConcentrationOf(campaignId, { characterId: caster }, () => true);
+    isItself(await mage(), 40);
+  });
+
+  it('ends after its hour, a True Polymorph lasts', async () => {
+    await with_({});
+    await turned('wolf');
+    const expire = async () => { await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 1 } }); sockets.gm.emit('time.pass', { minutes: 1 }, () => undefined); };
+    await expire();
+    await until('its end', async () => !(await mage()).turned);
+    isItself(await mage(), 40);
+    await turned('dragon', 'True Polymorph');
+    await expire();
+    await until('the lasting row', async () => (await rows()).some((r) => r.remainingRounds === null));
+    expect((await mage()).turned).toMatchObject({ permanent: true, effectId: (await rows())[0].id });
+    expect(await ask('gm', 'effect.end', { id: (await rows())[0].id })).toMatchObject({ ok: true });
+    isItself(await mage(), 40);
+  });
+
+  it('cannot take a second form, nor one at 0 hit points since the cast', async () => {
+    const pick = (eventId: string) => ask('alice', 'character.form.start', { cast: { eventId, tokenId: 'mage' }, creatureId: beasts.wolf.id });
+    await with_({});
+    const dropped = await landed('alice', ['mage']);
+    await with_({ hp: { current: 0, max: 40, temp: 0 } });
+    expect(await pick(dropped)).toEqual({ ok: false, error: 'It cannot take a form now' });
+    await with_({});
+    expect(await pick(await landed('alice', ['mage']))).toEqual({ ok: true });
+    expect(await pick(await landed('alice', ['mage']))).toEqual({ ok: false, error: 'It cannot take a form now' });
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it('goes on to another map and ends there', async () => {
+    await with_({});
+    await turned();
+    const { id: next } = await prisma.map.create({ data: { campaignId, name: 'Cellar', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } });
+    await (await signedIn()).post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/move`).send({ tokenIds: ['mage'], targetMapId: next }).expect(200);
+    expect((await mage(next)).turned).toBeDefined();
+    expect(await ask('gm', 'effect.end', { id: (await rows())[0].id })).toMatchObject({ ok: true });
+    isItself(await mage(next), 40);
+    await prisma.map.delete({ where: { id: next } });
+  });
+
+  it('a copy of the map and the export of the campaign hold it as itself', async () => {
+    await with_({});
+    await turned();
+    const { body } = await (await signedIn()).post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({}).expect(201);
+    isItself(await mage((body.map ?? body).id), 40);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'castforms-')), 'export.mistwarden');
+    await (await prepareCampaignExport(campaignId, { userId: ids.gm, isAdmin: false }, { includeAudio: false })).writeTo(fs.createWriteStream(file));
+    const all = (await readZip(file)).map((entry) => entry.data.toString()).join('\n');
+    fs.rmSync(path.dirname(file), { recursive: true });
+    expect(all).toContain('"Mage"');
+    expect(all).not.toContain('"turned"');
+    expect(all).not.toMatch(/"hpMax": ?34[^]*"name": ?"Mage"|"max": ?34/);
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
   });
 });
