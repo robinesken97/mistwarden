@@ -370,6 +370,10 @@ describe('a wide window', () => {
     await user.click(choice);
     turned(choice);
     expect(choice).toBeChecked();
+    // Wide, Cancel and Done stack in the sheet's one foot, under what it asks, not over it.
+    turn(1180);
+    expect(document.querySelector('[data-prepare-bar]')!.parentElement).toHaveAttribute('data-tab-foot');
+    turn(820);
 
     // One picked tab for both forms.
     turn(1180);
@@ -381,7 +385,7 @@ describe('a wide window', () => {
   }, 20_000);
 
   it('is one page under its tabs: the head leaves one line behind, and each tab keeps its place', async () => {
-    screenOf(1440);
+    const turn = screenOf(1440);
     server(sheet());
     const user = userEvent.setup();
     renderPage();
@@ -393,6 +397,12 @@ describe('a wide window', () => {
     const line = () => page.firstElementChild!;
     const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
 
+    // Wide, the reaction stands above the action list (the fold takes the list first); in the panel's form below it.
+    const order = () => [...document.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions');
+    expect(order()).toEqual(['Reactions', 'Actions']);
+    turn(820);
+    expect(order()).toEqual(['Actions', 'Reactions']);
+    turn(1440);
     scroll(40);
     expect(line()).toBeEmptyDOMElement();
     scroll(300);
@@ -402,6 +412,33 @@ describe('a wide window', () => {
     expect(top).toBe(100);
     await user.click(screen.getByRole('tab', { name: /^Sheet/ }));
     expect(top).toBe(300);
+    // Turned to the panel's form and back: no thin line over the full head.
+    turn(820);
+    turn(1440);
+    expect(line()).toBeEmptyDOMElement();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a group head in a column of the wide page', () => {
+  it('drops its chip\'s kind word only where the chip would stand on a second line', async () => {
+    screenOf(1440);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(16);
+    let under = 28;
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.group-word > :last-child:not(:first-child)') ? under : 0;
+    });
+    server(sheet({ featuresAndTraits: [{ name: 'Luck', description: 'A charm.' }] }));
+    const view = renderPage();
+    const head = () => screen.getByRole('heading', { name: /Other/ }).closest('.group-head')!;
+    await screen.findByText('Hit Dice');
+    expect(head()).toHaveAttribute('data-short');
+    view.unmount();
+    under = 0;
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(head()).not.toHaveAttribute('data-short');
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 });

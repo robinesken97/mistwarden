@@ -40,6 +40,8 @@ export default function SheetFrame({ wide, column, tail, head, shrunk, foot, hea
   const frame = useRef<HTMLDivElement | null>(null);
   const headBox = useRef<HTMLDivElement>(null);
   const [gone, setGone] = useState(false);
+  // The panel's form has no thin line: a page turned back to wide starts at its full head.
+  if (!wide && gone) setGone(false);
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(frame, 'y');
   // A turn keeps the focus: what holds it comes into sight in its new place.
   useEffect(() => {
@@ -61,11 +63,11 @@ export default function SheetFrame({ wide, column, tail, head, shrunk, foot, hea
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps -- only a picked tab moves the page
   return (
     <div ref={fadeRef} {...(wide && { onScroll, 'data-sheet-wide': '' })}
-      className={wide ? cn('h-full min-h-0 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', !gone && scrollFade(more, { axis: 'y' })) : 'contents'}>
+      className={wide ? cn('h-full min-h-0 scroll-pt-32 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', !gone && scrollFade(more, { axis: 'y' })) : 'contents'}>
       {wide && <div className="sticky top-0 z-30 h-0">{gone && <div className="border-b border-hairline bg-surface">{shrunk(() => frame.current!.scrollTo({ top: 0, behavior: 'smooth' }))}</div>}</div>}
       <div ref={headBox} className="contents">{head}</div>
       <div className={wide ? 'sticky top-15 z-20' : 'contents'}>{headTabs}</div>
-      <div {...scroller} className={wide ? 'px-6 pb-2' : scroller.className}>
+      <div {...scroller} className={wide ? 'px-6 pb-4' : scroller.className}>
         {column ? (
           <>
             {COLUMN.flatMap((id) => tabs.filter((t) => t.id === id)).map(({ id, label, icon }) => (
@@ -89,8 +91,10 @@ export default function SheetFrame({ wide, column, tail, head, shrunk, foot, hea
  */
 export function useTabFoot(root: HTMLElement | null): HTMLElement | null {
   const [foot, setFoot] = useState<HTMLElement | null>(null);
-  // In one column the buttons stay under their own block.
+  // In one column the buttons stay under their own block, on the wide page in the sheet's one foot, under its questions.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- every draw on purpose; the same element again changes nothing
-  useLayoutEffect(() => setFoot(root?.closest<HTMLElement>('[data-sheet-block]') ?? root?.closest('[role=tabpanel]')?.parentElement ?? null));
+  useLayoutEffect(() => setFoot(root?.closest<HTMLElement>('[data-sheet-block]')
+    ?? root?.closest('[data-sheet-wide]')?.querySelector<HTMLElement>(':scope > * > [data-tab-foot]')
+    ?? root?.closest('[role=tabpanel]')?.parentElement ?? null));
   return foot;
 }

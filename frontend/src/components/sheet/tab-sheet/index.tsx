@@ -20,7 +20,7 @@ import Senses from './Senses';
 import Skills from './Skills';
 
 /** Columns with different jobs, a hairline between them (rules 7). */
-const COLUMN = 'min-w-0 border-hairline px-6 first:pl-0 last:pr-0 not-first:border-l';
+const COLUMN = 'min-w-0 border-hairline not-first:-ml-6 not-first:border-l not-first:pl-6';
 
 const SheetTab: FC<TabProps> = (props) => {
   const wide = !!props.props.wide;
@@ -37,11 +37,14 @@ const SheetTab: FC<TabProps> = (props) => {
     <div data-sheet-col={wide ? 'wide' : 'flat'} className={wide ? cn(COLUMN, className) : 'contents'}>{children}</div>
   );
   return (
-    <div className={wide ? cn('grid [&>*>.row-group:first-child>.group-head]:[--sub-air:0rem]!', many ? 'grid-cols-2' : four ? 'grid-cols-[1.15fr_1fr_2fr]' : 'grid-cols-3') : 'contents'}>
+    // Equal columns 48 px apart, the line in the middle of the gap; 24 px under the tabs, the first heads' ink 28.
+    <div className={wide ? cn('mt-6 grid gap-x-12 [&>*>.row-group:first-child>.group-head]:[--sub-air:1.5rem]!', many ? 'grid-cols-2' : four ? 'grid-cols-4' : 'grid-cols-3') : 'contents'}>
       {box(<>
         <Attacks {...props} />
+        {/* On the wide page above the Actions: what runs under the fold there is that list, not the reaction. */}
+        {wide && !reactionsNext && reactions}
         <Actions {...props} />
-        {!reactionsNext && reactions}
+        {!wide && reactions}
       </>)}
       {box(<>
         {reactionsNext && reactions}
@@ -59,8 +62,8 @@ const SheetTab: FC<TabProps> = (props) => {
         {!column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
       </>, cn(
         // Its groups run across: each of the first line is a column's top, as the first of the others.
-        many && 'col-span-full! grid grid-cols-3 items-start gap-x-6 border-l-0! pl-0! [&>.row-group:nth-child(-n+3)>.group-head]:[--sub-air:0rem]!',
-        !many && four && 'grid grid-cols-2 items-start content-start gap-x-6 [&>.row-group:nth-child(2)>.group-head]:[--sub-air:0rem]!',
+        many && 'col-span-full! ml-0! grid grid-cols-3 [&>[data-rest]]:col-start-3 items-start gap-x-12 border-l-0! pl-0! [&>.row-group:nth-child(-n+3)>.group-head]:[--sub-air:0rem]!',
+        !many && four && 'col-span-2 grid grid-cols-2 [&>[data-rest]]:col-start-2 items-start content-start gap-x-12 [&>.row-group:nth-child(2)>.group-head]:[--sub-air:1.5rem]!',
       ))}
     </div>
   );

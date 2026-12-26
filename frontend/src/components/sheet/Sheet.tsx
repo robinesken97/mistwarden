@@ -56,9 +56,12 @@ const FACT_ICON: Record<Exclude<HeadStat['id'], 'climb'>, LucideIcon> = { ac: Sh
 const RING_TONE = { concentration: 'concentration', harms: 'harm', helps: 'plain', plain: 'plain' } as const;
 /** As many state rings as fit beside the name; more are counted in a "+N". */
 const RINGS_SHOWN = 3;
-/** The wide band's left side: name and hit points in one row, the facts under them, beside them from 1400 px. */
-const BAND_LEFT = 'grid min-w-0 content-center grid-cols-[minmax(0,1fr)_12rem] items-center gap-x-6 gap-y-3 pr-6 min-[1400px]:grid-cols-[minmax(0,1fr)_11rem_15rem] min-[1400px]:[&_[data-head-name]>.parts-line]:col-span-1 [&>*]:col-span-full [&>:first-child]:col-span-1 [&>:first-child]:col-start-1 [&>:first-child]:row-start-1';
-const BAND_FACTS = '[&>[data-head-facts]]:mt-0 min-[1400px]:col-span-1! min-[1400px]:col-start-3 min-[1400px]:row-start-1';
+/** The wide band's left side: name and hit points in one row, the facts under them, beside them from 1440 px. */
+// The name's grid gets a third track: the "..." stands right after the name and the type line has the whole column.
+const BAND_LEFT = 'grid min-w-0 content-center grid-cols-[minmax(0,1fr)_12rem] items-center gap-x-6 gap-y-3 pr-6 min-[1440px]:grid-cols-[minmax(0,1fr)_10rem_18rem] min-[1440px]:gap-x-4 [&>*]:col-span-full [&>:first-child]:col-span-1 [&>:first-child]:col-start-1 [&>:first-child]:row-start-1 '
+  + '[&_[data-head-name]]:grid-cols-[minmax(0,max-content)_auto_minmax(0,1fr)] [&_[data-head-name]>.parts-line]:col-span-full! [&_[data-head-slot]]:row-span-1!';
+// A fact's mark (the pencil beside a changed AC) hangs outside its column: its room is added, the gaps then look equal.
+const BAND_FACTS = '[&>[data-head-facts]]:mt-0 [&_[data-head-facts]>:has(.left-full)]:mr-2! min-[1440px]:col-span-1! min-[1440px]:col-start-3 min-[1440px]:row-start-1';
 
 interface Props extends SheetProps {
   /** A dev page's sample tabs in place of the real ones. */
@@ -202,6 +205,8 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const foot = <div className="sticky bottom-0 z-10 shrink-0 empty:hidden">
     <FootStrips props={props} core={core} roll={sheetRoll} />
     <TargetBar props={props} core={core} />
+    {/* The wide page: a tab's own buttons stack here, under the sheet's questions, instead of over them. */}
+    {wide && <div data-tab-foot="" />}
   </div>;
   const bodyOf = (tabId: SheetTabId) => {
     const Body = content?.[tabId] ?? TABS[tabId];

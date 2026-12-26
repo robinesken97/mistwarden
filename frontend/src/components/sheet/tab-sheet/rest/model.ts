@@ -103,7 +103,8 @@ export interface SenseView {
 }
 
 /** One sheet box's text as the row's parts, split at commas and lines outside brackets. */
-const split = (text: string): string[] => text.split(/[,\n](?![^(]*\))/).map(listEntry).filter(Boolean);
+const split = (text: string): string[] => text.split(/[,\n](?![^(]*\))/).map(listEntry).filter(Boolean)
+  .map((part) => part.charAt(0).toUpperCase() + part.slice(1));
 
 export function senseView(core: SheetCore, rollRules: SheetProps['rollRules']): SenseView {
   const { data } = core;
