@@ -960,7 +960,8 @@ async function dealAll(io: Server, campaignId: string, mapId: string, token: Tok
 /** After a token moved: its areas follow it, the zones are worked out again, and a zone with dice it entered on its way meets it. */
 export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
   // Most maps hold no area: a move there costs one count, no lock, unless a feature aura may be on it.
-  if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0 && !(await mayHoldFeatureAura(event.campaignId, event.mapId))) return;
+  if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0
+    && (await featureAuraMaps(event.campaignId, await prisma.map.findMany({ where: { id: event.mapId, campaignId: event.campaignId }, select: { id: true, tokens: true } }))).size === 0) return;
   const movers = event.group ?? [event.tokenId];
   for (const id of movers) await followToken(event.campaignId, event.mapId, id, event.groupFrom?.get(id) ?? (id === event.tokenId ? event.from : undefined));
   await bestEffort('area.path', () => pathDamage(io, event));
@@ -1243,18 +1244,20 @@ export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & {
   };
 }
 
-/** Whether a feature aura may be on the map: a row of one there, an effect in force that gives one on a token there, or a bound character whose sheet gives one. */
-async function mayHoldFeatureAura(campaignId: string, mapId: string): Promise<boolean> {
+/** The maps a feature aura may be on: a row of one there, an effect in force that gives one on a token there, or a bound character whose sheet gives one. */
+async function featureAuraMaps(campaignId: string, maps: ReadonlyArray<{ id: string; tokens: Prisma.JsonValue }>): Promise<Set<string>> {
   const rows = await prisma.activeEffect.findMany({ where: areaRowsWhere(campaignId), select: { effect: true } });
-  if (rows.some((r) => sourceArea(r)?.startsWith(featureAuraId(mapId, '', '').slice(0, -1)))) return true;
-  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
-  const tokens = readTokens(map?.tokens);
-  const bound = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
-  const applied = await appliedAurasOn(prisma, campaignId, bound, tokens.map((t) => t.id));
-  if ([...applied.values()].flat().some(effectGivesAura)) return true;
-  if (bound.length === 0) return false;
-  const characters = await prisma.character.findMany({ where: { id: { in: bound }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true, gameSystem: true } });
-  return characters.some((c) => { const sheet = sheetAsRead(c.gameSystem, c.data); return featureAuras(collectModifiers({ sheet, applied: applied.get(`c:${c.id}`) }), sheet).length > 0; });
+  const on = maps.map((m) => {
+    const tokens = readTokens(m.tokens);
+    return { id: m.id, tokens: tokens.map((t) => t.id), bound: tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])) };
+  });
+  const bound = [...new Set(on.flatMap((m) => m.bound))];
+  const applied = await appliedAurasOn(prisma, campaignId, bound, on.flatMap((m) => m.tokens));
+  const characters = bound.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: bound }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true, gameSystem: true } });
+  const sheetGives = new Set(characters.filter((c) => { const sheet = sheetAsRead(c.gameSystem, c.data); return featureAuras(collectModifiers({ sheet, applied: applied.get(`c:${c.id}`) }), sheet).length > 0; }).map((c) => c.id));
+  const given = (key: string) => !!applied.get(key)?.some(effectGivesAura);
+  return new Set(on.filter((m) => rows.some((r) => sourceArea(r)?.startsWith(featureAuraId(m.id, '', '').slice(0, -1)))
+    || m.tokens.some((id) => given(`t:${id}`)) || m.bound.some((id) => given(`c:${id}`) || sheetGives.has(id))).map((m) => m.id));
 }
 
 /** The side of creatures on these maps changed (a controller an effect gave or took, a summon let go): whom the auras reach is worked out again. */
@@ -1273,8 +1276,12 @@ export async function zonesAfterMembers(io: Server, campaignId: string): Promise
  * was revived and takes the rows it was refused while dead) or was marked an NPC's or a player's anew.
  */
 export async function zonesAfterCharacter(io: Server, campaignId: string, characterId: string): Promise<void> {
-  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
-  await zonesAfterSides(io, campaignId, maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId)).map((m) => m.id));
+  const maps = (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } }))
+    .filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId));
+  if (maps.length === 0) return;
+  // A sheet changes often and a party stands on many maps: only where an area lies or an aura is or was.
+  const areas = await prisma.mapArea.findMany({ where: { mapId: { in: maps.map((m) => m.id) }, kind: 'area' }, select: { mapId: true } });
+  await zonesAfterSides(io, campaignId, new Set([...areas.map((a) => a.mapId), ...(await featureAuraMaps(campaignId, maps))]));
 }
 
 /** Tokens were hidden or shown (routes/maps.ts, fogChange.ts): the rows of the auras they hold are named for them (zoneEffect). */

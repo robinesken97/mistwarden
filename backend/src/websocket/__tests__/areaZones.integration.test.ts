@@ -33,7 +33,8 @@ import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule } from '../../services/areaZones';
+import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule, zonesAfterCharacter } from '../../services/areaZones';
+import * as mapTokens from '../../utils/mapTokens';
 import { NO_COVER, tokensSentTo } from '../../utils/spirit-layer';
 import { onTurnChange } from '../../services/effectClock';
 import { healToken } from '../handlers/damage';
@@ -203,6 +204,23 @@ describe('entering and leaving a zone', () => {
     await sleep(QUIET_MS);
     expect(await goblinHp()).toBe(0);
     expect((await rowsOf({ tokenId: goblin })).filter((r) => JSON.stringify(r.effect).includes('"restrained"'))).toEqual([]);
+  });
+
+  it('works out a sheet change only on the maps with an area or an aura', async () => {
+    const tokens = [tok(`brann-${runId}`, 2, 2, { characterId: paladinChar, type: 'player' })];
+    const bare = (await prisma.map.create({ data: { campaignId, name: 'Road', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(tokens) } })).id;
+    const locked = jest.spyOn(mapTokens, 'withMapsLocked');
+    try {
+      await zonesAfterCharacter(server.io, campaignId, paladinChar);
+      expect(locked).not.toHaveBeenCalled();
+      await place(gm, { effect: 'slowed', anchorX: 500, anchorY: 500 });
+      locked.mockClear();
+      await zonesAfterCharacter(server.io, campaignId, paladinChar);
+      expect(locked.mock.calls.map(([maps]) => maps)).toEqual([[mapId]]);
+    } finally {
+      locked.mockRestore();
+      await prisma.map.delete({ where: { id: bare } });
+    }
   });
 
   it('refuses an area source in effect.apply', async () => {
