@@ -142,9 +142,14 @@ export interface CreatureUpdateRequest {
   legendaryMax?: number | null;
   resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
   daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
+  /** Its spell slots of a level, and the uses of a spell of "x/day" (`key`: the spell's name). */
+  slot?: { level: number } & ({ used: number } | { step: 1 | -1 });
+  spell?: { key: string } & ({ used: number } | { step: 1 | -1 });
   clearDamage?: true;
   /** A form its Shapechanger trait names; null for its true one. */
   form?: string | null;
+  /** Its concentration, sent alone: begun or ended by hand (with all it holds up), or the oldest save it owes rolled by the server or taken off. */
+  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss' };
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 

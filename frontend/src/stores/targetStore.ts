@@ -43,6 +43,8 @@ export interface TargetChoice {
   self: boolean;
   /** What the button after a refusal that allows it says; a spell's by default. */
   anywayWord?: string;
+  /** What the button that leaves the choice says; "Without target" by default. */
+  withoutWord?: string;
   /** Only where a d20 is rolled: the mode the segments start at. */
   mode?: RollMode;
   send: (targets: string[], area?: AreaSpec, how?: SendHow) => Promise<Sent>;

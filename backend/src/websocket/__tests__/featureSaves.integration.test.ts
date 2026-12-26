@@ -343,6 +343,39 @@ describe('Intimidating Presence', () => {
     expect(JSON.stringify([heard.player, heard.other])).not.toContain('Safe from');
   });
 
+  it.each(['suggest', 'auto'])('that succeeded is refused by the name it had, and a player is not told whose another token is (effects %s)', async (effects) => {
+    await automation({ effects });
+    const bound = (id: string, x: number, more: Extra = {}) => tok(id, x, 5, { characterId: friendId, hp: null, statBlock: null, nameHidden: true, ...more });
+    const wise = (await prisma.character.findUniqueOrThrow({ where: { id: friendId } })).data as Extra;
+    await prisma.character.update({ where: { id: friendId }, data: { data: toJson({ ...wise, saves: undefined, stats: { ...(wise.stats as Extra), wisdom: { score: 30, modifier: PASSES } } }) } });
+    // Every d20 shows a 20, so each save is made.
+    jest.spyOn(Math, 'random').mockReturnValue(0.999);
+    try {
+      await place(bound('cloak', 6), bound('mask', 7));
+      const first = await frighten('cloak');
+      expect((await eventOf(first)).targets[0].outcome).toBe('success');
+      if (effects === 'auto') expect((await ask('combat.apply', { eventId: first.eventId }, 'gm')).ok).toBe(true);
+      expect((await frighten('cloak')).error).toMatch(/succeeded against/);
+      heard.gm = [];
+      const second = await frighten('mask');
+      await barrier();
+      expect([second.ok, second.warning]).toEqual([true, undefined]);
+      const told = (who: Who) => JSON.stringify(heard[who]).includes('named another way');
+      expect([told('gm'), told('player'), told('other')]).toEqual([true, false, false]);
+      // Used on it by both names now, each is refused.
+      if (effects === 'auto') await ask('combat.apply', { eventId: second.eventId }, 'gm');
+      expect([(await frighten('cloak')).ok, (await frighten('mask')).ok]).toEqual([false, false]);
+      // Tokens that name their sheet to the player hide nothing.
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.combatEvent.deleteMany({ where: { campaignId } });
+      await place(bound('cloak', 6, { nameHidden: false }), bound('mask', 7, { nameHidden: false }));
+      await frighten('cloak');
+      expect((await frighten('mask')).error).toMatch(/succeeded against/);
+    } finally {
+      await prisma.character.update({ where: { id: friendId }, data: { data: toJson(wise) } });
+    }
+  });
+
   it('refuses a player past 30 feet and an unseen creature as one that is not there; the DM is told', async () => {
     await place(tok('wolf', 12), tok('lurker', 6, 5, { visible: false }));
     expect((await frighten()).error).toMatch(/35 feet away/);

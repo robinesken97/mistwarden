@@ -101,14 +101,11 @@ describe('under water', () => {
 });
 
 describe('unseen', () => {
-  it('lists a target in magical darkness, and an attacker in it', () => {
-    open({ areas: [{ effect: 'magicalDarkness', anchorX: 525 }], orcAt: 10, weapon: 'Longbow', attack: LONGBOW });
+  // SRD 5.1: whoever stands in it sees nothing, out of it either, so the two cancel.
+  it.each([['the target', 525], ['the attacker', undefined]])('lists both reasons with %s in magical darkness, and rolls normally', (_who, anchorX) => {
+    open({ areas: [{ effect: 'magicalDarkness', ...(anchorX && { anchorX }) }], orcAt: 10, weapon: 'Longbow', attack: LONGBOW });
     expect(pills()).toHaveTextContent('Target unseen');
-    expect(screen.getByRole('radio', { name: 'Disadvantage' })).toBeChecked();
-    cleanup();
-    forgetHeldTargets();
-    open({ areas: [{ effect: 'magicalDarkness' }], orcAt: 10, weapon: 'Longbow', attack: LONGBOW });
     expect(pills()).toHaveTextContent('Unseen by the target');
-    expect(screen.getByRole('radio', { name: 'Advantage' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Normal' })).toBeChecked();
   });
 });

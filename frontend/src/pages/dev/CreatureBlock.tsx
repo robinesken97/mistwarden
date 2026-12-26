@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 // Dev page: a creature's stat block card with SRD 5.1 creatures, the content of nacht/skizzen/karte and statblock-5.
-//   /dev/creature?c=bandit|dragon|vampire&form=mist&fight=1&tab=Info|Effects&spent=1&sketch=1
+//   /dev/creature?c=bandit|dragon|vampire|mage|oni&form=mist&fight=1&tab=Info|Effects&spent=1&sketch=1
 //   &aim=choice|result: on a map, its first attack pressed (result: at the Cleric too), the bar at the block's foot
 import { useEffect, useState } from 'react';
 import { GameSystem, TokenDisposition, TokenType, type Token } from '@/types';
@@ -79,6 +79,56 @@ function vampireView() {
   return { recharge: [], daily: [], legendary: null, legendaryResistance: null, multiattack: null, form: { current, options: [{ name: 'bat', size: 'Tiny' }, { name: 'mist', size: 'Medium' }], noActions: current === 'mist', unusable } };
 }
 
+// The casters (SRD 5.1): slots per level (Mage) and "x/day" spells (Oni).
+type Dice = Partial<{ attackType: string; damage: string; higherLevel: string; saveAbility: string; concentration: boolean; castingTime: string; projectiles: number; projectilesPerSlot: number; area: { shape: 'cone'; sizeFt: number } }>;
+const spell = (name: string, level: number, school: string, range: string, duration: string, over: Dice = {}) =>
+  ({ id: name.toLowerCase(), name, level, school, range, duration, castingTime: '1 action', components: 'V, S', ...over });
+const SPELLS = [
+  spell('Fire Bolt', 0, 'Evocation', '120 feet', 'Instantaneous', { attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' }),
+  spell('Light', 0, 'Evocation', 'Touch', '1 hour'), spell('Mage Hand', 0, 'Conjuration', '30 feet', '1 minute'), spell('Prestidigitation', 0, 'Transmutation', '10 feet', 'Up to 1 hour'),
+  spell('Detect Magic', 1, 'Divination', 'Self', 'Up to 10 minutes', { concentration: true }), spell('Mage Armor', 1, 'Abjuration', 'Touch', '8 hours'),
+  spell('Magic Missile', 1, 'Evocation', '120 feet', 'Instantaneous', { damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 }), spell('Shield', 1, 'Abjuration', 'Self', '1 round', { castingTime: '1 reaction' }),
+  spell('Misty Step', 2, 'Conjuration', 'Self', 'Instantaneous', { castingTime: '1 bonus action' }),
+  spell('Suggestion', 2, 'Enchantment', '30 feet', 'Up to 8 hours', { saveAbility: 'wisdom', concentration: true }),
+  spell('Counterspell', 3, 'Abjuration', '60 feet', 'Instantaneous', { castingTime: '1 reaction' }),
+  spell('Fireball', 3, 'Evocation', '150 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '8d6 fire' }), spell('Fly', 3, 'Transmutation', 'Touch', 'Up to 10 minutes', { concentration: true }),
+  spell('Greater Invisibility', 4, 'Illusion', 'Touch', 'Up to 1 minute', { concentration: true }), spell('Ice Storm', 4, 'Evocation', '300 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '2d8 bludgeoning;4d6 cold' }),
+  spell('Cone of Cold', 5, 'Evocation', 'Self', 'Instantaneous', { saveAbility: 'constitution', damage: '8d8 cold', area: { shape: 'cone', sizeFt: 60 } }),
+  spell('Darkness', 2, 'Evocation', '60 feet', 'Up to 10 minutes', { concentration: true }), spell('Invisibility', 2, 'Illusion', 'Touch', 'Up to 1 hour', { concentration: true }),
+  spell('Charm Person', 1, 'Enchantment', '30 feet', '1 hour', { saveAbility: 'wisdom' }), spell('Gaseous Form', 3, 'Transmutation', 'Touch', 'Up to 1 hour', { concentration: true }),
+  spell('Sleep', 1, 'Enchantment', '90 feet', '1 minute'),
+];
+api.listCampaignSpells = async () => SPELLS as never;
+api.getCampaignSpell = async (_c, id) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'You make a ranged spell attack against one creature.' }) as never;
+
+const named = (names: string) => names.split(', ').map((name) => ({ name }));
+const slots = (level: number, max: number, left: number, names: string) => ({ level, spells: named(names), slots: level ? { max, used: max - left, left } : null });
+const MAGE = {
+  creatureType: 'Medium humanoid (any race)', challengeRating: '6', alignment: 'Any alignment', xp: 2300,
+  ac: 12, speed: '30 ft.', hpMax: 40, hitDice: '9d8', abilities: { str: 9, dex: 14, con: 11, int: 17, wis: 12, cha: 11 }, savingThrows: { int: 6, wis: 4 },
+  traits: [{ name: 'Spellcasting', description: 'The mage is a 9th-level spellcaster. Its spellcasting ability is Intelligence (spell save DC 14, +6 to hit with spell attacks).' }],
+  actions: [{ name: 'Dagger', description: 'Melee or Ranged Weapon Attack: +5 to hit, reach 5 ft. or range 20/60 ft., one target. Hit: 4 (1d4 + 2) piercing damage.' }],
+};
+const ONI = {
+  creatureType: 'Large giant', challengeRating: '7', alignment: 'Lawful evil', xp: 2900,
+  ac: 16, speed: '30 ft., fly 30 ft.', hpMax: 110, hitDice: '13d10+39', abilities: { str: 19, dex: 11, con: 16, int: 14, wis: 12, cha: 15 },
+  traits: [{ name: 'Innate Spellcasting', description: 'The oni\'s innate spellcasting ability is Charisma (spell save DC 13). The oni can innately cast the following spells, requiring no material components.' }],
+  actions: [{ name: 'Glaive', description: 'Melee Weapon Attack: +7 to hit, reach 10 ft., one target. Hit: 15 (2d10 + 4) slashing damage.' }],
+};
+const used = { slots: {} as Record<number, number>, spells: {} as Record<string, number> };
+const casterViews = () => {
+  const spent = !!QUERY.get('spent');
+  if (QUERY.get('c') === 'oni') {
+    const perDay = ['charm person', 'cone of cold', 'gaseous form', 'sleep'].map((name, i) => { const taken = used.spells[name] ?? (spent && i === 1 ? 1 : 0); return { name, max: 1, used: taken, left: 1 - taken }; });
+    return [{ trait: 'Innate Spellcasting', innate: true, ability: 'cha', saveDc: 13, attackBonus: null, casterLevel: null, atWill: named('darkness, invisibility'), levels: [], perDay }];
+  }
+  const levels = [
+    slots(0, 0, 0, 'fire bolt, light, mage hand, prestidigitation'), slots(1, 4, spent ? 3 : 4, 'detect magic, mage armor, magic missile, shield'),
+    slots(2, 3, 3, 'misty step, suggestion'), slots(3, 3, spent ? 1 : 3, 'counterspell, fireball, fly'), slots(4, 3, 3, 'greater invisibility, ice storm'), slots(5, 1, spent ? 0 : 1, 'cone of cold'),
+  ].map((l) => (l.slots ? { ...l, slots: { ...l.slots, left: l.slots.left - (used.slots[l.level] ?? 0), used: l.slots.used + (used.slots[l.level] ?? 0) } } : l));
+  return [{ trait: 'Spellcasting', innate: false, ability: 'int', saveDc: 14, attackBonus: 6, casterLevel: 9, atWill: [], levels, perDay: [] }];
+};
+
 /** For the overlay: what the sketch statblock-5 draws, without lair and region, its Tail Attack with the Tail's numbers, its Wing Attack with none. */
 const SKETCH_DRAGON = {
   ...DRAGON, lairActions: [], regionalEffects: [],
@@ -90,6 +140,7 @@ const SKETCH_DRAGON = {
 function dragonView() {
   const spent = !!QUERY.get('spent');
   if (QUERY.get('c') === 'vampire') return vampireView();
+  if (QUERY.get('c') === 'mage' || QUERY.get('c') === 'oni') return { recharge: [], daily: [], legendary: null, legendaryResistance: null, multiattack: null, spellcasting: casterViews() };
   if (QUERY.get('c') !== 'dragon') return { recharge: [], daily: [], legendary: null, legendaryResistance: null, multiattack: null };
   return {
     recharge: [{ list: 'actions', name: 'Acid Breath (Recharge 5-6)', key: 'Acid Breath', recharge: { min: 5 }, ready: !spent }],
@@ -111,13 +162,14 @@ export default function CreatureBlock() {
   useState(() => {
     const dragon = QUERY.get('c') === 'dragon';
     const vampire = QUERY.get('c') === 'vampire';
-    const t: Token = token('c', vampire ? 'Vampire' : dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
-      statBlock: (dragon ? (QUERY.get('sketch') ? SKETCH_DRAGON : DRAGON) : vampire ? VAMPIRE : BANDIT) as unknown as NonNullable<Token['statBlock']>,
+    const caster = QUERY.get('c') === 'mage' ? { name: 'Mage', block: MAGE } : QUERY.get('c') === 'oni' ? { name: 'Oni', block: ONI } : null;
+    const t: Token = token('c', caster ? caster.name : vampire ? 'Vampire' : dragon ? 'Adult Black Dragon' : 'Bandit', TokenType.NPC, TokenDisposition.HOSTILE, {
+      statBlock: (caster ? caster.block : dragon ? (QUERY.get('sketch') ? SKETCH_DRAGON : DRAGON) : vampire ? VAMPIRE : BANDIT) as unknown as NonNullable<Token['statBlock']>,
       creatureTemplateId: 'srd',
-      hp: dragon ? { current: 119, max: 195, temp: 0 } : vampire ? { current: 96, max: 144, temp: 0 } : { current: 11, max: 11, temp: 0 },
+      hp: caster ? { current: caster.block.hpMax, max: caster.block.hpMax, temp: 0 } : dragon ? { current: 119, max: 195, temp: 0 } : vampire ? { current: 96, max: 144, temp: 0 } : { current: 11, max: 11, temp: 0 },
     });
     const cleric: Token = token('pc', 'Cleric', TokenType.PLAYER, TokenDisposition.FRIENDLY, { position: { x: t.position.x + t.size.width, y: t.position.y } });
-    useGameStore.setState({ tokens: AIM ? { c: t, pc: cleric } : { c: t }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
+    useGameStore.setState({ tokens: AIM ? { c: t, pc: cleric } : { c: t }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', mapId: 'map', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
     useStatBlockCards.setState({ slots: 2, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
     return null;
   });
@@ -142,7 +194,11 @@ export default function CreatureBlock() {
   return (
     <ToastProvider>
       <CampaignContext.Provider value={CAMPAIGN}>
-      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, requestCombat: async () => ({ ok: true, eventId: 'e1' }), getCreature: async () => ({ ok: true, creature: dragonView() }) }, joinedEpoch: 0 } as never}>
+      <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, requestCombat: async () => ({ ok: true, eventId: 'e1' }), getCreature: async () => ({ ok: true, creature: dragonView() }), updateCreature: async (change: { slot?: { level: number; step: 1 | -1 }; spell?: { key: string; step: 1 | -1 } }) => {
+        if (change.slot) used.slots[change.slot.level] = (used.slots[change.slot.level] ?? 0) + change.slot.step;
+        if (change.spell) used.spells[change.spell.key] = (used.spells[change.spell.key] ?? (QUERY.get('spent') && change.spell.key === 'cone of cold' ? 1 : 0)) + change.spell.step;
+        return { ok: true, creature: dragonView() };
+      } }, joinedEpoch: 0 } as never}>
         <div className="relative h-screen overflow-hidden bg-canvas">
           <StatBlockCards phone={!wide} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={noop} />
           {AIM && <CreatureBar />}

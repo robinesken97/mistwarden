@@ -34,7 +34,7 @@ export function FeatureSymbol({ name, group, fallback }: { name: string; group: 
 
 const MARKS = { bonus: 'Bonus action', reaction: 'Reaction' } as const;
 
-function Mark({ slot }: { slot: keyof typeof MARKS }) {
+export function Mark({ slot }: { slot: keyof typeof MARKS }) {
   return <span role="img" aria-label={MARKS[slot]}><Ico><TurnSymbol slot={slot} size={16} /></Ico></span>;
 }
 
@@ -71,7 +71,7 @@ function Row({ feature: f, fallback }: { feature: PrintFeature; fallback?: strin
   );
 }
 
-function Legend({ marks }: { marks: Array<'bonus' | 'reaction'> }) {
+export function MarkLegend({ marks }: { marks: Array<'bonus' | 'reaction'> }) {
   if (marks.length === 0) return null;
   return <p className="pp-marks pp-marks-left" aria-hidden="true">{marks.map((slot) => <span key={slot}><Mark slot={slot} />{MARKS[slot]}</span>)}</p>;
 }
@@ -88,7 +88,7 @@ export function featureLists({ own, other }: { own: PrintFeature[]; other: Print
     items: rows.map((f) => <Row key={f.index} feature={f} fallback={fallback} />),
   }));
   const marks = [...new Set([...own, ...other].flatMap((f) => (f.mark ? [f.mark] : [])))];
-  return lists.length ? { lists, tail: <Legend marks={marks} /> } : null;
+  return lists.length ? { lists, tail: <MarkLegend marks={marks} /> } : null;
 }
 
 /**

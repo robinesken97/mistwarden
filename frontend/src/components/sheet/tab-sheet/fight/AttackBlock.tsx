@@ -54,7 +54,7 @@ import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
   PLUS, attackLine, bonusOf, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderSameAsBelow, riderFact, riderSpends, riderState, twoHanded,
-  HELD, type DamageLine, weaponRoll,
+  HELD, type DamageLine, weaponInput, weaponRoll,
 } from './model';
 
 export type Pick_ = RiderPicks[0][string][number];
@@ -311,14 +311,8 @@ export default function AttackBlock(p: AttackBlockProps) {
     // What takes a slot is asked at the hit, picked in the row or not: a miss costs none.
     const asksKind = targetId !== null && !creatureTypeWord(there.targetType) ? noSlot : undefined;
     const extra = addedFor(there.targetType).filter((a) => a.name !== atHit?.name && a.name !== asksKind?.name && (!a.pick.spend || settled(a.name)));
-    const line = firstLine;
     return {
-      attack: {
-        name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: effective,
-        ...(line && { damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || undefined, hands: twoHanded(attack, derived, line.label) ? 2 as const : 1 as const }),
-        properties: derived?.properties ?? weapon?.properties, ability: derived?.ability,
-        additionalDamage: attack.additionalDamage, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
-      },
+      attack: weaponInput(attack, derived, effective),
       options: {
         item: p.item, options: onOffers, on: Object.fromEntries(effective.map((r) => [r.name, isOn(r)])),
         added: extra.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })),

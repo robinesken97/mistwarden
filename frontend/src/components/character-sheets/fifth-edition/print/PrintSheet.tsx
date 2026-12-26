@@ -12,29 +12,27 @@ import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { Ability, Circles, Damage, FactIcon, Ico, Parts, PrintPicture, symbolType } from './PrintSymbol';
+import { actionLists } from './PrintActions';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { innateEntries } from '../components/SpellcastingBlock';
 import { joinSections, PrintPages, section } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
-import { Flow } from './PrintFlow';
+import { chunks, Flow } from './PrintFlow';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
-import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
+import { WEAPON_FACTS } from '@/components/ui/TermParts';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
-import DiceTerm from '@/components/ui/DiceTerm';
 import { DieIcon } from '@/components/ui/DieButton';
 import ElementIcon from '@/components/ui/ElementIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { conditionState } from '@/utils/tokenStates';
-import { diceExpressionProblem } from '@/utils/diceExpression';
 import { groupFeatures } from '@/utils/featureGroups';
 import { hitDieSize } from '@/utils/hitDice';
 import { classPicture, classSymbol, itemSymbol } from '@/utils/libraryRowContent';
-import { readDamageType } from '@/utils/rules/effects/res';
 import type { ItemSummary } from '@/types/items';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -76,27 +74,6 @@ const ABILITIES = [
   ['CHA', 'charisma'],
 ] as const;
 
-/** The dice as the app writes them, the damage type's symbol behind them; on paper its word stays, a tooltip does not print. */
-/** The type whose symbol says it all behind the dice; undefined where the word has to stand: a damage typed as words, or a type of the table's own. */
-const symbolType = (roll?: string, type?: string) => (roll && diceExpressionProblem(roll) === null ? readDamageType(type) ?? undefined : undefined);
-
-function Damage({ roll, type }: { roll?: string; type?: string }) {
-  const dice = !!roll && diceExpressionProblem(roll) === null;
-  return (
-    <span className={dice || !roll ? 'pp-one' : undefined}>
-      {/* A damage typed as words ("1d8 (1d10 two-handed)") prints as it stands, and may break. */}
-      {roll && (dice ? <DiceTerm groups={[{ expression: roll, type: readDamageType(type) }]} size={12} tap={false} /> : roll)}
-      {type && !symbolType(roll, type) && <>{roll && ' '}{type}</>}
-    </span>
-  );
-}
-
-/** A weapon property's symbol, the app's own (ui/TermParts WEAPON_FACTS). */
-function FactIcon({ word }: { word: string }) {
-  const icon = weaponFactIcon(word);
-  return typeof icon === 'string' ? <PrintPicture src={icon} /> : icon ? <Ico>{createElement(icon)}</Ico> : null;
-}
-
 /** An attack as its row prints it: properties that are a bare word are symbols beside the name (named under the table), a note that lists only such words too; a thrown distance takes the 5 ft's place. */
 function printedAttack(attack: AttackRow) {
   const { distance, properties } = attackFacts(attack.range, attack.properties);
@@ -117,16 +94,6 @@ const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency:
 
 const TRAITS = [['traits', 'Traits', Smile], ['ideals', 'Ideals', Scale], ['bonds', 'Bonds', Link], ['flaws', 'Flaws', HeartCrack]] as const;
 
-/** Whole paragraphs gathered up to about a third of a page each. */
-function chunks(text: string): string[] {
-  return text.trim().split(/\n{2,}/).reduce<string[]>((done, part) => {
-    const last = done[done.length - 1];
-    if (last !== undefined && last.length + part.length < 2500) done[done.length - 1] = `${last}\n\n${part}`;
-    else done.push(part);
-    return done;
-  }, []);
-}
-
 /** One row per class's hit dice, from three classes on one per die size, the largest first. */
 function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ die: string; max: number; of?: string }> {
   const rows = (data.hitDice ?? []).map((hd) => ({ die: hd.die ?? hd.total ?? '', max: hitDiceMaximum(hd) ?? hd.remaining, of: hd.class }));
@@ -137,7 +104,7 @@ function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ 
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], art = true, paper = 'a4', spells }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
+export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
@@ -418,8 +385,9 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
   // A long backstory in pieces of whole paragraphs, so that each holds on a page.
   const framed = (story: string) => chunks(story).map((chunk, i) => <div key={i} className="pp-box print-keep pp-md"><Flow text={chunk} always={story.length >= 600} /></div>);
   const later = joinSections([
+    { blocks: [actionLists(data, { extraAttack: perAction > 1, twoWeapon: mods.some(({ modifier: m }) => m.kind === 'offhandAbility'), grappleSave, casts: casting.blocks.length > 0, speed: Number.parseInt(String(fifthEditionSpeed(data, undefined, mods).value ?? data.speed), 10) || undefined })], heads: new Map() },
     section('features', 'Features & Traits', featureText),
-    equipmentSection(character, linked),
+    equipmentSection(character, linked, itemTexts),
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [
       <div key="traits" className="pp-quad print-keep">

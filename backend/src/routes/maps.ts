@@ -19,7 +19,10 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
-import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, rescaledForm } from '../services/creatureCombat';
+import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
+import { endConcentrationOf } from '../services/concentration';
+import { creatureHurt } from '../services/creatureConcentration';
+import { withSaveOwed } from '../utils/creatureState';
 import { droppedToZero } from '../services/featureKill';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
@@ -1721,6 +1724,9 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
     await clearEffectConditions(ended);
+    await bestEffort('map deleted: concentration', async () => {
+      for (const t of readTokens(map.tokens)) if (t.creatureState?.concentration) await endConcentrationOf(campaignId, { tokenId: t.id }, ({ token }) => !token);
+    });
     // Its areas went with it: what a creature held only while inside one, or while it lasted, ends.
     await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
@@ -1908,7 +1914,11 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       // The copy's tokens have ids of their own, in the same order: an area follows the copy of its token, or nobody.
       const sourceTokens = readTokens(source.tokens);
       const copyOf = new Map(tokens.map((t, i) => [sourceTokens[i]?.id, t.id]));
-      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({ ...areaStored(rest), mapId: map.id, followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
+      await tx.mapArea.createMany({ data: areas.map(({ id: _id, mapId: _mapId, ...rest }) => ({
+        ...areaStored(rest), mapId: map.id,
+        // A creature's concentration stays with the creature it was copied from (copiedTokens); its end must not reach into the copy.
+        concentrationOf: rest.concentrationOf && copyOf.has(rest.concentrationOf) ? null : rest.concentrationOf,
+        followTokenId: (rest.followTokenId && copyOf.get(rest.followTokenId)) || null })) });
       return { done: placed };
     });
     if (!('done' in copied)) return sendRefusal(res, copied);
@@ -2677,7 +2687,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
       ? await sheetHpReaders(getSocketInstance(), campaignId, existingToken.characterId).catch(() => new Set<string>())
       : new Set<string>();
-    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null; atZero: boolean; formEnded: boolean }>> => {
+    const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow & { campaign: TimeOfDay }; sheet: Character | null; moves: ReturnType<typeof changedPositions>; hpBefore: number | null; atZero: boolean; formEnded: boolean; /** A concentration save. */ owes: boolean }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, ...GRID_FRAME_SELECT } });
       const tokens = readTokens(fresh.tokens);
       const index = tokens.findIndex((t) => t.id === tokenId);
@@ -2811,9 +2821,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
       if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t) : t)));
-      const token = next.find((t) => t.id === tokenId)!;
+      // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
+      const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
+      next = next.map((t) => (t.id === tokenId ? token : t));
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
-      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true } };
+      return { done: { token, map, sheet, moves: changedPositions(before, next), hpBefore, atZero: atZero !== null, formEnded: atZero?.ended === true, owes } };
     }).catch((err: unknown) => {
       if (err instanceof PastSpeed) return { status: 409, error: 'Conflict', message: err.message };
       releaseMove(reserved);
@@ -2823,7 +2835,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const door = 'door' in written ? written.door : undefined;
       return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
     }
-    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore, atZero, formEnded } = written.done;
+    const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore, atZero, formEnded, owes } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
@@ -2861,6 +2873,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Judged against the hit points as they were under the lock, not as this route first read them.
     const hpAfter = updatedToken.hp && typeof updatedToken.hp.current === 'number' ? updatedToken.hp.current + (updatedToken.hp.temp || 0) : null;
     if (hpBefore !== null && hpAfter !== null && hpAfter < hpBefore) await controlSavesOnDamage(campaignId, { tokenId });
+    if (owes) void bestEffort('concentration save', () => creatureHurt(getSocketInstance(), campaignId, mapId, tokenId));
+    // Without a stat block it is no creature that concentrates.
+    if (updatedToken.creatureState?.concentration && !isStatBlockCreature(updatedToken)) {
+      await bestEffort('concentration without a stat block', async () => { await endConcentrationOf(campaignId, { tokenId }, () => true); });
+    }
     // Conditions or hit points that leave it incapacitated end its concentration and its grapples (services/bindingConditions.ts); a character's token goes through its sheet above.
     if (shapes.value.conditions || (hpAfter !== null && hpAfter <= 0 && hpAfter !== hpBefore)) await settleIncapacitated(campaignId, { tokenId });
 
@@ -3070,6 +3087,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
     await clearEffectConditions(ended);
+    await bestEffort('concentration of a deleted token', async () => { await endConcentrationOf(campaignId, { tokenId }, ({ token }) => !token); });
     // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).
     await bestEffort('zones after a token was deleted', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 

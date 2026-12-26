@@ -13,7 +13,7 @@
  * builder's step frame.
  */
 
-import { forwardRef, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import { forwardRef, Fragment, useMemo, useState, type ComponentProps, type ComponentType, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -142,7 +142,7 @@ function Stepper({ label, heading = label, value, start, min, max, onChange }: {
   const from = value ?? start;
   const step = (by: number) => { setDraft(null); onChange(from === undefined ? min : Math.min(max, Math.max(min, from + by))); };
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col items-center gap-3">
       <div className={cn(TRIM, 'text-sm font-semibold text-ink')}>{heading}</div>
       <div className="flex items-center gap-2">
         <Button type="button" variant="soft" iconOnly aria-label={`Lower ${label.toLowerCase()}`} disabled={from === undefined || from <= min} onClick={() => step(-1)}>
@@ -171,7 +171,7 @@ interface Gain { key: string; icon: LabelIcon; label: ReactNode; was?: ReactNode
 /** What the level gives, a row each: symbol, name, the new figure in one column and the old one before it where it changes. */
 function Gains({ rows }: { rows: Gain[] }) {
   return (
-    <div data-row-air="" className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-3">
+    <div data-row-air="" className="flex flex-col divide-y divide-hairline [.group-head+&]:-mt-3 [.group-note+&]:-mt-3">
       {rows.map(({ key, icon: Icon, label, was, now, lilac }) => (
         <div key={key} className="flex items-center gap-3 py-3">
           {/* A slot 18 px tall, about a symbol's ink, so every row has 12 px above and below what one sees. A die takes its size as `size`. */}
@@ -442,7 +442,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         phoneSheet
         panelClassName="max-w-[58.75rem] border-float-edge bg-surface px-u16 pb-u16 pt-u8 sm:pt-u16 sm:rounded-2xl"
       >
-        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked ?? 'Loading the class library...'}</p>
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked ?? 'Loading the class library.'}</p>
       </Modal>
     );
   }
@@ -457,7 +457,6 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         index={current1}
         marks={steps.map((id, i) => (i >= current1 ? undefined : skipped.has(id) ? 'skipped' as const : 'done' as const))}
         facts={[name, `Level ${sheet.level} → ${nextLevel}`, classRow ? `${classRow.name} ${classLevel}` : 'Class']}
-        phoneFact={2}
         // Back only: a step ahead is reached through Next, which holds what a step requires.
         onStep={(i) => { if (i < current1) go(i - current1); }}
         backOnly
@@ -733,14 +732,14 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
           subclassOptions.length > 0 ? (
             <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
               <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
-                <option value="">Choose...</option>
+                <option value="">Choose</option>
                 {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
               </Select>
             </EditorField>
-          ) : <p className={PROSE}>The library has no subclass for this class; write it on the sheet afterwards.</p>
+          ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
         )}
         <RowGroup title={`Level ${preview.classLevel}`} icon={Star}>
-          {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features; the subclass may add some.</p> : (
+          {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features. The subclass may add some.</p> : (
             <BlockRows>
               {[...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((f) => (
                 <Row key={f} lead={<ClassRing name={selected.name} plain />} title={f}
@@ -757,10 +756,10 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
                   lead={ring(prereqMet(need) ? Check : X)} />
               ))}
             </BlockRows>
-            <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these; this campaign ignores them.'}</p>
+            <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}</p>
           </RowGroup>
         )}
-        {!detail && <p className={PROSE}>Loading the class...</p>}
+        {!detail && <p className={PROSE}>Loading the class.</p>}
       </aside>
     ) : undefined}>
       {held.length > 0 && <RowGroup title="Your class" icon={Shield}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
@@ -790,12 +789,11 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, r
   const tile = (on: boolean) => cn('relative flex flex-col items-center gap-4 rounded-xl bg-fill p-4 text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-ink-muted',
     on ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand)_50%,transparent)]' : 'enabled:hover:bg-fill-on');
   const mark = <Check className="absolute top-3 right-3 size-5 text-brand-ink" aria-hidden="true" />;
-  const face = 'mt-auto flex h-[1.875rem] items-center gap-1.5'; // mt-auto: the two dice share a line when one title wraps.
+  const face = (on: boolean) => cn('mt-auto flex h-[1.875rem] items-center gap-1.5', on ? '[&>*]:!text-brand-ink' : '[&>*]:!text-ink'); // mt-auto: the two dice share a line when one title wraps.
   const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
   return (
     <StepColumns halves aside={(
-      <RowGroup title="What you gain" icon={Heart}>
-        {gained !== undefined && <p className={cn(PROSE, 'mb-3')}>Current hit points rise by {gained} too.</p>}
+      <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? `Current hit points rise by ${gained} too.` : undefined}>
         <Gains rows={[
           { key: 'die', icon: dieIcon(die), label: 'Hit die', now: `d${die}` },
           { key: 'con', icon: ABILITY_ICONS.constitution, label: 'CON modifier', now: signed(con) },
@@ -804,19 +802,17 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, r
         ]} />
       </RowGroup>
     )}>
-      <RowGroup title="Your hit die" icon={Dices}>
-        <p className={PROSE}>Constitution is added either way.</p>
-        {rule === 'rerollOnes' && ways.roll && <p className={cn(PROSE, 'mt-3')}>Roll at the table or here. A 1 is rolled once more.</p>}
-        <div className="grid grid-cols-2 gap-3 pt-6">
+      <RowGroup title="Your hit die" icon={Dices} note={rule === 'rerollOnes' && ways.roll ? 'Constitution is added either way. Roll at the table or here. A 1 is rolled once more.' : 'Constitution is added either way.'}>
+        <div className="grid grid-cols-2 gap-3">
           {/* A rule that leaves only the roll takes the first one; a click after it is no second try. */}
           <button type="button" aria-pressed={mode === 'roll'} disabled={!ways.roll} className={tile(mode === 'roll')} onClick={shown && !ways.average ? undefined : rollDie}>
             <span className={TRIM}>Roll d{die}</span>
-            {!ways.roll ? closed : <span className={face}>{shown ? <><RolledDie faces={die} value={roll} size={30} trim="y" />{roll}</> : <DieIcon face={die as DieFace} size={30} />}</span>}
+            {!ways.roll ? closed : <span className={face(mode === 'roll')}>{shown ? <><RolledDie faces={die} value={roll} size={30} trim="y" />{roll}</> : <DieIcon face={die as DieFace} size={30} />}</span>}
             {mode === 'roll' && mark}
           </button>
           <button type="button" aria-pressed={mode === 'average'} disabled={!ways.average} className={tile(mode === 'average')} onClick={() => onMode('average')}>
             <span className={TRIM}>Take the average</span>
-            {!ways.average ? closed : <span className={face}><DieIcon face={die as DieFace} size={30} />{averageHitDie(die)}</span>}
+            {!ways.average ? closed : <span className={face(mode === 'average')}><DieIcon face={die as DieFace} size={30} />{averageHitDie(die)}</span>}
             {mode === 'average' && mark}
           </button>
         </div>
@@ -868,27 +864,33 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   const loose = offers.filter((o) => !served.has(o.id));
   const choicesOf = new Map([...own, ...fromSub, ...fromFeat].map((c) => [c.key, choices.filter((v) => !served.has(v.feature) && lowered(v.name) === lowered(c.name) && (served.add(v.feature), true))]));
   const looseChoices = choices.filter((v) => !served.has(v.feature));
-  if (loading) return <StepColumns><p className={PROSE}>Loading the feature texts...</p></StepColumns>;
+  if (loading) return <StepColumns><p className={PROSE}>Loading the feature texts.</p></StepColumns>;
   if (own.length + fromSub.length + fromFeat.length === 0 && offers.length === 0 && choices.length === 0) {
-    return <StepColumns><p className={PROSE}>No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p></StepColumns>;
+    return <StepColumns><p className={PROSE}>No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some. The sheet keeps what you write.</p></StepColumns>;
   }
   // Under a feature's row the row's own air is part of the 28 above the head, under an earlier pick's list nothing is.
   const under = (i: number) => (i ? HEAD_UNDER_LIST : HEAD_UNDER_ROW);
   const picker = (o: GrantOffer, i: number) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} className={under(i)} />;
-  const part = (v: (typeof choices)[number], i: number) => <ChoicePart key={v.feature} choice={v} swapOffered={v.swapOffered} sheet={sheet} rows={rows} campaignId={campaignId} onSteps={onSteps} className={under(i)} />;
+  const part = (v: (typeof choices)[number], i: number, frame?: ComponentProps<typeof ChoicePart>['frame']) => <ChoicePart key={v.feature} choice={v} swapOffered={v.swapOffered} sheet={sheet} rows={rows} campaignId={campaignId} onSteps={onSteps} className={under(i)} frame={frame} />;
   const belowOf = (c: FeatureCard) => {
     const grants = offersOf.get(c.key)!;
     const all = [...grants.map(picker), ...choicesOf.get(c.key)!.map((v, i) => part(v, grants.length + i))];
     return all.length ? all : undefined;
   };
-  const row = (c: FeatureCard) => (
+  const card = (c: FeatureCard, line: string | undefined, control?: ReactNode, below?: ReactNode, peek?: boolean) => (
     // Open5e texts are Markdown (bold, tables), shown as the notes show it.
-    <Entry key={c.key} peek title={c.name} lead={<ClassRing name={name} plain />} line={firstSentence(c.text?.replace(/[*_#]/g, '')) || undefined}
-      below={belowOf(c)}>
-      <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown></div>
+    <Entry key={c.key} peek={peek} title={c.name} lead={<ClassRing name={name} plain />} line={line} control={control}
+      below={below}>
+      <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{c.text?.trim() || 'No text in the library. The sheet gets the name.'}</Markdown></div>
       {c.next && <span className="text-brand-ink">Chosen in the next step.</span>}
     </Entry>
   );
+  const row = (c: FeatureCard) => {
+    // A feature that is one choice and nothing else is that choice's row.
+    const only = choicesOf.get(c.key)!;
+    if (only.length === 1 && !offersOf.get(c.key)!.length) return <Fragment key={c.key}>{part(only[0], 0, (line, control, below) => card(c, line, control, below))}</Fragment>;
+    return card(c, firstSentence(c.text?.replace(/[*_#]/g, '')) || undefined, undefined, belowOf(c), true);
+  };
   const right = fromSub.length + fromFeat.length === 0 ? undefined : (
     <>
       {fromSub.length > 0 && <RowGroup title="From the subclass" icon={Star}><BlockRows>{fromSub.map(row)}</BlockRows></RowGroup>}
@@ -901,7 +903,7 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
         <BlockRows>
           {own.map(row)}
           {loose.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={name} plain />} below={picker(o, 0)} />)}
-          {looseChoices.map((v) => <Entry key={v.feature} title={v.name} lead={<ClassRing name={name} plain />} below={part(v, 0)} />)}
+          {looseChoices.map((v) => <Fragment key={v.feature}>{part(v, 0, (line, control, below) => <Entry title={v.name} lead={<ClassRing name={name} plain />} line={line} control={control} below={below} />)}</Fragment>)}
         </BlockRows>
       </RowGroup>
     </StepColumns>
@@ -1034,7 +1036,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
         {lists.map((l) => <ListChoice key={l.feature} label={`${l.feature}: spell list`} value={l.value} options={l.options} onChange={(v) => onList(l.feature, v)} />)}
         {spells.length === 0 ? <p className={PROSE}>No new spells chosen.</p> : (
           <BlockRows>
-            {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen; remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
+            {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen, remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
           </BlockRows>
         )}
       </RowGroup>
@@ -1065,7 +1067,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
               )} />
           ) : (
             <>
-              <AddRow label="Replace a spell you know" expanded={giving} onClick={() => setGiving(!giving)} />
+              <AddRow label="Choose the spell to give up" expanded={giving} onClick={() => setGiving(!giving)} />
               {giving && (
                 <div role="group" aria-label="The spell to give up">
                   <BlockRows ruleFirst>

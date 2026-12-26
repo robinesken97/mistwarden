@@ -1526,6 +1526,10 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 - **Legendary actions left**: one line after each turn, for the creatures that still have some.
 - **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed; players are told of the creatures they see.
 
+- **A creature's concentration**: a creature with a stat block that takes damage while it concentrates has a card with its name, the damage and the DC. **Roll CON save** rolls it in secret with the creature's own bonus; **Dismiss** closes it for a save rolled by hand. After a failure **End concentration** ends the spell. With **Concentration saves** on Auto the roll and the end come by themselves.
+
+A creature with a stat block starts to concentrate when a concentration spell is cast with it on the map, or when you place a spell area and choose the creature under **Concentration**. If it already concentrates on another spell, you are asked before the cast ends that one; on Auto the old spell ends at once. The **Effects** tab of its stat block shows what it concentrates on, and **End concentration** there ends the spell with every effect and area it holds up. It also ends with a long rest and when the creature's token is removed. Players are never told what a creature concentrates on beyond the effects they already see.
+
 Some notices at the top of the screen carry a button: **Apply fall damage** when a flying creature falls, and **End concentration** when a creature can no longer concentrate.
 
 ### Finding a Combatant on the Map

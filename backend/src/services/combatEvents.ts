@@ -97,6 +97,9 @@
  *   A creature acts on it as on a hit; of a spell nobody but the GMs is told the name or level on a card, unless the campaign
  *   shows its players the target numbers.
  *
+ * - A stat block creature's new cast of a concentration spell begins its concentration once the request is accepted, and ends the
+ *   one it held (services/creatureConcentration.ts, by `automation.concentration`); a countered one ends it again.
+ *
  * Not wired yet (seams): the "makes death saves" mark on a creature (`makesDeathSaves`), slot spending on a cast.
  */
 
@@ -175,7 +178,7 @@ import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear } from './bindingSources';
 import { tellGms } from './falls';
 import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
-import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
+import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
@@ -190,7 +193,9 @@ import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
 import { castingSheet } from './spellAbility';
 import { sheetSpellAbility, sheetSpellsNamed } from '../utils/rules/spellAbility';
-import { endSheetConcentration } from './sheetConcentration';
+import { endConcentrationOf } from './concentration';
+import { castConcentration, concentrationModeOf } from './creatureConcentration';
+import { isStatBlockCreature, mapOfToken } from './creatureCombat';
 import { preferBookRows } from '../utils/preferBookRows';
 import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -240,7 +245,7 @@ async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveReque
     where: { AND: [visibleFrom(campaignId), library.hidden, { OR: [...(spell.id ? [{ id: spell.id }] : []), named] }] },
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
-      level: true, school: true, classes: true, area: true, range: true, duration: true, castingTime: true, components: true,
+      level: true, school: true, classes: true, concentration: true, area: true, range: true, duration: true, castingTime: true, components: true,
       ritual: true, projectiles: true, projectilesPerSlot: true, description: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
@@ -999,6 +1004,16 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM', anyway: request.anyway === true, castFrom: request.castFrom,
   }) : null;
   if (materials && !materials.ok) return materials;
+  // A creature's cast of a concentration spell: asked for before anything is spent, begun once the cast is accepted.
+  const concentration = newCast && !asReaction && actor && !actorSheet && request.spell && (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? await castConcentration(io, {
+    campaignId, gm: member.role === 'GM', actor, spell: request.spell, row: await spellRowOf(campaignId, request.spell), automation: settings.automation, anyway: request.anyway === true,
+  }) : null;
+  if (concentration && 'refusal' in concentration) return { ...refuse(concentration.refusal), anyway: true };
+  /** The GM's answer waits for it, so the next request finds it. A player's never does: it would come later where there is an old one to end. */
+  const concentrate = async () => {
+    const begun = concentration?.begin().finally(() => notBegun.delete(event.id));
+    if (member.role === 'GM') await begun;
+  };
   if (ask) for (const [i, { token }] of targets.entries()) {
     const why = await ask.leftOutBy(token);
     if (why) event.targets[i].leftOut = why;
@@ -1026,6 +1041,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     counted.undo?.();
     return piece;
   }
+  const forDm = claim?.forDm;
+  if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo) await resendInitiativeState(io, campaignId);
   const warnings = [...[warning, charm.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
@@ -1049,9 +1066,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         return sheet;
       });
       spent = true;
-      if (ask?.once) {
-        await bestEffort('combat.once', () => tellMarks(io, campaignId));
-        if (ask.once.tellGm) await tellGms(campaignId, ask.name, `${ask.name}: ${ask.once.tellGm}. It was used on this creature before, named another way`);
+      if (ask?.marks) await bestEffort('combat.once', () => tellMarks(io, campaignId));
+      if (ask?.tellGm) {
+        await tellGms(campaignId, ask.name, `${ask.name}: ${ask.tellGm}. It was used on this creature before, named another way`);
       }
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {
@@ -1084,6 +1101,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       delete event.onSuccess;
       await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     }
+    await concentrate();
     await spoken();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }
@@ -1096,6 +1114,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const asked: Asked = { member, table, actor, seen: checked.seen, ...alsoNamesOf(event) };
   let stands = false;
   let waits = false;
+  if (concentration) notBegun.add(event.id);
   try {
     const groupOf = event.groupId;
     // Behind the cast's first attack: read again in that event's own step, so that its window cannot close between the two.
@@ -1124,6 +1143,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     });
     stands = answer.ok;
     if (!answer.ok) return answer;
+    await concentrate();
     const done = { ok: true as const, eventId: event.id, groupId: groupOf };
     await spoken(!waits && request.kind === 'attack');
     if (!waits && request.kind === 'attack' && actor) {
@@ -1132,6 +1152,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
     return { ...done, ...told };
   } finally {
+    if (!stands) notBegun.delete(event.id);
     // So do the turn and the material: an attack or cast that failed with no die rolled took nothing.
     if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll)) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
@@ -1896,10 +1917,16 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   const waiting = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && !failed.has(t.creature.tokenId) && tokens.some((k) => k.id === t.creature.tokenId));
   const safe = waiting.filter((t) => event.feature && t.outcome === 'success');
   const immunity = safe.length > 0 ? readEffects([event.feature!.immunity])?.[0] : undefined;
-  if (immunity) await putOn(io, campaignId, event, immunity, safe, true);
+  if (immunity) {
+    // One with a sheet may be named by several tokens: its immunity says by which (services/featureSave.ts isSafe).
+    const plain = safe.filter((t) => !t.creature.characterId);
+    if (plain.length > 0) await putOn(io, campaignId, event, immunity, plain, true);
+    for (const t of safe.filter((t) => !!t.creature.characterId)) await putOn(io, campaignId, event, await immunityNamed(campaignId, event.actor?.characterId, t.creature, immunity), [t], true);
+  }
   const on = waiting.filter((t) => !safe.includes(t));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   if (!effect) return;
+  if (effect.concentration && !(await creatureStillHolds(campaignId, event))) return;
   // A row held by a concentration that is already over would never end: a player's caster that lost it while the event waited puts nothing on.
   if (event.byPlayer && effect.concentration && (await campaignSettings(campaignId)).automation.concentration !== 'manual') {
     const caster = tokens.find((t) => t.id === event.actor?.tokenId);
@@ -1954,6 +1981,25 @@ async function endOlder(tx: Prisma.TransactionClient, campaignId: string, applie
       AND: [{ effect: { path: ['name'], equals: effect.name } }, { effect: { path: ['source', 'kind'], equals: 'feature' } }],
     }, ended);
   }
+}
+
+/** The casts of creatures accepted whose concentration has not begun yet (requestCombat): what they put on at once is their own. */
+const notBegun = new Set<string>();
+
+/**
+ * Whether a stat block creature still concentrates on this event's spell, by that cast, whoever made it: a target's save may
+ * have waited while the concentration ended or went to another cast. True for any other caster, and where the campaign keeps
+ * concentration by hand.
+ */
+async function creatureStillHolds(campaignId: string, event: CombatEvent): Promise<boolean> {
+  if (!event.actor || !event.spell || notBegun.has(event.id)) return true;
+  // Read now: the damage of this event may have ended it.
+  const caster = (await mapOfToken(campaignId, event.actor.tokenId))?.token;
+  if (!isStatBlockCreature(caster) || concentrationModeOf((await campaignSettings(campaignId)).automation) === 'manual') return true;
+  // Only the 5E rules keep a creature's concentration (the cast begins it there alone).
+  const { gameSystem } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { gameSystem: true } });
+  if (gameSystem && gameSystem !== 'FIFTH_EDITION') return true;
+  return concentratesOn(caster.creatureState, event.spell) && !(await castAgainSince(campaignId, event));
 }
 
 /**
@@ -2275,11 +2321,11 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
   }
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
-  const characterId = event.actor?.characterId;
-  if (!characterId || !event.spell) return;
-  const { spell } = event;
+  if (!event.actor || !event.spell) return;
+  const { actor: { characterId, tokenId }, spell } = event;
   await bestEffort('combat.countered', async () => {
-    const { character, ended } = await endSheetConcentration(campaignId, characterId, (sheet) => concentratesOn(sheet, spell));
+    if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
+    const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));
     if (ended) await emitCharacterUpdated(campaignId, character, { characterId, userId: character.userId, tokensChanged: false });
   });
 }

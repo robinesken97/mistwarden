@@ -279,7 +279,9 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   const tools = ([
     ['armor', prog?.proficiencies?.armor], ['weapon', prog?.proficiencies?.weapons], ['tool', prog?.proficiencies?.tools],
     ...numbers.proficiencies.map((name) => ['weapon', name] as const), ...(background?.data.tools ?? []).map((name) => ['tool', name] as const),
-  ] as const).filter((t): t is readonly ['armor' | 'weapon' | 'tool', string] => !!t[1]);
+  ] as const).filter((t): t is readonly ['armor' | 'weapon' | 'tool', string] => !!t[1])
+    // Class and background may give the same one ("Thieves' tools"): listed once.
+    .filter((t, i, all) => all.findIndex((o) => o[1] === t[1]) === i);
   // A fixed proficiency, not a choice: a row like a skill's, with nothing to press.
   const given = (names: ReadonlyArray<readonly [LucideIcon, string]>) => (
     <BlockRows>
@@ -339,9 +341,9 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
           <BlockRows>
             {offers.map((o) => <Entry key={o.id} title={o.feature} lead={<ClassRing name={state.cls?.name ?? ''} plain />}
               below={<GrantPicker offer={o} className={HEAD_UNDER_ROW} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />} />)}
-            {choices.map((v) => <Entry key={v.feature} title={v.name} lead={<ClassRing name={state.cls?.name ?? ''} plain />}
-              below={<ChoicePart choice={v} sheet={sheet} rows={rows} campaignId={campaignId} className={HEAD_UNDER_ROW}
-                onSteps={(feature, steps) => set({ choicePicks: addPicks(picks, feature, steps) })} />} />)}
+            {choices.map((v) => <ChoicePart key={v.feature} choice={v} sheet={sheet} rows={rows} campaignId={campaignId}
+              onSteps={(feature, steps) => set({ choicePicks: addPicks(picks, feature, steps) })}
+              frame={(line, control, below) => <Entry title={v.name} lead={<ClassRing name={state.cls?.name ?? ''} plain />} line={line} control={control} below={below} />} />)}
           </BlockRows>
         </RowGroup>
       )}

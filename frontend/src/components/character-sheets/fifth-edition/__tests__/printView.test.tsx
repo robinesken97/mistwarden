@@ -5,13 +5,15 @@
  * spell whose text the server keeps from a player.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { actionRows } from '../print/PrintActions';
 import { PrintSheet } from '../print/PrintSheet';
 import { equipmentSection } from '../print/PrintEquipment';
 import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, wordStart } from '@/utils/printSpells';
@@ -28,6 +30,10 @@ const api = vi.hoisted(() => ({
   getSheetForm: vi.fn(),
   listCampaignClasses: vi.fn(),
   getCampaignClass: vi.fn(),
+  getCampaign: vi.fn(),
+  listCampaignItems: vi.fn(),
+  getCampaignItem: vi.fn(),
+  listItemSecrets: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const characterService = vi.hoisted(() => ({ getCharacter: vi.fn() }));
@@ -92,6 +98,58 @@ beforeEach(() => {
   api.getCampaignSpell.mockImplementation(async (_c: string, id: string): Promise<SpellTemplate> => ({
     ...LIBRARY.find((s) => s.id === id)!, description: TEXT[id], createdById: null, createdAt: '2026-12-01T10:00:00.000Z',
   }));
+});
+
+describe('Actions in combat', () => {
+  const data = { level: 5, proficiencyBonus: 3, stats: { strength: { score: 16, modifier: 3 }, dexterity: { score: 14, modifier: 2 } }, skills: { athletics: { proficient: true } } } as unknown as FifthEditionCharacterData;
+  const said = (options: Parameters<typeof actionRows>[1]) => new Map(actionRows(data, options).map((row) => [row.name, `${renderToStaticMarkup(<>{row.field}</>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}|${row.line}`]));
+
+  const facts = { extraAttack: false, casts: false, speed: undefined, twoWeapon: false, grappleSave: false };
+
+  it('says the sheet\'s own numbers', () => {
+    const rows = said({ ...facts, casts: true, speed: 25 });
+    expect(rows.get('Grapple')).toMatch(/^\+6\|.*If you win/);
+    expect(rows.get('Hide')).toMatch(/^\+2\|/);
+    expect(rows.get('Stand Up')).toMatch(/^12 ft\|/);
+    expect(rows.get('Jump')).toBe('16 ft 6 ft|Long or high, after a 10 ft run. Without it 8 ft and 3 ft.');
+  });
+
+  it('offers no spell to one who casts none, and no number the sheet lacks', () => {
+    const rows = said(facts);
+    expect(rows.has('Cast a Spell')).toBe(false);
+    expect(rows.get('Dash')).toMatch(/^\|/);
+  });
+
+  it('says a saving throw where the campaign grapples with one, and the style\'s modifier', () => {
+    const rows = said({ ...facts, grappleSave: true, twoWeapon: true });
+    expect(rows.get('Shove')).toMatch(/^\|.*DC 14.*On a failure/);
+    expect(rows.get('Two-Weapon Fighting')).toContain('with your modifier');
+    expect(said(facts).get('Two-Weapon Fighting')).toContain('without a positive modifier');
+  });
+
+  it('adds the feet of a champion\'s and a thief\'s feature to the running jump alone', () => {
+    const feat = (name: string) => new Map(actionRows({ ...data, features: [{ name }] } as never, facts).map((row) => [row.name, `${renderToStaticMarkup(<>{row.field}</>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}|${row.line}`])).get('Jump');
+    expect(feat('Remarkable Athlete')).toMatch(/^19 ft 6 ft\|.*Without it 8 ft/);
+    expect(feat('Second-Story Work')).toMatch(/^18 ft 8 ft\|.*Without it 8 ft/);
+  });
+
+  it('goes by the campaign\'s grapple rule on the print page, and by the 2014 one where it cannot be read', async () => {
+    const shove = () => screen.getByText('Shove').closest('li')!.textContent;
+    api.getCampaign.mockResolvedValue({ campaign: { id: 'c1', rules: { grapple: '2024-save' } } });
+    renderPage('?show=sheet');
+    await waitFor(() => expect(shove()).toMatch(/save \(DC \d+\)/));
+    cleanup();
+    api.getCampaign.mockRejectedValue(new Error('refused'));
+    renderPage('?show=sheet');
+    await waitFor(() => expect(api.getCampaign).toHaveBeenCalledTimes(2));
+    expect(shove()).toContain('If you win');
+  });
+
+  it('stands on the printed sheet with its speed', () => {
+    const { container } = render(<PrintSheet character={fifthEditionCharacter({ class: 'Fighter', level: 5, speed: 30 } as never)} derived={[]} linked={[]} />);
+    const dash = [...container.querySelectorAll('.pp-feats li')].find((li) => li.textContent!.startsWith('Dash'));
+    expect(dash!.textContent).toContain('+30 ft');
+  });
 });
 
 describe('a cut into two columns', () => {
@@ -710,19 +768,98 @@ describe('page one of the printed sheet', () => {
 });
 
 describe('the printed equipment', () => {
-  it('sorts the carried things into groups and counts what is attuned', () => {
-    const character = { ...wizard(), data: { treasure: 'A silver locket.', inventory: [
-      { name: 'Longsword', kind: 'weapon', equipped: true },
-      { name: 'Ring of Jumping', kind: 'ring', attuned: true },
-      { name: 'Potion of Healing', quantity: 6 },
+  const carrying = (inventory: unknown[], more: object = {}) => ({ ...wizard(), data: { inventory, ...more } }) as unknown as Character;
+
+  it('lists every item alike: what can be equipped first, a circle to tick where one belongs, never a filled one', () => {
+    const character = carrying([
       { name: 'Rope' },
       { name: 'Gold bar', kind: 'trade' },
-    ] } } as unknown as Character;
-    const text = render(<>{equipmentSection(character, undefined).blocks}</>).container.textContent!;
-    const order = ['Attuned 1 / 3', 'Worn and held', 'Longsword', 'Ring of Jumping', 'Potions and scrolls', 'x 6', 'Gear', 'Rope', 'Treasure', 'Gold bar', 'A silver locket.'];
-    expect([...order].sort((a, b) => text.indexOf(a) - text.indexOf(b))).toEqual(order);
-    expect(order.filter((part) => !text.includes(part))).toEqual([]);
-    expect(text).not.toContain('x 1');
+      { name: 'Potion of Healing', kind: 'potion', quantity: 6 },
+      { name: 'Ring of Jumping', kind: 'ring', attuned: true, rarity: 'rare' },
+      { name: 'Ioun Stone', kind: 'wondrous', requiresAttunement: true },
+      { name: 'Longsword', kind: 'weapon', equipped: true },
+      { name: 'Dagger', equippable: true, weight: 1, quantity: 2 },
+    ], { treasure: 'A silver locket.' });
+    const { container } = render(<>{equipmentSection(character, undefined).blocks}</>);
+    const names = [...container.querySelectorAll('.pp-inv-item .pp-inv-name')].map((name) => name.textContent);
+    expect(names).toEqual(['Ring of Jumping', 'Longsword', 'Dagger x 2', 'Ioun Stone', 'Potion of Healing x 6', 'Rope', 'Gold bar']);
+    const ticked = (label: string) => [...container.querySelectorAll(`[aria-label="1 ${label}"]`)].map((circle) => circle.closest('.pp-inv')!.querySelector('.pp-inv-name')!.textContent);
+    expect(ticked('equipped')).toEqual(['Ring of Jumping', 'Longsword', 'Dagger x 2']);
+    expect(ticked('attuned')).toEqual(['Ring of Jumping', 'Ioun Stone']);
+    expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent)).toEqual(['Equipped', 'Item', 'Details', 'Attuned', 'Weight']);
+    expect(container).toHaveTextContent('Up to 3 attuned');
+    expect(container).toHaveTextContent('2 lb');
+    const text = container.textContent!;
+    expect(text.indexOf('Gold bar')).toBeLessThan(text.indexOf('Treasure'));
+    expect(text.indexOf('Treasure')).toBeLessThan(text.indexOf('A silver locket.'));
+  });
+
+  it('sets many things with nothing to say of them two to a row, after the others', () => {
+    const gear = ['Rope', 'Torch', 'Bedroll', 'Mess kit', 'Tinderbox', 'Rations', 'Waterskin', 'Crowbar', 'Hammer'].map((name) => ({ name, weight: 1 }));
+    const { container } = render(<>{equipmentSection(carrying([...gear, { name: 'Lantern', notes: 'Dented.' }, { name: 'Longsword', equipped: true }]), undefined).blocks}</>);
+    const rows = [...container.querySelectorAll('.pp-inv-item')].map((row) => [...row.querySelectorAll('.pp-inv-name')].map((name) => name.textContent));
+    expect(rows).toEqual([['Longsword'], ['Lantern'], ['Rope', 'Torch'], ['Bedroll', 'Mess kit'], ['Tinderbox', 'Rations'], ['Waterskin', 'Crowbar'], ['Hammer']]);
+  });
+
+  it('says what the Inventory tab says of a thing, and a price only where there is nothing else', () => {
+    const character = carrying([
+      { name: 'Longsword', equipped: true, value: 15 },
+      { name: 'Chain Mail', equipped: true },
+      { name: 'Plate', kind: 'armor', subtype: 'heavy', armor: { kind: 'heavy', base: 18 } },
+      { name: 'Warhammer', kind: 'weapon', subtype: 'Martial Melee Weapons' },
+      { name: 'Cloak of Protection', kind: 'wondrous', acBonus: 1, requiresAttunement: true, attuned: true },
+      { name: 'Wand of Magic Missiles', kind: 'wand', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' } },
+      { name: 'Silver mirror', value: 5 },
+      { name: 'Potion of Healing', useRoll: '2d4+2', heals: true },
+    ], { attacks: [{ name: 'Longsword', damageRoll: '1d8+4', damageType: 'slashing' }] });
+    const { container } = render(<>{equipmentSection(character, undefined).blocks}</>);
+    const details = (name: string) => [...container.querySelectorAll('.pp-inv-item .pp-inv')].find((row) => row.querySelector('.pp-inv-name')!.textContent === name)!.children[2]!;
+    expect(details('Longsword')).toHaveTextContent(/\+ 4.*slashing.*Versatile/);
+    expect(details('Longsword')).not.toHaveTextContent('gp');
+    expect(details('Chain Mail')).toHaveTextContent('AC 16');
+    expect(details('Plate')).toHaveTextContent(/Heavy.*AC 18/);
+    expect(details('Warhammer')).toHaveTextContent('Martial');
+    expect(details('Cloak of Protection')).toHaveTextContent('AC +1');
+    expect(details('Cloak of Protection')).not.toHaveTextContent(/Attune/i);
+    expect(details('Wand of Magic Missiles').querySelector('[aria-label="7 charges"]')).not.toBeNull();
+    expect(details('Wand of Magic Missiles')).toHaveTextContent(/Recharge .* at dawn/);
+    expect(details('Silver mirror')).toHaveTextContent('5 gp');
+    expect(details('Potion of Healing')).toHaveTextContent('healing');
+  });
+
+  it('prints a magic item\'s text only as the server gives it to this reader, and a mundane one\'s never', async () => {
+    const summaryOf = (id: string, name: string, rarity: string | null, kind = 'wondrous') => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, rarity, requiresAttunement: false, updatedAt: '2026-12-26T00:00:00.000Z' });
+    const library = [summaryOf('cloak', 'Cloak of Protection', 'uncommon'), summaryOf('lamp', 'Glimmer Lamp', 'rare'), summaryOf('rope', 'Rope', null, 'gear')];
+    const texts: Record<string, string | null> = { cloak: 'You gain a bonus to saving throws.', lamp: null, rope: 'A rope has two hit points.' };
+    api.listCampaignItems.mockResolvedValue(library);
+    api.getCampaignItem.mockImplementation(async (_c: string, id: string) => ({ ...library.find((item) => item.id === id)!, description: texts[id] }));
+    renderPage('', { ...carrying([
+      ...library.map((item) => ({ name: item.name, kind: item.kind, libraryItemId: item.id })),
+      { name: 'Black Blade', equipped: true, curse: { text: 'It will not let go.' }, notes: 'Found in the well.' },
+    ]), campaignId: 'c1' });
+    await waitFor(() => expect(document.body.textContent).toContain('You gain a bonus to saving throws.'));
+    expect(document.body.textContent).toContain('Cursed. It will not let go.');
+    expect(document.body.textContent).toContain('Found in the well.');
+    expect(document.body.textContent).not.toContain('two hit points');
+    expect(document.body.textContent).not.toContain('Description available');
+    expect(api.listItemSecrets).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
+  });
+
+  it('gives a circle to a thing the sheet has an attack of, as the app lets it be held', () => {
+    const { container } = render(<>{equipmentSection(carrying([{ name: 'Moonblade' }, { name: 'Rope' }], { attacks: [{ name: 'Moonblade', damageRoll: '1d8+4' }] }), undefined).blocks}</>);
+    const ticks = (name: string) => [...container.querySelectorAll('.pp-inv-item .pp-inv')].find((row) => row.querySelector('.pp-inv-name')!.textContent === name)!.children[0]!.childElementCount;
+    expect([ticks('Moonblade'), ticks('Rope')]).toEqual([1, 0]);
+  });
+
+  it('prints of an item hidden from this reader what their own row says, and nothing of the library', async () => {
+    api.listCampaignItems.mockResolvedValue([]);
+    api.getCampaignItem.mockRejectedValue(Object.assign(new Error('Not found'), { response: { status: 404 }, isAxiosError: true }));
+    renderPage('', { ...carrying([{ name: 'Strange ring', kind: 'ring', libraryItemId: 'secret', notes: 'It hums.' }]), campaignId: 'c1' });
+    await waitFor(() => expect(document.body.textContent).toContain('It hums.'));
+    expect(document.body.textContent).toContain('Strange ring');
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
+    expect(api.getCampaignItem).toHaveBeenCalledWith('c1', 'secret');
   });
 
   it('centres a treasure of one line and frames a longer one', () => {

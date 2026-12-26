@@ -21,10 +21,12 @@ import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { useQuery } from '@tanstack/react-query';
+import campaignService from '@/services/campaign.service';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
-import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
@@ -63,7 +65,7 @@ export default function CharacterPrintPage() {
   if (error) return <Notice>{error}</Notice>;
   if (!character) {
     return (
-      <Notice><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> <span>Loading character…</span></Notice>
+      <Notice><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> <span>Loading character.</span></Notice>
     );
   }
   if (character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>Printing is available for 5E characters.</Notice>;
@@ -89,12 +91,15 @@ function PrintView({ character }: { character: Character }) {
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
   const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);
+  const { texts: itemTexts, loading: itemTextsLoading } = useItemTexts(character.campaignId ?? null, linked);
   const derived = sheetDerivedAttacks(data, linked);
   // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
   const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
   // The rules' own Spellcasting text is left to the Spellcasting block; one the player wrote over it is printed.
   const { texts: rulesTexts, loading: rulesLoading } = useOriginTexts(character.campaignId ?? null, collectSheetFeatures(data), (name) => toldBySpellcasting(data, name));
-  const ready = spellsReady && !itemsLoading && !textsLoading && !rulesLoading;
+  // The table's own grapple rule; a campaign that cannot be read prints the 2014 one.
+  const { data: campaign, isLoading: campaignLoading } = useQuery({ queryKey: ['print-campaign', character.campaignId], queryFn: () => campaignService.getCampaign(character.campaignId!), enabled: !!character.campaignId, retry: false });
+  const ready = spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -168,7 +173,7 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
             {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

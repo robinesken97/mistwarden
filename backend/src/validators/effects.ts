@@ -267,7 +267,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
     oncePerTarget: z.enum(ONCE_PER).optional(),
   }).strict()
     .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined) || (Array.isArray(m.cure) && m.points === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
-    .refine((m) => m.points !== undefined || (m.to !== 'several' && typeof m.cure !== 'number'), { message: 'Only chosen points are shared out or end a disease' }),
+    .refine((m) => m.points !== undefined || (m.to !== 'several' && typeof m.cure !== 'number'), { message: 'Only chosen points are shared out or end a disease' })
+    .refine((m) => !m.oncePerTarget || m.to !== 'several', { path: ['oncePerTarget'], message: 'Only a healing of one creature is once per creature' }),
   saveAttack,
   // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
   z.object({
