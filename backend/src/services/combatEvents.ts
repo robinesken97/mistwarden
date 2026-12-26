@@ -158,6 +158,8 @@ import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX, EffectApplySchema, type EffectApply } from '../validators/effects';
+import { castHeld, settleHeldSpell } from './heldSpells';
+import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
@@ -238,7 +240,7 @@ export async function spellSaveEffect(campaignId: string, spell: CombatSaveReque
 }
 
 /** The library row of a spell a request names, as spellSaveEffect picks it; null where the library has none. */
-async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
+export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSaveRequest['spell']>) {
   const library = await campaignLibrary(campaignId);
   const named = { name: { equals: spell.name, mode: 'insensitive' as const } };
   const rows = await prisma.spellTemplate.findMany({
@@ -336,7 +338,7 @@ const NO_CAST_IN_FORM = 'A creature in a form cannot cast spells';
  * material one; a spell the library has no components for is refused. Polymorph says no such thing: refused.
  * shortcut: Beast Spells allows any spell of the sheet, not only a druid spell; the sheet's spell list does not say which class each is from.
  */
-async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, mind: 'own' | 'form', rayOfThisTurn: boolean): Promise<string | null> {
+export async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown, mind: 'own' | 'form', rayOfThisTurn: boolean): Promise<string | null> {
   const { rules } = await campaignSettings(campaignId);
   if (tableRulesOf(rules).castInForm) return null;
   if (mind !== 'own') return NO_CAST_IN_FORM;
@@ -385,7 +387,7 @@ const MAP_SELECT = {
 } as const satisfies Prisma.MapSelect;
 type TableMap = Prisma.MapGetPayload<{ select: typeof MAP_SELECT }>;
 
-async function tableMap(campaignId: string, mapId: string): Promise<{ map: TableMap; tokens: Token[] } | null> {
+export async function tableMap(campaignId: string, mapId: string): Promise<{ map: TableMap; tokens: Token[] } | null> {
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_SELECT });
   return map ? { map, tokens: readTokens(map.tokens) } : null;
 }
@@ -471,10 +473,11 @@ export async function zeroRuleOf(campaignId: string, token: Token): Promise<Zero
  */
 export async function defend(campaignId: string, token: Token, parts: HitPart[], traits: HitTraits, acts: boolean, attacker: readonly SourcedModifier[]): Promise<{ amount: number; parts: PartDefense[]; unread: string[]; secret: boolean }> {
   const held = await heldOn(campaignId, token);
+  const water = await immersedNow(campaignId, { tokenId: token.id }, parts.map((p) => p.type));
   const sheet = await sheetOf(campaignId, token);
   const defended = sheet
-    ? await sheetHitAfterDefenses(sheet.data, held.map((h) => h.effect), parts, traits, attacker)
-    : defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...formDefenses(formOfToken(token))], parts, traits, { attacker, conditions: token.conditions });
+    ? await sheetHitAfterDefenses(sheet.data, [...held.map((h) => h.effect), ...water], parts, traits, attacker)
+    : defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...water, ...formDefenses(formOfToken(token))], parts, traits, { attacker, conditions: token.conditions });
   // An object with a substance: its immunities and damage threshold after the rest, for the GM to read alone (as handlers/damage.ts).
   const object = objectOf(token);
   const hit = object ? { ...defended, ...objectHit(defended.parts, object.damageThreshold) } : defended;
@@ -992,8 +995,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       else if (cast.heightened === target.creature.tokenId && request.kind === 'save') target.disadvantage = 'Heightened Spell';
     }
   }
-  // A new cast: not one gone on with, nor a later attack of it.
-  const newCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId);
+  // A new cast: not one gone on with, nor a later attack of it, nor a readied spell let go, which was cast as it was readied.
+  const newCast = !!request.spell && !request.goesOn && claim?.uses !== 'readied' && !(request.kind === 'attack' && request.groupId);
   // SRD 5.1, Verbal: spoken aloud, but not with Subtle Spell nor from an item ("requires no components"); a scroll is read out.
   const verbal = newCast && !!actor && request.castFrom !== 'item' && !request.casting?.metamagic?.includes('Subtle Spell') && !(!actorSheet && castsWithoutComponents(actor.statBlock, request.spell!.name)) && await isSpoken(campaignId, request.spell!, actorSheet?.data);
   const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, await coveredFrame(prisma, table.map), member.role === 'GM' ? null : member.userId) : null;
@@ -1005,8 +1008,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM', anyway: request.anyway === true, castFrom: request.castFrom,
   }) : null;
   if (materials && !materials.ok) return materials;
-  // A creature's cast of a concentration spell: asked for before anything is spent, begun once the cast is accepted.
-  const concentration = newCast && !asReaction && actor && !actorSheet && request.spell && (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? await castConcentration(io, {
+  // A creature's cast of a concentration spell: asked for before anything is spent, begun once the cast is accepted. A readied one begins as it is let go.
+  const concentration = (newCast || claim?.uses === 'readied') && !asReaction && actor && !actorSheet && request.spell && (table.map.campaign.gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' ? await castConcentration(io, {
     campaignId, gm: member.role === 'GM', actor, spell: request.spell, row: await spellRowOf(campaignId, request.spell), automation: settings.automation, anyway: request.anyway === true,
   }) : null;
   if (concentration && 'refusal' in concentration) return { ...refuse(concentration.refusal), anyway: true };
@@ -1045,6 +1048,12 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const forDm = claim?.forDm;
   if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo) await resendInitiativeState(io, campaignId);
+  /** The concentration of holding it is over once the cast stands (one given back is still held), and the spell's own begins; a creature's does with `concentrate`. */
+  const letGo = async () => {
+    if (!claim?.uses) return;
+    if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
+    else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
+  };
   const warnings = [...[warning, charm.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
@@ -1104,6 +1113,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
     await concentrate();
     await spoken();
+    await letGo();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }
   if (asReaction) {
@@ -1161,7 +1171,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         const back = await materials?.giveBack?.();
         if (back) await emitCharacterUpdated(campaignId, back, { characterId: back.id, userId: member.userId, tokensChanged: false });
       });
-    }
+    } else await letGo();
     if (!stands && !waits && !event.roll && piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);
@@ -1170,7 +1180,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
 }
 
 /** Whether a spell has a verbal component: by the sheet's own line for it, else its library row's (as castMaterials.ts reads materials). */
-async function isSpoken(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown): Promise<boolean> {
+export async function isSpoken(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown): Promise<boolean> {
   const own = sheet ? (sheetSpellsNamed(sheet, spell)[0] as { components?: unknown } | undefined)?.components : undefined;
   return isVerbal(typeof own === 'string' && own.trim() ? own : (await spellRowOf(campaignId, spell))?.components);
 }
@@ -1303,8 +1313,9 @@ async function takeReaction(campaignId: string, actor: Token, mark: boolean): Pr
 
 /** Whether the sheet concentrates on this spell: its library row where both name one, else its name. */
 function concentratesOn(sheet: unknown, spell: { id?: string | null; name: string }): boolean {
-  const held = (sheet as { concentration?: { spell?: unknown; librarySpellId?: unknown } | null } | null)?.concentration;
-  if (!held) return false;
+  const held = (sheet as { concentration?: { spell?: unknown; librarySpellId?: unknown; holding?: unknown } | null } | null)?.concentration;
+  // One still held (services/heldSpells.ts) does not run yet.
+  if (!held || held.holding) return false;
   if (typeof held.librarySpellId === 'string' && held.librarySpellId && spell.id) return held.librarySpellId === spell.id;
   return typeof held.spell === 'string' && held.spell.trim().toLowerCase() === spell.name.trim().toLowerCase();
 }

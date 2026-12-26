@@ -65,7 +65,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
     }
   }
 
-  /** ECONOMY.USE — take a standard action for a token in the fight, stand it up from prone, or free its action again (`actionSurge`) (validators/economy.ts EconomyUseSchema); Help may name the enemy and the ally who attacks it, or the ally it helps (`help`, `targetTokenId`, `allyTokenId`); answered with the new economy. */
+  /** ECONOMY.USE — take a standard action for a token in the fight, stand it up from prone, free its action again (`actionSurge`), ready a spell (`spell`), or begin and go on with a casting time of a minute or more (`castLong`, `castOn`) (validators/economy.ts EconomyUseSchema); Help may name the enemy and the ally who attacks it, or the ally it helps (`help`, `targetTokenId`, `allyTokenId`); answered with the new economy. */
   socket.on('economy.use', (data: unknown, ack?: unknown) => handle('economy.use', EconomyUseSchema, data, ack, (d) => useStandardAction(io, actor(), d)));
 
   /** ECONOMY.SET — change a token's economy by hand (the feet moved only the GM while the movement rule is on), the kind of move (walk, climb, swim, fly, burrow), give back what an attack or cast took (`undo` with its event's id), or (the GM) mark it surprised (EconomySetSchema); answered with the new economy, and after an `undo` of a move that cost ki with `ki: true`. */

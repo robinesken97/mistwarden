@@ -70,7 +70,8 @@ export interface EffectHookEvent {
 }
 
 /** What `time.pass` takes. */
-export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long' };
+/** `anyway`: a long rest also where a character finished one within 24 hours. */
+export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true };
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };

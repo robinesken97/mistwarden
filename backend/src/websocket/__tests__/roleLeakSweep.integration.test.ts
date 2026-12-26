@@ -5646,6 +5646,66 @@ describe('attacks counted on the turn of a hidden creature, a visible one and Al
 });
 
 /**
+ * Spells held until they go off (services/heldSpells.ts), of the hidden creature, a visible one and Alice's own wizard: what is
+ * readied or being cast, its trigger, and that it was lost are the DM's and the creature's player's; the rest see an action
+ * spent, of the hidden creature nothing at all.
+ */
+describe('spells readied and cast over turns by a hidden creature, a visible one and Alice\'s own', () => {
+  const SPELL = `Vesperal Ward ${runId}`;
+  const TRIGGER = `The bell tolls ${runId}`;
+  type Order = { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> };
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: ReturnType<typeof getState>;
+  let wizard: Prisma.JsonValue;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    wizard = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(wizard as object), spellcasting: { ability: 'intelligence', slots: { 1: { total: 4, expended: 0 } }, spells: [{ name: SPELL, level: 1, castingTime: '1 action', concentration: false, ritual: false, prepared: true }] } }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'pc' ? wizardId : null, economy: undefined });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const [who, tokenId] of [['gm', HIDDEN_TOKEN], ['gm', 'orc'], ['alice', 'pc']] as const) {
+      setState(campaignId, { ...before, active: true, round: 6, currentTokenId: tokenId, combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
+      expect(await ask(who, 'economy.use', { tokenId, action: 'ready', trigger: TRIGGER, spell: { name: SPELL, slotLevel: 1 }, endsConcentration: true })).toEqual(expect.objectContaining({ ok: true }));
+      await barrier();
+      if (who === 'gm') for (const m of MEMBERS) expect(found(JSON.stringify(heard[m]), HIDDEN_FORMS)).toEqual([]);
+    }
+    // Alice's is lost as her sheet stops concentrating.
+    const held = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
+    const { concentration: _held, ...over } = held.data as Prisma.JsonObject;
+    await emitCharacterUpdated(campaignId, await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(over) } }), { characterId: wizardId });
+    await until(() => JSON.stringify(of('gm', 'effect.hook')).includes('is lost'), 'the readied spell is lost');
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard) } });
+  });
+
+  const told = (who: Who) => [...new Set(live[who].filter(([e]) => e === 'initiative.state')
+    .flatMap(([, p]) => (p as Order).combatants.filter((c) => 'readied' in c.economy || 'casting' in c.economy).map((c) => c.tokenId)))].sort();
+
+  it('tells the GM all three and the loss, so their absence below is meaningful', () => {
+    expect(told('gm')).toEqual([HIDDEN_TOKEN, 'orc', 'pc'].sort());
+    expect(JSON.stringify(live.gm)).toContain(`the readied ${SPELL} is lost`);
+  });
+
+  it.each(MEMBERS)('%s is sent the held spell of no creature but their own', (who) => {
+    expect(told(who)).toEqual(who === 'alice' ? ['pc'] : []);
+    const text = JSON.stringify(live[who].filter(([e]) => e !== 'character.updated'));
+    expect(text.includes(SPELL)).toBe(who === 'alice');
+    expect(text.includes(TRIGGER)).toBe(who === 'alice');
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    // The wizard's sheet, which every member reads, says to the others that it concentrates and not on what.
+    const concentrations = live[who].filter(([e]) => e === 'character.updated').flatMap(([, p]) => (p as { character?: { data?: { concentration?: { spell?: string } | null } } }).character?.data?.concentration?.spell ?? []);
+    expect([...new Set(concentrations)]).toEqual([who === 'alice' ? SPELL : 'A held spell']);
+  });
+});
+
+/**
  * What this turn has opened (services/turnCosts.ts openBonuses): the DM and the creature's own player read `open`, nobody else;
  * the events behind it reach nobody, and one that came of a creature its player is not sent the DM alone.
  */

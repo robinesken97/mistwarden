@@ -22,6 +22,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd. Attacks on later turns are still rolled by hand.
 - A countered spell no longer leaves its effect on the caster: Spiritual Weapon stays only once nobody has countered it, and an older one of the same spell is left alone.
 
+### Added (rare rules at the table)
+- **Ready** can hold a spell: pick it and its slot beside the trigger. The slot is spent and the concentration begins at once. After the reaction it is cast from the sheet without another slot; if it is not let go before the next turn, or the concentration breaks, it is lost with its slot.
+- In a fight, a spell with a casting time of a minute or more takes the action of each turn and concentration. **Cast** begins it, **Go on** among the actions continues it, and its slot is spent only when it is cast. A turn without the action or a broken concentration breaks it off. The DM, and a player where **Standard actions** is on **Suggest**, may **Cast anyway** at once. The Rules tab's **Long casting times** switches this off.
+- Creatures under water take half damage from fire (**Fire under water** in the Rules tab).
+- **Squeezing** is a mark for a creature in a space one size too small: each foot costs double, its attacks and Dexterity saves have disadvantage, and attacks against it have advantage.
+- **Pass time** has **Days of downtime**: lifestyle, crafting, a profession, recuperating, research, training, hirelings and a spell cast for money, out of each character's purse. Training and crafting go on where they stopped.
+- You are told of a second long rest within 24 hours of the campaign's time, and it can be taken anyway (**One long rest a day** in the Rules tab). Tables that do not pass time in the app are told nothing.
+- The first time one of these three rules acts in a campaign, its DM is told where to switch it off.
+
+### Fixed (Dodge)
+- Dodge no longer helps against an attacker the dodging creature cannot see, nor while it is incapacitated, grappled or restrained.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 

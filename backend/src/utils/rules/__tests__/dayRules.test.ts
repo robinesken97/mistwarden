@@ -2,6 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   barding, carryingCapacityOfSize, crafting, craftingLifestyleCost, daysWithoutFoodLimit, foodDay, hirelingCost,
+  coinWords, lastLongRestOf, longRestAfter, longRestTooSoon, payFrom, purseCp, purseOf,
   lifestyleCost, longRestAllowed, longRestInterrupted, LAND_VEHICLES, MOUNT_ANIMALS, needsExhaustionLocked,
   professionLifestyle, pullingCapacity, recuperating, researchingCost, saddleSuits, SADDLES, spellcastingServiceCost,
   staysMountedWithAdvantage, training, waterDay, waterSpeed, WATER_VEHICLES,
@@ -104,6 +105,52 @@ describe('long rests', () => {
   it('begins again after an hour of strain', () => {
     expect(longRestInterrupted(0.9)).toEqual({ restart: false, reason: null });
     expect(longRestInterrupted(1)).toEqual({ restart: true, reason: 'Strenuous activity' });
+  });
+});
+
+describe('when the last long rest ended', () => {
+  it('reads what the sheet keeps, and nothing else', () => {
+    expect(lastLongRestOf({ longRest: { minutes: 30, passed: true } })).toEqual({ minutes: 30, passed: true });
+    for (const longRest of [undefined, null, 5, { minutes: -1 }, { minutes: 'x' }]) expect(lastLongRestOf({ longRest })).toBeNull();
+  });
+
+  it('is too soon where the new one would end within 24 hours, once time has passed', () => {
+    expect(longRestTooSoon({ minutes: 9 * 60, passed: true }, 480)).toBe(9);
+    expect(longRestTooSoon({ minutes: 16 * 60, passed: true }, 480)).toBeNull();
+    // A table that passes no time is told nothing.
+    expect(longRestTooSoon({ minutes: 0 }, 480)).toBeNull();
+    expect(longRestTooSoon(null, 480)).toBeNull();
+  });
+
+  it('counts passed time on, the rest\'s own hours once, and forgets it after a day', () => {
+    expect(longRestAfter({ minutes: 0 }, 480, true)).toEqual({ minutes: 0, passed: true });
+    expect(longRestAfter({ minutes: 0 }, 60, false)).toEqual({ minutes: 60, passed: true });
+    expect(longRestAfter({ minutes: 0, passed: true }, 480, true)).toEqual({ minutes: 480, passed: true });
+    expect(longRestAfter({ minutes: 1000, passed: true }, 440, false)).toBeNull();
+  });
+});
+
+describe('coins', () => {
+  it('pays with the small coins first and breaks one larger coin', () => {
+    const purse = purseOf({ cp: 5, sp: 3, gp: 2, pp: 1 });
+    expect(purseCp(purse)).toBe(1235);
+    expect(payFrom(purse, 35)).toEqual({ cp: 0, sp: 0, ep: 0, gp: 2, pp: 1 });
+    expect(payFrom(purse, 100)).toEqual({ cp: 5, sp: 3 + 3 - 3, ep: 0, gp: 1, pp: 1 });
+    expect(payFrom(purse, 1235)).toEqual({ cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 });
+    expect(payFrom(purse, 1236)).toBeNull();
+  });
+
+  it('never makes or loses a copper piece', () => {
+    for (let cost = 0; cost <= 2500; cost += 7) {
+      const purse = purseOf({ cp: cost % 9, sp: 4, ep: 3, gp: 7, pp: 2 });
+      const after = payFrom(purse, cost);
+      expect(after && purseCp(after)).toBe(purseCp(purse) >= cost ? purseCp(purse) - cost : null);
+      if (after) expect(Object.values(after).every((n) => Number.isInteger(n) && n >= 0)).toBe(true);
+    }
+  });
+
+  it('says an amount in gold, silver and copper', () => {
+    expect([0, 5, 1250, 101].map(coinWords)).toEqual(['0 gp', '5 cp', '12 gp 5 sp', '1 gp 1 cp']);
   });
 });
 

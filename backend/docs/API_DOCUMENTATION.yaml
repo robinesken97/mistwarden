@@ -6785,6 +6785,70 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/downtime/preview:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Work out the days between adventures
+      description: >-
+        GM only, in a 5E campaign. What the days cost each character and bring it. Writes nothing.
+      operationId: previewDowntime
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days, characters]
+              properties:
+                days: { type: integer, minimum: 1, maximum: 365 }
+                characters: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: "Each `characterId`, `lifestyle`, `activity`, and optionally `hirelings` and `spellService`" }
+      responses:
+        '200':
+          description: "`days` and `characters`, each with its `status`, `costs`, `totalCp`, `purseCp`, `purse`, `project`, `save` and `notes`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/downtime/apply:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Apply the days between adventures
+      description: >-
+        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice.
+      operationId: applyDowntime
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [downtimeId, days, characters]
+              properties:
+                downtimeId: { type: string, maxLength: 64 }
+                days: { type: integer, minimum: 1, maximum: 365 }
+                characters: { type: array, minItems: 1, maxItems: 20, items: { type: object }, description: "As in preview" }
+                passTime: { type: boolean }
+      responses:
+        '200':
+          description: "`downtimeId`, `days`, `characters` (each with its `status`, and `saved` after recuperating) and `timePassed`"
+        '400':
+          description: Invalid body, or not a 5E campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/encounter/rate:
     parameters:
       - $ref: '#/components/parameters/CampaignId'

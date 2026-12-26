@@ -2240,6 +2240,8 @@ export interface DeathSaveProposalsEvent {
 /** What a stat block creature concentrates on, as its token has it for the GM. */
 export interface CreatureConcentration {
   spell: string;
+  /** The spell is only held until it goes off: readied, or its long casting under way. */
+  holding?: 'readied' | 'casting';
   /** The round of the fight it began in. */
   round?: number;
   /** Constitution saves owed for damage, oldest first. */

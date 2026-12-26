@@ -8,8 +8,10 @@ import { attackReach } from '../effects/attacks';
 import type { Effect, When } from '../effects/model';
 import { OPTIONAL_RULE_DEFAULTS } from '../optionalRules';
 import { TABLE_RULE_DEFAULTS } from '../tableRules';
+import { moveIsSlowed, moveMultiplier } from '../../movementCost';
+import { rollModeFor } from '../fifthEdition';
 import { attackOutcome, attackerWeapon } from '../attackAutomation';
-import { attackSituation, targetContext, targetReasons, type AttackSurroundings, type ContextArea, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
+import { attackSituation, targetContext, targetReasons, withSituation, type AttackSurroundings, type ContextArea, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
 
 const tok = (id: string, x: number, extra: Partial<ContextToken> = {}): ContextToken => ({
   id, position: { x, y: 10 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', ...extra,
@@ -239,5 +241,68 @@ describe('an effect against its holder that waits for something', () => {
     expect(ctx.suggestedMode).toBe('normal');
     expect(targetReasons({ conditions: [], distanceFt: 5, against: ctx.against }).filter((r) => !r.conditional)).toEqual([]);
     expect(against(['noShield']).suggestedMode).toBe('normal');
+  });
+});
+
+describe('Dodge (SRD 5.1: only against an attacker it sees, not while incapacitated or without speed)', () => {
+  const dodge: Effect = {
+    name: 'Dodging', source: { kind: 'feature', name: 'Dodge' }, inState: { key: 'dodge', ends: ['incapacitated', 'speedZero'] },
+    modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['state:dodge'] }],
+  };
+  const against = (attacker: ContextToken, target: ContextToken, effects = [on('orc', dodge)]) => targetContext(attacker, target, board(attacker, target), effects).against.map((r) => r.label);
+
+  it('counts against an attacker it sees', () => expect(against(hero(), orc())).toEqual(['Target dodging']));
+
+  it.each(['Grappled', 'Restrained', 'Incapacitated', 'Stunned', 'Paralyzed'])('is lost while %s', (condition) => {
+    expect(against(hero(), orc(3, { conditions: [condition] }))).toEqual([]);
+  });
+
+  it('is lost by a condition an effect gives, and at 0 hit points', () => {
+    expect(against(hero(), orc(), [on('orc', dodge), on('orc', effect('Web', [{ kind: 'condition', condition: 'restrained' }]))])).toEqual([]);
+    expect(against(hero(), orc(3, { down: true }))).toEqual([]);
+  });
+
+  it('says nothing of a condition only the DM knows of', () => {
+    expect(against(hero(), orc(3, { conditions: ['Grappled'], hiddenConditions: ['Grappled'] }))).toEqual(['Target dodging']);
+    expect(against(hero({ conditions: ['Invisible'], hiddenConditions: ['Invisible'] }), orc())).toEqual(['Target dodging']);
+  });
+
+  it('is no help against an invisible attacker, unless the dodger sees the invisible, nor while blinded', () => {
+    expect(against(hero({ conditions: ['Invisible'] }), orc())).toEqual([]);
+    expect(against(hero({ conditions: ['Invisible'] }), orc(3, { seesInvisible: true }))).toEqual(['Target dodging']);
+    expect(against(hero(), orc(3, { conditions: ['Blinded'] }))).toEqual([]);
+  });
+
+  it('is left out of the roll where darkness keeps the attacker from its sight, and only told to the DM for the DM\'s creature', () => {
+    const [ana, foe] = [hero(), orc()];
+    const around = { areas: [darkness(2)], effects: [on('orc', dodge)] };
+    const placed = situation(ana, foe, SWORD, around);
+    expect(placed.reasons.map((r) => r.label)).toContain('Unseen by the target');
+    const ctx = targetContext(ana, foe, board(ana, foe), around.effects);
+    expect(targetReasons({ conditions: ctx.conditions, distanceFt: 5, against: ctx.against, situation: placed.reasons }).map((r) => r.label)).not.toContain('Target dodging');
+    expect(withSituation(ctx.reasons, placed.reasons).map((r) => r.label)).not.toContain('Target dodging');
+    const dms = situation(hero({ controlledBy: null }), foe, SWORD, around);
+    expect(dms.reasons).toEqual([]);
+    expect(dms.ignored).toEqual(['Dodge would not count: the target does not see the attacker']);
+  });
+});
+
+describe('squeezing (SRD 5.1, Squeezing into a Smaller Space)', () => {
+  it('gives disadvantage on attacks, advantage against it, and says nothing where only the DM knows of it', () => {
+    const reasonsOf = (a: ContextToken, t: ContextToken) => targetContext(a, t, board(a, t)).reasons.map((r) => `${r.label}:${r.effect}`);
+    expect(reasonsOf(hero({ conditions: ['Squeezing'] }), orc())).toEqual(['Squeezing:dis']);
+    expect(reasonsOf(hero(), orc(3, { conditions: ['squeezing'] }))).toEqual(['Target squeezing:adv']);
+    expect(reasonsOf(hero(), orc(3, { conditions: ['Squeezing'], hiddenConditions: ['Squeezing'] }))).toEqual([]);
+  });
+
+  it('gives disadvantage on Dexterity saves alone', () => {
+    const save = (ability: 'dexterity' | 'strength') => rollModeFor({ kind: 'save', ability, conditions: ['Squeezing'] }).mode;
+    expect([save('dexterity'), save('strength')]).toEqual(['disadvantage', 'normal']);
+  });
+
+  it('costs one extra foot for every foot, on top of difficult terrain', () => {
+    const slowed = moveIsSlowed('walk', {}, ['Squeezing']);
+    expect(slowed).toBe(true);
+    expect([moveMultiplier(false, slowed), moveMultiplier(true, slowed)]).toEqual([2, 3]);
   });
 });

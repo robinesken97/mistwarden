@@ -121,6 +121,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const [weaponPicked, setWeaponPicked] = useState<string | null>(null);
   const asked = useAskRoll();
   const left = useSecondsLeft(offer.expiresAt);
+  const readied = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === offer.reactorTokenId)?.economy?.readied?.spell);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
   const answersHere = !isGm || !reactor?.controlledBy;
   const [open, setOpen] = useState(answersHere && offer.mode === 'auto');
@@ -180,6 +181,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
     if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
+    // A readied spell is let go: it is cast from the sheet, without a slot.
+    if (choice === 'use' && offer.kind === 'ready' && readied) showToast(`Cast ${readied.name} from the sheet now. It takes no slot.`, 'info');
     // The attack is rolled as any attack is: from here, for the reactor's token.
     if (attack && weapon) {
       const roll = () => void tableRoll({
