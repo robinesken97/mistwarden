@@ -96,7 +96,13 @@ function wordBeside(mark: DOMRect, from: Element, page: Element): { node: Text; 
  * box takes up what is left: nothing remains to be rounded.
  */
 export function levelSymbols(root: ParentNode): void {
+  // The first run may have met a stand-in for a font still loading.
+  fonts.clear();
   for (const page of root.querySelectorAll<HTMLElement>('.pp-framed')) {
+    // Measured at the paper's real size: the preview shrinks it to the window, print does not.
+    const paper = page.closest<HTMLElement>('.print-paper');
+    const shrunk = paper?.style.zoom ?? '';
+    if (paper) paper.style.zoom = '1';
     const zero = page.getBoundingClientRect().top;
     // A row goes by its first word: a second one in another size cannot stand on a whole pixel too.
     const rows = new Set<Element>();
@@ -133,6 +139,7 @@ export function levelSymbols(root: ParentNode): void {
       const y = Number(mark.dataset.view) - ((middle - place - height / 2) * view.height) / height;
       mark.setAttribute('viewBox', [view.x, y, view.width, view.height].map((n) => +n.toFixed(3)).join(' '));
     }
+    if (paper) paper.style.zoom = shrunk;
   }
 }
 

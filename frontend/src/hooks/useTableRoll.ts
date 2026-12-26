@@ -65,7 +65,7 @@ function shotOf(roll: DiceRollEvent): Pick<DiceRollEvent, 'shot'> {
 const ATTACK_KEPT_MS = 10 * 60 * 1000;
 
 /** The attacks made here, newest first, shared by the sheet, the roll menu, the inventory and the creature's card. */
-let lastAttacks: Array<{ id: string; roll: DiceRollEvent; at: number }> = [];
+let lastAttacks: Array<{ id: string; roll: DiceRollEvent; at: number; cards: readonly string[] }> = [];
 
 /** The character a roll is made for: a roll that spends something names it only there. */
 const characterOf = (roll: DiceRollEvent) =>
@@ -86,11 +86,11 @@ const rolledWith = (roll: DiceRollEvent) => splitReason(roll.label ?? rollKindLa
 function rememberAttack(roll: DiceRollEvent, id: string): void {
   if (roll.kind !== 'attack' || !/d20(?!\d)/i.test(roll.expression)) return;
   const at = Date.now();
-  lastAttacks = [{ id, roll, at }, ...lastAttacks.filter((a) => at - a.at <= ATTACK_KEPT_MS)];
+  lastAttacks = [{ id, roll, at, cards: cardAttacks().map((card) => card.id) }, ...lastAttacks.filter((a) => at - a.at <= ATTACK_KEPT_MS)];
 }
 
 /** The attack cards this member was sent, shaped as the attacks made here: a card's attack is rolled on the server, so nothing here made it. */
-function cardAttacks(): typeof lastAttacks {
+function cardAttacks(): Array<Omit<(typeof lastAttacks)[number], 'cards'>> {
   return Object.values(useCombatEvents.getState().events).flatMap(({ kind, roll, actor, weapon, createdAt }) => (kind === 'attack' && roll?.rollId && actor && 'characterId' in actor
     ? [{ id: roll.rollId, roll: { expression: '', characterId: actor.characterId, tokenId: actor.tokenId, label: weapon?.name }, at: Date.parse(createdAt) }] : []));
 }
@@ -102,8 +102,10 @@ function cardAttacks(): typeof lastAttacks {
 function attackFor(roll: DiceRollEvent): Pick<DiceRollEvent, 'attackRollId'> {
   const die = roll.kind === 'attack' && !!roll.grantedDie?.alone;
   if (roll.kind !== 'damage' && !die) return {};
-  const made = die ? [...cardAttacks(), ...lastAttacks].sort((a, b) => b.at - a.at) : lastAttacks;
-  const last = made.find((a) => sameCreature(a.roll, roll));
+  const here = lastAttacks.find((a) => sameCreature(a.roll, roll));
+  const card = die ? cardAttacks().sort((a, b) => b.at - a.at).find((a) => sameCreature(a.roll, roll)) : undefined;
+  // Newer than the one made here is a card that was not there yet: the server's clock and this one's need not agree.
+  const last = card && !here?.cards.includes(card.id) ? card : here;
   if (!last || Date.now() - last.at > ATTACK_KEPT_MS) return {};
   // A repeated attack's number ("Longsword 2") is not the weapon's name.
   const name = rolledWith(last.roll).replace(/ \d+$/, '');

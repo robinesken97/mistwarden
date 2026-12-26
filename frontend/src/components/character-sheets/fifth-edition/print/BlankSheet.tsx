@@ -5,7 +5,7 @@
  * a page has left goes to ruled lines (.pp-lines, cut at the foot).
  */
 
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Check, CircleCheckBig, Footprints, Heart, Shield, ShieldCheck, Skull, Star, X, Zap } from 'lucide-react';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
@@ -167,12 +167,14 @@ const fifth = () => (
 
 export function BlankSheet({ art = true, paper = 'a4', grappleSave = false }: { art?: boolean; paper?: PaperSize; grappleSave?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  const level = useCallback(() => {
     if (!root.current) return;
     evenSymbols(root.current);
     quietLineStarts(root.current);
     levelSymbols(root.current);
-  });
+  }, []);
+  useLayoutEffect(level);
+  useEffect(() => { void document.fonts?.ready.then(level); }, [level]);
   const pages = [first(), second(grappleSave), <BlankEquipment key="e" />, fourth(), fifth(), <><Head>Notes</Head><Lines /></>];
   return (
     <div ref={root} className="pp-pages pp-blank-sheet">

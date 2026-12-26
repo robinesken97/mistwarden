@@ -165,6 +165,13 @@ describe('the attack a damage roll belongs to', () => {
     useCombatEvents.setState({ events: { e1: card('e1', Date.now() - 60_000) as never } });
     expect(await make(attack('Whip', plain), die)).toEqual([undefined, 'r-1']);
     rollDice.mockClear();
+    // A card that came after the attack made here is the newer one, whatever the two clocks say.
+    useCombatEvents.setState({ events: {} });
+    expect(await make(attack('Whip', plain))).toEqual([undefined]);
+    useCombatEvents.setState({ events: { e3: card('e3', Date.now() - 120_000) as never } });
+    rollDice.mockClear();
+    expect(await make(die)).toEqual(['card-e3']);
+    rollDice.mockClear();
     // A card is no attack for damage: a card's damage is rolled with it.
     useCombatEvents.setState({ events: { e2: card('e2', Date.now() + 1000) as never } });
     expect(await make(damage('Whip', plain))).toEqual(['r-1']);

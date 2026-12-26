@@ -133,8 +133,8 @@ export default function EffectsSection({ token, gmView, effects, interactive, on
           const source = view.effect.source.name;
           // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
           const zone = view.effect.source.kind === 'area';
-          // A condition the area gave names it as `cond:<bond>:<areaId>` (backend areaConditions.ts).
-          const areaId = view.effect.source.id?.replace(/^cond:(inside|bound|free):/, '');
+          // A condition the area gave names it as `cond:<bond>:<areaId>` (backend areaConditions.ts); a `free` one goes on without it.
+          const areaId = view.effect.source.id?.replace(/^cond:(inside|bound):/, '');
           const step = gmView && interactive && !view.pending ? afflictionStep(view.effect.source.id) : null;
           return (
             <EffectRow
