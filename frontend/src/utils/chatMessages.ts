@@ -59,7 +59,7 @@ export const receivedMessage = (data: ChatMessageBroadcast, campaignId: string):
   recipient: data.recipientId ? { id: data.recipientId, displayName: data.recipientName ?? '' } : null,
   type: data.type,
   content: data.content,
-  metadata: null,
+  metadata: data.sheetName ? { sheetName: data.sheetName } : null,
   createdAt: data.timestamp,
 });
 

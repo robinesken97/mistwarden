@@ -535,7 +535,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // A concentration kept starts nothing (castEffect.ts), so it is not asked about.
     // At a target the server rolls the healing and puts the effect in force.
     const aimed = !unaimed && !keep && !!needAt(choice);
-    if (step === 'effect') return !aimed && !!live?.effectAsks?.(build(slotLevelOf(choice), false, keep));
+    // The caster's own effect also at a target: the server puts none of it in force (effectAsks is true for no other).
+    if (step === 'effect') return !!live?.effectAsks?.(build(slotLevelOf(choice), false, keep));
     if (slotless) return false;
     const { fitting, overchannels } = castingOptions(choice, unaimed);
     const heal = aimed ? null : healAt(slotLevelOf(choice));
@@ -547,7 +548,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   };
   const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true, unaimed = false) => {
     // The bar takes over; the concentration kept starts nothing (castEffect.ts), so that cast has no target to give it.
-    if (aim && !unaimed && !keep && needAt(choice)) return toTargets(aim, choice, spend);
+    if (aim && !unaimed && !keep && needAt(choice)) return toTargets(aim, choice, spend, effect);
     // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
     const { picked, overchanneled } = castingOptions(choice, true);
     refocus.current = true;
@@ -566,20 +567,22 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const spendsAt = (choice: Choice, picked: readonly Metamagic[], overchanneled: boolean) =>
     (choice === 'ritual' ? mode !== 'leave' && (picked.length > 0 || overchanneled) : (slotLevelOf(choice) !== null || !!innate) && mode === 'spend');
   /** All is answered but whom it is for: the bar asks that, and the sheet casts once the server has taken it. */
-  const toTargets = ({ source, to }: NonNullable<typeof aim>, choice: Choice, spend: boolean | undefined) => {
+  const toTargets = ({ source, to }: NonNullable<typeof aim>, choice: Choice, spend: boolean | undefined, effect: boolean) => {
     const { picked, overchanneled } = castingOptions(choice);
     setFlow(null);
     justShown();
     const asChosen = (level: number | null): Choice => (level === null || level === slotLevelOf(choice) ? choice : level);
+    const asked = !!live?.effectAsks?.(build(slotLevelOf(choice), false, false));
     const cast: AimedCast = {
       level: slotLevelOf(choice), levels: levelsInBar && !picked.length && !overchanneled ? usable.map(({ level }) => level) : [],
       metamagic: picked, overchannel: overchanneled, agreed: !!lacks,
       ...(choice === 'ritual' ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
       press: pressAt,
-      request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)) }),
+      request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)), ...(!effect && { noEffect: true }) }),
       run: (request) => latest.current.live?.cast(request),
       problem: (request) => latest.current.problem(request),
-      today: (level) => latest.current.advance(asChosen(level), null, spend, false, true),
+      // The effect asked about before the target is not asked about again.
+      today: (level) => (asked ? latest.current.finish(asChosen(level), spend, false, effect, true) : latest.current.advance(asChosen(level), null, spend, false, true)),
     };
     to.start(source, cast);
   };
@@ -611,8 +614,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   };
 
   // What the bar calls back later runs on the sheet as it is then.
-  const latest = useRef({ live, advance, problem, press: pressCast });
-  useLayoutEffect(() => { latest.current = { live, advance, problem, press: pressCast }; });
+  const latest = useRef({ live, advance, finish, problem, press: pressCast });
+  useLayoutEffect(() => { latest.current = { live, advance, finish, problem, press: pressCast }; });
 
   // A level spent elsewhere while its question stood open goes back to the menu; with nothing left to choose the window closes.
   let at = mine ? flow : null;

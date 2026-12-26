@@ -52,8 +52,6 @@ export interface CastRequest {
   overchannel?: boolean;
   /** The spell and its library row, for the material components the campaign asks for (rules/effects/castMaterials.ts): a consumed one is taken with the cast. */
   material?: { spell: MaterialSpell; row?: MaterialRow | null };
-  /** The server resolves the cast (utils/combatCast.ts): the sheet puts no effect of it in force. */
-  onServer?: boolean;
 }
 
 /** The result of a healing item, before it is added to the hit points. */

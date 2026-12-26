@@ -110,6 +110,8 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
   const { showToast } = useToast();
   const escape = useEscape(combatant.tokenId, ({ text, refused, free }) => showToast(text, refused ? 'error' : free ? 'success' : 'info'));
   const [asking, setAsking] = useState<'ready' | 'shove' | null>(null);
+  // Real dice in By hand: nothing is rolled here, the action is marked and the DM judges. Else the contest card asks the typed roll.
+  const marksOnly = !!byHand && mode === 'manual';
   const [trigger, setTrigger] = useState('');
   const [more, setMore] = useState<boolean | null>(null);
 
@@ -156,8 +158,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
 
   const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push' } = {}) => {
     if (key === 'help') return help();
-    // With real dice nothing is rolled here: the action is marked, the term stands beside it, and the DM judges.
-    if (byHand && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
+    if (marksOnly && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
     if (key === 'grapple' || key === 'shove') {
       if (!target?.tokenId || target.tokenId === tokenId) { showToast('Select the creature on the map first.', 'info'); return; }
       if (key === 'shove' && !extra.shove) { setAsking(asking === 'shove' ? null : 'shove'); return; }
@@ -204,7 +205,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
       );
     }
     return (
-      <Button variant="soft" aria-label={`Use ${name}`} aria-expanded={key === 'ready' || (key === 'shove' && !byHand) ? asking === key : undefined}
+      <Button variant="soft" aria-label={`Use ${name}`} aria-expanded={key === 'ready' || (key === 'shove' && !marksOnly) ? asking === key : undefined}
         disabled={gone} onClick={() => use(key)} className={look}>{label ?? 'Use'}</Button>
     );
   };
