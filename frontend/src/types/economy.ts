@@ -32,8 +32,8 @@ export interface TurnEconomy {
   budgetFt?: number | null;
   /** The walking speed, sent beside `budgetFt` to the same readers: half of it is what standing up costs (utils/movementCost.ts standUpSpeedFt). */
   walkFt?: number | null;
-  /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
-  strides?: true;
+  /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride); `all`: no difficult terrain does, this turn. */
+  strides?: true | 'all';
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
   /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */

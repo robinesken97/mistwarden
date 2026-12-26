@@ -282,8 +282,8 @@ export type Modifier =
    * on the DC for each such save since its last rest (Relentless Rage: 10 and 5, while raging; relentless.ts, the server rolls it).
    */
   | { kind: 'zeroHpSave'; ability: AbilityKey; dc: number; dcStep?: number; when?: StateTag[] }
-  /** Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; services/movement.ts). */
-  | { kind: 'terrain'; ignores: 'nonmagical' }
+  /** Difficult terrain that costs the holder no extra movement (Land's Stride: the nonmagical; `dashing`: any, on a turn it takes Dash; services/movement.ts). */
+  | { kind: 'terrain'; ignores: 'nonmagical' | 'dashing' }
   /** A percentile roll the feature's use makes (chance.ts; the server rolls it, services/featureChance.ts). */
   | ({ kind: 'chance' } & FeatureChance)
   /**
