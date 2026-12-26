@@ -689,7 +689,8 @@ describe('Quivering Palm (Way of the Open Hand)', () => {
     expect((await eventAt(id, 'applied')).targets[0]).toMatchObject({ consequences: [{ kind: 'killed', status: 'applied' }] });
     expect((await tokenNow('orc')).hp!.current).toBe(0);
     expect(await kiUsed()).toBe(3);
-    expect(seenByPlayer.join()).not.toMatch(/\b306\b|"toZero"/);
+    // The number itself, in a text too, not the milliseconds of a time.
+    expect(seenByPlayer.join()).not.toMatch(/(?<![\w.])306(?!\w)|"toZero"/);
   });
 
   it('a success takes all of 10d10 necrotic damage', async () => {

@@ -187,13 +187,20 @@ describe('a caster that cannot speak', () => {
     await silence();
     const id = ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; characterId: string }>).find((t) => t.id === 'mirel')!.characterId;
     const kept = (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object;
-    const druid = (level: number) => prisma.character.update({ where: { id }, data: { data: toJson(sheet({ class: 'Druid', level, classes: [{ name: 'Druid', level }], choices: [], spellcasting: { class: 'Druid', ability: 'wisdom' } })) } });
+    const druid = (level: number) => prisma.character.update({ where: { id }, data: { data: toJson(sheet({ class: 'Druid', level, classes: [{ name: 'Druid', level }], choices: [], spellcasting: { class: 'Druid', ability: 'wisdom', spells: [{ name: `Shout ${runId}`, level: 1, prepared: true }], slots: { 1: { total: 4, expended: 0 } } } })) } });
+    // Readied, it is cast as it is readied.
+    const ready = async () => (await call(player, 'economy.use', { tokenId: 'mirel', action: 'ready', trigger: 'The door opens', spell: { name: `Shout ${runId}` }, anyway: true })).error;
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'mirel', turnId: randomUUID(), combatants: [{ tokenId: 'mirel', mapId, name: 'mirel', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: id }] } as never);
     try {
       await druid(19);
       expect(await cast()).toEqual({ ok: false, error: NO_VOICE });
+      expect(await ready()).toBe(NO_VOICE);
       await druid(20);
+      expect(await ready()).toBeUndefined();
+      clearState(campaignId);
       expect(await cast()).toMatchObject({ ok: true });
     } finally {
+      clearState(campaignId);
       await prisma.character.update({ where: { id }, data: { data: toJson(kept) } });
     }
   });

@@ -1004,8 +1004,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // A new cast: not one gone on with, nor a later attack of it, nor a readied spell let go, which was cast as it was readied.
   const newCast = !!request.spell && !request.goesOn && claim?.uses !== 'readied' && !(request.kind === 'attack' && request.groupId);
   // SRD 5.1, Verbal: spoken aloud, but not with Subtle Spell nor from an item ("requires no components"); a scroll is read out.
-  const verbal = newCast && !!actor && request.castFrom !== 'item' && !request.casting?.metamagic?.includes('Subtle Spell') && !(!actorSheet && castsWithoutComponents(actor.statBlock, request.spell!.name))
-    && !(actorSheet && isArchdruid(actorSheet.data) && ignoresComponents(actorSheet.data, sheetSpellsNamed(actorSheet.data, request.spell!)[0] ?? { name: request.spell!.name }, await spellRowOf(campaignId, request.spell!))) && await isSpoken(campaignId, request.spell!, actorSheet?.data);
+  const verbal = newCast && !!actor && request.castFrom !== 'item' && !request.casting?.metamagic?.includes('Subtle Spell') && !(!actorSheet && castsWithoutComponents(actor.statBlock, request.spell!.name)) && await isSpoken(campaignId, request.spell!, actorSheet?.data);
   const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, await coveredFrame(prisma, table.map), member.role === 'GM' ? null : member.userId) : null;
   const unspoken = voice ? spokenProblem(request.spell!.name, voice, { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }) : {};
   if (unspoken.refusal) return refuse(unspoken.refusal);
@@ -1074,8 +1073,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const forDm = claim?.forDm;
   if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo || reacting) await resendInitiativeState(io, campaignId);
-  // An attack on a creature of its own side keeps no rage up (services/idleTurn.ts).
-  if (request.kind === 'attack' && actor && !(sideOf(actor) && sideOf(actor) === sideOf(targets[0].token))) stirred(campaignId, { tokenId: actor.id });
+  // Whoever is attacked: a player knows whom they mean (services/idleTurn.ts).
+  if (request.kind === 'attack' && actor) stirred(campaignId, { tokenId: actor.id });
   /** The concentration of holding it is over once the cast stands (one given back is still held), and the spell's own begins; a creature's does with `concentrate`. */
   const letGo = async () => {
     if (!claim?.uses) return;
@@ -1212,9 +1211,11 @@ async function notYetIn(campaignId: string, groupId: string, named: Token[]): Pr
   return named.filter((t) => !at.has(t.id));
 }
 
-/** Whether a spell has a verbal component: by the sheet's own line for it, else its library row's (as castMaterials.ts reads materials). */
+/** Whether a spell has a verbal component: by the sheet's own line for it, else its library row's (as castMaterials.ts reads materials). None for an Archdruid's druid spells. */
 export async function isSpoken(campaignId: string, spell: NonNullable<CombatRequest['spell']>, sheet: unknown): Promise<boolean> {
-  const own = sheet ? (sheetSpellsNamed(sheet, spell)[0] as { components?: unknown } | undefined)?.components : undefined;
+  const line = sheet ? sheetSpellsNamed(sheet, spell)[0] : undefined;
+  if (sheet && isArchdruid(sheet) && ignoresComponents(sheet, line ?? { name: spell.name }, await spellRowOf(campaignId, spell))) return false;
+  const own = (line as { components?: unknown } | undefined)?.components;
   return isVerbal(typeof own === 'string' && own.trim() ? own : (await spellRowOf(campaignId, spell))?.components);
 }
 
@@ -2300,8 +2301,7 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const everywhere = new Set(counts({}).map((r) => r.label));
   const { mode, reasons } = rollModeFor({ kind: 'attack', extra: [
     ...(own.adv ? [{ label: 'Its own', effect: 'adv' as const }] : []), ...(own.dis ? [{ label: 'Its own', effect: 'dis' as const }] : []),
-    ...targetReasons({ conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against }),
-    ...placed.reasons.filter((r) => ABOUT_TARGET.has(r.label) && r.label !== LANCE_TOO_CLOSE),
+    ...targetReasons({ conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against, situation: placed.reasons.filter((r) => ABOUT_TARGET.has(r.label) && r.label !== LANCE_TOO_CLOSE) }),
     ...counts(Object.fromEntries(ctx.tags.map((t) => [t, true]))).filter((r) => !everywhere.has(r.label)),
   ] });
   const both = mode === 'normal' && (['adv', 'dis'] as const).every((e) => reasons.some((r) => !r.conditional && r.effect === e));
