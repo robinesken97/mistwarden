@@ -830,7 +830,10 @@ describe('a creature without a sheet that holds a spell', () => {
   });
 });
 
-it('a creature\'s own concentration on a readied spell begins as it is let go, with what it puts on', async () => {
+it.each([
+  ['with what it puts on', { kind: 'effect', targetTokenIds: ['mira'] }, 1],
+  ['cast at nobody', { kind: 'cast', targetTokenIds: [] }, 0],
+])('a creature\'s own concentration on a readied spell begins as it is let go, %s', async (_how, asked, rows) => {
   const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: object } }).creatureState?.concentration;
   await settings({}, { effects: 'auto', concentration: 'auto' });
   await start();
@@ -841,8 +844,8 @@ it('a creature\'s own concentration on a readied spell begins as it is let go, w
   await call(gm, 'ready.fire', { tokenId: 'ghoul' });
   expect((await call(gm, 'reaction.resolve', { id: (await offered).id, choice: 'use' })).ok).toBe(true);
   expect(await held()).toBeUndefined();
-  expect((await call(gm, 'combat.request', { kind: 'effect', actorTokenId: 'ghoul', mapId, targetTokenIds: ['mira'], spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+  expect((await call(gm, 'combat.request', { ...asked, actorTokenId: 'ghoul', mapId, spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
   expect(await held()).toMatchObject({ spell: 'Bless' });
   expect(await held()).not.toHaveProperty('holding');
-  expect(await prisma.activeEffect.count({ where: { campaignId, concentrationOf: 'ghoul' } })).toBe(1);
+  expect(await prisma.activeEffect.count({ where: { campaignId, concentrationOf: 'ghoul' } })).toBe(rows);
 });
