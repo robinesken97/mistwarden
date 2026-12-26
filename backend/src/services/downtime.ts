@@ -8,7 +8,7 @@
  *   that holds too little pays nothing and gets nothing: the DM picks another lifestyle. After three days of recuperating the
  *   save is rolled here, for the character's player and the DM to read, and what a success ends is the DM's to do.
  *
- * The request's id on each sheet (`downtime.last`) says that the days were written there: a repeat takes nothing twice.
+ * The request's id on each sheet (`downtime.applied`, the last few) says that the days were written there: a repeat takes nothing twice.
  * The campaign's time passes with the first request of an id that writes a sheet, the last hours of it as a long rest, so
  * that nothing that lasts until one outlives the days.
  */
@@ -17,7 +17,7 @@ import type { Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { ownerStillIn } from '../utils/characterCampaign';
-import { downtimeOf, keptDowntime, projectsAfter, type DowntimeOutcome } from '../utils/downtime';
+import { APPLIED_MAX, downtimeOf, keptDowntime, projectsAfter, type DowntimeOutcome } from '../utils/downtime';
 import logger from '../utils/logger';
 import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
@@ -94,7 +94,7 @@ export async function applyDowntime(campaignId: string, userId: string, request:
   const first = await prisma.$transaction(async (tx) => {
     // Two requests of one id at once: the second waits here and finds the first one's sheets.
     await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
-    const before = await tx.character.count({ where: { campaignId, data: { path: ['downtime', 'last'], equals: downtimeId } } });
+    const before = await tx.character.count({ where: { campaignId, data: { path: ['downtime', 'applied'], array_contains: [downtimeId] } } });
     for (const { characterId, ...plan } of inOrder) {
       const held = rows.has(characterId) && (await holdCharacter(tx, characterId))?.campaignId === campaignId;
       const row = held ? await tx.character.findUnique({ where: { id: characterId } }) : null;
@@ -104,11 +104,11 @@ export async function applyDowntime(campaignId: string, userId: string, request:
       if (why) { results.set(characterId, { ...told, ...why }); continue; }
       const sheet = (sheetAsRead(row.gameSystem, row.data) ?? {}) as Record<string, unknown>;
       const kept = keptDowntime(sheet);
-      if (kept.last === downtimeId) { results.set(characterId, { ...told, status: 'already-applied', reason: 'These days are already applied to the character' }); continue; }
+      if (kept.applied?.includes(downtimeId)) { results.set(characterId, { ...told, status: 'already-applied', reason: 'These days are already applied to the character' }); continue; }
       const outcome = downtimeOf(sheet, days, plan);
       if (outcome.shortCp) { results.set(characterId, { ...told, ...outcome, status: 'short' }); continue; }
       const projects = projectsAfter(kept, outcome.project);
-      const data = { ...sheet, currency: outcome.purse, downtime: { last: downtimeId, ...(projects.length > 0 && { projects }) } };
+      const data = { ...sheet, currency: outcome.purse, downtime: { applied: [downtimeId, ...(kept.applied ?? [])].slice(0, APPLIED_MAX), ...(projects.length > 0 && { projects }) } };
       written.push(await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }));
       results.set(characterId, { ...told, ...outcome, status: 'applied' });
     }

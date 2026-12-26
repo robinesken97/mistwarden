@@ -14,6 +14,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { saveRoller } from '../../services/effectClock';
+import { emitCharacterUpdated } from '../utils';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 
 jest.setTimeout(15000);
@@ -329,6 +330,32 @@ describe('a spell cast with Ready', () => {
     expect((await call(player, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Rare Burst', slotLevel: 3 } })).ok).toBe(true);
   });
 
+  it('closes its card where the concentration breaks before it is answered, and spends no reaction', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    await next();
+    const offered = new Promise<ReactionOffer>((resolve) => player.once('reaction.offer', resolve));
+    await call(gm, 'ready.fire', { tokenId: 'mira' });
+    const { id } = await offered;
+    const closed = new Promise<{ id: string; choice: string }>((resolve) => player.once('reaction.resolved', resolve));
+    await breakConcentration();
+    expect(await closed).toMatchObject({ id, choice: 'skip' });
+    expect((await call(player, 'reaction.resolve', { id, choice: 'use' })).ok).toBe(false);
+    expect(economy('mira')?.reaction).toBe(false);
+  });
+
+  it('spends no reaction on what was taken back while the card stood open', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    await next();
+    const offered = new Promise<ReactionOffer>((resolve) => player.once('reaction.offer', resolve));
+    await call(gm, 'ready.fire', { tokenId: 'mira' });
+    const { id } = await offered;
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { readied: null } });
+    expect((await call(player, 'reaction.resolve', { id, choice: 'use' })).error).toBe('Nothing is readied any more');
+    expect(economy('mira')?.reaction).toBe(false);
+  });
+
   it('is taken once however often it is pressed', async () => {
     await start();
     const answers = await Promise.all([1, 2, 3].map(() => ready({ name: 'Rare Burst', slotLevel: 3 })));
@@ -379,6 +406,70 @@ describe('a casting time of a minute', () => {
     expect(await hooksDuring(player, breakConcentration)).toContain('The concentration is over: the casting of Alarm is broken off. No slot is spent.');
     expect(economy('mira')?.casting).toBeUndefined();
     expect(await slotsUsed(1)).toBe(0);
+  });
+
+  /** The page saves the sheet over HTTP, and the server sends it: the hook that follows the sheet is told as there. */
+  const sheetSaved = async (change: Record<string, unknown>) => {
+    await setSheet(change);
+    const character = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    await emitCharacterUpdated(campaignId, character, { characterId: charId, userId: playerId, tokensChanged: false });
+  };
+
+  it('is not told as broken off where the sheet now concentrates on the spell itself, and is where it does on another', async () => {
+    const long = { ...SHEET.spellcasting, spells: [...SHEET.spellcasting.spells, spellOf('Rare Vigil', 1, '1 minute', true)] };
+    await setSheet({ spellcasting: long });
+    await start();
+    const vigil = { spell: { name: 'Rare Vigil', slotLevel: 1 } };
+    await begin(vigil);
+    economy('mira')!.casting!.done = 10;
+    expect(await hooksDuring(player, () => sheetSaved({ concentration: { spell: 'rare vigil' } }))).toEqual([]);
+    expect(economy('mira')?.casting).toBeUndefined();
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false } });
+    await begin({ ...vigil, endsConcentration: true });
+    expect(await hooksDuring(player, () => sheetSaved({ concentration: { spell: 'Rare Snare' } }))).toEqual(['The concentration is over: the casting of Rare Vigil is broken off. No slot is spent.']);
+  });
+
+  it('is still held, on the sheet too, where the cast failed late', async () => {
+    await start();
+    await begin();
+    economy('mira')!.casting!.done = 10;
+    const failed = jest.spyOn(prisma.combatEvent, 'upsert').mockRejectedValueOnce(new Error('store down') as never);
+    expect((await cast()).ok).toBe(false);
+    failed.mockRestore();
+    expect(economy('mira')?.casting).toMatchObject({ done: 10 });
+    expect(await concentration()).toMatchObject({ spell: 'Alarm', holding: 'casting' });
+    expect((await cast()).ok).toBe(true);
+    expect(await concentration()).toBeNull();
+  });
+
+  it('counts for the spell as it was begun, the ritual or not', async () => {
+    await settings({ longCasting: true }, { standardActions: 'auto' });
+    await start();
+    await begin({ ritual: true });
+    economy('mira')!.casting!.done = 110;
+    expect((await cast()).error).toMatch(/begin its casting first/);
+    expect(economy('mira')?.casting).toBeDefined();
+    expect((await call(player, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Alarm' }, castFrom: 'ritual' })).ok).toBe(true);
+    expect(economy('mira')?.casting).toBeUndefined();
+  });
+
+  it('tells the DM alone of the new rule as a casting begins, once, and keeps the choice', async () => {
+    const told: string[][] = [[], []];
+    const take = (at: number) => (hook: { effect: string; text: string }) => { if (hook.effect === 'Rules') told[at].push(hook.text); };
+    const [byGm, byPlayer] = [take(0), take(1)];
+    gm.on('effect.hook', byGm);
+    player.on('effect.hook', byPlayer);
+    await start();
+    expect((await begin()).ok).toBe(true);
+    await sleep(200);
+    await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, casting: null } });
+    expect((await begin()).ok).toBe(true);
+    await sleep(200);
+    gm.off('effect.hook', byGm);
+    player.off('effect.hook', byPlayer);
+    expect(told[0]).toEqual([expect.stringContaining('Long casting times')]);
+    expect(told[1]).toEqual([]);
+    expect(await storedRules()).toEqual({ longCasting: true });
   });
 
   it('refuses the spell with one action in auto, warns in suggest, and lets it pass with the rule off and outside a fight', async () => {

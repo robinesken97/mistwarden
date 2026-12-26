@@ -12,7 +12,7 @@ const logTrue = (name: string) => async (...args: unknown[]) => {
 };
 
 /** Only while a spell is held in a fight, which no sample has. */
-type HeldInFight = 'letGo' | 'castLong' | 'castingDone';
+type HeldInFight = 'letGo' | 'castLong' | 'castAnyway' | 'castingDone';
 
 export const DEV_LIVE: Required<Omit<SheetLive, HeldInFight>> = {
   featurePools: {

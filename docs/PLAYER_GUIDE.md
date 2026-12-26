@@ -708,7 +708,7 @@ In the opened text of a spell, feature or item, small symbols stand before the r
 
 **Ready a spell.** Press **Ready**, say what you wait for, and pick the spell and its slot. Only spells that take one action can be readied. The slot is spent and you concentrate on the spell from then on, which ends any other concentration. When your DM says the trigger happened, use the reaction and press **Cast** on the spell: it takes no other slot. If nothing happens before your next turn, or your concentration breaks, the spell is lost and the slot with it.
 
-**Spells that take a minute or more.** In a fight, **Cast** begins such a spell and takes your action. Press **Go on** among the actions on each of your next turns, and **Cast** once it is done. You need concentration the whole time. A turn without **Go on** breaks it off, but no slot is spent before the end. Outside a fight you just cast it.
+**Spells that take a minute or more.** In a fight, **Cast** begins such a spell and takes your action. Press **Go on** among the actions on each of your next turns, and **Cast** once it is done. You need concentration the whole time. A turn without **Go on** breaks it off, but no slot is spent before the end. Where your table's **Standard actions** are on **Suggest** you may press **Cast anyway** to cast it at once. Outside a fight you just cast it.
 
 **Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
 

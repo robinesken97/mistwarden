@@ -100,7 +100,15 @@ describe('the days between adventures', () => {
     const body = days({ downtimeId: randomUUID() }, { activity: { kind: 'training', name: 'Elvish' } });
     const answers = await Promise.all([send('apply', body), send('apply', body)]);
     expect(answers.map((a) => a.body.characters[0].status).sort()).toEqual(['already-applied', 'applied']);
-    expect(await stored()).toMatchObject({ currency: { gp: 30 }, downtime: { last: body.downtimeId, projects: [{ kind: 'training', name: 'Elvish', days: 10, of: 250 }] } });
+    expect(await stored()).toMatchObject({ currency: { gp: 30 }, downtime: { applied: [body.downtimeId], projects: [{ kind: 'training', name: 'Elvish', days: 10, of: 250 }] } });
+  });
+
+  it('are not taken again by a request sent late, after others were applied', async () => {
+    const [first, ...later] = [1, 2, 3].map(() => days({ downtimeId: randomUUID() }));
+    for (const body of [first, ...later]) expect((await send('apply', body)).body.characters[0].status).toBe('applied');
+    const { currency } = await stored();
+    expect((await send('apply', first)).body.characters[0].status).toBe('already-applied');
+    expect((await stored()).currency).toEqual(currency);
   });
 
   it('write nothing where the purse holds too little', async () => {

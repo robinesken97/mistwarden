@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (rare rules at the table)
 - **Ready** can hold a spell: pick it and its slot beside the trigger. The slot is spent and the concentration begins at once. After the reaction it is cast from the sheet without another slot; if it is not let go before the next turn, or the concentration breaks, it is lost with its slot.
-- In a fight, a spell with a casting time of a minute or more takes the action of each turn and concentration. **Cast** begins it, **Go on** among the actions continues it, and its slot is spent only when it is cast. A turn without the action or a broken concentration breaks it off. The Rules tab's **Long casting times** switches this off.
+- In a fight, a spell with a casting time of a minute or more takes the action of each turn and concentration. **Cast** begins it, **Go on** among the actions continues it, and its slot is spent only when it is cast. A turn without the action or a broken concentration breaks it off. The DM, and a player where **Standard actions** is on **Suggest**, may **Cast anyway** at once. The Rules tab's **Long casting times** switches this off.
 - Creatures under water take half damage from fire (**Fire under water** in the Rules tab).
 - **Squeezing** is a mark for a creature in a space one size too small: each foot costs double, its attacks and Dexterity saves have disadvantage, and attacks against it have advantage.
 - **Pass time** has **Days of downtime**: lifestyle, crafting, a profession, recuperating, research, training, hirelings and a spell cast for money, out of each character's purse. Training and crafting go on where they stopped.

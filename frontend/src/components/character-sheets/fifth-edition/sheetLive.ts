@@ -19,6 +19,8 @@ import type { WeaponMark } from '@/utils/rules/effects/model';
 
 export interface CastRequest {
   name: string;
+  /** The library's row it is linked to: the sheet may name it otherwise. */
+  id?: string;
   /** The spell's own level; 0 for a cantrip. */
   spellLevel: number;
   /** The slot level it is cast at; null for a cantrip or a ritual cast as one. */
@@ -104,6 +106,8 @@ export interface SheetLive {
   letGo?: HeldSpell;
   /** In a fight that counts them: begins a casting time of a minute or more; false where the server refused. Absent: such a spell is cast at once. */
   castLong?: (spell: { id?: string; name: string; slotLevel: number | null; ritual: boolean }) => Promise<boolean>;
+  /** Such a spell may be cast at once all the same (Standard actions on Suggest, and the DM). `ownTurn`: a casting can begin now. */
+  castAnyway?: { ownTurn: boolean };
   /** The long casting that has had all its turns: that spell is cast like any other now. */
   castingDone?: HeldSpell;
   /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */

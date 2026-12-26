@@ -12,7 +12,7 @@ import {
 
 /** Something learned or made over more than one stretch of days: `days` done `of` those it takes. */
 export interface DowntimeProject { kind: 'training' | 'crafting'; name: string; days: number; of: number }
-export interface DowntimeKept { last?: string; projects?: DowntimeProject[] }
+export interface DowntimeKept { /** The ids of the last stretches of days applied, the latest first. */ applied?: string[]; projects?: DowntimeProject[] }
 
 export interface DowntimeOutcome {
   costs: Array<{ what: string; cp: number; /** The least it costs: the DM may ask for more. */ atLeast?: true }>;
@@ -30,6 +30,8 @@ export interface DowntimeOutcome {
   notes: string[];
 }
 
+/** How many applied ids a sheet keeps, so that a request sent again late is known. */
+export const APPLIED_MAX = 10;
 /** The most projects a sheet keeps. */
 export const PROJECTS_MAX = 20;
 

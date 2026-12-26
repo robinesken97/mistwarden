@@ -30,7 +30,7 @@ import { spellCostKind } from '../utils/rules/fifthEdition';
 import { ritualCastable } from '../utils/rules/effects/castingOptions';
 import { sheetSpellsNamed } from '../utils/rules/spellAbility';
 import { withoutConcentration } from '../utils/concentrationSaves';
-import { castingRounds } from '../utils/rules/castingTime';
+import { castingRounds, sameSpell } from '../utils/rules/castingTime';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import type { EconomyUse } from '../validators/economy';
 import { economyOf, getState, type HeldSpell, type TurnEconomy } from '../websocket/initiativeState';
@@ -49,6 +49,7 @@ import { formOf } from './transform';
 import { takeTurn } from './turnCosts';
 // Cycles (both read this file), used at call time only.
 import { castInFormRefusal, isSpoken, spellRowOf, tableMap } from './combatEvents';
+import { endReadyCard } from './reactions';
 import { endHiding } from './stealth';
 import { tellGms } from './falls';
 import { changeEconomy, emitToTokenPeople, modeOf, spendsSlot, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
@@ -58,10 +59,6 @@ const lower = (text: unknown): string => (typeof text === 'string' ? text.trim()
 type Holding = 'readied' | 'casting';
 type AskedSpell = NonNullable<EconomyUse['spell']>;
 
-/** Whether two names of a spell mean the same: by the library's id where both have one, else by the name. */
-const sameSpell = (a: { id?: string | null; name: string }, b: { id?: string | null; name: string }): boolean =>
-  (!!a.id && !!b.id ? a.id === b.id : lower(a.name) === lower(b.name));
-
 interface SheetConcentration { spell?: unknown; librarySpellId?: unknown; holding?: unknown }
 const concentrationOf = (sheet: unknown): SheetConcentration | null => {
   const held = (sheet as { concentration?: unknown } | null)?.concentration;
@@ -69,6 +66,12 @@ const concentrationOf = (sheet: unknown): SheetConcentration | null => {
 };
 /** Whether the sheet's concentration holds a spell this way, whichever spell. */
 const holds = (sheet: unknown, as?: Holding): boolean => { const h = concentrationOf(sheet)?.holding; return as ? h === as : h === 'readied' || h === 'casting'; };
+
+/** Whether the sheet concentrates on this very spell itself: it was cast. */
+const concentratesOn = (sheet: unknown, spell: HeldSpell): boolean => {
+  const { spell: name, librarySpellId: id, holding } = concentrationOf(sheet) ?? {};
+  return typeof name === 'string' && holding === undefined && sameSpell({ name, ...(typeof id === 'string' && { id }) }, spell);
+};
 
 const entryOf = (campaignId: string, tokenId: string) => {
   const state = getState(campaignId);
@@ -259,20 +262,22 @@ export async function castLong(io: Server, actor: EconomyActor, token: Token, se
   const voice = await voiceFor(actor, token, known, asked);
   if (!voice.ok) return voice;
   const slotLevel = known.level === 0 || known.innate || data.ritual ? null : asked.slotLevel ?? known.level;
-  const spell: HeldSpell = { ...(known.row?.id && { id: known.row.id }), name: known.row?.name ?? asked.name, slotLevel };
-  return begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, voice.warning], cast: voice.cast });
+  const spell: HeldSpell = { ...(known.row?.id && { id: known.row.id }), name: known.row?.name ?? asked.name, slotLevel, ...(data.ritual && { ritual: true as const }) };
+  const begun = await begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, voice.warning], cast: voice.cast });
+  if (begun.ok && tableRulesOf(settings.rules).longCasting) noticeRule(campaignId, settings.rules, 'longCasting');
+  return begun;
 }
 
 // ── Going off ──
 
-/** The held spell this cast is, by the economy now: one let go with the reaction, or a long casting that is done. */
-export function heldCast(campaignId: string, tokenId: string | undefined, spell: { id?: string; name: string; slotLevel?: number | null } | undefined): Holding | null {
+/** The held spell this cast is, by the economy now: one let go with the reaction, or a long casting that is done, begun as the ritual it is cast as or not. */
+export function heldCast(campaignId: string, tokenId: string | undefined, spell: { id?: string; name: string; slotLevel?: number | null } | undefined, ritual: boolean): Holding | null {
   const entry = tokenId && spell ? entryOf(campaignId, tokenId) : undefined;
   if (!entry || !spell) return null;
   const { readied, casting } = economyOf(entry);
   const level = (held: HeldSpell) => held.slotLevel === null || spell.slotLevel == null || spell.slotLevel === held.slotLevel;
   if (readied?.released && readied.spell && sameSpell(readied.spell, spell) && level(readied.spell)) return 'readied';
-  if (casting && casting.done >= casting.rounds && sameSpell(casting.spell, spell)) return 'casting';
+  if (casting && casting.done >= casting.rounds && sameSpell(casting.spell, spell) && (casting.spell.ritual === true) === ritual) return 'casting';
   return null;
 }
 
@@ -364,6 +369,8 @@ async function followSheet(campaignId: string, characterId: string, sheet: unkno
     if (gone.length === 0) continue;
     const { automation } = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } })) ?? {};
     if ((automation as { concentration?: unknown } | null | undefined)?.concentration === 'manual') continue;
+    // Cast from the sheet without a target on the map: the concentration is the spell's own now, and nothing was broken off.
+    const cast = !!casting && concentratesOn(sheet, casting.spell);
     let dropped = false;
     const changed = changeEconomy(campaignId, tokenId, (e) => {
       const next = gone.reduce((left, holding) => (left[holding] === (holding === 'readied' ? readied : casting) ? withoutHeld(left, holding) : left), e);
@@ -373,10 +380,12 @@ async function followSheet(campaignId: string, characterId: string, sheet: unkno
     if (!changed.ok || !dropped) continue;
     const io = getSocketInstance();
     await resendInitiativeState(io, campaignId);
+    if (gone.includes('readied')) await endReadyCard(io, campaignId, tokenId);
     const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const token = (Array.isArray(map?.tokens) ? map.tokens as unknown as Token[] : []).find((t) => t.id === tokenId);
     if (!token) continue;
     for (const holding of gone) {
+      if (holding === 'casting' && cast) continue;
       const { name, slotLevel } = (holding === 'readied' ? readied!.spell : casting!.spell)!;
       await tellHolder(io, campaignId, token, name, holding === 'readied'
         ? `The concentration is over: the readied ${name} is lost.${slotLevel === null ? '' : ' Its slot stays spent.'}`

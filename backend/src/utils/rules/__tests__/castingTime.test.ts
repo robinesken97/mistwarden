@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 import fs from 'fs';
 import path from 'path';
-import { castingRounds } from '../castingTime';
+import { castingRounds, sameSpell } from '../castingTime';
 
 const root = path.resolve(__dirname, '../../../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -21,5 +21,12 @@ describe('castingTime', () => {
 
   it('takes 10 minutes more as a ritual', () => {
     expect([castingRounds('1 action', true), castingRounds('1 minute', true)]).toEqual([100, 110]);
+  });
+
+  it('knows a spell again by its id where both have one, else by its name in any case', () => {
+    expect(sameSpell({ id: 'a', name: 'Slow Rite' }, { id: 'a', name: 'My Rite' })).toBe(true);
+    expect(sameSpell({ id: 'a', name: 'Slow Rite' }, { id: 'b', name: 'Slow Rite' })).toBe(false);
+    expect(sameSpell({ id: 'a', name: 'Slow Rite' }, { name: ' slow rite' })).toBe(true);
+    expect(sameSpell({ name: 'Slow Rite' }, { name: 'My Rite' })).toBe(false);
   });
 });

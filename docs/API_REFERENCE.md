@@ -562,7 +562,7 @@ and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
 
 `apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
 the coins and keeps the project on the sheet (`downtime`, sent to the owner and
-the DM alone). A purse that is `short` pays nothing and gets nothing. The same
+the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
 `downtimeId` takes nothing twice (`already-applied`). After recuperating the save
 is rolled for the character's player and the DM, and `saved` says the result; what
 a success ends is the DM's to do. With `passTime` the days pass for the campaign

@@ -208,6 +208,12 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
     const surprised = surpriseRefusal(getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId), rules, 'react');
     if (surprised) return { ok: false, error: surprised };
     if (barred) return { ok: false, error: barred };
+    // Its concentration broke, or it was taken back, while the card stood open: no reaction is spent on nothing.
+    const readied = getState(held.campaignId).combatants.find((c) => c.tokenId === held.offer.reactorTokenId)?.economy?.readied;
+    if (held.offer.kind === 'ready' && (!readied || readied.released)) {
+      await endOffer(io, held.offer.id, 'skip', by);
+      return { ok: false, error: 'Nothing is readied any more' };
+    }
     const changed = changeEconomy(held.campaignId, held.offer.reactorTokenId, (e) => {
       if (e.reaction) return 'The reaction is used this round';
       const next = { ...e, reaction: true };
@@ -281,6 +287,11 @@ export async function endOffer(io: Server, id: string, choice: 'use' | 'skip', b
   const resolved: ReactionResolved = { id, choice, by };
   await emitToTokenPeople(io, held.campaignId, [held.controlledBy], 'reaction.resolved', resolved);
   return true;
+}
+
+/** Close the card of a readied action that is gone. */
+export async function endReadyCard(io: Server, campaignId: string, tokenId: string): Promise<void> {
+  for (const { offer } of [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.kind === 'ready' && h.offer.reactorTokenId === tokenId)) await endOffer(io, offer.id, 'skip', 'dm');
 }
 
 /** The DM says a readied trigger happened: its holder is offered the reaction. */

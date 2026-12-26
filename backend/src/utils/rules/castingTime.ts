@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * SRD 5.1, Casting Time, Longer Casting Times: how many turns' actions a casting time of a minute or more takes in a fight.
+ * SRD 5.1, Casting Time, Longer Casting Times: how many turns' actions a casting time of a minute or more takes in a fight,
+ * and which spell is the one that is held meanwhile.
  *
  * The same file, byte for byte, in backend/src/utils/rules and frontend/src/utils/rules (castingTime.test.ts).
  */
@@ -20,3 +21,7 @@ export function castingRounds(castingTime: string | null | undefined, ritual = f
   const rounds = count + (ritual ? RITUAL_ROUNDS : 0);
   return rounds > 0 ? rounds : null;
 }
+
+/** Whether two mentions mean the same spell: by the library's id where both have one, else by the name (a linked row may be renamed on the sheet). */
+export const sameSpell = (a: { id?: string | null; name: string }, b: { id?: string | null; name: string }): boolean =>
+  (!!a.id && !!b.id ? a.id === b.id : a.name.trim().toLowerCase() === b.name.trim().toLowerCase());

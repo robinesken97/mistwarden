@@ -248,7 +248,9 @@
     "passed": true
   },
   "downtime": {
-    "last": "fixture-downtime",
+    "applied": [
+      "fixture-downtime"
+    ],
     "projects": [
       {
         "kind": "training",

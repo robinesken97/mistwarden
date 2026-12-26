@@ -1030,8 +1030,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     return piece;
   }
   if (counted.undo) await resendInitiativeState(io, campaignId);
-  // The concentration of its casting is over: the spell's own begins with the sheet's cast.
-  if (claim?.uses) await settleHeldSpell(campaignId, actor!.characterId, actor!.id);
+  /** The concentration of its casting is over once the cast stands (one given back is still held): the spell's own begins with the sheet's cast. */
+  const letGo = async () => { if (claim?.uses) await settleHeldSpell(campaignId, actor!.characterId, actor!.id); };
   const warnings = [...[warning, charm.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;
@@ -1090,6 +1090,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     }
     await spoken();
+    await letGo();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }
   if (asReaction) {
@@ -1144,7 +1145,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         const back = await materials?.giveBack?.();
         if (back) await emitCharacterUpdated(campaignId, back, { characterId: back.id, userId: member.userId, tokensChanged: false });
       });
-    }
+    } else await letGo();
     if (!stands && !waits && !event.roll && piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);

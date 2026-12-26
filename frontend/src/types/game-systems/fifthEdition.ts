@@ -514,8 +514,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   lastTravelDay?: string;
   /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
   longRest?: LastLongRest;
-  /** The days between adventures: the last ones applied, and what is learned or made so far (the server writes it). */
-  downtime?: { last?: string; projects?: Array<{ kind: 'training' | 'crafting'; name: string; days: number; of: number }> };
+  /** The days between adventures: the ids of the last few applied, and what is learned or made so far (the server writes it). */
+  downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */

@@ -26,6 +26,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect } from '@/types';
 import { longRestHeals } from '@/utils/rules/tableRules';
+import { sameSpell } from '@/utils/rules/castingTime';
 import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
@@ -481,10 +482,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     && (e.concentrationOf ?? e.sourceCharacterId) === character.id && spellKey(e.effect.source.name) === spellKey(spell));
 
   /** The spell held until now is cast: the turn holds it no more. The server knows by itself where the cast went to it. */
-  const endHeld = (name: string) => {
+  const endHeld = (request: CastRequest) => {
     const now = useGameStore.getState().combat.combatants.find((c) => c.characterId === character.id);
     const { readied: held, casting: under } = now?.economy ?? {};
-    const patch = held?.released && held.spell?.name === name ? { readied: null } : under && under.done >= under.rounds && under.spell.name === name ? { casting: null } : null;
+    const patch = held?.released && held.spell && sameSpell(held.spell, request) ? { readied: null }
+      // One not done yet goes too: the spell was cast without waiting for it.
+      : under && sameSpell(under.spell, request) && !!under.spell.ritual === request.ritual ? { casting: null } : null;
     if (now && patch) void socket?.setEconomy({ tokenId: now.tokenId, patch });
   };
 
@@ -549,7 +552,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const notInForce = await putInForce(request, hidden);
         // The save cleared what stood there: the cast's own words come back after it.
         if (warning || notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
-        if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
+        if (held && concentrates && held.spell !== request.name && !(held.holding && sameSpell({ id: held.librarySpellId, name: held.spell }, request))) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
         const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
         const heal = request.heal?.onServer ? undefined : request.heal;
         const healTotal = heal ? await rolled(heal.expression, heal.purpose) : null;
@@ -588,7 +591,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         }
         await sayTable(request.name);
         await sayDeathSpell(request.name);
-        endHeld(request.name);
+        endHeld(request);
         return true;
       });
   };
@@ -699,7 +702,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // Spells held until they go off (backend services/heldSpells.ts): one let go by its reaction, and a casting time of a minute or more.
   const { readied, casting } = combatant?.economy ?? {};
   const fight = combatant && socket ? { tokenId: combatant.tokenId, socket } : null;
-  const heldSpells: Pick<SheetLive, 'letGo' | 'castLong' | 'castingDone'> = !fight ? {} : {
+  const heldSpells: Pick<SheetLive, 'letGo' | 'castLong' | 'castAnyway' | 'castingDone'> = !fight ? {} : {
     ...(readied?.released && readied.spell && { letGo: readied.spell }),
     ...(casting && casting.done >= casting.rounds && { castingDone: casting.spell }),
     ...(table.longCasting && campaign?.automation?.standardActions !== 'manual' && {
@@ -708,6 +711,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         setSheetProblem(answer.ok ? answer.warning ?? null : answer.error);
         return answer.ok;
       },
+      ...((isGm || campaign?.automation?.standardActions !== 'auto') && { castAnyway: { ownTurn } }),
     }),
   };
 

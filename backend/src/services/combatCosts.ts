@@ -279,7 +279,7 @@ export async function turnClaim(
   // A spell let go or a long casting that is done: whatever the mode, it is cast now and held no more.
   if (request.spell && !rayOfThisTurn && !request.goesOn && inFight(getState(campaignId), actor.id)) {
     const row = await spellRow();
-    const uses = heldCast(campaignId, actor.id, { ...request.spell, ...(row && { id: row.id, name: row.name }) });
+    const uses = heldCast(campaignId, actor.id, { ...request.spell, ...(row && { id: row.id, name: row.name }) }, request.castFrom === 'ritual');
     if (uses) return { ...claim, uses };
   }
   if (manual && (request.kind !== 'attack' || request.spell || (request.bonus && request.bonus !== 'unlocked'))) return claim;

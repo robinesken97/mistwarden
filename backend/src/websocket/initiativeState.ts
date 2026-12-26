@@ -118,7 +118,7 @@ export interface TurnEconomy {
 }
 
 /** A spell its caster holds: the library's id where it has one, and the slot it goes with (null for a cantrip or a ritual). */
-export interface HeldSpell { id?: string; name: string; slotLevel: number | null }
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
 
 /** An attack or a Dash of this turn. */
 export interface TurnEvent {

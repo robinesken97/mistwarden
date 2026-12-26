@@ -15,7 +15,7 @@ import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
  * movement rule is on. All are cleared at the combatant's own turn start.
  */
 /** A spell its caster holds until it goes off (backend services/heldSpells.ts); no slot for a cantrip or a ritual. */
-export interface HeldSpell { id?: string; name: string; slotLevel: number | null }
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
 
 export interface TurnEconomy {
   action: boolean;
