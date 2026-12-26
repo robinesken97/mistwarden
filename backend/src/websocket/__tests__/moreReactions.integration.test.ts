@@ -419,6 +419,7 @@ describe('Counterspell', () => {
     expect(reaction).toMatchObject(countered ? { cancels: true } : { failed: true });
     const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: reaction.rollId } });
     expect(roll).toMatchObject({ kind: 'check', result: face + 3, secret: false, userId: ids.alice });
+    expect((roll.breakdown as { terms?: unknown }).terms).toEqual([{ label: 'Intelligence', amount: 3, kind: 'ability', key: 'intelligence' }]);
     // The roll says neither the spell nor its level.
     expect(JSON.stringify([roll.purpose, roll.label])).not.toMatch(/Cone|5|15/);
     expect(await dogHp()).toBe(countered ? 200 : 172);
@@ -931,6 +932,7 @@ describe('Deflect Missiles', () => {
     const [reaction] = last('gm', eventId!)!.targets[0].reactions!;
     const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: reaction.rollId } });
     expect(roll).toMatchObject({ expression: '1d10+8', purpose: 'Deflect Missiles', secret: false });
+    expect((roll.breakdown as { terms?: unknown }).terms).toEqual([{ label: 'Deflect Missiles (Dexterity)', amount: 3 }, { label: 'Deflect Missiles', amount: 5 }]);
     expect(reaction).toMatchObject({ name: 'Deflect Missiles', damage: 'less', reduced: roll.result });
     const left = Math.max(0, 20 - roll.result);
     expect(last('gm', eventId!)?.targets[0].damage).toMatchObject({ amount: left, applied: true });

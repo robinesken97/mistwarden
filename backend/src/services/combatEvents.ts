@@ -118,7 +118,8 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
-import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
+import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
@@ -170,7 +171,7 @@ import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
-import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, termsReadBy, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -3099,13 +3100,14 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
 }
 
 /** Roll a reaction's own dice as who answered its card: an ordinary roll of the reactor's, secret for a creature no player controls and in a secret event. Null where it could not be rolled. */
-async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string }, floor?: Parameters<typeof rollForMember>[7], hidden = false) {
+async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string; terms?: RollTerm[] }, floor?: Parameters<typeof rollForMember>[7], hidden = false) {
   const roller = actor ?? await gmRoller(campaignId);
   if (!roller) return null;
   const name = token.characterId ? (await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { name: true } }))?.name : undefined;
   const secret = hidden || event.secret || !(await playerController(campaignId, token.controlledBy ?? null));
   const rolled = await rollForMember(io, { campaignId, userId: roller.userId, role: roller.role }, {
-    ...data, label, characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
+    ...data, terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, data.terms),
+    label, characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
     ...(token.characterId && roller.role !== 'GM' && { characterId: token.characterId }), ...(secret && { secret: true }),
   }, undefined, undefined, undefined, undefined, floor);
   if (!rolled.ok) logger.warn('a reaction could not be rolled', { campaignId, eventId: event.id, error: rolled.error });
@@ -3130,10 +3132,12 @@ async function rollExtraD20(io: Server, asked: Asked, event: CombatEvent, token:
 }
 
 /** The check of a spell that counters another: the bonus of its caster's spellcasting ability; null for a sheet without one. */
-async function counterBonus(campaignId: string, sheet: unknown, option: ReactionOption): Promise<{ ability: AbilityKey; bonus: number } | null> {
+async function counterBonus(campaignId: string, sheet: unknown, option: ReactionOption): Promise<{ ability: AbilityKey; bonus: number; terms: RollTerm[] } | null> {
   const casts = option.source === 'spell' ? await castingSheet(campaignId, sheet, { name: option.name }) : sheet;
   const ability = sheetSpellAbility(casts);
-  return ability ? { ability, bonus: spellcastingAbilityModifier(casts) + checkTerms(casts, ability, collectModifiers({ sheet: casts })).reduce((sum, term) => sum + term.amount, 0) } : null;
+  if (!ability) return null;
+  const terms = [abilityTermOf(ability, spellcastingAbilityModifier(casts)), ...checkTerms(casts, ability, collectModifiers({ sheet: casts }))];
+  return { ability, bonus: terms.reduce((sum, term) => sum + term.amount, 0), terms };
 }
 
 /** Take the reaction a card names: checked, spent, and what it does written into the event. */
@@ -3161,8 +3165,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     // "3rd level or lower", or no higher than the slot used; else an ability check against 10 + its level (SRD 5.1, Counterspell).
     if (level <= Math.max(hook.level, slotLevel ?? 0)) add(event, { cancels: true });
     else {
-      const { expression, floor } = await skillCheck(campaignId, token, '', check!.ability, `1d20${formatModifier(check!.bonus)}`, !token.controlledBy);
-      const roll = await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'check', purpose: `${option.name} check` }, floor);
+      const { expression, floor, terms = [] } = await skillCheck(campaignId, token, '', check!.ability, `1d20${formatModifier(check!.bonus)}`, !token.controlledBy);
+      const roll = await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'check', purpose: `${option.name} check`, terms: [...check!.terms, ...terms] }, floor);
       add(event, { ...(roll && roll.result >= 10 + level ? { cancels: true } : { failed: true }), ...(roll && { rollId: roll.id }) });
     }
   } else if (hook.do === 'attack') {
@@ -3202,7 +3206,8 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     if (hook.do === 'halve') add(target, { damage: 'half' });
     else {
       const expression = hook.do === 'reduce' ? reactionDice(hook, sheet?.data) : null;
-      const roll = expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name }) : null;
+      const terms = hook.do === 'reduce' && hook.amount !== undefined ? formulaTerms(hook.amount, sheet?.data, option.name) : undefined;
+      const roll = expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name, terms }) : null;
       add(target, { damage: 'less', reduced: Math.max(0, roll?.result ?? 0), ...(roll && { rollId: roll.id }) });
     }
     if (event.damage && target.damage) await redamage(campaignId, event, target, token, partsAfterReactions(event.damage.parts, target.reactions));
