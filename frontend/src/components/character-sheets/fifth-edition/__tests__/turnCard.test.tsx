@@ -1,14 +1,16 @@
 // Added for Mistwarden on 2026-12-14 (p07 act).
 /**
- * The turn card (act mock cards 1 to 14): in a fight the sheet's standard actions are rows with Use, the economy chips
- * set by hand, an action in force reads Active; out of a fight the one line stays. The contest card rolls the side this
+ * In a fight the sheet's standard actions are buttons and rows with Use, an action in force reads Active; out of a
+ * fight the one line stays. The contest card rolls the side this
  * member rolls for with its bonus; the reaction card spends the reaction and rolls the weapon's attack.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, waitFor, within, cleanup, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AttacksList, orList } from '../components/AttacksList';
+import { orList } from '../components/AttacksList';
+import { StandardActionParts } from '../components/StandardActions';
+import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { ContestCard, MoveRefusedCard, ReactionCard, TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
@@ -53,7 +55,11 @@ const wrap = (ui: React.ReactNode, sheet: FifthEditionCharacterData = SHEET) => 
   client.setQueryData(turnSheetKey('char-brann'), sheet);
   return render(<QueryClientProvider client={client}><ToastProvider>{ui}<ToastContainer /></ToastProvider></QueryClientProvider>);
 };
-const sheetList = () => <AttacksList attacks={[]} turn={{ data: SHEET, characterId: 'char-brann', target: { tokenId: 'fanatic', name: 'Cult Fanatic' } }} />;
+function Card() {
+  const combatant = useGameStore((s) => s.combat.combatants[0]!);
+  return <TurnActions characterId="char-brann" combatant={combatant} socket={socket as never} sheet={SHEET} />;
+}
+const more = () => userEvent.click(screen.getByRole('button', { name: 'More' }));
 
 beforeEach(() => {
   cleanup();
@@ -66,41 +72,20 @@ beforeEach(() => {
   useGameStore.setState({ tokens: { brann: token('brann', 'Brann', { characterId: 'char-brann', controlledBy: 'u1' }), fanatic: token('fanatic', 'Cult Fanatic') }, tokenOrder: ['brann', 'fanatic'] });
 });
 
-describe('the turn card', () => {
-  it('keeps the one line out of a fight', () => {
-    wrap(sheetList());
-    // Each action is an inline part: its symbol and name, the rows' gist in a tooltip.
+describe('the standard actions', () => {
+  it('reads each one in a line out of a fight, with its symbol', () => {
+    wrap(<StandardActionParts />);
     for (const name of ['Dash', 'Disengage', 'Dodge', 'Help', 'Hide', 'Ready', 'Search', 'Use an Object', 'Grapple', 'Shove']) expect(screen.getByText(name)).toBeTruthy();
     expect(document.querySelectorAll('.parts-line .library-row-parts > * svg')).toHaveLength(10);
-    expect(screen.queryByRole('list', { name: 'Standard actions' })).toBeNull();
   });
 
-  it('offers the ten actions in a fight, takes one, and sets a field by hand', async () => {
+  it('offers the ten actions in a fight and takes one', async () => {
     fight({ action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 });
-    wrap(sheetList());
-    const rows = screen.getByRole('list', { name: 'Standard actions' });
-    expect(within(rows).getAllByRole('listitem')).toHaveLength(10);
-    expect(screen.getByText('10 / 30 ft')).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'This turn' })).toHaveTextContent(/ActionReady.*Bonus.*Used.*ReactionReady.*Mov/);
+    wrap(<Card />);
+    await more();
+    expect(document.querySelectorAll('[data-turn-action]')).toHaveLength(10);
     await userEvent.click(screen.getByRole('button', { name: 'Use Dash' }));
     expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'dash' });
-    await userEvent.click(screen.getByRole('button', { name: 'Bonus action', pressed: true }));
-    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { bonus: false } });
-  });
-
-  it('puts one note under the group head, in every mode, and none under the last row', () => {
-    for (const [mode, words] of [['manual', /Use does not mark it/], ['suggest', /Use marks it/], ['auto', /Use marks it/]] as const) {
-      table.automation = { standardActions: mode };
-      fight({ action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 });
-      const view = wrap(sheetList());
-      const note = view.container.querySelector('.group-note')!;
-      expect(note.textContent).toMatch(/^What Brann still has this turn\. /);
-      expect(note.textContent).toMatch(words);
-      expect(note.textContent).toContain('Automation, Standard actions');
-      expect(screen.getAllByText(/Automation, Standard actions/)).toHaveLength(1);
-      view.unmount();
-    }
-    table.automation = {};
   });
 
   it('names one, two or three attacks for an Opportunity Attack with a verb', () => {
@@ -109,21 +94,11 @@ describe('the turn card', () => {
     expect(orList(['A', 'B', 'C'])).toBe('A, B or C');
   });
 
-  it('says the feet moved alone where the server tells no budget, and no feet with the movement rule off', () => {
-    fight({ action: false, bonus: false, reaction: false, movementFt: 10 });
-    wrap(sheetList());
-    expect(screen.getByText('Moved 10 ft')).toBeTruthy();
-    cleanup();
-    table.automation = { movement: 'manual' };
-    wrap(sheetList());
-    table.automation = {};
-    expect(screen.queryByText(/^Moved \d+ ft$|^\d+ \/ \d+ ft$/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Reaction', pressed: false })).toBeTruthy();
-  });
-
   it('asks Ready for its trigger and Shove for prone or push, against the selected creature', async () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
-    wrap(sheetList());
+    useGameStore.setState({ selectedTokenId: 'fanatic' });
+    wrap(<Card />);
+    await more();
     await userEvent.click(screen.getByRole('button', { name: 'Use Ready' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'The door opens');
     await userEvent.click(screen.getByRole('button', { name: 'Ready the action with this trigger' }));
@@ -133,12 +108,14 @@ describe('the turn card', () => {
     expect(socket.startContest).toHaveBeenCalledWith({ tokenId: 'brann', targetTokenId: 'fanatic', mapId: 'm1', kind: 'shove', shove: 'prone' });
   });
 
-  it('reads Dash as Active until the turn ends, and Active takes it back', async () => {
+  it('reads Dash as active until the turn ends, and takes it back', async () => {
     fight({ action: true, bonus: false, reaction: false, movementFt: 0, dashed: true });
-    wrap(sheetList());
-    expect(screen.getByText('Until your turn ends')).toBeTruthy();
+    wrap(<Card />);
+    const dash = screen.getByRole('button', { name: 'Dash is active. Take it back' });
+    expect(dash.title).toBe('Until your turn ends');
+    await more();
     expect(screen.getByRole('button', { name: 'Use Help' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Dash is active. Take it back' }));
+    await userEvent.click(dash);
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { dashed: false } });
   });
 });

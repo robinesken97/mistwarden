@@ -29,7 +29,7 @@ import HeadTabs from '@/components/sheet-head/HeadTabs';
 import HeadTurn from '@/components/sheet-head/HeadTurn';
 import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
-import type { Turn } from '@/components/sheet-head/turnState';
+import { turnMovement, type Turn } from '@/components/sheet-head/turnState';
 import type { FlatMenuItem, MenuCommand } from '@/components/ui/menu';
 import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
@@ -89,10 +89,9 @@ function CreatureTurn({ token }: { token: Token }) {
   if (!combatant) return null;
   const economy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const left = (spent: boolean) => ({ left: spent ? 0 : 1 });
-  const budget = economy.budgetFt;
   const turn: Turn = {
     action: left(economy.action), bonus: left(economy.bonus), reaction: left(economy.reaction),
-    ...(counted && typeof budget === 'number' && { movement: { left: Math.max(0, budget - economy.movementFt) } }),
+    ...(counted && { movement: turnMovement(economy.budgetFt, economy.movementFt) }),
   };
   const command = (id: string, label: string, run: () => void, icon?: MenuCommand['icon']): FlatMenuItem => ({ kind: 'command', id, label, run, icon });
   const menu = socket && ((slot: 'action' | 'bonus' | 'reaction' | 'movement'): FlatMenuItem[] => {
