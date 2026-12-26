@@ -175,7 +175,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
                 </Select>
               )}
               {/* Beside the level there is room for one button: the way without a target goes once a creature is marked. */}
-              {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>Without target</Button>}
+              {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>{choice.withoutWord ?? 'Without target'}</Button>}
               {(need.kind === 'several' || need.kind === 'rays') && (!levels || marks.length > 0) && (
                 <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
                   {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}

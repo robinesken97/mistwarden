@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (more actions at the table)
+- A character's **opportunity attack** from the card is a full attack against the one that moves: hit against its Armor Class, damage and what follows. With several melee weapons the card asks which one.
+- Help asks on the map who is helped and then the enemy it is against, or "A task".
+- The movement menu behind the feet in the turn line says how far a long jump and how high a high jump go, with and without a run.
+
 ### Added (features of your own books)
 - A mapped feature can add spells to a class's list from a class level on, not only all at once.
 - A count of uses equal to the proficiency bonus rises by itself at a level-up, and a feature's die or points can grow with the total level.
@@ -54,6 +59,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A line `**Feat: Name**` with its prerequisite below is that feat, also in a file of other things. A species is read from a list of traits without a "... Traits" heading, a subrace from "... Subraces" or "have the ... traits plus the traits below", and a size from the height where none is named.
 - A species under a plural heading ("Glimmers" over "Glimmer Traits") is stored under the singular. A book imported before keeps its entry of the plural name beside it until that is deleted.
 - A species with an overlong description is no longer refused: the text next to its traits is kept, and the check says so.
+
+### Added (a creature's spell slots and daily spells)
+- A creature's stat block lists its spells by level under Spellcasting, with the level's slot dots. A spent "x/day" spell says "Used" and offers "Undo". "Cast" chooses the target on the map like any attack and spends the slot or use by the campaign's "Spell slots on cast". With none left the DM may still cast it. Only the DM sees them.
 
 ### Added (choices are asked where a feature is gained)
 - The level-up and the character builder ask for the choices a new feature brings (Fighting Style, Eldritch Invocations and their one exchange, Metamagic, Pact Boon, dragon ancestor and ancestry, land, favored enemy, favored terrain), with the sheet's picker. The picks are saved with the level-up or the new character, checked by the server as on the sheet, and **Undo last level-up** takes them back. A choice left open is named in the summary. `POST /api/characters` and a level-up's `PUT /api/characters/:id` take them as `choiceChanges`.
@@ -130,6 +138,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM, user and player guides name the places as they are now: the tabs beside the map and their panels, the new character sheet, the token menu, the Library's windows, the scene's conditions and the themes.
 
 ### Added (one line per feature)
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. The printed sheet shows it under each feature on page one.
+
 - **An opened spell says its numbers in its description**: behind "your spellcasting ability modifier", "ranged spell attack" and the saving throw stand the sheet's own numbers ("WIS +3 | Disciple of Life +3", "DC 14"). A healing spell has its die in the opened row. A subclass's feature carries its class's symbol.
 
 - **The printed sheet's running text is justified with hyphenation**: features, stories, traits and spell cards alike. Spells and features carry the app's symbols and the sheet's own numbers in their text. The app's text stays flush left.

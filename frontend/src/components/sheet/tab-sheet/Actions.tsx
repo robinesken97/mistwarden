@@ -22,6 +22,8 @@ import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import { chooseTargets } from '@/stores/targetStore';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { RollMode } from '@/utils/rollModes';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -149,7 +151,34 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
   const actionGone = economy.action && mode !== 'manual';
 
+  // Help names whom it helps where the map shows them: who first, then the enemy it is against, or a task.
+  const help = () => {
+    const take = (of?: { help: 'attack' | 'check'; targetTokenId: string; allyTokenId?: string }) => socket.takeStandardAction({ tokenId, action: 'help', ...of });
+    if (campaign?.viewedMap?.id !== combatant.mapId) return void take().then(said);
+    const choice = {
+      mapId: combatant.mapId, actorTokenId: tokenId, secret: false, need: { kind: 'one' } as const, self: false,
+      source: { key: `help:${tokenId}`, name: 'Help', symbol: <ActionIcon name="help" size={20} />, sheet: characterId || tokenId },
+    };
+    chooseTargets({
+      ...choice, reachFt: null, words: { line: 'Choose who you help.', done: '' }, without: () => void take().then(said),
+      send: async ([ally]) => {
+        const helped = useGameStore.getState().tokens[ally];
+        chooseTargets({
+          ...choice, reachFt: { near: 5 }, words: { line: `Choose ${helped ? `${tokenDisplayName(helped)}'s` : 'your ally\'s'} enemy, or a task.`, done: '' }, withoutWord: 'A task',
+          without: () => void take({ help: 'check', targetTokenId: ally }).then(said),
+          send: async ([enemy]) => {
+            if (enemy === ally) return { ok: false, error: 'Choose an enemy.', unsent: true };
+            const answer = await take({ help: 'attack', targetTokenId: enemy, allyTokenId: ally });
+            return answer.ok ? { ok: true, eventIds: [] } : { ok: false, error: answer.error ?? 'The server refused it' };
+          },
+        }, true);
+        return { ok: true, eventIds: [] };
+      },
+    });
+  };
+
   const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push' } = {}) => {
+    if (key === 'help') return help();
     // With real dice nothing is rolled here: the action is marked, the term stands beside it, and the DM judges.
     if (byHand && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
     if (key === 'grapple' || key === 'shove') {

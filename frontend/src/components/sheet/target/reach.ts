@@ -18,7 +18,10 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { attackSituation, autoCritReason, coverOnAttack, targetContext, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
+import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
+import { tokenCentre } from '@/utils/tokenCentre';
 
 /** `far`: as far as it goes at all, with disadvantage past `near`. */
 export interface ReachFt { near: number; far?: number }
@@ -85,6 +88,8 @@ export interface JudgeInput {
   own?: OwnRoll;
   /** Water and sight (useRollSurroundings), its `effects` and `attackerConditions` as the roll menu gives them. */
   around?: AttackSurroundings;
+  /** An opportunity attack on a mover that has left the reach: it is made right before that (SRD 5.1), so neither cover nor what hides it where it stands now counts. */
+  passed?: boolean;
 }
 
 export interface Judged {
@@ -117,6 +122,13 @@ export function reachOfAll(table: Pick<RollTable, 'attacker' | 'map'>, reach: At
     .map((t) => [t.id, inReach(tokenDistanceFt(table.attacker, t, table.map), reach)]));
 }
 
+/** For a mover past the reach (`passed`): of the darkness and fog only what lies on the attacker is left, which still hides it. */
+function hidingAttacker({ areas, rules = TABLE_RULE_DEFAULTS }: NonNullable<JudgeInput['around']>, attacker: RollTable['attacker'], map: RollTable['map']) {
+  const frame = areaFrameOf(map, rules);
+  return areas.filter((a) => (a.effect !== 'heavilyObscured' && a.effect !== 'magicalDarkness')
+    || (!!frame && pointInArea(areaPath(areasAtTokens([a], map.tokens, frame)[0], frame).outline, tokenCentre(attacker, frame))));
+}
+
 /**
  * An attack by `table.attacker` on a drawn creature; null for one that is not drawn.
  *
@@ -124,13 +136,15 @@ export function reachOfAll(table: Pick<RollTable, 'attacker' | 'map'>, reach: At
  * frightened attacker's disadvantage, a heavy weapon's for a Small creature. The conditions of the two, which it does not
  * add, are. Where an advantage and a disadvantage cancelled here the d20 is `settled`, or the server would count its own on top.
  */
-export function judgeTarget(table: RollTable, targetId: string, { reach, automation, picked, own, around }: JudgeInput): Judged | null {
+export function judgeTarget(table: RollTable, targetId: string, { reach, automation, picked, own, around, passed }: JudgeInput): Judged | null {
   const target = table.map.tokens.find((t) => t.id === targetId);
   if (!target) return null;
   const { map, effects } = table;
   const attacker = { ...table.attacker, statBlock: undefined, formStatBlock: undefined };
   const ctx = targetContext(attacker, target, map, effects);
-  const placed = attackSituation(attacker, target, map, reach ?? undefined, table.optionalRules ?? OPTIONAL_RULE_DEFAULTS, around);
+  const placed = attackSituation(attacker, target, map, reach ?? undefined, table.optionalRules ?? OPTIONAL_RULE_DEFAULTS,
+    passed && around ? { ...around, areas: hidingAttacker(around, attacker, map) } : around);
+  const cover = passed ? null : placed.cover;
   const told = Object.fromEntries(ctx.tags.map((tag) => [tag, true]));
   const sheet = own && rollModeFor({
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
@@ -147,13 +161,13 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
   return {
     reach: inReach(ctx.distanceFt, reach),
     mode, highlight: picked ? null : ruled.highlight, reasons: ruled.reasons,
-    blocked: !!placed.cover && coverOnAttack(placed.cover, ignoresCover).blocks,
+    blocked: !!cover && coverOnAttack(cover, ignoresCover).blocks,
     fails: fails.length > 0 ? fails.join(', ') : null,
     situation: {
       mode,
       ...(settled && { settled }),
       ...(auto && sheet?.modifier && { modifier: sheet.modifier }),
-      ...(placed.cover && { cover: placed.cover, ignoresCover }),
+      ...(cover && { cover, ignoresCover }),
       ...(autoCritReason(ctx) && { autoCrit: true }),
       ...(placed.ranged && reach?.reach !== undefined && reach.range && { thrownRange: reach.range.normal }),
     },
