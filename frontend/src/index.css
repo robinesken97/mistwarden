@@ -1204,6 +1204,12 @@ select:not([multiple], [size]) {
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] > [data-row-item] > .row { --row-tall: 2.5rem; }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-ring { margin-top: calc((var(--row-tall) - 2.5rem) / 2); }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-text:has(> .row-line) { margin-top: calc((var(--row-tall) - 2.0625rem) / 2); }
+/* The class features run across their columns in one box: a line in each gap there too, like those between the boxes (Robin 26.12.). */
+[data-sheet-wide] [data-sheet-col]:is(.grid-cols-2, .grid-cols-3) { position: relative; }
+[data-sheet-wide] [data-sheet-col]:is(.grid-cols-2, .grid-cols-3)::before, [data-sheet-wide] [data-sheet-col].grid-cols-3::after { content: ''; position: absolute; inset-block: 0; width: 1px; background: var(--color-hairline); }
+[data-sheet-wide] [data-sheet-col].grid-cols-2::before { left: calc(50% + .75rem); }
+[data-sheet-wide] [data-sheet-col].grid-cols-3::before { left: calc(100% / 3 - .5rem); }
+[data-sheet-wide] [data-sheet-col].grid-cols-3::after { left: calc(200% / 3 + .5rem); }
 /* Every column's first row of the Sheet tab as high as one with a button (12 + 44 + 12): their rings start on one line. */
 [data-sheet-wide] :is([data-sheet-col] > .row-group:first-child, [data-sheet-col].grid-cols-2 > .row-group:nth-child(2), [data-sheet-col].grid-cols-3 > .row-group:nth-child(-n+3)) > .group-head + * .row:has(> .row-ring) { min-height: 4.25rem; }
 /* Columns side by side stand on one grid, 48 px apart: the hairline in the middle of the gap, 24 px under the tabs
