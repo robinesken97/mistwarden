@@ -311,8 +311,8 @@ export async function tellIdentified(campaignId: string, userId: string, charact
 
 /** The questions the DMs were sent (`item.identify.asked`), by when, oldest first. In memory: after a restart an item can be asked about again. */
 const openQuestions = new Map<string, { at: number; about: string }>();
-/** How long an item is not asked about again: nothing tells the server that the DM answered for an ordinary item. */
-const QUESTION_TTL_MS = 10 * 60 * 1000;
+/** How long an item is not asked about again. Short: the DM's page shows a question for some seconds and keeps none. */
+const QUESTION_TTL_MS = 30 * 1000;
 const aboutSheet = (campaignId: string, characterId: string): string => JSON.stringify([campaignId, characterId]);
 /** Forget every open question (tests). */
 export const clearItemQuestions = (): void => openQuestions.clear();

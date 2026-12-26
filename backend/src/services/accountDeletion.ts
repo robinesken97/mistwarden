@@ -38,6 +38,7 @@ import { writeSystemLog } from './systemLog';
 import { deleteFile } from '../utils/fileUtils';
 import { removeMapPictureVariants } from '../utils/mapPicture';
 import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
+import { releaseControlOf } from './effectControl';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
@@ -243,6 +244,7 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
   }, { timeout: DELETION_TIMEOUT_MS, maxWait: DELETION_MAX_WAIT_MS }).then(async (result) => {
     if (!result.deleted) return result;
     await effectsLeft(result.effects);
+    for (const id of result.campaignIds) await releaseControlOf(id, userId);
     await formsLeft(result.forms);
     if (result.playlistIds.length > 0) {
       try {

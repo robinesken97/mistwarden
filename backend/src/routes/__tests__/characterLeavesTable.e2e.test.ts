@@ -156,9 +156,12 @@ describe.each(WAYS)('a character that %s', (_way, go) => {
 describe('a member taken out', () => {
   const control = () => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'captain', appliedById: gmId, effect: spell('Dominate Person'), control: { controlledBy: playerId, returnsTo: null, endsOnDamage: false, held: true } } });
 
-  it('gives back a creature that somebody else\'s effect had handed them, and the effect stays', async () => {
+  it.each<[string, () => Promise<unknown>]>([
+    ['leaving', async () => expect((await player.post(`/api/campaigns/${campaignId}/leave`)).status).toBe(200)],
+    ['with the account', async () => expect(await deleteAccount(playerId)).toMatchObject({ deleted: true })],
+  ])('gives back a creature that somebody else\'s effect had handed them, %s, and the effect stays', async (_, goes) => {
     const { id } = await control();
-    expect((await player.post(`/api/campaigns/${campaignId}/leave`)).status).toBe(200);
+    await goes();
     expect((await tokens()).get('captain')!.controlledBy).toBeNull();
     expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).control).toBeNull();
   });

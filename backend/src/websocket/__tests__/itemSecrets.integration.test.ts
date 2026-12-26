@@ -382,6 +382,23 @@ describe('asking about an item', () => {
     expect(await again).toMatchObject({ name: SLIM, secretIds: [] });
   });
 
+  it('sends a second card half a minute later, for a DM who missed the first', async () => {
+    await giveSlim();
+    const slim = { characterId: heroId, inventoryIndex: 0, name: SLIM };
+    const first = waitForEvent(dm, 'item.identify.asked');
+    await ask(slim);
+    await first;
+    const later = Date.now() + 31_000;
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => later);
+    try {
+      const second = waitForEvent(dm, 'item.identify.asked');
+      await ask(slim);
+      expect(await second).toMatchObject({ name: SLIM });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('is refused past five in ten seconds, before anything is read', async () => {
     const answers = [];
     for (let i = 0; i < 6; i++) answers.push(await ask({}));
