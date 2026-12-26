@@ -97,10 +97,10 @@ export function lastingAfter(entry: LastingEntry, minutes: number): { entry: Las
   return { entry: { ...entry, lasting: { ...entry.lasting, daily: { ...daily, minutes: passed % DAY } } }, days: Math.floor(passed / DAY) };
 }
 
-/** The entry with `by` more off the hit point maximum, as one modifier. */
+/** The entry with `by` more off the hit point maximum, as one modifier, no lower than a stored amount goes (validators/effects.ts formulaSchema). */
 export function loweredFurther(entry: LastingEntry, by: number): LastingEntry {
   const held = entry.modifiers.reduce((sum, m) => (m.kind === 'bonus' && m.target === 'hpMax' && typeof m.amount === 'number' ? sum + m.amount : sum), 0);
-  return { ...entry, modifiers: [...entry.modifiers.filter((m) => !(m.kind === 'bonus' && m.target === 'hpMax')), { kind: 'bonus', target: 'hpMax', amount: held - by }] };
+  return { ...entry, modifiers: [...entry.modifiers.filter((m) => !(m.kind === 'bonus' && m.target === 'hpMax')), { kind: 'bonus', target: 'hpMax', amount: Math.max(-999, held - by) }] };
 }
 
 /** Whether an active effect is a lasting change. */

@@ -142,14 +142,14 @@ describe('who may give and end one', () => {
     expect((await stored()).activeEffects).toEqual([mine, entry]);
   });
 
-  it('nor with the version it was loaded at, nor on a character in no campaign', async () => {
+  it('nor with the version it was loaded at; on a character in no campaign it does', async () => {
     await drain(7);
     const { body } = await player.get(`/api/characters/${aria}`);
     expect((await put(player, { ...body.character.data, activeEffects: [] }, { updatedAt: body.character.updatedAt })).status).toBe(200);
     expect(await held()).toHaveLength(1);
     const alone = await prisma.character.create({ data: { userId: playerId, name: 'Alone', gameSystem: 'FIFTH_EDITION', data: toJson(await stored()) } });
     expect((await put(player, blank(), {}, alone.id)).status).toBe(200);
-    expect(await held(alone.id)).toHaveLength(1);
+    expect(await held(alone.id)).toEqual([]);
   });
 
   it('the DM\'s save of the sheet may remove one', async () => {
@@ -304,6 +304,14 @@ describe('what ends them', () => {
     }
   });
 
+  it('a Constitution lowered until the maximum is 0 is told to the DM as a drain is', async () => {
+    const stats = { ...(blank().stats as object), constitution: { score: 10, modifier: 0 } };
+    await prisma.character.update({ where: { id: aria }, data: { data: toJson(blank({ level: 4, classes: [{ name: 'Wizard', level: 4 }], stats, hp: { current: 8, maximum: 8, temporary: 0 } })) } });
+    const told = waitForEvent<{ text: string }>(sockets.gm, 'effect.hook');
+    expect(await give({ kind: 'score', ability: 'con', setTo: 1 }, 'greaterRestoration', 'Withering')).toMatchObject({ ok: true, dies: true, hp: { current: 0, max: 0 } });
+    expect((await told).text).toBe('The hit point maximum of Aria is 0: Aria dies. That is yours to carry out.');
+  });
+
   it('a curse with a daily loss lowers the maximum for each 24 hours, in one entry, until it is 0', async () => {
     const { id } = await give({ kind: 'curse', name: 'Mummy rot', daily: '1d4' }, 'removeCurse', 'Rotting Fist');
     expect(await give({ kind: 'curse', name: 'Mummy rot', daily: '1d4' }, 'removeCurse', 'Rotting Fist')).toMatchObject({ ok: true, id });
@@ -320,6 +328,12 @@ describe('what ends them', () => {
     // The death is said once, not each day after.
     expect(hooks.filter(([, p]) => (p as { text: string }).text.includes('is 0'))).toHaveLength(1);
     expect((await stored()).hp).toMatchObject({ current: 0, maximum: 20 });
+    // A long downtime stops at what a sheet may store, so the sheet still saves.
+    const worn = await stored();
+    await prisma.character.update({ where: { id: aria }, data: { data: toJson({ ...worn, activeEffects: [{ ...worn.activeEffects![0], modifiers: [{ kind: 'bonus', target: 'hpMax', amount: -998 }] }] }) } });
+    for (let i = 0; i < 3; i++) await call('gm', 'time.pass', { minutes: 1440 });
+    expect((await stored()).activeEffects![0].modifiers).toEqual([{ kind: 'bonus', target: 'hpMax', amount: -999 }]);
+    expect((await put(player, await stored())).status).toBe(200);
     expect(await end({ by: 'removeCurse' })).toMatchObject({ ended: [id], hp: { max: 20 } });
   });
 });

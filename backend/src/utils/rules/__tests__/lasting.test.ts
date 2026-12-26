@@ -111,6 +111,7 @@ describe('a curse', () => {
     const twice = loweredFurther(loweredFurther(rot, 9), 11);
     expect(twice.modifiers).toEqual([{ kind: 'bonus', target: 'hpMax', amount: -20 }]);
     expect(lastingAfter(drain(3), 5000).days).toBe(0);
+    expect(loweredFurther(twice, 5000).modifiers).toEqual([{ kind: 'bonus', target: 'hpMax', amount: -999 }]);
   });
 });
 

@@ -115,6 +115,8 @@ export interface CombatDamageTaken {
   amount: number;
   /** GMs only: `amount` as who reads the target's hit points is told it, where it took hit points a maximum hidden from them gave. */
   told?: number;
+  /** GMs only: what a ward (Arcane Ward) took of `amount`, before any hit points. */
+  warded?: number;
   /** The server changed the hit points (`automation.effects` auto), or proposed the change to the GM. */
   applied: boolean;
   /** Halved by a passed save. Never withheld: it follows from the outcome, which is shown. */

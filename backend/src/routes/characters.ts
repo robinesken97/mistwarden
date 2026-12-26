@@ -992,8 +992,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
-      // Only the DM gives or removes a lasting change (utils/lastingChanges.ts).
-      if (!isGm) sheetData = keepLasting(storedData, sheetData, rest);
+      // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
+      if (!isGm && character.campaignId !== null) sheetData = keepLasting(storedData, sheetData, rest);
       const { gameSystem, campaignId } = character;
       const bonus = campaignId !== null
         ? (await hpMaxBonuses(tx, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0

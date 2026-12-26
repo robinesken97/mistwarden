@@ -14,6 +14,7 @@ import type { EffectView } from '@/types/effects';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { CampaignRole } from '@/types';
 import { forgetCasts, noteDispelCast } from '@/utils/spellTurn';
+import { lastingEntry } from '@/utils/rules/effects/lasting';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import Sheet from '../Sheet';
 import { effectSummary } from '../tab-effects/model';
@@ -461,6 +462,22 @@ describe('what the sheet holds itself', () => {
     await userEvent.click(panel.getByRole('radio', { name: 'Short rest' }));
     await userEvent.click(panel.getByRole('button', { name: 'Add' }));
     expect(actions.addEffect).toHaveBeenCalledWith('Longstrider', 'short');
+  });
+
+  it('lets the DM end a lasting change, and its player in no campaign alone', async () => {
+    const data = { ...aldric, activeEffects: [lastingEntry({ kind: 'hpMax', reduceBy: 7 }, { id: 'l1', source: 'Life Drain', ends: 'longRest', givenAt: '2026-12-21T10:00:00.000Z' }), { id: 'h1', name: 'Mage Armor', until: 'long' }] };
+    const inCampaign = { character: character(data, { campaignId: 'k1' }) };
+    const [NAME, BUTTON] = ['Hit point maximum reduced by 7', /^(End|Remove) Hit point/];
+    const panel = show(data, inCampaign);
+    expect(panel.getByText(NAME)).toBeTruthy();
+    expect(panel.queryByRole('button', { name: BUTTON })).toBeNull();
+    expect(panel.getByRole('button', { name: 'End Mage Armor' })).toBeTruthy();
+    for (const props of [{ ...inCampaign, onAdjustInspiration: vi.fn() }, {}]) {
+      cleanup();
+      const actions = live();
+      await press(show(data, props, actions), NAME, BUTTON);
+      expect(actions.endEffect).toHaveBeenCalledWith('l1');
+    }
   });
 
   it('takes a condition off and changes exhaustion by the difference', async () => {

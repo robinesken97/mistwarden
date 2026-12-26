@@ -99,13 +99,14 @@ function activeEffectModifiers(data: unknown, counted: readonly Effect[], featur
     if (!lasting && running.has(name.toLowerCase())) return [];
     const source: EffectSource = { kind: 'manual', name };
     // A rage is over once its holder falls unconscious (SRD 5.1), also before anyone took it off the sheet.
-    if (isRageName(name) && unconscious(data)) return [];
+    // The source of a lasting change is the DM's own words, not an effect's name.
+    if (!lasting && isRageName(name) && unconscious(data)) return [];
     const mods: Modifier[] = [];
     if (typeof e.acBase === 'number' && Number.isFinite(e.acBase)) mods.push({ kind: 'set', target: 'ac', value: e.acBase, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] });
     if (typeof e.acBonus === 'number' && e.acBonus !== 0) mods.push({ kind: 'bonus', target: 'ac', amount: e.acBonus });
     for (const m of list(e.modifiers)) if (rec(m).kind) mods.push(m as Modifier);
     // Added by name (Rage, Stoneskin): the defenses the SRD gives it, where the effect lists no modifiers of its own.
-    if (list(e.modifiers).length === 0 && !switches(name)) mods.push(...namedDefenseModifiers(name));
+    if (!lasting && list(e.modifiers).length === 0 && !switches(name)) mods.push(...namedDefenseModifiers(name));
     return mods.map((modifier) => ({ source, effectName: name, modifier, ...(lasting && { lasting: true as const }) }));
   });
 }

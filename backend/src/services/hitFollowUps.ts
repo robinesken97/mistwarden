@@ -51,7 +51,7 @@ import { damageByType, MAX_PARTS, type DamageRollPart } from '../utils/rules/eff
 import { readEffects } from '../utils/rules/effects/model';
 import type { HitPart } from '../utils/rules/effects/res';
 import type { LastingChange } from '../utils/rules/effects/lasting';
-import type { CombatAttackRequest, CombatConsequence, CombatEvent, CombatFollowUp, CombatTarget, FollowUpLasting } from '../utils/rules/effects/combatEvent';
+import type { CombatAttackRequest, CombatConsequence, CombatDamageTaken, CombatEvent, CombatFollowUp, CombatTarget, FollowUpLasting } from '../utils/rules/effects/combatEvent';
 import { damageForOutcome, partsAfterReactions } from '../utils/rules/combatResolve';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { targetContext, type CreatureSize } from '../utils/rules/targetContext';
@@ -195,6 +195,9 @@ const addUp = (parts: readonly HitPart[]): HitPart[] => {
 };
 
 const conditionsOf = (plan: Pick<PlannedFollowUp, 'effect'>) => (plan.effect?.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition] : []));
+
+/** A curse's name without the creature it comes from ("Werewolf lycanthropy"), for who is not told what attacked. */
+const curseUnnamed = (name: string): string => (/ lycanthropy$/i.test(name) ? 'Lycanthropy' : name);
 
 /** What a lasting change is called in the event: never how much. */
 const lastingLabel = (change: FollowUpLasting): string =>
@@ -414,31 +417,50 @@ async function pushTarget(io: Server, campaignId: string, event: CombatEvent, gm
   return false;
 }
 
+/** The damage taken, of one type where it is given, without what a ward took (its share comes off the parts in their order). Temporary hit points took theirs of the creature's own damage. */
+function takenOf({ amount, warded = 0, parts = [] }: CombatDamageTaken, type?: HitPart['type']): number {
+  if (!type) return amount - warded;
+  let ward = warded;
+  let sum = 0;
+  for (const p of parts) {
+    const took = Math.min(ward, p.amount);
+    ward -= took;
+    if (p.type === type) sum += p.amount - took;
+  }
+  return sum;
+}
+
 /**
  * Keep a follow-up's lasting change on the character's sheet, once. Damage that took nothing (an immunity) lowers nothing.
  * Its source is the entry's name where every player is sent the attacker with its name, as the event tells them its
- * weapon; else an unknown creature, as the sheet is read by more than the one it is on. True where it failed.
+ * weapon; else an unknown creature, as the sheet is read by more than the one it is on, and a curse goes by `curseUnnamed`
+ * there and in the event (the DM's `followUps` keep its name). True where it failed.
  */
 async function putLasting(io: Server, campaignId: string, event: CombatEvent, token: Token, i: number, at: number): Promise<boolean> {
   const { damage, followUps } = event.targets[i];
   const { name, lasting } = followUps![at];
-  const settle = (tx: Prisma.TransactionClient, effectId: string | null) => landed(tx, event.id, (stored) => {
+  const settle = (tx: Prisma.TransactionClient, effectId: string | null, curse?: string) => landed(tx, event.id, (stored) => {
     const target = stored.targets[i];
     if (!waits(target, at)) throw new Error('that follow-up is on already');
-    target.consequences = target.consequences!.flatMap((c) => (c.followUp !== at ? [c] : effectId ? [{ ...c, status: 'applied' as const, effectId }] : []));
+    target.consequences = target.consequences!.flatMap((c) => (c.followUp !== at ? [c] : effectId ? [{ ...c, ...(curse && { name: curse }), status: 'applied' as const, effectId }] : []));
   });
   const threw = await step(campaignId, event, 'follow-up', async () => {
     const { ends, ...what } = lasting!;
     let change: LastingChange;
     if (what.kind === 'hpMax') {
-      const reduceBy = !damage ? 0 : what.damage ? (damage.parts ?? []).reduce((sum, p) => (p.type === what.damage ? sum + p.amount : sum), 0) : damage.amount;
+      const reduceBy = !damage ? 0 : takenOf(damage, what.damage);
       if (reduceBy <= 0) return prisma.$transaction((tx) => settle(tx, null));
-      change = { kind: 'hpMax', reduceBy };
+      change = { kind: 'hpMax', reduceBy: Math.min(999, reduceBy) };
     } else change = what.kind === 'score' ? { kind: 'score', ability: what.ability, reduceBy: what.reduceBy } : what;
     const sight = event.secret ? null : await playersSeeing(campaignId, event.actor!.tokenId);
-    const given = await giveLasting(io, campaignId, token.characterId!, change, { source: sight?.every && sight.unnamed.length === 0 ? name : UNKNOWN_CREATURE, ends }, settle);
+    const named = sight?.every && sight.unnamed.length === 0;
+    if (change.kind === 'curse' && !named) change = { ...change, name: curseUnnamed(change.name) };
+    const curse = change.kind === 'curse' ? change.name : undefined;
+    const given = await giveLasting(io, campaignId, token.characterId!, change, { source: named ? name : UNKNOWN_CREATURE, ends }, (tx, id) => settle(tx, id, curse));
     if ('error' in given) {
       logger.warn('combat event follow-up not put on', { campaignId, eventId: event.id, error: given.error });
+      const { creature } = event.targets[i];
+      await tellGms(campaignId, name, `${name}: ${lastingLabel(lasting!)}, not put on the sheet of ${creature.realName ?? creature.name}. ${given.error}`, token.id);
       return;
     }
     if (what.kind !== 'score' || !what.diesAtZero) return;

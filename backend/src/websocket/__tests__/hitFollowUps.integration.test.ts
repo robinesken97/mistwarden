@@ -449,6 +449,39 @@ describe('what lasts beyond the fight goes on the character\'s sheet', () => {
     expect([await lasting(), consequence(spared) ?? []]).toEqual([[], []]);
   });
 
+  it('counts what temporary hit points took, not what an Arcane Ward did', async () => {
+    const bite = [{ expression: '5', type: 'piercing' }, { expression: '8', type: 'necrotic' }];
+    const ward = (max: number) => ({ featuresAndTraits: [{ name: 'Arcane Ward', pool: { max, used: 0, recharge: 'long' }, effects: [{ name: 'Arcane Ward', source: { kind: 'feature', name: 'Arcane Ward' }, modifiers: [{ kind: 'absorb' }] }] }] });
+    const temporary = { hp: { maximum: 60, current: 60, temporary: 20 } };
+    await weaken();
+    const loss = async (actions: object[], entry: string, parts: typeof bite, more: object) => {
+      await armed(actions);
+      await sheet(more);
+      const event = await eventAt(await drain(entry, parts), 'applied');
+      return [((await lasting())[0] as unknown as { modifiers: Array<{ amount: number }> } | undefined)?.modifiers[0].amount ?? 0, event.targets[0].damage?.warded];
+    };
+    expect(await loss(VAMPIRE, 'Bite', bite, temporary)).toEqual([-8, undefined]);
+    expect(await loss(WIGHT, 'Life Drain', necrotic(7), temporary)).toEqual([-7, undefined]);
+    expect(await loss(WIGHT, 'Life Drain', necrotic(7), ward(3))).toEqual([-4, 3]);
+    expect(await loss(WIGHT, 'Life Drain', necrotic(7), ward(10))).toEqual([0, 7]);
+    // The ward meets the parts in their order: 5 piercing, then 2 of the necrotic.
+    expect(await loss(VAMPIRE, 'Bite', bite, ward(7))).toEqual([-6, 7]);
+    await quiet();
+    expect(JSON.stringify([heard.alice, heard.bob])).not.toContain('warded');
+  });
+
+  it('a sheet that holds as many effects as it can is told to the DM alone', async () => {
+    await armed(WIGHT);
+    await weaken();
+    await sheet({ activeEffects: Array.from({ length: 50 }, (_, i) => ({ id: `e${i}`, name: `Effect ${i}` })) });
+    const event = await eventAt(await drain('Life Drain', necrotic(7)), 'applied');
+    await until(() => hooks('gm').length > 0, 'the DM\'s notice');
+    expect(hooks('gm')).toEqual(['Life Drain: Hit point maximum reduced, not put on the sheet of Hero. A sheet keeps at most 50 effects. End one first.']);
+    expect(consequence(event)).toMatchObject([{ status: 'proposed' }]);
+    await quiet();
+    expect([hooks('alice'), hooks('bob')]).toEqual([[], []]);
+  });
+
   it('suggest: waits for the DM, then puts it on; manual: tells and rolls nothing', async () => {
     await armed(VAMPIRE);
     await automation({ effects: 'suggest' });

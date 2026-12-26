@@ -8282,6 +8282,76 @@ describe('a creature\'s hit that lowers a score, by the orc, by a creature the p
 });
 
 /**
+ * A curse's name may say what attacked: a werewolf and a mummy the players are not sent, and an orc whose name is hidden from
+ * them, leave "Lycanthropy" and "Mummy rot" of an unknown creature on Bob's sheet, in the event and in the log; the GM reads whose.
+ */
+describe('a curse by a creature the players are not sent, and by one whose name is hidden', () => {
+  const FANGS = `Fanged bite ${runId}`;
+  const FIST = `Foul fist ${runId}`;
+  const FULL = /werewolf|were wolf/i;
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made7: Record<string, string> = {};
+  const left: Record<string, unknown> = {};
+  let before: unknown;
+  let from: Date;
+
+  beforeAll(async () => {
+    from = new Date();
+    const armed = { statBlock: { ...block, actions: [
+      { name: FANGS, description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) piercing damage. If the target is a humanoid, it must succeed on a DC 30 Constitution saving throw or be cursed with werewolf lycanthropy.' },
+      { name: FIST, description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage plus 10 (3d6) necrotic damage. If the target is a creature, it must succeed on a DC 30 Constitution saving throw or be cursed with mummy rot. The cursed target can\'t regain hit points, and its hit point maximum decreases by 10 (3d6) for every 24 hours that elapse. If the curse reduces the target\'s hit point maximum to 0, the target dies, and its body turns to dust. The curse lasts until removed by the remove curse spell or other magic.' },
+    ] } };
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data;
+    const bob = toJson({ ...(before as object), race: 'Human', activeEffects: [] });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...armed, nameHidden: true } : t.id === HIDDEN_TOKEN ? { ...t, ...armed, characterId: null, hp: { current: 20, max: 20, temp: 0 } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'manual' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const [key, actor, name] of [['unseenBite', HIDDEN_TOKEN, FANGS], ['unseenFist', HIDDEN_TOKEN, FIST], ['unnamedBite', 'orc', FANGS], ['unnamedFist', 'orc', FIST]] as const) {
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: bob } });
+      const asked = await ask('gm', 'combat.request', attack(actor, 'bob', 300, { weapon: { name } }));
+      expect(asked).toMatchObject({ ok: true });
+      made7[key] = asked.eventId!;
+      await until(() => last('gm', made7[key])?.stage === 'applied', `the ${key} hit applied`);
+      left[key] = ((await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data as { activeEffects: unknown }).activeEffects;
+    }
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(before) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM the curse by its full name, and leaves the short one on the sheet', () => {
+    for (const [key, curse, full] of [['unseenBite', 'Lycanthropy', 'Werewolf lycanthropy'], ['unseenFist', 'Mummy rot', 'Mummy rot'], ['unnamedBite', 'Lycanthropy', 'Werewolf lycanthropy'], ['unnamedFist', 'Mummy rot', 'Mummy rot']]) {
+      expect(left[key]).toMatchObject([{ name: curse, source: 'Unknown creature' }]);
+      expect(last('gm', made7[key])!.targets[0]).toMatchObject({ followUps: [{ result: 'takes', lasting: { kind: 'curse', name: full } }], consequences: [{ name: curse, status: 'applied' }] });
+    }
+  });
+
+  it.each(MEMBERS)('%s reads the short name alone, live and in the roll history', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const { rolls } = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ createdAt: string }> };
+    const history = rolls.filter((r) => new Date(r.createdAt) >= from);
+    const all = JSON.stringify([acted[who], history]);
+    expect(all).toContain('Lycanthropy');
+    expect(all).not.toMatch(FULL);
+    expect(all).not.toContain(HIDDEN_NAME);
+    // An attack by a creature they see names its weapon in the event (combatEventView.ts), and nothing else does.
+    expect(JSON.stringify([acted[who].filter(([e]) => e !== 'combat.event'), history])).not.toMatch(new RegExp(`${FANGS}|${FIST}`));
+    for (const id of [made7.unseenBite, made7.unseenFist]) expect(combatEvents(acted[who], id)).toEqual([]);
+    expect(JSON.stringify(combatEvents(acted[who], made7.unnamedBite))).toContain('"Lycanthropy"');
+  });
+});
+
+/**
  * What a feature lets its attacker pick after a hit (Open Hand Technique), a percentile roll (Divine Intervention) and ground that
  * slows nobody of Land's Stride: a hidden creature pushes Bob and calls on its deity, Alice's own takes the orc's reactions, Bob's
  * strides. The card, the feature's name and the roll reach no member but Alice for her own; `strides` Bob alone.

@@ -98,7 +98,7 @@ export async function giveLasting(
   if ('error' in outcome) return outcome;
   const { character, answer: { id } } = outcome;
   const hp = await sendSheet(io, campaignId, character);
-  const dies = change.kind === 'hpMax' && hp?.max === 0;
+  const dies = (change.kind === 'hpMax' || (change.kind === 'score' && change.ability === 'con')) && hp?.max === 0;
   if (dies) await sayMaximumZero(campaignId, character.name, given.source);
   return { id, hp, dies, character };
 }

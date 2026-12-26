@@ -286,6 +286,7 @@ const target = z.object({
   damage: z.object({
     amount,
     told: amount.optional(),
+    warded: amount.optional(),
     applied: z.boolean(),
     half: z.literal(true).optional(),
     defenses: z.array(defense).max(4),
