@@ -352,6 +352,10 @@ export default function CampaignRoster({ onLeft, standIn }: {
       if (campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: played ? 'Change stand-in' : 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
       if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'End stand-in', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
     }
+    const npc = membership.role === 'GM' ? campaign?.characters?.find((c) => c.id === menu.characterId)?.npc : undefined;
+    if (npc !== undefined) {
+      items.push({ kind: 'separator', id: 'npc-sep' }, { kind: 'choice', id: 'npc', label: 'Kind of character', value: npc ? 'npc' : 'pc', options: [['pc', 'Player character'], ['npc', 'NPC']], choose: (value) => void markNpc(menu.characterId, value === 'npc') });
+    }
     // "Reassign to Player" used to sit here. It never did anything —
     // it popped "not yet available" — and there is no endpoint behind
     // it either: /characters/:id/assign moves a character between
@@ -364,6 +368,15 @@ export default function CampaignRoster({ onLeft, standIn }: {
       items.push({ kind: 'separator', id: 'sep' }, { kind: 'command', id: 'remove', icon: X, label: 'Remove from campaign', tone: 'danger', run: handleRemoveFromCampaign });
     }
     return items;
+  };
+
+  const markNpc = async (characterId: string, npc: boolean) => {
+    try {
+      await api.setCharacterNpc(characterId, npc);
+      await Promise.all([refreshCampaign(), fetchRoster()]);
+    } catch (error) {
+      showToast(apiErrorMessage(error) || 'Failed to change the character.', 'error');
+    }
   };
 
   const handleRemoveFromCampaign = () => {

@@ -16,12 +16,15 @@ import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 const h = vi.hoisted(() => ({
   seat: { role: 'GM', userId: 'dm' },
   others: [] as Array<{ userId: string; role: string }>,
+  /** The campaign's sheets with the NPC mark, which only the DM is sent. */
+  sheets: [] as Array<{ id: string; npc?: boolean }>,
   currentMap: { id: 'map-1', width: 20, height: 20 } as { id: string; width: number; height: number } | null,
   api: {
     getCampaignCharacters: vi.fn(),
     getCharacter: vi.fn(),
     assignCharacterToCampaign: vi.fn(),
     addToken: vi.fn(),
+    setCharacterNpc: vi.fn(),
   },
   emitCharacterTemporaryHp: vi.fn(),
   tableRoll: vi.fn(),
@@ -30,7 +33,8 @@ const h = vi.hoisted(() => ({
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'c1', memberships: [{ userId: h.seat.userId, role: h.seat.role }, ...h.others] },
+    campaign: { id: 'c1', memberships: [{ userId: h.seat.userId, role: h.seat.role }, ...h.others], characters: h.sheets },
+    refreshCampaign: vi.fn(),
     // The table on another map than the one on screen, which Add to map uses.
     currentMap: h.currentMap ? { ...h.currentMap, id: 'map-table' } : null,
     viewedMap: h.currentMap,
@@ -69,6 +73,7 @@ beforeEach(() => {
   useOpenSheet.setState({ asked: null });
   h.seat.role = 'GM';
   h.seat.userId = 'dm';
+  h.sheets = [];
   h.currentMap = { id: 'map-1', width: 20, height: 20 };
   h.api.getCampaignCharacters.mockReset().mockResolvedValue({
     roster: [member('dm', 'Mara', CampaignRole.GM), member('p1', 'Ash', CampaignRole.PLAYER), member('p2', 'Bea', CampaignRole.PLAYER)],
@@ -290,5 +295,27 @@ describe('the stand-in in the menu', () => {
     expect(screen.queryByRole('button', { name: 'Change stand-in' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'End stand-in' }));
     expect(standIn.takeBack).toHaveBeenCalledWith('p1-char');
+  });
+});
+
+describe('Player character or NPC', () => {
+  it('is a two-part switch in the DM\'s menu, which marks the sheet', async () => {
+    h.sheets = [{ id: 'p1-char', npc: false }];
+    h.api.setCharacterNpc.mockReset().mockResolvedValue(undefined);
+    render(<CampaignRoster />);
+    await rightClick("Ash's hero");
+    expect(screen.getByRole('radio', { name: 'Player character' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => { fireEvent.click(screen.getByRole('radio', { name: 'NPC' })); });
+    expect(h.api.setCharacterNpc).toHaveBeenCalledWith('p1-char', true);
+    expect(screen.queryByRole('radio', { name: 'NPC' })).toBeNull();
+  });
+
+  it('is not there for a viewer who is not told the mark', async () => {
+    h.seat.role = 'PLAYER';
+    h.seat.userId = 'p1';
+    h.sheets = [{ id: 'p1-char' }];
+    render(<CampaignRoster />);
+    await rightClick("Ash's hero");
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 });
