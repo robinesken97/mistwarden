@@ -4,13 +4,18 @@
  * Each waits for its answer (usePending), so a double press sends once.
  */
 
-import { useState } from 'react';
+import { createElement, useState } from 'react';
+import { Dices } from 'lucide-react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
-import { DISPEL_MAGIC_LEVEL } from '@/utils/rules/effects/dispel';
+import { DISPEL_MAGIC_LEVEL, dispelNeed } from '@/utils/rules/effects/dispel';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { useAskRoll } from '../useAskRoll';
+import { useSheetView } from '../useSheetView';
 import { dispelCastLeft, forgetDispelCast } from '@/utils/spellTurn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { dispelOptions } from './model';
@@ -25,6 +30,8 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
   /** The effect whose slot level for Dispel Magic is being chosen. */
   const [dispelling, setDispelling] = useState<{ id: string; level: string } | null>(null);
   const caster = characterId || undefined;
+  const byHand = useSheetView(characterId).realDice;
+  const asked = useAskRoll();
 
   /** The creature a token or character id names, as the map shows it. */
   const nameOf = (id: string) => {
@@ -49,7 +56,15 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
     if (!socket) return;
     setProblem(null);
     void inFlight.run(`dispel:${view.id}`, async () => {
-      const answer = await socket.emitEffectDispel({ id: view.id, slotLevel, ...(caster && { casterCharacterId: caster }), ...(slotSpent && { slotSpent: true }) });
+      const data = { id: view.id, slotLevel, ...(caster && { casterCharacterId: caster }), ...(slotSpent && { slotSpent: true }) };
+      // With real dice the number is asked wherever this sheet cannot tell that the slot ends it outright (the level may not be told).
+      let thrown;
+      if (byHand && !('ends' in dispelNeed(view.effect, slotLevel))) {
+        const { icon, src } = spellSymbol({ name: 'Dispel Magic' });
+        thrown = await asked.serverRoll(socket.askThrow('effect.dispel', data), 'Dispel Magic', { icon: src ? createElement(SymbolGlyph, { src }) : createElement(icon ?? Dices, { className: 'size-5' }) });
+        if (thrown === null) return;
+      }
+      const answer = thrown && !thrown.ok ? thrown : await socket.emitEffectDispel({ ...data, ...(thrown && { typed: thrown.typed }) });
       if (answer.ok) {
         setDispelling(null);
         if (slotSpent && caster) forgetDispelCast(caster);
@@ -72,7 +87,7 @@ export function useEffectActions(characterId: string, dispel: ReturnType<typeof 
   const say = (view: EffectView, text: string) => setProblem({ id: view.id, text });
 
   return {
-    say, connected: socket !== undefined, target, nameOf, end, accept, hide, giveBack, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
+    say, dialog: asked.dialog, connected: socket !== undefined, target, nameOf, end, accept, hide, giveBack, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
     pending: (action: 'end' | 'accept' | 'giveBack' | 'move' | 'dispel', id: string) => inFlight.pending(`${action}:${id}`),
   };
 }

@@ -16,6 +16,7 @@ import AbilityIcon from './AbilityIcon';
 
 /** Lifts a 14 px symbol's middle onto the middle of the capitals (Safari 17 has no `cap` unit: 0.35 em is the capitals' middle there). */
 export const ICON_ON_CAPS_14 = '[vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]';
+export const ICON_ON_CAPS_20 = '[vertical-align:calc(.35em-10px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.625rem)]';
 export const ICON_ON_CAPS_18 = '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 
 /** `inherit`: the size of the line it stands in (a 12 px line of parts), not its own 14 px: words of two sizes would need the capitals' middles lined up, one size shares the baseline. */

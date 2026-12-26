@@ -473,6 +473,15 @@ describe('its time is over', () => {
     expect(await spellHeld()).toBeNull();
   });
 
+  it('what the creature itself concentrates on goes with it, its area too', async () => {
+    const id = await place(mark('Conjure Animals', { rounds: 10 }), { statBlock: { ac: 12, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } });
+    expect(await call(gm, 'token.creature.update', { mapId: table, tokenId: id, concentration: { start: { spell: 'Web' } } })).toMatchObject({ ok: true });
+    const area = await prisma.mapArea.create({ data: { mapId: table, shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Web', concentrationOf: id } });
+    await call(gm, 'time.pass', { minutes: 1 });
+    await gone(id);
+    await until('its area to end', async () => (await prisma.mapArea.count({ where: { id: area.id } })) === 0);
+  });
+
   it('outside a fight, as time passes', async () => {
     const id = await place(mark('Conjure Animals', { rounds: 600 }));
     await call(gm, 'time.pass', { minutes: 59 });

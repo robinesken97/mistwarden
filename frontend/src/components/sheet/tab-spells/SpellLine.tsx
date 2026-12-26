@@ -53,7 +53,7 @@ import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, spellcastingAbilityKey, type
 import type { Ability } from '@/utils/levelUp';
 import '@/styles/note-markdown.css';
 
-const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
+export const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
 /** The opened spell's two dice as the sheet's attacks draw theirs (tab-sheet/fight): 40 px, soft fill, ink, a step lighter than the opened surface. */
 const ROLL = 'grid-cols-[2.5rem_minmax(0,1fr)] [&>button]:size-10! [&>button]:rounded-lg! [&>button]:bg-hover! [&>button]:text-ink! [&>button]:ring-0! [&>button_svg]:size-6!';
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -232,7 +232,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const body = (
     <div className="flex flex-col gap-3">
       {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
-      {linked && full.isLoading && <p className="text-ink-muted">Loading description...</p>}
+      {linked && full.isLoading && <p className="text-ink-muted">Loading description.</p>}
       {text && <div className={prose}><Markdown terms figures={figures}>{text}</Markdown></div>}
       {linked && spell.description && <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p>}
       {linked && full.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}

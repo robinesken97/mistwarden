@@ -40,7 +40,7 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   effects: unknown;
   reload: () => void;
   warn: (problem: string | null) => void;
-}): { form?: SheetForm; revert?: () => void; shape?: FormShapeActions } {
+}): { form?: SheetForm; revert?: () => void; shape?: FormShapeActions; /** A held form's page is asked and not answered. */ reading: boolean } {
   const data = character.data as FifthEditionCharacterData;
   const stored = heldForm(character);
   const heldKey = stored ? `${character.id} ${stored.effectId ?? stored.creatureId}` : null;
@@ -48,6 +48,7 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   // The time left counts down by rounds.
   const round = useGameStore((s) => (s.combat.active ? s.combat.round : 0));
   const [held, setHeld] = useState<Held | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   // One read at a time, then one for the latest state: events can come faster than answers, and every answer is newer
   // than the one shown. An answer for a form that is gone or replaced is dropped.
   const wanted = useRef<{ key: string; id: string; socket: typeof socketClient } | null>(null);
@@ -61,7 +62,9 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
       const { key, id, socket } = wanted.current;
       let page = await socket.viewForm(id);
       if (!page.ok) page = await socket.viewForm(id);
-      if (page.ok && wanted.current?.key === key) setHeld({ key, page });
+      if (wanted.current?.key !== key) continue;
+      if (page.ok) setHeld({ key, page });
+      else setFailed(key);
     }
     asking.current = false;
   }, []);
@@ -101,5 +104,5 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
     options,
     take: (creatureId) => change(() => socket.startForm({ characterId: character.id, creatureId, source: { kind: 'feature' } })),
   } : undefined;
-  return { form, revert, shape };
+  return { form, revert, shape, reading: !!socket && !!stored && !page && failed !== heldKey };
 }

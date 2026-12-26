@@ -29,16 +29,18 @@ import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pr
 export interface AimedRow {
   attack: WeaponAttackInput;
   options?: Omit<WeaponAttackOptions, 'situation'>;
+  /** What a hit leaves to ask (Divine Smite). */
+  ask?: HitAsk;
   /** What the turn says of it: a bonus action's attack, by what the row is. */
   turn?: PressSend['turn'];
-  /** Once-a-turn uses that count once it has hit. A slot is never among them: it is asked for at the hit (HitAsk). */
+  /** Uses that count once it has hit. A slot not yet taken is never among them: it is asked for at the hit (HitAsk). */
   once: RiderSpend[];
   /** Once it has hit: the picks come off and what the hit used up ends. */
   hit: (built: Extract<PressBuilt, { ok: true }>) => void;
 }
 
 export type Aim = (
-  source: { key: string; name: string; symbol: ReactNode; ask?: HitAsk },
+  source: { key: string; name: string; symbol: ReactNode },
   reach: AttackReach,
   rowOf: (targetId: string | null) => AimedRow,
   today: () => void,
@@ -51,7 +53,8 @@ export const drawnTable = (table: RollTable): RollTable => {
 };
 
 /** Where the sheet's character stands at the table, for a press that chooses targets; `available` false where a row does as before. */
-export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore) {
+export function useAimPlace(props: { character: { id: string }; rollRules?: SheetProps['rollRules']; realDice?: boolean }, core: SheetCore | null) {
+  const { data, mods, heavy } = core ?? {};
   const table = useRollTable(props.character.id);
   const campaign = useOptionalCampaign();
   const socket = useOptionalWebSocket()?.socket;
@@ -61,14 +64,14 @@ export function useAimPlace(props: SheetProps, { data, mods, heavy }: SheetCore)
   const automation = campaign?.campaign?.automation;
   const { rules, secret } = props.rollRules ?? {};
   // With real dice nothing is sent for the server to roll.
-  const available = !props.realDice && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
+  const available = !props.realDice && !!core && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
 
   return useMemo(() => {
-    if (!available || !table || !mapId || !socket) return null;
+    if (!available || !data || !mods || !table || !mapId || !socket) return null;
     // Water and the attacker's own conditions count here as in the roll menu (SheetRollPopup.tsx).
     // Only from the creatures drawn for this viewer: one nobody sees must not show in the mode.
-    const situationOf = (targetId: string, reach: AttackReach | null, picked?: RollMode, weaponName?: string) => judgeTarget(drawnTable(table), targetId, {
-      reach, automation, picked,
+    const situationOf = (targetId: string, reach: AttackReach | null, picked?: RollMode, weaponName?: string, passed?: boolean) => judgeTarget(drawnTable(table), targetId, {
+      reach, automation, picked, passed,
       own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules, heavyLoad: heavy, spellAttack: weaponName === undefined },
       around: surroundings ? {
         ...surroundings, effects: table.effects, attackerConditions: data.conditions,
@@ -94,7 +97,13 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     if (!place) return today();
     // What the press sends is read when it is sent: the switches may change while the target is chosen.
     let sent: AimedRow | undefined;
-    const press = weaponPress(place.ctx, (targetId) => (sent = rowOf(targetId)), (targetId, picked) => place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name));
+    const from: Parameters<typeof chooseTargets>[0]['source'] = { ...source, sheet: props.character.id };
+    const read = (targetId: string | null) => {
+      sent = rowOf(targetId);
+      from.ask = sent.ask;
+      return sent;
+    };
+    const press = weaponPress(place.ctx, read, (targetId, picked) => place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name));
     const decision = place.decide(press);
     if (decision.way === 'plain') {
       if (decision.hint) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
@@ -115,7 +124,7 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     // The server refuses a player's flask past its throw (services/thrownFlasks.ts): said here, with nothing sent.
     const thrown = !place.ctx.gm && !!carriedFlask(data, source.name);
     chooseTargets({
-      ...place.ctx, source: { ...source, sheet: props.character.id }, mode: 'normal',
+      ...place.ctx, source: from, mode: 'normal',
       need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
       send: (targets, area, how) => (thrown && place.outOf(targets[0], reach)
         ? Promise.resolve({ ok: false, error: 'Out of reach.', unsent: true }) : send(targets, area, how)),

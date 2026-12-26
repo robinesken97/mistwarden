@@ -2,6 +2,7 @@
 // ============================================
 // The table's other cards, each on PromptCard in a table notice (TurnPrompts.tsx mounts them), read from stores/tableCardsStore:
 // - CheckPromptCard: a check or save the DM asks of a player's creature. Roll, or the d20 typed in where the campaign rolls at the table.
+//   With the character's switch for real dice, Roll asks what the die shows and the app adds what the sheet says, in every campaign.
 // - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
 // - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close.
 // - LairCard: a lair's turn at initiative count 20: its actions, the one of the round before marked. LegendaryLine: who has legendary actions left.
@@ -31,9 +32,13 @@ import { Row } from '@/components/ui/Row';
 import { useToast } from '@/contexts/ToastContext';
 import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
-import { useGameStore } from '@/stores/gameStore';
 import { checkKey, turningKey, useTableCards } from '@/stores/tableCardsStore';
-import { TokenType, type Token } from '@/types';
+import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import { TokenType, type Token, type TypedRoll } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { CampaignAutomation } from '@/types/librarySources';
 import type { CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, TableRollResult, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 import { apiErrorMessage } from '@/utils/errors';
@@ -84,20 +89,31 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
   const { showToast } = useToast();
   const { busy, ask } = useAsk();
   const [entered, setEntered] = useState('');
-  const typed = atTable ? entered : '';
+  // The creature's own switch: a creature without a sheet has none.
+  const { realDice } = useSheetView(prompt.characterId ?? '');
+  const effects = useEffectsOfToken({ id: prompt.tokenId ?? prompt.creatureId, characterId: prompt.characterId });
+  const asked = useAskRoll();
+  const typed = atTable && !realDice ? entered : '';
   const face = Number(typed);
   const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
   const { requestId, creatureId, name, check } = prompt;
   const save = check.kind === 'save';
   const close = () => useTableCards.getState().checkAnswered(requestId, creatureId);
-  const roll = async () => {
+  const send = async (rolled: { face?: number; typed?: TypedRoll }) => {
     // Over, or answered elsewhere: no event comes to close it.
-    const done = await ask(socket.answerCheck({ requestId, creatureId, ...(typed && { face }) }), (error) => { if (/^No check is asked/.test(error)) close(); });
+    const done = await ask(socket.answerCheck({ requestId, creatureId, ...rolled }), (error) => { if (/^No check is asked/.test(error)) close(); });
     if (!done) return;
     close();
     // Only where the server says how it went: with the DC shown, or where a condition decided the save without a roll.
     if (typeof done.success === 'boolean') showToast(`${name}: ${prompt.label}, ${done.total === null ? '' : `${done.total}, `}${done.success ? 'success' : 'fail'}.`, done.success ? 'success' : 'info');
   };
+  const byHand = async () => {
+    const sheet = await api.getCharacter(prompt.characterId!).then((r) => r.character.data as FifthEditionCharacterData, () => null);
+    const known = sheet && askedRoll(sheet, check, effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
+    const rolled = await asked.typedRoll(known ? ruledD20(known.expression, prompt.d20) : null, prompt.label, { icon: save ? ShieldCheck : Dices }, known?.floor, ruledD20('1d20', prompt.d20));
+    if (rolled) await send({ typed: rolled });
+  };
+  const roll = () => void (realDice ? byHand() : send(typed ? { face } : {}));
   return (
     <PromptCard
       title={save ? 'Saving throw' : 'Check'}
@@ -112,11 +128,12 @@ export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckProm
           slots={[inSlot(<Word tone="text-warning-ink">{save ? 'Your save' : 'Your check'}</Word>)]}
         />
       )}
-      primary={{ label: typed && valid ? `Roll with a ${face}` : 'Roll', onClick: () => void roll(), disabled: busy || (typed !== '' && !valid) }}
+      primary={{ label: typed && valid ? `Roll with a ${face}` : 'Roll', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
       className={CARD}
     >
-      {atTable && (
-        <form className="flex items-center gap-3" data-by-hand onSubmit={(e) => { e.preventDefault(); if (valid && !busy) void roll(); }}>
+      {asked.dialog}
+      {atTable && !realDice && (
+        <form className="flex items-center gap-3" data-by-hand onSubmit={(e) => { e.preventDefault(); if (valid && !busy) roll(); }}>
           <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" autoComplete="off" placeholder="d20" maxLength={2} value={typed} onChange={(e) => setEntered(e.target.value.trim())} className="min-h-11 text-center" /></div>
           <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} className="shrink-0" />{typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'}</span></Hint>
         </form>

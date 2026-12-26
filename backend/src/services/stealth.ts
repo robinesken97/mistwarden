@@ -2,7 +2,7 @@
 /**
  * Hiding and surprise (SRD 5.1, Using Ability Scores: Hiding; Combat: Surprise), and a skill check the server works out.
  *
- * - `stealth.roll`: the server rolls a token's Dexterity (Stealth) check and keeps the total. The roll is always secret:
+ * - `stealth.roll`: the server rolls a token's Dexterity (Stealth) check (or takes the total thrown by hand) and keeps the total. The roll is always secret:
  *   its roller and the GMs read it, nobody else.
  * - `stealth.compare`: each hidden token's total against the passive Perception of every creature of the other side
  *   (sidesOf) on the map shown. A tie is not noticed, and an unconscious or petrified creature notices nothing.
@@ -57,6 +57,7 @@ import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
 import { inForce, mayName } from './effects';
 import { canControlToken } from './permissions';
+import { typedExpression, typedWords, type Asked } from './typedRolls';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 import { campaignSettings, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -510,19 +511,31 @@ async function sightReasons(actor: EconomyActor, mapId: string, viewer: Token, t
 // ── The events ──
 
 /** Roll a token's check with a skill, its bonus read by the server. `hiddenToo`: the GMs alone read the roll, so what only they know of counts; anyone else's would tell them of it. */
-async function rollSkill(
-  io: Server, actor: EconomyActor, { token, mapId }: { token: Token; mapId: string }, skill: SkillDefinition, asked: Pick<StealthRoll, 'mode' | 'bonus'>,
-  { secret, hiddenToo, more }: { secret?: boolean; hiddenToo: boolean; more?: readonly RollModeReason[] },
-): Promise<Outcome<{ total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[] }>> {
-  const [creature] = await creaturesOf(actor.campaignId, [token], hiddenToo);
+/** The expression of that check, as it is rolled; `rolling` false: only asked, for dice thrown by hand. */
+async function skillThrow(
+  campaignId: string, token: Token, skill: SkillDefinition, asked: Pick<StealthRoll, 'mode' | 'bonus'>, hiddenToo: boolean, more?: readonly RollModeReason[], rolling = true,
+): Promise<Outcome<Awaited<ReturnType<typeof skillCheck>>>> {
+  const [creature] = await creaturesOf(campaignId, [token], hiddenToo);
   const bonus = (await skillBonus(creature, skill)) ?? asked.bonus ?? null;
   if (bonus === null) return refuse(`This creature has no ${skill.label} bonus to read: the DM can give one`);
   const d20 = asked.mode === 'advantage' ? '2d20kh1' : asked.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-  const { expression, floor, ruled } = await skillCheck(actor.campaignId, token, skill.key, skill.ability, `${d20}${formatModifier(bonus)}`, hiddenToo, more);
+  return { ok: true, ...await skillCheck(campaignId, token, skill.key, skill.ability, `${d20}${formatModifier(bonus)}`, hiddenToo, more, rolling) };
+}
+
+async function rollSkill(
+  io: Server, actor: EconomyActor, { token, mapId }: { token: Token; mapId: string }, skill: SkillDefinition, asked: Pick<StealthRoll, 'mode' | 'bonus' | 'typed'>,
+  { secret, hiddenToo, more }: { secret?: boolean; hiddenToo: boolean; more?: readonly RollModeReason[] },
+): Promise<Outcome<{ total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[] }>> {
+  // A typed total holds its bonus and whatever else counted: the player rolled it.
+  const { typed } = asked;
+  const thrown = typed ? { ok: true as const, expression: typedExpression(typed), floor: undefined, ruled: undefined }
+    : await skillThrow(actor.campaignId, token, skill, asked, hiddenToo, more);
+  if (!thrown.ok) return thrown;
+  const { expression, floor, ruled } = thrown;
   const rolled = await rollForMember(io, actor, {
     expression,
     characterName: token.name,
-    purpose: skill.label,
+    purpose: `${skill.label}${typed ? typedWords(typed) : ''}`,
     kind: 'check',
     tokenId: token.id,
     mapId,
@@ -560,12 +573,16 @@ export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll
 }
 
 /** Roll a token's Stealth and keep the total; answered with the total and the roll's id. */
-export async function rollStealth(io: Server, actor: EconomyActor, data: StealthRoll): Promise<Outcome<{ tokenId: string; total: number; rollId: string }>> {
+export async function rollStealth(io: Server, actor: EconomyActor, data: StealthRoll): Promise<Outcome<{ tokenId: string; total: number; rollId: string } | Asked>> {
   if (data.bonus !== undefined && actor.role !== 'GM') return refuse('Only the DM can give the Stealth bonus');
   const found = await ownToken(actor, data.tokenId);
   if (!found.ok) return found;
   const { token, mapId } = found;
   if (token.type === 'object') return refuse('An object does not hide');
+  if (data.ask) {
+    const thrown = await skillThrow(actor.campaignId, token, skillOf('stealth'), data, actor.role === 'GM', undefined, false);
+    return thrown.ok ? { ok: true, expression: thrown.expression, floor: thrown.floor?.value } : thrown;
+  }
   const rolled = await rollSkill(io, actor, found, skillOf('stealth'), data, { secret: true, hiddenToo: actor.role === 'GM' });
   if (!rolled.ok) return rolled;
   const kept = totals.get(actor.campaignId) ?? new Map<string, { mapId: string; total: number; by: string }>();

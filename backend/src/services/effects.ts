@@ -649,6 +649,11 @@ async function sameSpellRows(
   return rows.filter((row) => readEffects([row.effect])?.some(isRunningSpell));
 }
 
+/** The start of a `source.id` that says how a creature was named (services/featureSave.ts immunityNamed). */
+export const NAMED = 'named:';
+/** Whether an immunity knows of another name of the creature than the one there: that is news, never the same request again. */
+const namedOtherwise = (stored: unknown, { source }: Effect): boolean => !!source.id?.startsWith(NAMED) && (stored as Effect).source.id !== source.id;
+
 /** Whether a stored effect is the one being applied, whatever its mark: a spell cast at another level is another. */
 function sameCast(stored: unknown, effect: Effect): boolean {
   const unmarked = (e: unknown) => ({ ...(JSON.parse(JSON.stringify(e)) as object), markTargetId: undefined });
@@ -782,7 +787,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
         OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })),
       },
       select: { id: true, pending: true, targetCharacterId: true, targetTokenId: true, effect: true },
-    })).filter((r) => !recast || sameCast(r.effect, effect));
+    })).filter((r) => (!recast || sameCast(r.effect, effect)) && !namedOtherwise(r.effect, effect));
     const repeatOf = (t: Target) => repeats.find((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId));
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));

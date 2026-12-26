@@ -7,7 +7,10 @@
  * And standing up from Prone, as the card's row and the sheet's and block's Prone rows say it (`standUpOf`, `useStandUp`).
  */
 
-import { useState } from 'react';
+import { createElement, useState } from 'react';
+import { ArrowUpFromLine, Footprints } from 'lucide-react';
+import GlyphIcon from '@/components/ui/GlyphIcon';
+import { ACTION_ICON_GLYPHS, type ActionIconName } from '@/components/campaign/map/actionIconData';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import socket from '@/services/socket';
 import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/movementBudget';
@@ -17,7 +20,8 @@ import { useSheetOf } from '@/hooks/useSheetOf';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt, type MoveMode } from '@/utils/movementCost';
-import { fifthEditionOtherSpeeds } from '@/utils/rules/fifthEdition';
+import { fifthEditionOtherSpeeds, sheetAbilityScore } from '@/utils/rules/fifthEdition';
+import { highJump, JUMP_RUN_UP_FT, longJump } from '@/utils/rules/worldRules';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
 export type SpeedMode = 'fly' | 'burrow';
@@ -46,12 +50,38 @@ export function useSheetHasSpeed(characterId: string): (mode: SpeedMode) => bool
   return (mode) => speeds.includes(mode);
 }
 
+/** An action's symbol as a menu row's icon: sized by the menu's own classes, as a Lucide icon there is. */
+const menuGlyph = (name: ActionIconName) => ({ className }: { className?: string }) =>
+  createElement(GlyphIcon, { glyph: ACTION_ICON_GLYPHS[name], className, style: { width: undefined, height: undefined } });
+const WAY_ICON = { climb: menuGlyph('climb'), swim: menuGlyph('swim'), fly: menuGlyph('fly'), burrow: menuGlyph('burrow') };
+/** The turn line's own rows of the movement menu carry these. */
+export const STEP_ICON = Footprints;
+export const DASH_ICON = menuGlyph('dash');
+
 /** The kinds as commands of the turn line's movement menu; the one chosen is taken back by its own row. */
-export function useMoveMenu(token: Mover, moving: MoveMode | null | undefined, has: (mode: SpeedMode) => boolean, set: (patch: { moving: CardMode | null }) => void): FlatMenuItem[] {
+export function useMoveMenu(token: Mover, moving: MoveMode | null | undefined, has: (mode: SpeedMode) => boolean, set: (patch: { moving: CardMode | null }) => void, strength?: number): FlatMenuItem[] {
   const own = useSpeedModes(token, moving ?? null, has);
-  return [...ALWAYS_MODES, ...own].map((mode) => ({
-    kind: 'command', id: mode, label: moving === mode ? `Stop ${MOVE_SPEED[mode]}` : MOVE_LABEL[mode], run: () => set({ moving: moving === mode ? null : mode }),
+  const ways: FlatMenuItem[] = [...ALWAYS_MODES, ...own].map((mode) => ({
+    kind: 'command', id: mode, icon: WAY_ICON[mode], label: moving === mode ? `Stop ${MOVE_SPEED[mode]}` : MOVE_LABEL[mode], run: () => set({ moving: moving === mode ? null : mode }),
   }));
+  return [...ways, ...jumpRows(strength)];
+}
+
+/** How far and how high the creature jumps (SRD 5.1, Jumping), each with a run and standing; nothing where its Strength is unknown. */
+function jumpRows(strength: number | undefined): FlatMenuItem[] {
+  if (!strength) return [];
+  const row = (id: string, name: string, jump: typeof longJump | typeof highJump): FlatMenuItem => {
+    const most = (runUpFt: number) => jump({ strengthScore: strength, runUpFt, movementLeftFt: 0 }).maxFt;
+    return { kind: 'text', id, icon: ArrowUpFromLine, label: `${name} ${most(JUMP_RUN_UP_FT)} ft`, note: `${most(0)} ft standing` };
+  };
+  return [{ kind: 'separator', id: 'jumps' }, row('long-jump', 'Long jump', longJump), row('high-jump', 'High jump', highJump)];
+}
+
+/** The Strength a character jumps with, by its sheet; none in a form, whose own Strength the sheet does not say. */
+export function useSheetStrength(characterId: string): number | undefined {
+  const sheet = useSheetOf(characterId);
+  const score = sheet?.stats?.strength?.score;
+  return sheet && !sheet.hp?.form && typeof score === 'number' ? sheetAbilityScore(sheet, 'strength', score) : undefined;
 }
 
 /** Why this creature cannot stand up now, and what it costs: the server checks the same and has the last word (services/turnEconomy.ts standUp). With the movement rule off it costs nothing. */

@@ -82,19 +82,21 @@ export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the
  * save only offers to end the concentration, unless the campaign's rule is
  * auto, which has already ended it. Added for Mistwarden on 2026-12-11.
  */
-export function ConcentrationHint({ check, live, holding, byHand }: {
+export function ConcentrationHint({ check, live, holding, byHand, name }: {
   check: ConcentrationCheck;
   live: Pick<SheetLive, 'concentrationMode' | 'rollConSave' | 'endConcentration' | 'dismissConcentrationCheck'>;
   /** The sheet still concentrates (a failed save has not ended it). */
   holding: boolean;
   /** The player rolls their own dice (useSheetView): a save whose DC is hidden is the DM's to judge. */
   byHand?: boolean;
+  /** Whose it is, on a card that is not of one's own character. */
+  name?: string;
 }) {
   const { result, dc, damage } = check;
   return (
     <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
-        <b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
+        {name && <><b className="font-semibold">{name}</b>: </>}<b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
             <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b>. Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}

@@ -9,6 +9,7 @@
 // ?cards, ?cards=<state>: the table's cards alone (TableCardsSample.tsx). Names are SRD 5.1 or invented.
 // ============================================
 
+import { api } from '@/services/api';
 import { useState } from 'react';
 import type React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,7 +33,7 @@ import { CampaignContext } from '@/contexts/CampaignContext';
 const ok = async () => ({ ok: true as const });
 /** A socket that answers yes and sends nothing, so the cards show what a connected table has. */
 const FAKE_SOCKET = {
-  socket: { setEconomy: ok, takeStandardAction: ok, startContest: ok, rollContest: ok, resolveReaction: ok, emitEffectEnd: () => {}, rollDice: ok, on: () => {}, off: () => {} },
+  socket: { setEconomy: ok, takeStandardAction: ok, startContest: ok, rollContest: ok, resolveReaction: ok, emitEffectEnd: () => {}, rollDice: ok, askThrow: async () => ({ ok: true, expression: '1d20+3' }), rollStealth: ok, on: () => {}, off: () => {} },
 } as unknown as React.ContextType<typeof WebSocketContext>;
 
 const token = (id: string, name: string, extra: Partial<Token>): Token => ({
@@ -53,7 +54,7 @@ const SHEET = {
   stats: { strength: { score: 16 }, dexterity: { score: 12 } },
   skills: { athletics: { proficient: true } },
   // ?flat: a fixed damage too (Unarmed Strike), ?flat=plain: with its type's symbol left out of the second line, the picture to choose with.
-  attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }, ...(new URLSearchParams(window.location.search).has('flat') ? [{ name: 'Unarmed Strike', attackBonus: 5, range: 5, damageRoll: '5', damageType: 'bludgeoning' }] : [])],
+  attacks: [{ name: 'Longsword', attackBonus: 5, range: 5, damageRoll: '1d8+3', damageType: 'slashing' }, ...(new URLSearchParams(window.location.search).has('two') ? [{ name: 'Dagger', attackBonus: 5, range: 5, damageRoll: '1d4+3', damageType: 'piercing' }] : []), ...(new URLSearchParams(window.location.search).has('flat') ? [{ name: 'Unarmed Strike', attackBonus: 5, range: 5, damageRoll: '5', damageType: 'bludgeoning' }] : [])],
 } as unknown as FifthEditionCharacterData;
 
 const effect = (id: string, name: string, extra: Partial<EffectView>): EffectView => ({
@@ -87,6 +88,9 @@ const HIT_OFFER: ReactionOffer = {
 
 const CHOICE = new URLSearchParams(window.location.search).get('choice');
 const CARDS = new URLSearchParams(window.location.search).get('cards');
+// With real dice a card reads its character's sheet for the bonus; here there is no server to read it from.
+const serverCharacter = api.getCharacter.bind(api);
+if (CARDS !== null) api.getCharacter = async (id: string) => (id === 'char-brann' ? { character: { id, data: SHEET } as never } : serverCharacter(id));
 
 const card = 'rounded-xl border border-ink/12 bg-surface p-4';
 

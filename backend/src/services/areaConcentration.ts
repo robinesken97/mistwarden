@@ -4,6 +4,8 @@
  * Spike Growth, Flaming Sphere. SRD 5.1, Spellcasting, Concentration: "If you
  * lose concentration, such a spell ends."
  *
+ * - A stat block creature's concentration is on its token (`concentrationOf` is then the token's id): an area the DM
+ *   places for it begins it (services/creatureConcentration.ts), and what is said of a caster below holds for it too.
  * - Placing: the area names the character that cast it. The DM may name any
  *   5E character of the campaign, a player only their own, and the sheet
  *   must concentrate on that spell now (cast it from the sheet first): an
@@ -37,7 +39,12 @@ import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
-import { endSheetConcentration } from './sheetConcentration';
+import { endConcentrationOf } from './concentration';
+// Cycles (both reach this file), used at call time only.
+import { areaRefusal, type Spell } from './creatureConcentration';
+import { isStatBlockCreature, mapOfToken } from './creatureCombat';
+import { readCreatureState } from '../utils/creatureState';
+import type { Token } from '../websocket/shared';
 import { sheetReadByPlayers } from './sheetHp';
 // A cycle (transform.ts reaches this file), used at call time only.
 import { isFormRow } from './transform';
@@ -122,7 +129,7 @@ const spellOfEffect = (stored: unknown): string => {
 /** Whether this sheet concentrates on the spell an effect row names. */
 const holdsEffect = (sheet: unknown, stored: unknown): boolean => holdsArea(sheet, { spellId: null, label: spellOfEffect(stored) || null }, null);
 
-const CAST_SAVE_MS = 30_000;
+export const CAST_SAVE_MS = 30_000;
 
 /**
  * The effect rows of the newest combat event this character made in the last 30 seconds, of the spell the sheet now concentrates on.
@@ -144,17 +151,31 @@ async function spellNames(db: Pick<typeof prisma, 'spellTemplate'>, ids: Readonl
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
+/** The spell an area names: its library row's name, else its label; null where it names none. */
+export async function spellOfArea(db: Pick<typeof prisma, 'spellTemplate'>, area: { spellId?: string | null; label?: string | null }): Promise<Spell | null> {
+  const name = (area.spellId && (await spellNames(db, [area.spellId])).get(area.spellId)) || area.label?.trim();
+  return name ? { id: area.spellId ?? null, name } : null;
+}
+
 /** What `area:add` says when the concentration it names cannot hold the area; null when it can. */
 export async function concentrationRefusal(
   tx: Prisma.TransactionClient,
   actor: { campaignId: string; userId: string; role: string | undefined },
   area: { concentrationOf?: string | null; spellId?: string | null; label?: string | null },
+  /** The map's tokens, where a creature on it may hold the area. */
+  tokens: readonly Token[] = [],
 ): Promise<string | null> {
   if (!area.concentrationOf) return null;
   const character = await tx.character.findFirst({
     where: { id: area.concentrationOf, campaignId: actor.campaignId },
     select: { name: true, userId: true, gameSystem: true, data: true },
   });
+  // A creature's is the DM's to name; a player is answered as for an id that is nobody.
+  const creature = !character && actor.role === 'GM' ? tokens.find((t) => t.id === area.concentrationOf) : undefined;
+  if (isStatBlockCreature(creature)) {
+    const spell = await spellOfArea(tx, area);
+    return spell ? areaRefusal(actor.campaignId, creature, spell) : 'Name the spell the creature concentrates on';
+  }
   if (!character || character.gameSystem !== 'FIFTH_EDITION') return 'The caster is not a character of this campaign';
   if (actor.role !== 'GM' && character.userId !== actor.userId) return 'An area can be held only by your own character\'s concentration';
   const names = await spellNames(tx, [area.spellId ?? null]);
@@ -217,7 +238,7 @@ export async function anotherAreaOfSpellLies(campaignId: string, area: Pick<MapA
 
 /**
  * These areas have just ended (dispelled, erased, their clock ran out): each caster's concentration on that spell ends
- * too, as a failed save ends it (sheetConcentration.ts): the sheet is sent and the effects it held end. A caster whose
+ * too, as a failed save ends it (concentration.ts): the sheet is sent and the effects it held end. A caster whose
  * sheet no longer holds the spell is left alone. One that fails does not skip the others.
  */
 export async function endConcentrationOfAreas(campaignId: string, areas: ReadonlyArray<Pick<MapArea, 'concentrationOf' | 'spellId' | 'label'>>): Promise<void> {
@@ -227,9 +248,10 @@ export async function endConcentrationOfAreas(campaignId: string, areas: Readonl
   for (const area of held) {
     try {
       const caster = await prisma.character.findFirst({ where: { id: area.concentrationOf!, campaignId }, select: { gameSystem: true } });
-      if (caster?.gameSystem !== 'FIFTH_EDITION') continue;
       const name = area.spellId ? names.get(area.spellId) ?? null : null;
-      const { character, ended } = await endSheetConcentration(campaignId, area.concentrationOf!, (sheet) => holdsArea(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue), area, name));
+      if (!caster) await endConcentrationOf(campaignId, { tokenId: area.concentrationOf! }, (creature) => holdsArea(creature, area, name));
+      if (caster?.gameSystem !== 'FIFTH_EDITION') continue;
+      const { character, ended } = await endConcentrationOf(campaignId, { characterId: area.concentrationOf! }, (sheet) => holdsArea(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue), area, name));
       if (ended) await emitCharacterUpdated(campaignId, character, { characterId: character.id, tokensChanged: false });
     } catch (error) {
       logger.warn('A caster\'s concentration was not ended with its area; the change stands', { err: error, campaignId, characterId: area.concentrationOf });
@@ -277,20 +299,28 @@ export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveE
     const { campaignId, concentrationOf: characterId } = row;
     try {
       const caster = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
-      if (caster?.gameSystem !== 'FIFTH_EDITION') continue;
+      // A creature's token keeps its concentration in the shape a sheet does.
+      const creature = caster ? null : (await mapOfToken(campaignId, characterId))?.token;
+      if (caster ? caster.gameSystem !== 'FIFTH_EDITION' : !creature) continue;
+      const read = (data: unknown) => (caster ? sheetAsRead('FIFTH_EDITION', data as Prisma.JsonValue) : data);
+      const stored: unknown = caster ? caster.data : { concentration: readCreatureState(creature!.creatureState).concentration ?? null };
       const holds = (data: unknown): boolean => {
-        const sheet = sheetAsRead('FIFTH_EDITION', data as Prisma.JsonValue);
+        const sheet = read(data);
         return holdsEffect(sheet, row.effect) && !(time(heldOf(sheet)?.startedAt) > row.createdAt.getTime() + CAST_SAVE_MS);
       };
-      if (!holds(caster.data)) continue;
+      if (!holds(stored)) continue;
       const ranOut = (row.remainingRounds ?? 1) <= 0;
       // A form's rounds are the server's own (transform.ts), the spell's whole duration.
       const over = spellOver || isFormRow(row) || (ranOut ? await stoodFullDuration(row) : effectIsWholeSpell(spellOfEffect(row.effect)));
-      if (!over || (row.hidden && (await sheetReadByPlayers(campaignId, caster)))) continue;
-      const sheet = sheetAsRead('FIFTH_EDITION', caster.data);
+      if (!over || (row.hidden && caster && (await sheetReadByPlayers(campaignId, caster)))) continue;
+      const sheet = read(stored);
       if ((await effectsOfConcentration(campaignId, characterId, sheet)).length > 0) continue;
       if ((await areasLetGoWhere(campaignId, characterId, sheet, true)).some((a) => !isCompanionArea(a))) continue;
-      const { character, ended } = await endSheetConcentration(campaignId, characterId, holds);
+      if (!caster) {
+        await endConcentrationOf(campaignId, { tokenId: characterId }, holds);
+        continue;
+      }
+      const { character, ended } = await endConcentrationOf(campaignId, { characterId }, holds);
       if (ended) await emitCharacterUpdated(campaignId, character, { characterId, tokensChanged: false });
     } catch (error) {
       logger.warn('A caster\'s concentration was not ended with its last effect; the change stands', { err: error, campaignId, characterId });

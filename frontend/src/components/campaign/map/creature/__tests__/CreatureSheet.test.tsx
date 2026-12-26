@@ -11,6 +11,9 @@ import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEd
 import GenericStatBlock from '@/components/campaign/npc-stat-blocks/GenericStatBlock';
 import StatBlockCards from '../../StatBlockCards';
 import { useStatBlockCards } from '../../statCardSlots';
+import BlockTab from '../BlockTab';
+import type { CreatureParts } from '../../creatureParts';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 
 const block = {
   creatureType: 'Large humanoid (any race)', alignment: 'any alignment', challengeRating: '14', xp: 11500,
@@ -28,12 +31,13 @@ const token = (over: Partial<Token> = {}): Token => ({
 
 const onRoll = vi.fn();
 const setEconomy = vi.fn(async () => ({ ok: true }));
+const updateCreature = vi.fn(async () => ({ ok: true }));
 function open(over: Partial<Token> = {}) {
   useGameStore.getState().setTokens([token(over)]);
   useStatBlockCards.setState({ cards: [], slots: 2 });
   render(
     <QueryClientProvider client={new QueryClient()}><ToastProvider>
-      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy }, joinedEpoch: 0 } as never}>
+      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy, updateCreature, onCreatureState: vi.fn(), getCreature: vi.fn(async () => ({ ok: false })) }, joinedEpoch: 0 } as never}>
         <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
       </WebSocketContext.Provider>
     </ToastProvider></QueryClientProvider>,
@@ -170,6 +174,30 @@ describe('the creature block', () => {
     expect(card).not.toHaveTextContent('40 ft., fly 80 ft.');
   });
 
+  it('takes no second tap on "Use" or "Undo" after a use moved them', () => {
+    const step = vi.fn();
+    const tree = (used: number) => {
+      const creature = { entry: () => ({ steps: [], spent: false, otherForm: false, count: { left: 3 - used, used, max: 3 }, buttons: [
+        { label: 'Use', name: 'Use Howl', onClick: () => step('use') },
+        ...(used ? [{ label: 'Give back', name: 'Give back: Howl', onClick: () => step('back') }] : []),
+      ] }), casting: [] } as unknown as CreatureParts;
+      return <BlockTab statBlock={{ ...block, actions: [{ name: 'Howl (3/Day)', description: 'Howls.' }], lairActions: [], regionalEffects: [] } as never} creature={creature} onRoll={onRoll} />;
+    };
+    const view = render(tree(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Howl' }));
+    settle.ms = 10_000;
+    // The server answers a minute after that press: the change itself holds the next ones.
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    view.rerender(tree(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: Howl' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use Howl' }));
+    later.mockRestore();
+    expect(step.mock.calls).toEqual([['use']]);
+    settle.ms = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: Howl' }));
+    expect(step).toHaveBeenLastCalledWith('back');
+  });
+
   it('takes a bracket off a name only for a fact the row shows', () => {
     const card = open({ statBlock: { ...block, actions: [
       { name: 'Bite (Bat or Vampire Form Only)', description: 'Bites.' },
@@ -203,6 +231,28 @@ describe('the creature block', () => {
     tab(/Effects/);
     expect(card).toHaveTextContent(/prone/i);
     expect(within(card).getByRole('button', { name: 'Apply effect' })).toBeInTheDocument();
+  });
+});
+
+describe('its concentration, in the Effects tab', () => {
+  const list = () => screen.queryByRole('list', { name: 'Effects' });
+  it('is listed with End concentration, with no effect on the creature itself', async () => {
+    open({ creatureState: { concentration: { spell: 'Bless', round: 3 } } });
+    act(() => useGameStore.setState({ tokensMapId: 'm1' }));
+    tab(/Effects/);
+    expect(list()).toHaveTextContent('Concentrating on Bless');
+    expect(list()).toHaveTextContent('Since round 3');
+    expect(screen.queryByText('No effects or conditions.')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'End concentration' })); });
+    expect(updateCreature).toHaveBeenCalledExactlyOnceWith({ mapId: 'm1', tokenId: 'mage', concentration: { end: true } });
+  });
+
+  it('is not there for one that concentrates on nothing', () => {
+    open();
+    act(() => useGameStore.setState({ tokensMapId: 'm1' }));
+    tab(/Effects/);
+    expect(list()).toBeNull();
+    expect(screen.getByText('No effects or conditions.')).toBeInTheDocument();
   });
 });
 

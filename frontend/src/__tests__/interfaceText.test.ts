@@ -28,10 +28,6 @@ const TEXT_ALLOWED: Record<string, string> = {
   'components/campaign/map/paint/savePaint.ts': 'a log line for the developer',
   'components/common/AboutDialog.tsx': 'the licence, as written',
   'components/character/NewCharacterModal.tsx': 'bullets before error lines, no separator',
-  'components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': 'held by level-up-look',
-  'components/character/builder/NewCharacterChooser.tsx': 'held by level-up-look',
-  'components/sheet/tab-spells/SpellLine.tsx': 'held by spell-classes',
-  'pages/CharacterPrintPage.tsx': 'held by the print work',
 };
 const JOIN_ALLOWED: Record<string, string> = {
   'components/campaign/CharacterRollPicker.tsx': 'the reasons inside one sentence of an automatic failure',

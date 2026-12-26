@@ -59,7 +59,7 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endEffectsOfTokens, resendEffects, sendEffectsState, type EffectsRecipient } from './effects';
 import { resendInitiative, sendInitiativeState, type Recipient } from './initiative';
 import { tellCountPassed } from './lairTurn';
-import { endSheetConcentration } from './sheetConcentration';
+import { endConcentrationOf } from './concentration';
 import { resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 
 // ── The clock's row ──
@@ -325,6 +325,8 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
     if (told ? done.ended > 0 || done.freed.length > 0 : done.elsewhere) await resendEffects(campaignId, io);
     else if (done.ended > 0) await sendEffectsState(io, campaignId, await gmSockets(io, campaignId));
     await clearEffectConditions(done.rows);
+    // What a creature that went concentrated on goes too, its areas with it.
+    for (const tokenId of ids) await endConcentrationOf(campaignId, { tokenId }, ({ token }) => !token);
   });
   if (ids.size > 0) await bestEffort('summon ended: crossing cards', () => dropStaleCrossings(io, campaignId));
   if (told) {
@@ -385,7 +387,7 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
     });
     if (lost.length === 0) return;
     // That cast's alone, and only while they are still down: read again under the sheet's lock.
-    const { character, ended } = await endSheetConcentration(campaignId, characterId, (data) => {
+    const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (data) => {
       const now = sheetAsRead('FIFTH_EDITION', data as Prisma.JsonValue);
       return isDown(now) && lost.some((s) => holdsSummon(now, s));
     });

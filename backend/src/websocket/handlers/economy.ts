@@ -18,7 +18,7 @@ import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
-import { equipItem, setEconomy, startContest, rollContest, useStandardAction, type EconomyActor, type Outcome } from '../../services/turnEconomy';
+import { equipItem, setEconomy, startContest, rollContest, useStandardAction, openContestsAsSent, type EconomyActor, type Outcome } from '../../services/turnEconomy';
 import { fireReady, openFor, resolveReaction, skipEventCardsOf } from '../../services/reactions';
 import { teleportToken } from '../../services/teleport';
 import { dropShape, openCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -86,7 +86,7 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
   /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */
   socket.on('contest.roll', (data: unknown, ack?: unknown) => handle('contest.roll', ContestRollSchema, data, ack, (d) => rollContest(io, actor(), d)));
 
-  /** EFFECT.ESCAPE — a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls, a success ends the effect; answered with whether it is free and the total. */
+  /** EFFECT.ESCAPE — a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls (or takes the `typed` total thrown by hand, after `ask` answered `{ ok: true, expression }`), a success ends the effect; answered with whether it is free and the total. */
   socket.on('effect.escape', (data: unknown, ack?: unknown) => handle('effect.escape', EffectEscapeSchema, data, ack, (d) => escapeEffect(io, actor(), d)));
 
   /** REACTION.RESOLVE — the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). */
@@ -114,11 +114,13 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
       if (!campaignId || !stateRequestAllowed(socket, 'reactions.request_state')) return;
       const open = openFor(campaignId, role, userId);
       for (const offer of open.offers) socket.emit('reaction.offer', offer);
-      for (const contest of open.contests) socket.emit('contest.state', contest);
       for (const card of openTurnCards(campaignId, role)) socket.emit('undead.turn.card', card);
       for (const card of openEventPrompts(campaignId, role)) socket.emit('event.prompt', card);
       // Prompts first (quick, what a player acts on), then the events. Read after an await: a socket that joined another
       // campaign meanwhile is sent nothing of this one (as stillInCampaign does for the live sends).
+      const contests = await openContestsAsSent(campaignId, role, userId);
+      if (socket.campaignId !== campaignId) return;
+      for (const contest of contests) socket.emit('contest.state', contest);
       const prompts = await openSavePrompts(campaignId, role, userId);
       if (socket.campaignId !== campaignId) return;
       for (const prompt of prompts) socket.emit('combat.save.prompt', prompt);
