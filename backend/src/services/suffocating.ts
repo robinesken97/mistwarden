@@ -93,8 +93,8 @@ export async function markOutOfBreath(io: Server, member: EffectMember, { tokenI
   return { ok: true, id: done.created[0], hidden, constitutionModifier, rounds, holdBreathSeconds: holdBreathSeconds(constitutionModifier) };
 }
 
-/** Take the row's creature to 0 hit points as damage does; what became of it. A form that drops ends and leaves the character standing, as any damage to it does. */
-async function dropToZero(io: Server, campaignId: string, row: Row): Promise<'dropped' | 'formEnded' | 'endured' | 'byHand'> {
+/** Take the row's creature to 0 hit points as damage does, by the character `by` where one did it (services/combatEvents.ts); what became of it. A form that drops ends and leaves the character standing, as any damage to it does. */
+export async function dropToZero(io: Server, campaignId: string, row: Pick<Row, 'targetCharacterId' | 'targetTokenId'>, by: string | null = null): Promise<'dropped' | 'formEnded' | 'endured' | 'byHand'> {
   const at = (await tokensOf(campaignId)).find(({ token }) => (row.targetCharacterId ? token.characterId === row.targetCharacterId : token.id === row.targetTokenId));
   const creature = row.targetCharacterId ? { characterId: row.targetCharacterId } : at?.token;
   if (!creature) return 'byHand';
@@ -108,9 +108,9 @@ async function dropToZero(io: Server, campaignId: string, row: Row): Promise<'dr
     if (left <= 0) return 'dropped';
     const amount = left + Math.max(0, now.hp.temp);
     if (row.targetCharacterId) {
-      if (!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, undefined, null, false, async (_tx, change) => { kept = change.keptBy !== null; }))) return 'byHand';
+      if (!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, undefined, by, false, async (_tx, change) => { kept = change.keptBy !== null; }))) return 'byHand';
       if (now.form) return 'formEnded';
-    } else if ('error' in (await damageToken(io, campaignId, { mapId: at!.mapId, tokenId: at!.token.id, parts: [{ amount, type: null }], traits: {} }, undefined, async (_tx, _amount, keptBy) => { kept = keptBy !== null; }))) return 'byHand';
+    } else if ('error' in (await damageToken(io, campaignId, { mapId: at!.mapId, tokenId: at!.token.id, parts: [{ amount, type: null }], traits: {}, ...(by && { attackerCharacterId: by }) }, undefined, async (_tx, _amount, keptBy) => { kept = keptBy !== null; }))) return 'byHand';
     // Relentless Endurance, Undead Fortitude: 1 hit point instead of 0, and not taken again at once.
     if (kept) return 'endured';
   }

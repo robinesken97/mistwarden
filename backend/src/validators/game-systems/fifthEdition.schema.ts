@@ -728,6 +728,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   songOfRestHeard: z.literal(true).optional(),
   // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
   overchannelUsed: z.number().int().min(0).max(20).optional(),
+  // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.
+  zeroHpSaves: z.record(z.string().max(200), z.number().int().min(0).max(100)).optional(),
   // Mistwarden (2026-12-22): what damage rolls used of feature riders (once per turn, spell slots), each use counted once by its id.
   riderUses: z.array(z.object({ id: z.string().max(64), name: z.string().max(200), turn: z.string().max(64).optional() })).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),

@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 /** The numbers of hiding and surprise (services/stealth.ts), without a database. */
 
-import { blockPassive, blockSenses, blockSkill, notices, opposed, passivePerception, sensesPassive, stealthSide, surprisedOf, type Side, type Watcher } from '../stealth';
+import { blockPassive, blockSenses, blockSkill, notices, passivePerception, sensesPassive, surprisedOf, type Watcher } from '../stealth';
+import { opposed, sideOf, type Side } from '../../utils/rules/effects/aura';
 import { withD20Floor } from '../dice';
 import { rollDice } from '../../utils/dice-parser';
 import type { Effect } from '../../utils/rules/effects/model';
@@ -171,7 +172,7 @@ describe('who is surprised', () => {
 });
 
 describe('a token\'s side', () => {
-  const side = (t: Partial<Token>, played = false, npc = false) => stealthSide(token({ disposition: null, ...t }), { played, npc });
+  const side = (t: Partial<Token>, played = false, npc = false) => sideOf(token({ disposition: null, ...t }), { played, npc });
 
   it('is the party\'s where a player controls it, whatever else it says', () => {
     expect(side({ disposition: 'hostile', characterId: 'c' }, true, true)).toBe('party');

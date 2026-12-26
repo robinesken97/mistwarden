@@ -26,10 +26,12 @@ const api = vi.hoisted(() => ({
   getSeedStatus: vi.fn(),
   listCreatureFavorites: vi.fn(),
   updateCreature: vi.fn(),
+  getCampaignCharacters: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
-import { chooseOption } from '@/test/select';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionValues } from '@/test/select';
 import CreatureLibrary from '../CreatureLibrary';
 
 const goblin = {
@@ -47,12 +49,13 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.getSeedStatus.mockResolvedValue({ srdCount: 0 });
   api.listCreatureFavorites.mockResolvedValue({ favoriteIds: [], creatures: [] });
+  api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Kim', characters: [{ id: 'hero', name: 'Mira', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' }] }] });
   api.updateCreature.mockImplementation((_c: string, id: string, payload: object) => Promise.resolve({ ...goblin, id, ...payload }));
 });
 
 async function edit(creature: CreatureTemplate) {
   api.listCreatures.mockResolvedValue({ creatures: [creature], total: 1 });
-  render(<CreatureLibrary isOpen onClose={() => {}} />);
+  render(<QueryClientProvider client={new QueryClient()}><CreatureLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
   await userEvent.click(await screen.findByText(creature.name));
   await userEvent.click(screen.getByRole('button', { name: /^More for / }));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
@@ -94,4 +97,28 @@ it('edits a Fantasy d20 creature\'s attribute modifiers', async () => {
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().attributeModifiers).toEqual({ str: 5, dex: -1, con: 3, int: -2, wis: 0, cha: -2 });
+});
+
+it('saves what grows with the owner, and who the owner is', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  await edit(goblin);
+  await userEvent.click(screen.getByRole('button', { name: /Grows with its owner/ }));
+  fireEvent.change(screen.getByLabelText('Armor class'), { target: { value: '11 + PB' } });
+  await waitFor(() => expect(optionValues(screen.getByLabelText('Owner'))).toContain('hero'));
+  chooseOption(screen.getByLabelText('Owner'), 'hero');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
+  expect(saved().growth).toEqual({ ac: { sum: [11, { proficiency: true }] }, owner: 'hero' });
+});
+
+it('saves a creature opened and left alone with its growth as it was stored', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  const growth = { hpMax: { class: 'ranger', times: 5 }, saveDc: { ability: 'wis', min: 1 } };
+  await edit({ ...goblin, statBlock: { ...goblin.statBlock, growth } } as unknown as CreatureTemplate);
+  await userEvent.click(screen.getByRole('button', { name: /Grows with its owner/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
+  expect(saved().growth).toEqual(growth);
 });

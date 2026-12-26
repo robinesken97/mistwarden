@@ -13,8 +13,9 @@ import rest from './rest';
 import spells from './spells';
 import states from './states';
 import features from './features';
+import rules from './rules';
 
-export const PARTS: DevPart[] = [fight, rest, inventory, spells, effects, states, menu, head, features];
+export const PARTS: DevPart[] = [fight, rest, inventory, spells, effects, states, menu, head, features, rules];
 export const fromParts = <K extends 'data' | 'live' | 'content'>(key: K) => Object.assign({}, ...PARTS.map((part) => part[key])) as NonNullable<DevPart[K]>;
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });

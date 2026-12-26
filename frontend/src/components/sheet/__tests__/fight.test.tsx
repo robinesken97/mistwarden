@@ -440,6 +440,25 @@ describe('Actions', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Use Dash' }));
     expect(screen.getByRole('option', { name: /^Bonus action/ })).toBeTruthy();
   });
+
+  it('gives Fast Hands Sleight of Hand and thieves\' tools as bonus actions, and no one else', async () => {
+    fight();
+    draw({ start: sheetOf({ level: 3, classes: [{ name: 'Rogue', level: 3 }], featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] }), part: Actions });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Sleight of Hand'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'sleightOfHand', slot: 'bonus' });
+    await userEvent.click(button('Use Thieves\' Tools'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'thievesTools', slot: 'bonus' });
+    cleanup();
+    fight({ bonus: true });
+    draw({ start: sheetOf({ level: 3, classes: [{ name: 'Rogue', level: 3 }], featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] }), part: Actions });
+    await userEvent.click(button('More'));
+    expect((button('Use Sleight of Hand') as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('More'));
+    expect(screen.queryByRole('button', { name: 'Use Sleight of Hand' })).toBeNull();
+  });
 });
 
 const running = (name: string, over: Partial<EffectView> = {}): EffectView => ({

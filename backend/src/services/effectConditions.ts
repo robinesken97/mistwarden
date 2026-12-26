@@ -28,7 +28,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import {
-  effectImmunities, FIFTH_EDITION_CONDITIONS, heldEffectsOn, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
+  unsureImmunities, effectImmunities, FIFTH_EDITION_CONDITIONS, heldEffectsOn, immunityRefusal, sheetConditions, sheetWithConditions, tokensFollowSheetConditions,
 } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { resendInitiative } from './initiative';
@@ -45,7 +45,9 @@ import { aurasAfterEffects } from './areaZones';
 import { effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
-// A cycle too, used at call time only.
+// Cycles too, used at call time only.
+import { knownTypeOf } from './areaTriggers';
+import { sheetReadByAll } from './sheetHp';
 import { settleIncapacitated } from './bindingConditions';
 // A cycle (summons.ts imports this file), used at call time only.
 import { isSummonClock, summonsOfEndedRows } from './summons';
@@ -196,6 +198,16 @@ export async function takeOffCondition(campaignId: string, target: { characterId
   return ended.map((r) => r.id);
 }
 
+/** The creature type of what put an effect there; null where the row names nobody, or the creature's type is not known. */
+async function typeOfSource(campaignId: string, row: Pick<ActiveEffect, 'sourceTokenId' | 'sourceCharacterId'>): Promise<string | null> {
+  const { sourceTokenId, sourceCharacterId } = row;
+  const token = sourceTokenId ? (await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens)).find((t) => t.id === sourceTokenId) : undefined;
+  const sheetId = token?.characterId ?? (token ? null : sourceCharacterId);
+  const sheet = sheetId ? await prisma.character.findFirst({ where: { id: sheetId, campaignId }, select: { id: true, userId: true, npc: true } }) : null;
+  const pc = !!sheet && (await sheetReadByAll(campaignId, sheet));
+  return token ? knownTypeOf(token, pc) : pc ? 'humanoid' : null;
+}
+
 /**
  * Rows that have just come into force (by id): put on each target the
  * conditions its effect gives, as the head of this file says.
@@ -209,17 +221,20 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
       const wanted = effectConditions(effect);
       if (!effect || wanted.length === 0) continue;
       let refusal: string | null = null;
+      let unsure: ReturnType<typeof unsureImmunities> = [];
+      const from = await typeOfSource(campaignId, row);
       try {
         await onTarget(row, async (tx, have, applied, read) => {
           // Still in force: an effect ended meanwhile sets nothing.
           if (!(await tx.activeEffect.findFirst({ where: { id: row.id, pending: false }, select: { id: true } }))) return { next: [...have] };
           const had = lower(have);
           const missing = wanted.filter((c) => !had.has(c));
-          const immune = effectImmunities(effect, missing, { ...read, applied });
+          const immune = effectImmunities(effect, missing, { ...read, applied, from });
           // SRD 5.1, Petrified: immune to poison, so a new one does nothing.
           if (had.has('petrified') && missing.includes('poisoned')) immune.push({ condition: 'poisoned', sources: ['Petrified'], secret: false });
           refusal = immunityRefusal(immune, true);
           const blocked = lower(immune.map((i) => i.condition));
+          unsure = unsureImmunities(missing.filter((c) => !blocked.has(c)), { ...read, applied, from });
           const added = missing.filter((c) => !blocked.has(c));
           // As the token editor lists them: a sheet's are read and written by those names too.
           const next = [...have, ...added.map(label)];
@@ -232,6 +247,7 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
         logger.warn('an effect\'s conditions were not set', { err, campaignId, effectId: row.id });
       }
       if (refusal) await tellGm(io, campaignId, row, effect, refusal);
+      if (unsure.length > 0) await tellGm(io, campaignId, row, effect, `${unsure[0].source}: ${[...new Set(unsure.map((u) => u.condition))].join(', ')} does not hold if it comes from ${unsure[0].by.join(', ')}. What it comes from is not known: take it off by hand if so`);
     }
   });
 }
