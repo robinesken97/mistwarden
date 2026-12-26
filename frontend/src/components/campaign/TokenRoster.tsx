@@ -26,7 +26,7 @@ import api from '@/services/api';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import type { CampaignMap, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
-import { tokenCopyRequest, clampTokenPosition, copyController, tokenControllerStanding } from '@/utils/tokenCopy';
+import { tokenCopyRequest, trueToken, clampTokenPosition, copyController, tokenControllerStanding } from '@/utils/tokenCopy';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { conditionState } from '@/utils/tokenStates';
 import { matchesSearch } from '@/utils/folders';
@@ -109,6 +109,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
 
   const handleDuplicate = useCallback(async () => {
     if (!viewedMap) return;
+    const copied = trueToken(token);
     setBusy('duplicate');
     try {
       // The roster subscribes ignoring movement, so this row's `token` prop
@@ -116,15 +117,15 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
       const livePosition = useGameStore.getState().tokens[token.id]?.position ?? token.position;
       const position = clampTokenPosition(
         { x: livePosition.x + 1, y: livePosition.y + 1 },
-        token.size,
+        copied.size,
         viewedMap
       );
       const result = await api.addToken(campaignId, mapId, {
-        ...tokenCopyRequest(token, position),
+        ...tokenCopyRequest(copied, position),
         // A copy starts fresh and belongs to nobody's character; see MapCanvas.
         characterId: null,
         controlledBy: copyController(token.controlledBy, memberships),
-        hp: token.hp ? { current: token.hp.max, max: token.hp.max, temp: 0 } : null,
+        hp: copied.hp ? { current: copied.hp.max, max: copied.hp.max, temp: 0 } : null,
         conditions: [],
       });
       useGameStore.getState().addToken(result.token, mapId);

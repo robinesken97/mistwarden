@@ -3,8 +3,16 @@ import { extractAssetId } from './assetUrl';
 import { isHexGrid, nearestHexOnMap } from './tokenCentre';
 import { gridFrame, type MapGrid } from '@/components/campaign/map/layers/types';
 
+/** The creature a copy or a template is made of: one a spell turned into another as it was before (backend services/creatureCombat.ts backFromCreature). */
+export function trueToken(token: Token): Token {
+  if (!token.turned) return token;
+  const { turned, formSight: _form, ...own } = token;
+  return { ...own, ...turned.was };
+}
+
 /** The size a copy or a template of the token takes: a creature in another form is copied in its true one (backend utils/creatureState.ts `form`, sent to the GM alone). */
-export function trueTokenSize(token: Token): Size {
+export function trueTokenSize(turned: Token): Size {
+  const token = trueToken(turned);
   const form = token.creatureState?.form;
   return !token.characterId && form ? form.size : token.size;
 }
@@ -24,7 +32,8 @@ export function trueTokenSize(token: Token): Size {
  * starts on full hit points) overrides it at the call site, where the reason
  * is visible.
  */
-export function tokenCopyRequest(token: Token, position: Position): CreateTokenRequest {
+export function tokenCopyRequest(copied: Token, position: Position): CreateTokenRequest {
+  const token = trueToken(copied);
   // A copy rides nothing: it stands beside the mount, not on it.
   const { id: _id, position: _oldPosition, imageUrl, mountedOn: _mount, ...carried } = token;
   return {

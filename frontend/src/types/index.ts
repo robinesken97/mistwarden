@@ -1168,6 +1168,8 @@ export interface Token {
   summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
   /** The GM's alone: the form a stat block creature is in, what it concentrates on and the saves it owes (backend utils/creatureState.ts, the part read here). */
   creatureState?: { form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
+  /** The GM's alone: a stat block creature a spell turned into another, and what it was (backend websocket/shared.ts TurnedToken, the part read here). */
+  turned?: { effectId: string; was: Pick<Token, 'statBlock' | 'hp' | 'size' | 'imageUrl' | 'creatureTemplateId' | 'creatureState'> } | null;
   /**
    * False: the token gives its controller no sight (a familiar, a mount,
    * someone unconscious); it is still drawn. Absent is true. Sent only to the

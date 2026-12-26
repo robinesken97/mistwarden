@@ -168,7 +168,7 @@ import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
 import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
-import { tokenCopyRequest, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
+import { tokenCopyRequest, trueToken, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
@@ -4964,7 +4964,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     rollCreature: (token) => setNpcRollPicker({ tokenId: token.id, at: menuPointRef.current }),
     edit: (token) => onEditToken?.(token),
     addToInitiative: (token, mapId) => socket?.emitInitiativeAdd({ tokenId: token.id, mapId }),
-    duplicate: async (token) => {
+    duplicate: async (shown) => {
+      const token = trueToken(shown);
       if (!campaign?.id || !currentMap?.id) return;
       try {
         // Place the copy one cell along, clamped to the map
@@ -4990,7 +4991,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         showToast(apiErrorMessage(err) || 'Failed to duplicate the token.', 'error');
       }
     },
-    saveAsTemplate: async (token) => {
+    saveAsTemplate: async (shown) => {
+      const token = trueToken(shown);
       if (!campaign?.id) return;
       // A template has no link to the library, so it takes the linked creature's description along.
       let statBlock = token.statBlock || null;
