@@ -1,12 +1,13 @@
 // Added for Mistwarden on 2026-12-22.
 /** A cast from the sheet puts a caster-only spell's effect in force at the table (useSheetActions putInForce): after the save, before the dice. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { Character, Token } from '@/types';
 import type { EffectApplyAck, EffectApplyRequest, EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { AuthContext } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { sendTargets, useTargets } from '@/stores/targetStore';
 import { useSheetActions } from '../useSheetActions';
@@ -35,6 +36,7 @@ function setup(opts: { /** The server's answer to a told cast. */ told?: object;
   const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
   const requestCombat = vi.fn(async (_request: object): Promise<object> => { order.push('told'); return opts.told ?? { ok: true, eventId: 'e1' }; });
   const socket = { requestCombat, emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
+  const wrapper = ({ children }: { children: ReactNode }) => <AuthContext.Provider value={{ user: { id: 'u' } } as never}>{children}</AuthContext.Provider>;
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(opened);
     return useSheetActions({
@@ -42,7 +44,7 @@ function setup(opts: { /** The server's answer to a told cast. */ told?: object;
       logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; }, askTotal: opts.realDice ? async () => 7 : undefined,
       socket: opts.noTable ? null : socket as never,
     });
-  });
+  }, { wrapper });
   const cast = async (over: Partial<CastRequest> = {}) => {
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
@@ -50,6 +52,8 @@ function setup(opts: { /** The server's answer to a told cast. */ told?: object;
   return { hook, order, lines, requestCombat, emitEffectApply, sheet: () => stored.data as unknown as { concentration?: { spell: string }; spellcasting: { slots: Record<string, { expended: number }> } }, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
+/** One of c1's tokens; its player is "u". */
+const mine = (id: string, controlledBy: string | null = 'u') => ({ ...token(id, 'c1'), controlledBy }) as Token;
 const select = (t: Token) => useGameStore.setState({ tokens: { [t.id]: t }, selectedTokenId: t.id });
 const mark = { name: "Hunter's Mark", concentration: { spell: "Hunter's Mark" } };
 
@@ -251,7 +255,7 @@ describe('a cast that uses up a material component', () => {
 });
 
 describe('a cast without a target at the table', () => {
-  const onMap = () => useGameStore.getState().setTokens([token('me', 'c1'), token('orc')], 'm');
+  const onMap = () => useGameStore.getState().setTokens([mine('me'), token('orc')], 'm');
 
   it.each(['auto', 'suggest', 'manual'])('is told to the server and happens once: %s', async (mode) => {
     onMap();
@@ -313,8 +317,25 @@ describe('a cast without a target at the table', () => {
     expect(requestCombat.mock.calls[0][0]).not.toHaveProperty('spell.slotLevel');
   });
 
+  it('is told for the token in the fight, where the character has two on the map', async () => {
+    useGameStore.getState().setTokens([mine('spare'), mine('fighting')], 'm');
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat, active: true, combatants: [{ tokenId: 'fighting' }] as never } });
+    const { cast, requestCombat } = setup();
+    await cast();
+    expect(requestCombat.mock.calls[0][0]).toMatchObject({ actorTokenId: 'fighting' });
+  });
+
+  it('is told by the DM for a token nobody controls', async () => {
+    useGameStore.getState().setTokens([mine('me', null)], 'm');
+    const { cast, requestCombat } = setup({ gm: true });
+    await cast();
+    expect(requestCombat).toHaveBeenCalledTimes(1);
+  });
+
   it.each<[string, () => void, Parameters<typeof setup>[0], Partial<CastRequest>]>([
     ['without a token on the map', () => useGameStore.getState().setTokens([token('orc')], 'm'), {}, {}],
+    ['with a token the DM controls', () => useGameStore.getState().setTokens([mine('me', null)], 'm'), {}, {}],
+    ['with a token another player controls', () => useGameStore.getState().setTokens([mine('me', 'other')], 'm'), {}, {}],
     ['without a table', onMap, { noTable: true }, {}],
     ['as a reaction, which has its card', onMap, {}, { cost: 'reaction' }],
   ])('stays the sheet\'s own %s', async (_what, arrange, opts, over) => {

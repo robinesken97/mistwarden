@@ -58,6 +58,7 @@ import { setInnateUsed } from '@/utils/innateSpells';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
+import { useOwnToken } from './useEscape';
 import { useFeaturePools } from './useFeaturePools';
 import { useDeathActions } from './useDeathActions';
 import { useSheetForm } from './useSheetForm';
@@ -606,11 +607,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const latest = useRef({ cast, sheetNow });
   useLayoutEffect(() => { latest.current = { cast, sheetNow }; });
 
-  /** The sheet's cast. At the table one that was not sent at targets is told to the server first; a reaction's goes by its card. */
+  const ownTokenId = useOwnToken(character.id, isGm);
+  /** The sheet's cast. At the table one that was not sent at targets is told to the server first, for a token the viewer may act with; a reaction's goes by its card. */
   const castOrTell = (request: CastRequest) => {
     const { tokens, tokensMapId } = useGameStore.getState();
-    const own = Object.values(tokens).find((t) => t.characterId === character.id && (t.layer ?? 'token') === 'token');
-    if (request.castEventId || request.cost === 'reaction' || !socket || !campaign || playedGameSystem(campaign.gameSystem) !== 'FIFTH_EDITION' || !own || !tokensMapId) return cast(request);
+    const own = ownTokenId ? tokens[ownTokenId] : undefined;
+    if (request.castEventId || request.cost === 'reaction' || !socket || !campaign || playedGameSystem(campaign.gameSystem) !== 'FIFTH_EDITION' || !own || (own.layer ?? 'token') !== 'token' || !tokensMapId) return cast(request);
     const metamagic = request.metamagic?.filter((option) => !ROLLED_OPTIONS.has(option)) ?? [];
     return tellCast({
       ctx: { mapId: tokensMapId, actorTokenId: own.id, secret: !!rollContext?.secret || runsHidden(request.name) },
