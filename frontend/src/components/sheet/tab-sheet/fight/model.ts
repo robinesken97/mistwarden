@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-/** What the sheet tab's attacks derive, copied from AttacksList's private AttackEntry, OptionRow, RiderRow and AddRow. */
+/** What the sheet tab's attacks derive. */
 
 import { creatureGlyph } from './creatureGlyph';
 import sword from './sword.svg?url';

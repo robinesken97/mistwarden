@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
-/** What the Spells tab derives from the sheet. The rows are SpellcastingBlock's, private there. */
+/** What the Spells tab derives from the sheet. */
 
-import { innateEntries } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { innateEntries } from '@/utils/sheetSpells';
 import { castingTimeOf, spellCost, type Cost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEditionSpell as Spell, FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';

@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import type { SheetLive } from '../sheetLive';
 import { rollDice } from '@/utils/dice-parser';
 import { damageByType, withDamageParts } from '@/utils/rules/effects/damageParts';
@@ -22,8 +22,10 @@ const SPELLS = {
 type Name = keyof typeof SPELLS;
 let linkedSpell: unknown;
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('../components/LibraryLink', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('../components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
   useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => linkedSpell) }),
@@ -34,7 +36,7 @@ const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2)
 /** Cast `name` with the slot of `slot`, with Overchannel where asked; what the cast sends. */
 function castAt(name: Name, slot: number, overchannel = false) {
   const spell = SPELLS[name];
-  linkedSpell = { id: name, name, school: 'Evocation', saveAbility: 'dexterity', ...spell };
+  linkedSpell = { id: name, source: 'srd', name, school: 'Evocation', saveAbility: 'dexterity', ...spell };
   const slots = Object.fromEntries([3, 4, 5, 6, 9].map((level) => [level, { total: 1, expended: 0 }]));
   const data = {
     level: 17, proficiencyBonus: 6, class: 'Wizard', classes: [{ name: 'Wizard', level: 17 }],
@@ -46,9 +48,10 @@ function castAt(name: Name, slot: number, overchannel = false) {
   const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SpellcastingBlock spellcasting={data.spellcasting as never} character={data} campaignId="c" live={live} />
+      <SpellsSheet spellcasting={data.spellcasting as never} character={data} campaignId="c" live={live} />
     </QueryClientProvider>,
   );
+  openSpells();
   fireEvent.click(screen.getByRole('button', { name: `Cast ${name}` }));
   const row = document.querySelector<HTMLElement>(`[data-cast-row="${slot}"]`);
   if (row) fireEvent.click(row);

@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * The sheet tab's Actions group (sketch bogen-final): Dash, Disengage, Dodge and More as buttons; More opens the other actions as rows.
- * What a press does is the old turn card's (StandardActions.tsx TurnCard); what is left of the turn stands in the sheet's turn line.
- * Out of a fight, or view only, the actions are read as the old sheet's one line; Hide alone can be used there too, for who
+ * What is left of the turn stands in the sheet's turn line.
+ * Out of a fight, or view only, the actions are read as one line (StandardActionParts); Hide alone can be used there too, for who
  * waits in ambush.
  */
 
@@ -14,6 +14,7 @@ import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import ActionIcon from '@/components/ui/ActionIcon';
+import Tooltip from '@/components/ui/Tooltip';
 import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
 import MoveButton from '@/components/character/MoveButton';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
@@ -21,7 +22,7 @@ import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
-import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
+import { PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { chooseTargets } from '@/stores/targetStore';
@@ -44,6 +45,21 @@ import ReadySpellChoice, { type ReadySpell } from './ReadySpellChoice';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { fifthEditionSkillBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
 import type { SheetCore } from '../model/core';
+
+/** Out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+export function StandardActionParts({ dim }: { dim?: boolean }) {
+  return (
+    <p className="parts-line text-sm">
+      <span className="library-row-parts">
+        {TURN_ROWS.map(({ key, name, meta }) => (
+          <Tooltip key={key} content={meta} tap className={cn('whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
+            <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary', dim && 'opacity-[.42]')} />{name}
+          </Tooltip>
+        ))}
+      </span>
+    </p>
+  );
+}
 
 /** The buttons of the sketch; every other action is behind More. */
 const FRONT = ['dash', 'disengage', 'dodge'] as const;

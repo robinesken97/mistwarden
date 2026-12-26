@@ -34,7 +34,7 @@ import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { classFacts } from '@/components/character/characterFacts';
 import { HpBar } from '@/components/ui/HpField';
 import { headBarFill } from '@/components/sheet-head/bar';
-import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellSlotStrip';
 import { HitPointsLine } from '@/components/character-sheets/fifth-edition/components/HitPointsLine';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { CAP, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -449,7 +449,7 @@ export default function GmCharacterOverviewModal({
                     {hasSlots && sheet?.spellcasting ? (
                       // The strip brings 24 px over and under its chips, for the sheet; here the head already gives the air above, and 12 stay over the line under it.
                       <div style={sheetAccentVariables(sheet.themeColor)}>
-                        <SpellSlotStrip plain spellcasting={sheet.spellcasting} />
+                        <SpellSlotStrip spellcasting={sheet.spellcasting} />
                       </div>
                     ) : (
                       <p className={cn(TRIM, 'text-sm text-ink-muted')}>No spell slots</p>

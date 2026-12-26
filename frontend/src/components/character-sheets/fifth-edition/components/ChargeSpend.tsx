@@ -32,7 +32,7 @@ const COUNTS = Array.from({ length: MOST }, (_, i) => String(i + 1));
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** The focus back on the control a SpendAsk replaced, once that is drawn again (`find` reads it from the page). */
-export function useFocusBack(asking: boolean, find: () => HTMLElement | null | undefined) {
+function useFocusBack(asking: boolean, find: () => HTMLElement | null | undefined) {
   const was = useRef(asking);
   useLayoutEffect(() => {
     if (was.current && !asking) find()?.focus({ preventScroll: true });

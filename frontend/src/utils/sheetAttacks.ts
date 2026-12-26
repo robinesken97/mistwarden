@@ -117,7 +117,7 @@ export function attackRollDice(attack: Pick<AttackRow, 'range' | 'properties'>, 
 }
 
 /**
- * A spell's symbol by name as the Spells tab draws it (SpellcastingBlock): the sheet's row, with its library spell's school and damage where
+ * A spell's symbol by name as the Spells tab draws it (sheet/tab-spells): the sheet's row, with its library spell's school and damage where
  * `linked` (one entry for each row) was read. None for a name that is no row of the sheet and says nothing on its own: the caller keeps its glyph.
  */
 export function sheetSpellSymbol(data: FifthEditionCharacterData, name: string, linked?: readonly (SpellSummary | null)[]): SpellSymbolSpec | undefined {

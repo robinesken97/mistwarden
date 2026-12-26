@@ -5,23 +5,26 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
-import { act, render, screen, within, cleanup } from '@testing-library/react';
+import { act, render, screen, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AttacksList } from '../components/AttacksList';
+import Attacks from '@/components/sheet/tab-sheet/Attacks';
+import { sheetCore } from '@/components/sheet/model/core';
+import { character } from '@/components/sheet/__tests__/fixtures';
+import type { TabProps } from '@/components/sheet/types';
 import WideSheet from '@/test/wideSheet';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import type { DiceRolledEvent } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import type { SheetLive } from '../sheetLive';
-import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { recordRiderUses, resetRiderUse, type RiderSpend } from '@/utils/sheetMechanics';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
-import { useGameStore } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { settle } from '../components/justShown';
+import type { Token } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
-/** The turn card's Use menu reads through the query client. */
+/** The linked library rows are read through the query client. */
 const Providers = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={new QueryClient()}><ToastProvider>{children}</ToastProvider></QueryClientProvider>
 );
@@ -39,18 +42,19 @@ const rogue = {
   ...base, class: 'Rogue', classes: [{ name: 'Rogue', level: 5 }], inventory: [{ name: 'Dagger', equipped: true }], featuresAndTraits: [feature('Sneak Attack')],
 } as unknown as FifthEditionCharacterData;
 
-type Target = { tokenId: string; name: string; creatureType?: string; masked?: boolean };
+type Target = { name?: string; creatureType?: string; obscured?: boolean };
 /** A creature the app knows to be neither undead nor fiend. */
-const bandit: Target = { tokenId: 'b', name: 'Bandit', creatureType: 'Medium humanoid (any race)' };
+const bandit: Target = { name: 'Bandit', creatureType: 'Medium humanoid (any race)' };
 let stored: FifthEditionCharacterData;
 /** A save from another screen. */
 let write: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
 const record = vi.fn<(uses: readonly RiderSpend[]) => void>();
-/** The sheet as useSheetActions holds it: a use is written and the list drawn again; `answer` stands for the save. */
-function Sheet({ start, mode = 'auto', onRollDamage, target, answer }: {
-  start: FifthEditionCharacterData; mode?: 'auto' | 'suggest' | 'manual'; onRollDamage: () => void | Promise<boolean>; target?: Target; answer?: () => Promise<boolean>;
-}) {
+type Props = { start: FifthEditionCharacterData; mode?: 'auto' | 'suggest' | 'manual'; onRollDamage: () => void | Promise<boolean>; answer?: () => Promise<boolean> };
+/** The sheet's Attacks as Sheet.tsx draws them: a use is written and the rows drawn again; `answer` stands for the save. */
+function Sheet({ start, mode = 'auto', onRollDamage, answer }: Props) {
   const [sheet, setSheet] = React.useState(start);
+  const [openRow, setOpenRow] = React.useState<string | null>(null);
+  const riderPicks = React.useState({});
   stored = sheet;
   write = setSheet;
   const live = {
@@ -63,19 +67,31 @@ function Sheet({ start, mode = 'auto', onRollDamage, target, answer }: {
     },
     resetRider: (name: string, turn: string | null) => setSheet((now) => resetRiderUse(now, name, turn)),
   } as unknown as SheetLive;
-  return <AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet)} turn={{ data: sheet, characterId: 'me', target }} characterId="me" live={live} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />;
+  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: onRollDamage };
+  const core = sheetCore(props, useEffectsOfCharacter('c1'));
+  const roll = { rollAttack: vi.fn(), roll: onRollDamage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
+  return <Attacks data={core.data} mods={core.mods} core={core} roll={roll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
-const draw = (props: Partial<React.ComponentProps<typeof Sheet>> = {}) => {
+/** The creature selected on the map. */
+const aimAt = (target: Target) => act(() => useGameStore.setState({
+  tokens: { z: { id: 'z', name: target.name ?? '', characterId: null, obscured: target.obscured, statBlock: { creatureType: target.creatureType } } as unknown as Token }, selectedTokenId: 'z',
+}));
+const draw = ({ target, ...props }: Partial<Props> & { target?: Target } = {}) => {
   const onRollDamage = vi.fn();
+  if (target) aimAt(target);
   render(<Sheet start={paladin()} onRollDamage={onRollDamage} {...props} />, { wrapper: Providers });
   return onRollDamage;
 };
-const row = (weapon: string) => within(screen.getByRole('list', { name: `Can be added on ${weapon}` }));
-const add = (name = 'Divine Smite', weapon = 'Longsword') => userEvent.click(row(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }));
+const toggle = (name = 'Divine Smite', weapon = 'Longsword') => screen.getByRole('switch', { name: `${name} on ${weapon}` });
+const noToggle = (name: string, weapon: string) => expect(screen.queryByRole('switch', { name: `${name} on ${weapon}` })).toBeNull();
+/** Switches it on, or off again. */
+const press = (name?: string, weapon?: string) => userEvent.click(toggle(name, weapon));
+/** The switch's row: its name, its dice and what it says. */
+const said = (name = 'Divine Smite') => document.querySelector(`[data-attack-switch="${name}"]`)!.textContent;
 const pick = (level: number) => userEvent.click(document.querySelector(`[data-cast-row="${level}"]`) as HTMLElement);
-const damage = (expression: string) => userEvent.click(screen.getByRole('button', { name: `Damage ${expression}` }));
+const damage = (expression: string) => userEvent.click(screen.getByRole('button', { name: (label) => label.endsWith(`: damage ${expression}`) }));
 const left = (level: 1 | 2) => stored.spellcasting!.slots![level]!.total - stored.spellcasting!.slots![level]!.expended;
-const fight = (turnId: string, characterId = 'me') => act(() => useGameStore.setState({
+const fight = (turnId: string, characterId = 'c1') => act(() => useGameStore.setState({
   combat: { active: true, round: 1, currentTokenId: 't', turnId, combatants: [{ tokenId: 't', characterId }] } as never,
 }));
 
@@ -84,13 +100,13 @@ beforeEach(() => { cleanup(); record.mockClear(); });
 afterEach(() => act(() => useGameStore.setState(initial, true)));
 
 describe('Divine Smite on a weapon', () => {
-  it('spends the picked slot with the damage roll, not with Add, once', async () => {
+  it('spends the picked slot with the damage roll, not with the switch, once', async () => {
     const onRollDamage = draw();
-    await add();
+    await press();
     await pick(2);
     expect(record).not.toHaveBeenCalled();
-    expect(row('Longsword').getByText('2nd level')).toBeTruthy();
-    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    expect(said()).toContain('2nd level');
+    expect(toggle()).toBeChecked();
     await damage('1d8+3+3d8');
     expect(onRollDamage).toHaveBeenCalledTimes(1);
     expect(record).toHaveBeenCalledTimes(1);
@@ -98,32 +114,32 @@ describe('Divine Smite on a weapon', () => {
     // The next roll has the weapon's dice alone and spends nothing.
     await damage('1d8+3');
     expect([left(1), left(2)]).toEqual([4, 1]);
-    expect(row('Longsword').queryByText(/Used/)).toBeNull();
+    expect(said()).not.toContain('Used');
   });
 
-  it('spends nothing when Undo comes before the roll', async () => {
+  it('spends nothing when it is switched off before the roll', async () => {
     draw();
-    await add();
+    await press();
     await pick(1);
-    await userEvent.click(row('Longsword').getByRole('button', { name: 'Undo Divine Smite on Longsword' }));
+    await press();
     await damage('1d8+3');
     expect(record).not.toHaveBeenCalled();
   });
 
   it('takes the only level left without a menu, and says so when no slot is left', async () => {
     draw({ start: paladin(slots([4, 3], [2, 2])), target: bandit });
-    await add();
+    await press();
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
     await damage('1d8+3+2d8');
     expect(left(1)).toBe(0);
-    expect(row('Longsword').getByText('No slot left')).toBeTruthy();
-    expect((row('Longsword').getByRole('button', { name: 'Add Divine Smite to Longsword' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(said()).toContain('No slot left');
+    expect(toggle()).toBeDisabled();
   });
 
   it('rolls once and spends once on a double tap while the save is on its way', async () => {
     let done!: (ok: boolean) => void;
     const onRollDamage = draw({ answer: () => new Promise((resolve) => { done = resolve; }) });
-    await add();
+    await press();
     await pick(1);
     await damage('1d8+3+2d8');
     await damage('1d8+3+2d8');
@@ -137,11 +153,11 @@ describe('Divine Smite on a weapon', () => {
   it('keeps the use and rolls nothing when the save fails; the next try hands over the same id', async () => {
     let ok = false;
     const onRollDamage = draw({ answer: () => Promise.resolve(ok) });
-    await add();
+    await press();
     await pick(1);
     await damage('1d8+3+2d8');
     expect(onRollDamage).not.toHaveBeenCalled();
-    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    expect(toggle()).toBeChecked();
     ok = true;
     await damage('1d8+3+2d8');
     expect(onRollDamage).toHaveBeenCalledTimes(1);
@@ -152,27 +168,28 @@ describe('Divine Smite on a weapon', () => {
     let made = false;
     const onRollDamage = vi.fn(() => Promise.resolve(made));
     draw({ onRollDamage });
-    await add();
+    await press();
     await pick(1);
     await damage('1d8+3+2d8');
-    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    expect(toggle()).toBeChecked();
     made = true;
     await damage('1d8+3+2d8');
     expect(onRollDamage).toHaveBeenCalledTimes(2);
     expect(left(1)).toBe(3);
-    expect(row('Longsword').queryByText('Added to the next roll')).toBeNull();
+    expect(toggle()).not.toBeChecked();
   });
 
-  it('after a lost answer and Undo, Add is the same smite again: no second slot', async () => {
+  it('after a lost answer and off, on is the same smite again: no second slot', async () => {
     let ok = false;
     const onRollDamage = draw({ answer: () => Promise.resolve(ok), start: paladin(slots([4, 3], [2, 2])), target: bandit });
-    await add();
+    await press();
     await damage('1d8+3+2d8');
     // The server had saved it: the sheet read again shows the slot spent.
     act(() => write((sheet) => recordRiderUses(sheet, record.mock.calls[0][0])));
-    await userEvent.click(row('Longsword').getByRole('button', { name: 'Undo Divine Smite on Longsword' }));
-    expect(row('Longsword').queryByText('No slot left')).toBeNull();
-    await add();
+    await press();
+    expect(toggle()).not.toBeChecked();
+    expect(said()).not.toContain('No slot left');
+    await press();
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
     ok = true;
     await damage('1d8+3+2d8');
@@ -181,13 +198,13 @@ describe('Divine Smite on a weapon', () => {
     expect(left(1)).toBe(0);
   });
 
-  it('after Undo of a smite whose slot is not spent, Add asks again', async () => {
+  it('after switching off a smite whose slot is not spent, on asks again', async () => {
     const onRollDamage = draw({ answer: () => Promise.resolve(false) });
-    await add();
+    await press();
     await pick(1);
     await damage('1d8+3+2d8');
-    await userEvent.click(row('Longsword').getByRole('button', { name: 'Undo Divine Smite on Longsword' }));
-    await add();
+    await press();
+    await press();
     expect(document.querySelector('[data-cast-menu]')).not.toBeNull();
     await pick(2);
     await damage('1d8+3+3d8');
@@ -197,7 +214,7 @@ describe('Divine Smite on a weapon', () => {
 
   it('asks on suggest, and keeps the slot where the player says so', async () => {
     const onRollDamage = draw({ mode: 'suggest' });
-    await add();
+    await press();
     await pick(1);
     expect(screen.getByText('Spend a 1st-level slot?')).toBeTruthy();
     // The window's head carries the row's symbol, the winged sword, not the wand of a cast.
@@ -208,7 +225,7 @@ describe('Divine Smite on a weapon', () => {
     await damage('1d8+3+2d8');
     expect(onRollDamage).toHaveBeenCalledTimes(1);
     expect(left(1)).toBe(4);
-    await add();
+    await press();
     await pick(1);
     await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
     await damage('1d8+3+2d8');
@@ -217,7 +234,7 @@ describe('Divine Smite on a weapon', () => {
 
   it('by hand offers every level and spends none', async () => {
     draw({ mode: 'manual', start: paladin(slots([4, 4], [2, 2])) });
-    await add();
+    await press();
     await pick(2);
     await damage('1d8+3+3d8');
     expect([left(1), left(2)]).toEqual([0, 0]);
@@ -225,11 +242,11 @@ describe('Divine Smite on a weapon', () => {
   });
 
   it.each([
-    ['an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'Medium undead' }, '1d8+3+3d8'],
+    ['an undead', { name: 'Zombie', creatureType: 'Medium undead' }, '1d8+3+3d8'],
     ['a humanoid', bandit, '1d8+3+2d8'],
   ])('against %s, known to the app, takes its one level at once with the dice that allows', async (_, target, expression) => {
     draw({ target, start: paladin(slots([4, 0], [0, 0])) });
-    await add();
+    await press();
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
     await damage(expression);
     expect(record).toHaveBeenCalledTimes(1);
@@ -239,11 +256,11 @@ describe('Divine Smite on a weapon', () => {
 
   it.each([
     ['nothing is targeted', undefined],
-    ['the player may not name the target', { tokenId: 'z', name: 'Unknown', creatureType: 'undead', masked: true }],
-    ['the target has no type', { tokenId: 'z', name: 'Thing' }],
+    ['the player may not name the target', { creatureType: 'undead', obscured: true }],
+    ['the target has no type', { name: 'Thing' }],
   ])('where %s, asks even for one level, the switch off and by hand', async (_, target) => {
     draw({ target, start: paladin(slots([4, 0], [0, 0])) });
-    await add();
+    await press();
     expect(versus()!.getAttribute('aria-checked')).toBe('false');
     await userEvent.click(versus()!);
     await pick(1);
@@ -251,9 +268,9 @@ describe('Divine Smite on a weapon', () => {
     expect(left(1)).toBe(3);
   });
 
-  it('has the switch on for an undead the app knows; switched off, the die stays out', async () => {
-    draw({ target: { tokenId: 'z', name: 'Zombie', creatureType: 'Medium undead' } });
-    await add();
+  it('has the switch on in the slot window for an undead the app knows; switched off, the die stays out', async () => {
+    draw({ target: { name: 'Zombie', creatureType: 'Medium undead' } });
+    await press();
     expect(versus()!.getAttribute('aria-checked')).toBe('true');
     await userEvent.click(versus()!);
     await pick(1);
@@ -263,55 +280,42 @@ describe('Divine Smite on a weapon', () => {
 
   it('on suggest with one level asks with the switch too', async () => {
     draw({ mode: 'suggest', start: paladin(slots([4, 0], [0, 0])) });
-    await add();
+    await press();
     await userEvent.click(versus()!);
     await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
     await damage('1d8+3+3d8');
   });
 
   it.each([
-    ['two levels and a target known to be neither', bandit, slots([4, 0], [2, 0]), '2d8+', '6 slots left'],
-    ['one level and no target', undefined, slots([4, 3], [0, 0]), '2d8+', '1 slot left'],
-    ['one level and a humanoid', bandit, slots([4, 0], [0, 0]), '2d8', '4 slots left'],
-    ['one level and an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'undead' }, slots([4, 0], [0, 0]), '3d8', '4 slots left'],
-  ])('before Add names no slot: %s', (_, target, spell, dice, fact) => {
+    ['two levels and a target known to be neither', bandit, slots([4, 0], [2, 0]), '6 slots left'],
+    ['one level and no target', undefined, slots([4, 3], [0, 0]), '1 slot left'],
+    ['one level and a humanoid', bandit, slots([4, 0], [0, 0]), '4 slots left'],
+    ['one level and an undead', { name: 'Zombie', creatureType: 'undead' }, slots([4, 0], [0, 0]), '4 slots left'],
+  ])('counts the slots left before it is switched on: %s', (_, target, spell, fact) => {
     draw({ target, start: paladin(spell) });
-    const text = row('Longsword').getByRole('listitem').textContent;
-    expect(text).toContain(dice);
-    expect(text).toContain(fact);
-    expect(text).not.toContain('-level slot');
-    if (!dice.endsWith('+')) expect(text).not.toContain(`${dice}+`);
-  });
-
-  it('writes the damage symbol behind its dice, its word only as the name', () => {
-    draw({ target: bandit, start: paladin() });
-    const item = row('Longsword').getByRole('listitem');
-    const term = item.querySelector('[data-dice-term] > span')!;
-    expect(term.textContent).toBe('2d8');
-    expect(term.lastElementChild!.contains(within(item).getByRole('img', { name: 'Radiant' }))).toBe(true);
-    expect(item.textContent).not.toContain('Radiant');
+    expect(said()).toContain(fact);
   });
 });
 
 describe('Sneak Attack, once per turn', () => {
-  const sneak = () => add('Sneak Attack', 'Dagger');
-  const addButton = () => row('Dagger').queryByRole('button', { name: 'Add Sneak Attack to Dagger' });
-  const reset = () => userEvent.click(row('Dagger').getByRole('button', { name: 'Reset Sneak Attack on Dagger' }));
+  const sneak = () => press('Sneak Attack', 'Dagger');
+  const sneakSays = () => said('Sneak Attack');
+  const reset = () => userEvent.click(screen.getByRole('button', { name: 'Reset Sneak Attack on Dagger' }));
 
   it('in a fight is used until the turn passes, also after a reload', async () => {
     fight('t1');
     draw({ start: rogue });
     await sneak();
     await damage('1d4+4+3d6');
-    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
-    expect(addButton()).toBeNull();
+    expect(sneakSays()).toContain('Used this turn');
+    noToggle('Sneak Attack', 'Dagger');
     const saved = stored;
     cleanup();
     draw({ start: saved });
-    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+    expect(sneakSays()).toContain('Used this turn');
     fight('t2');
-    expect(row('Dagger').getByText('Once per turn')).toBeTruthy();
-    expect(addButton()).toBeTruthy();
+    expect(sneakSays()).toContain('Once per turn');
+    expect(toggle('Sneak Attack', 'Dagger')).not.toBeChecked();
   });
 
   it('outside a fight, or for a character who is not in it, stays used until Reset', async () => {
@@ -319,17 +323,17 @@ describe('Sneak Attack, once per turn', () => {
     draw({ start: rogue });
     await sneak();
     await damage('1d4+4+3d6');
-    expect(row('Dagger').getByText('Used')).toBeTruthy();
+    expect(sneakSays()).toContain('Used');
     await reset();
-    expect(addButton()).toBeTruthy();
+    expect(toggle('Sneak Attack', 'Dagger')).not.toBeChecked();
     expect(stored.riderUses).toEqual([]);
   });
 
-  it('is added at once, with no switch and no slots to count', async () => {
+  it('is switched on at once, with no kind to answer and no slots to count', async () => {
     draw({ start: rogue });
     await sneak();
     expect(screen.queryByRole('switch', { name: 'Undead or fiend' })).toBeNull();
-    expect(row('Dagger').getByRole('listitem').textContent).not.toMatch(/slot|or more/);
+    expect(sneakSays()).not.toMatch(/slot|or more/);
   });
 
   it('is not used by a roll that was refused', async () => {
@@ -338,7 +342,7 @@ describe('Sneak Attack, once per turn', () => {
     await sneak();
     await damage('1d4+4+3d6');
     expect(record).not.toHaveBeenCalled();
-    expect(row('Dagger').getByText('Added to the next roll')).toBeTruthy();
+    expect(toggle('Sneak Attack', 'Dagger')).toBeChecked();
   });
 
   it('rolls once and counts once on a double tap while the roll is on its way', async () => {
@@ -352,10 +356,10 @@ describe('Sneak Attack, once per turn', () => {
     expect(onRollDamage).toHaveBeenCalledTimes(1);
     await act(async () => done(true));
     expect(record).toHaveBeenCalledTimes(1);
-    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+    expect(sneakSays()).toContain('Used this turn');
   });
 
-  it('a double tap on Add stays an Add; a later tap is Undo', async () => {
+  it('a double tap on the switch keeps it on; a later tap switches it off', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     settle.ms = 350;
     try {
@@ -363,12 +367,11 @@ describe('Sneak Attack, once per turn', () => {
       // Past whatever the test before pressed.
       vi.setSystemTime(Date.now() + 1000);
       await sneak();
-      const undo = () => userEvent.click(row('Dagger').getByRole('button', { name: 'Undo Sneak Attack on Dagger' }));
-      await undo();
-      expect(row('Dagger').getByText('Added to the next roll')).toBeTruthy();
+      await sneak();
+      expect(toggle('Sneak Attack', 'Dagger')).toBeChecked();
       vi.setSystemTime(Date.now() + 400);
-      await undo();
-      expect(addButton()).toBeTruthy();
+      await sneak();
+      expect(toggle('Sneak Attack', 'Dagger')).not.toBeChecked();
     } finally {
       settle.ms = 0;
       vi.useRealTimers();
@@ -380,7 +383,7 @@ describe('Sneak Attack, once per turn', () => {
     const onRollDamage = draw({ start: rogue });
     await sneak();
     act(() => write((sheet) => recordRiderUses(sheet, [{ id: 'other', name: 'Sneak Attack', turn: 't1' }])));
-    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+    expect(sneakSays()).toContain('Used this turn');
     await damage('1d4+4');
     expect(onRollDamage).toHaveBeenCalledTimes(1);
     expect(record).not.toHaveBeenCalled();
@@ -392,60 +395,59 @@ describe('once per turn, in another creature\u2019s turn', () => {
     ...base, class: 'Cleric', classes: [{ name: 'Cleric', level: 8, subclass: 'Life Domain' }], inventory: [{ name: 'Mace', equipped: true }], featuresAndTraits: [feature('Divine Strike')],
   } as unknown as FifthEditionCharacterData;
   const turnOf = (tokenId: string) => act(() => useGameStore.setState({
-    combat: { active: true, round: 1, currentTokenId: tokenId, turnId: `turn of ${tokenId}`, combatants: [{ tokenId: 't', characterId: 'me' }, { tokenId: 'foe', characterId: null }] } as never,
+    combat: { active: true, round: 1, currentTokenId: tokenId, turnId: `turn of ${tokenId}`, combatants: [{ tokenId: 't', characterId: 'c1' }, { tokenId: 'foe', characterId: null }] } as never,
   }));
-  const button = (verb: 'Add' | 'Reset', name = 'Divine Strike', weapon = 'Mace') => row(weapon).queryByRole('button', { name: `${verb} ${name} ${verb === 'Add' ? 'to' : 'on'} ${weapon}` });
+  const reset = (name: string, weapon: string) => screen.queryByRole('button', { name: `Reset ${name} on ${weapon}` });
 
   it('Divine Strike is for the own turn: in another it is not offered, with the reason, until Reset', async () => {
     turnOf('foe');
     draw({ start: cleric });
-    expect(row('Mace').getByText('Not your turn')).toBeTruthy();
-    expect(button('Add')).toBeNull();
-    await userEvent.click(button('Reset')!);
-    await add('Divine Strike', 'Mace');
+    expect(said('Divine Strike')).toContain('Not your turn');
+    noToggle('Divine Strike', 'Mace');
+    await userEvent.click(reset('Divine Strike', 'Mace')!);
+    await press('Divine Strike', 'Mace');
     await damage('1d6+3+1d8');
     expect(record.mock.calls[0][0][0]).toMatchObject({ name: 'Divine Strike', turn: 'turn of foe' });
   });
 
-  it('a Divine Strike added in the own turn stays out of a roll in the next creature\u2019s', async () => {
+  it('a Divine Strike switched on in the own turn stays out of a roll in the next creature\u2019s', async () => {
     turnOf('t');
     draw({ start: cleric });
-    await add('Divine Strike', 'Mace');
+    await press('Divine Strike', 'Mace');
     turnOf('foe');
     await damage('1d6+3');
     expect(record).not.toHaveBeenCalled();
   });
 
-  const ranger = (name: string, listed = name) => ({
+  const ranger = (name: string) => ({
     ...base, class: 'Ranger', level: 20, classes: [{ name: 'Ranger', level: 20, subclass: 'Hunter' }], inventory: [{ name: 'Shortsword', equipped: true }], stats: { ...base.stats, wisdom: { score: 16 } },
-    featuresAndTraits: [{ ...feature(name), name: listed }],
+    featuresAndTraits: [feature(name)],
   }) as unknown as FifthEditionCharacterData;
 
   it('Foe Slayer is for the own turn too', () => {
     turnOf('foe');
     draw({ start: ranger('Foe Slayer') });
-    expect(row('Shortsword').getByText('Not your turn')).toBeTruthy();
-    expect(button('Add', 'Foe Slayer', 'Shortsword')).toBeNull();
+    expect(said('Foe Slayer')).toContain('Not your turn');
+    noToggle('Foe Slayer', 'Shortsword');
   });
 
   it('Colossus Slayer is offered in any turn', () => {
     turnOf('foe');
     draw({ start: ranger('Colossus Slayer') });
-    expect(button('Add', 'Colossus Slayer', 'Shortsword')).toBeTruthy();
-    expect(row('Shortsword').queryByText('Not your turn')).toBeNull();
+    expect(toggle('Colossus Slayer', 'Shortsword')).toBeTruthy();
+    expect(said('Colossus Slayer')).not.toContain('Not your turn');
   });
 
-  it('Sneak Attack is offered in any turn', async () => {
+  it('Sneak Attack is offered in any turn', () => {
     turnOf('foe');
     draw({ start: rogue });
-    expect(button('Add', 'Sneak Attack', 'Dagger')).toBeTruthy();
-    expect(row('Dagger').queryByText('Not your turn')).toBeNull();
+    expect(toggle('Sneak Attack', 'Dagger')).toBeTruthy();
+    expect(said('Sneak Attack')).not.toContain('Not your turn');
   });
 });
 
 describe('Divine Smite on the whole sheet', () => {
   const sword = () => document.querySelector('[data-attack-entry="Longsword"]') as HTMLElement;
-  const toggle = () => screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
   const smite = () => userEvent.click(toggle());
   const hitFor = (expression: string) => userEvent.click(screen.getByRole('button', { name: `Roll Longsword: damage ${expression}` }));
   /** The view over a sheet that is written as useSheetActions writes it. */
@@ -495,14 +497,14 @@ describe('riders on a typed attack', () => {
   const typed = (name: string) => ({ name, attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 });
   const menu = (start: FifthEditionCharacterData, name: string) => {
     cleanup();
-    render(<AttacksList attacks={[typed(name)]} turn={{ data: start, characterId: 'me' }} characterId="me" onRollAttack={vi.fn()} onRollDamage={vi.fn()} />, { wrapper: Providers });
-    return screen.queryByRole('list', { name: `Can be added on ${name}` })?.textContent ?? '';
+    draw({ start: { ...start, inventory: [], attacks: [typed(name)] } as unknown as FifthEditionCharacterData });
+    return [...document.querySelector(`[data-attack-entry="${name}"]`)!.querySelectorAll('[data-attack-switch]')].map((row) => row.getAttribute('data-attack-switch')).join();
   };
 
   it('offers what the SRD weapon of that name allows, never by the typed range', () => {
-    expect(menu(paladin(), 'Longsword')).toContain('Divine Smite');
-    expect(menu(paladin(), '+1 Longsword')).toContain('Divine Smite');
-    expect(menu(rogue, 'Rapier')).toContain('Sneak Attack');
+    expect(menu(paladin(), 'Longsword')).toBe('Divine Smite');
+    expect(menu(paladin(), '+1 Longsword')).toBe('Divine Smite');
+    expect(menu(rogue, 'Rapier')).toBe('Sneak Attack');
     expect(menu(rogue, 'Longsword')).toBe('');
     expect(menu(paladin(), 'Shocking Grasp')).toBe('');
     expect(menu(paladin(), 'Longsword of Fire')).toBe('');

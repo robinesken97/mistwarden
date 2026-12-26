@@ -197,7 +197,7 @@ function LinkedRow({ name, changed, onApply, children }: { name: string; changed
 }
 
 /** The item as the library has it now, its description read from the server. */
-export function ItemDetails({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
+function ItemDetails({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
   const facts: Array<[string, string | null]> = [
     ['Type', [item.subtype ?? item.kind, item.rarity].filter(Boolean).join(', ')],
@@ -217,3 +217,12 @@ export function ItemDetails({ campaignId, item }: { campaignId: string | null; i
     </div>
   );
 }
+
+const ItemRows: React.FC<{ campaignId: string | null; rows: FifthEditionInventoryItem[]; children: (linked: (ItemSummary | null)[]) => React.ReactNode }> = ({ campaignId, rows, children }) =>
+  <>{children(useLinkedItems(campaignId, rows).linked)}</>;
+
+/** `children` with the library item of each row. Reads the links only where there are some, so a sheet without a campaign never asks the server. */
+export const WithLinkedItems: typeof ItemRows = (props) =>
+  (useLibraryReadable(props.campaignId) && props.rows.some((row) => row.libraryItemId || row.libraryAppliedId)
+    ? <ItemRows {...props} />
+    : <>{props.children(props.rows.map(() => null))}</>);

@@ -197,7 +197,8 @@ describe('GmCharacterOverviewModal', () => {
     expect(within(wizardCard).getByText('None')).toBeInTheDocument();
     // The sheet's slot strip, read-only: a chip per level that has slots, and no buttons in it.
     expect(within(wizardCard).getByRole('img', { name: 'Level 1 slots: 3 of 4 left' })).toBeInTheDocument();
-    expect(within(wizardCard).getByRole('img', { name: 'Level 2 slots: 1 of 3 left' })).toBeInTheDocument();
+    const dots = within(wizardCard).getByRole('img', { name: 'Level 2 slots: 1 of 3 left' }).querySelectorAll('[aria-hidden="true"]');
+    expect([...dots].map((dot) => dot.classList.contains('bg-(--sheet-accent)'))).toEqual([true, false, false]);
     expect(within(wizardCard).getByRole('img', { name: 'Level 3 slots: 2 of 2 left' })).toBeInTheDocument();
     expect(within(wizardCard).queryByRole('img', { name: /Level 4 slots/ })).toBeNull();
     // Pact slots kept apart: their own chip, with their level.

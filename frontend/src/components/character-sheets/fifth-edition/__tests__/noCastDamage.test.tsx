@@ -3,7 +3,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import { spellPress } from '@/components/sheet/target/request';
 import { spellBar } from '@/utils/combatRequests';
 import { NO_DAMAGE_ON_CAST, ROLLS_LATER } from '@/utils/spellDice';
@@ -36,11 +36,13 @@ const ROWS: Row[] = [
 const RAYS: Row = { name: 'Twin Rays', level: 2, damage: '2d6 fire', attackType: 'ranged', projectiles: 3, noCastDamage: true };
 
 const linkedOf = (name?: string) => [...ROWS, RAYS].find((r) => r.name === name);
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('../components/LibraryLink', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('../components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((r) => { const row = linkedOf(r.librarySpellId); return row ? { id: row.name, school: 'Evocation', classes: ['Wizard'], ...row } : null; }) }),
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((r) => { const row = linkedOf(r.librarySpellId); return row ? { id: row.name, source: 'srd', school: 'Evocation', classes: ['Wizard'], ...row } : null; }) }),
 }));
 
 const ctx = { mapId: 'm', actorTokenId: 'pc', gm: false, secret: false };
@@ -73,9 +75,10 @@ describe.each(ROWS)('$name', (row) => {
     const data = { level: 17, proficiencyBonus: 6, class: 'Wizard', classes: [{ name: 'Wizard', level: 17 }], stats: {}, spellcasting: { ability: 'Intelligence', slots: { [slot]: { total: 1, expended: 0 } }, spells } };
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} />
+        <SpellsSheet spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} />
       </QueryClientProvider>,
     );
+    openSpells();
     fireEvent.click(screen.getByRole('button', { name: `Cast ${row.name}` }));
     if (!cast.mock.calls.length) fireEvent.click(document.querySelector(`[data-cast-row="${slot}"]`) as HTMLElement);
     expect(cast).toHaveBeenCalledTimes(1);
@@ -109,9 +112,10 @@ it('offers no Overchannel where the cast rolls no damage: at a target the server
   const data = { level: 17, proficiencyBonus: 6, class: 'Wizard', classes: [{ name: 'Wizard', level: 17 }], stats: {}, featuresAndTraits: [{ name: 'Overchannel' }], spellcasting: { ability: 'Intelligence', slots: { 4: { total: 1, expended: 0 } }, spells } };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} />
+      <SpellsSheet spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} />
     </QueryClientProvider>,
   );
+  openSpells();
   fireEvent.click(screen.getByRole('button', { name: 'Cast Phantasmal Killer' }));
   expect(document.querySelector('[data-cast-option="Overchannel"]')).toBeNull();
   expect(cast).toHaveBeenCalledTimes(1);

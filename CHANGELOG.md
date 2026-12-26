@@ -895,6 +895,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (new character sheet: lists, opened rows and viewers)
 - **Use**, **Unattune** and the quantity of the Inventory stand in the opened row; an effect from a spell that is not on the sheet opens with the library's text and its source; a feature says what the rules give ("Immune to disease", "2 attacks per action"); a viewer's sheet ends with the group **Notes**; the spell picker over a level-up shows one grab handle.
+- The Spells tab no longer joins alternative damage with a plus (Spirit Guardians, Prismatic Spray): a creature takes only one of them.
 
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.
