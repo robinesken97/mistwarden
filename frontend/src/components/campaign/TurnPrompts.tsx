@@ -28,6 +28,7 @@
  */
 
 import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
+import { useEscape } from '@/components/character/useEscape';
 import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import type { TypedRoll } from '@/types';
@@ -40,7 +41,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
-import { useSheetOf } from '@/hooks/useSheetOf';
+import { useSheetOf, useSheetQuery } from '@/hooks/useSheetOf';
 import { useReactionAttack } from '@/components/sheet/target/useReactionAttack';
 import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import type { NpcStatBlock, Token, TokenMovedEvent, TokenMoveRefusedEvent } from '@/types';
@@ -73,7 +74,7 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts';
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
@@ -113,12 +114,14 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const { showToast } = useToast();
   const timeout = useOptionalCampaign()?.campaign?.automation?.reactionTimeout;
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
-  const sheet = useSheetOf(reactor?.characterId);
+  const sheetQuery = useSheetQuery(reactor?.characterId);
+  const sheet = sheetQuery.data;
   const aim = useCreatureAim(offer.reactorTokenId);
   const melee = useReactionAttack(reactor, sheet, offer.triggerTokenId ?? null, !!useSheetView(reactor?.characterId ?? '').realDice);
   const [weaponPicked, setWeaponPicked] = useState<string | null>(null);
   const asked = useAskRoll();
   const left = useSecondsLeft(offer.expiresAt);
+  const readied = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === offer.reactorTokenId)?.economy?.readied?.spell);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
   const answersHere = !isGm || !reactor?.controlledBy;
   const [open, setOpen] = useState(answersHere && offer.mode === 'auto');
@@ -160,6 +163,9 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const weapons = !attacks ? [] : reactor?.characterId ? melee.weapons : creature ? [creature] : [];
   // The first stands picked, or the one the offer's own words name.
   const weapon = weapons.find((w) => w.name === weaponPicked) ?? weapons.find((w) => option?.name.toLowerCase().includes(w.name.toLowerCase())) ?? weapons[0] ?? null;
+  // Until the reactor's sheet is read "Attack" would spend the reaction without a roll; a failed read says so instead.
+  const unread = melee.unread || (!!reactor?.characterId && sheetQuery.isPending);
+  const unreadable = melee.refused || (sheetQuery.isError && !sheet);
   const answer = async (choice: 'use' | 'skip') => {
     if (!socket) return;
     // With the character's switch for real dice its attack is typed, and asked before the reaction is spent.
@@ -175,6 +181,8 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
     if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
+    // A readied spell is let go: it is cast from the sheet, without a slot.
+    if (choice === 'use' && offer.kind === 'ready' && readied) showToast(`Cast ${readied.name} from the sheet now. It takes no slot.`, 'info');
     // The attack is rolled as any attack is: from here, for the reactor's token.
     if (attack && weapon) {
       const roll = () => void tableRoll({
@@ -250,16 +258,16 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       icon={<ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
-      note={opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />Disengage.</span> : undefined}
+      note={attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
       row={(
         <>
           {options.length > 1 && (
-            <li className={cn('list-none pt-3', !shown && 'pb-3')}>
+            <li className={cn('list-none pt-3', shown ? 'pb-1' : 'pb-3')}>
               <ChoiceSegments label="Reaction" hideLabel value={picked} onChange={setPicked} disabled={busy} wraps className={TRACK_SEG} options={options.map((o) => [o.key, o.name] as const)} />
             </li>
           )}
           {weapons.length > 1 && (
-            <li className="list-none pt-3">
+            <li className="list-none pt-3 pb-1">
               <ChoiceSegments label="Weapon" hideLabel value={weapon!.name} onChange={setWeaponPicked} disabled={busy} wraps className={TRACK_SEG} options={weapons.map((w) => [w.name, w.name] as const)} />
             </li>
           )}
@@ -273,7 +281,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
           )}
         </>
       )}
-      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && melee.unread) }}
+      primary={{ label: attacks ? 'Attack' : 'Use', onClick: () => void answer('use'), disabled: busy || (options.length > 1 && !option) || (attacks && unread) }}
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
       <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>
@@ -339,6 +347,8 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     target: useEffectsOfToken({ id: contest.target.tokenId, characterId: targetToken?.characterId }),
   };
   const asked = useAskRoll();
+  const escape = useEscape(target.tokenId, ({ text, refused, free }) => showToast(text, refused ? 'error' : free ? 'success' : 'info'));
+  const turnOf = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
   // A character's bonus waits for its sheet (null until then), so a roll never goes out with a +0 it does not have.
   const bonus = (side: 'attacker' | 'target', of: ContestSkill) => {
     const [token, sheet] = side === 'attacker' ? [attackerToken, attackerSheet] : [targetToken, targetSheet];
@@ -400,11 +410,15 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       return rolls(side, token) ? <div key={side}>{rollBlock(side)}</div> : <ul key={side} className="-my-2.5">{row(side, token)}</ul>;
     });
 
-  // The table's Grappled row on the target, for Release.
-  const grappled = result?.effect === 'applied' && contest.kind === 'grapple'
-    ? effects.find((e) => e.effect.name === 'Grappled' && e.canEnd
+  // The table's Grappled row on the target: who grapples lets go, who is held escapes.
+  const held = result?.effect === 'applied' && contest.kind === 'grapple'
+    ? effects.find((e) => e.effect.name === 'Grappled'
       && (e.targetTokenId === target.tokenId || (!!targetToken?.characterId && e.targetCharacterId === targetToken.characterId)))
     : undefined;
+  const release = held?.canEnd && mayRoll(attackerToken) ? held : undefined;
+  const breakFree = held && !release && mayRoll(targetToken) && escape.can(held) ? held : undefined;
+  // Escaping takes the target's action, so it waits for its turn in a fight.
+  const waits = !!turnOf && turnOf !== target.tokenId;
   const won = result?.winner === 'attacker';
   const chips = !result ? [] : !won ? [<StatusPill key="free" size="md" tone="ok">{`${target.name} stays free`}</StatusPill>]
     : result.effect === 'pending' ? [<StatusPill key="dm" size="md" tone="warn">Waits for the DM</StatusPill>]
@@ -418,7 +432,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   return (
     <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${contest.kind === 'grapple' ? 'grapples' : 'shoves'} ${target.name}.`}>
-      {asked.dialog}
+      {asked.dialog}{escape.dialog}
       <section aria-label={name} data-contest={contest.id}
         className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
         <div className="flex h-11 items-center">
@@ -435,15 +449,19 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
               <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
               <div className="flex flex-wrap gap-2">{chips}</div>
             </Block>
-            <div className={cn('grid gap-3', grappled && 'grid-cols-2')}>
-              {grappled && (
+            <div className={cn('grid gap-3', (release || breakFree) && 'grid-cols-2')}>
+              {release && (
                 <Button variant="soft" icon={Hand} aria-label={`Release ${target.name}`}
-                  onClick={() => { socket?.emitEffectEnd(grappled.id); onDone(); }}>Release</Button>
+                  onClick={() => { socket?.emitEffectEnd(release.id); onDone(); }}>Release</Button>
+              )}
+              {breakFree && (
+                <Button variant="soft" icon={Hand} aria-label={`Escape the grapple of ${attacker.name}`} disabled={waits || escape.pending} onClick={() => escape.escape(breakFree)}>Escape</Button>
               )}
               <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Done</Button>
             </div>
-            {grappled
+            {release
               ? <Hint>{`Release ends the grapple on both sides. It also ends when ${target.name} is moved out of reach.`}</Hint>
+              : breakFree ? <Hint>Escaping takes an action on your own turn.</Hint>
               : (won && result.effect !== 'applied') && <Hint>{result.text}</Hint>}
             {(result.effect === 'applied' || result.effect === 'pending') && <AutomationHint ruleKey="effects">The conditions are set by the app.</AutomationHint>}
           </>

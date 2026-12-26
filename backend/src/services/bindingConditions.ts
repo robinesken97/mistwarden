@@ -73,7 +73,7 @@ export function incapacitating(conditions: unknown): string | null {
 }
 
 /** Why a 5E sheet's creature can neither concentrate nor hold on to anyone, or null. */
-const sheetOut = (sheet: unknown): string | null =>
+export const sheetOut = (sheet: unknown): string | null =>
   incapacitating(sheetConditions('FIFTH_EDITION', sheet)) ?? (sheetAtZero(sheet) ? 'At 0 hit points' : sheetIsDead(sheet) ? 'Dead' : null);
 
 const tokenOut = (token: Token): string | null =>

@@ -5,20 +5,25 @@
  * sent the effects again. `say` is told what came of it, for the line or toast the place has.
  */
 
-import { createElement, useContext, useRef } from 'react';
+import { createElement, useContext, useRef, type ReactElement } from 'react';
+import { Dices } from 'lucide-react';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
+import { LOST_MS } from '@/stores/targetStore';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey, type FifthEditionAbilityName } from '@/utils/rules/fifthEdition';
 import { usePending } from '@/hooks/usePending';
 import type { EffectView } from '@/types/effects';
+import type { TypedRoll } from '@/types';
 import { asSentence } from '@/utils/format';
 import { randomId } from '@/utils/uuid';
 import StateIcon from '@/components/ui/StateIcon';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import { effectState } from '@/utils/tokenStates';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { spellSymbol } from '@/utils/libraryRowContent';
 
 /** A DcPart names the ability in full. */
 export const ABILITY_NAME = Object.fromEntries(ABILITY_KEYS.map((key, i) => [key, FIFTH_EDITION_ABILITY_NAMES[i]])) as Record<AbilityKey, FifthEditionAbilityName>;
@@ -51,25 +56,38 @@ export function escapeWords(view: EffectView): string {
   return isGrapple(view) ? 'Escape the grapple' : source.kind === 'item' || source.kind === 'spell' ? `Escape the ${source.name.toLowerCase()}` : 'Escape';
 }
 
+/** The symbol of what holds the creature: a spell's own, else the state it leaves. */
+export function holdSymbol(view: EffectView): ReactElement {
+  const { source } = view.effect;
+  if (source.kind !== 'spell') return createElement(StateIcon, { name: effectState(view).icon, size: 20 });
+  const { icon, src } = spellSymbol({ name: source.name });
+  // A mark or damage type comes as `icon` beside the school's `src`, which is only the fallback.
+  return icon ? createElement(icon, { className: 'size-5' }) : src ? createElement(SymbolGlyph, { src }) : createElement(Dices, { className: 'size-5' });
+}
+
 export interface EscapeSaid { text: string; refused?: true; free?: true }
 
 export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, view: EffectView) => void) {
   const socket = useOptionalWebSocket()?.socket;
   const inFlight = usePending();
   // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
-  const open = useRef<{ effectId: string; turn: string; requestId: string } | null>(null);
+  const open = useRef<{ effectId: string; turn: string; at: number; requestId: string; typed?: TypedRoll } | null>(null);
   const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
   const byHand = useSheetView(useTokenCharacter(tokenId) ?? '').realDice;
   const asked = useAskRoll();
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
     void inFlight.run('escape', async () => {
-      const requestId = open.current?.effectId === view.id && open.current.turn === turn ? open.current.requestId : randomId();
-      open.current = { effectId: view.id, turn, requestId };
+      const same = open.current?.effectId === view.id && open.current.turn === turn && Date.now() - open.current.at < LOST_MS ? open.current : null;
+      const requestId = same?.requestId ?? randomId();
+      const held = (open.current = { effectId: view.id, turn, at: same?.at ?? Date.now(), requestId, typed: same?.typed });
       const data = { effectId: view.id, tokenId, requestId };
       // With real dice the number is asked first, then the same try goes with it.
-      const thrown = byHand ? await asked.serverRoll(socket.askThrow('effect.escape', data), escapeWords(view), { icon: createElement(StateIcon, { name: effectState(view).icon, size: 20 }) }) : undefined;
+      // A number typed for a try whose answer never came goes again as it is: it is not rolled twice.
+      const thrown = held.typed ? { ok: true as const, typed: held.typed }
+        : byHand ? await asked.serverRoll(socket.askThrow('effect.escape', data), escapeWords(view), { icon: holdSymbol(view) }) : undefined;
       if (thrown === null) return;
+      if (thrown?.ok) held.typed = thrown.typed;
       const answer = thrown && !thrown.ok ? thrown : await socket.escapeEffect({ ...data, ...(thrown && { typed: thrown.typed }) });
       if (answer.ok || !answer.local) open.current = null;
       if (!answer.ok) { say({ text: asSentence(answer.error), refused: true }, view); return; }

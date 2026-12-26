@@ -7,6 +7,7 @@
  * backend/src/__tests__/keepInStep.test.ts fails when the two disagree.
  */
 
+import type { LastLongRest } from '@/utils/rules/dayRules';
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
@@ -511,6 +512,10 @@ export interface FifthEditionCharacterData extends SheetChrome {
   needsExhaustion?: number;
   /** The id of the last day of travel applied to this sheet. */
   lastTravelDay?: string;
+  /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
+  longRest?: LastLongRest;
+  /** The days between adventures: the ids of the last few applied, and what is learned or made so far (the server writes it). */
+  downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
@@ -585,6 +590,8 @@ export interface FifthEditionConcentration {
   /** ISO date and time. */
   startedAt?: string;
   duration?: string;
+  /** A spell not cast to its end yet: readied, or with a long casting under way (Mistwarden, 2026-12-25; the server sets it). */
+  holding?: 'readied' | 'casting';
   /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). `hidden`: a player is sent it without its numbers. */
   pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true }>;
 }

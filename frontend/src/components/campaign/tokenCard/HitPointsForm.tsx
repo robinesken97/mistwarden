@@ -63,7 +63,7 @@ const MODES = [['damage', 'Damage'], ['heal', 'Heal'], ['temp', 'Temp HP']] as c
 const TRAIT_NAME: Record<Trait, string> = { magical: 'Magical', silvered: 'Silvered', adamantine: 'Adamantine' };
 const NO_TRAITS: Record<Trait, boolean> = { magical: false, silvered: false, adamantine: false };
 /** A damage type's symbol inside running text, on the cap band of the line (as the log's, mock `.itx`). */
-const INLINE_ICON = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+const INLINE_ICON = 'ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
 /** The hit points the GM changes here: a creature's on its token, a character's from the roster (a form's beside its own). Null: none to change. */
 export function useTokenHp(token: Token): CharacterHpInfo | null {

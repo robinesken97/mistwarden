@@ -77,7 +77,7 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 /** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
 const CARD = 'list-none rounded-xl border border-hairline bg-surface px-4 text-ink';
 /** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
-const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+const LINE_ICON = 'ink-gap mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
 /** The filler of a cast at a level, " (3rd level)": the level alone. */
 const CAST_LEVEL = /^\s*\((\d+(?:st|nd|rd|th) level)\)$/;
 /** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */

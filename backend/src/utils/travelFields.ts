@@ -1,14 +1,15 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * The three fields a day of travel keeps on a 5E sheet (services/travelDay.ts): the days without food, how many of the
- * exhaustion levels come from hunger or thirst, and the id of the last day applied. They are the owner's and the DM's to
+ * What the passing days keep on a 5E sheet: of a day of travel (services/travelDay.ts) the days without food, how many of the
+ * exhaustion levels come from hunger or thirst, and the id of the last day applied; when the last long rest ended
+ * (services/longRest.ts); of the days between adventures (services/downtime.ts) the training and crafting under way. They are the owner's and the DM's to
  * read, on a sheet every member reads too.
  */
 
 import type { Prisma } from '@prisma/client';
 import { exhaustionLevel } from './rules/fifthEdition';
 
-const TRAVEL_FIELDS = ['daysWithoutFood', 'needsExhaustion', 'lastTravelDay'] as const;
+const TRAVEL_FIELDS = ['daysWithoutFood', 'needsExhaustion', 'lastTravelDay', 'longRest', 'downtime'] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -30,6 +31,20 @@ export function sheetKeepingTravelFields(incoming: unknown, stored: unknown): un
 export function sheetHidingTravel<C extends { data: Prisma.JsonValue }>(character: C, readerId: string): C {
   const { data } = character;
   if ((character as { userId?: unknown }).userId === readerId || !isPlainObject(data) || !TRAVEL_FIELDS.some((field) => field in data)) return character;
-  const { daysWithoutFood: _food, needsExhaustion: _needs, lastTravelDay: _day, ...rest } = data as Prisma.JsonObject;
-  return { ...character, data: rest as Prisma.JsonObject };
+  return { ...character, data: Object.fromEntries(Object.entries(data).filter(([key]) => !(TRAVEL_FIELDS as readonly string[]).includes(key))) as Prisma.JsonObject };
+}
+
+/** What another reader is told in place of a held spell's name. */
+export const HELD_SPELL = 'A held spell';
+
+/**
+ * The character with the name of a spell it holds left out (`concentration.holding`: readied, or its casting under way,
+ * services/heldSpells.ts), for a reader who is neither its owner nor the DM: the table sees that it concentrates, not what
+ * for, as the turn order tells nobody else what an action was readied for.
+ */
+export function sheetHidingHeldSpell<C extends { data: Prisma.JsonValue }>(character: C, readerId: string): C {
+  const { data } = character;
+  const held = isPlainObject(data) ? data.concentration : null;
+  if ((character as { userId?: unknown }).userId === readerId || !isPlainObject(held) || held.holding === undefined) return character;
+  return { ...character, data: { ...(data as Prisma.JsonObject), concentration: { spell: HELD_SPELL } } };
 }

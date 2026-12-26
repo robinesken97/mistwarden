@@ -39,7 +39,7 @@ import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
-import { classCasts, classRoom, classTerms, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
+import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
@@ -145,7 +145,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const recovery = arcaneRecovery(data);
   const rage = rageCastingHint(data);
   const held = data.concentration ?? null;
-  const heldElsewhere = held && !rows.some((row) => row.spell.name === held.spell) ? held : null;
+  const heldElsewhere = held && !rows.some((row) => concentratesOnRow(held, row)) ? held : null;
   // Two or more casting classes: the head, the rows and preparing go class by class. A typed maximum stays one for all.
   const casting = classCasts(data, edition);
   const multi = casting.length > 0;
@@ -176,7 +176,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const byClass = !preparing && classes.includes(classFilter) ? classFilter : '';
   const groups = preparing
     ? levelGroups(undefined, preparable, 'all')
-    : levelGroups(data.spellcasting, byClass ? rows.filter((row) => classOf(row) === byClass || row.spell.name === data.concentration?.spell) : rows, filtered, data.concentration?.spell)
+    : levelGroups(data.spellcasting, byClass ? rows.filter((row) => classOf(row) === byClass || concentratesOnRow(held, row)) : rows, filtered, held)
       .filter((group) => !byClass || group.rows.length);
   const extra = extras.some(([value]) => value === filter) ? filter : '';
   // What the "..." has checked; with classes it is two choices in one menu, so it is a `multiple` select.
@@ -255,7 +255,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} parts={breakdownText(fifthEditionSpellSaveDCBreakdown(data), 'score')} />
           <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} parts={breakdownText(fifthEditionSpellAttackBreakdown(data))} />
           {ability && (
-            <Figure label="Ability" value={<><AbilityIcon ability={ability} size={18} /><span className={TRIM}>{abilityCode(ability)}</span></>}
+            <Figure label="Ability" value={<><AbilityIcon ability={ability} size={18} className="ink-gap" /><span className={TRIM}>{abilityCode(ability)}</span></>}
               icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>} />
           )}
           {prepares && (

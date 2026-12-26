@@ -2,7 +2,7 @@
 /** "First the attack, then the target" on the sheet's Longsword: the press, the choice in the bar, and Divine Smite asked at the hit. */
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -240,6 +240,52 @@ describe('the bar at the sheet\'s foot', () => {
     expect(document.querySelectorAll('[data-target-bar]')).toHaveLength(1);
     expect(slot).toBeEmptyDOMElement();
     slot.remove();
+  });
+});
+
+describe('the result after a cast on several targets', () => {
+  const on = (name: string, more: object = {}) => ({ creature: { tokenId: name, mapId: 'm', name }, ...more });
+  const resulted = (event: object) => {
+    draw();
+    choose({ kind: 'one' });
+    useTargets.setState({ choice: null, result: { source: { key: 'spell', name: 'Bless', symbol: null }, actorTokenId: 'pc', targets: [], eventIds: ['e9'] } });
+    arrives(hit({ id: 'e9', stage: 'resolved', awaitsDamage: undefined, damageQuestion: undefined, weapon: undefined, roll: undefined, against: null, spell: { name: 'Bless', slotLevel: 1 }, ...event }));
+    return screen.getByRole('status');
+  };
+
+  it('names all of them in one strip, with no die column where nothing was rolled', () => {
+    const strip = resulted({ kind: 'cast', targets: [on('Orc'), on('Wolf'), on('Bren')] });
+    expect(strip).toHaveTextContent('Orc, Wolf, Bren');
+    expect(within(strip).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    expect(strip.querySelector('.w-18')).toBeNull();
+  });
+
+  it('gives their count where the names do not fit', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72);
+    expect(resulted({ kind: 'cast', targets: [on('Orc'), on('Wolf'), on('Bren')] })).toHaveTextContent('3 targets');
+    tall.mockRestore();
+  });
+
+  it('counts the targets by the rows, not by the commas in their names', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72);
+    expect(resulted({ kind: 'cast', targets: [on('Orc, the Loud'), on('Wolf')] })).toHaveTextContent('2 targets');
+    tall.mockRestore();
+  });
+
+  it('scrolls a line per target inside a height limit, under one Close', () => {
+    const targets = Array.from({ length: 10 }, (_, i) => on(`Orc ${i + 1}`, { outcome: 'fail' }));
+    const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['dex'] }, targets });
+    const list = within(strip).getByRole('group', { name: 'Results' });
+    expect(list).toHaveClass('max-h-44', 'overflow-y-auto');
+    expect(list).toHaveTextContent(/Orc 1\D.*Orc 10/);
+    const close = within(strip).getAllByRole('button', { name: 'Close' });
+    expect(close).toHaveLength(1);
+    expect(list).not.toContainElement(close[0]);
+  });
+
+  it('gives each its own strip where each has its own roll or outcome', () => {
+    const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['cha'] }, targets: [on('Orc', { outcome: 'fail' }), on('Wolf', { outcome: 'success' })] });
+    expect(strip).toHaveTextContent(/Orc.*Fail.*Wolf.*Success/);
   });
 });
 

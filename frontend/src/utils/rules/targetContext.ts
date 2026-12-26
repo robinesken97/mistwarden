@@ -152,6 +152,13 @@ export const effectsOn = (token: ContextToken, effects: readonly ContextEffect[]
 const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]): string[] =>
   effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : [])));
 
+/** What the Dodge action puts on a creature (services/turnEconomy.ts DODGING_EFFECT). */
+const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
+/** SRD 5.1, Dodge: only "if you can see the attacker". What the conditions the table is sent say of it: a blinded dodger, an invisible attacker (one marked as seeing the invisible sees it). */
+const dodgeBlind = (dodger: ContextToken, attacker: ContextToken, effects: readonly ContextEffect[]): boolean =>
+  [...visibleConditions(dodger), ...effectConditions(dodger, effects)].includes('blinded')
+  || (dodger.seesInvisible !== true && [...visibleConditions(attacker), ...effectConditions(attacker, effects)].includes('invisible'));
+
 /**
  * The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named
  * "Target <effect>". A modifier's `when` counts as on any roll (effects/evaluate.ts rollReasons): a tag `ctx` says does not
@@ -162,7 +169,7 @@ const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]
  * condition, a public roll would tell the table of one that is hidden. Its reason names no aura.
  */
 function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], ctx: Partial<Record<ContextTag, boolean>>, attacker: ContextToken, map: ContextMap): RollModeReason[] {
-  const applied = effectsOn(token, effects);
+  const applied = effectsOn(token, effects).filter((e) => !isDodge(e) || !dodgeBlind(token, attacker, effects));
   const states = statesOn({ sheet: { conditions: [...visibleConditions(token), ...(isDown(token) ? ['unconscious'] : [])] }, applied });
   return applied.flatMap(({ name, source, modifiers }) => (modifiers ?? []).flatMap((m) => {
     if (m.kind !== 'roll' || m.on.kind !== 'attackAgainst') return [];
@@ -312,6 +319,15 @@ export function targetContext(
   };
 }
 
+/** The reason of an attacker its target does not see for darkness or fog (sightReasons). */
+const UNSEEN_BY_TARGET = 'Unseen by the target';
+const TARGET_DODGING = 'Target dodging';
+/** The reasons without the target's Dodge, which is no help against an attacker it does not see. */
+export const withoutDodge = (reasons: readonly RollModeReason[]): RollModeReason[] => reasons.filter((r) => r.label !== TARGET_DODGING);
+/** `reasons` of one attack with what the map gives it (`situation`): a Dodge the darkness between the two undoes is left out. */
+export const withSituation = (reasons: readonly RollModeReason[], situation: readonly RollModeReason[]): RollModeReason[] =>
+  [...(situation.some((r) => r.label === UNSEEN_BY_TARGET) ? withoutDodge(reasons) : reasons), ...situation];
+
 /** The target as an attack roll reads it: its conditions as the client is sent them, and how far it is. */
 export interface AttackTarget {
   conditions: readonly string[];
@@ -331,9 +347,10 @@ export interface AttackTarget {
  */
 export function targetReasons(target: AttackTarget): RollModeReason[] {
   const within5ft = target.distanceFt === null ? undefined : target.distanceFt <= 5;
+  const against = target.situation?.some((r) => r.label === UNSEEN_BY_TARGET) ? withoutDodge(target.against ?? []) : target.against ?? [];
   return rollModeFor({ kind: 'attackAgainst', conditions: target.conditions, within5ft }).reasons
     .map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` }))
-    .concat(target.against ?? [], target.situation ?? []);
+    .concat(against, target.situation ?? []);
 }
 
 // ---------------------------------------------------------------------------
@@ -436,8 +453,8 @@ export const LANCE_TOO_CLOSE = 'Too close for the weapon';
 export const isAwkwardLance = (weapon: string | undefined, distanceFt: number): boolean =>
   distanceFt <= 5 && !!weapon && sameWeaponKind(baseWeaponName(weapon), 'lance');
 
-/** Whether a creature is under water: it moves by swimming, or stands, not in the air, in an area of water that no spell made. */
-function underWater(token: ContextToken, frame: AreaFrame | null, around: AttackSurroundings): boolean {
+/** Whether a creature is under water: it moves by swimming, or stands, not in the air, in an area of water that no spell made. The server reads it for fire damage (services/immersion.ts). */
+export function underWater(token: Pick<ContextToken, 'id' | 'position' | 'size' | 'elevation'>, frame: AreaFrame | null, around: Pick<AttackSurroundings, 'areas' | 'moving'>): boolean {
   if (around.moving === 'swim') return true;
   if (!frame || (token.elevation ?? 0) > 0) return false;
   return shownAreas(around.areas).some((a) => a.element === 'water' && !a.spellId && areaHitsToken(areaPath(a, frame).outline, frame, token, areaHitFor(a, frame)));
@@ -479,7 +496,7 @@ function sightReasons(attacker: ContextToken, target: ContextToken, sees: Return
   if (!sees || !attacker.controlledBy) return [];
   const out: RollModeReason[] = [];
   if (!own.has('blinded') && !theirs.has('invisible') && !sees(attacker, target)) out.push({ label: 'Target unseen', effect: 'dis' });
-  if (!theirs.has('blinded') && !own.has('invisible') && !sees(target, attacker)) out.push({ label: 'Unseen by the target', effect: 'adv' });
+  if (!theirs.has('blinded') && !own.has('invisible') && !sees(target, attacker)) out.push({ label: UNSEEN_BY_TARGET, effect: 'adv' });
   return out;
 }
 
@@ -534,6 +551,8 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   // Beyond long range the attack cannot be made: nothing more is said of it.
   if (water && !outOfRange) reasons.push(water);
   if (around) reasons.push(...sightReasons(attacker, target, sees, own, shownConditions(target, effects)));
+  // The DM's creature in the dark: the public roll does not say so, the DM is told that the Dodge would not count.
+  if (sees && !attacker.controlledBy && !sees(target, attacker) && effectsOn(target, effects).some(isDodge)) ignored.push('Dodge would not count: the target does not see the attacker');
   const creatures = map.tokens.filter(creatureOnMap);
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;
