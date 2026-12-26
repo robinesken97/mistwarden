@@ -4,9 +4,12 @@
 import type { EffectView } from '@/types/effects';
 import { effectUntil } from '@/utils/sheetMechanics';
 import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
+import { roundsInWords } from '@/utils/spells';
 
-/** "8 rounds", "1 round"; from a day on in days ("7 days"): nobody counts 100800 rounds. */
+/** "8 rounds", "1 round"; from an hour on in hours ("8 hours", as an area's time is said), from a day on in days ("7 days"): nobody counts 4800 rounds. */
 export function timeSpan(rounds: number): string {
+  // A begun hour or day is said whole.
+  if (rounds >= 600 && rounds < ROUNDS_PER_DAY) return roundsInWords(Math.ceil(rounds / 600) * 600);
   if (rounds < ROUNDS_PER_DAY) return `${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
   const days = Math.ceil(rounds / ROUNDS_PER_DAY);
   return `${days} ${days === 1 ? 'day' : 'days'}`;
