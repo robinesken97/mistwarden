@@ -4,7 +4,7 @@
  * Below `sm`, and on a screen under 500 px tall (`short:`, a phone turned
  * sideways), the dialog takes the whole screen with no margin, border or
  * rounded corners, so a phone gets every pixel of its width for the sheet.
- * From `sm` up it is the window it always was: a 16 px margin, a 2 px border,
+ * From `sm` up it is the app's window: a 16 px margin, a 1 px float edge,
  * rounded corners and at most 95 percent of the screen's height.
  */
 
@@ -14,8 +14,8 @@ export const SHEET_SHELL_OVERLAY =
 
 /** The dialog itself. */
 export const SHEET_SHELL_DIALOG = [
-  'bg-soft-cream border-float-edge shadow-2xl w-full max-w-6xl overflow-hidden flex flex-col',
+  'bg-surface border border-float-edge shadow-2xl w-full max-w-6xl overflow-hidden flex flex-col',
   'h-dvh max-h-dvh rounded-none border-0',
-  'sm:h-auto sm:max-h-[95vh] sm:rounded-xl sm:border-2',
+  'sm:h-auto sm:max-h-[95vh] sm:rounded-xl sm:border',
   'short:h-dvh short:max-h-dvh short:rounded-none short:border-0',
 ].join(' ');

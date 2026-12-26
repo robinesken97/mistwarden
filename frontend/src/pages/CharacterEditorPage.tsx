@@ -315,7 +315,7 @@ export default function CharacterEditorPage() {
   // Loading state — full-page skeleton
   if (loading) {
     return (
-      <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+      <div className="min-h-page bg-canvas">
         <CharacterSheetSkeleton />
       </div>
     );
@@ -324,13 +324,13 @@ export default function CharacterEditorPage() {
   // Error state
   if (error || !character) {
     return (
-      <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20 p-4">
+      <div className="min-h-page flex items-center justify-center bg-canvas p-4">
         <div className="glass-panel p-8 max-w-md w-full text-center">
           <AlertCircle className="w-12 h-12 text-danger-ink mx-auto mb-4" />
           <h2 className={`${CARD_TITLE_CLASS} mb-2`}>
             Failed to Load Character
           </h2>
-          <p className="text-stone-gray mb-6">{error || 'Character not found'}</p>
+          <p className="text-ink-muted mb-6">{error || 'Character not found'}</p>
           <Button onClick={() => navigate('/characters')}>
             Back to Characters
           </Button>
@@ -342,13 +342,13 @@ export default function CharacterEditorPage() {
   // Permission denied state
   if (permissionError) {
     return (
-      <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20 p-4">
+      <div className="min-h-page flex items-center justify-center bg-canvas p-4">
         <div className="glass-panel p-8 max-w-md w-full text-center">
           <Lock className="w-12 h-12 text-accent-ink mx-auto mb-4" />
           <h2 className={`${CARD_TITLE_CLASS} mb-2`}>
             Permission Denied
           </h2>
-          <p className="text-stone-gray mb-6">{permissionError}</p>
+          <p className="text-ink-muted mb-6">{permissionError}</p>
           <Button onClick={() => navigate('/characters')}>
             Back to Characters
           </Button>
@@ -371,14 +371,14 @@ export default function CharacterEditorPage() {
       onConfirm={() => navigate('/characters')}
       onCancel={() => setConfirmLeave(false)}
     />
-    <div className="touch-fingers min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+    <div className="touch-fingers min-h-page bg-canvas">
       {/* Header */}
       <div className="glass-panel m-4 p-4">
         {/* Wraps so the buttons drop below the name on a phone narrower
             than both. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex items-center gap-3">
-            <Button onClick={handleBack} variant="secondary" className="flex items-center gap-2">
+            <Button onClick={handleBack} variant="soft" className="flex items-center gap-2">
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                 <span className="max-sm:sr-only">Characters</span>
               </Button>
@@ -387,7 +387,7 @@ export default function CharacterEditorPage() {
                 Editing: {character.name}
               </h1>
               {campaign && (
-                <p className="text-sm text-stone-gray">
+                <p className="text-sm text-ink-muted">
                   Campaign: {campaign.name}
                 </p>
               )}
@@ -407,7 +407,7 @@ export default function CharacterEditorPage() {
               </span>
             )}
             {lastSaved && !hasUnsavedChanges && (
-              <span className="text-sm text-stone-gray">
+              <span className="text-sm text-ink-muted">
                 Saved {lastSaved.toLocaleTimeString()}
               </span>
             )}
@@ -423,7 +423,7 @@ export default function CharacterEditorPage() {
             {isSupportedOrNoSystem(character.gameSystem) && (
               <Button
                 onClick={() => setShowSaveAsTemplate(true)}
-                variant="secondary" className="flex items-center gap-2"
+                variant="soft" className="flex items-center gap-2"
                 title="Publish this sheet as a template others can copy."
               >
                 <FileText className="w-4 h-4" />
@@ -434,7 +434,7 @@ export default function CharacterEditorPage() {
             {/* Export Button */}
             <Button
               onClick={() => characterService.exportCharacterJSON(character)}
-              variant="secondary" className="flex items-center gap-2"
+              variant="soft" className="flex items-center gap-2"
               title="Export character as JSON"
             >
               <Download className="w-4 h-4" />

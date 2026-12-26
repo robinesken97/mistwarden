@@ -53,7 +53,7 @@ const FRAME = {
   overlay: ['p-0', 'sm:p-4', 'short:p-0'],
   dialog: [
     'h-dvh', 'max-h-dvh', 'rounded-none', 'border-0',
-    'sm:h-auto', 'sm:max-h-[95vh]', 'sm:rounded-xl', 'sm:border-2',
+    'sm:h-auto', 'sm:max-h-[95vh]', 'sm:rounded-xl', 'sm:border',
     'short:h-dvh', 'short:max-h-dvh', 'short:rounded-none', 'short:border-0',
   ],
 };

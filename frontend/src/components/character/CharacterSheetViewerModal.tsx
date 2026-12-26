@@ -3,6 +3,7 @@
  * Character Sheet Viewer Modal
  */
 
+import Button from '@/components/ui/Button';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Shield, User as UserIcon } from 'lucide-react';
@@ -154,9 +155,9 @@ export default function CharacterSheetViewerModal({
         <div data-sheet-shell="header" className="flex flex-wrap items-center justify-end gap-3 px-3 pt-2 sm:px-6 short:px-3">
             {/* GM Edit Banner */}
             {isGMEditingOtherCharacter && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
+              <div className="flex items-center gap-2">
                 <Shield className="w-4 h-4 text-brand-ink" />
-                <p className="text-sm text-brand-ink">
+                <p className="text-sm text-ink-muted">
                   You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
@@ -165,9 +166,9 @@ export default function CharacterSheetViewerModal({
             <button
               onClick={onClose}
               aria-label="Close dialog"
-              className="touch-target inline-flex size-11 items-center justify-center rounded-lg hover:bg-stone-gray/10 transition-colors"
+              className="touch-target inline-flex size-11 items-center justify-center rounded-lg hover:bg-fill transition-colors"
             >
-              <X className="w-5 h-5 text-stone-gray" />
+              <X className="w-5 h-5 text-ink-secondary" />
             </button>
         </div>
           </>
@@ -178,16 +179,16 @@ export default function CharacterSheetViewerModal({
             the close button. Either way it is drawn after the close button,
             and comes after it in the document, so Tab reaches them in the
             order they are seen. */}
-        <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-hairline bg-parchment/30">
+        <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-hairline">
           <div className={`min-w-0 ${offersRollMode ? 'sm:row-span-2' : ''}`}>
             <DialogHeading icon={UserIcon} titleId="character-sheet-viewer-title" title={character.name}
               subtitle={[`Player: ${ownerName}`, gameSystemName(character.gameSystem)]} />
 
             {/* GM Edit Banner */}
             {isGMEditingOtherCharacter && (
-              <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
+              <div className="mt-3 flex items-center gap-2">
                 <Shield className="w-4 h-4 text-brand-ink" />
-                <p className="text-sm text-brand-ink">
+                <p className="text-sm text-ink-muted">
                   You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
@@ -201,9 +202,9 @@ export default function CharacterSheetViewerModal({
             <button
               onClick={onClose}
               aria-label="Close dialog"
-              className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
+              className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-fill transition-colors"
             >
-              <X className="w-5 h-5 text-stone-gray" />
+              <X className="w-5 h-5 text-ink-secondary" />
             </button>
           </div>
 
@@ -232,13 +233,10 @@ export default function CharacterSheetViewerModal({
 
         {/* Footer. The 5E dialog closes from its corner and with Escape. */}
         {!sheetNamesItself && (
-        <div data-sheet-shell="footer" className="flex items-center justify-end gap-3 p-2 sm:p-4 short:p-2 border-t border-hairline bg-parchment/30">
-          <button
-            onClick={onClose}
-            className="touch-target px-6 py-2 rounded-lg bg-stone-gray/10 text-stone-gray hover:bg-stone-gray/20 transition-colors"
-          >
+        <div data-sheet-shell="footer" className="flex items-center justify-end gap-3 p-2 sm:p-4 short:p-2 border-t border-hairline">
+          <Button variant="soft" onClick={onClose}>
             Close
-          </button>
+          </Button>
         </div>
         )}
       </div>

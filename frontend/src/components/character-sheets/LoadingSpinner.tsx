@@ -8,7 +8,7 @@ export const CharacterSheetLoadingSpinner: React.FC = () => {
   return (
     <div className="flex flex-col items-center justify-center py-12 space-y-4">
       <Loader2 className="w-8 h-8 text-brand-ink animate-spin" />
-      <p className="text-sm text-stone-gray">Loading character sheet.</p>
+      <p className="text-sm text-ink-muted">Loading character sheet.</p>
     </div>
   );
 };
