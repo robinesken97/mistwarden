@@ -19,7 +19,6 @@ import type { CampaignMap } from '@/types';
 import { leavingQuestion, type PaintLeaveAnswer, type PaintLeaving } from './map/paint/usePaintGuards';
 import type { PaintLeftover } from './map/paint/usePaintSurface';
 
-const DISCARD_LINK = 'touch-target text-sm text-danger-ink underline underline-offset-2 hover:no-underline disabled:opacity-50';
 
 /** What Save asks before it writes over the picture of `mapName`. */
 export function saveQuestion(mapName: string): string {
@@ -90,9 +89,9 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
       onConfirm={() => onAnswer('save')}
       onCancel={() => onAnswer('later')}
     >
-      <button type="button" onClick={() => onAnswer('discard')} disabled={answering} className={DISCARD_LINK}>
+      <Button variant="soft" className="w-full text-danger-ink" onClick={() => onAnswer('discard')} disabled={answering}>
         Discard my painting
-      </button>
+      </Button>
     </ConfirmDialog>
   );
 }
@@ -120,11 +119,12 @@ export function PaintLeftoverQuestion({ leftover, onDownload, onDiscard }: {
       layer="overlay"
       footer={
         <>
-          <button type="button" onClick={onDiscard} className={DISCARD_LINK}>
-            Discard my painting
-          </button>
-          <Button type="button" icon={Download} onClick={onDownload} data-autofocus="">
-            Download my painting
+          {/* Short words so both fit one line on a phone; the full ones name the buttons. */}
+          <Button variant="danger" onClick={onDiscard} aria-label="Discard my painting">
+            Discard
+          </Button>
+          <Button type="button" icon={Download} onClick={onDownload} data-autofocus="" aria-label="Download my painting">
+            Download
           </Button>
         </>
       }
