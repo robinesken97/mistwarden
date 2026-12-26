@@ -3189,7 +3189,7 @@ async function turnToHit(io: Server, member: CombatMember, event: CombatEvent): 
 /**
  * A die a sheet was given, rolled alone for this attack (Bardic Inspiration; services/dice.ts): it counts on the attack's card,
  * and turns a miss it lifts to the Armor Class into a hit. A natural 1 stays a miss. A secret die adds nothing to a public card,
- * whose total would show it.
+ * whose total would show it. In a running fight only an attack of the current turn counts.
  */
 export async function dieOnAttack(io: Server, member: CombatMember, eventId: string, characterId: string, die: Omit<CombatRollDice, 'from'>, secret: boolean): Promise<void> {
   const { campaignId } = member;
@@ -3197,12 +3197,16 @@ export async function dieOnAttack(io: Server, member: CombatMember, eventId: str
     const event = await readEvent(campaignId, eventId);
     const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
     if (!event?.roll || actor?.characterId !== characterId || event.kind !== 'attack' || (secret && !event.secret)) return;
+    const now = getCombatState(campaignId);
+    // A miss kept its turn's id; else the round and whose turn it was tell (no turn creature: it was on another map).
+    if (now.active && !(event.missed ? event.missed.turnId === now.turnId : event.round === now.round && (!event.turn || event.turn.tokenId === now.currentTokenId))) return;
     const [target] = event.targets;
     const missed = target?.outcome === 'miss';
     // shortcut: a miss that still waits on a reaction keeps its total; hold the die on the event once that happens at a table.
     if (missed && event.stage !== 'resolved' && event.stage !== 'applied') return;
     event.roll.total += die.total;
-    event.roll.dice = [...(event.roll.dice ?? []), { ...die, from: 'sheet' }];
+    // Past the validator's limit the event would no longer read: the die counts, unlisted.
+    event.roll.dice = [...(event.roll.dice ?? []), { ...die, from: 'sheet' as const }].slice(0, EFFECT_DICE_MAX);
     if (missed && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event);

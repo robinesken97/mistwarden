@@ -4,6 +4,7 @@
 
 import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { rollKindLabel, splitReason } from '@/utils/rollKinds';
@@ -22,8 +23,9 @@ import type socketClient from '@/services/socket';
  * parser and would refuse it for the same reason, which is said here. A
  * sheet hands it one when its damage is clicked and is not dice.
  *
- * A damage roll names the attack roll it belongs to (attackFor), an attack
- * roll the attack whose ammunition it fires (shotOf).
+ * A damage roll, or a die rolled alone for an attack, names the attack roll it
+ * belongs to (attackFor), an attack roll the attack whose ammunition it fires
+ * (shotOf).
  */
 export function useTableRoll(
   socket: typeof socketClient | null | undefined
@@ -87,9 +89,21 @@ function rememberAttack(roll: DiceRollEvent, id: string): void {
   lastAttacks = [{ id, roll, at }, ...lastAttacks.filter((a) => at - a.at <= ATTACK_KEPT_MS)];
 }
 
-/** The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". */
+/** The attack cards this member was sent, shaped as the attacks made here: a card's attack is rolled on the server, so nothing here made it. */
+function cardAttacks(): typeof lastAttacks {
+  return Object.values(useCombatEvents.getState().events).flatMap(({ kind, roll, actor, weapon, createdAt }) => (kind === 'attack' && roll?.rollId && actor && 'characterId' in actor
+    ? [{ id: roll.rollId, roll: { expression: '', characterId: actor.characterId, tokenId: actor.tokenId, label: weapon?.name }, at: Date.parse(createdAt) }] : []));
+}
+
+/**
+ * The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". A die
+ * rolled alone for an attack (Bardic Inspiration) counts on that attack's card, so it takes the cards' attacks too.
+ */
 function attackFor(roll: DiceRollEvent): Pick<DiceRollEvent, 'attackRollId'> {
-  const last = roll.kind === 'damage' ? lastAttacks.find((a) => sameCreature(a.roll, roll)) : undefined;
+  const die = roll.kind === 'attack' && !!roll.grantedDie?.alone;
+  if (roll.kind !== 'damage' && !die) return {};
+  const made = die ? [...cardAttacks(), ...lastAttacks].sort((a, b) => b.at - a.at) : lastAttacks;
+  const last = made.find((a) => sameCreature(a.roll, roll));
   if (!last || Date.now() - last.at > ATTACK_KEPT_MS) return {};
   // A repeated attack's number ("Longsword 2") is not the weapon's name.
   const name = rolledWith(last.roll).replace(/ \d+$/, '');

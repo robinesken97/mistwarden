@@ -19,6 +19,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import { tokenRollFields, useTableRoll } from '../useTableRoll';
 import { useGameStore } from '@/stores/gameStore';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 
 beforeEach(() => {
   showToast.mockReset();
@@ -147,10 +148,27 @@ describe('the attack a damage roll belongs to', () => {
     expect(await make(attack('Scimitar', goblin('g1')), damage('Scimitar', goblin('g2')), damage('Scimitar', goblin('g1')))).toEqual([undefined, undefined, 'r-1']);
   });
 
-  it('is not a die rolled alone for the attack, which leaves the attack as it was', async () => {
+  it('is named by a die rolled alone for it, which leaves the attack as it was', async () => {
     const plain = { characterName: 'Pell' };
     const alone: DiceRollEvent = { expression: '1d6', kind: 'attack', purpose: 'Sling Attack', characterName: 'Pell', grantedDie: { characterId: 'f', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration', alone: true } };
-    expect(await make(attack('Sling', plain), alone, damage('Sling', plain))).toEqual([undefined, undefined, 'r-1']);
+    expect(await make(attack('Sling', plain), alone, damage('Sling', plain))).toEqual([undefined, 'r-1', 'r-1']);
+  });
+
+  // A card's attack is rolled on the server: the die learns its roll from the card as it was sent.
+  it('is, for a die rolled alone, the newest attack with that weapon, on a card or rolled here', async () => {
+    const card = (id: string, at: number) => ({ id, kind: 'attack', stage: 'applied', createdAt: new Date(at).toISOString(), actor: { tokenId: 't-v', mapId: 'm', characterId: 'v', name: 'Vex' }, weapon: { name: 'Whip' }, roll: { rollId: `card-${id}`, total: 9, face: 9 }, targets: [] });
+    const die: DiceRollEvent = { expression: '1d6', kind: 'attack', purpose: 'Whip Attack', characterName: 'Vex', grantedDie: { characterId: 'v', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration', alone: true } };
+    const plain = { characterId: 'v' };
+    useCombatEvents.setState({ events: { e1: card('e1', Date.now() - 1000) as never } });
+    expect(await make(die)).toEqual(['card-e1']);
+    rollDice.mockClear();
+    useCombatEvents.setState({ events: { e1: card('e1', Date.now() - 60_000) as never } });
+    expect(await make(attack('Whip', plain), die)).toEqual([undefined, 'r-1']);
+    rollDice.mockClear();
+    // A card is no attack for damage: a card's damage is rolled with it.
+    useCombatEvents.setState({ events: { e2: card('e2', Date.now() + 1000) as never } });
+    expect(await make(damage('Whip', plain))).toEqual(['r-1']);
+    useCombatEvents.setState({ events: {} });
   });
 
   it('is left out where the attack was refused', async () => {

@@ -428,6 +428,37 @@ describe('Stroke of Luck', () => {
       await new Promise((r) => setTimeout(r, 200));
       expect(last(next.id)).toMatchObject({ roll: { total: 12 }, targets: [{ outcome: 'miss' }] });
     });
+
+    const turnOfFight = (turnId: string, currentTokenId: string) => setState(campaignId, { active: true, round: 1, currentTokenId, turnId, combatants: ['hero', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: tokenId === 'hero' ? heroId : null })) } as never);
+
+    it('counts in a fight on an attack of the current turn only, a miss or a hit', async () => {
+      for (const total of [12, 20]) {
+        await store(inspired);
+        turnOfFight('t1', 'hero');
+        const earlier = await attack(total);
+        turnOfFight('t2', 'orc');
+        await inspire();
+        await new Promise((r) => setTimeout(r, 200));
+        expect(last(earlier.id)!.roll).toMatchObject({ total });
+      }
+      await store(inspired);
+      turnOfFight('t3', 'hero');
+      const now = await attack(12);
+      await inspire();
+      const hit = await eventually(() => last(now.id), (e) => e?.targets[0].outcome === 'hit');
+      expect(hit!.roll!.total).toBe(18);
+    });
+
+    it('keeps a card within its twenty dice, the total still counted', async () => {
+      await store(inspired);
+      const missed = await attack(12);
+      const row = await prisma.combatEvent.findUniqueOrThrow({ where: { id: missed.id } });
+      const data = row.data as unknown as CombatEvent;
+      await prisma.combatEvent.update({ where: { id: missed.id }, data: { data: toJson({ ...data, roll: { ...data.roll!, dice: Array.from({ length: 20 }, () => ({ dice: '1d4', total: 1 })) } }) } });
+      await inspire();
+      const hit = await eventually(() => last(missed.id), (e) => e?.targets[0].outcome === 'hit');
+      expect([hit!.roll!.total, hit!.roll!.dice!.length]).toEqual([18, 20]);
+    });
   });
 
   describe('after a Shield', () => {
