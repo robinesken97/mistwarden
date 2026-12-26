@@ -232,6 +232,7 @@ export default function CharactersPage() {
 
   return (
     <PageFrame
+      rowsEnd
       icon={UserRound}
       title="My characters"
       subtitle="Manage your character library."

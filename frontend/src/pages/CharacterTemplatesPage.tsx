@@ -135,6 +135,7 @@ export default function CharacterTemplatesPage() {
 
   return (
     <PageFrame
+      rowsEnd
       icon={Copy}
       title="Character templates"
       subtitle="Starter sheets shared across this instance. Copy one, or publish your own."

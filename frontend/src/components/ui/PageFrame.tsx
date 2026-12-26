@@ -34,6 +34,8 @@ export interface PageFrameProps {
   headActions?: ReactNode;
   /** A tab band under the head (sheet-head/HeadTabs); the head then has no line of its own. */
   tabs?: ReactNode;
+  /** The page ends with a list's row: on the board its 12 px and 4 more, so the last ink stands 16 px from the edge. */
+  rowsEnd?: boolean;
   /** Only the board, over a page that stays in view: no top cards, no canvas. The caller's box places it; its head is a panel's. */
   floating?: boolean;
   children: ReactNode;
@@ -58,7 +60,7 @@ export function FrameTop({ name, logo, back, end, className }: Pick<PageFramePro
   );
 }
 
-export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, children }: PageFrameProps) {
+export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, rowsEnd, children }: PageFrameProps) {
   // A phone scrolls the whole board, a wider screen only what stands under its head.
   const board = useScrollMore<HTMLElement>(undefined, 'y');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y');
@@ -98,7 +100,8 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
         <div className="md:contents max-md:shrink-0 max-md:bg-linear-to-b max-md:from-canvas max-md:from-[calc(100%_-_1.5rem)] max-md:to-transparent max-md:pt-7 max-md:pb-6">
         <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && 'max-md:border-b max-md:border-hairline')} />
         {tabs}
-        <div ref={body.ref} data-page-scroll="" className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', scrollFade(body.more, { axis: 'y' }))}>
+        <div ref={body.ref} data-page-scroll=""
+          className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', rowsEnd && 'md:pb-1', scrollFade(body.more, { axis: 'y' }))}>
           {children}
         </div>
         </div>

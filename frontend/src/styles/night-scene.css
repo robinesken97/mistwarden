@@ -28,8 +28,8 @@
   --scene-horizon: color-mix(in srgb, rgb(var(--rgb-accent)) 4%, var(--scene-sky));
   --scene-farthest: color-mix(in srgb, rgb(var(--rgb-accent)) 9%, var(--scene-sky));
   --scene-far: color-mix(in srgb, rgb(var(--rgb-accent)) 16%, var(--scene-sky));
-  --scene-near: color-mix(in srgb, rgb(var(--rgb-accent)) 24%, var(--scene-sky));
-  --scene-tower: color-mix(in srgb, rgb(var(--rgb-accent)) 36%, var(--scene-sky));
+  --scene-near: color-mix(in srgb, rgb(var(--rgb-accent)) 18%, var(--scene-sky));
+  --scene-tower: color-mix(in srgb, rgb(var(--rgb-accent)) 28%, var(--scene-sky));
   --scene-moon: color-mix(in srgb, var(--scene-glow) 40%, #fff);
 }
 
@@ -47,6 +47,11 @@
   background: var(--scene-farthest);
   clip-path: polygon(0 46%, 11% 34%, 22% 44%, 37% 16%, 50% 38%, 63% 22%, 76% 40%, 90% 12%, 100% 28%, 100% 100%, 0 100%);
   opacity: 0.6;
+}
+
+/* Light mist is white, so the words at the foot keep their contrast. */
+[data-scheme='light'] .night-scene .scene-mist {
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.6), transparent);
 }
 
 /* The moon and its glow. */
@@ -213,6 +218,28 @@
   .night-scene-box .mist-2 {
     bottom: 8rem;
   }
+}
+
+/* On a phone the moon stands in the top corner, clear of a centred name. */
+@media (max-width: 767px) {
+  .night-scene:not(.night-scene-box > .night-scene) .scene-moon {
+    top: -1.5rem;
+    right: -1.5rem;
+    width: 10rem;
+    height: 10rem;
+  }
+
+  .night-scene:not(.night-scene-box > .night-scene) .scene-moon-core {
+    top: 1.5rem;
+    right: 1.5rem;
+    width: 4rem;
+    height: 4rem;
+  }
+}
+
+/* While a tile on the page draws the scene, the page's own has no second tower. */
+.night-scene:has(~ * .night-scene-box) :is(.scene-tower, .scene-window) {
+  display: none;
 }
 
 .lantern {
