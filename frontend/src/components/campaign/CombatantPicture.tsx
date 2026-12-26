@@ -34,7 +34,7 @@ export function combatantDown(entry: CombatantEntry): boolean {
 /** Behind a name in the order: "Down" at 0 hit points, the sheet's skull once dead. */
 export function DownMark({ entry, className }: { entry: CombatantEntry; className?: string }) {
   if (useCharacterDead(entry.characterId)) {
-    return <Tooltip content="Dead" tap><Skull role="img" aria-label="Dead" className="size-4 text-ink-muted" /></Tooltip>;
+    return <Tooltip content="Dead" tap><Skull role="img" aria-label="Dead" className="-my-[calc((1rem-1cap)/2)] block size-4 text-ink-muted" /></Tooltip>;
   }
   return combatantDown(entry) ? <span className={cn('text-sm font-semibold text-danger-ink', className)}>Down</span> : null;
 }
