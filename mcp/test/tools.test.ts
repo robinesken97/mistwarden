@@ -674,3 +674,51 @@ describe('next_turn and an open reaction card', () => {
     expect(h.sent(`POST /api/campaigns/${C}/initiative/next`).map((c) => c.body)).toEqual([undefined, { skipCards: true }]);
   });
 });
+
+describe('the grid on the picture', () => {
+  const PUT = `PUT /api/campaigns/${C}/maps/${MAP}`;
+  const route = { [PUT]: (b: Record<string, unknown> | undefined) => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, ...b } }) };
+  // Two neighbours of a row, 117.35 picture pixels apart.
+  const line = { campaignId: C, mapId: MAP, gridType: 'square', imageWidth: 4000, imageHeight: 3000, first: { x: 82.075, y: 70.375 }, second: { x: 1020.875, y: 70.375 }, cells: 8 };
+
+  it('align_grid sends the fields the app would', async () => {
+    const h = harness({ playerVisible: true }, route);
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const r = await h.call('align_grid', line);
+    expect(r.isError).toBe(false);
+    expect(h.sent(PUT)[0].body).toEqual({ gridType: 'square', gridSize: 117.35, gridOffsetX: 23.4, gridOffsetY: 11.7, width: 35, height: 26, pictureWidth: 4000, pictureHeight: 3000 });
+    expect(JSON.parse(r.text).offAxisDegrees).toBe(0);
+  });
+
+  it('align_grid keeps off the map the players see, and others\' maps', async () => {
+    const live = harness({}, route);
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    expect((await live.call('align_grid', line)).text).toMatch(/players currently see/);
+    const other = harness({ playerVisible: true });
+    const r = await other.call('align_grid', { ...line, mapId: TOKEN });
+    expect(r.isError).toBe(true);
+    expect(live.sent(PUT)).toEqual([]);
+  });
+
+  it('align_grid refuses a line off the grid with its angle, and one point twice', async () => {
+    const h = harness({ playerVisible: true }, route);
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const off = await h.call('align_grid', { ...line, second: { x: 1020.875, y: 220 } });
+    expect(off.text).toMatch(/9\.1 degrees off a line of cells of a square grid/);
+    expect((await h.call('align_grid', { ...line, second: line.first })).isError).toBe(true);
+    expect(h.sent(PUT)).toEqual([]);
+  });
+
+  it('update_map_settings takes decimals and both picture sides, or neither', async () => {
+    const h = harness({ playerVisible: true }, route);
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const set = { campaignId: C, mapId: MAP, gridSize: 117.35, pictureWidth: 4000, pictureHeight: 3000 };
+    expect(h.parsed('update_map_settings', set)).toEqual(set);
+    expect(JSON.parse((await h.call('update_map_settings', set)).text).pictureWidth).toBe(4000);
+    expect((await h.call('update_map_settings', { campaignId: C, mapId: MAP, pictureWidth: null, pictureHeight: null })).isError).toBe(false);
+    for (const half of [{ pictureWidth: 4000 }, { pictureWidth: 4000, pictureHeight: null }]) {
+      expect((await h.call('update_map_settings', { campaignId: C, mapId: MAP, ...half })).text).toMatch(/together/);
+    }
+    expect(h.sent(PUT)).toHaveLength(2);
+  });
+});

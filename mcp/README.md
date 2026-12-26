@@ -265,7 +265,11 @@ everyone: `gridColor`, `gridOpacity`, `gridLineWidth`, and `gridLinesHidden` for
 a picture that has its own grid, which `get_map` lists as `gridLook`;
 `get_map` and `list_maps` also give `pictureWidth` and `pictureHeight`, the
 picture's own size in map pixels once a grid was calibrated on it in the
-scene dialog, else null for a picture stretched across the frame), `delete_map`.
+scene dialog, else null for a picture stretched across the frame, and takes
+both, or `null` for both; `gridSize` may have decimals), `align_grid` (two cell
+centres on a picture with a printed grid and the number of cells between them
+set the grid type, size, offset and the picture's size, as the app's own
+alignment does; refused more than 5 degrees off a line of cells), `delete_map`.
 Tokens: `add_token`, `update_token` (also hit points, conditions, initiative,
 light, rotation, layer, display mode, picture, creature, character),
 `update_tokens` (batch), `delete_token`, `set_token_framing` (how a token

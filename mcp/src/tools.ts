@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { type Settings, writePrivateJson } from './config.ts';
-import { assertPlaceable, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, sizeOnMap, topRowOf } from './coords.ts';
+import { assertPlaceable, calibrate, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, sizeOnMap, topRowOf } from './coords.ts';
 import { readTextFile, searchFiles, walkFiles } from './files.ts';
 import {
   assertBackedUp, assertEditable, assertNewName, assertNotLive, assertPlayable, assertTableAction, assertUuid, GuardError, inMap, Manifest, resolveInRoot,
@@ -376,7 +376,9 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridOffsetY: z.number().finite().optional().describe('Moves the grid (and fog squares) down, in map pixels.'),
     width: z.number().int().min(1).max(500).optional().describe('Map width in squares.'),
     height: z.number().int().min(1).max(500).optional().describe('Map height in squares.'),
-    gridSize: z.number().int().min(10).max(500).optional().describe('Map pixels per square.'),
+    gridSize: z.number().min(10).max(500).optional().describe('Map pixels per square (may have decimals).'),
+    pictureWidth: z.number().min(1).max(250_000).nullable().optional().describe('The picture\'s own width on the map, in map pixels from the top-left, with pictureHeight (both or neither); null (both) stretches it over the frame.'),
+    pictureHeight: z.number().min(1).max(250_000).nullable().optional().describe('The picture\'s own height on the map, in map pixels; see pictureWidth.'),
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Grid colour for everyone, as #rrggbb (default #000000; #ffffff for white).'),
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
@@ -388,6 +390,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    // number, null and undefined each have their own typeof.
+    if (typeof changes.pictureWidth !== typeof changes.pictureHeight) throw new GuardError('Give pictureWidth and pictureHeight together: both numbers, or both null.');
     let nightImageUrl: string | null | undefined = nightPicturePath === null ? null : undefined;
     if (nightPicturePath) {
       const { file, bytes } = await readLocal(ctx, nightPicturePath);
@@ -398,10 +402,33 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { map } = await ctx.api.json<{ map: MapRow }>('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { ...changes, ...(nightImageUrl !== undefined ? { nightImageUrl } : {}) } });
     return {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square',
-      gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
+      gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0, pictureWidth: map.pictureWidth ?? null, pictureHeight: map.pictureHeight ?? null,
       lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled, snapTokens: map.snapTokens ?? true,
       gridLook: gridLookOf(map), folder: map.folder ?? null, pinned: map.pinnedAt != null, hasNightPicture: map.nightImageUrl != null,
     };
+  });
+
+  const picturePoint = (what: string) => z.object({ x: z.number().finite(), y: z.number().finite() }).describe(`${what}, in pixels of the picture (origin top-left).`);
+
+  tool('align_grid', `Fit a map's grid to the grid printed on its picture, as the app's own alignment does: give the centres of two cells on the picture, in a straight line of cells, and how many cells lie between them. Sets gridType, width, height, gridSize, the grid offset and the picture's own size; walls, lights, areas, tokens and fog follow the picture. The farther apart the two cells, the better the fit. Same guards as update_map_settings.`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    gridType: z.enum(['square', 'hexPointy', 'hexFlat']),
+    imageWidth: z.number().positive().describe('Width of the picture the two points are measured on, in its pixels (any copy of the map\'s picture; only ratios matter).'),
+    imageHeight: z.number().positive().describe('Its height.'),
+    first: picturePoint('Centre of one cell'),
+    second: picturePoint('Centre of another cell along the same row (or other line of cells)'),
+    cells: z.number().int().min(1).max(500).describe('Cells from the first centre to the second: neighbours are 1 apart.'),
+  }, async ({ campaignId, mapId, ...line }) => {
+    const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
+    assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
+    assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    const fit = calibrate(line);
+    if (!fit) throw new RangeError('The two points are the same: give the centres of two different cells.');
+    const { pitch, offAxis, ...fields } = fit;
+    // The app warns from 5 degrees on (map editor, grid alignment).
+    if (offAxis > 5) throw new RangeError(`The second point is ${Math.round(offAxis * 10) / 10} degrees off a line of cells of a ${line.gridType} grid: pick a cell straight along a row, or check gridType.`);
+    await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { gridType: line.gridType, ...fields } });
+    return { mapId, gridType: line.gridType, ...fields, pixelsPerCellOnPicture: Math.round(pitch * 100) / 100, offAxisDegrees: Math.round(offAxis * 10) / 10 };
   });
 
   const copyOptions = {
