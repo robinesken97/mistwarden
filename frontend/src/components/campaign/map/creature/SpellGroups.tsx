@@ -270,7 +270,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
 
   return (
     <>
-      <AreaRow name={title} area={placeable}>
+      <AreaRow area={placeable}>
         <SheetRow
           symbol={<SpellSymbol row={row} />} tone={linked ? ringOf(linked) : spellKind(row.spell) === 'plain' ? undefined : ringOf(row.spell)}
           mark={markOf(time)} title={title} parts={parts.length ? parts : undefined} dim={spent}

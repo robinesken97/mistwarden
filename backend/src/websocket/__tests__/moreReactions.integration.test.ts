@@ -932,7 +932,7 @@ describe('Deflect Missiles', () => {
     const [reaction] = last('gm', eventId!)!.targets[0].reactions!;
     const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: reaction.rollId } });
     expect(roll).toMatchObject({ expression: '1d10+8', purpose: 'Deflect Missiles', secret: false });
-    expect((roll.breakdown as { terms?: unknown }).terms).toEqual([{ label: 'Deflect Missiles (Dexterity)', amount: 3 }, { label: 'Deflect Missiles', amount: 5 }]);
+    expect((roll.breakdown as { terms?: unknown }).terms).toEqual([{ label: 'Dexterity', amount: 3, kind: 'ability', key: 'dexterity' }, { label: 'Deflect Missiles', amount: 5, kind: 'feature', key: 'class:monk' }]);
     expect(reaction).toMatchObject({ name: 'Deflect Missiles', damage: 'less', reduced: roll.result });
     const left = Math.max(0, 20 - roll.result);
     expect(last('gm', eventId!)?.targets[0].damage).toMatchObject({ amount: left, applied: true });

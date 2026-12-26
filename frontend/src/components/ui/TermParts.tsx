@@ -15,7 +15,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   ArrowLeftRight, ArrowRightFromLine, Asterisk, BowArrow, CirclePlus, Crosshair, Footprints, Heart, RedoDot, RefreshCcwDot,
-  Ruler, Shield, Sword, WandSparkles, Weight, type LucideIcon,
+  Ruler, ScrollText, Shield, Sparkles, Sword, WandSparkles, Weight, type LucideIcon,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import featherUrl from '@/assets/library-icons/choice-feather.svg?url';
@@ -101,7 +101,8 @@ function featurePicture(key: string | undefined): string | undefined {
 
 export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   const { kind, key, label } = term;
-  if (!kind) return null;
+  // A creature's own numbers: the symbol of its Block tab.
+  if (!kind) return label === 'Stat block' ? { lucide: ScrollText } : null;
   if (kind === 'ability') return key && ABILITIES.includes(key) ? { ability: key } : null;
   if (kind === 'skill') {
     const Icon = key && Object.prototype.hasOwnProperty.call(SKILL_ICONS, key) ? SKILL_ICONS[key] : undefined;
@@ -125,7 +126,7 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
     return own.damage ? { damage: own.damage } : own.icon ? { line: own.icon } : own.src ? { picture: own.src } : null;
   }
   if (kind === 'condition') return state ? { state } : { item: 'condition' };
-  if (kind === 'effect') return state ? { state } : null;
+  if (kind === 'effect') return state ? { state } : { lucide: Sparkles };
   const Icon = SOLO[kind];
   return Icon ? { lucide: Icon } : null;
 }

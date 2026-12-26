@@ -1,28 +1,23 @@
 // Added for Mistwarden on 2026-12-26.
-// A creature's row whose area can be placed on the map: Place area behind its "...", as a sheet's spell rows have it.
+// Place area on an opened row: a button of its own, as it is the only thing such a row has besides what stands on it.
 
-import { cloneElement, useId, type ReactElement } from 'react';
-import ScenesMenu from '@/components/campaign/ScenesMenu';
-import { RowMore, useRowMenu } from '@/components/campaign/panelList';
+import { cloneElement, type ReactElement } from 'react';
+import { Target } from 'lucide-react';
+import Tooltip from '@/components/ui/Tooltip';
 import { requestSpellArea, type SpellAoE } from '@/utils/spells';
-import type { SheetRowProps } from './SheetRow';
+import { SheetRowButton, type SheetRowProps } from './SheetRow';
 
-/** `area` null: the row as it is. */
-export default function AreaRow({ name, area, children }: { name: string; area: SpellAoE | null; children: ReactElement<SheetRowProps> }) {
-  const rows = useRowMenu(!!area);
-  const key = useId();
-  const menu = area ? rows.menu : null;
-  const dots = area && <RowMore name={name} menuKey={key} open={!!menu} onPress={rows.toggleMenu} />;
+export function PlaceAreaButton({ area, hint = 'Shows the area, spends nothing.' }: { area: SpellAoE; hint?: string }) {
   return (
-    <>
-      {area ? cloneElement(children, {
-        menuKey: key, rowProps: rows.handlers,
-        details: children.props.details && { ...children.props.details, actions: <div className="flex items-center gap-2">{children.props.details.actions}{dots}</div> },
-      }) : children}
-      {menu && area && (
-        <ScenesMenu key={`${menu.rect.left}:${menu.rect.top}`} label={`More for ${name}`} sheetTitle={name} asPanel opened={menu} align={menu.align} onClose={() => rows.setMenu(null)}
-          items={[{ kind: 'command', id: 'place-area', label: 'Place area', note: 'Shows the area, spends nothing.', run: () => requestSpellArea(area) }]} />
-      )}
-    </>
+    <Tooltip className="block! min-w-0 flex-1" side="bottom" content={hint}>
+      <SheetRowButton className="w-full px-2!" icon={Target} onClick={() => requestSpellArea(area)}>Place area</SheetRowButton>
+    </Tooltip>
   );
+}
+
+/** A creature's row with its area to place on the map; `area` null: the row as it is. */
+export default function AreaRow({ area, children }: { area: SpellAoE | null; children: ReactElement<SheetRowProps> }) {
+  const { details } = children.props;
+  if (!area || !details) return children;
+  return cloneElement(children, { details: { ...details, actions: <div className="flex items-center gap-2">{details.actions}<PlaceAreaButton area={area} /></div> } });
 }

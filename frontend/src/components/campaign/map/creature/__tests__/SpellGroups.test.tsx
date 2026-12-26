@@ -93,14 +93,13 @@ beforeEach(() => {
 });
 
 describe('a creature\'s spells in its block', () => {
-  it('places a spell\'s area from its "...", with the creature\'s save DC', async () => {
+  it('places a spell\'s area from a button, with the creature\'s save DC', async () => {
     map = 'c';
     show({ levels: [{ level: 5, spells: [{ name: 'cone of cold' }], slots: { max: 1, used: 0, left: 1 } }], perDay: [] });
     await press('Cone of Cold');
-    await press(/^More for Cone of Cold/);
     const placed = vi.fn();
     window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
-    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Place area/ })); });
+    await press('Place area');
     window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
     expect(placed.mock.calls[0]![0].detail).toMatchObject({ label: 'Cone of Cold', config: { shape: 'cone', sizeFt: 60 }, zone: { saveDc: 14 } });
   });

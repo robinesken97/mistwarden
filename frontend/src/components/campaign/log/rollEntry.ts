@@ -221,9 +221,12 @@ function subject(kind: RollKind | null, what: string, roll: Pick<DiceRolledEvent
     return { ring: symbol({ kind: 'damage', type: parts?.length === 1 ? parts[0].type ?? null : null }), name, second: word };
   }
   if (kind === 'check') {
-    const skill = findSkill(what);
-    const ability = abilityNamed(what);
-    return { ring: symbol(skill ? { kind: 'skill', name: skill.label } : ability ? { kind: 'ability', ability } : { kind: 'die', faces }), name, second: word };
+    // A check against a told DC ("Spell Scroll · DC 13", older rolls too): the DC stands in the second line, as a save's does.
+    const [, own = what, dc] = /^(.*?)(?: · DC (\d+))?$/.exec(what) ?? [];
+    const skill = findSkill(own);
+    const ability = abilityNamed(own);
+    const second: LogPart[] = dc ? [...word, { kind: 'save', dc: Number(dc), abilities: [] }] : word;
+    return { ring: symbol(skill ? { kind: 'skill', name: skill.label } : ability ? { kind: 'ability', ability } : { kind: 'die', faces }), name: { text: own }, second };
   }
   return { ring: symbol({ kind: 'die', faces }), name, second: word };
 }

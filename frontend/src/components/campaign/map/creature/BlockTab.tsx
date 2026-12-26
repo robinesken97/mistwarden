@@ -207,7 +207,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, runnin
       children: dice || extra ? <div className="pb-3">{dice}{extra}</div> : null,
     };
     return (
-      <AreaRow key={key} name={title} area={places ? actionAoE(title, item.description) : null}>
+      <AreaRow key={key} area={places ? actionAoE(title, item.description) : null}>
         {target && start ? <AimedRow {...row} start={start} aiming={target.aiming} /> : <SheetRow {...row} />}
       </AreaRow>
     );

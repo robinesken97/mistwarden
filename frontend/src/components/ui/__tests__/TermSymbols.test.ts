@@ -54,6 +54,9 @@ function everyTerm(): Array<[string, BreakdownTerm[]]> {
     // The names a roll's notes and the rolled extras go by.
     ['notes', rollNoteParts(SHEET, { kind: 'check', ability: 'dex', skill: 'stealth' }, mods).map((n) => n.term)],
     ['extras', ['Sneak Attack', 'Reliable Talent'].map((label): BreakdownTerm => ({ label, amount: 0, kind: 'feature', key: featureSourceOf(label) })).concat({ label: "Hunter's Mark", amount: 0, kind: 'spell' }, { label: 'Bless', amount: 0, kind: 'effect' })],
+    // A creature's own number, and an effect of the table's own the state list has no pictogram for.
+    ['stat block', [{ label: 'Stat block', amount: 5 }, { label: 'Lucky Coin', amount: 1, kind: 'effect' }]],
+    ['flat weapon damage', sheetDerivedAttacks({ ...SHEET, inventory: [{ name: 'Blowgun', quantity: 1, equipped: true }] } as never, [null]).flatMap((a) => a.damage.terms)],
   ];
 }
 

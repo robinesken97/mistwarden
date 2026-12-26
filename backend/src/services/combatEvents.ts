@@ -118,7 +118,7 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
-import { abilityTermOf, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
@@ -155,7 +155,7 @@ import { CombatEventSchema, CombatRequestSchema, EFFECT_DICE_MAX, type TurnField
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
-import { REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type ReactionMoment } from '../utils/rules/effects/model';
+import { REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionMoment } from '../utils/rules/effects/model';
 import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
@@ -3099,6 +3099,14 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   return { ok: true };
 }
 
+/** A reduction's parts for the log, each with a symbol: the ability's own, else the reacting feature's. */
+function reductionTerms(amount: Formula, data: unknown, name: string): BreakdownTerm[] {
+  return formulaTerms(amount, data, name).map((term) => {
+    if (term.label === 'Base') return term;
+    return term.label.startsWith(`${name} (`) ? abilityTermOf(term.label.slice(name.length + 2, -1), term.amount) : sourceTerm({ kind: 'feature', name }, term.amount);
+  });
+}
+
 /** Roll a reaction's own dice as who answered its card: an ordinary roll of the reactor's, secret for a creature no player controls and in a secret event. Null where it could not be rolled. */
 async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string; terms?: RollTerm[] }, floor?: Parameters<typeof rollForMember>[7], hidden = false) {
   const roller = actor ?? await gmRoller(campaignId);
@@ -3206,7 +3214,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     if (hook.do === 'halve') add(target, { damage: 'half' });
     else {
       const expression = hook.do === 'reduce' ? reactionDice(hook, sheet?.data) : null;
-      const terms = hook.do === 'reduce' && hook.amount !== undefined ? formulaTerms(hook.amount, sheet?.data, option.name) : undefined;
+      const terms = hook.do === 'reduce' && hook.amount !== undefined ? reductionTerms(hook.amount, sheet?.data, option.name) : undefined;
       const roll = expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name, terms }) : null;
       add(target, { damage: 'less', reduced: Math.max(0, roll?.result ?? 0), ...(roll && { rollId: roll.id }) });
     }
