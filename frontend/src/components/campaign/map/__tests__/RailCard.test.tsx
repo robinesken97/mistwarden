@@ -17,6 +17,10 @@ describe("RailCard's fade", () => {
     expect(bodyWith(16)).not.toContain('mask-image');
   });
 
+  it('keeps that room as its own padding over a foot, so no line of text can stand in it', () => {
+    expect(bodyWith(0).split(' ')).toEqual(expect.arrayContaining(['pb-u16', '-mb-u16']));
+  });
+
   it('fades where content is below', () => {
     expect(bodyWith(40)).toContain('mask-image');
   });
