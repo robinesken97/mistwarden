@@ -14,6 +14,7 @@ import { useStatBlockCards } from '../../statCardSlots';
 import BlockTab from '../BlockTab';
 import type { CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign } from '@/utils/spells';
 
 const block = {
   creatureType: 'Large humanoid (any race)', alignment: 'any alignment', challengeRating: '14', xp: 11500,
@@ -206,6 +207,27 @@ describe('the creature block', () => {
     ] } });
     for (const text of ['Bite (Bat or Vampire Form Only)', 'Howl (1/Day)', 'Recharge 5\u20136']) expect(card).toHaveTextContent(text);
     expect(card).not.toHaveTextContent('Fire Breath (Recharge');
+  });
+
+  it('places an action\'s area from the "..." of its opened row, beside a map only', () => {
+    const actions = [{ name: 'Fire Breath (Recharge 5-6)', description: 'Exhales fire in a 30-foot cone, 7 fire damage.' }, { name: 'Howl', description: 'Howls.' }];
+    const tree = (campaign: string | null) => (
+      <SpellAreaCampaign.Provider value={campaign}>
+        <BlockTab statBlock={{ ...block, actions, lairActions: [], regionalEffects: [] } as never} onRoll={onRoll} />
+      </SpellAreaCampaign.Provider>
+    );
+    const view = render(tree(null));
+    fireEvent.click(screen.getByRole('button', { name: /Fire Breath/ }));
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    view.rerender(tree('c'));
+    fireEvent.click(screen.getByRole('button', { name: /^More for Fire Breath/ }));
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Place area/ }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect(placed.mock.calls[0]![0].detail).toMatchObject({ config: { shape: 'cone', sizeFt: 30 }, element: 'fire' });
+    fireEvent.click(screen.getByRole('button', { name: 'Howl' }));
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
   });
 
   it('rolls a stored save and skill total, not the one the recorded proficiency derives', () => {

@@ -10,6 +10,7 @@ import { cancelTargets, pressTarget, sendTargets, useTargets } from '@/stores/ta
 import type { CreatureCasting, CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign } from '@/utils/spells';
 
 const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(async () => ({ ok: true })), emitEffectApply: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ const library = vi.hoisted(() => [
   { id: 'fb', name: 'Flame Blade', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: 'Self', attackType: 'melee', damage: '3d6 fire', concentration: true },
   { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
+vi.mock('@/hooks/queries', async (actual) => ({ ...await actual<object>(), useCampaignSpellsQuery: (id: string | null) => ({ data: id ? library : undefined }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
@@ -59,13 +61,17 @@ const first: Partial<CreatureCasting> = { levels: [casting.levels[0]!], perDay: 
 const stepSlot = vi.fn(async (_level: number, _step: number) => true);
 const stepSpell = vi.fn(async (_name: string, _step: number) => true);
 const onRoll = vi.fn();
+/** The campaign a placed area would go to: null without a map. */
+let map: string | null = null;
 function show(over: Partial<CreatureCasting> = {}, extra: Partial<CreatureParts> = {}) {
   const client = new QueryClient();
   const tree = (next: Partial<CreatureCasting>) => {
     const creature = { casting: [{ ...casting, ...next }], stepSlot, stepSpell, ...extra } as unknown as CreatureParts;
     return (
       <QueryClientProvider client={client}>
-        <ToastProvider><SpellGroups tokenId="mage" statBlock={block} creature={creature} onRoll={onRoll} /></ToastProvider>
+        <SpellAreaCampaign.Provider value={map}>
+          <ToastProvider><SpellGroups tokenId="mage" statBlock={block} creature={creature} onRoll={onRoll} /></ToastProvider>
+        </SpellAreaCampaign.Provider>
       </QueryClientProvider>
     );
   };
@@ -83,9 +89,22 @@ beforeEach(() => {
   useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)]);
   useTargets.setState({ choice: null, refusal: null, sent: {} });
   campaign.campaign.automation = {};
+  map = null;
 });
 
 describe('a creature\'s spells in its block', () => {
+  it('places a spell\'s area from its "...", with the creature\'s save DC', async () => {
+    map = 'c';
+    show({ levels: [{ level: 5, spells: [{ name: 'cone of cold' }], slots: { max: 1, used: 0, left: 1 } }], perDay: [] });
+    await press('Cone of Cold');
+    await press(/^More for Cone of Cold/);
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /Place area/ })); });
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect(placed.mock.calls[0]![0].detail).toMatchObject({ label: 'Cone of Cold', config: { shape: 'cone', sizeFt: 60 }, zone: { saveDc: 14 } });
+  });
+
   it('has a group per level with the slot dots, and a press on a dot spends or gives back', async () => {
     show();
     expect(screen.getByText('1st level')).toBeTruthy();
