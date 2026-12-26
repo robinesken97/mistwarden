@@ -174,6 +174,32 @@ describe('entering and leaving a zone', () => {
     expect(await rowsOf({ tokenId: goblin })).toEqual([]);
   });
 
+  const goblinAt = async (current: number) => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === goblin ? { ...t, hp: { current, max: 60, temp: 0 } } : t))) } });
+  };
+
+  it('gives a dead creature no new row', async () => {
+    await goblinAt(0);
+    const { x, y } = centre(15, 15);
+    expect((await place(gm, { effect: 'slowed', anchorX: x, anchorY: y })).ok).toBe(true);
+    expect(await rowsOf({ tokenId: goblin })).toEqual([]);
+  });
+
+  it('gives no condition to a creature its own damage killed', async () => {
+    await setMode('auto');
+    await goblinAt(1);
+    const { x, y } = centre(10, 10);
+    await place(gm, { effect: 'damage', label: 'Flame Ring', damage: '2d6', damageType: 'fire', saveAbility: 'dex', saveDc: 30, anchorX: x, anchorY: y });
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { condition: 'restrained' } });
+    const told = waitForEvent(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 10, 10);
+    await told;
+    await sleep(QUIET_MS);
+    expect(await goblinHp()).toBe(0);
+    expect((await rowsOf({ tokenId: goblin })).filter((r) => JSON.stringify(r.effect).includes('"restrained"'))).toEqual([]);
+  });
+
   it('refuses an area source in effect.apply', async () => {
     const effect = { name: 'Forged', source: { kind: 'area', name: 'Forged' }, modifiers: [] };
     expect(await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], effect })).toMatchObject({ ok: false });

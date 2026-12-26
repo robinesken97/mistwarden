@@ -462,7 +462,10 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     });
     const over = [...stale, ...lost];
     const count = over.length ? await endRows(tx, { id: { in: over.map((r) => r.id) } }, ended) : 0;
-    const entered = wanted.filter((w) => !haveKeys.has(`${w.areaId}|${targetKey(w)}`));
+    // A dead creature gets no new row; one it has stays until it leaves.
+    const added = wanted.filter((w) => !haveKeys.has(`${w.areaId}|${targetKey(w)}`));
+    const dead = await Promise.all(added.map((w) => isDead(campaignId, byId.get(w.via)!)));
+    const entered = added.filter((_w, i) => !dead[i]);
     const areaById = new Map(zones.map((a) => [a.id, a]));
     if (entered.length) {
       await tx.activeEffect.createMany({
@@ -787,6 +790,11 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     await tellGms(io, campaignId, { ...base, rolled: rolled.roll.result, amount, applied, ...partsTold(amounts), ...savedAs, ...(mode === 'suggest' && amount > 0 && { shareId: randomUUID() }) });
   } else if (condition || ability) {
     await tellGms(io, campaignId, { ...base, ...savedAs });
+  }
+  // What the damage just killed takes no condition: the token as it is now says so (a creature without a sheet keeps its hit points on it).
+  if (always || prone || gives) {
+    const map = await prisma.map.findUnique({ where: { id: area.mapId }, select: { tokens: true } });
+    if (await isDead(campaignId, readTokens(map?.tokens).find((t) => t.id === token.id) ?? token)) return;
   }
   if (always) await giveSurely(io, campaignId, { ...area, condition: always }, row, token, name, mode !== 'auto');
   // The check to get free is not for standing up.
