@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { aimAngle, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaSpec } from '../aoeGeometry';
-import { areasAnimate, drawAreas, overlayTickMs } from '../layers/drawAreas';
+import { areasAnimate, drawAreas, outlinesLeft, overlayTickMs } from '../layers/drawAreas';
 import { FX_FULL, FX_STILL } from '../layers/areaFx';
 import { areasChanged, createAreaFxCache } from '../layers/drawAreaFx';
 import { isTokenVisibleTo } from '../tokenHitTest';
@@ -243,6 +243,27 @@ describe('the area layer', () => {
     expect(made?.buf.width).toBe(0);
   });
 
+  it('fades an instant cast\'s outline over 0.3 s once it is gone, and drops it at once without motion', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const { ctx } = overlay();
+    const again = vi.fn();
+    const state = { areas: [area('fire', { id: 'cast:e1', spellId: 'f' })], frame: frame(), showGmOnly: false, now: null, motion: true, selectedId: null, highlighted: [], visible: null, again, cache: createAreaFxCache(), spells: new Map([['f', { name: 'Fireball', instant: true }]]) };
+    drawAreas(ctx, state, viewport);
+    again.mockClear();
+    drawAreas(ctx, { ...state, areas: [] }, viewport);
+    expect(again).toHaveBeenCalled();
+    clock.mockReturnValue(1290);
+    drawAreas(ctx, { ...state, areas: [] }, viewport);
+    expect(outlinesLeft(state.cache)).toBe(true);
+    clock.mockReturnValue(1310);
+    drawAreas(ctx, { ...state, areas: [] }, viewport);
+    expect(outlinesLeft(state.cache)).toBe(false);
+    drawAreas(ctx, { ...state, motion: false }, viewport);
+    drawAreas(ctx, { ...state, areas: [], motion: false }, viewport);
+    expect(outlinesLeft(state.cache)).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it('draws a plain template on a map without a grid size', () => {
     const { ctx, fills } = overlay();
     const state = { areas: [area('fire')], frame: frame({ gridSize: 0 }), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
@@ -303,6 +324,14 @@ describe('the area layer', () => {
     expect(draw({ ...shown, auras: false })).toEqual({ labels: ['Fog Cloud'], dots: 1 });
     expect(draw({ ...shown, zones: false, names: false })).toEqual({ labels: [], dots: 1 });
     expect(draw({ ...shown, dots: false }).dots).toBe(0);
+    // With the plates the dots wait, to stand over the template being aimed.
+    const { ctx, calls } = recordingContext(document.createElement('canvas'));
+    const plates: Array<() => void> = [];
+    drawAreas(ctx, { ...base, show: shown, dotTokens: [inside], plates }, viewport);
+    const dots = () => calls.filter((c) => c.method === 'arc' && c.args[2] === 6.25).length;
+    expect(dots()).toBe(0);
+    plates.forEach((plate) => plate());
+    expect(dots()).toBe(2);
   });
 
   it('ticks slowly for areas only when the budget made them still, and not at all for areas that do not move', () => {

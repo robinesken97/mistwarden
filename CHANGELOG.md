@@ -357,7 +357,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 ### Changed (how spell areas look on the map)
 - A spell area is its exact shape with one thin edge in the element's colour, its filling strongest at the edge and nearly clear in the middle, drawn under the tokens.
 - Web, Moonbeam, Darkness, Fog Cloud, Spirit Guardians, Wall of Fire, Entangle, Silence, Grease and Spike Growth have a look of their own. Darkness and Fog Cloud are opaque for players and see-through for the DM.
-- A spell or feature with an area, cast from a sheet or a stat block, shows its shape to everyone who can see its caster: it bursts once, stands as its outline, and leaves the map once its damage is applied or the cast is undone. A caster under the map's manual fog counts as one the players cannot see, in the log and on the save's card too. A template placed by hand stays until it is deleted.
+- A spell or feature with an area, cast from a sheet or a stat block, shows its shape to everyone who can see its caster: it bursts once, stands as its outline, and fades from the map once its damage is applied or the cast is undone. A caster under the map's manual fog counts as one the players cannot see, in the log and on the save's card too. A template placed by hand stays until it is deleted.
 - For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
 - The weather lies on the ground, under the tokens with their names and rings.

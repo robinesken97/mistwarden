@@ -342,6 +342,25 @@ function puddles(d: LookDraw) {
   }
 }
 
+/** Darkness: calm rings, each a shade lighter towards the edge (the approved picture), breathing slightly. */
+function bands(d: LookDraw) {
+  const { ctx, outline, rgb, t } = d;
+  const m = centreOf(outline), size = sizeOf(outline);
+  // The near-black core.
+  ctx.beginPath();
+  ctx.arc(m.x, m.y, size * (0.56 + 0.006 * Math.sin(t * 0.8)), 0, TAU);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  ctx.fill();
+  [[0.56, 0.025], [0.71, 0.035], [0.83, 0.04], [0.92, 0.065]].forEach(([at, a], i) => {
+    const r = size * (at + 0.006 * Math.sin(t * 0.8 - i));
+    traceArea(ctx, outline);
+    ctx.moveTo(m.x + r, m.y);
+    ctx.arc(m.x, m.y, r, 0, TAU);
+    ctx.fillStyle = withAlpha(rgb, a);
+    ctx.fill('evenodd');
+  });
+}
+
 /**
  * What a player is shown where nothing can be seen through: the ground painted over. Under the tokens,
  * so whatever the viewer is sent stands on it as before.
@@ -351,7 +370,8 @@ export function drawBlind(d: LookDraw, dark: boolean) {
     traceArea(d.ctx, d.outline);
     d.ctx.fillStyle = dark ? 'rgb(5, 3, 10)' : 'rgb(128, 134, 143)';
     d.ctx.fill();
-    puffs(d, dark ? '40 30 70' : '222 226 232', 50, dark ? 0.3 : 0.5, 0.95);
+    if (dark) bands(d);
+    else puffs(d, '222 226 232', 50, 0.5, 0.95);
   });
 }
 
@@ -362,10 +382,9 @@ export function drawGround(d: LookDraw) {
   if (look === 'darkness') {
     clipped(ctx, outline, () => {
       traceArea(ctx, outline);
-      ctx.fillStyle = 'rgba(6, 3, 14, 0.64)';
+      ctx.fillStyle = 'rgba(6, 3, 14, 0.72)';
       ctx.fill();
-      puffs(d, '0 0 0', 44, 0.45, 0.9);
-      drawRim(ctx, outline, rgb, cell, 0.7);
+      bands(d);
     });
     return;
   }

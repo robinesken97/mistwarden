@@ -105,6 +105,17 @@ describe('name plates', () => {
     expect(texts()).toEqual(['20 ft']);
   });
 
+  it('rings the creatures the aim would hit, names them and says which they are', () => {
+    const { ctx, calls } = recordingContext(document.createElement('canvas'));
+    const ringed = drawAoEOverlay(ctx, {
+      config: { shape: 'sphere', sizeFt: 20 }, anchor: null, hoverMapPx: { x: 500, y: 500 }, aimMapPx: null, hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance',
+      targets: [{ id: 'in', x: 500, y: 500, r: 25 }, { id: 'out', x: 1500, y: 500, r: 25 }],
+    }, viewport);
+    expect(ringed).toEqual(['in']);
+    // The dark ring, then the white one inside it: 6 px of white, 116.5 px across on a token of 50 at 2 px a unit.
+    expect(calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25 && (c.args[2] as number) < 40).map((c) => c.args[2])).toEqual([29, 30.25]);
+  });
+
   it('gives the aim\'s side to the area just placed, not to one that has its own', () => {
     const cache = createAreaFxCache();
     const { ctx } = recordingContext(document.createElement('canvas'));

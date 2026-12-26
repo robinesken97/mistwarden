@@ -129,6 +129,7 @@ export function areasAnimate(areas: readonly MapArea[], frame: AreaFrame, showGm
 
 /** A drawn token as its area dots read it: its centre and radius in map pixels, and its place and size on the grid (left out: by its centre). */
 export interface DotToken {
+  id?: string;
   x: number;
   y: number;
   r: number;
@@ -236,11 +237,13 @@ interface Kept {
   seen: Set<string>;
   /** The side each plate is on, by area id; 'aim' is the template being aimed. */
   sides: Map<string, PlateSide>;
+  /** The outlines of the instant casts drawn, by area id; `gone` once the area left the map and its outline fades. */
+  outlines: Map<string, { area: MapArea; outline: AreaOutline; rgb: string; gone?: number }>;
 }
 const keptBy = new WeakMap<AreaFxCache, Kept>();
 function keptFor(cache: AreaFxCache): Kept {
   let kept = keptBy.get(cache);
-  if (!kept) keptBy.set(cache, (kept = { buffer: null, bursts: new Map(), seen: new Set(), sides: new Map() }));
+  if (!kept) keptBy.set(cache, (kept = { buffer: null, bursts: new Map(), seen: new Set(), sides: new Map(), outlines: new Map() }));
   return kept;
 }
 export const plateSides = (cache: AreaFxCache) => keptFor(cache).sides;
@@ -314,6 +317,14 @@ export function onGround(ctx: CanvasRenderingContext2D, cache: AreaFxCache, unde
   g.restore();
   if (buffer) layDown(ctx, buffer, under, zoom);
 }
+
+/** How long an instant cast's outline takes to fade once its area is gone. */
+const FADE_MS = 300;
+
+/** Whether an outline still has to fade, or may have to: then the layer is drawn though no area is left. */
+export const outlinesLeft = (cache: AreaFxCache): boolean => (keptBy.get(cache)?.outlines.size ?? 0) > 0;
+/** Another map: what stood on the last one does not fade over this one. */
+export const forgetOutlines = (cache: AreaFxCache): void => keptBy.get(cache)?.outlines.clear();
 
 /** Every area this viewer is shown, oldest first, so the newest lies on top. */
 export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState, viewport: Viewport): void {
@@ -468,6 +479,27 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.restore();
   }
 
+  // An instant cast's outline does not blink away once its damage is dealt: it fades (reduced motion: it just goes).
+  for (const { area, path, spell, rgb } of entries) {
+    if (spell?.instant && area.id.startsWith('cast:')) kept.outlines.set(area.id, { area, outline: path.outline, rgb });
+  }
+  const held = new Set(state.areas.map((a) => a.id));
+  for (const [id, o] of kept.outlines) {
+    if (held.has(id)) continue;
+    o.gone ??= performance.now();
+    const left = (state.motion ?? state.now !== null) && o.area.animated ? 1 - (performance.now() - o.gone) / FADE_MS : 0;
+    if (left <= 0) {
+      kept.outlines.delete(id);
+      continue;
+    }
+    onGround(ctx, fx, state, zoom, (g) => {
+      g.globalAlpha = left;
+      drawEdge(g, o.outline, o.rgb, zoom, { dash: o.area.audience === 'GM' ? [6, 4] : undefined });
+      if (fogged(o.area)) state.fog!.punch(g);
+    });
+    state.again?.();
+  }
+
   // What hides sight, for a player: opaque and over everybody's tokens but their own. A picture, not a secret: the server
   // keeps back what they may not know (areaZones.ts seenBy, on a map with vision).
   const blinds = entries.filter((e) => e.blind);
@@ -545,7 +577,8 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   for (const map of [kept.bursts, kept.seen, kept.sides]) for (const id of [...map.keys()]) if (id !== 'aim' && !ids.has(id)) map.delete(id);
 
   // A dot per area a token stands in, at its top right (at most three), in the area's colour.
-  if (dotAreas.length > 0) {
+  // With the plates, after the template being aimed: a dot stands over every fill and lit square.
+  const dots = () => {
     ctx.save();
     for (const t of state.dotTokens ?? []) {
       const at = drawnAt(t);
@@ -568,6 +601,10 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       });
     }
     ctx.restore();
+  };
+  if (dotAreas.length > 0) {
+    if (state.plates) state.plates.unshift(dots);
+    else dots();
   }
 
   if (state.highlighted.length > 0) {
