@@ -55,3 +55,24 @@ describe("a caster's spell picker", () => {
     expect(screen.queryByRole('button', { name: 'Add Sleet Lance' })).toBeNull();
   });
 });
+
+// Mistwarden (2026-12-26, smoke test 5, N2): a line that names a kind of weapon takes a pick out of the library.
+describe('a line that names a kind of weapon', () => {
+  it('offers the weapons of the kind and keeps the pick', async () => {
+    api.listCampaignItems.mockResolvedValue([['Moth Blade', 'martial melee'], ['Sleet Bow', 'martial ranged'], ['Hush Club', 'simple melee']].map(([name, subtype]) => (
+      { ...EMPTY_STRUCTURE, id: name, name, source: 'custom', kind: 'weapon', subtype, rarity: null, requiresAttunement: false, costCp: 1, weightLb: 1, damage: '1d6 slashing', properties: [], armorClass: null, updatedAt: '1' })));
+    let state = emptyBuilderState();
+    function Lines() {
+      const [s, setS] = useState(state);
+      state = s;
+      const prog = { hitDie: 10, savingThrows: [], casterKind: 'none' as const, subclassLevel: 3, levels: [], startingEquipment: [['Any martial melee weapon', 'Mace']] };
+      return <EquipmentStep state={s} set={(patch) => setS((x) => ({ ...x, ...patch }))} campaignId={null} prog={prog} className="Fighter" background={undefined} />;
+    }
+    render(<QueryClientProvider client={new QueryClient()}><Lines /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Martial melee weapon' }));
+    expect(screen.queryByRole('option', { name: 'Sleet Bow' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Hush Club' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'Moth Blade' }));
+    expect(state.weaponPicks).toEqual({ '0:Any martial melee weapon': [expect.objectContaining({ name: 'Moth Blade', libraryItemId: 'Moth Blade', damage: '1d6 slashing' })] });
+  });
+});
