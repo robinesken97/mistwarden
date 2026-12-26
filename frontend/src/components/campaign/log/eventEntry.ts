@@ -11,7 +11,7 @@ import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type Comba
 import type { HitPart } from '@/utils/rules/effects/res';
 import { spellKind } from '@/utils/spellKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
-import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogState } from './model';
+import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRoller, LogRow, LogState } from './model';
 import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollLine, slotCaption } from './rollEntry';
 
 export interface LogViewer {
@@ -22,6 +22,8 @@ export interface LogViewer {
   controls: (token: Token) => boolean;
   /** The members who play, by user id. */
   players?: ReadonlySet<string>;
+  /** The play page: who pressed this roll, said in the head. The table says none. */
+  rolledBy?: (roll: DiceRolledEvent) => LogRoller | null;
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });

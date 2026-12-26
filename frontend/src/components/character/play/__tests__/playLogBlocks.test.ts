@@ -4,6 +4,8 @@ import type { LogBlock, LogGroup, LogRow, LogSystemLine } from '@/components/cam
 import type { DiceRolledEvent } from '@/types';
 import { lineText } from '@/utils/logLine';
 import { castText } from '@/utils/sheetMechanics';
+import { carriedGlyph, classSymbol, itemSymbol } from '@/utils/libraryRowContent';
+import { choiceSymbol } from '@/utils/optionIcons';
 import { playLogBlocks } from '../playLogBlocks';
 import { playLogItems } from '../playLogItems';
 import { PLAY_LOG_LIMIT, type PlayLogEntry } from '../usePlayRolls';
@@ -59,7 +61,7 @@ describe('playLogBlocks', () => {
       ['Rolled', 'a flock of birds'],
     ]);
     expect(all.map((r) => r.result && r.result.kind === 'figure' && [r.result.of, r.result.value])).toEqual([['total', 11], ['total', 3], ['heal', 7], ['heal', 7], ['total', 45]]);
-    expect(all[1].ring).toMatchObject({ symbol: { kind: 'die', faces: 4 } });
+    expect(all[1].ring).toMatchObject({ symbol: { kind: 'item', src: itemSymbol('').src } });
   });
 
   it('keeps a die whose total is not known, with no figure', () => {
@@ -67,14 +69,79 @@ describe('playLogBlocks', () => {
     expect(row).toMatchObject({ middle: { show: { kind: 'term', expression: '8d6' } }, result: null });
   });
 
-  it('says a line without a die as a system line, numbers marked for ink, a period at its end', () => {
-    const all = blocks([line(1, castText('Shield', { level: 1 })), line(2, lineText('regains', '5 HP', 'Blessed Healer')), { key: 'old', kind: 'line', text: 'Something older.', timestamp: at(3) }]);
+  it('says a line without a die that casts nothing as a system line, numbers marked for ink, a period at its end', () => {
+    const all = blocks([line(2, lineText('regains', '5 HP', 'Blessed Healer')), { key: 'old', kind: 'line', text: 'Something older.', timestamp: at(3) }]);
     expect(said(all).map((s) => [s.text, s.inkNumbers])).toEqual([
-      ['Mira casts Shield (1st level).', true],
       ['Mira regains 5 HP (Blessed Healer).', true],
       ['Something older.', true],
     ]);
     expect(rows(all)).toEqual([]);
+  });
+
+  it('draws a cast without a die as a row: the spell\'s symbol, "Cast", its level under the gem', () => {
+    const all = blocks([line(1, castText('Misty Step', { level: 2 })), line(2, castText('Detect Magic', 'ritual'))]);
+    expect(said(all)).toEqual([]);
+    expect(rows(all)).toEqual([
+      expect.objectContaining({ ring: expect.objectContaining({ symbol: { kind: 'spell', name: 'Misty Step' } }), name: { text: 'Misty Step' }, second: [{ kind: 'text', text: 'Cast' }], middle: { show: null, caption: { text: '2nd level', tone: 'muted', slot: true }, mode: null }, result: null, details: null }),
+      expect.objectContaining({ name: { text: 'Detect Magic' }, second: [{ kind: 'text', text: 'Cast' }, { kind: 'text', text: 'ritual, 10 minutes longer' }], middle: null }),
+    ]);
+  });
+
+  it('says damage that only repeats the total once: the figure with its symbol', () => {
+    const [row] = rows(blocks([line(1, lineText('uses', 'Overchannel', 'takes 9 necrotic damage', '2d12 = 9'))]));
+    expect(row.second).toEqual([{ kind: 'text', text: 'Used' }]);
+    expect(row.result).toMatchObject({ value: 9, of: 'damage', basis: 'rolled', types: [{ type: 'necrotic', amount: null }] });
+  });
+
+  it('gives a potion, a carried item, a class feature and a Hit Die their own symbols', () => {
+    const sheet = { inventory: [{ name: 'Wand of Sparks', kind: 'wand' }] } as never;
+    const all = rows(playLogBlocks(playLogItems([
+      line(1, lineText('drinks', 'Potion of Healing', 'healed 7', '2d4+2 = 7')),
+      line(2, lineText('uses', 'Wand of Sparks', '5 of 7 charges left', '1d4+1 = 3')),
+      line(3, lineText('uses', 'Overchannel', null, '2d12 = 9')),
+      line(4, lineText('uses', 'Second Wind', 'healed 7', '1d10+2 = 7')),
+      roll(5, '1d10+2', 8, { purpose: 'Spend a Hit Die (Paladin)', kind: 'hitdie', label: 'Paladin' }),
+      roll(6, '1d4+1', 4, { purpose: 'Wand of Sparks', kind: 'custom', label: 'Wand of Sparks' }),
+    ], {}, true), viewer, 'u1', new Map(), sheet));
+    expect(all.map((r) => r.ring.kind === 'symbol' && r.ring.symbol)).toEqual([
+      { kind: 'item', src: itemSymbol('potion').src },
+      { kind: 'item', src: carriedGlyph({ name: 'Wand of Sparks', kind: 'wand' }) },
+      { kind: 'item', src: choiceSymbol('wizard').src },
+      { kind: 'item', src: classSymbol({ name: 'fighter' }).src },
+      { kind: 'die', faces: 10, own: true },
+      { kind: 'item', src: carriedGlyph({ name: 'Wand of Sparks', kind: 'wand' }) },
+    ]);
+  });
+
+  it('gives a line between two rolls of a fight their round, not "Outside a fight"', () => {
+    const fight = { round: 2, turn: { tokenId: 't1', name: 'Mira' }, tokenId: 't1' };
+    const all = blocks([roll(1, '1d20', 5, { fight }), line(2, castText('Shield', { level: 1 })), roll(3, '1d20', 6, { fight })]);
+    expect(all.filter((b) => b.kind === 'round').map((b) => b.kind === 'round' && b.round)).toEqual([2]);
+    expect(groups(all)).toHaveLength(1);
+  });
+
+  const served = (n: number, expression: string, result: number, purpose: string, more: Partial<DiceRolledEvent> = {}) => {
+    const kind = / Healing /.test(purpose) ? 'heal' : 'damage';
+    return roll(n, expression, result, { purpose, kind, label: purpose.replace(/ (Damage|Healing)/, ''), ...more });
+  };
+
+  it('draws a cast\'s damage once where the server\'s roll and the sheet\'s line name the same cast: the server\'s', () => {
+    const all = rows(blocks([
+      served(1, '8d6', 27, 'Fireball Damage (3rd level, Careful Spell)'),
+      served(1, '1d8+3', 9, 'Fireball Healing (3rd level, 1d8+3)', { id: 'h' }),
+      line(1, castText('Fireball', { level: 3 }, '8d6 = 27 · heals 1d8+3 = 9', ['Careful Spell'])),
+    ].map((e, i) => (e.kind === 'roll' ? { ...e, key: `s${i}` } : e))));
+    expect(all.map((r) => r.key)).toEqual(['s0', 's1']);
+    expect(all[0].second.map((p) => p.kind === 'text' && p.text)).toContain('Careful Spell');
+  });
+
+  it('keeps both where the line and the roll cannot be told to belong together', () => {
+    expect(rows(blocks([served(1, '8d6', 26, 'Fireball Damage (3rd level)'), line(1, castText('Fireball', { level: 3 }, '8d6 = 27'))]))).toHaveLength(2);
+    expect(rows(blocks([served(1, '8d6', 27, 'Fireball Damage (4th level)'), line(1, castText('Fireball', { level: 3 }, '8d6 = 27'))]))).toHaveLength(2);
+    expect(rows(blocks([served(1, '8d6', 27, 'Fireball Damage (3rd level)', { characterName: 'Brann' }), line(1, castText('Fireball', { level: 3 }, '8d6 = 27'))]))).toHaveLength(2);
+    expect(rows(blocks([served(1, '8d6', 27, 'Fireball Damage (3rd level)'), line(9, castText('Fireball', { level: 3 }, '8d6 = 27'))]))).toHaveLength(2);
+    // Two casts, one server roll: the second line keeps its row.
+    expect(rows(blocks([served(1, '8d6', 27, 'Fireball Damage (3rd level)'), line(1, castText('Fireball', { level: 3 }, '8d6 = 27')), line(1, castText('Fireball', { level: 3 }, '8d6 = 27'))].map((e, i) => ({ ...e, key: `k${i}` }))))).toHaveLength(2);
   });
 
   it('keeps names that hold "=" or a middle dot whole', () => {

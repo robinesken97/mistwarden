@@ -57,7 +57,7 @@ const PLAY_TYPES: PlayLogEntry[] = [
 const line = (n: number, minutes: number, text: string): PlayLogEntry => ({ key: `k${n}`, kind: 'line', who: 'Tamsin', text: `Tamsin ${text}`, timestamp: ago(minutes) });
 const PLAY_KINDS: PlayLogEntry[] = [
   roll(1, 12, 'Tamsin', 'Perception Check', '1d20+3', [die(20, [14]), { type: 'modifier', value: 3 }], 17, { kind: 'check', label: 'Perception' }),
-  roll(2, 11, 'Tamsin', 'Spend a Hit Die (Paladin)', '1d10+2', [die(10, [6]), { type: 'modifier', value: 2 }], 8, { kind: 'custom', label: 'Spend a Hit Die (Paladin)' }),
+  roll(2, 11, 'Tamsin', 'Spend a Hit Die (Paladin)', '1d10+2', [die(10, [6]), { type: 'modifier', value: 2 }], 8, { kind: 'hitdie', label: 'Paladin' }),
   line(1, 9, lineText('casts', 'Fireball', '3rd level', '8d6 = 27')),
   line(2, 8, lineText('casts', 'Shield', '1st level')),
   line(3, 6, lineText('casts', 'Cure Wounds', '1st level', 'heals 1d8+3 = 9')),

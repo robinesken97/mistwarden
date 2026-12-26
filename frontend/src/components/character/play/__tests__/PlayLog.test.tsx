@@ -9,7 +9,8 @@ import { PlayLog } from '../PlayLog';
 import { lineText } from '@/utils/logLine';
 import { rollDice } from '@/utils/dice-parser';
 import { castText } from '@/utils/sheetMechanics';
-import type { DiceRolledEvent } from '@/types';
+import { CampaignRole, type DiceRolledEvent } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { PlayLogEntry } from '../usePlayRolls';
 
 beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: () => undefined, configurable: true }); });
@@ -63,9 +64,11 @@ it('reads the sheet\'s own cast lines: a level alone is the slot, any other fill
     line('c3', castText('Hellish Rebuke', { source: 'Infernal Legacy', level: 2 })),
   ]);
   expect(entry(log, 'c0')).toHaveTextContent('4th level');
-  // A cast without dice is a system line: the words as written.
-  expect(log).toHaveTextContent('Tamsin casts Detect Magic (ritual, 10 minutes longer).');
-  expect(log).toHaveTextContent('Tamsin casts Hellish Rebuke (2nd level, Infernal Legacy).');
+  // A cast without dice is a row too (log-a6's Misty Step): the name, "Cast" and what else the line says.
+  expect(nameOf(entry(log, 'c2'))).toBe('Detect Magic');
+  expect(entry(log, 'c2')).toHaveTextContent('ritual, 10 minutes longer');
+  expect(entry(log, 'c3')).toHaveTextContent('2nd level');
+  expect(entry(log, 'c3')).toHaveTextContent('Infernal Legacy');
 });
 
 it('keeps a line without a roll as a system line, with no total', async () => {
@@ -111,6 +114,21 @@ it.each([
   ['the viewer\'s own roll without a creature', { characterName: null }],
 ])('puts no name before %s on the closed bar', (_what, given) => {
   expect(bar(given).textContent).toBe('Roll logInitiative17');
+});
+
+it('names who rolled, muted and short, when it is not the sheet\'s owner, and only then', async () => {
+  const by = (key: string, given: Partial<DiceRolledEvent>): PlayLogEntry => ({ key, kind: 'roll', roll: { ...roll, id: key, ...given } });
+  render(<PlayLog entries={[by('o', { userId: 'tomas', userName: 'Tomas', characterName: 'Brann' }), by('d', { userId: 'dm', userName: 'Arlo' }), by('m', {})]} userId="me" viewerIsGm ownerId="me" gmUserIds={new Set(['dm'])} where="Here." />);
+  await userEvent.click(screen.getByRole('button', { name: /roll log/i }));
+  const log = screen.getByRole('log');
+  const head = (key: string) => entry(log, key).closest('[data-log-group]')!.querySelector('header')!;
+  expect(head('o').querySelector('[data-log-by]')).toHaveTextContent(/^Tomas$/);
+  expect(head('o')).toHaveTextContent('(rolled by Tomas)');
+  expect(head('d').querySelector('[data-log-by]')).toHaveTextContent(new RegExp(`^${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}$`));
+  expect(head('d')).not.toHaveTextContent('Arlo');
+  expect(head('m').querySelector('[data-log-by]')).toBeNull();
+  expect(head('m')).toHaveTextContent('(you rolled)');
+  expect(head('m')).not.toHaveTextContent('Ilse');
 });
 
 it('says the shared empty line before anything is rolled, and clears only a log that has something', async () => {

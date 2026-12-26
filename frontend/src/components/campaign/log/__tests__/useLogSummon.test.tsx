@@ -8,6 +8,7 @@ import { markSummonPlaced, usePlacedSummons } from '@/stores/summonStore';
 import { PLACE_CREATURES_EVENT, type SummonCast } from '@/utils/summoning';
 import LogStream from '../LogStream';
 import type { LogBlock } from '../model';
+import { sheetBlocks } from '../sheetLines';
 import { openSummons, useLogSummon } from '../useLogSummon';
 
 const campaign = {
@@ -40,6 +41,14 @@ const buttons = () => screen.queryAllByRole('button', { name: 'Place creatures' 
 describe('Place creatures in the log', () => {
   it('asks the map for the cast', () => {
     render(<Log blocks={[line('a', CAST)]} />);
+    fireEvent.click(buttons()[0]);
+    expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'a' });
+  });
+
+  it('asks under a cast\'s row too, where the line is drawn as one (sheetLines.ts)', () => {
+    const blocks = sheetBlocks([{ kind: 'line', key: 'a', who: 'Maren', text: CAST, at: '2026-12-25T18:00:00.000Z', userId: 'p1' }], { isGm: true, lookup: () => null, controls: () => true });
+    expect(blocks.map((b) => b.kind)).toEqual(['group']);
+    render(<Log blocks={blocks} />);
     fireEvent.click(buttons()[0]);
     expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'a' });
   });

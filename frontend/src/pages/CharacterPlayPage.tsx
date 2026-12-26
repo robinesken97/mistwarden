@@ -10,7 +10,7 @@
 // ============================================
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -118,6 +118,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
 
   const campaignId = character.campaignId ?? null;
   const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === me.id)?.role) : undefined;
+  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
   const membership = role ? ({ role } as CampaignMembership) : undefined;
   const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
   const joined = ws?.status === 'connected';
@@ -203,7 +204,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       <FrameTop className="relative z-20" name={phone ? null : 'Characters'} back={{ label: 'Characters', onClick: () => navigate('/characters') }}
         end={
           <div className="min-w-0 flex-1 sm:relative sm:max-w-96">
-            <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
+            <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} sheet={data} ownerId={character.userId} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
           </div>
         } />
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>

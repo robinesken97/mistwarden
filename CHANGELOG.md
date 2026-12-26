@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (sheet, spells, items, print)
 - A character's own page (no campaign) shows its rolls and casts in the same log as the table.
+- In the log a spell cast without a die is a row with its slot level, potions, items, class features and Hit Dice carry their own symbols, and a long dice formula wraps between its terms.
 - The roll menu, the contest card, saved rolls and the opened item show their facts with symbols: no pills, the price with its coin, a real minus on the creature block.
 - On a phone the print preview shows the whole page instead of cutting it off.
 - A picker without a search field stands closer under its head and over its buttons.

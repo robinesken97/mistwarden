@@ -12,14 +12,15 @@ import type { DiceRolledEvent } from '@/types';
 import { rowCreature, type MergedLogItem } from '@/utils/combatEventRows';
 import { rollKindLabel } from '@/utils/rollKinds';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import type { LogBlock, LogEntry, LogGroup, LogName, LogRoundHead, LogSaid, LogSum } from './model';
+import type { LogBlock, LogEntry, LogGroup, LogName, LogRoller, LogRoundHead, LogSaid, LogSum } from './model';
 import { eventEntry, nameOf, ringOf, rollName, type LogViewer } from './eventEntry';
 import { rollEntry } from './rollEntry';
 
 /** Whose an entry is, or a head: `tokenId` null where the viewer is not told. `userId`: who rolled it, where a roll says whose it is. */
-interface Subject { name: LogName; tokenId: string | null; userId?: string | null }
+interface Subject { name: LogName; tokenId: string | null; userId?: string | null; roller?: LogRoller | null }
 
-const rollSubject = (roll: DiceRolledEvent): Subject => ({
+const rollSubject = (roll: DiceRolledEvent, viewer: LogViewer): Subject => ({
+  roller: viewer.rolledBy?.(roll),
   name: rollName(roll),
   tokenId: roll.fight?.tokenId ?? null,
   userId: roll.userId,
@@ -136,13 +137,16 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     }
 
     const actor = item.kind === 'event' && item.event.actor ? rowCreature(item.event.actor) : null;
-    const subject: Subject | null = item.kind === 'roll' ? rollSubject(item.roll) : actor && { name: nameOf(actor), tokenId: actor.tokenId };
+    const subject: Subject | null = item.kind === 'roll' ? rollSubject(item.roll, viewer) : actor && { name: nameOf(actor), tokenId: actor.tokenId };
     const sentTurn = item.kind === 'event' ? item.event.turn : item.roll.fight?.turn;
     const turn = sentTurn && 'tokenId' in sentTurn ? sentTurn : null;
-    const by: Subject | null = turn ? { name: nameOf({ name: turn.name, realName: turn.realName ?? null }), tokenId: turn.tokenId } : subject;
+    const whose: Subject | null = turn ? { name: nameOf({ name: turn.name, realName: turn.realName ?? null }), tokenId: turn.tokenId } : subject;
+    // Under another's turn its head names no one for this roll.
+    const by = whose && turn ? { ...whose, roller: subject && same(subject, whose) ? subject.roller : null } : whose;
     // A creature that has been shown since gets a head of its own, so that nothing open stands under "(hidden)".
     const stays = open !== null && (turn?.tokenId ?? null) === openTurn && (by && open.subject ? same(by, open.subject) : by === open.subject)
-      && (turn !== null || sameStretch(lastAt, Date.parse(at)));
+      // Another's press gets a head that names them.
+      && by?.roller?.shown === open.subject?.roller?.shown && (turn !== null || sameStretch(lastAt, Date.parse(at)));
     // The damage that hangs on an attack is part of its entry, for the next one's gap too.
     const hung = (item.kind === 'roll' && item.roll.id && damageOf.get(item.roll.id)) || [];
     lastAt = Math.max(Date.parse(at), ...hung.map((d) => Date.parse(d.roll.timestamp)));
@@ -162,7 +166,7 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
       ? [{ entry: eventEntry(item.key, item.event, item.rolls, viewer), subject, lacks: lacksAmount(item.event, viewer) }]
       : [
         { entry: rollEntry(item.key, item.roll, hung[0]?.roll), subject, lacks: hung.length > 0 || rolledAlone(item.roll) },
-        ...hung.slice(1).map((d) => ({ entry: rollEntry(d.key, d.roll), subject: rollSubject(d.roll), lacks: true })),
+        ...hung.slice(1).map((d) => ({ entry: rollEntry(d.key, d.roll), subject: rollSubject(d.roll, viewer), lacks: true })),
       ];
     for (const l of made) {
       // Whose it is, where the head names someone else.
@@ -185,7 +189,7 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     const found = ringOf(subject.tokenId, viewer);
     // Outside a fight a roll names no token: a player's still wears their ring.
     const ring = found.kind === 'creature' && !found.token && subject.userId && viewer.players?.has(subject.userId) ? { ...found, player: true as const } : found;
-    group.head = { name: subject.name, ring, at, dmOnly, ...(dmOnly && !viewer.isGm && { own: true }), sum: sumOf(all, dmOnly) };
+    group.head = { name: subject.name, ring, at, dmOnly, ...(dmOnly && !viewer.isGm && { own: true }), ...(subject.roller && { by: subject.roller }), sum: sumOf(all, dmOnly) };
   }
   return blocks;
 }

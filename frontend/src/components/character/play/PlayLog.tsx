@@ -20,7 +20,8 @@ import { TABLE_CARD } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 import { KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
 import { logParts } from '@/utils/logLine';
-import type { DiceRolledEvent } from '@/types';
+import { CampaignRole, type DiceRolledEvent } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { playLogBlocks } from './playLogBlocks';
 import { playLogItems } from './playLogItems';
 import type { PlayLogEntry } from './usePlayRolls';
@@ -34,6 +35,12 @@ interface PlayLogProps {
   userId: string;
   /** The sheet's name: the closed bar names the creature or person of a roll that is not its own. */
   sheetName?: string;
+  /** The sheet as it stands: a row's own symbol comes from it. */
+  sheet?: Parameters<typeof playLogBlocks>[4];
+  /** Whose the sheet is: another who rolled is named in the head; none without one. */
+  ownerId?: string | null;
+  /** Users who are GMs of the campaign: "DM" names them. */
+  gmUserIds?: ReadonlySet<string>;
   /** Says where the rolls go: the campaign's table, or this page alone. */
   where: string;
   /** The last change that could not be saved: said here, since the bar stays in view while the sheet scrolls. */
@@ -87,15 +94,24 @@ const NO_EVENTS = {};
 const nothing = () => undefined;
 const loaded = async () => {};
 
-export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userId, sheetName, where, problem, onClear, defaultOpen }: PlayLogProps) {
+export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userId, sheetName, sheet, ownerId, gmUserIds, where, problem, onClear, defaultOpen }: PlayLogProps) {
   const [open, setOpen] = useState(false);
   const items = useMemo(() => playLogItems(entries, events, viewerIsGm), [entries, events, viewerIsGm]);
   // A group keeps its key while the oldest entries drop off.
   const kept = useRef(new Map<string, string>());
-  const blocks = useMemo(
-    () => playLogBlocks(items, { isGm: viewerIsGm, lookup: () => null, controls: () => true, players: new Set([userId]) }, userId, kept.current),
-    [items, viewerIsGm, userId],
-  );
+  const blocks = useMemo(() => {
+    const rolledBy = (roll: DiceRolledEvent) => {
+      if (!ownerId || !roll.userId) return null;
+      const gm = gmUserIds?.has(roll.userId);
+      const name = roll.userName ?? 'a deleted account';
+      return {
+        // A plain roll already heads with the person's name.
+        shown: roll.userId === ownerId ? null : gm ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : roll.characterName ? name : null,
+        said: roll.userId === userId ? '(you rolled)' : gm ? '(DM rolled)' : `(rolled by ${name})`,
+      };
+    };
+    return playLogBlocks(items, { isGm: viewerIsGm, lookup: () => null, controls: () => true, players: new Set([userId]), rolledBy }, userId, kept.current, sheet);
+  }, [items, viewerIsGm, userId, ownerId, gmUserIds, sheet]);
   const newest = items[items.length - 1];
   // Whose the newest roll is, as this reader is sent it (the log's head): its creature, or another person's name for a plain roll.
   const subject = newest?.kind === 'roll'

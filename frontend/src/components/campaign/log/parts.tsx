@@ -111,10 +111,10 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   }
   const { symbol } = ring;
   const colour = KIND_RING[ring.tone];
-  if (symbol.kind === 'spell' || symbol.kind === 'weapon') {
+  if (symbol.kind === 'spell' || symbol.kind === 'weapon' || symbol.kind === 'item') {
     // A creature's own attack (Bite, Tail) has its own drawing, as on the sheet.
     const own = symbol.kind === 'weapon' ? creatureGlyph(symbol.name) : undefined;
-    const spec = symbol.kind === 'spell' ? spellSymbol({ name: symbol.name }) : { ...itemSymbol('weapon'), ...(own && { src: own }) };
+    const spec = symbol.kind === 'spell' ? spellSymbol({ name: symbol.name }) : symbol.kind === 'item' ? { src: symbol.src } : { ...itemSymbol('weapon'), ...(own && { src: own }) };
     return <span aria-hidden="true" className="flex"><SymbolDisc {...spec} ring={colour} fill="transparent" glyph={INK} inset className={cn(className, !head && DISC_SVG)}>{glyphOf(spec, head ? 'size-4' : GLYPH_PX)}</SymbolDisc></span>;
   }
   const ability = symbol.kind === 'ability' ? symbol.ability
@@ -130,6 +130,8 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
           ? <AbilityIcon ability={fullAbility(ability)} size={head ? 14 : 24} className={head ? undefined : '@max-[23.125rem]/log:size-5!'} />
           : symbol.kind === 'damage' && symbol.type
             ? <DamageTypeIcon type={symbol.type} size={head ? 14 : 24} />
+            : symbol.kind === 'die' && symbol.own && symbol.faces !== null
+            ? <DieIcon face={symbol.faces as DieFace} size={head ? 14 : 24} />
             : <Icon strokeWidth={1.6} className={iconClass} />}
       </SymbolDisc>
     </span>
@@ -138,6 +140,7 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
 
 /** What a roll is, as a bare 18 px symbol before its name in a menu: the drawings of LogRing without their ring. A die is its own drawing. */
 export function RollSymbol({ symbol }: { symbol: LogSymbol }) {
+  if (symbol.kind === 'item') return <SymbolGlyph src={symbol.src} className="size-4.5" />;
   if (symbol.kind === 'spell') return <SymbolGlyph src={spellSymbol({ name: symbol.name }).src!} className="size-4.5" />;
   if (symbol.kind === 'weapon') return <SymbolGlyph src={creatureGlyph(symbol.name) ?? itemSymbol('weapon', { name: symbol.name }).src} className="size-4.5" />;
   if (symbol.kind === 'damage' && symbol.type) return <DamageTypeIcon type={symbol.type} size={18} />;
