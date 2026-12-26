@@ -141,7 +141,6 @@ import { formOfToken } from '../utils/creatureState';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
-import { dieChoices } from '../utils/rules/effects/dice';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
@@ -1462,8 +1461,8 @@ async function resolveAttack(
   if (result.critical && !attackResult(event.roll, ac, critMin).critical) target.automatic = byState;
   // Asked for and not found, on a hit that is no critical: the GMs are told, for theirs to grant by hand.
   else if (request.autoCrit && result.outcome === 'hit' && !result.critical) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
-  // A miss its attacker can still turn into a hit keeps what it would deal (missToHit).
-  const mayHit = target.outcome === 'miss' && !!actorSheet && dieChoices(actorSheet.data, 'attack').some((c) => c.action.do === 'hit' && !c.problem);
+  // A miss its attacker may still turn into a hit keeps what it would deal (missToHit; dieOnAttack, whose die may be given after this).
+  const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
     const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true);
@@ -3161,23 +3160,52 @@ export async function missToHit<T extends { ok: boolean }>(io: Server, member: C
     if (event.targets[0]?.outcome !== 'miss' || (event.stage !== 'resolved' && event.stage !== 'applied')) return refuse(NOT_MISSED);
     const spent = await spend();
     if (!spent.ok) return spent;
-    const { missed, missedDown } = event;
-    const [target] = event.targets;
-    target.outcome = 'hit';
-    delete event.missed;
-    delete event.missedDown;
-    if (member.role !== 'GM') event.byPlayer = true;
-    if (missed) {
-      event.hit = missed;
-      const problem = await damageWaitingHit(io, member, event);
-      if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId, problem });
-      if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'damage'))) return spent;
-    } else if (event.damage) {
-      const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
-      if (token) await redamage(campaignId, event, target, token, partsAfterReactions(event.damage.parts, target.reactions), missedDown === true);
-    }
-    await settleHit(io, campaignId, event);
+    await turnToHit(io, member, event);
     return spent;
+  });
+}
+
+/** A missed attack made a hit, under oneAtATime(event.id): what waited on it goes on as after any hit. */
+async function turnToHit(io: Server, member: CombatMember, event: CombatEvent): Promise<void> {
+  const { campaignId } = member;
+  const { missed, missedDown } = event;
+  const [target] = event.targets;
+  target.outcome = 'hit';
+  delete event.missed;
+  delete event.missedDown;
+  if (member.role !== 'GM') event.byPlayer = true;
+  if (missed) {
+    event.hit = missed;
+    const problem = await damageWaitingHit(io, member, event);
+    if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId: event.id, problem });
+    if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'damage'))) return;
+  } else if (event.damage) {
+    const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
+    if (token) await redamage(campaignId, event, target, token, partsAfterReactions(event.damage.parts, target.reactions), missedDown === true);
+  }
+  await settleHit(io, campaignId, event);
+}
+
+/**
+ * A die a sheet was given, rolled alone for this attack (Bardic Inspiration; services/dice.ts): it counts on the attack's card,
+ * and turns a miss it lifts to the Armor Class into a hit. A natural 1 stays a miss. A secret die adds nothing to a public card,
+ * whose total would show it.
+ */
+export async function dieOnAttack(io: Server, member: CombatMember, eventId: string, characterId: string, die: Omit<CombatRollDice, 'from'>, secret: boolean): Promise<void> {
+  const { campaignId } = member;
+  await oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
+    if (!event?.roll || actor?.characterId !== characterId || event.kind !== 'attack' || (secret && !event.secret)) return;
+    const [target] = event.targets;
+    const missed = target?.outcome === 'miss';
+    // shortcut: a miss that still waits on a reaction keeps its total; hold the die on the event once that happens at a table.
+    if (missed && event.stage !== 'resolved' && event.stage !== 'applied') return;
+    event.roll.total += die.total;
+    event.roll.dice = [...(event.roll.dice ?? []), { ...die, from: 'sheet' }];
+    if (missed && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
+    await storeEvent(campaignId, event);
+    await sendCombatEvent(io, campaignId, event);
   });
 }
 export const NOT_MISSED = 'That attack did not miss';

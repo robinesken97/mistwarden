@@ -396,6 +396,40 @@ describe('Stroke of Luck', () => {
     expect(await used()).toBe(0);
   });
 
+  describe('with a die rolled alone', () => {
+    const inspired = { ...sheet('Rogue', 3), grantedDice: [{ die: 6, from: 'Lio', featureName: 'Bardic Inspiration', on: ['attack'] }] };
+    const inspire = async (secret = false) => {
+      jest.spyOn(Math, 'random').mockReturnValue(0.99);
+      const answer = await call(player, 'dice.roll', { expression: '1d6', kind: 'attack', purpose: 'Rapier Attack', characterId: heroId, ...(secret && { secret: true }), grantedDie: { characterId: heroId, index: 0, die: 6, from: 'Lio', featureName: 'Bardic Inspiration', alone: true } });
+      jest.restoreAllMocks();
+      expect(answer).toMatchObject({ ok: true });
+    };
+
+    it("counts on the attack's card, and turns a miss it lifts to the Armor Class into a hit with its damage", async () => {
+      await store(inspired);
+      const missed = await attack(12);
+      expect(missed.targets[0]).toMatchObject({ outcome: 'miss' });
+      await inspire();
+      const hit = (await eventually(() => last(missed.id), (e) => !!e?.damage))!;
+      expect(hit.roll).toMatchObject({ total: 18, dice: [{ name: 'Bardic Inspiration', dice: '1d6', total: 6 }] });
+      expect(hit.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 7 } });
+    });
+
+    it('adds to the total of a miss it does not save, and leaves a public card alone where the die is secret', async () => {
+      await store(inspired);
+      const missed = await attack(5);
+      await inspire();
+      const added = await eventually(() => last(missed.id), (e) => e?.roll?.total === 11);
+      expect(added!.targets[0].outcome).toBe('miss');
+
+      await store(inspired);
+      const next = await attack(12);
+      await inspire(true);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(last(next.id)).toMatchObject({ roll: { total: 12 }, targets: [{ outcome: 'miss' }] });
+    });
+  });
+
   describe('after a Shield', () => {
     const mage = sheet('Wizard', 5, { acMode: 'manual', armorClass: 12, spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } });
     /** The rogue hits AC 12 with a 14 for 7, and the DM takes the friend's Shield. */
