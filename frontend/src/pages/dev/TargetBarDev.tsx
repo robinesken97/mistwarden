@@ -84,7 +84,7 @@ const PC = token('pc', SHOWN.name, 2, { characterId: SHOWN.id, type: 'player', d
 const TAMSIN = token('tamsin', 'Tamsin', 4, { characterId: 'Tamsin', type: 'player', disposition: 'friendly' });
 const BANDIT = token('bandit', 'Bandit', 3, { disposition: 'hostile' });
 
-const ALLY = token('ally', 'Mirelle', 1, { disposition: 'friendly' });
+const ALLY = token('ally', 'Mirelle', 1, { characterId: 'Mirelle', type: 'player', disposition: 'friendly' });
 
 /** The spell of a state, and the creatures pressed for it. */
 const SPELLS: Record<string, [name: string, need: TargetNeed, marks: string[]]> = {

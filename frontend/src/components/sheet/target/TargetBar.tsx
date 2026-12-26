@@ -221,6 +221,7 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const several = mine.length > 1 || linesOf(eventEntry(mine[0].id, mine[0], [], viewer), mine[0]).rows.length > 1;
   const lines = mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} nameOf={nameOf} alone={!several} />);
   const chosenLater = mine.find((event) => event.awaitsForm);
+  const order = mine.map((event) => <FormOrder key={event.id} event={event} nameOf={nameOf} />);
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
       {several ? (
@@ -233,10 +234,10 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
               {closeButton(chosenLater)}
             </span>
           </div>
+          {order}
           <div role="group" aria-label="Results" tabIndex={0} className={`flex max-h-44 min-w-0 flex-col gap-3 overflow-y-auto border-t border-hairline pt-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${ROW_LINES}`}>{lines}</div>
         </>
-      ) : lines}
-      {mine.map((event) => <FormOrder key={event.id} event={event} nameOf={nameOf} />)}
+      ) : <>{lines}{order}</>}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
     </div>
   );

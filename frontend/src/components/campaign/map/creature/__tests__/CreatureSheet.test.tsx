@@ -268,3 +268,25 @@ describe('breaking free, in the Effects tab', () => {
     useGameStore.setState({ effects: [] });
   });
 });
+
+describe('a creature a spell has turned', () => {
+  const snake = { creatureType: 'Tiny beast', challengeRating: '1/8', ac: 13, speed: '30 ft.', hpMax: 2, abilities: block.abilities,
+    actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 1 piercing damage, and the target must make a DC 10 Constitution saving throw, taking 5 (2d4) poison damage on a failed save.' }] };
+  const turned = { effectId: 'fx', name: 'Poisonous Snake', source: { kind: 'spell' as const, name: 'Polymorph' },
+    was: { statBlock: block, hp: { current: 99, max: 99, temp: 0 }, size: { width: 1, height: 1 }, imageUrl: '', creatureTemplateId: null, creatureState: null } };
+
+  it('has the switch and the state line, and shows its own block to read', () => {
+    useGameStore.setState({ effects: [{ id: 'fx', targetTokenId: 'mage', remainingRounds: 180, pending: false, concentration: true,
+      effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true } }] as never });
+    const card = open({ statBlock: snake as never, hp: { current: 2, max: 2, temp: 0 }, turned });
+    expect(card).toHaveTextContent('Polymorph, 18 min left. Ends when the beast has 0 hit points, after 1 hour or with the caster\'s concentration.');
+    const pages = within(within(card).getByRole('group', { name: 'Which sheet' }));
+    expect(pages.getByRole('button', { name: /Poisonous Snake/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(card).not.toHaveTextContent('CR 14');
+    // The fixed piercing damage has its own button beside the poison die.
+    expect(within(card).getByRole('button', { name: 'Damage 1' }).querySelector('svg')).not.toBeNull();
+    fireEvent.click(pages.getByRole('button', { name: /Mage/ }));
+    expect(card).toHaveTextContent('CR 14');
+    useGameStore.setState({ effects: [] });
+  });
+});

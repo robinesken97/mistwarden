@@ -482,7 +482,8 @@ describe('the form a cast leaves to choose', () => {
     await userEvent.hover(button('Close'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Close. Choose the beast later from the log.');
     // The wolf has its form already.
-    expect(order()).toMatch(/Orc.*Choose a beast.*Aldric.*Choose a beast for Orc, then for Aldric\.$/);
+    // The order stands under the head, before the rows.
+    expect(order()).toMatch(/^Choose a beast for Orc, then for Aldric\..*Orc.*Choose a beast.*Aldric/);
     expect(order()).not.toContain('Wolf');
     arrives(animal(['orc', 'pc', 'wolf']));
     expect(order()).toContain('Choose a beast for Orc, then for 2 more.');

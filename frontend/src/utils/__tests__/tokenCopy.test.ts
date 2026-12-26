@@ -74,7 +74,7 @@ describe('tokenCopyRequest', () => {
 
   it('copies a creature a spell turned into another as itself', () => {
     const was = { statBlock: full.statBlock, hp: full.hp, size: { width: 1, height: 1 }, imageUrl: full.imageUrl, creatureTemplateId: 'creature-3', creatureState: null };
-    const snake = { ...full, characterId: null, statBlock: { ...full.statBlock!, ac: 12 }, hp: { current: 60, max: 60, temp: 0 }, size: { width: 3, height: 3 }, imageUrl: '/api/assets/tokens/snake', creatureTemplateId: 'snake', formSight: { darkvision: 60 } as never, turned: { effectId: 'e', was } };
+    const snake = { ...full, characterId: null, statBlock: { ...full.statBlock!, ac: 12 }, hp: { current: 60, max: 60, temp: 0 }, size: { width: 3, height: 3 }, imageUrl: '/api/assets/tokens/snake', creatureTemplateId: 'snake', formSight: { darkvision: 60 } as never, turned: { effectId: 'e', name: 'Giant Constrictor Snake', source: { kind: 'spell' as const, name: 'Polymorph' }, was } };
     const request = tokenCopyRequest(snake, { x: 0, y: 0 });
     expect(request).toMatchObject({ statBlock: full.statBlock, hp: full.hp, size: { width: 1, height: 1 }, imageUrl: 'asset-9', creatureTemplateId: 'creature-3' });
     expect(request).not.toHaveProperty('turned');

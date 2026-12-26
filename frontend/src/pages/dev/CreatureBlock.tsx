@@ -178,10 +178,13 @@ export default function CreatureBlock() {
       hp: caster ? { current: caster.block.hpMax, max: caster.block.hpMax, temp: 0 } : dragon ? { current: 119, max: 195, temp: 0 } : vampire ? { current: 96, max: 144, temp: 0 } : { current: 11, max: 11, temp: 0 },
     });
     const cleric: Token = token('pc', 'Cleric', TokenType.PLAYER, TokenDisposition.FRIENDLY, { position: { x: t.position.x + t.size.width, y: t.position.y } });
+    // Ilse's Polymorph: what the Bandit was stands behind the switch.
+    if (turned) t.turned = { effectId: 'fx-form', name: 'Poisonous Snake', source: { kind: 'spell', name: 'Polymorph' }, was: { statBlock: BANDIT as unknown as NonNullable<Token['statBlock']>, hp: { current: 11, max: 11, temp: 0 }, size: t.size, imageUrl: t.imageUrl, creatureTemplateId: 'srd' } };
+    const ilse = token('ilse', 'Ilse', TokenType.PLAYER, TokenDisposition.FRIENDLY);
     useGameStore.setState({ ...(turned && { effects: [{
-      id: 'fx-form', targetTokenId: 'c', remainingRounds: 600, pending: false, concentration: true, canEnd: true, canAccept: false,
+      id: 'fx-form', targetTokenId: 'c', sourceTokenId: 'ilse', remainingRounds: 180, pending: false, concentration: true, canEnd: true, canAccept: false,
       effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true },
-    }] as never }), tokens: AIM ? { c: t, pc: cleric } : { c: t }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', mapId: 'map', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
+    }] as never }), tokens: { c: t, ...(AIM && { pc: cleric }), ...(turned && { ilse }) }, ...(AIM && { tokenOrder: ['c', 'pc'] }), tokensMapId: 'map', combat: (QUERY.get('fight') ? { active: true, combatants: [{ tokenId: 'c', mapId: 'map', initiative: 9, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: dragon ? 40 : 30 } }] } : { active: false, combatants: [] }) as never });
     useStatBlockCards.setState({ slots: 2, cards: [{ tokenId: 'c', pinned: false, opened: 1 }] });
     return null;
   });

@@ -514,6 +514,7 @@ describe('a creature with a stat block and no sheet', () => {
     expect(await hit(30)).toMatchObject({ ok: true });
     isItself(await mage(), 11);
     expect(JSON.stringify((await mage()).creatureState)).toMatch(/"dc":15\b/);
+    await until('the concentration ended', async () => !(await concentrating()));
   });
 
   it('the DM lowering its hit points by hand to nothing ends the form too', async () => {
