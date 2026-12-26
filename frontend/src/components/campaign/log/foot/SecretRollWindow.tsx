@@ -11,7 +11,7 @@ import { cardKey, eventsAwaitingApply, eventsInProgress, useCombatEvents } from 
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-/** The GM's cards with their Apply or their saves that stand: those not put away with Later. */
+/** The GM's cards with their Apply or their saves that stand: those not put away with Later, in the order shown. */
 const standingCards = (s: ReturnType<typeof useCombatEvents.getState>) =>
   [...eventsAwaitingApply(s), ...eventsInProgress(s).filter((e) => e.targets.some((t) => t.pending))].filter((e) => !s.later.has(cardKey(e)));
 const cardStands = (s: ReturnType<typeof useCombatEvents.getState>) => standingCards(s).length > 0;
@@ -26,8 +26,8 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
   const [roll, setRoll] = useState<DiceRolledEvent | null>(null);
   // The window would cover the DM's save card and its Apply: the roll waits until the card is gone.
   const cardUp = useCombatEvents((s) => gm && cardStands(s));
-  // A save its card shows has been seen: it does not come back once the card is gone.
-  const onCard = useCombatEvents((s) => gm && !!roll && standingCards(s).some((e) => e.targets.some((t) => !!t.roll && t.roll.rollId === roll.id)));
+  // A save the shown card lists has been seen: it does not come back once the card is gone. A queued card's has not.
+  const onCard = useCombatEvents((s) => gm && !!roll && !!standingCards(s)[0]?.targets.some((t) => !!t.roll && t.roll.rollId === roll.id));
   if (onCard) setRoll(null);
 
   useEffect(() => {

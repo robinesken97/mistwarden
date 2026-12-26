@@ -9911,3 +9911,31 @@ describe('what the bonus of a roll is made of', () => {
     }
   });
 });
+
+/** A creature action's name says what the creature is: it goes on a save's card only to who is told the creature's name. */
+describe('the action a save card names, of a creature whose name a member does not know', () => {
+  const ACTION = 'Probe-Breath';
+  const ACTORS: Record<string, [actorTokenId: string, map: () => object]> = {
+    'a hidden creature': [HIDDEN_TOKEN, () => ({})],
+    'a creature under the manual fog': ['orc', () => ({ fogData: noFog({ x: 3, y: 6 }) })],
+    'a creature whose name is hidden': ['orc', () => ({ tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, nameHidden: true } : t))) })],
+  };
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogData: noFog() } });
+  });
+
+  it.each(Object.keys(ACTORS))('%s: the GM is sent it, no member is, and the asked player reads who as unknown', async (how) => {
+    const [actorTokenId, map] = ACTORS[how]!;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]), fogEnabled: true, fogData: noFog(), ...map() } });
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['pc'], ability: 'dex', dc: 39, secret: false, action: { name: ACTION } });
+    expect(asked).toMatchObject({ ok: true });
+    await until(() => of('alice', 'combat.save.prompt').length > 0, 'the prompt');
+    expect(await ask('alice', 'combat.save', { eventId: asked.eventId, tokenId: 'pc', choice: 'fail' })).toMatchObject({ ok: true });
+    await barrier();
+    expect(JSON.stringify(heard.gm)).toContain(ACTION);
+    expect(of('alice', 'combat.save.prompt')[0]).toMatchObject({ by: 'Unknown creature' });
+    expect(combatEvents(heard.alice, asked.eventId!).length).toBeGreaterThan(0);
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(ACTION);
+  });
+});

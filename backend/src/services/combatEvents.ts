@@ -1864,7 +1864,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   }
   return (role) => ({
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
-    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || known) && event.action && { action: event.action.name }),
+    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && event.action && { action: event.action.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
     ...(Object.keys(d20).length > 0 && { d20 }),

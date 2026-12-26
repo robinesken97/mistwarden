@@ -91,12 +91,12 @@ describe('the player\'s save prompt', () => {
   it('names the creature action that asks, and on the GM\'s card too', () => {
     store().promptArrived({ ...PROMPT, spell: null, action: 'Acid Breath (Recharge 5-6)' });
     player();
-    expect(screen.getByRole('region', { name: 'Saving throw' })).toHaveTextContent('Acid Breath asks for a saving throw');
+    expect(screen.getByRole('region', { name: 'Saving throw' })).toHaveTextContent('Maren\'s Acid Breath asks for a saving throw');
     cleanup();
     store().reset();
     store().eventArrived(event({ spell: undefined, action: { name: 'Acid Breath (Recharge 5-6)' } }));
     gm();
-    expect(screen.getByRole('region', { name: 'Acid Breath, saves' })).toHaveTextContent('Acid Breath asks for a saving throw');
+    expect(screen.getByRole('region', { name: 'Acid Breath, saves' })).toHaveTextContent('Maren\'s Acid Breath asks for a saving throw');
   });
 
   it('letters the own symbol by the prompt\'s name where no token is on screen', () => {

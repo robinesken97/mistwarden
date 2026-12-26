@@ -109,9 +109,10 @@ export default function AwardXp({ campaignId, creatures: offered, onClose }: { c
       showToast([`Awarded ${points(done.each)} each.`, ...rising].join(' '), 'success');
       onClose();
     } catch (err) {
-      setError((err as { response?: { status?: number } }).response?.status === 409
-        ? 'XP for these creatures has been awarded already.'
-        : apiErrorMessage(err) ?? 'The XP could not be awarded.');
+      const paid = (err as { response?: { status?: number } }).response?.status === 409;
+      // Read again, so the window shows who is paid.
+      if (paid) void all.refetch();
+      setError(paid ? 'XP for these creatures has been awarded already.' : apiErrorMessage(err) ?? 'The XP could not be awarded.');
     }
   });
 

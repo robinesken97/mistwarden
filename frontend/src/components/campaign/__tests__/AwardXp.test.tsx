@@ -115,6 +115,19 @@ it('says so where these creatures were awarded already, and shows any other refu
   expect(onClose).not.toHaveBeenCalled();
 });
 
+it('reads who is paid again after a refusal for that', async () => {
+  api.awardXp.mockRejectedValueOnce({ response: { status: 409 } });
+  show();
+  await screen.findAllByText('Gets 225 XP');
+  api.previewXp.mockImplementation(async (c: string, tokenIds: string[], characterIds: string[]) => {
+    const sent = await preview(c, tokenIds, characterIds);
+    return { ...sent, creatures: sent.creatures.map((t) => (t.tokenId === 'ogre' ? { ...t, paid: true } : t)) };
+  });
+  await award();
+  expect(await screen.findByText('450 XP, awarded already.')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('XP for these creatures has been awarded already.');
+});
+
 it('says that a repeated award added nothing', async () => {
   api.awardXp.mockResolvedValue({ each: 225, rest: 0, awarded: [{ characterId: 'aria', name: 'Aria', experiencePoints: 900, reachesLevel: 3 }], skipped: [], repeated: true });
   show();

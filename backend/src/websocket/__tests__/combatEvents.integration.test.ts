@@ -798,8 +798,9 @@ describe('the shape of a cast on everyone\'s map', () => {
 });
 
 describe('a save with an area', () => {
-  it('names a creature\'s action on its save prompt, to a player only where they are sent the creature', async () => {
-    for (const [actorTokenId, told] of [['orc', 'Acid Breath'], ['lurker', undefined]] as const) {
+  it('names a creature\'s action on its save prompt, to a player only where they are told its name', async () => {
+    for (const [actorTokenId, told, nameHidden] of [['orc', 'Acid Breath'], ['lurker', undefined], ['orc', undefined, true]] as const) {
+      if (nameHidden) await place({ orc: { nameHidden: true } });
       heard.alice = [];
       const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['pc'], ability: 'dex', dc: 39, secret: false, action: { name: 'Acid Breath' } });
       await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'the prompt');

@@ -478,6 +478,11 @@ describe('Actions', () => {
     await userEvent.click(button(/prone$/));
     await act(() => useTargets.getState().choice!.send(['o']));
     expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+    // The other way while the choice stands switches it, it does not end it.
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/5 feet away$/));
+    await act(() => useTargets.getState().choice!.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'push' });
     cancelTargets();
   });
 
