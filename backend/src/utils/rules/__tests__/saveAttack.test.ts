@@ -7,6 +7,7 @@
 import type { FeatureEntry } from '../../featureEntries';
 import { modifierSchema } from '../../../validators/effects';
 import { rechargesOn } from '../fifthEdition';
+import { formulaValue } from '../effects/formula';
 import type { FeatureSaveAttack } from '../effects/model';
 import { dragonbornResistance } from '../effects/res';
 import { saveAttackEffect, saveAttackFacts, saveAttackImmunity, saveAttackOf, saveAttackSpent } from '../effects/saveAttack';
@@ -58,6 +59,13 @@ describe('Breath Weapon', () => {
     const { recharge } = SRD_FEATURES['species:dragonborn:breath weapon'].uses!;
     expect([rechargesOn(recharge, 'short'), rechargesOn(recharge, 'long')]).toEqual([true, true]);
   });
+});
+
+it('a DC by the better of two abilities', () => {
+  const dc = { sum: [8, { best: ['str', 'dex'] as const }] };
+  expect(formulaValue(dc, { stats: { strength: ability(8), dexterity: ability(16) } })).toBe(11);
+  expect(formulaValue(dc, { stats: { strength: ability(8), dexterity: ability(6) } })).toBe(7);
+  expect(formulaValue({ best: [] }, {})).toBe(0);
 });
 
 describe('whose feature it is', () => {

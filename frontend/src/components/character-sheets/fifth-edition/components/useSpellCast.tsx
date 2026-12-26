@@ -33,7 +33,7 @@ import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import {
   METAMAGIC, namedLeft, metamagicCost, extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
-  formulaValue, spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
+  formulaValue, spellTermText, withSpellDamageMods, OVERCHANNEL, sorceryPayer, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { castMaterials } from '@/utils/rules/effects/castMaterials';
 import { castingRounds, sameSpell } from '@/utils/rules/castingTime';
@@ -488,7 +488,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   /** Why the sorcery points do not pay for these options; null where they do. */
   const pointsShort = (options: readonly Metamagic[], level: number) => {
     const cost = metamagicTotal(options, level);
-    const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
+    const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), sorceryPayer(sheet, cost), cost, sheet) : null;
     return spent && 'problem' in spent ? `${spent.problem}.` : null;
   };
   const castingOptions = (choice: Choice, unaimed = false) => {
@@ -741,7 +741,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       return { least: Math.min(...costs), most: Math.max(...costs), short: covered.length ? null : shortAt(o, (fits[0] ?? list[0]).choice) };
     };
     const costs = pick && costsOf(pick);
-    const left = sheet && offered.length ? namedLeft(collectSheetFeatures(sheet), SORCERY_POINTS, sheet) : undefined;
+    const left = sheet && offered.length ? namedLeft(collectSheetFeatures(sheet), sorceryPayer(sheet), sheet) : undefined;
     const offAt = (choice: CastRow['choice']) => {
       if (!pick) return undefined;
       const problem = metamagicProblem(pick, factsAt(choice));

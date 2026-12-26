@@ -22,6 +22,7 @@ describe('effect schemas', () => {
   it.each([
     ['a number', 3],
     ['an ability with a floor', { ability: 'cha', min: 1 }],
+    ['the highest of two abilities', { best: ['str', 'dex'] }],
     ['the proficiency bonus twice', { proficiency: true, times: 2 }],
     ['half the total level', { totalLevel: true, divideUp: 2 }],
     ['a class formula', { class: 'monk', steps: [{ level: 2, value: 10 }] }],

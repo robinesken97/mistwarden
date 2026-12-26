@@ -97,6 +97,7 @@ function formulaAt(depth: number): z.ZodType<Formula> {
   return z.union([
     whole(-999, 999),
     z.object({ ability: abilityKey, min: whole(-10, 30).optional() }).strict(),
+    z.object({ best: z.array(abilityKey).min(2).max(6) }).strict(),
     z.object({ proficiency: z.literal(true), times: whole(1, 4).optional() }).strict(),
     z.object({ totalLevel: z.literal(true), times: whole(1, 10).optional(), divideUp: whole(1, 20).optional() }).strict(),
     ...(depth < FORMULA_DEPTH_MAX ? [z.object({ sum: z.array(formulaAt(depth + 1)).min(2).max(4) }).strict()] : []),

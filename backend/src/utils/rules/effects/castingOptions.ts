@@ -24,6 +24,7 @@
 
 import { collectSheetFeatures } from '../../featureEntries';
 import { readChoicePicks } from './choices';
+import { namedLeft } from './dice';
 import { baseFeatureName } from './srdFeatures';
 import { sheetAbilityModifier, sheetClassLevels } from '../fifthEdition';
 import { spellLists } from '../spellAbility';
@@ -33,7 +34,7 @@ export const METAMAGIC = ['Careful Spell', 'Distant Spell', 'Empowered Spell', '
 export type Metamagic = (typeof METAMAGIC)[number];
 /** The choice the sorcerer picks its options with (srdFeatures.choices.ts). */
 export const METAMAGIC_CHOICE = 'class:sorcerer:metamagic';
-/** The features that hold the sorcery points (Font of Magic's pool). */
+/** The features that hold the sorcery points (Font of Magic's pool); a payment asks sorceryPayer. */
 export const SORCERY_POINTS = ['Font of Magic', 'Sorcery Points'];
 export const SCULPT_SPELLS = 'Sculpt Spells';
 export const OVERCHANNEL = 'Overchannel';
@@ -49,15 +50,31 @@ const named = (name: string): Metamagic | undefined => METAMAGIC.find((m) => m.t
 export const hasFeature = (sheet: unknown, name: string): boolean => collectSheetFeatures(sheet).some((f) => baseFeatureName(f.name) === baseFeatureName(name));
 
 /**
- * The Metamagic options the sheet knows: its picks of the Metamagic choice, and the options named in a "Metamagic (...)" entry
+ * The Metamagic options the sheet knows: its picks of the Metamagic choice or of another feature's that offers them, and the options named in a "Metamagic (...)" entry
  * typed by hand.
  */
 export function knownMetamagic(sheet: unknown): Metamagic[] {
-  const picked = readChoicePicks(rec(sheet).choices).filter((p) => p.feature === METAMAGIC_CHOICE).map((p) => named(p.option));
+  const picked = readChoicePicks(rec(sheet).choices).map((p) => named(p.option));
   const typed = collectSheetFeatures(sheet)
     .filter((f) => baseFeatureName(f.name) === 'metamagic')
     .flatMap((f) => /\(([^)]*)\)\s*$/.exec(f.name)?.[1].split(',').map(named) ?? []);
   return METAMAGIC.filter((m) => [...picked, ...typed].includes(m));
+}
+
+/**
+ * Whose points pay `amount` for Metamagic: a feature other than the sorcerer's that gives options and counts points of its own (they serve
+ * nothing else, so they go first), then the sorcerer's; of these the first that has enough, else the one with the most left.
+ */
+export function sorceryPayer(sheet: unknown, amount = 1): string[] {
+  const features = collectSheetFeatures(sheet);
+  const own = readChoicePicks(rec(sheet).choices).flatMap((p) => (p.feature !== METAMAGIC_CHOICE && named(p.option) ? [p.feature.split(':').pop()!] : []));
+  const holders = [...new Set([...own, ...SORCERY_POINTS])].flatMap((name) => {
+    const left = namedLeft(features, [name], sheet);
+    return left === undefined ? [] : [{ name, left }];
+  });
+  const most = holders.reduce<(typeof holders)[number] | undefined>((best, h) => (best && best.left >= h.left ? best : h), undefined);
+  const payer = holders.find((h) => h.left >= amount) ?? most;
+  return payer ? [payer.name] : SORCERY_POINTS;
 }
 
 /** The sorcery points an option costs on a spell of `spellLevel` (0 for a cantrip). */

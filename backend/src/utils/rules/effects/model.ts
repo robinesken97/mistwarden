@@ -40,12 +40,13 @@ export type DamageType = (typeof DAMAGE_TYPES)[number];
 /**
  * A number on a sheet: typed, a class-level formula, an ability modifier, the
  * proficiency bonus, the total level, or a sum of up to four of these.
- * Divine Sense: { sum: [1, { ability: 'cha' }] }.
+ * Divine Sense: { sum: [1, { ability: 'cha' }] }. `best`: the highest of these modifiers ("Strength or Dexterity, your choice").
  */
 export type Formula =
   | number
   | LevelFormula
   | { ability: AbilityKey; min?: number }
+  | { best: AbilityKey[] }
   | { proficiency: true; times?: number }
   | { totalLevel: true; times?: number; divideUp?: number }
   | { sum: Formula[] };

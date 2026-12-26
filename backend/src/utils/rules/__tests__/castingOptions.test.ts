@@ -6,7 +6,7 @@
  */
 import {
   charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCost, metamagicProblem,
-  maximizedDice, metamagicSetProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, ritualCastable, sculptCount, sculptProblem,
+  maximizedDice, metamagicSetProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, ritualCastable, sorceryPayer, sculptCount, sculptProblem,
   SORCERY_POINTS, type CastFacts,
 } from '../effects';
 import { collectSheetFeatures } from '../../featureEntries';
@@ -23,6 +23,17 @@ describe('Metamagic', () => {
     expect(knownMetamagic({ choices: [{ feature: 'class:sorcerer:metamagic', option: 'twinned spell' }, { feature: 'class:warlock:pact boon', option: 'pact of the tome' }] })).toEqual(['Twinned Spell']);
     expect(knownMetamagic({ featuresAndTraits: [{ name: 'Metamagic (Careful Spell, Quickened Spell)', description: '' }] })).toEqual(['Careful Spell', 'Quickened Spell']);
     expect(knownMetamagic({ featuresAndTraits: [] })).toEqual([]);
+  });
+
+  it("takes another feature's picks, and its own points before the sorcerer's", () => {
+    const gift = { feature: 'feat:*:test gift', option: 'quickened spell' };
+    const pool = (name: string, used: number) => ({ name, description: '', pool: { max: 2, used, recharge: 'long' as const } });
+    const sheet = (giftUsed: number, fontUsed: number) => ({ choices: [gift], featuresAndTraits: [pool('Font of Magic', fontUsed), pool('Test Gift', giftUsed)] });
+    expect(knownMetamagic(sheet(0, 0))).toEqual(['Quickened Spell']);
+    expect(sorceryPayer(sheet(0, 0), 2)).toEqual(['test gift']);
+    expect(sorceryPayer(sheet(1, 0), 2)).toEqual(['Font of Magic']);
+    expect(sorceryPayer(sheet(2, 1), 2)).toEqual(['Font of Magic']);
+    expect(sorceryPayer({ featuresAndTraits: [] }, 1)).toBe(SORCERY_POINTS);
   });
 
   it('costs its points: Twinned the spell level, 1 for a cantrip', () => {
