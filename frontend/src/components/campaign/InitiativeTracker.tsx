@@ -1024,15 +1024,14 @@ export default function InitiativeTracker() {
   // A player's own turn: the token whose turn it is is theirs (the server checks the same, canControlToken).
   const currentToken = currentCombatant ? tokenOf(currentCombatant.tokenId) : undefined;
   const ownTurn = !isGM && combatState.active && !!combatState.turnId && !!currentToken && controlsToken(currentToken, user?.id, userRole);
-  // The DM's Previous turn brings a turn back under its own id: it can be ended again.
-  useEffect(() => { setEndingTurnId((ending) => (ending === combatState.turnId ? ending : null)); }, [combatState.turnId]);
+  // Off only while the request is open: a turn that passed has another id by the time of the answer, and one held at the
+  // lair's count may stay the player's (the DM's Previous turn), who is never told of the hold.
   const handleEndTurn = () => {
     if (!socket || !currentCombatant || !combatState.turnId) return;
     const turnId = combatState.turnId;
     setEndingTurnId(turnId);
-    void socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId }).then((answer) => {
-      if (!answer.ok) setEndingTurnId((ending) => (ending === turnId ? null : ending));
-    });
+    void socket.emitInitiativeEndTurn({ tokenId: currentCombatant.tokenId, turnId })
+      .finally(() => setEndingTurnId((ending) => (ending === turnId ? null : ending)));
   };
 
   // ── Render ───────────────────────────────────────────────────────────────
