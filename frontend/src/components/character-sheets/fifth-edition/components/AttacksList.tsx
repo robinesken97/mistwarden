@@ -42,7 +42,8 @@ import { ArmorNoCasting, DamageTypeName, castBlockOf, useSpellCast, type CastBlo
 import type { SheetLive } from '../sheetLive';
 import type { SpellSummary } from '@/types/spells';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
+import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
 import { effectState, knownStateIcon } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
@@ -164,7 +165,7 @@ function riderTime(view: EffectView | undefined): string | undefined {
   if (!view) return undefined;
   const r = view.remainingRounds;
   if (r === null) return effectLeft(view);
-  return r > 10 ? `${Math.ceil(r / 10)} min` : `${r} ${r === 1 ? 'round' : 'rounds'}`;
+  return r > 10 && r < ROUNDS_PER_DAY ? `${Math.ceil(r / 10)} min` : timeSpan(r);
 }
 
 /** What a rider row needs of the table: its effect row (time, symbol) and the name of the creature a mark is on. */
