@@ -9,11 +9,11 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SCROLL_TO_EDGE } from '@/components/ui/Modal';
-import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 
 export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, error, busy, onSubmit, onClose, children }: {
@@ -60,8 +60,7 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
         <form ref={bodyRef} id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
           // The 4 px at the foot keep a last note's descenders in sight: its box ends at the baseline.
           cn('fields-mid -mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
-          // A first group head brings the whole 28 px under the window's line.
-          'has-[>*>.group-head:first-child]:-mt-u16', scrollFade(more, { axis: 'y' }))}>
+          scrollFade(more, { axis: 'y' }))}>
           <BlockStack>{children}</BlockStack>
         </form>
         {/* Outside the scroll area, so the fade never dims it. */}

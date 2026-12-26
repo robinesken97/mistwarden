@@ -2,7 +2,8 @@
 /** The builder's last three steps: equipment, spells, name and picture (sketch nacht/skizzen/bauen). */
 
 import { useState, type ReactNode } from 'react';
-import { ImageIcon } from 'lucide-react';
+import { ImageIcon, Weight } from 'lucide-react';
+import { CoinIcon } from '@/components/ui/Price';
 import { Input, Select } from '@/components/ui/Input';
 import { BlockRows } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -65,11 +66,10 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <Ruled><OwnEntry label="Item of your own" submit="Add" keepOpen onOwn={(name) => set({ items: [...state.items, { name, quantity: 1 }] })} /></Ruled>
         </BlockRows>
       </RowGroup>
-      <div className="mt-4">
-        <EditorField label="Gold pieces" htmlFor="builder-gold">
-          <Input id="builder-gold" type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className={cn(NUMBER_BOX, 'w-22')} />
-        </EditorField>
-      </div>
+      <RowGroup title="Gold pieces" icon={<span className="grid place-items-center"><CoinIcon coin="gp" /></span>} as="div">
+        {/* As wide as the largest value, 100000. */}
+        <div className="flex justify-center"><Input aria-label="Gold pieces" type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className={cn(NUMBER_BOX, 'w-24!')} /></div>
+      </RowGroup>
     </>
   );
   return (
@@ -165,8 +165,13 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
-  const groups = spellsByLevel(state.spells).map((group) => (
-    <RowGroup key={group.level} as="div"
+  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
+  // A caster's note stands on the list it explains: under its first head.
+  const why = `${known.join(', ')}. A check takes a pick back.`;
+  const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
+  const listed = empty || state.spells.length > 0;
+  const groups = spellsByLevel(state.spells).map((group, i) => (
+    <RowGroup key={group.level} as="div" note={caster && i === 0 ? why : undefined}
       title={group.level === 0 ? 'Cantrips' : ORDINAL[group.level - 1] ? `${ORDINAL[group.level - 1]} level` : levelInWords(group.level)}
       count={group.level === 0 && row?.cantripsKnown ? `${group.spells.length} of ${row.cantripsKnown}` : group.spells.length}>
       <BlockRows>
@@ -176,12 +181,10 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       </BlockRows>
     </RowGroup>
   ));
-  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
   const aside = (
     <>
-      {caster ? <p className={PROSE}>{known.join(', ')}. A check takes a pick back.</p>
-        : <p className={PROSE}>{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
-      <RowGroup title="Add spells">
+      <RowGroup title="Add spells" note={caster ? (listed ? undefined : why)
+        : className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}>
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
           <Ruled>
@@ -202,7 +205,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   );
   return (
     <StepColumns aside={aside}>
-      {state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0) && <p className={PROSE}>None chosen yet.</p>}
+      {empty && <RowGroup title="Chosen spells" as="div" note={caster ? why : undefined}><p className={PROSE}>None chosen yet.</p></RowGroup>}
       {lessons.flatMap((l) => lessonSpells(l, state)
         .filter((t) => state.spells.some((s) => s.name.trim().toLowerCase() === t.name.trim().toLowerCase()))
         .map((t) => <p key={`${l.key}:${t.name}`} className="text-sm leading-5 text-warning-ink">{l.feature} teaches {t.name} already. It counts there, so choose another for the class.</p>))}
@@ -286,10 +289,10 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           onUse={(text) => set({ backstory: text })}
           onWritten={onWritten}
         />
-        <textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA_BOX} />
+        <textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={cn(AREA_BOX, 'mt-3')} />
         <div className="fields-mid field-row mt-6 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3">
           {APPEARANCE.map(([key, label]) => (
-            <EditorField key={key} label={label} htmlFor={`builder-${key}`}>
+            <EditorField key={key} label={label} icon={key === 'weight' ? <Weight /> : undefined} htmlFor={`builder-${key}`}>
               <Input id={`builder-${key}`} maxLength={60} value={state.appearance?.[key] ?? ''} onChange={(e) => set({ appearance: { ...state.appearance, [key]: e.target.value } })} className={FIELD_BOX} />
             </EditorField>
           ))}

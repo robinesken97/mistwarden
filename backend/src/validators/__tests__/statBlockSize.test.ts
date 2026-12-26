@@ -57,6 +57,15 @@ describe('stat block size', () => {
     expect(result.error?.issues[0]?.message).toMatch(/too large/);
   });
 
+  it('counts a grown block as printed, so that a copy of its token is not refused', () => {
+    const grown = { ...vampireShaped(), actions: entries(Array(9).fill(4500), 1).map((a) => ({ ...a, printed: a.description })), growth: { attack: { add: { proficiency: true } }, printed: {} } };
+    expect(JSON.stringify(grown).length).toBeGreaterThan(LIMIT);
+    expect(NpcStatBlockSchema.safeParse(grown).success).toBe(true);
+    // What is kept beside the printed text cannot hide a block of any size.
+    const huge = { ...grown, actions: entries(Array(50).fill(5000), 1).map((a) => ({ ...a, printed: 'x' })) };
+    expect(NpcStatBlockSchema.safeParse(huge).success).toBe(false);
+  });
+
   it('refuses a megabyte under a key the schema does not name', () => {
     expect(NpcStatBlockSchema.safeParse({ ...vampireShaped(), junk: 'x'.repeat(990000) }).success).toBe(false);
   });

@@ -8,10 +8,12 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { BookOpen, Coins, Dices, Footprints, Minus, Moon, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
+import Price from '@/components/ui/Price';
 import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
 import { Select } from '@/components/ui/Input';
 import { RowGroup, Row } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
+import { PartsLine } from '@/components/ui/TermParts';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { SearchBox } from '@/components/campaign/panelList';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -42,7 +44,6 @@ const contains = (name: string, search: string) => name.toLowerCase().includes(s
 export const firstSentence = (text: string | null | undefined) => plainLine(text).match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
-const CAP = '[text-box:trim-both_cap_alphabetic]';
 const PROSE = 'text-sm leading-5 text-ink-secondary';
 
 /** The SRD classes' marks, drawn for Mistwarden: a drawing, the box round it (its larger side 20 of 24, as a line icon's, so that all read one size) and its ring's colour. */
@@ -229,14 +230,15 @@ export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Ha
 /** The starting level: minus, the number, plus, and what the level is worth. */
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className={cn(CAP, 'text-sm font-semibold')}>Starting level</div>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
-        <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
-        <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
-        <Marks className="ml-2 text-ink-muted">{[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]}</Marks>
-      </div>
+    // 8 px more than the column's gap: 24 px of ink from the note to the next field's label.
+    <div className="mb-2">
+      <EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
+        <div className="flex items-center justify-center gap-2">
+          <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
+          <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
+          <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
+        </div>
+      </EditorField>
     </div>
   );
 }
@@ -350,7 +352,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
   const facts = d && (
     <FactList className={FACTS}>
       <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
-      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? `${d.gold} gp` : '—'}</Fact>
+      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
     </FactList>
   );
   const proficient = d && [...d.skills.map(skillWord), skillChoiceText(d) || null, d.tools.join(', ') || null].filter(Boolean);
