@@ -39,7 +39,7 @@ interface PlayLogProps {
   sheet?: Parameters<typeof playLogBlocks>[4];
   /** Whose the sheet is: another who rolled is named in the head; none without one. */
   ownerId?: string | null;
-  /** Users who are GMs of the campaign: "DM" names them. */
+  /** Users who are GMs of the campaign: the role's short label names them. */
   gmUserIds?: ReadonlySet<string>;
   /** Says where the rolls go: the campaign's table, or this page alone. */
   where: string;
@@ -107,7 +107,7 @@ export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userI
       return {
         // A plain roll already heads with the person's name.
         shown: roll.userId === ownerId ? null : gm ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : roll.characterName ? name : null,
-        said: roll.userId === userId ? '(you rolled)' : gm ? '(DM rolled)' : `(rolled by ${name})`,
+        said: roll.userId === userId ? '(you rolled)' : gm ? `(${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} rolled)` : `(rolled by ${name})`,
       };
     };
     return playLogBlocks(items, { isGm: viewerIsGm, lookup: () => null, controls: () => true, players: new Set([userId]), rolledBy }, userId, kept.current, sheet);
