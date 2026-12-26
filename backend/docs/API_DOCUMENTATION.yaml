@@ -14640,6 +14640,44 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/creatures/imported/{creatureId}/picture:
+    put:
+      tags: [Creatures]
+      summary: Set one imported creature's picture
+      description: |
+        **Platform admins only.** Gives the imported creature this global token
+        picture, replacing the one it has. Personal and campaign pictures are
+        refused: every campaign's GM places the creature. Tokens already on a
+        map keep their own picture.
+      operationId: setImportedCreaturePicture
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: creatureId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assetId]
+              properties:
+                assetId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The creature's id and its new imageUrl
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/creatures/match-token-pictures:
     post:
       tags: [Creatures]

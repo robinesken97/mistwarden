@@ -51,7 +51,7 @@ function pictureAssetId(imageUrl: string | null | undefined): string | null {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last) ? last : null;
 }
 interface Creature {
-  id: string; name: string; source: string; challengeRating: string | null; creatureType: string | null; imageUrl: string | null;
+  id: string; name: string; source: string; campaignId?: string | null; challengeRating: string | null; creatureType: string | null; imageUrl: string | null;
   size: { width: number; height: number } | null; disposition: string | null; displayMode: string | null; statBlock: { hpMax?: number } | null;
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
@@ -163,12 +163,13 @@ async function readLocal(ctx: Context, requested: string): Promise<{ file: strin
   return { file, bytes: await readFile(file) };
 }
 
-async function uploadPicture(ctx: Context, campaignId: string, type: 'MAP' | 'TOKEN', name: string, file: string, bytes: Buffer, mime: string) {
+/** Into the campaign's library; with campaignId null a global picture, which only a platform admin or asset manager may add. */
+async function uploadPicture(ctx: Context, campaignId: string | null, type: 'MAP' | 'TOKEN', name: string, file: string, bytes: Buffer, mime: string) {
   const form = new FormData();
   // Fields before the file, which multipart parsers read in order.
   form.append('type', type);
-  form.append('scope', 'CAMPAIGN');
-  form.append('campaignId', campaignId);
+  form.append('scope', campaignId ? 'CAMPAIGN' : 'GLOBAL');
+  if (campaignId) form.append('campaignId', campaignId);
   form.append('name', name);
   form.append('file', new Blob([new Uint8Array(bytes)], { type: mime }), path.basename(file));
   return (await ctx.api.json<{ asset: { id: string } }>('POST', '/api/assets/upload', { form })).asset;
@@ -1001,6 +1002,30 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     });
     await manifest.add('token', [inMap(a.mapId, token.id)]);
     return tokenDetail(token, map, manifest);
+  });
+
+  tool('set_creature_picture', `Upload a picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP) and set it as a creature's token picture, which place_creature gives new tokens; tokens already on a map keep theirs (change those with update_token imagePath). For the campaign's own creatures and imported ones; SRD creatures take none. An imported creature is listed in every campaign, so its picture is uploaded as a global token picture the whole instance sees, which needs a platform admin account. A creature that has a picture is only changed with replace: true.`, {
+    campaignId: campaignIdArg, creatureId: id('Creature id (from search_creatures).'),
+    imagePath: z.string().max(1000),
+    replace: z.boolean().optional().describe('Default false.'),
+  }, async (a) => {
+    const { manifest } = await campaignAsGm(ctx, a.campaignId);
+    const c = await ctx.api.json<Creature>('GET', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`);
+    const own = c.campaignId === a.campaignId;
+    if (!own && !(c.campaignId === null && c.source.startsWith('custom:'))) {
+      throw new GuardError(`Refused: ${c.name} is neither this campaign's own creature nor an imported one, so its picture stays. A token of it takes one with update_token imagePath.`);
+    }
+    if (c.imageUrl && !a.replace) throw new GuardError(`Refused: ${c.name} already has a picture (${c.imageUrl}). Pass replace: true to change it.`);
+    let saved: { imageUrl: string | null };
+    if (own) {
+      const assetId = await uploadTokenPicture(manifest, a.campaignId, c.name, a.imagePath);
+      saved = await ctx.api.json('PUT', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`, { json: { imageUrl: assetId } });
+    } else {
+      const { file, bytes } = await readLocal(ctx, a.imagePath);
+      const asset = await uploadPicture(ctx, null, 'TOKEN', c.name, file, bytes, pictureInfo(bytes).mime);
+      saved = await ctx.api.json('PUT', `/api/creatures/imported/${a.creatureId}/picture`, { json: { assetId: asset.id } });
+    }
+    return { creatureId: a.creatureId, name: c.name, imageUrl: saved.imageUrl, previousImageUrl: c.imageUrl ?? null };
   });
 
   const listSpells = async (campaignId: string) => (await ctx.api.json<{ spells: Spell[] }>('GET', `/api/campaigns/${campaignId}/spells`)).spells;

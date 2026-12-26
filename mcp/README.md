@@ -280,7 +280,8 @@ the zoom; `list_tokens` gives each token's `picture` with its asset id and
 framing).
 Creatures and spells: `search_creatures`, `get_creature`, `place_creature`
 (the creature's size only while the campaign's `useCreatureSize` is on, else
-1×1),
+1×1), `set_creature_picture` (the campaign's own and imported creatures; an
+imported one's picture is global and needs a platform admin),
 `list_spells`, `get_spell`.
 Items: `search_items` (name, kind, rarity; hidden items only as the GM sees
 them), `get_item`, `give_item` (adds the item to a 5E character's inventory,

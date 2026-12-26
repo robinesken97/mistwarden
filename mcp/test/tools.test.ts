@@ -934,3 +934,53 @@ describe('playlists and moods', () => {
   });
 });
 
+
+describe('set_creature_picture', () => {
+  const CREATURE = 'dddddddd-0000-4000-8000-000000000001';
+  const ASSET = 'dddddddd-0000-4000-8000-000000000002';
+  const PUT_OWN = `PUT /api/campaigns/${C}/creatures/${CREATURE}`;
+  const PUT_IMPORTED = `PUT /api/creatures/imported/${CREATURE}/picture`;
+  const set = async (creature: Record<string, unknown>, args: Record<string, unknown> = {}, file: Buffer | string = gridPng(50, 50)) => {
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/creatures/${CREATURE}`]: () => ({ id: CREATURE, name: 'Ogre', imageUrl: null, ...creature }),
+      'POST /api/assets/upload': () => ({ asset: { id: ASSET } }),
+      [PUT_OWN]: (b) => ({ id: CREATURE, imageUrl: b?.imageUrl }),
+      [PUT_IMPORTED]: (b) => ({ id: CREATURE, imageUrl: b?.assetId }),
+    });
+    await mkdir(path.join(dir, 'files'), { recursive: true });
+    await writeFile(path.join(dir, 'files', 'ogre.png'), file);
+    const result = await h.call('set_creature_picture', { campaignId: C, creatureId: CREATURE, imagePath: 'ogre.png', ...args });
+    return { h, result };
+  };
+
+  it('uploads into the campaign for its own creature, and as a global picture for an imported one', async () => {
+    const own = await set({ source: 'custom', campaignId: C });
+    expect(own.result.isError).toBe(false);
+    expect(own.h.sent('POST /api/assets/upload')[0].body).toMatchObject({ type: 'TOKEN', scope: 'CAMPAIGN', campaignId: C });
+    expect(own.h.sent(PUT_OWN)[0].body).toEqual({ imageUrl: ASSET });
+
+    const imported = await set({ source: 'custom:marsh', campaignId: null });
+    expect(imported.result.isError).toBe(false);
+    expect(imported.h.sent('POST /api/assets/upload')[0].body).toEqual({ type: 'TOKEN', scope: 'GLOBAL', name: 'Ogre' });
+    expect(imported.h.sent(PUT_IMPORTED)[0].body).toEqual({ assetId: ASSET });
+  });
+
+  it('refuses an SRD creature, and replaces a picture only when told to, before uploading', async () => {
+    for (const creature of [{ source: 'srd', campaignId: null }, { source: 'custom:marsh', campaignId: null, imageUrl: '/api/assets/tokens/old' }]) {
+      const { h, result } = await set(creature);
+      expect(result.isError).toBe(true);
+      expect(h.sent('POST /api/assets/upload')).toEqual([]);
+    }
+    const replaced = await set({ source: 'custom:marsh', campaignId: null, imageUrl: '/api/assets/tokens/old' }, { replace: true });
+    expect(replaced.result.isError).toBe(false);
+    expect(replaced.result.text).toContain('/api/assets/tokens/old');
+  });
+
+  it('refuses a file that is no picture, and one outside the file root', async () => {
+    for (const args of [{}, { imagePath: '../session.json' }]) {
+      const { h, result } = await set({ source: 'custom', campaignId: C }, args, 'not a picture');
+      expect(result.isError).toBe(true);
+      expect(h.sent('POST /api/assets/upload')).toEqual([]);
+    }
+  });
+});

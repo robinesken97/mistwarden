@@ -1,7 +1,7 @@
 /**
  * The instance's imported creatures (services/creatureImport.ts): reading
  * stat blocks from a Markdown file under a source tag, deleting a tag's, and
- * giving them the server's token pictures of their names. Platform admins
+ * giving them token pictures, by name or one at a time. Platform admins
  * only, as the SRD import is: every campaign's GM lists what is stored here.
  * Mounted at /api/creatures.
  *
@@ -13,7 +13,7 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { adminOnly } from '../middleware/compose';
-import { importCreatureMarkdown, deleteImportedCreatures, matchTokenPictures, type ImportOutcome } from '../services/creatureImport';
+import { importCreatureMarkdown, deleteImportedCreatures, matchTokenPictures, setImportedPicture, type ImportOutcome } from '../services/creatureImport';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -33,6 +33,9 @@ router.post('/import-markdown', adminOnly, (req: AuthenticatedRequest, res: Resp
 
 router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res: Response) =>
   send(res, () => deleteImportedCreatures(req.params.sourceTag), 'Failed to delete the imported creatures'));
+
+router.put('/imported/:creatureId/picture', adminOnly, (req: AuthenticatedRequest, res: Response) =>
+  send(res, () => setImportedPicture(req.params.creatureId, req.body), 'Failed to set the creature\'s picture'));
 
 router.post('/match-token-pictures', adminOnly, (req: AuthenticatedRequest, res: Response) =>
   send(res, () => matchTokenPictures(req.body), 'Failed to match token pictures'));
