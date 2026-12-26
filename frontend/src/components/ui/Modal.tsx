@@ -15,6 +15,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import TitleTile from './TitleTile';
+import { scrollFade, useScrollMore } from './ScrollCue';
 import Tooltip from './Tooltip';
 import { PartsLine } from './TermParts';
 import { Hint } from './Block';
@@ -169,6 +170,17 @@ export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, 
       ) : heading}
     </div>
   );
+}
+
+/**
+ * The body of a dialog with a footer that asked for no layout of its own: it alone scrolls, so head and buttons stay in view (the footer
+ * is always outside the scroll area), and it fades where there is more. It reaches the card's edges, so no focus ring is cut and the
+ * scrollbar lies on no control; the 4 px up and down are room for a ring at its ends.
+ */
+function BodyScroll({ children }: { children: React.ReactNode }) {
+  // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
+  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
+  return <div ref={ref} className={cn('-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1', scrollFade(more, { axis: 'y' }))}>{children}</div>;
 }
 
 /** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
@@ -368,7 +380,7 @@ export default function Modal({
                 panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR,
                 mid && 'fields-mid',
-                fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
+                fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent || footer ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:max-w-none max-sm:rounded-b-none'
               )}
               onClick={(e) => e.stopPropagation()}
@@ -446,7 +458,7 @@ export default function Modal({
               )}
 
               {/* Body */}
-              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
+              {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : footer ? <BodyScroll>{children}</BodyScroll> : children}
 
               {/* Footer */}
               {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
