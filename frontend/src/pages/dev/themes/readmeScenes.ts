@@ -92,7 +92,8 @@ export function castSheet(name: PartyName): Character {
     ...(who.casts && {
       spellcasting: {
         class: who.class, ability: who.casts.ability,
-        slots: Object.fromEntries(who.casts.slots.map((total, i) => [String(i + 1), { total, expended: 0 }])),
+        // What a concentrating caster holds (Bless) has taken a 1st level slot.
+        slots: Object.fromEntries(who.casts.slots.map((total, i) => [String(i + 1), { total, expended: who.effects && i === 0 ? 1 : 0 }])),
         spells: who.casts.spells.map(([spell, level]) => ({ name: spell, level, prepared: level > 0 })),
       },
     }),
@@ -140,10 +141,9 @@ const light = (id: string, column: number, row: number, brightRadius: number, di
   ({ id, x: column * CELL, y: row * CELL, brightRadius, dimRadius, color, enabled: true });
 /** A stretch of the inn's stone wall, `[x1, y1, x2, y2]` in squares. */
 const wall = (type: WallType) => ([x1, y1, x2, y2]: number[], i: number): WallSegment => ({ id: `${type}-${i}`, x1: x1! * CELL, y1: y1! * CELL, x2: x2! * CELL, y2: y2! * CELL, type });
+// Windows count as wall here: light and sight reach the yard through the door alone, without shards.
 const WALLS: WallSegment[] = [
-  ...[[14.5, 1.5, 22.5, 1.5], [22.5, 1.5, 22.5, 9.5], [14.5, 9.5, 15.8, 9.5], [17.2, 9.5, 18.4, 9.5], [19.8, 9.5, 22.5, 9.5],
-    [14.5, 1.5, 14.5, 2.6], [14.5, 3.8, 14.5, 5.5], [14.5, 6.9, 14.5, 7.6], [14.5, 8.8, 14.5, 9.5], [20, 1.5, 20, 4.6], [20, 6, 20, 9.5]].map(wall('wall')),
-  ...[[15.8, 9.5, 17.2, 9.5], [18.4, 9.5, 19.8, 9.5], [14.5, 2.6, 14.5, 3.8], [14.5, 7.6, 14.5, 8.8]].map(wall('window')),
+  ...[[14.5, 1.5, 22.5, 1.5], [22.5, 1.5, 22.5, 9.5], [14.5, 9.5, 22.5, 9.5], [14.5, 1.5, 14.5, 5.5], [14.5, 6.9, 14.5, 9.5], [20, 1.5, 20, 9.5]].map(wall('wall')),
   ...[[14.5, 5.5, 14.5, 6.9]].map(wall('door-open')),
 ];
 
@@ -154,8 +154,6 @@ export interface ReadmeScene {
   turn: string;
   areas: MapArea[];
   map: typeof INN & { lightingEnabled?: boolean; globalIllumination?: boolean; lights?: LightSource[]; wallSegments?: WallSegment[] };
-  /** 32 px fog cells still under the fog of war (column, row from the top). */
-  hidden?: (column: number, row: number) => boolean;
 }
 
 const SCENES: Record<string, ReadmeScene> = {
@@ -169,20 +167,20 @@ const SCENES: Record<string, ReadmeScene> = {
     ],
     areas: [spellArea('Fireball', 'fire', 'sphere', 9, 9.5, 20)],
   },
-  // Night at the inn as the party's player sees it (&player): campfire, lantern and hearth, the store room still under the fog.
+  // Night at the inn as the party's player sees it (&player): campfire, lantern and hearth; Odo stands inside the open door.
+  // The store room lies behind its wall, in the dark.
   night: {
     map: {
       ...INN, lightingEnabled: true, globalIllumination: false, wallSegments: WALLS,
-      lights: [light('campfire', 6.5, 10.5, 3, 6, '#ff9a3c'), light('lantern', 13.95, 5.15, 3, 5, '#ffcc66'), light('hearth', 19.45, 2.55, 3, 5, '#ff8a3c')],
+      lights: [light('campfire', 6.5, 10.5, 3, 6, '#ff9a3c'), light('lantern', 13.95, 5.15, 3, 5, '#ffcc66'), light('hearth', 19.45, 2.55, 5, 10, '#ff8a3c')],
     },
     turn: 'odo',
     tokens: [
-      stand('Odo', 12, 6), stand('Aldric', 11, 4), stand('Maren', 6, 8), stand('Tamsin', 8, 11),
+      stand('Odo', 16, 6), stand('Aldric', 12, 4), stand('Maren', 7, 8), stand('Tamsin', 8, 11),
       // The players see no hit points of their foes.
-      ...[stand('Dire Wolf', 3, 11), stand('Skeleton', 17, 6), stand('Wight', 10, 6)].map((t) => ({ ...t, showHpBar: false })),
+      ...[stand('Dire Wolf', 3, 11), stand('Skeleton', 17, 4), stand('Wight', 10, 6)].map((t) => ({ ...t, showHpBar: false })),
     ],
     areas: [],
-    hidden: (column, row) => column * 32 >= 20 * CELL && column * 32 < 22.5 * CELL && row * 32 >= 1.5 * CELL && row * 32 < 9.5 * CELL,
   },
 };
 

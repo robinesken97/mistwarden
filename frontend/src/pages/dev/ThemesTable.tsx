@@ -144,7 +144,7 @@ const FOG_COLS = Math.ceil((COLUMNS * CELL) / 32), FOG_ROWS = Math.ceil((ROWS * 
 /** The lower right corner and the edge are still hidden. */
 const fogState = () => ({
   fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: 32,
-  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (SCENE) return !SCENE.hidden?.(x, y); return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
+  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (SCENE) return true; return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
 });
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),

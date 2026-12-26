@@ -57,8 +57,9 @@ const spell = (look: Look, label: string, element: string, shape: string, col: n
 const FIREBALL = spell('fire', 'Fireball', 'fire', 'sphere', 4, 4, 20);
 const BOLT = spell('lightning', 'Lightning Bolt', 'lightning', 'line', 1.5, 8.5, 45, { widthFt: 5, angle: -Math.PI / 4 });
 // The README's film: a Cone of Cold from Tamsin's square, over a Web she holds and a Drow's Darkness.
-const CASTER = { x: 13 * CELL, y: 9.5 * CELL };
-const CONE: Spell = { look: 'fire', area: spellArea('Cone of Cold', 'cold', 'cone', 13, 9.5, 60, { animated: true, angle: Math.atan2(-0.5, -6) }) };
+// The top corner of her square, a hair above: the cone's plate then stands clear of her hit point bar.
+const CASTER = { x: 13 * CELL, y: 9.85 * CELL };
+const CONE: Spell = { look: 'fire', area: spellArea('Cone of Cold', 'cold', 'cone', 13, 9.85, 60, { animated: true, angle: Math.atan2(-0.5, -6) }) };
 const CAST = README ? CONE : FIREBALL;
 const INSTANT = README ? [CONE] : [FIREBALL, BOLT];
 const LASTING = [
@@ -68,7 +69,7 @@ const LASTING = [
 ];
 const MAIN = README
   ? [{ look: 'web' as const, area: spellArea('Web', 'none', 'cube', 4, 12, 20, { animated: true }) },
-    { look: 'darkness' as const, area: spellArea('Darkness', 'none', 'sphere', 16.5, 12, 15, { animated: true }) }, CONE]
+    { look: 'darkness' as const, area: spellArea('Darkness', 'none', 'sphere', 17, 12, 15, { animated: true }) }, CONE]
   : [...LASTING, FIREBALL];
 // The other spells with a look of their own, for the coordinator's sheet.
 const OTHERS = [
@@ -88,10 +89,10 @@ const token = (name: string, col: number, row: number, type: TokenType, hp: numb
 }) as unknown as Token;
 const NPC = TokenType.NPC, PC = TokenType.PLAYER;
 const readmeTokens = (hurt: boolean): Token[] => [
-  // The cone's 39 damage (the log's roll) off each foe in it.
-  stand('Ogre', 7, 7, hurt ? 20 : 59), stand('Wight', 5, 9, hurt ? 6 : 45), stand('Skeleton', 9, 10, hurt ? 0 : 13),
+  // Ogre and Skeleton as hurt as in the table's picture; then the log's 39 damage off each foe in the cone.
+  stand('Ogre', 7, 7, hurt ? 0 : 28), stand('Wight', 5, 9, hurt ? 6 : 45), stand('Skeleton', 9, 10, hurt ? 0 : 4),
   stand('Bandit', 4, 12, hurt ? 0 : 11, ['Restrained']), stand('Drow', 15, 11),
-  stand('Tamsin', 13, 9), stand('Maren', 13, 7), stand('Aldric', 10, 12), stand('Odo', 11, 4),
+  stand('Tamsin', 13, 10), stand('Maren', 13, 7), stand('Aldric', 10, 12), stand('Odo', 11, 4),
 ];
 const tokensFor = (hurt: boolean): Token[] => README ? readmeTokens(hurt) : [
   token('Goblin', 1, 2, NPC, hurt ? 2 : 7, 7),
@@ -313,7 +314,7 @@ function film(t: number): Scene {
   const k = ease((t - 0.8) / 2.3);
   // The README's cone swings from the south west to the west.
   const from = README ? { x: 9 * CELL, y: 13 * CELL } : { x: 7.6 * CELL, y: 8.4 * CELL };
-  const to = README ? { x: 7 * CELL, y: 9 * CELL } : { x: 4 * CELL, y: 4 * CELL };
+  const to = README ? { x: 7 * CELL, y: 9.35 * CELL } : { x: 4 * CELL, y: 4 * CELL };
   const aim = t >= 0.1 && t < 3.5 ? { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k } : null;
   const cast = t < 3.5 || t >= 7.4 ? null : t - 3.5;
   return { t, dark: true, spells: MAIN, aim, cast, hurt: t >= 6.8, left: 1 - ease((t - 6.9) / 0.5) };

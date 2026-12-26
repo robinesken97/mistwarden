@@ -12,7 +12,7 @@
 
 Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.
 
-<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, walls cast shadows and the store room is still under fog">
+<img src="docs/images/map.webp" alt="A player's view of an inn at night: a campfire and a lantern light the yard, light falls through the open door and the rest stays dark">
 
 ### Spells on the map
 
@@ -58,7 +58,7 @@ The same table in the browser on every screen, with touch gestures and a home-sc
 
 ## Automatic, but you decide
 
-In a 5E campaign most rules, from attack and damage to concentration and death saves, can run on their own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**); a few know only two of these, and damage resistances are always applied. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number: the result of a player's attack or spell always waits for the DM's **Apply**.
+In a 5E campaign most rules, from attack and damage to concentration and death saves, can run on their own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**); a few know only two of these, and damage resistances are always applied to a hit that names its damage type. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number: the result of a player's attack or spell always waits for the DM's **Apply**.
 
 Also in the box: several campaigns per server with DM, player and spectator roles, scenes with folders and templates, Polymorph and the like with the creature chosen after the saving throw, square and hex grids, Universal VTT import, handouts, notes and whispers, session recaps, campaign export, and a practice campaign with guided tours. The [DM guide](docs/GM_GUIDE.md) and the [user guide](docs/USER_GUIDE.md) describe all of it.
 

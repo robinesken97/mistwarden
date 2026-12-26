@@ -148,7 +148,8 @@ const PICTURES = {
     .screenshot({ clip: { x: 120, y: 90, width: 1160, height: 773 } })],
   aim: [null, film],
   log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 730 } })],
-  sheet: [1600, async () => (await open('/dev/play/readme', 1280, 900)).screenshot({ clip: { x: 16, y: 64, width: 1248, height: 820 } })],
+  // Taller than the picture, so that no card fades out inside it; 876 ends every column between two rows.
+  sheet: [1600, async () => (await open('/dev/play/readme', 1280, 1400)).screenshot({ clip: { x: 16, y: 64, width: 1248, height: 876 } })],
   builder: [1600, () => whole('/dev/builder?step=3', 1180, 820)],
   // Tall enough that the preview's fade at the window's foot lies below the page.
   print: [1200, async () => {
