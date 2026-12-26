@@ -248,6 +248,14 @@ it('opens the result window for your own secret roll only, until the foot goes',
   expect(listeners.size).toBe(0);
 });
 
+it('names the DM\'s own secret roll after the creature, not the name the table reads', () => {
+  foot({ role: CampaignRole.GM });
+  arrive(rolled({ characterName: 'Unknown creature', realName: 'Goblin' }));
+  const window_ = screen.getByRole('dialog', { name: 'Secret roll' });
+  expect(within(window_).getByText('Goblin')).toBeInTheDocument();
+  expect(within(window_).queryByText('Unknown creature')).not.toBeInTheDocument();
+});
+
 it.each([
   ['a result to apply', { id: 'e1', stage: 'resolved', targets: [] }],
   ['saves to come', { id: 'e1', stage: 'rolled', targets: [{ pending: true }] }],

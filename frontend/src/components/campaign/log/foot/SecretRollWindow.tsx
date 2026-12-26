@@ -47,7 +47,7 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
       onClose={close}
       title="Secret roll"
       icon={EyeOff}
-      subtitle={line ? [line.expression, roll.characterName, roll.purpose].filter((p): p is string => !!p) : undefined}
+      subtitle={line ? [line.expression, roll.realName || roll.characterName, roll.purpose].filter((p): p is string => !!p) : undefined}
       panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
       footer={<Button type="button" variant="soft-accent" className="w-full" onClick={close}>Close</Button>}
     >
