@@ -1073,7 +1073,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
     ...(request.kind === 'save' && request.action && { action: { name: request.action.name } }),
     ...(request.kind === 'save' && request.area && { area: { ...request.area, mapId, ...(request.damage?.parts?.[0]?.type && { damageType: request.damage.parts[0].type }) } }),
-    ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }) } }),
+    ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }), ...(ask.toZero && { toZero: true as const }), ...(ask.move && { move: ask.move }) } }),
     ...(thrown && { flask: thrown.flask }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...(attackKind && { attackKind }),

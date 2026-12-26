@@ -9,6 +9,7 @@
  * - Repelling Blast (Eldritch Invocation): "When you hit a creature with
  *   eldritch blast, you can push the creature up to 10 feet away from you in a
  *   straight line." Only where the caster's sheet lists the invocation.
+ * - A feature's save that moves whoever fails it (model.ts FeatureSaveAttack `move`), away or toward.
  * (Shove pushes through its contest, turnEconomy.ts shovePush.)
  *
  * The event must be of now: in a fight, until its caster's own next turn
@@ -19,7 +20,7 @@
  * applied (there are no turns to count).
  * The event must be resolved or applied and not cancelled by a reaction; the
  * target must be on the map named, with a failed save (or a hit); the push
- * goes away from the event's actor, at most the feet granted, once per event
+ * goes away from the event's actor (or, for a feature's, toward it), at most the feet granted, once per event
  * and target. Who may send it is forcedMove.ts's rule: the DM, or the player
  * who controls the actor's token.
  *
@@ -63,7 +64,7 @@ export interface PushRule {
   /** The name the chat's line and the card give it. */
   source: string;
   feet: number;
-  direction: 'away' | 'toward';
+  direction: 'away' | 'toward' | 'either';
   /** What the target's outcome must be. */
   on: 'fail' | 'hit';
   /** A feature the actor's sheet must list, lower case (an invocation). */
@@ -76,6 +77,9 @@ export const PUSH_RULES: Readonly<Record<string, PushRule>> = {
   'gust of wind': { source: 'Gust of Wind', feet: 15, direction: 'away', on: 'fail' },
   'eldritch blast': { source: 'Repelling Blast', feet: 10, direction: 'away', on: 'hit', feature: 'repelling blast' },
 };
+
+const ruleOf = ({ spell, feature }: Pick<CombatEvent, 'spell' | 'feature'>): PushRule | undefined => (spell ? PUSH_RULES[spell.name.trim().toLowerCase()]
+  : feature?.move ? { source: feature.name, feet: feature.move, direction: 'either', on: 'fail' } : undefined);
 
 /** A push an event grants one target. */
 export interface PushGrant extends PushRule {
@@ -92,7 +96,7 @@ export interface PushGrant extends PushRule {
  * `hasFeature` says whether the actor's sheet lists the rule's feature.
  */
 export function grantIn(event: CombatEvent, tokenId: string, mapId: string, hasFeature: (feature: string) => boolean, clock: GrantClock): PushGrant | string {
-  const rule = event.spell ? PUSH_RULES[event.spell.name.trim().toLowerCase()] : undefined;
+  const rule = ruleOf(event);
   if (!rule) return 'That event pushes no creature.';
   if (event.stage !== 'resolved' && event.stage !== 'applied') return 'Its rolls are not all in yet.';
   const old = tooOld(event, clock);
@@ -143,7 +147,7 @@ export async function readGrant(campaignId: string, eventId: string, tokenId: st
   const event = parsed.data;
   let features: string[] | null = null;
   const characterId = event.actor?.characterId;
-  const rule = event.spell ? PUSH_RULES[event.spell.name.trim().toLowerCase()] : undefined;
+  const rule = ruleOf(event);
   if (rule?.feature && characterId) {
     const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } });
     features = collectSheetFeatures(sheet?.data).map((f) => f.name.trim().toLowerCase());

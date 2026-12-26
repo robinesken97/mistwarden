@@ -70,6 +70,17 @@ describe('pushCandidates', () => {
     expect(pushCandidates([thunderwave({ spell: { id: null, name: 'Fireball', slotLevel: 3 } })], TOKENS, viewer)).toEqual([]);
   });
 
+  it('offers a feature\'s move, its direction chosen in the dialog', async () => {
+    const [offered] = pushCandidates([thunderwave({ spell: undefined, feature: { name: 'Test Shove', move: 5 } })], TOKENS, { userId: 'u-ilse', isGm: false, fight: FIGHT });
+    expect(offered).toMatchObject({ source: 'Test Shove', feet: 5, direction: 'either', tokenId: 'gob' });
+    const push = vi.fn(async (_: ForcedMoveRequest) => walked(5));
+    render(<PushDialog token={GOBLIN} mapId="m" origins={[ILSE]} push={push} grant={offered} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Pull toward'));
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith(expect.objectContaining({ direction: 'toward', eventId: 'ev1', preview: true })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pull' }));
+    await waitFor(() => expect(push).toHaveBeenLastCalledWith({ mapId: 'm', tokenId: 'gob', fromTokenId: 'ilse', feet: 5, direction: 'toward', source: 'Test Shove', eventId: 'ev1' }));
+  });
+
   it('offers it until the caster\'s own next turn begins, also in the next round', () => {
     const event = thunderwave({ turn: { tokenId: 'ilse', mapId: 'm', name: 'Ilse' } });
     const at = (round: number, currentTokenId: string | null) => pushCandidates([event], TOKENS, { userId: 'u-ilse', isGm: false, fight: { ...FIGHT, round, currentTokenId } });

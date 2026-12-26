@@ -167,12 +167,12 @@ const saveAttack = z.object({
   }).strict().optional(),
   allies: z.literal(true).optional(), only: creatureTypes, notOn: creatureTypes, senses: z.enum(SAVE_ATTACK_SENSES).optional(), notCharmImmune: z.literal(true).optional(),
   immuneRounds: whole(1, 14400).optional(), action: z.enum(['action', 'bonus']), cost: fromReader(readFeatureCost, 'cost').optional(), atWill: z.literal(true).optional(),
-  oncePerTarget: z.enum(ONCE_PER).optional(), marked: z.literal(true).optional(), toZero: z.literal(true).optional(),
+  oncePerTarget: z.enum(ONCE_PER).optional(), marked: z.literal(true).optional(), toZero: z.literal(true).optional(), move: whole(5, 100).optional(),
 }).strict()
   .refine((m) => !m.toZero || (m.damage !== undefined && !m.half), { message: 'A failure that takes a creature to 0 hit points leaves the damage to a success' })
   .refine((m) => !m.marked || m.area?.shape === 'one', { message: 'A mark is on one creature' })
   .refine((m) => (m.by === undefined) === (m.area !== undefined && m.ability !== undefined) && (m.by === undefined || (m.area === undefined && m.ability === undefined)), { message: 'A feature\'s save has an area and an ability, or what decides them' })
-  .refine((m) => m.damage !== undefined || m.condition !== undefined, { message: 'A feature\'s save deals damage or gives a condition' })
+  .refine((m) => m.damage !== undefined || m.condition !== undefined || m.move !== undefined, { message: 'A feature\'s save deals damage, gives a condition or moves the creature' })
   .refine((m) => m.half === undefined || m.damage !== undefined, { message: 'Half is of its damage' })
   .refine((m) => m.class === undefined || m.dc === 'spellDC', { message: 'A class is named for its spell save DC' })
   .refine((m) => !(m.atWill && m.cost), { message: 'A feature at will costs nothing' })

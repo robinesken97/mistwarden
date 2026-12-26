@@ -51,7 +51,8 @@ export interface PushGrant {
   eventId: string;
   fromTokenId: string;
   feet: number;
-  direction: 'away' | 'toward';
+  /** `either`: chosen in the dialog. */
+  direction: 'away' | 'toward' | 'either';
   source: string;
 }
 
@@ -71,7 +72,7 @@ interface PushDialogProps {
 export default function PushDialog({ token, mapId, origins, push, onClose, grant, onPushed }: PushDialogProps) {
   const formId = useId();
   const [fromTokenId, setFromTokenId] = useState(grant?.fromTokenId ?? origins.find((t) => t.id !== token.id)?.id ?? '');
-  const [direction, setDirection] = useState<'away' | 'toward'>(grant?.direction ?? 'away');
+  const [direction, setDirection] = useState<'away' | 'toward'>(grant?.direction === 'toward' ? 'toward' : 'away');
   const [feetText, setFeetText] = useState(String(grant?.feet ?? 10));
   const [source, setSource] = useState(grant?.source ?? 'Thunderwave');
   const [preview, setPreview] = useState<string | null>(null);
@@ -128,12 +129,16 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     </Fragment>
   );
 
+  const directions = <Seg size="field" label="Direction" caption={null} options={[{ value: 'away', label: 'Push away' }, { value: 'toward', label: 'Pull toward' }]} value={direction} onChange={(v) => v && setDirection(v as 'away' | 'toward')} />;
+
   if (grant) {
     const from = origins.find((t) => t.id === grant.fromTokenId);
-    const verb = grant.direction === 'away' ? 'away from' : 'toward';
+    const verb = direction === 'away' ? 'away from' : 'toward';
+    const moves = grant.direction === 'either';
     return (
-      <Modal mid open onClose={onClose} title={`${grant.direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
+      <Modal mid open onClose={onClose} title={`${moves ? 'Move' : direction === 'away' ? 'Push' : 'Pull'} ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
         <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+          {moves && directions}
           <Field label="Feet" icon={<Ruler />} hint={`${grant.source}: up to ${grant.feet} ft ${verb} ${from ? tokenDisplayName(from) : 'its caster'}.`}>
             {(control) => <Input {...control} className={cn(NUMBER_BOX, 'w-24! self-center')} type="number" inputMode="numeric" min={1} max={grant.feet} step={1} value={feetText} onChange={(e) => setFeetText(e.target.value)} data-autofocus />}
           </Field>
@@ -147,7 +152,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
     <Modal mid open onClose={onClose} title={`Push or pull ${tokenDisplayName(token)}`} icon={MoveRight} size="sm" footer={footer}>
       <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
         <BlockStack>
-          <Seg size="field" label="Direction" caption={null} options={[{ value: 'away', label: 'Push away' }, { value: 'toward', label: 'Pull toward' }]} value={direction} onChange={(v) => v && setDirection(v as 'away' | 'toward')} />
+          {directions}
           <Field label={direction === 'away' ? 'Away from' : 'Toward'}>
             {(control) => (
               <Select {...control} className={SELECT_BOX} value={fromTokenId} onChange={(e) => setFromTokenId(e.target.value)}>

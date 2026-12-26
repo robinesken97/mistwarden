@@ -369,7 +369,7 @@ export const CombatEventSchema = z.object({
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
-  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional() }).strict().optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional(), move: whole(5, 100).optional() }).strict().optional(),
   redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
   redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),

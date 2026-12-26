@@ -33,6 +33,13 @@ describe('grantIn', () => {
     expect(grantIn(event({ spell: { id: null, name: ' gust of WIND ', slotLevel: 2 } }), 'goblin', 'm1', none, CLOCK)).toMatchObject({ source: 'Gust of Wind', feet: 15 });
   });
 
+  it('grants the move of a feature\'s save either way, and none for a feature that moves nobody', () => {
+    const shoved = event({ spell: undefined, feature: { name: 'Test Shove', move: 5 } });
+    expect(grantIn(shoved, 'goblin', 'm1', none, CLOCK)).toMatchObject({ source: 'Test Shove', feet: 5, direction: 'either' });
+    expect(grantIn(shoved, 'orc', 'm1', none, CLOCK)).toBe('Test Shove pushes only a creature that fails its save.');
+    expect(grantIn(event({ spell: undefined, feature: { name: 'Test Shout' } }), 'goblin', 'm1', none, CLOCK)).toBe('That event pushes no creature.');
+  });
+
   it('refuses a creature that made its save, one that is no target, and another map', () => {
     expect(grantIn(event(), 'orc', 'm1', none, CLOCK)).toBe('Thunderwave pushes only a creature that fails its save.');
     expect(grantIn(event(), 'troll', 'm1', none, CLOCK)).toBe('That creature is not one of its targets.');

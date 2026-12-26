@@ -2,7 +2,8 @@
 // ============================================
 // The push cards at the table: after a resolved Thunderwave or Gust of Wind,
 // each creature that failed its save; after an Eldritch Blast hit, its
-// target (Repelling Blast, where the caster's sheet lists it). Shown to the
+// target (Repelling Blast, where the caster's sheet lists it); after a feature's
+// save that moves whoever fails it, those. Shown to the
 // DM and to the caster's player, on PromptCard in a table notice as the turn
 // cards are (TurnPrompts.tsx). Push opens the Push or pull dialog fixed to
 // the event's push (`token.push` with `eventId`); Skip puts the card away.
@@ -56,7 +57,8 @@ export function pushCandidates(
 ): PushCandidate[] {
   const out: PushCandidate[] = [];
   for (const event of events) {
-    const rule = event.spell ? PUSH_SPELLS[event.spell.name.trim().toLowerCase()] : undefined;
+    const rule = event.spell ? PUSH_SPELLS[event.spell.name.trim().toLowerCase()]
+      : event.feature?.move ? { source: event.feature.name, feet: event.feature.move, direction: 'either' as const, on: 'fail' as const } : undefined;
     if (!rule || (event.stage !== 'resolved' && event.stage !== 'applied')) continue;
     // The server's age rule (pushGrants.ts): in a fight until the caster's next turn begins (below); outside one an event made outside a fight (the server also gives it 60 seconds, and ends it once a later event is resolved).
     if ((event.round === null) !== (viewer.fight === null)) continue;
@@ -80,7 +82,7 @@ export function pushCandidates(
 
 /** The request a card's push sends: the grant's full feet, away from its caster. */
 export const grantRequest = (c: PushCandidate, preview: boolean): ForcedMoveRequest => ({
-  mapId: c.mapId, tokenId: c.tokenId, fromTokenId: c.fromTokenId, feet: c.feet, direction: c.direction, source: c.source, eventId: c.eventId,
+  mapId: c.mapId, tokenId: c.tokenId, fromTokenId: c.fromTokenId, feet: c.feet, direction: c.direction === 'either' ? 'away' : c.direction, source: c.source, eventId: c.eventId,
   ...(preview && { preview: true }),
 });
 
@@ -111,7 +113,8 @@ export function PushCard({ candidate, push, onDone, frame = (card) => card }: {
 
   if (!answer?.ok || !target || !caster) return null;
   const name = tokenDisplayName(target);
-  const verb = candidate.direction === 'away' ? 'Push' : 'Pull';
+  const either = candidate.direction === 'either';
+  const verb = either ? 'Move' : candidate.direction === 'away' ? 'Push' : 'Pull';
   return (
     <>
       {frame(<PromptCard
@@ -121,11 +124,11 @@ export function PushCard({ candidate, push, onDone, frame = (card) => card }: {
         lead={candidate.on === 'fail'
           ? <><Who>{name}</Who> fails its save against <What>{candidate.source}</What>.</>
           : <><Who>{tokenDisplayName(caster)}</Who> hits <What>{name}</What> with <What>Eldritch Blast</What>.</>}
-        note={<><RuleText text={`${verb} it up to ${candidate.feet}\u00a0ft ${candidate.direction === 'away' ? 'away from' : 'toward'}`} /> {tokenDisplayName(caster)}.</>}
+        note={<><RuleText text={`${verb} it up to ${candidate.feet}\u00a0ft ${either ? 'away from or toward' : candidate.direction === 'away' ? 'away from' : 'toward'}`} /> {tokenDisplayName(caster)}.</>}
         primary={{ label: verb, onClick: () => setOpen(true) }}
         secondary={{ label: 'Skip', onClick: onDone }}
       >
-        <Hint>{pushPreview(answer.result, candidate.feet)}</Hint>
+        {!either && <Hint>{pushPreview(answer.result, candidate.feet)}</Hint>}
       </PromptCard>)}
       {open && (
         <PushDialog token={target} mapId={candidate.mapId} origins={[caster]} push={push} grant={candidate} onPushed={onDone} onClose={() => setOpen(false)} />

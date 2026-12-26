@@ -500,6 +500,7 @@ export interface Apart { feet?: number; outOfSight?: true }
  * costs `cost` where given, else one of the feature's own uses; `atWill`: nothing. `oncePerTarget`, for an area of one creature:
  * once per creature until it rests, whatever its save came to. `marked`: only on the creature that bears the feature's mark (Trigger
  * `mark`), wherever it is, and the use ends the mark. `toZero`: a failure takes it to 0 hit points, and the damage is a success's.
+ * `move`: one that fails may be moved up to that many feet straight away from the user or toward it (services/pushGrants.ts).
  */
 export interface FeatureSaveAttack {
   area?: SaveAttackArea;
@@ -522,6 +523,7 @@ export interface FeatureSaveAttack {
   oncePerTarget?: OncePer;
   marked?: true;
   toZero?: true;
+  move?: number;
 }
 
 /**
