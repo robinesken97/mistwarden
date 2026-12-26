@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * About CozyVTT opens from inside a campaign, where the sheets and creatures
+ * About Mistwarden opens from inside a campaign, where the sheets and creatures
  * whose credits it shows are used. It opened only from the dashboard, the
  * profile page and the sign-in page.
  */
@@ -21,7 +22,7 @@ vi.mock('../InvitePlayerModal', () => ({ default: () => null }));
 
 import CampaignInfo from '../CampaignInfo';
 
-it('opens About CozyVTT from a row of Campaign Info', async () => {
+it('opens About Mistwarden from a row of Campaign Info', async () => {
   render(<CampaignInfo onLeft={vi.fn()} />);
   const opener = screen.getByRole('button', { name: 'About Mistwarden' });
 

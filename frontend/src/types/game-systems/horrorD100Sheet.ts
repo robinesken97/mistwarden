@@ -1,5 +1,6 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
 /**
  * The Horror d100 sheet, rebuilt on the open d100 rules (Frontend)
@@ -192,7 +193,7 @@ export interface HorrorD100SheetAppearance {
 
 /**
  * The record of a sheet's conversion from the shape before 1.7.0: the old
- * sheet's values under CozyVTT's names, and what the conversion could not
+ * sheet's values under the app's names, and what the conversion could not
  * place. Read-only; shown to the sheet's owner and the GM.
  */
 export interface HorrorD100ConversionRecord {

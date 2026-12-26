@@ -9,7 +9,7 @@
  * accepted step is remembered, and a code from that step or an earlier one is
  * refused.
  *
- * The record is kept in this process's memory. That is enough for CozyVTT as
+ * The record is kept in this process's memory. That is enough for Mistwarden as
  * deployed, a single backend process: every check goes through this map, and
  * Node runs the check and the record with no await in between, so two requests
  * carrying one code cannot both pass. A restart forgets the record, which

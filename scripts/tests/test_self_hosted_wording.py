@@ -1,8 +1,8 @@
-"""Tracked text describes CozyVTT as what it is, a self-hosted project.
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
+"""Tracked text describes Mistwarden as what it is, a self-hosted project.
 
 The pattern is kept encoded so this file
-does not match itself. Skipped: licence texts, lock files and the
-changelog's released sections.
+does not match itself. Skipped: licence texts and lock files.
 """
 
 import os
@@ -31,11 +31,6 @@ class SelfHostedWording(unittest.TestCase):
                     text = f.read()
             except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
                 continue
-            if name == 'CHANGELOG.md':
-                # Released sections, from 1.6.0 down, are history.
-                cut = text.find('## [1.6.0]')
-                if cut != -1:
-                    text = text[:cut]
             for number, line in enumerate(text.splitlines(), 1):
                 if PATTERN.search(line):
                     found.append(f'{name}:{number}')

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * New Character Modal
  * Modal dialog for creating a new character with game system templates
@@ -116,7 +117,7 @@ export default function NewCharacterModal({
   // The game system follows the chosen campaign's, Flexible for a campaign
   // with none: a 5E campaign and then a Flexible one left 5E chosen, with
   // nothing locking it. A new system starts from its blank sheet. A campaign
-  // of a system CozyVTT no longer supports is one with none.
+  // of a system the app no longer supports is one with none.
   const chooseCampaign = (campaignId: string | null) => {
     setSelectedCampaignId(campaignId);
     const chosen = availableCampaigns.find((c) => c.id === campaignId);

@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The name, short name and description each game system is shown with. They
- * are CozyVTT's own words, written once in constants/game-systems.ts and read
+ * are the app's own words, written once in constants/game-systems.ts and read
  * everywhere a system is labelled.
  */
 import { describe, it, expect } from 'vitest';

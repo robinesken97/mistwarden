@@ -1,11 +1,12 @@
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 # ============================================================================
-# CozyVTT — example personal overrides
+# Mistwarden — example personal overrides
 #
 # WHAT THIS IS
 #   A place to keep YOUR deployment tweaks without editing docker-compose.yml.
 #   Docker Compose automatically reads a file named `docker-compose.override.yml`
 #   (this file's name, minus the `.example`) and layers it on top of the shipped
-#   docker-compose.yml. CozyVTT's .gitignore excludes that filename, so updates
+#   docker-compose.yml. Mistwarden's .gitignore excludes that filename, so updates
 #   with `git pull` will never conflict with your changes.
 #
 # HOW TO USE IT

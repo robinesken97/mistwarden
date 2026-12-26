@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Paint, through MapCanvas: the GM painting the picture of a map drawn in
- * CozyVTT, or of a map with no picture.
+ * Mistwarden, or of a map with no picture.
  *
  * Paint is offered only to the GM, on a map whose picture is a campaign map
  * picture tagged DRAWN_MAP_TAG, or which has no picture; never on an uploaded

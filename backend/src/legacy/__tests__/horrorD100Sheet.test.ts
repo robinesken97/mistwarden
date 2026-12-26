@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The conversion of a Horror d100 sheet from the shape versions before 1.7.0
  * stored into the sheet rebuilt on the open d100 rules.
@@ -215,7 +216,7 @@ describe('the characteristics', () => {
     expect(converted(fixture('pre-1.3.0-player')).sheet.characteristics).toEqual({ STR: 8, CON: 14, SIZ: 9, DEX: 12, CHA: 13, INT: 15, POW: 11, EDU: 14 });
   });
 
-  it('keep their original values in the conversion record, under CozyVTT\'s names', () => {
+  it('keep their original values in the conversion record, under Mistwarden\'s names', () => {
     expect(converted(fixture('v1.6.0-example')).sheet.converted?.characteristics).toEqual({
       STR: 45, CON: 55, SIZ: 50, DEX: 50, CHA: 65, INT: 80, POW: 60, EDU: 85,
     });

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * CharacterTemplatesPage
  * Browse, publish and copy shareable starter sheets.
@@ -203,7 +204,7 @@ export default function CharacterTemplatesPage() {
                   )}
                   trailing={(
                     <>
-                      {/* A template of a system CozyVTT no longer supports makes no character. */}
+                      {/* A template of a system the app no longer supports makes no character. */}
                       {isSupportedOrNoSystem(template.gameSystem) && (
                         <Button variant="soft" className="touch-hit h-10!" loading={usingId === template.id} onClick={() => handleUse(template)}>Use</Button>
                       )}

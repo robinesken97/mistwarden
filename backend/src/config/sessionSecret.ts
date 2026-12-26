@@ -39,7 +39,7 @@ export function sessionSecretProblem(secret: string | undefined): string | null 
 /**
  * What a server outside production logs about a secret it would refuse in
  * production, `problem` being sessionSecretProblem's clause. The Docker
- * stacks pass SESSION_SECRET from the .env file at the top of the CozyVTT
+ * stacks pass SESSION_SECRET from the .env file at the top of the Mistwarden
  * folder, as an empty value when it is unset, and a variable already set is
  * never replaced from backend/.env, so the message names the file each way
  * of running reads.

@@ -3,7 +3,7 @@
  * Files in the uploads folder that no asset names, for an admin to find and
  * delete. Such a file is left when an asset's file could not be removed with
  * it, or when a restored backup brings back files its database does not know.
- * Nothing in CozyVTT can show or reach one, so without this it stays on disk
+ * Nothing in Mistwarden can show or reach one, so without this it stays on disk
  * until someone looks through the folder by hand.
  *
  * Checking lists them and changes nothing. Deleting asks first and sends the

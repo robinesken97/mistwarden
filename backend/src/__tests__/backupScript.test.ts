@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * backend/scripts/backup.sh, run against a stand-in pg_dump.
  *
@@ -116,7 +117,7 @@ describeOnPosix('backup.sh', () => {
   });
 
   // The script dumps the public schema. On an install whose DATABASE_URL names
-  // another, that dump holds none of CozyVTT's data and everything else in
+  // another, that dump holds none of the app's data and everything else in
   // the database, and the script reported success.
   it.each([
     ['?schema=cozy', 'cozy'],

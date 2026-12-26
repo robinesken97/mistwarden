@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Who is offered Temporary HP..., and on what.
  *
@@ -60,7 +61,7 @@ export function tokenTemporaryHp(
     const character = campaign?.characters?.find((c) => c.id === token.characterId);
     return character ? characterTemporaryHp(character, characterHp[character.id], viewer) : null;
   }
-  // A campaign of a system CozyVTT no longer supports is played as one with none.
+  // A campaign of a system the app no longer supports is played as one with none.
   const system = playedGameSystem(campaign?.gameSystem);
   if (viewer.role !== CampaignRole.GM || !token.hp || !hasTemporaryHp(system)) return null;
   return { kind: 'token', tokenId: token.id, hp: token.hp, system };
