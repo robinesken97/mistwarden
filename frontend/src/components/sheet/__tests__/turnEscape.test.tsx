@@ -47,6 +47,12 @@ describe('Escape on the turn', () => {
     expect(await screen.findByText('Free: 16 against DC 10.')).toBeTruthy();
   });
 
+  it("shows the symbol of the spell that holds the creature, not the condition's", () => {
+    show([NET, effect('web', { name: 'Web', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], escape: { dc: 12, ability: 'str' } })]);
+    const [net, web] = screen.getAllByRole('button', { name: /^Escape/ }).map((b) => b.querySelector('svg, [data-symbol]')!.outerHTML);
+    expect(web).not.toBe(net);
+  });
+
   it('is off once the action is used', () => {
     show([NET], true);
     expect(screen.getByRole('button', { name: 'Escape the net' })).toBeDisabled();
@@ -66,6 +72,8 @@ describe('with real dice', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(socket.escapeEffect).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    // The window says the ability short.
+    expect(await screen.findByRole('dialog', { name: 'Escape (STR)' })).toBeTruthy();
     await typeAndDone('5');
     expect(socket.askThrow).toHaveBeenLastCalledWith('effect.escape', { effectId: 'net', tokenId: 'ogre', requestId: expect.any(String) });
     expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'net', tokenId: 'ogre', requestId: expect.any(String), typed: { total: 15 } });
