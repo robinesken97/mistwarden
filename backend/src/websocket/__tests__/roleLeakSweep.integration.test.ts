@@ -437,6 +437,17 @@ async function reload(eventId: string): Promise<void> {
   await barrier();
 }
 
+/**
+ * The GM sends the table its map; done once every socket is sent it. `map.change` has no answer and the server works on
+ * it beside the next request, so barrier()'s roll can be handled first and the map arrive in the next capture.
+ */
+async function sendMap(): Promise<void> {
+  const maps = (who: Who) => of(who, 'map.changed').length;
+  const before = Object.fromEntries(WHO.map((who) => [who, maps(who)])) as Record<Who, number>;
+  sockets.gm.emit('map.change', { mapId });
+  await until(() => WHO.every((who) => maps(who) > before[who]), 'the map on every socket');
+}
+
 /** The GM moves a visible creature; done once every socket is sent the move. */
 async function move(tokenId: string, x: number, y: number): Promise<void> {
   const moves = (who: Who) => of(who, 'token.moved').filter((p) => (p as { tokenId: string }).tokenId === tokenId).length;
@@ -2786,8 +2797,7 @@ describe('a spellcasting creature a player controls', () => {
       expect(await ask(who, 'token.creature.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
       expect(await ask(who, 'token.creature.update', { mapId, tokenId: 'orc', slot: { level: 1, step: 1 } })).toMatchObject({ ok: false });
     }
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await sendMap();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
   });
@@ -2847,8 +2857,7 @@ describe('a creature a player controls that concentrates, is hurt and lets go', 
     await until(() => of('gm', 'token.creature.state').length > 1, 'the save owed at the GM');
     expect(await change({ save: 'roll' })).toMatchObject({ ok: true });
     await until(() => of('gm', 'concentration.result').length > 0, 'the save at the GM');
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await sendMap();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
     for (const who of WHO) heard[who] = [];
@@ -2917,8 +2926,7 @@ describe('a creature with a lair a player controls', () => {
     for (const who of WHO) heard[who] = [];
     expect(JSON.stringify(await ask('gm', 'token.creature.get', { mapId, tokenId: 'orc' }))).toContain(LAIR);
     for (const who of MEMBERS) expect(await ask(who, 'token.creature.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await sendMap();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
   });
@@ -3689,7 +3697,7 @@ describe('a cloud of fog with two creatures in it', () => {
       refusals[`contest ${target}`] = await ask('alice', 'contest.start', { tokenId: 'pc', targetTokenId: target, mapId, kind: 'grapple' });
     }
     sockets.gm.emit('initiative.set', { tokenId: 'orc', mapId, value: 19 });
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
     await barrier();
@@ -5158,8 +5166,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     await barrier();
     from = new Date();
     for (const who of WHO) heard[who] = [];
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => sentMaps(who).length > 0), 'the map on every socket');
+    await sendMap();
 
     // Effects on both and from both.
     const bless = { ...srdSpellEffect('Bless')!, name: 'Bless' };
@@ -5242,7 +5249,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
 
     // The Warden's bar off: its hit points are kept back.
     await place(false);
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     for (const who of WHO) heard[who] = [];
     await hurt(npcId, -20);
@@ -5253,7 +5260,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     // Everyone is sent the order anew, so that its copy can be read below.
     forgetSentOrders();
     for (const who of WHO) heard[who] = [];
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await hurt(wizardId, -(await now(wizardId)));
     setState(campaignId, { ...getState(campaignId), currentTokenId: 'pc' });
     await promptDeathSave(getSocketInstance(), campaignId);
@@ -7342,7 +7349,7 @@ describe('a creature that changes its form, controlled by a player', () => {
     const lurker = { ...base, id: 'lurker', name: HIDDEN_NAME, visible: false, position: { x: 6, y: 2 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9, max: 9, temp: 0 }, statBlock: vampire };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: vampire, hp: { current: 30, max: 30, temp: 0 } } : t)), lurker]), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: true, automation: { effects: 'auto' } } });
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     from = new Date();
     for (const who of WHO) heard[who] = [];
@@ -7417,7 +7424,7 @@ describe('an object with a substance, controlled by a player', () => {
     await barrier();
     from = new Date();
     for (const who of WHO) heard[who] = [];
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     const strike = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'statue', roll: { expression: '1d1+30' }, damage: { expression: '1d1+8', parts: [{ expression: '1d1+8', type: 'slashing' }] } });
     expect(strike).toMatchObject({ ok: true });
     for (const parts of [[{ amount: 9, type: 'slashing' }], [{ amount: 90, type: 'poison' }], [{ amount: 40, type: 'slashing' }]]) expect(await ask('gm', 'token.damage', { mapId, tokenId: 'statue', parts })).toMatchObject({ ok: true });
@@ -7429,7 +7436,7 @@ describe('an object with a substance, controlled by a player', () => {
     await until(() => WHO.every((who) => last(who, save.eventId!)?.stage === 'applied'), 'the applied Fireball');
     const now = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string }>;
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(now.map((t) => (t.id === 'statue' ? { ...t, controlledBy: null, obscured: true } : t))) } });
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     await reload(save.eventId!);
     for (const who of WHO) told[who] = [...heard[who]];
