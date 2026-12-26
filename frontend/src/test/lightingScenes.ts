@@ -87,7 +87,7 @@ function stage(name: SceneName) {
       id: 'viewer', position: { x: (at.x - GRID / 2) / GRID, y: MAP.height - (at.y + GRID / 2) / GRID }, size: { width: 1, height: 1 }, sightRadius: 0, ...scene.senses,
     } as unknown as Token;
     const lights: LightSource[] = scene.torch
-      ? [{ id: 'torch', ...at, brightRadius: scene.torch.bright, dimRadius: scene.torch.dim, color: '#000000', enabled: true }]
+      ? [{ id: 'torch', ...at, brightRadius: scene.torch.bright, dimRadius: scene.torch.dim, color: '#ff8800', enabled: true }]
       : [];
     const vision = computeVisionState([token], lights, walls, viewport, { globalIllumination: scene.globalIllumination });
     const shown = canvas(W, H);
@@ -124,13 +124,17 @@ function nearestWall(walls: readonly WallSegment[], x: number, y: number) {
 /** The darkness laid over the map against the hard-edged one, the coverage taken from full dark. */
 export function edge(name: SceneName, gmPreview: boolean) {
   const { scene, walls, look } = stage(name);
-  const { coverage, darkness } = look(scene.from[0], null, gmPreview);
-  const [seen, dark] = [pixelsOf(coverage), pixelsOf(darkness)];
+  const at = scene.from[0];
+  const { shown, coverage, darkness } = look(at, null, gmPreview);
+  const [seen, dark, screen] = [pixelsOf(coverage), pixelsOf(darkness), pixelsOf(shown)];
   /** Pixels lighter than with the hard edge, pixels the softness makes darker, and those of them right at the middle of a wall. */
   let lighter = 0;
   let softened = 0;
   let softenedAtWall = 0;
+  /** Pixels in full darkness that a light's glow shows on; the glow around the viewer's own token lies over the darkness. */
+  let glowing = 0;
   for (let i = 0; i < W * H; i++) {
+    if (!gmPreview && dark[i * 4 + 3] > 250 && screen[i * 4 + 1] > 20 && Math.hypot((i % W) - at.x, Math.floor(i / W) - at.y) > 2 * GRID) glowing += 1;
     const added = dark[i * 4 + 3] - (255 - seen[i * 4 + 3]);
     // Two sums rounded apart.
     if (added < -1) lighter += 1;
@@ -139,7 +143,7 @@ export function edge(name: SceneName, gmPreview: boolean) {
     const wall = nearestWall(walls, (i % W) + 0.5, Math.floor(i / W) + 0.5);
     if (wall.off < 3 && wall.along > GRID / 2) softenedAtWall += 1;
   }
-  return { lighter, softened, softenedAtWall };
+  return { lighter, softened, softenedAtWall, glowing };
 }
 
 /** The scene looked at from every place it names, and then from AWAY with what was seen remembered. */

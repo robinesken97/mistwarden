@@ -310,71 +310,19 @@ export function drawDynamicLighting(
     state.compositeCache.current = { ...composite, glowing: glowingLights(state) };
   }
 
-  // ── Explored memory: remembered ground as a grey, darker copy ───
-  // Canvas blend modes act within one canvas, and this overlay is transparent
-  // where the map is, so the remembered tier is a desaturated, darkened copy
-  // of the terrain canvas, kept only where the viewer cannot see now; the
-  // darkness laid over it leaves out what is remembered. Screen-sized, in the
-  // screen's pixels, so the mask is drawn through the same transform as the
-  // layers, on every frame; skipped when nothing is remembered, which is
-  // every GM view and every unlit map.
-  if (state.explored && state.terrainCanvas) {
-    const sw = state.terrainCanvas.width;
-    const sh = state.terrainCanvas.height;
-    const memory = ensureCanvas(state.memoryCanvas, sw, sh);
-    const memCtx = memory.getContext('2d')!;
-    memCtx.setTransform(1, 0, 0, 1, 0, 0);
-    memCtx.clearRect(0, 0, sw, sh);
-    memCtx.drawImage(state.terrainCanvas, 0, 0);
-    memCtx.globalCompositeOperation = 'saturation';
-    memCtx.fillStyle = '#808080';
-    memCtx.fillRect(0, 0, sw, sh);
-    memCtx.globalCompositeOperation = 'source-over';
-    memCtx.fillStyle = 'rgba(15, 12, 25, 0.65)';
-    memCtx.fillRect(0, 0, sw, sh);
-    applyViewport(memCtx, viewport, state.dpr);
-    memCtx.globalCompositeOperation = 'destination-in';
-    for (let i = 0; i < OUT_OF_SIGHT_PASSES; i++) memCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx);
-    memCtx.globalCompositeOperation = 'source-over';
-
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(memory, 0, 0);
-    ctx.restore();
-  }
-
-  ctx.save();
-  ctx.globalAlpha = state.gmPreview ? GM_PREVIEW_DARKNESS_ALPHA : 1;
-  ctx.drawImage(offscreen, 0, 0, mapWidthPx, mapHeightPx);
-  ctx.restore();
-
-  // Cozy torch-glow: warm radial gradient around each controlled token
-  ctx.save();
-  for (const token of state.myTokens) {
-    const { x: cx, y: cy } = tokenCentre(token, viewportFrame(viewport));
-    const glowR = Math.max(
-      viewport.gridSize * 2,
-      (token.sightRadius ?? 3) * viewport.gridSize * 0.25
-    );
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
-    glow.addColorStop(0, 'rgba(255, 200, 100, 0.10)');
-    glow.addColorStop(1, 'rgba(255, 200, 100, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   // Two-zone light glow: bright inner + dim outer. Additive compositing
   // lets overlapping dim zones read as bright.
   //
   // Clipped to the viewer's line of sight for the same reason the coverage mask
   // is. Subtracting the lit ground from the fog was only half of it: this pass
-  // paints the warm glow straight onto the canvas, so a lamp sealed in a room
+  // painted the warm glow straight onto the canvas, so a lamp sealed in a room
   // still showed as a bright bloom hanging over the wall — telling a player
   // there was a light there, and roughly where, which is most of what the wall
   // was hiding. All the sight polygons go into ONE path so the clip is their
   // union rather than the last one.
+  //
+  // Under the remembered ground and the darkness, so it fades out with their soft
+  // edge: over them it ended in a bright line where sight does.
   ctx.save();
   ctx.beginPath();
   let clipped = false;
@@ -430,7 +378,62 @@ export function drawDynamicLighting(
   }
   ctx.globalCompositeOperation = 'source-over';
   ctx.restore(); // the sight clip around the light glows
-  ctx.restore(); // the token torch-glow save
+
+  // ── Explored memory: remembered ground as a grey, darker copy ───
+  // Canvas blend modes act within one canvas, and this overlay is transparent
+  // where the map is, so the remembered tier is a desaturated, darkened copy
+  // of the terrain canvas, kept only where the viewer cannot see now; the
+  // darkness laid over it leaves out what is remembered. Screen-sized, in the
+  // screen's pixels, so the mask is drawn through the same transform as the
+  // layers, on every frame; skipped when nothing is remembered, which is
+  // every GM view and every unlit map.
+  if (state.explored && state.terrainCanvas) {
+    const sw = state.terrainCanvas.width;
+    const sh = state.terrainCanvas.height;
+    const memory = ensureCanvas(state.memoryCanvas, sw, sh);
+    const memCtx = memory.getContext('2d')!;
+    memCtx.setTransform(1, 0, 0, 1, 0, 0);
+    memCtx.clearRect(0, 0, sw, sh);
+    memCtx.drawImage(state.terrainCanvas, 0, 0);
+    memCtx.globalCompositeOperation = 'saturation';
+    memCtx.fillStyle = '#808080';
+    memCtx.fillRect(0, 0, sw, sh);
+    memCtx.globalCompositeOperation = 'source-over';
+    memCtx.fillStyle = 'rgba(15, 12, 25, 0.65)';
+    memCtx.fillRect(0, 0, sw, sh);
+    applyViewport(memCtx, viewport, state.dpr);
+    memCtx.globalCompositeOperation = 'destination-in';
+    for (let i = 0; i < OUT_OF_SIGHT_PASSES; i++) memCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx);
+    memCtx.globalCompositeOperation = 'source-over';
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(memory, 0, 0);
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.globalAlpha = state.gmPreview ? GM_PREVIEW_DARKNESS_ALPHA : 1;
+  ctx.drawImage(offscreen, 0, 0, mapWidthPx, mapHeightPx);
+  ctx.restore();
+
+  // Cozy torch-glow: warm radial gradient around each controlled token
+  ctx.save();
+  for (const token of state.myTokens) {
+    const { x: cx, y: cy } = tokenCentre(token, viewportFrame(viewport));
+    const glowR = Math.max(
+      viewport.gridSize * 2,
+      (token.sightRadius ?? 3) * viewport.gridSize * 0.25
+    );
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+    glow.addColorStop(0, 'rgba(255, 200, 100, 0.10)');
+    glow.addColorStop(1, 'rgba(255, 200, 100, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /**
