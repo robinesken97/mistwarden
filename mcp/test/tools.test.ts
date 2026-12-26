@@ -789,3 +789,42 @@ describe('traps and triggers', () => {
     expect(h.sent(`POST ${AREAS_PATH}`)).toEqual([]);
   });
 });
+
+describe('difficult terrain', () => {
+  const PUT = `PUT /api/campaigns/${C}/maps/${MAP}`;
+  const map = (difficultCells: unknown) => ({
+    [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 8, gridSize: 50, gridType: 'hexFlat', difficultCells } }),
+    [PUT]: () => ({ map: { id: MAP } }),
+  });
+  const base = { campaignId: C, mapId: MAP };
+  const made = async () => (await Manifest.load(dir, C)).add('map', [MAP]);
+
+  it('paints rectangles and cells onto what is there, and clears them, on a hex map too', async () => {
+    const h = harness({ playerVisible: true }, map([{ x: 0, y: 0 }]));
+    await made();
+    const r = await h.call('paint_difficult_terrain', { ...base, rects: [{ x: 1, y: 0, width: 2, height: 2 }], cells: [{ x: 9, y: 7 }] });
+    expect(JSON.parse(r.text)).toEqual({ mapId: MAP, difficultCells: 6, runs: [{ x: 0, y: 0, width: 3 }, { x: 1, y: 1, width: 2 }, { x: 9, y: 7, width: 1 }] });
+    await h.call('clear_difficult_terrain', { ...base, cells: [{ x: 0, y: 0 }] });
+    expect(h.sent(PUT)[1].body).toEqual({ difficultCells: [] });
+    await h.call('clear_difficult_terrain', { ...base, all: true });
+    expect(h.sent(PUT)[2].body).toEqual({ difficultCells: [] });
+  });
+
+  it('reads them without a switch and writes only where it may', async () => {
+    const h = harness({}, map([{ x: 2, y: 3 }]));
+    expect(JSON.parse((await h.call('get_difficult_terrain', base)).text).difficultCells).toBe(1);
+    expect((await h.call('paint_difficult_terrain', { ...base, cells: [{ x: 1, y: 1 }] })).text).toMatch(/not created by this MCP server/);
+    await made();
+    expect((await h.call('paint_difficult_terrain', { ...base, cells: [{ x: 1, y: 1 }] })).text).toMatch(/players currently see/);
+    expect(h.sent(PUT)).toEqual([]);
+  });
+
+  it('refuses nothing to paint and cells off the map', async () => {
+    const h = harness({ playerVisible: true }, map(null));
+    await made();
+    expect((await h.call('paint_difficult_terrain', base)).text).toMatch(/rects or cells/);
+    expect((await h.call('paint_difficult_terrain', { ...base, rects: [{ x: 8, y: 0, width: 3, height: 1 }] })).text).toMatch(/10 wide and 8 high/);
+    expect(() => h.parsed('paint_difficult_terrain', { ...base, cells: [{ x: -1, y: 0 }] })).toThrow();
+    expect(h.sent(PUT)).toEqual([]);
+  });
+});

@@ -287,6 +287,9 @@ needs `MISTWARDEN_MCP_COGM=1`).
 Spell areas: `place_area`, `place_spell_area` (the spell's area as the server
 stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.
+Difficult terrain: `get_difficult_terrain`, `paint_difficult_terrain`,
+`clear_difficult_terrain` (rectangles and single cells, x from the left and y
+from the bottom, on square and hex maps).
 Traps and triggers: `list_triggers`, `add_trigger` (one square, hidden and once
 only unless said otherwise, with everything the app's editor offers),
 `update_trigger` (places it anew: the answer carries a new `areaId`),

@@ -22,12 +22,13 @@ import { pictureInfo } from './image.ts';
 // ---- Shapes the server answers with (only the fields used here) -----------
 
 interface Member { userId: string; role: string; user?: { displayName?: string } }
+interface Cell { x: number; y: number }
 interface MapRow {
   id: string; name: string; width: number; height: number; gridSize: number; feetPerSquare?: number;
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
   gridColor?: string; gridOpacity?: number; gridLineWidth?: number; gridLinesHidden?: boolean; pictureWidth?: number | null; pictureHeight?: number | null; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
-  nightImageUrl?: string | null;
+  nightImageUrl?: string | null; difficultCells?: Cell[] | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -1110,6 +1111,62 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     await ctx.api.json('POST', `/api/campaigns/${campaignId}/maps/${mapId}/exploration/reset`);
     return { reset: mapId };
   });
+
+  // ---- Difficult terrain (Map.difficultCells: cells as tokens count them) ----
+
+  const cellIndex = z.number().int().min(0).max(499);
+  const terrainArgs = {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    rects: z.array(z.object({ x: cellIndex, y: cellIndex, width: z.number().int().min(1).max(500), height: z.number().int().min(1).max(500) })).max(200).optional()
+      .describe('Rectangles of cells: x, y the bottom-left cell, width to the right, height upward.'),
+    cells: z.array(z.object({ x: cellIndex, y: cellIndex })).max(2000).optional().describe('Single cells.'),
+  };
+  const CELLS = 'Cells count as token positions do: x from the left, y from the BOTTOM; on a hex map x and y name a hex, as get_map gives token positions.';
+  /** The cells as runs along each row, bottom row first: short to read. */
+  const terrainSummary = (mapId: string, cells: readonly Cell[]) => {
+    const runs: Array<{ x: number; y: number; width: number }> = [];
+    for (const c of [...cells].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const last = runs.at(-1);
+      if (last && last.y === c.y && last.x + last.width === c.x) last.width++;
+      else runs.push({ x: c.x, y: c.y, width: 1 });
+    }
+    return { mapId, difficultCells: cells.length, runs };
+  };
+
+  const editTerrain = async ({ campaignId, mapId, rects = [], cells = [] }: { campaignId: string; mapId: string; rects?: Array<Cell & { width: number; height: number }>; cells?: Cell[] }, difficult: boolean, all = false) => {
+    const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
+    assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
+    assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    if (!all && rects.length + cells.length === 0) throw new GuardError('Give rects or cells.');
+    const map = await getMap(ctx, campaignId, mapId);
+    const boxes = [...rects, ...cells.map((c) => ({ ...c, width: 1, height: 1 }))];
+    const outside = boxes.find((b) => b.x + b.width > map.width || b.y + b.height > map.height);
+    if (outside) throw new GuardError(`Cells must be on the map: it is ${map.width} wide and ${map.height} high (x 0-${map.width - 1}, y 0-${map.height - 1}).`);
+    const next = new Map((all ? [] : (map.difficultCells ?? [])).map((c) => [`${c.x},${c.y}`, c]));
+    for (const box of boxes) {
+      for (let x = box.x; x < box.x + box.width; x++) {
+        for (let y = box.y; y < box.y + box.height; y++) {
+          if (difficult) next.set(`${x},${y}`, { x, y });
+          else next.delete(`${x},${y}`);
+        }
+      }
+    }
+    // The server keeps the whole list and says how many it takes at most.
+    await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { difficultCells: [...next.values()] } });
+    return terrainSummary(mapId, [...next.values()]);
+  };
+
+  tool('get_difficult_terrain', `The map's painted difficult terrain, as runs of cells along each row. ${CELLS}`, { campaignId: campaignIdArg, mapId: mapIdArg }, async ({ campaignId, mapId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return terrainSummary(mapId, (await getMap(ctx, campaignId, mapId)).difficultCells ?? []);
+  }, true);
+
+  tool('paint_difficult_terrain', `Paint cells of a map as difficult terrain (moving costs double). ${CELLS} Same guards as update_map_settings.`, terrainArgs,
+    async (a) => editTerrain(a, true));
+
+  tool('clear_difficult_terrain', `Clear difficult terrain from cells of a map, or from all of it (all: true). ${CELLS} Same guards as update_map_settings.`, {
+    ...terrainArgs, all: z.boolean().optional().describe('Clear the whole map; rects and cells are then not needed.'),
+  }, async ({ all, ...a }) => editTerrain(all ? { campaignId: a.campaignId, mapId: a.mapId } : a, false, all === true));
 
   // ---- Traps and triggers (map areas of kind 'trigger') ----
 
