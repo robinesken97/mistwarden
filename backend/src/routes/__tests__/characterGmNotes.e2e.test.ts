@@ -212,6 +212,18 @@ describe('creating a sheet', () => {
     expect(res.status).toBe(201);
     expect(await storedNotes(res.body.character.id)).toBeUndefined();
   });
+
+  // The effects that gave them stay where the sheet comes from (utils/sheetConditions.ts).
+  it('takes off the conditions a 5E sheet says only the DM sees, for the DM too', async () => {
+    const data = { ...(getBlankTemplate(GameSystem.FIFTH_EDITION).data as Record<string, unknown>), characterName: 'Aldra', conditions: ['prone', 'restrained'], hiddenConditions: ['restrained'] };
+    for (const { agent } of [player, gm]) {
+      const res = await agent.post('/api/characters').send({ name: 'Aldra', gameSystem: 'FIFTH_EDITION', data });
+      expect(res.status).toBe(201);
+      const stored = (await prisma.character.findUniqueOrThrow({ where: { id: res.body.character.id } })).data as Record<string, unknown>;
+      expect(stored.conditions).toEqual(['prone']);
+      expect(stored).not.toHaveProperty('hiddenConditions');
+    }
+  });
 });
 
 describe('other systems', () => {

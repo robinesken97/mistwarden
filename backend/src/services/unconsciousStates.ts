@@ -26,7 +26,10 @@ import { spendRefusal, type TableMember } from '../utils/featureSpend';
 import { readEffects, type Effect, type StateEnd } from '../utils/rules/effects/model';
 import { switchableStates } from '../utils/rules/effects/evaluate';
 import { endsUnconscious, isRageName } from '../utils/rules/effects/states';
+import { hiddenSheetConditions, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+// A cycle (bindingConditions.ts imports this file), used at call time only.
+import { incapacitating, sheetAtZero, unconscious } from './bindingConditions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tell } from './effectClock';
 import { endRows, inForce, sendEffectsState } from './effects';
@@ -71,10 +74,16 @@ export async function endSheetRage(member: TableMember, characterId: string): Pr
   return { ok: true };
 }
 
+/** Whether only the DM knows why this sheet's creature has come to it: a condition marked as theirs, and neither an open one nor 0 hit points that say the same. */
+function secretCause(sheet: unknown, come: Come): boolean {
+  const says = come === 'unconscious' ? unconscious : come === 'incapacitated' ? (conditions: readonly string[]) => incapacitating(conditions) !== null : null;
+  return !!says && says(hiddenSheetConditions(sheet)) && !says(sheetConditions('FIFTH_EDITION', sheetWithoutHiddenConditions(sheet))) && !sheetAtZero(sheet);
+}
+
 export const endStatesOfUnconscious = (io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> => endStates(io, campaignId, creature, 'unconscious');
 
-/** End every state of this creature that what it has `come` to ends (Countercharm: incapacitated or silenced), and tell the DM and its player. */
-export async function endStates(io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }, come: Come): Promise<void> {
+/** End every state of this creature that what it has `come` to ends (Countercharm: incapacitated or silenced), and tell the DM and its player: the player without the cause where only the DM knows it (`secret`, or a sheet's hidden condition). */
+export async function endStates(io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }, come: Come, secret = false): Promise<void> {
   await bestEffort('states.unconscious', async () => {
     const target = 'characterId' in creature ? { targetCharacterId: creature.characterId } : { targetTokenId: creature.tokenId };
     const rows = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target } }))
@@ -82,6 +91,7 @@ export async function endStates(io: Server, campaignId: string, creature: { char
     const ended: EndedRow[] = [];
     if (rows.length > 0) await endRows(prisma, { campaignId, id: { in: rows.map((r) => r.row.id) } }, ended);
     let owner: string | null = null;
+    let ownerOver = secret ? 'is over' : OVER[come];
     let names: string[] = [];
     let kept: string[] = [];
     if ('characterId' in creature) {
@@ -90,7 +100,9 @@ export async function endStates(io: Server, campaignId: string, creature: { char
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
         const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId } });
         owner = fresh?.userId ?? null;
-        const over = fresh?.gameSystem === 'FIFTH_EDITION' ? withoutStates(sheetAsRead(fresh.gameSystem, fresh.data), come) : null;
+        const sheet = fresh?.gameSystem === 'FIFTH_EDITION' ? sheetAsRead(fresh.gameSystem, fresh.data) : null;
+        if (sheet && secretCause(sheet, come)) ownerOver = 'is over';
+        const over = sheet && withoutStates(sheet, come);
         if (!over) return null;
         ({ names, kept } = over);
         if (names.length === 0) return null;
@@ -102,12 +114,12 @@ export async function endStates(io: Server, campaignId: string, creature: { char
       await sendEffectsState(io, campaignId);
       await clearEffectConditions(ended);
     }
-    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name}: ${OVER[come]}`, owner);
+    for (const { row, effect } of rows) await tell(io, campaignId, row, effect, `${effect.name}: ${OVER[come]}`, owner, undefined, `${effect.name}: ${ownerOver}`);
     const shown = new Set(rows.filter(({ row }) => !row.hidden).map(({ effect }) => effect.name.trim().toLowerCase()));
-    const say = [...names.filter((n) => !shown.has(n.trim().toLowerCase())).map((name) => ({ name, text: OVER[come] })), ...kept.map((name) => ({ name, text: `${OVER[come]}. It has numbers of its own, so it is still on the sheet: take it off by hand` }))];
-    for (const { name, text } of say) {
+    const say = [...names.filter((n) => !shown.has(n.trim().toLowerCase())).map((name) => ({ name, more: '' })), ...kept.map((name) => ({ name, more: '. It has numbers of its own, so it is still on the sheet: take it off by hand' }))];
+    for (const { name, more } of say) {
       const effect: Effect = { name, source: { kind: 'feature', name }, modifiers: [] };
-      await tell(io, campaignId, { id: `sheet:${name}`, targetTokenId: null, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: false, ...target }, effect, `${name}: ${text}`, owner);
+      await tell(io, campaignId, { id: `sheet:${name}`, targetTokenId: null, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: false, ...target }, effect, `${name}: ${OVER[come]}${more}`, owner, undefined, `${name}: ${ownerOver}${more}`);
     }
   });
 }

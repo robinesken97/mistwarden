@@ -162,6 +162,15 @@ describe('Countercharm', () => {
     expect(await stateRows('countercharm')).toEqual([]);
     await eventually(auraOnFriend, (r) => r.length === 0);
   });
+
+  it('is over for its player without the reason where the Silence is hidden', async () => {
+    const said: Array<[string, string]> = [];
+    const on = ([['gm', gm], ['player', player]] as const).map(([who, socket]) => { const hear = (p: { text: string }) => { said.push([who, p.text]); }; socket.on('effect.hook', hear); return () => socket.off('effect.hook', hear); });
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], hidden: true, effect: { name: 'Silence', source: { kind: 'spell', name: 'Silence' }, modifiers: [] } })).toMatchObject({ ok: true });
+    await eventually(async () => said, (r) => r.length >= 2);
+    on.forEach((off) => off());
+    expect(Object.fromEntries(said)).toEqual({ gm: 'Countercharm: is over: its holder is silenced', player: 'Countercharm: is over' });
+  });
 });
 
 describe('Sacred Weapon', () => {
