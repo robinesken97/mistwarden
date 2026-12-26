@@ -8219,6 +8219,69 @@ describe('what follows a creature\'s hit, one by a creature the players are not 
 });
 
 /**
+ * What a hit lowers for longer than the fight (services/hitFollowUps.ts) goes with the sheet it is on: on Bob's to every
+ * member, by the action's name from the orc and as an unknown creature's from one the players are not sent; on the NPC's to
+ * the GM alone, the attack on it included. A Strength of 0 is said to the GM alone.
+ */
+describe('a creature\'s hit that lowers a score, by the orc, by a creature the players are not sent, and on an NPC', () => {
+  const OPEN = `Withering touch ${runId}`;
+  const UNSEEN = `Cold drain ${runId}`;
+  const text = 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0. Otherwise, the reduction lasts until the target finishes a short or long rest.';
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made6 = { open: '', unseen: '', npc: '' };
+  const sheets: Array<[string, unknown]> = [];
+
+  beforeAll(async () => {
+    const armed = { statBlock: { ...block, actions: [{ name: OPEN, description: text }, { name: UNSEEN, description: text }] } };
+    for (const id of [bobPcId, npcId]) {
+      const data = (await prisma.character.findUniqueOrThrow({ where: { id } })).data as { stats?: object };
+      sheets.push([id, data]);
+      await prisma.character.update({ where: { id }, data: { data: toJson({ ...data, stats: { ...data.stats, strength: { score: 2, modifier: -4 } } }) } });
+    }
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, ...armed } : t.id === HIDDEN_TOKEN ? { ...t, ...armed, characterId: null, hp: { current: 20, max: 20, temp: 0 } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'manual' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const [key, actor, target, name] of [['open', 'orc', 'bob', OPEN], ['unseen', HIDDEN_TOKEN, 'bob', UNSEEN], ['npc', 'orc', 'warden', OPEN]] as const) {
+      const asked = await ask('gm', 'combat.request', attack(actor, target, 300, { weapon: { name } }));
+      expect(asked).toMatchObject({ ok: true });
+      made6[key] = asked.eventId!;
+      await until(() => last('gm', made6[key])?.stage === 'applied', `the ${key} hit applied`);
+    }
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of sheets) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', async () => {
+    for (const key of ['open', 'unseen', 'npc'] as const) expect(last('gm', made6[key])!.targets[0]).toMatchObject({ followUps: [{ result: 'takes', lasting: { kind: 'score' } }], consequences: [{ name: 'Strength reduced', status: 'applied' }] });
+    const sources = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { activeEffects: Array<{ source: string }> }).activeEffects.map((e) => e.source);
+    expect(await sources(bobPcId)).toEqual(expect.arrayContaining([OPEN, 'Unknown creature']));
+    expect(await sources(npcId)).toContain(OPEN);
+    expect(JSON.stringify(acted.gm.filter(([e]) => e === 'effect.hook'))).toMatch(/The Strength of .* is 0/);
+  });
+
+  it.each(MEMBERS)('%s reads Bob\'s with his sheet, not whose it was, nothing of the NPC\'s, and no notice', async (who) => {
+    const all = JSON.stringify(acted[who]);
+    expect(all).toContain(OPEN);
+    expect(all).toContain('Unknown creature');
+    expect(all).not.toMatch(new RegExp(`${UNSEEN}|followUp|"reduceBy"|effectId`));
+    expect(combatEvents(acted[who], made6.unseen)).toEqual([]);
+    expect(JSON.stringify(combatEvents(acted[who], made6.npc))).not.toContain('Strength');
+    expect(acted[who].filter(([e, p]) => e.startsWith('character.') && JSON.stringify(p).includes(npcId))).toEqual([]);
+    expect(acted[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+});
+
+/**
  * What a feature lets its attacker pick after a hit (Open Hand Technique), a percentile roll (Divine Intervention) and ground that
  * slows nobody of Land's Stride: a hidden creature pushes Bob and calls on its deity, Alice's own takes the orc's reactions, Bob's
  * strides. The card, the feature's name and the roll reach no member but Alice for her own; `strides` Bob alone.

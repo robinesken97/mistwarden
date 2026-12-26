@@ -16,6 +16,7 @@ import { THROWN_FLASKS } from '../utils/rules/gearRules';
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { readRollTerms } from '../utils/rules/effects/rollTerms';
+import { LASTING_DICE, LASTING_ENDS } from '../utils/rules/effects/lasting';
 import { D20_PICKS } from '../utils/rules/effects/reactions';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
 import { METAMAGIC, OVERCHANNEL } from '../utils/rules/effects/castingOptions';
@@ -252,6 +253,12 @@ const reactions = z.array(z.object({
 
 const storedEffect = z.unknown().refine((e) => e === undefined || JSON.stringify(e).length <= EFFECT_JSON_MAX, { error: 'Effect too large' }).optional();
 const followUpText = z.string().max(FOLLOW_UP_TEXT_MAX);
+const ends = z.enum(LASTING_ENDS);
+const lasting = z.discriminatedUnion('kind', [
+  z.object({ ends, kind: z.literal('hpMax'), damage: damageType.optional() }).strict(),
+  z.object({ ends, kind: z.literal('score'), ability, reduceBy: whole(1, 100), diesAtZero: z.literal(true).optional() }).strict(),
+  z.object({ ends, kind: z.literal('curse'), name, daily: z.string().regex(LASTING_DICE).optional() }).strict(),
+]);
 const followUp = z.object({
   name,
   from: z.enum(['action', 'feature']),
@@ -265,6 +272,7 @@ const followUp = z.object({
   clock: z.enum(['source', 'target']).optional(),
   mark: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
+  lasting: lasting.optional(),
 }).strict();
 
 const target = z.object({

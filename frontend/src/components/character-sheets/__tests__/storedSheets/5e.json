@@ -901,7 +901,11 @@
       ],
       "lasting": {
         "ends": "removeCurse",
-        "givenAt": "2026-12-21T10:00:00.000Z"
+        "givenAt": "2026-12-21T10:00:00.000Z",
+        "daily": {
+          "dice": "3d6",
+          "minutes": 90
+        }
       }
     }
   ],

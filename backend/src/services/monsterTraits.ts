@@ -66,7 +66,7 @@ const areaId = (source: Token, { name }: CreatureRider): string => `trait-${crea
 /** The area a rider acts as; null where an area cannot hold what it gives. */
 function areaOf(mapId: string, map: TraitMap, source: Token, rider: CreatureRider): MapArea | null {
   const { save, conditions, damage, duration, repeatSave } = rider;
-  if (conditions.length > 1 || damage.length > 2 || rider.ongoingDamage.length || rider.hpMaxReduction || rider.targetFilter || rider.maxSize) return null;
+  if (conditions.length > 1 || damage.length > 2 || rider.ongoingDamage.length || rider.hpMaxReduction || rider.scoreReduction || rider.curse || rider.targetFilter || rider.maxSize) return null;
   if (repeatSave && (repeatSave.once || repeatSave.at !== 'turnEnd')) return null;
   // The clock counts as the creature's own turn starts (areaConditions.ts): "until the start of its next turn" is one round.
   const rounds = !duration ? null : 'rounds' in duration ? duration.rounds : 'of' in duration && duration.until === 'turnStart' && duration.of === 'target' ? 1 : undefined;
