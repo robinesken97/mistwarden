@@ -15,7 +15,7 @@
 // ============================================
 
 import { useId, useState } from 'react';
-import { Hourglass, WandSparkles } from 'lucide-react';
+import { Gem, Hourglass, ListChecks, WandSparkles } from 'lucide-react';
 import { CampaignRole, type Token } from '@/types';
 import type { EffectApplyRequest } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
@@ -287,7 +287,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           </Block>
         ) : (
           <Block>
-            <FieldLabel htmlFor={`${ids.variant}-select`}>Option</FieldLabel>
+            <FieldLabel htmlFor={`${ids.variant}-select`} icon={<ListChecks />}>Option</FieldLabel>
             <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={SELECT_BOX}
               optionIcon={(key, closed) => nameOption()(variants.find((v) => v.key === key)?.label ?? '', closed)}>
               {variants.map((v) => <option key={v.key} value={v.key}>{capital(v.label)}</option>)}
@@ -298,7 +298,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
+            <FieldLabel htmlFor={ids.slot} icon={<Gem />}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>

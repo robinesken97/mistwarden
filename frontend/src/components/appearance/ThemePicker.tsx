@@ -146,7 +146,7 @@ export default function ThemePicker({
             </span>
           )}
           title="Custom"
-          line="Pick your own colors"
+          line="Pick your own colors."
           trailing={chosen(themeId === 'custom')}
         />
       </RowGroup>

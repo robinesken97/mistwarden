@@ -166,6 +166,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - Deleting something for good looks the same everywhere: a red button and the name under the title.
 - Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
 - The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
+- On a phone the list of users shows everything about an account, and a long menu fades at its edge in every browser instead of showing the page through it.
 - Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
 
 ### Fixed (character builder)

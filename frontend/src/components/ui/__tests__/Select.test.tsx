@@ -408,9 +408,9 @@ describe('Select', () => {
     );
     fireEvent.click(screen.getByRole('combobox', { name: 'Source' }));
     const head = screen.getByRole('option', { name: 'Books' });
-    expect(head).toHaveClass('text-brand-ink');
+    expect(head).toHaveClass('text-ink-secondary');
     expect(head).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('option', { name: 'Almanac' })).not.toHaveClass('text-brand-ink');
+    expect(screen.getByRole('option', { name: 'Almanac' })).not.toHaveClass('text-ink-secondary');
   });
 
   it('keeps a head while the search leaves a row of its group, and drops a group without one', () => {

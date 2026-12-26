@@ -373,7 +373,7 @@ function WelcomePage() {
 
   return (
     <AuthPage>
-      <AuthLead className="mt-0 text-center">The game table for your group.</AuthLead>
+      <AuthLead className="mt-0! text-center">The game table for your group.</AuthLead>
       <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => navigate('/auth/login')}>
         Sign in
       </Button>

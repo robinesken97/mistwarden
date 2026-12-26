@@ -2,7 +2,7 @@
 /** Every file the instance holds: search and filter them, change who sees one, delete one, and find leftover files. */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { FileAudio, FileText, Image as ImageIcon, Layers, Map as MapIcon, User as UserIcon } from 'lucide-react';
+import { Image as ImageIcon, Layers } from 'lucide-react';
 import { useToast } from '@/contexts/ToastContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAssetDelete } from '@/hooks/useAssetDelete';
@@ -20,12 +20,13 @@ import { RowMore, SearchBox, useRowMenu } from '@/components/campaign/panelList'
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { AssetDeleteDialog } from './AdminDialogs';
 import OrphanedFilesPanel from './OrphanedFilesPanel';
-import { ADMIN_SIZES, HeadRefresh, LoadError, LoadingRows, MORE_SLOT, facts } from './adminShared';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { cn } from '@/utils/cn';
+import { ADMIN_SIZES, HeadRefresh, LoadError, LoadingRows, MORE_SLOT, TYPE_ICONS, facts } from './adminShared';
 
 const SCOPES: [string, string][] = [['', 'All scopes'], [AssetScope.GLOBAL, 'Global'], [AssetScope.USER, 'Personal'], [AssetScope.CAMPAIGN, 'Campaign']];
 const TYPES: [string, string][] = [['', 'All types'], ['MAP', 'Map'], ['TOKEN', 'Token'], ['AUDIO', 'Audio'], ['AVATAR', 'Avatar'], ['DOCUMENT', 'Document']];
 const OWNERS: [string, string][] = [['', 'Any uploader'], ['none', 'No uploader (account deleted)']];
-const TYPE_ICONS = { MAP: MapIcon, TOKEN: UserIcon, AUDIO: FileAudio, AVATAR: UserIcon, DOCUMENT: FileText } as const;
 
 /** An asset's picture, or its type's symbol where it has none (or it does not load). */
 function Thumb({ asset }: { asset: Asset }) {
@@ -45,6 +46,7 @@ function Thumb({ asset }: { asset: Asset }) {
 
 export default function AssetsTab({ active, headSlot }: { active: boolean; headSlot: HTMLElement | null }) {
   const { showToast } = useToast();
+  const phone = useMediaQuery('(max-width: 639px)');
   const [adminAssets, setAdminAssets] = useState<Asset[]>([]);
   const [adminAssetsLoading, setAdminAssetsLoading] = useState(false);
   const [adminAssetsError, setAdminAssetsError] = useState('');
@@ -191,6 +193,25 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
   const assetRow = (asset: Asset) => {
     const isScopePickerOpen = assetScopePicker?.assetId === asset.id;
     const busy = assetScopeChanging === asset.id || assetDeleting === asset.id;
+    const scopeSelect = (
+      <Select
+        aria-label={`Scope of ${asset.name}`}
+        title="Change scope"
+        value={asset.scope}
+        disabled={busy}
+        display={<span className="whitespace-nowrap">{assetScopeLabel(asset.scope)}</span>}
+        onChange={(e) => {
+          const newScope = e.target.value;
+          if (newScope === AssetScope.CAMPAIGN) setAssetScopePicker({ assetId: asset.id, campaignId: '' });
+          else if (newScope !== asset.scope) void handleAdminAssetScopeChange(asset, newScope);
+        }}
+        className={cn('relative z-10 w-auto', phone && '-ml-3 self-start')}
+      >
+        <option value={AssetScope.GLOBAL}>Global</option>
+        <option value={AssetScope.USER}>Personal</option>
+        <option value={AssetScope.CAMPAIGN}>Campaign</option>
+      </Select>
+    );
     return (
       <Row
         key={asset.id}
@@ -201,6 +222,8 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
           <>
             {facts(asset.type.charAt(0) + asset.type.slice(1).toLowerCase(), asset.uploadedBy?.displayName ?? 'No one', asset.campaign?.name, formatFileSize(asset.fileSize, ADMIN_SIZES))}
             {asset.description && <span className="mt-3 block">{asset.description}</span>}
+            {/* No room for a column of its own on a phone: the scope stands under the facts. */}
+            {phone && <span className={`-mt-2.5 flex ${isScopePickerOpen ? '' : '-mb-[1.0625rem]'}`}>{scopeSelect}</span>}
             {isScopePickerOpen && (
               <span className="relative z-10 mt-3 flex flex-wrap items-center gap-2">
                 <Select
@@ -229,23 +252,7 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
         )}
         trailing={(
           <>
-            <Select
-              aria-label={`Scope of ${asset.name}`}
-              title="Change scope"
-              value={asset.scope}
-              disabled={busy}
-              display={<span className="whitespace-nowrap">{assetScopeLabel(asset.scope)}</span>}
-              onChange={(e) => {
-                const newScope = e.target.value;
-                if (newScope === AssetScope.CAMPAIGN) setAssetScopePicker({ assetId: asset.id, campaignId: '' });
-                else if (newScope !== asset.scope) void handleAdminAssetScopeChange(asset, newScope);
-              }}
-              className="relative z-10 w-auto"
-            >
-              <option value={AssetScope.GLOBAL}>Global</option>
-              <option value={AssetScope.USER}>Personal</option>
-              <option value={AssetScope.CAMPAIGN}>Campaign</option>
-            </Select>
+            {!phone && scopeSelect}
             <span className={MORE_SLOT}>
               <RowMore name={asset.name} menuKey={asset.id} open={menu?.key === asset.id} onPress={toggleMenu} />
             </span>

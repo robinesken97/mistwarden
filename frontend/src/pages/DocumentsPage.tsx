@@ -133,7 +133,7 @@ export default function DocumentsPage() {
     <PageFrame
       icon={BookOpen}
       title="Documents"
-      subtitle="Rulebooks, house rules and handouts."
+      subtitle="Rulebooks, house rules and handouts"
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
     >

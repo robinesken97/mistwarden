@@ -106,7 +106,8 @@ export default function AssetPicker({
           exit={{ opacity: 0, height: 0 }}
           className={cn('overflow-hidden', tile && 'col-span-full sm:order-last')}
         >
-          <Block>
+          {/* Its own air under the buttons above: it stands outside their block, so the height animation takes it along. */}
+          <Block className="pt-3">
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
               <input

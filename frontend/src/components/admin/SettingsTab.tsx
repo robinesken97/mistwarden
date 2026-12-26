@@ -173,8 +173,8 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
           headAs="h2"
           note={serverConfig && (
             <>
-              Your reverse proxy must allow requests of at least <strong>{proxyMB} MB</strong>, or larger uploads fail. With the bundled Nginx, set{' '}
-              {mono(`NGINX_MAX_BODY_SIZE=${proxyMB}M`)} in {mono('.env')} and run {mono('docker compose up -d')}. Cloudflare&apos;s Free and Pro plans cap requests at 100 MB.
+              Your reverse proxy must allow requests of at least <strong>{proxyMB}&nbsp;MB</strong>, or larger uploads fail. With the bundled Nginx, set{' '}
+              {mono(`NGINX_MAX_BODY_SIZE=${proxyMB}M`)} in {mono('.env')} and run {mono('docker compose up -d')}. Cloudflare&apos;s Free and Pro plans cap requests at 100&nbsp;MB.
             </>
           )}
         >

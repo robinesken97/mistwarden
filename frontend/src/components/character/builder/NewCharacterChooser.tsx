@@ -8,11 +8,11 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Upload, User, WandSparkles, type LucideIcon } from 'lucide-react';
+import { BookOpen, FileText, Upload, User, WandSparkles, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { EditorField } from '@/components/campaign/EditorWindow';
@@ -22,8 +22,7 @@ import api from '@/services/api';
 import { GameSystem, type Campaign } from '@/types';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import { PartsLine } from '@/components/ui/TermParts';
-import { ChoiceList, ChoiceRow, PROSE } from './lists';
-import { cn } from '@/utils/cn';
+import { ChoiceList, ChoiceRow } from './lists';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -90,9 +89,14 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
               <OnOff label="Add to this campaign" checked={join} onChange={setJoin} />
             </SettingsRow>
           )}
-          <PartsLine center spoken parts={[campaign ? 'Sources of this campaign' : 'Sources of the instance library', ...(sources.data ?? []).map(sourceName)]} />
-          {sources.data?.length === 0 && <p className={cn(PROSE, 'text-center')}>None yet: an administrator imports the SRD from the Spell Library&apos;s import menu.</p>}
         </div>
+      )}
+      {way === 'guided' && (
+        <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the instance library'} icon={BookOpen}>
+          {sources.data?.length === 0
+            ? <Row lead={<SymbolDisc icon={BookOpen} ring={CHOICE_RING} className="size-10" />} off title="No books yet" line="An administrator imports the SRD from the Spell Library's import menu." />
+            : <PartsLine center spoken parts={(sources.data ?? []).map(sourceName)} />}
+        </RowGroup>
       )}
     </Modal>
   );
