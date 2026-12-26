@@ -50,7 +50,7 @@ export async function concentrationMode(campaignId: string): Promise<Concentrati
 export interface Spell { id?: string | null; name: string }
 
 const heldBy = (token: Token | undefined) => readCreatureState(token?.creatureState).concentration;
-export const sameSpell = (held: CreatureConcentration, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
+export const sameSpell = (held: Omit<CreatureConcentration, 'startedAt'>, spell: Spell) => holdsArea({ concentration: held as CreatureConcentration }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
 
 /** A concentration on `spell` that begins now. */
 export function begun(campaignId: string, spell: Spell): CreatureConcentration {
