@@ -114,22 +114,23 @@ describe('unseen in magical darkness', () => {
 
   it.each<[string, Partial<ContextToken>, Partial<ContextToken>, ContextArea[], string[]]>([
     ['neither in it', {}, {}, [darkness(30)], []],
-    ['the target in it', {}, {}, [darkness(10)], [unseen]],
-    ['the attacker in it', {}, {}, [darkness(2)], [hidden]],
+    // Whoever stands in it sees nothing, out of it too (SRD 5.1).
+    ['the target in it', {}, {}, [darkness(10)], [unseen, hidden]],
+    ['the attacker in it', {}, {}, [darkness(2)], [unseen, hidden]],
     ['both in it', {}, {}, [darkness(2), darkness(10)], [unseen, hidden]],
-    ['darkvision does not help', { sightRadius: 24 }, {}, [darkness(10)], [unseen]],
-    ['truesight does', { truesightRadius: 24 }, {}, [darkness(10)], []],
-    ['truesight too short', { truesightRadius: 4 }, {}, [darkness(10)], [unseen]],
-    ['blindsight does', { blindsightRadius: 24 }, {}, [darkness(10)], []],
+    ['darkvision does not help', { sightRadius: 24 }, {}, [darkness(10)], [unseen, hidden]],
+    ['truesight does', { truesightRadius: 24 }, {}, [darkness(10)], [hidden]],
+    ['truesight too short', { truesightRadius: 4 }, {}, [darkness(10)], [unseen, hidden]],
+    ['blindsight does', { blindsightRadius: 24 }, {}, [darkness(10)], [hidden]],
     ['sight through magical darkness, in it', { sightRadius: 24, ignoresMagicalDarkness: true }, {}, [darkness(2), darkness(10)], [hidden]],
     // What a condition says already is not said twice.
-    ['an invisible target', {}, { conditions: ['Invisible'] }, [darkness(10)], []],
-    ['a blinded attacker', { conditions: ['blinded'] }, {}, [darkness(10)], []],
-    ['an invisible attacker', { conditions: ['invisible'] }, {}, [darkness(2)], []],
-    ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], []],
+    ['an invisible target', {}, { conditions: ['Invisible'] }, [darkness(10)], [hidden]],
+    ['a blinded attacker', { conditions: ['blinded'] }, {}, [darkness(10)], [hidden]],
+    ['an invisible attacker', { conditions: ['invisible'] }, {}, [darkness(2)], [unseen]],
+    ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], [unseen]],
     // What the players are not sent.
     ['darkness only the DM knows of', {}, {}, [darkness(10, { audience: 'GM' }), darkness(2, { hiddenFromPlayers: true })], []],
-    ['darkness on a token the table is sent, where the token stands', {}, {}, [darkness(40, { followTokenId: 'orc' })], [unseen]],
+    ['darkness on a token the table is sent, where the token stands', {}, {}, [darkness(40, { followTokenId: 'orc' })], [unseen, hidden]],
     ['darkness on a token nobody is sent', {}, {}, [darkness(10, { followTokenId: 'lurker' })], []],
     ['darkness on a token the DM hides or masks', {}, { visible: false }, [darkness(10, { followTokenId: 'orc' })], []],
     ['fog on the attacker', {}, {}, [darkness(40, { followTokenId: 'hero', effect: 'heavilyObscured' })], [unseen, hidden]],
@@ -142,13 +143,14 @@ describe('unseen in magical darkness', () => {
   it('says the same whether or not this client holds the senses of the DM\'s target', () => {
     const say = (extra: Partial<ContextToken>) => reasons(hero(), orc(10, extra), LONGBOW, { areas: [darkness(2)] });
     expect(say({ truesightRadius: 24 })).toEqual(say({}));
-    expect(say({ truesightRadius: 24, controlledBy: 'ben' })).toEqual([]);
+    // A player's creature that sees into it is not unseen to; the attacker still sees nothing from in there.
+    expect(say({ truesightRadius: 24, controlledBy: 'ben' })).toEqual([unseen]);
   });
 
   it('counts the sheet\'s and the table\'s conditions, a spell attack too', () => {
-    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)] })).toEqual([unseen]);
-    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], attackerConditions: ['Blinded'] })).toEqual([]);
-    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], effects: [on('orc', effect('Invisibility', [{ kind: 'condition', condition: 'invisible' }]))] })).toEqual([]);
+    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)] })).toEqual([unseen, hidden]);
+    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], attackerConditions: ['Blinded'] })).toEqual([hidden]);
+    expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], effects: [on('orc', effect('Invisibility', [{ kind: 'condition', condition: 'invisible' }]))] })).toEqual([hidden]);
   });
 
   it('gives a lance disadvantage within 5 feet alone, by whatever name', () => {
@@ -184,7 +186,7 @@ describe('a hostile creature beside a ranged attacker', () => {
     ['none for one an effect makes invisible', {}, {}, given('invisible', 'hero'), []],
     ['none for one invisible on the sheet', {}, {}, { attackerConditions: ['Invisible'] }, []],
     // Its advantage is said, and nothing of the neighbour.
-    ['none for an attacker in magical darkness', {}, {}, { areas: [darkness(2, { sizeFt: 2 })] }, ['Unseen by the target:adv']],
+    ['none for an attacker in magical darkness', {}, {}, { areas: [darkness(2, { sizeFt: 2 })] }, ['Target unseen:dis', 'Unseen by the target:adv']],
     ['a player\'s neighbour that sees through it', { controlledBy: null, disposition: 'hostile' }, { disposition: 'friendly', controlledBy: 'ben', truesightRadius: 12 }, { areas: [darkness(2, { sizeFt: 2 })] }, [near]],
   ])('%s', (_name, attacker, neighbour, around, expected) => {
     expect(shoot(attacker, neighbour, around)).toEqual(expected);

@@ -26,7 +26,7 @@
 
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
-import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
+import { darknessBlinds, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import { auraHolderOf } from './effects/aura';
@@ -449,7 +449,9 @@ function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], token
   return (viewer, other) => {
     const at = tokenCentre(viewer, frame);
     const senses = sensesOf(viewer.controlledBy ? viewer : {}, frame.gridSize);
-    return isSeen(tokenCentre(other, frame), [{ cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses }], [], true, () => true, dark);
+    const eyes = { cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses };
+    const there = tokenCentre(other, frame);
+    return !darknessBlinds(eyes, there, dark) && isSeen(there, [eyes], [], true, () => true, dark);
   };
 }
 

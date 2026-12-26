@@ -143,6 +143,18 @@ function crossesDarkness(v: Viewer, p: RulePoint, dark: DarkFn): boolean {
   return false;
 }
 
+/**
+ * Whether magical darkness around the viewer itself keeps it from seeing a point (SRD 5.1: from inside it nothing is seen,
+ * in it or out), for a judgement of who sees whom (an attack, a Perception check). Truesight and blindsight within their
+ * reach, and darkvision that ignores such darkness, see through it. Not asked by what the map draws or sends.
+ */
+export function darknessBlinds(v: Viewer, p: RulePoint, dark: DarkFn | undefined): boolean {
+  if (!dark?.({ x: v.cx, y: v.cy })) return false;
+  const d = distance(p, v);
+  if (d <= v.selfPx || (!!v.truesightPx && d <= v.truesightPx) || (!!v.blindsightPx && d <= v.blindsightPx)) return false;
+  return !(v.ignoresDark === true && d <= v.darkvisionPx);
+}
+
 /** Whether this viewer makes out a point in the dark by a sense of its own: darkvision (not through magical darkness, unless it ignores it) or truesight. */
 function senses(v: Viewer, p: RulePoint, unlit: boolean, dark: DarkFn | undefined): boolean {
   const d = distance(p, v);

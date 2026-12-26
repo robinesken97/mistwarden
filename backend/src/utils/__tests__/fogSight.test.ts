@@ -5,7 +5,7 @@
  * (areaGeometry.ts lineCrossesArea), fog that follows a token, one creature's sight of a place, and what the map read adds.
  */
 import { filterTokensByLighting, filterTokensByRole, tokenSightOnLitMap, tokensSentTo, type SightFrame } from '../spirit-layer';
-import { areaPath, areaSightTest, fogAreas, lineCrossesArea, pointInArea, type AreaFrame, type Pt } from '../areaGeometry';
+import { areaPath, areaSightTest, darknessOutlines, fogAreas, lineCrossesArea, pointInArea, type AreaFrame, type Pt } from '../areaGeometry';
 import { attackSituation, type ContextArea, type ContextToken } from '../rules/targetContext';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { prisma } from '../../config/database';
@@ -124,6 +124,30 @@ describe('an attack into and out of fog', () => {
   });
   it('fog the table is not sent gives no reason', () => {
     expect(reasons(2, 10, {}, {}, { audience: 'GM' })).toEqual([]);
+  });
+});
+
+describe('an attacker inside magical darkness', () => {
+  const area = { element: 'none', ...cloud({ effect: 'magicalDarkness' }) } as unknown as ContextArea;
+  const map = (tokens: unknown[]) => ({ ...FRAME, gridType: 'square' as const, tokens: tokens as ContextToken[] });
+  const reasons = (from: number, to: number, own: Record<string, unknown> = {}) => {
+    const [a, b] = [mine(from, own), token('orc', to, 9)] as unknown as ContextToken[];
+    return attackSituation(a, b, map([a, b]), { range: { normal: 150, long: 600 } } as never, {} as never, { areas: [area], weapon: null }).reasons.map((r) => r.label);
+  };
+  // SRD 5.1: it sees nothing from in there, so the target is unseen too and the two cancel each other.
+  it('does not see a target outside it either', () => {
+    expect(reasons(10, 2)).toEqual(['Target unseen', 'Unseen by the target']);
+    expect(reasons(10, 2, { sightRadius: 20 })).toEqual(['Target unseen', 'Unseen by the target']);
+  });
+  it('sees out with what sees through it', () => {
+    for (const own of [{ truesightRadius: 20 }, { blindsightRadius: 20 }, { sightRadius: 20, ignoresMagicalDarkness: true }]) expect(reasons(10, 2, own)).toEqual(['Unseen by the target']);
+  });
+  it('is judged the same by one creature looking', () => {
+    const look = (viewer: Record<string, unknown>, normalInDark = 0) => {
+      const eyes = mine(10, viewer);
+      return tokenSightOnLitMap(eyes as never, [eyes] as never, [], { ...FRAME, magicalDarkness: darknessOutlines([area] as never, FRAME) }, [], true, normalInDark)({ x: 250, y: 1050 });
+    };
+    expect([look({}), look({ truesightRadius: 20 }), look({ ignoresMagicalDarkness: true }, 20)]).toEqual(['dark', 'clear', 'clear']);
   });
 });
 
