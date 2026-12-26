@@ -44,6 +44,8 @@ export interface CastRequest {
   keepConcentration?: boolean;
   /** The player said no to the effect the cast would put on the caster (effectAsks). */
   noEffect?: boolean;
+  /** The server's event of this cast, where it was sent at targets: the caster's effect waits on it (a counter). */
+  castEventId?: string;
   /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
   cost?: 'action' | 'bonus' | 'reaction' | null;
   /** Metamagic added to the cast (rules/effects/castingOptions.ts): its sorcery points are spent with the slot, and the log line names it. */
@@ -52,8 +54,6 @@ export interface CastRequest {
   overchannel?: boolean;
   /** The spell and its library row, for the material components the campaign asks for (rules/effects/castMaterials.ts): a consumed one is taken with the cast. */
   material?: { spell: MaterialSpell; row?: MaterialRow | null };
-  /** The server resolves the cast (utils/combatCast.ts): the sheet puts no effect of it in force. */
-  onServer?: boolean;
 }
 
 /** The result of a healing item, before it is added to the hit points. */

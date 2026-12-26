@@ -50,6 +50,8 @@ const socket = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
 const showToast = vi.hoisted(() => vi.fn());
+const table = vi.hoisted(() => ({ campaign: null as object | null }));
+vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => table.campaign }));
 vi.mock('@/contexts/ToastContext', async (original) => ({ ...(await original<object>()), useToast: () => ({ showToast }) }));
 
 const stats = { strength: { score: 16 }, dexterity: { score: 12 } };
@@ -102,6 +104,7 @@ beforeEach(() => {
   cleanup();
   for (const f of [...Object.values(socket), ...Object.values(roll)]) f.mockClear();
   useGameStore.getState().clearGameState();
+  table.campaign = null;
 });
 
 describe('Attacks', () => {
@@ -688,7 +691,39 @@ describe('with real dice', () => {
     expect(screen.getAllByText('Used this turn').length).toBeGreaterThan(0);
   });
 
-  it('only marks the action for a grapple, with the roll beside it', async () => {
+  it('starts the contest with real dice too: the contest card asks the typed roll', async () => {
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions, realDice: true });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'grapple' });
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+  });
+
+  // The 2024 grapple is a saving throw: the server refuses the contest (turnEconomy.ts startContest), whoever rolls the dice.
+  it.each([true, false])('says the 2024-save refusal for Grapple and Shove and marks no action (real dice: %s)', async (realDice) => {
+    const error = 'This campaign uses the 2024 grapple, a saving throw: roll it by hand';
+    socket.startContest.mockResolvedValueOnce({ ok: false, error } as never).mockResolvedValueOnce({ ok: false, error } as never);
+    table.campaign = { campaign: { rules: { grapple: '2024-save' } } };
+    showToast.mockClear();
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions, realDice });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    expect(socket.startContest.mock.calls).toHaveLength(2);
+    expect(showToast.mock.calls).toEqual([[error, 'error'], [error, 'error']]);
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+  });
+
+  it('only marks the action for a grapple by hand, with the roll beside it', async () => {
+    table.campaign = { campaign: { automation: { standardActions: 'manual' } } };
     fight();
     draw({ start: fighter, part: Actions, realDice: true });
     await userEvent.click(button('More'));

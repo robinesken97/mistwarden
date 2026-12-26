@@ -596,7 +596,9 @@ describe('Grapple and Shove', () => {
   it('is refused under the 2024 rules', async () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { grapple: '2024-save' } } });
     try {
-      expect((await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).error).toMatch(/2024/);
+      for (const extra of [{ kind: 'grapple' }, { kind: 'shove', shove: 'prone' }]) {
+        expect((await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, ...extra })).error).toMatch(/2024/);
+      }
     } finally {
       await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
     }

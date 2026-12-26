@@ -41,9 +41,8 @@ describe('casterEffect', () => {
     expect(casterEffect(cast('Blur', { spellLevel: 2, slotLevel: 2 }), [{ kind: 'spell', owner: '*', name: 'blur', mapping: { effects: [own] } }])?.duration).toEqual({ rounds: 3 });
   });
 
-  it('is nothing for a cast without its concentration, and for one the server resolves', () => {
+  it('is nothing for a cast without its concentration', () => {
     expect(casterEffect(cast('Blur', { keepConcentration: true }))).toBeUndefined();
-    expect(casterEffect(cast('Blur', { onServer: true }))).toBeUndefined();
   });
 
   it("asks for a mark for Hunter's Mark alone", () => {

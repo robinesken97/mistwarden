@@ -62,7 +62,7 @@ import { onTurnChange, rollRowSave } from '../../services/effectClock';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
-import { emitCharacterUpdated, getSocketInstance } from '../utils';
+import { emitCharacterUpdated, getSocketInstance, gmLineFor } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 /** A fight put in place without a send: what each was sent before says nothing of it. */
@@ -4743,6 +4743,26 @@ describe('what an NPC\'s sheet rolls and says', () => {
       expect(text.split(SPELL)).toHaveLength(2);
       for (const id of made4.hidden) expect(text).not.toContain(id);
     }
+  });
+
+  describe('the name that heads a sheet\'s line in the log', () => {
+    const live = (who: Who) => got[who].flatMap(([e, p]) => (e === 'chat.message' ? [(p as { sheetName?: string }).sheetName] : []));
+    const kept = async (who: Who) => (await stored(who)).flatMap((r) => ('content' in r ? [(r as { metadata?: unknown }).metadata] : []));
+
+    it('is the sheet\'s own to the GM, live and in the history', async () => {
+      expect(live('gm')).toEqual([NPC_NAME, HIDDEN_SHEET_NAME]);
+      expect(await kept('gm')).toEqual(expect.arrayContaining([{ sheetName: NPC_NAME }, { sheetName: HIDDEN_SHEET_NAME }]));
+    });
+
+    it.each(MEMBERS)('is to %s the name its line starts with, and nothing else is kept with it', async (who) => {
+      expect(live(who)).toEqual(['Warden']);
+      expect(await kept(who)).toEqual([{ sheetName: 'Warden' }]);
+    });
+
+    it('is, to a member who was not told the line then, the name the open line has', () => {
+      const metadata = { gmContent: `${NPC_NAME} casts x`, gmName: NPC_NAME, told: { a: 'Warden casts x' }, toldNames: { a: 'Warden' }, sentTo: ['a'], sheetName: 'Unknown creature' };
+      expect(gmLineFor({ content: 'Unknown creature casts x', metadata }, false, 'b')).toEqual({ content: 'Unknown creature casts x', metadata: { sheetName: 'Unknown creature' } });
+    });
   });
 });
 

@@ -86,6 +86,8 @@ export interface EffectApplyRequest {
   effect: Effect;
   /** The creature an `onlyMarked` rider holds against (Hunter's Mark). */
   markTarget?: CreatureRef;
+  /** The cast this is the caster's own effect of: put on once that cast stands, not at all if it is countered. */
+  castEventId?: string;
   sourceCharacterId?: string;
   /** GM only. */
   sourceTokenId?: string;

@@ -12,6 +12,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
 
+### Fixed (casts, the result strip, the log and real dice)
+- A spell that stays with its caster and attacks as it is cast, such as Spiritual Weapon, works with a target: the first attack deals its damage on a hit and the weapon stays for its duration.
+- After a cast on several targets the result strip names all of them, or how many when the names do not fit, and keeps no empty die column.
+- A result with a line for each target, such as Fireball on many creatures, scrolls within a set height and has one Close.
+- A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
+- With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
+- A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
+- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd. Attacks on later turns are still rolled by hand.
+- A countered spell no longer leaves its effect on the caster: Spiritual Weapon stays only once nobody has countered it, and an older one of the same spell is left alone.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 
