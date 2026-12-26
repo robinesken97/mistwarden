@@ -71,6 +71,34 @@ describe('with real dice', () => {
     expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'net', tokenId: 'ogre', requestId: expect.any(String), typed: { total: 15 } });
   });
 
+  it('sends a number whose answer never came again with the same try, without asking for it again', async () => {
+    realDice();
+    socket.escapeEffect.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    show([NET]);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    await typeAndDone('5');
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    expect(screen.queryByLabelText('Total rolled')).toBeNull();
+    expect(socket.askThrow).toHaveBeenCalledTimes(1);
+    expect(socket.escapeEffect).toHaveBeenCalledTimes(2);
+    expect(socket.escapeEffect.mock.calls[1]).toEqual(socket.escapeEffect.mock.calls[0]);
+  });
+
+  it('gives the action of Hide back where the question itself was lost', async () => {
+    realDice();
+    socket.askThrow.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    const say = vi.fn(), done = vi.fn();
+    function Probe() {
+      const hiding = useHiding({ tokenId: 'ogre', mapId: 'm', socket: socket as never, say });
+      return <button type="button" onClick={() => void hiding.roll().then(done)}>Hide</button>;
+    }
+    render(<Probe />);
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(done).toHaveBeenLastCalledWith(false);
+    expect(say).toHaveBeenCalledWith('No answer from the server.');
+    expect(socket.rollStealth).not.toHaveBeenCalled();
+  });
+
   it('asks for the number of Hide; cancelled, it rolls nothing and counts as refused without a word', async () => {
     realDice();
     const say = vi.fn(), done = vi.fn();

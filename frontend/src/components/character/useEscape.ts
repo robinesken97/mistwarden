@@ -13,6 +13,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey, type FifthEditionAbilityName } from '@/utils/rules/fifthEdition';
 import { usePending } from '@/hooks/usePending';
 import type { EffectView } from '@/types/effects';
+import type { TypedRoll } from '@/types';
 import { asSentence } from '@/utils/format';
 import { randomId } from '@/utils/uuid';
 import StateIcon from '@/components/ui/StateIcon';
@@ -57,19 +58,23 @@ export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, v
   const socket = useOptionalWebSocket()?.socket;
   const inFlight = usePending();
   // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
-  const open = useRef<{ effectId: string; turn: string; requestId: string } | null>(null);
+  const open = useRef<{ effectId: string; turn: string; requestId: string; typed?: TypedRoll } | null>(null);
   const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
   const byHand = useSheetView(useTokenCharacter(tokenId) ?? '').realDice;
   const asked = useAskRoll();
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
     void inFlight.run('escape', async () => {
-      const requestId = open.current?.effectId === view.id && open.current.turn === turn ? open.current.requestId : randomId();
-      open.current = { effectId: view.id, turn, requestId };
+      const same = open.current?.effectId === view.id && open.current.turn === turn ? open.current : null;
+      const requestId = same?.requestId ?? randomId();
+      const held = (open.current = { effectId: view.id, turn, requestId, typed: same?.typed });
       const data = { effectId: view.id, tokenId, requestId };
       // With real dice the number is asked first, then the same try goes with it.
-      const thrown = byHand ? await asked.serverRoll(socket.askThrow('effect.escape', data), escapeWords(view), { icon: createElement(StateIcon, { name: effectState(view).icon, size: 20 }) }) : undefined;
+      // A number typed for a try whose answer never came goes again as it is: it is not rolled twice.
+      const thrown = held.typed ? { ok: true as const, typed: held.typed }
+        : byHand ? await asked.serverRoll(socket.askThrow('effect.escape', data), escapeWords(view), { icon: createElement(StateIcon, { name: effectState(view).icon, size: 20 }) }) : undefined;
       if (thrown === null) return;
+      if (thrown?.ok) held.typed = thrown.typed;
       const answer = thrown && !thrown.ok ? thrown : await socket.escapeEffect({ ...data, ...(thrown && { typed: thrown.typed }) });
       if (answer.ok || !answer.local) open.current = null;
       if (!answer.ok) { say({ text: asSentence(answer.error), refused: true }, view); return; }
