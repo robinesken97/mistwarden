@@ -245,7 +245,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
           {/* Its purpose under it, as the attack's button has one. A known type's symbol already stands behind the dice. */}
           {kindWord(part.type) ?? <DamageTypeName type={part.type} />}
           {/* What a feature adds is in the figure above: named here (Agonizing Blast). */}
-          {part.terms.length > 0 && <span className="block text-ink-muted">{part.terms.map(spellTermText).join(', ')}</span>}
+          {part.terms.map((term) => <span key={term.label} className="block text-ink-muted">{spellTermText(term)}</span>)}
         </RollEntry>
       ))}
       {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
