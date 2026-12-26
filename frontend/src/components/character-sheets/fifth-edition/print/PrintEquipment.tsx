@@ -45,19 +45,23 @@ const potionish = (entry: Entry) => {
 // A kind alone says magic only of a row typed by hand: an unidentified item's row links to the plain
 // thing it looks like, and nothing may tell what it is.
 const MAGIC_KINDS = new Set(['ring', 'wondrous', 'rod', 'staff', 'wand']);
+/** A library row of these kinds has its text printed, rarity or not: a plain thing that hides a magic one is linked as gear or a weapon. */
+const TEXT_KINDS = new Set([...MAGIC_KINDS, 'potion', 'scroll']);
 const rarityOf = ({ item, linked }: Entry) => linked?.rarity ?? item.rarity;
 const magic = (entry: Entry) => !!rarityOf(entry) || attunes(entry) || (!entry.item.libraryItemId && !entry.linked && MAGIC_KINDS.has(entry.item.kind ?? ''));
 /** The sentences of a text that say more than the dice already printed beside it. */
 function beyondDice(text: string, roll: string): string | null {
   const tight = (words: string) => words.replace(/\s/g, '');
+  const dice = tight(roll).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const plain = new RegExp(`^(?:you|thecreature)?regains?${dice}hitpoints(?:whenyoudrink(?:thispotion|it))?[.!]?$`, 'i');
   return text.split(/\n{2,}/)
-    .map((part) => part.split(/(?<=[.!?])\s+/).filter((sentence) => !tight(sentence).includes(tight(roll))).join(' '))
+    .map((part) => part.split(/(?<=[.!?])\s+/).filter((sentence) => !plain.test(tight(sentence))).join(' '))
     .filter(Boolean).join('\n\n') || null;
 }
 
 /** A magic thing's library text, as far as this reader may read it; a mundane one's is never printed. */
 function textOf(entry: Entry): string | null {
-  const text = entry.linked && (magic(entry) || (potionish(entry) && !!rarityOf(entry))) ? entry.text : null;
+  const text = entry.linked && (magic(entry) || TEXT_KINDS.has(entry.linked.kind) || (potionish(entry) && !!rarityOf(entry))) ? entry.text : null;
   const roll = entry.item.useRoll;
   return text && roll && potionish(entry) && rarityOf(entry) === 'common' ? beyondDice(text, roll) : text;
 }
@@ -117,6 +121,12 @@ function detailsOf(entry: Entry, attacks: ReadonlyArray<{ name: string; damageRo
   ].filter(Boolean);
 }
 
+/** A thing's values as printed; its price stands where there is no other. */
+const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] => {
+  const details = detailsOf(entry, attacks);
+  return details.length === 0 && entry.item.value ? [<Price costCp={Math.round(entry.item.value * 100)} exact />] : details;
+};
+
 const weightOf = (item: FifthEditionInventoryItem) => (item.weight ? pounds(rowWeight(item)) : '');
 
 function Count({ entry }: { entry: Entry }) {
@@ -166,7 +176,7 @@ type Attacks = ReadonlyArray<{ name: string; damageRoll?: string }>;
 /** One item's row: everything at its top, a magic item's text under its values. */
 function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks): ReactNode {
   const { item } = entry;
-  const details = detailsOf(entry, attacks);
+  const details = valuesOf(entry, attacks);
   const line = kindLine(entry);
   const text = textOf(entry);
   const own = about(entry);
@@ -179,8 +189,7 @@ function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks): ReactNode {
           {line && <div className="pp-muted pp-inv-line">{line}</div>}
         </div>
         <div>
-          {/* A price is said only where nothing else is. */}
-          {details.length > 0 ? <Parts parts={details} /> : item.value && !text ? <Price costCp={Math.round(item.value * 100)} exact /> : null}
+          {details.length > 0 && <Parts parts={details} />}
           {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
         </div>
         <span className="pp-inv-tick">{attunes(entry) && <Circles count={1} label="attuned" />}</span>
@@ -206,12 +215,14 @@ const gearBlock = (three: Entry[], weighs: boolean, attacks: Attacks) => (
     {[0, 1, 2].map((at) => {
       const entry = three[at];
       if (!entry) return three.length ? <span key={at} /> : <div className="pp-gear-item" key={at} />;
-      const details = detailsOf(entry, attacks);
+      const details = valuesOf(entry, attacks);
+      const text = textOf(entry);
       return (
         <div className="pp-gear-item" key={at}>
           <span className="pp-inv-half">{nameOf(entry)}{weighs && <span className="pp-inv-weight">{weightOf(entry.item)}</span>}</span>
           <div className="pp-gear-about">
-            {details.length > 0 ? <Parts parts={details} /> : entry.item.value ? <Price costCp={Math.round(entry.item.value * 100)} exact /> : null}
+            {details.length > 0 && <Parts parts={details} />}
+            {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
             {about(entry)}
           </div>
         </div>
@@ -226,7 +237,7 @@ const tick = (label: string, word: string) => <span className="pp-one"><Circles 
 const itemCard = (entry: Entry, weighs: boolean, attacks: Attacks) => (span: CardWidth) => {
   const text = textOf(entry);
   const ticks = [wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned')].filter(Boolean);
-  const values = detailsOf(entry, attacks);
+  const values = valuesOf(entry, attacks);
   return (
     <PrintCard
       data-item-card
@@ -372,7 +383,9 @@ export function equipmentSection(
     // What names its symbols never stands alone either.
     if (foot && units.length > 0) units[units.length - 1] = keyed([units[units.length - 1], foot]);
     // Its head is never left at a page's foot with less than two rows.
-    rows.push({ over, node: kept(<>{listed && table()}{head(title)}{keyed(units.slice(0, 2))}</>) });
+    // The group that carries the column heads takes no second ones with it to a next page.
+    const cols = listed ? table() : null;
+    rows.push({ over: cols ? after : over, node: kept(<>{cols}{head(title)}{keyed(units.slice(0, 2))}</>) });
     units.slice(2).forEach((unit) => rows.push({ over, node: kept(unit) }));
   };
   const threes = (own: Entry[]) => Array.from({ length: Math.ceil(own.length / 3) }, (_, i) => gearBlock(own.slice(3 * i, 3 * i + 3), weighs, attacks));

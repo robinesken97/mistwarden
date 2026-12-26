@@ -167,7 +167,7 @@ function PrintView({ character }: { character: Character }) {
                 <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
               </div>
             </div>
-            {part !== 'blank' && <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
+            {(part === 'sheet' || part === 'both') && <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
               <FieldLabel as="div">Room to write</FieldLabel>
               <div className="flex h-10 items-center pointer-coarse:h-12">
                 <OnOff label="Room to write" checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} />

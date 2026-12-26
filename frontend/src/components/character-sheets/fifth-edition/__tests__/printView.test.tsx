@@ -295,6 +295,14 @@ describe('a feature the sheet holds as a pointer to the library', () => {
   });
 });
 
+describe('Room to write', () => {
+  it('is not offered where only the spellbook is printed', async () => {
+    renderPage('?show=spells');
+    await screen.findByRole('radio', { name: 'Spellbook' });
+    expect(screen.queryByRole('switch', { name: 'Room to write' })).toBeNull();
+  });
+});
+
 describe('the blank sheet', () => {
   it('opens by its option: six pages, nothing of the character on them', async () => {
     renderPage('?show=sheet&paper=a4');
@@ -905,6 +913,57 @@ describe('the printed equipment', () => {
     const container = pagesOf(carrying([potion]), false, [linked], ['You regain 2d4 + 2 hit points. Drinking it takes an action.']);
     expect(container).toHaveTextContent('Drinking it takes an action.');
     expect(container).not.toHaveTextContent('You regain');
+  });
+
+  it('gives a price to a card without values, and to a potion beside its text', () => {
+    const linked = [{ id: 'p', name: 'Odd Brew', kind: 'potion', rarity: 'uncommon', requiresAttunement: false }, null];
+    const container = pagesOf(carrying([
+      { name: 'Odd Brew', kind: 'potion', libraryItemId: 'p', value: 50 },
+      { name: 'Lucky Charm', kind: 'wondrous', value: 25 },
+    ]), false, linked, ['It tastes of iron.']);
+    expect(thing(container, 'Odd Brew')).toHaveTextContent('50 gp');
+    expect(thing(container, 'Odd Brew')).toHaveTextContent('It tastes of iron.');
+    expect(thing(container, 'Lucky Charm')).toHaveTextContent('25 gp');
+  });
+
+  it('prints the text of a library potion, wand or ring without a rarity, and none of a plain thing', () => {
+    const rows = [['Odd Brew', 'potion'], ['Odd Stick', 'wand'], ['Odd Band', 'ring'], ['Rope', 'gear']] as const;
+    const linked = rows.map(([name, kind]) => ({ id: name, name, kind, rarity: null, requiresAttunement: false }));
+    const container = pagesOf(carrying(rows.map(([name, kind]) => ({ name, kind, libraryItemId: name }))), false, linked, rows.map(([name]) => `${name} hums.`));
+    for (const name of ['Odd Brew', 'Odd Stick', 'Odd Band']) expect(thing(container, name)).toHaveTextContent(`${name} hums.`);
+    expect(thing(container, 'Rope')).not.toHaveTextContent('hums');
+  });
+
+  it('keeps a sentence of a common potion that says more than the hit points it gives', () => {
+    const potion = { name: 'Bad Brew', kind: 'potion', libraryItemId: 'p', useRoll: '1d4', heals: true };
+    const linked = { id: 'p', name: 'Bad Brew', kind: 'potion', rarity: 'common', requiresAttunement: false };
+    const container = pagesOf(carrying([potion]), false, [linked], ['You regain 1d4 hit points but are poisoned for 1 hour.']);
+    expect(container).toHaveTextContent('but are poisoned for 1 hour.');
+  });
+
+  it('never stands the column heads twice over a group that a next page takes', () => {
+    const potion = (name: string) => ({ name, kind: 'potion' });
+    const { blocks, heads } = equipmentSection(carrying([{ name: 'Charm', kind: 'wondrous' }, potion('Potion A'), potion('Potion B')]), undefined, undefined, false);
+    const heading = (node: unknown) => (isValidElement(node) ? render(<>{node}</>).container.querySelectorAll('.pp-inv-head').length : 0);
+    const own = blocks.filter((block) => heading(block) > 0);
+    expect(own.length).toBeGreaterThan(0);
+    for (const block of own) expect(heading(block) + heading(heads.get(block))).toBe(1);
+  });
+
+  it('moves a Treasure that no longer fits to the next page as one block', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('pp-room')) return 200;
+      const of: Record<string, number> = { 'block-0': 60, 'head-1': 20, 'row-1-0': 30, 'row-1-1': 30, 'fill-1': 100, 'line-1': 100 };
+      return of[this.dataset.measure ?? ''] ?? 0;
+    });
+    const share = { fill: <i className="more" />, head: <h3>Treasure</h3>, rows: [<p key="a">locket</p>, <p key="b">map</p>], line: <hr />, min: 6 };
+    const { container } = render(<PrintPages groups={[[<div key="x">gear</div>, share]]} art={false} paper="a4" />);
+    const pages = [...container.querySelectorAll('section.print-page')];
+    expect(pages).toHaveLength(2);
+    expect(pages[0]!.textContent).not.toMatch(/Treasure|locket|map/);
+    expect(pages[1]!.textContent).toMatch(/Treasure.*locket.*map/);
+    expect(pages[1]!.querySelectorAll('hr').length).toBeGreaterThanOrEqual(6);
+    vi.restoreAllMocks();
   });
 
   it('leaves at least two empty magic item cards, and four cards in all', () => {
