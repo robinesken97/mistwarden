@@ -29,7 +29,10 @@ interface CustomRollFooterProps {
 /** The pickers' roll mode select: its chevron's ink ends where the rows' switches do. */
 export const MODE_SELECT = 'w-auto -mr-[calc(.5rem+var(--chevron-ink-in,0px))]';
 
-export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
+export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)] [@media(max-height:1000px)]:flex-none [@media(max-height:1000px)]:overflow-visible [@media(max-height:1000px)]:[mask-image:none]';
+
+/** Holds the list and the footer: in a low window they scroll as one, since a pinned footer would leave the list half a group head. */
+export const PICKER_BODY = 'flex min-h-0 flex-1 flex-col [@media(max-height:1000px)]:overflow-y-auto [@media(max-height:1000px)]:[mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
 
 export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   const [expression, setExpression] = useState('');
@@ -72,7 +75,7 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
           </div>
         )}
       </Field>
-      <Field label="Label">
+      <Field label="Label" className="mt-3">
         {(control) => <Input {...control} type="text" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={onEnter} placeholder="Optional" className="h-11 px-3 text-center text-base" />}
       </Field>
       {error && <div className="text-sm leading-5 text-danger-ink">{error}</div>}

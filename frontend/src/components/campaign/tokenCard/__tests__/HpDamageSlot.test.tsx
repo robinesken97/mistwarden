@@ -51,6 +51,13 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
   });
   afterEach(() => cleanup());
 
+  it('starts empty for another token', () => {
+    const { rerender } = render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
+    fireEvent.change(screen.getByLabelText('Hit points of Wight'), { target: { value: '12' } });
+    rerender(<HpDamageSlot token={token({ id: 'tok-ghoul', name: 'Ghoul' })} gmView interactive docked={false} />);
+    expect(screen.getByLabelText('Hit points of Ghoul')).toHaveValue('');
+  });
+
   it('is for the GM in the card that stays open; a player sees nothing until a hit', () => {
     const { container } = render(<HpDamageSlot token={wight} gmView={false} interactive docked={false} />);
     expect(container).toBeEmptyDOMElement();

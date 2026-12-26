@@ -19,7 +19,7 @@ const FOOTER = 'not-first:-mt-4.25';
 
 export default function HpDamageSlot({ token, gmView, interactive, docked }: TokenCardSlotProps) {
   const hp = useTokenHp(token);
-  if (gmView && interactive && hp) return <div className={FOOTER}><HitPointsControl token={token} docked={docked} /></div>;
+  if (gmView && interactive && hp) return <div className={FOOTER}><HitPointsControl key={token.id} token={token} docked={docked} /></div>;
   return <LastHit {...{ token }} />;
 }
 

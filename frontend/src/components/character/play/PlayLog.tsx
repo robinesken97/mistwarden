@@ -155,6 +155,7 @@ export function PlayLog({ entries, events = NO_EVENTS, viewerIsGm = false, userI
                   {who && who !== sheetName && <><Who log>{who}</Who>{' '}</>}
                   {row.ring.kind === 'symbol' && <span className={cn('mr-1.5 ml-0.5 inline-flex', ICON_ON_CAPS_18)}><RollSymbol symbol={row.ring.symbol} /></span>}
                   <What>{row.name.text}</What>
+                  {row.second[0]?.kind === 'text' && <span className="text-ink-muted">{' '}{row.second[0].text}</span>}
                 </>
               ) : newest.kind === 'line' ? <LineText text={newest.text} who={newest.who} short /> : (
                 <>{who && who !== sheetName && <><Who log>{who}</Who>{' '}</>}<What>{rollName(newest.roll)}</What></>

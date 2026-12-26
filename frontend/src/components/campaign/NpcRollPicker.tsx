@@ -15,7 +15,7 @@ import { Dices, X } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
-import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, PICKER_BODY, PICKER_SCROLL } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -184,6 +184,7 @@ export default function NpcRollPicker({
       )}
 
       {/* Content */}
+      <div className={cn(PICKER_BODY, compact && '[@media(max-height:1000px)]:overscroll-contain')}>
       <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain')}>
         {!hasAnyRolls && (
           <div className="px-4 py-4 text-sm text-warm-gray text-center">
@@ -209,6 +210,7 @@ export default function NpcRollPicker({
       <CustomRollFooter
         onRoll={(expression, purpose) => { onRoll(expression, purpose, tokenPublicName(token)); onClose(); }}
       />
+      </div>
     </>
   );
 

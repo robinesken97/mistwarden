@@ -222,3 +222,38 @@ describe('a fraction', () => {
     expect(onChange).toHaveBeenLastCalledWith(1.5);
   });
 });
+
+describe('a fraction box', () => {
+  function Weight() {
+    const [v, setV] = useState(2);
+    return <><NumberField aria-label="w" value={v} onChange={setV} integer={false} step="0.1" min={0} max={2.2} /><output>{v}</output></>;
+  }
+  const box = () => screen.getByRole('textbox', { name: 'w' }) as HTMLInputElement;
+
+  it('steps with the arrow keys inside its range, without float noise', () => {
+    render(<Weight />);
+    fireEvent.keyDown(box(), { key: 'ArrowUp' });
+    expect(box().value).toBe('2.1');
+    fireEvent.keyDown(box(), { key: 'ArrowUp' });
+    fireEvent.keyDown(box(), { key: 'ArrowUp' });
+    expect(box().value).toBe('2.2');
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    expect(screen.getByRole('status')).toHaveTextContent('2.1');
+  });
+
+  it.each(['1,000', '1.234,5', 'abc'])('keeps the last number on "%s"', (entry) => {
+    render(<Weight />);
+    fireEvent.focus(box());
+    fireEvent.change(box(), { target: { value: entry } });
+    fireEvent.blur(box());
+    expect(box().value).toBe('2');
+    expect(screen.getByRole('status')).toHaveTextContent('2');
+  });
+
+  it.each([['1,5', '1.5'], [' 1,25 ', '1.25'], ['1.000', '1'], ['   ', '0']])('reads "%s" as %s', (entry, read) => {
+    render(<Weight />);
+    fireEvent.change(box(), { target: { value: entry } });
+    fireEvent.blur(box());
+    expect(box().value).toBe(read);
+  });
+});

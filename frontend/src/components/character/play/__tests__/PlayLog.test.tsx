@@ -141,5 +141,5 @@ it('says the shared empty line before anything is rolled, and clears only a log 
 it('shows a cast on the closed bar as who, its spell and the result, no brackets', () => {
   render(<PlayLog entries={[line('b1', lineText('casts', 'Orb · Lesser', '9th level', '40d6 = 140 · heals 3d8+1 = 9'))]} userId="me" where="Rolls stay here." />);
   const text = screen.getByRole('button', { name: /roll log/i }).textContent!;
-  expect(text).toBe('Roll logTamsin Orb · Lesser140');
+  expect(text).toBe('Roll logTamsin Orb · Lesser Cast140');
 });

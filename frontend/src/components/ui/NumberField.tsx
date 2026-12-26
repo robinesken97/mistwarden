@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * A number input you can actually clear and retype.
@@ -72,7 +72,13 @@ export default function NumberField({
 }: NumberFieldProps) {
   // A fraction is written with a point whatever the device's language says, so not in a number box; a typed comma is read as one.
   const textBox = signed || !integer;
-  const read = (s: string) => Number(s.replace(',', '.'));
+  // One comma with at most two digits after it is a decimal comma; "1,000" and "1.234,5" are no number here.
+  const read = (s: string) => {
+    const t = s.trim();
+    return t === '' ? NaN : Number(/^-?\d*,\d{1,2}$/.test(t) ? t.replace(',', '.') : t);
+  };
+  // What an entry that turns out to be no number goes back to.
+  const before = useRef(value);
   // What the box shows. Tracks `value` except while the user is mid-edit, which
   // is the whole point — "" and "-" are valid things to be typing and neither is
   // a number yet.
@@ -109,7 +115,12 @@ export default function NumberField({
     // Now that editing has finished, settle on something valid. A value that
     // is already the committed one is not reported again: focus passing
     // through a box is not an edit.
-    if (text === '' || text === '-' || !Number.isFinite(read(text))) {
+    if (text.trim() !== '' && text !== '-' && !Number.isFinite(read(text))) {
+      setText(format(before.current));
+      if (before.current != null && before.current !== value) onChange(before.current);
+      return;
+    }
+    if (text.trim() === '' || text === '-') {
       if (resolvedFallback === null) {
         setText(format(value));
         return;
@@ -128,6 +139,18 @@ export default function NumberField({
     if (settled !== value) onChange(settled);
   };
 
+  // The arrow keys a number box steps with, for the text box a fraction needs.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (integer || disabled || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const by = Number(step) || 1;
+    const now = Number.isFinite(read(text)) ? read(text) : value ?? min ?? 0;
+    const places = Math.max(...[by, now].map((n) => String(n).split('.')[1]?.length ?? 0));
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Number((now + (e.key === 'ArrowUp' ? by : -by)).toFixed(places))));
+    setText(format(next));
+    if (next !== value) onChange(next);
+  };
+
   return (
     <input
       type={textBox ? 'text' : 'number'}
@@ -143,7 +166,9 @@ export default function NumberField({
       placeholder={placeholder}
       disabled={disabled}
       onChange={(e) => handleChange(e.target.value)}
+      onFocus={() => { before.current = value; }}
       onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
       className={className}
     />
   );
