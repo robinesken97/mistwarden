@@ -9,15 +9,18 @@ import type { NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import api from '@/services/api';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { usePending } from '@/hooks/usePending';
+import { useGameStore } from '@/stores/gameStore';
 import { chooseTargets, useTargets, WITHOUT_TARGET } from '@/stores/targetStore';
 import { cn } from '@/utils/cn';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { sameSpell } from '@/utils/rules/castingTime';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
+import { heldPatch, levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
 import { damageAddsUp, noDamageOnCast, rollsLater, spellDamage } from '@/utils/spellDice';
 import { spellHeal } from '@/utils/spellHeal';
 import { areaInBrief, placedArea, spellAimTargets } from '@/utils/spells';
@@ -58,6 +61,7 @@ type Ask = { step: 'menu' } | { step: 'none' | 'ask'; level: number | null } | n
 interface RowProps extends Listed {
   /** The list it stands in: a spell of two lists is two rows. */
   list: string;
+  tokenId: string;
   casting: CreatureCasting;
   linked: SpellSummary | null;
   statBlock: NpcStatBlock;
@@ -66,7 +70,7 @@ interface RowProps extends Listed {
   onRoll?: (expression: string, purpose: string) => void;
 }
 
-function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBlock, creature, place, onRoll }: RowProps) {
+function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked, statBlock, creature, place, onRoll }: RowProps) {
   const campaign = useOptionalCampaign();
   const campaignId = campaign?.campaign?.id ?? null;
   const mode = spendsOnCast(slotsOnCastMode(campaign?.campaign?.automation));
@@ -77,6 +81,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
   const [ask, setAsk] = useState<Ask>(null);
   const busy = usePending();
   const key = `spell:${list}:${spell.name}`;
+  const socket = useOptionalWebSocket()?.socket;
 
   const title = linked?.name ?? capital(spell.name);
   // The spell's own level: the library's, else the list's.
@@ -145,8 +150,22 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     setAsk(null);
     justShown();
     const take = () => (!spend ? Promise.resolve(true) : uses ? creature.stepSpell(spell.name, 1) : creature.stepSlot(slot!, 1));
+    // A held spell cast with no target is not sent to the server: the turn lets it go from here (services/heldSpells.ts).
+    const letGo = async () => {
+      const { combat, tokens, tokensMapId } = useGameStore.getState();
+      const patch = heldPatch(combat.combatants.find((c) => c.tokenId === tokenId)?.economy, { id: linked?.id, name: title }, false);
+      if (!patch) return;
+      const held = tokens[tokenId]?.creatureState?.concentration;
+      // A concentration spell is concentrated on as itself before the holding ends.
+      if (linked?.concentration && held?.holding && sameSpell({ name: held.spell }, { name: title }) && tokensMapId) {
+        const ack = await socket?.updateCreature({ mapId: tokensMapId, tokenId, concentration: { start: { spell: title, librarySpellId: linked.id } } });
+        if (ack?.ok === false) return;
+      }
+      void socket?.setEconomy({ tokenId, patch });
+    };
     const plain = async (hint = false) => {
       if (!(await take())) return;
+      await letGo();
       if (!roll(slot)) said(`Cast ${title}, nothing to roll.`);
       else if (hint) said(WITHOUT_TARGET);
     };
@@ -315,7 +334,7 @@ export default function SpellGroups({ tokenId, statBlock, creature, onRoll }: { 
       {creature.unread && <Hint>A spell list of this stat block could not be read. Count it by hand.</Hint>}
       {groups.map(({ casting, name, listed, end }) => (
         <RowGroup key={`${casting.trait}:${name}`} title={name} end={end}>
-          {listed.map((l) => <SpellRow key={l.spell.name} {...l} list={`${casting.trait}:${name}`} casting={casting} linked={rowOf.get(l.spell.name) ?? null} statBlock={statBlock} creature={creature} place={place} onRoll={onRoll} />)}
+          {listed.map((l) => <SpellRow key={l.spell.name} {...l} tokenId={tokenId} list={`${casting.trait}:${name}`} casting={casting} linked={rowOf.get(l.spell.name) ?? null} statBlock={statBlock} creature={creature} place={place} onRoll={onRoll} />)}
         </RowGroup>
       ))}
     </>

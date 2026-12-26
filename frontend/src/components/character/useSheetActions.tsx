@@ -26,7 +26,6 @@ import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect, TypedRoll } from '@/types';
 import { longRestHeals } from '@/utils/rules/tableRules';
-import { sameSpell } from '@/utils/rules/castingTime';
 import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
@@ -54,7 +53,7 @@ import type { SheetRollHandler } from '../character-sheets/useSheetRolls';
 import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
-import { changeHitPointsWithDeathSaves } from '@/utils/sheetMechanics';
+import { changeHitPointsWithDeathSaves, heldPatch } from '@/utils/sheetMechanics';
 import { setInnateUsed } from '@/utils/innateSpells';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { deathSpellHint } from '@/utils/rules/effects/revival';
@@ -486,10 +485,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   /** The spell held until now is cast: the turn holds it no more. The server knows by itself where the cast went to it. */
   const endHeld = (request: CastRequest) => {
     const now = useGameStore.getState().combat.combatants.find((c) => c.characterId === character.id);
-    const { readied: held, casting: under } = now?.economy ?? {};
-    const patch = held?.released && held.spell && sameSpell(held.spell, request) ? { readied: null }
-      // One not done yet goes too: the spell was cast without waiting for it.
-      : under && sameSpell(under.spell, request) && !!under.spell.ritual === request.ritual ? { casting: null } : null;
+    const patch = heldPatch(now?.economy, request, request.ritual);
     if (now && patch) void socket?.setEconomy({ tokenId: now.tokenId, patch });
   };
 

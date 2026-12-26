@@ -11,7 +11,7 @@ import type { CreatureCasting, CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
 
-const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
   campaign: { id: 'c', gameSystem: 'FIFTH_EDITION', automation: {} as Record<string, string> },
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
@@ -240,6 +240,30 @@ describe('a creature\'s spells in its block', () => {
     expect(useTargets.getState().refusal?.text).toBe('No spell slot left.');
     expect(stepSlot).not.toHaveBeenCalled();
     expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  /** The turn's economy and the token's concentration of a creature that holds a spell. */
+  const holding = (economy: object, concentration: object) => {
+    useGameStore.getState().setTokens([{ ...token('mage', 1), creatureState: { concentration } } as Token, token('orc', 2)]);
+    useGameStore.setState({ tokensMapId: 'm', combat: { ...useGameStore.getState().combat, active: true, combatants: [{ tokenId: 'mage', economy }] as never } });
+  };
+
+  it('lets a finished long casting go as the DM casts it with no target', async () => {
+    holding({ casting: { spell: { name: 'shield' }, done: 10, rounds: 10 } }, { spell: 'Shield', holding: 'casting' });
+    show(first);
+    await press('Cast Shield');
+    await waitFor(() => expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'mage', patch: { casting: null } }));
+    // It needs no concentration: none is begun, and the server ends the holding.
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+  });
+
+  it('concentrates on a held concentration spell itself before the turn lets it go', async () => {
+    holding({ readied: { released: true, spell: { name: 'fog cloud' } } }, { spell: 'Fog Cloud', holding: 'readied' });
+    show({ levels: [], perDay: casting.perDay });
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'mage', patch: { readied: null } }));
+    expect(socket.updateCreature).toHaveBeenCalledWith({ mapId: 'm', tokenId: 'mage', concentration: { start: { spell: 'Fog Cloud', librarySpellId: 'fo' } } });
+    expect(socket.updateCreature.mock.invocationCallOrder[0]!).toBeLessThan(socket.setEconomy.mock.invocationCallOrder[0]!);
   });
 
   it('writes Mage Armor\'s AC from the creature\'s DEX', () => {

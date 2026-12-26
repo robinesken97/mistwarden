@@ -630,6 +630,7 @@ describe('a held concentration spell that is cast', () => {
 describe('a creature without a sheet that holds a spell', () => {
   /** A creature's casting time is the library's: none of its own. */
   beforeAll(async () => { await prisma.spellTemplate.create({ data: { campaignId, name: 'Rare Rite', level: 1, castingTime: '1 minute', source: 'custom', gameSystem: 'FIFTH_EDITION' } }); });
+  beforeAll(async () => { await prisma.spellTemplate.create({ data: { campaignId, name: 'Rare Vow', level: 1, castingTime: '1 minute', concentration: true, source: 'custom', gameSystem: 'FIFTH_EDITION' } }); });
   afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
 
   type Held = { spell: string; holding?: string } | undefined;
@@ -792,6 +793,34 @@ describe('a creature without a sheet that holds a spell', () => {
     expect(await hooksDuring(gm, next)).toEqual(['The casting of Rare Rite is broken off: the turn ended without its action. No slot is spent.']);
     expect(economy('ghoul')?.casting).toBeUndefined();
     expect(await held()).toBeUndefined();
+  });
+
+  // The stat block's Cast with no target says it by these two, in this order (SpellGroups.tsx).
+  it('keeps what a finished long casting has put down as the DM casts it with no target, and tells of no break', async () => {
+    await start();
+    await next();
+    expect((await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'castLong', spell: { name: 'Rare Vow', slotLevel: 1 } })).ok).toBe(true);
+    economy('ghoul')!.casting!.done = 10;
+    const area = await prisma.mapArea.create({ data: { mapId, shape: 'sphere', anchorX: 0, anchorY: 0, sizeFt: 10, concentrationOf: 'ghoul' } });
+    expect((await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { start: { spell: 'Rare Vow' } } })).ok).toBe(true);
+    expect((await call(gm, 'economy.set', { tokenId: 'ghoul', patch: { casting: null } })).ok).toBe(true);
+    expect(economy('ghoul')?.casting).toBeUndefined();
+    expect(await held()).toMatchObject({ spell: 'Rare Vow' });
+    expect((await held())?.holding).toBeUndefined();
+    expect(await prisma.mapArea.count({ where: { id: area.id } })).toBe(1);
+    await next();
+    expect(await hooksDuring(gm, next)).toEqual([]);
+  });
+
+  it('ends the holding as the DM casts a long casting that needs no concentration with no target', async () => {
+    await start();
+    await next();
+    await creature('castLong');
+    economy('ghoul')!.casting!.done = 10;
+    expect((await call(gm, 'economy.set', { tokenId: 'ghoul', patch: { casting: null } })).ok).toBe(true);
+    expect(await held()).toBeUndefined();
+    await next();
+    expect(await hooksDuring(gm, next)).toEqual([]);
   });
 
   it('holds nothing by hand where the campaign keeps concentration by hand', async () => {

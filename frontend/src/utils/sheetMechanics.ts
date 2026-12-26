@@ -47,6 +47,14 @@ export { spellCostKind, type SpellCostKind, type EquipPlaces, equipConflicts, eq
 type Sheet = FifthEditionCharacterData;
 type SlotLevel = keyof NonNullable<NonNullable<Sheet['spellcasting']>['slots']>;
 
+/** The patch that takes the held spell this cast is off its turn (readied and let go, or cast over turns, done or not), or null. */
+export function heldPatch(economy: CombatState['combatants'][number]['economy'], spell: { id?: string; name: string }, ritual: boolean): { readied: null } | { casting: null } | null {
+  const { readied: held, casting: under } = economy ?? {};
+  if (held?.released && held.spell && sameSpell(held.spell, spell)) return { readied: null };
+  // One not done yet goes too: the spell was cast without waiting for it.
+  return under && sameSpell(under.spell, spell) && !!under.spell.ritual === ritual ? { casting: null } : null;
+}
+
 /** A pool of slots: a spell level's, or the pact slots kept apart (`spellcasting.pactSlots`). */
 export type SlotPool = number | 'pact';
 
