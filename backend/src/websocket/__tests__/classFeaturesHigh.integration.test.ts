@@ -24,7 +24,9 @@ import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
-import { onTurnChange } from '../../services/effectClock';
+import { onTurnChange, runHook } from '../../services/effectClock';
+import { readEffects } from '../../utils/rules/effects/model';
+import { settleIncapacitated } from '../../services/bindingConditions';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
@@ -309,6 +311,25 @@ describe('Purity of Spirit and Protection from Evil and Good', () => {
     expect(seenByPlayer.join()).not.toMatch(/byTraits|of its type|fiend/i);
   });
 
+  it('of an NPC sheet, which names no type, the DM alone is told, and the attack is rolled as it stands', async () => {
+    await store(pure());
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Quasil', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Fighter', 3)) } });
+    await place(hero(), foe('npc', 2, { characterId: npc.id, hp: null }));
+    const told: string[] = [];
+    const hear = (p: { text: string }) => { told.push(p.text); };
+    gm.on('effect.hook', hear);
+    expect(await attack('npc')).toEqual([undefined, undefined]);
+    await eventually(() => told, (t) => t.some((x) => /^Purity of Spirit: npc attacks hero\. Its creature type is not known/.test(x)));
+    gm.off('effect.hook', hear);
+    expect(seenByPlayer.join()).not.toMatch(/creature type is not known/);
+    // A player's character is a humanoid: nothing to say.
+    await place(hero(), tok('friend', 2, { characterId: friendId, controlledBy: playerId, type: 'player' }));
+    told.length = 0;
+    await attack('friend');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(told).toEqual([]);
+  });
+
   it('the spell on another creature does the same while it lasts', async () => {
     await store(sheet('Fighter', 3));
     expect((await attack('imp'))[0]).toBeUndefined();
@@ -340,6 +361,9 @@ describe('Hurl Through Hell (The Fiend)', () => {
     return offer;
   };
   const told: string[] = [];
+  const listen = (p: { text: string }) => { told.push(p.text); };
+  beforeAll(() => { gm.on('effect.hook', listen); });
+  afterAll(() => { gm.off('effect.hook', listen); });
   beforeEach(async () => {
     offers.length = 0;
     told.length = 0;
@@ -349,7 +373,6 @@ describe('Hurl Through Hell (The Fiend)', () => {
   });
 
   it('is offered on a hit, spent once, and hurts at the end of the warlock\'s next turn, not of this one', async () => {
-    gm.on('effect.hook', (p: { text: string }) => told.push(p.text));
     const offer = await hurl('orc');
     expect(offer).toMatchObject({ text: `You hit orc: ${NAME} for a use?`, options: [{ name: `${NAME} (a use)` }] });
     expect(await used()).toBe(1);
@@ -366,11 +389,45 @@ describe('Hurl Through Hell (The Fiend)', () => {
     const next = await hit('orc');
     await eventAt(next, 'resolved');
     expect(offers.filter((o) => o.eventId === next)).toEqual([]);
-    gm.off('effect.hook');
+  });
+
+  it('of an NPC sheet, which names no type, nothing is rolled: the DM is told; its concentration and grapple go on, and the DM is told of that too', async () => {
+    const mage = { ...sheet('Wizard', 5), hp: { current: 90, maximum: 90, temporary: 0 }, concentration: { spell: 'Bless' } };
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Quasil', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(mage) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', concentration: 'auto' } } });
+    await place(hero(), foe('npc', 2, { characterId: npc.id, hp: null }), foe('imp', 3));
+    fightOf('hero', 'npc', 'imp');
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'imp', sourceCharacterId: npc.id, sourceTokenId: 'npc', effect: toJson({ name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] }) } });
+    await hurl('npc');
+    const now = async () => (await prisma.character.findUniqueOrThrow({ where: { id: npc.id } })).data as unknown as typeof mage & { conditions: string[] };
+    await eventually(() => told, (t) => t.some((x) => x.startsWith('Gone: ')));
+    expect(await now()).toMatchObject({ conditions: ['incapacitated'], concentration: { spell: 'Bless' } });
+    expect(await rowsOn({ targetTokenId: 'imp' })).toHaveLength(1);
+    const before = (await now()).hp.current;
+    await turn('hero', 'npc');
+    await turn('npc', 'hero', true);
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    await turn('hero', 'npc');
+    await eventually(() => told, (t) => t.some((x) => /creature type is not known\. Unless it is a fiend, it takes 10d10 psychic damage/.test(x)));
+    expect(told.filter((x) => x.startsWith('Gone: '))).toHaveLength(1);
+    expect((await now()).hp.current).toBe(before);
+    expect(seenByPlayer.join()).not.toMatch(/creature type is not known|Gone: /);
+  });
+
+  it('really incapacitated besides, its concentration ends as ever', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', concentration: 'auto' } } });
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Quasil', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson({ ...sheet('Wizard', 5), concentration: { spell: 'Bless' } }) } });
+    const put = (name: string, gone: boolean) => call(gm, 'effect.apply', { targets: [{ characterId: npc.id }], effect: { name, source: { kind: 'manual', name }, modifiers: [{ kind: 'condition', condition: 'incapacitated', ...(gone && { gone: true }) }] } });
+    const spell = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: npc.id } })).data as { concentration?: { spell: string } | null }).concentration?.spell;
+    await put('Test Away', true);
+    await settleIncapacitated(campaignId, { characterId: npc.id });
+    expect(await spell()).toBe('Bless');
+    await put('Test Daze', false);
+    await settleIncapacitated(campaignId, { characterId: npc.id });
+    expect(await spell()).toBeUndefined();
   });
 
   it('a fiend is gone as long and takes no damage', async () => {
-    gm.on('effect.hook', (p: { text: string }) => told.push(p.text));
     await hurl('imp');
     await turn('hero', 'orc');
     await turn('orc', 'hero', true);
@@ -378,7 +435,22 @@ describe('Hurl Through Hell (The Fiend)', () => {
     await eventually(() => told, (t) => t.length > 0);
     expect(told.join()).not.toMatch(/damage/);
     expect(await rowsOn({ targetTokenId: 'imp' })).toEqual([]);
-    gm.off('effect.hook');
+  });
+});
+
+describe('Fiendish Resilience (The Fiend)', () => {
+  it('halves what a magic item does by itself, and gives way to a magic weapon', async () => {
+    const hpNow = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { hp: { current: number } }).hp.current;
+    await store(sheet('Warlock', 14, { classes: [{ name: 'Warlock', level: 14, subclass: 'The Fiend' }], hp: { maximum: 90, current: 90, temporary: 0 }, featuresAndTraits: [{ name: 'Fiendish Resilience (Slashing)', description: '' }] }));
+    const effect = { name: 'Test Thorn', source: { kind: 'item', name: 'Test Thorn' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { damage: 10, type: 'slashing' } }] };
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect })).toMatchObject({ ok: true });
+    const [row] = await rowsOn({ targetCharacterId: heroId });
+    const stored = readEffects([row.effect])![0];
+    await runHook(server.io, campaignId, { row, effect: stored, hook: stored.hooks![0] });
+    expect(await hpNow()).toBe(85);
+    const hit = await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'hero', roll: { expression: '1d1+29' }, traits: { magical: true }, weapon: { name: 'Test Blade' }, damage: { expression: '1d1+9', parts: [{ expression: '1d1+9', type: 'slashing' }] } });
+    await eventAt(hit.eventId!, 'applied');
+    expect(await hpNow()).toBe(75);
   });
 });
 
@@ -390,26 +462,54 @@ describe('Cleansing Touch', () => {
   const names = async () => (await rowsOn({ targetCharacterId: heroId })).flatMap(({ effect }) => { const e = effect as { name: string; source: { kind: string } }; return e.source.kind === 'area' ? [] : [e.name]; }).sort();
   beforeEach(() => store(paladin()));
 
-  it('ends one spell a use, a harmful one first, and nothing that is no spell', async () => {
+  it('ends a harmful spell by itself, and nothing that is no spell', async () => {
     await put('Test Boon', { tone: 'beneficial' });
-    await put('Test Bane', { tone: 'harmful' });
-    await put('Test Venom', { source: { kind: 'manual', name: 'Test Venom' } });
+    await put('Test Hex', { tone: 'harmful' });
+    await put('Test Venom', { source: { kind: 'manual', name: 'Test Venom' }, tone: 'harmful' });
     expect(await touch()).toMatchObject({ ok: true });
     expect([await names(), await used()]).toEqual([['Test Boon', 'Test Venom'], 1]);
-    expect(await touch()).toMatchObject({ ok: true });
-    expect([await names(), await used()]).toEqual([['Test Venom'], 2]);
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('asks which of the others ends, by those in sight alone, and spends nothing before the pick', async () => {
+    await put('Test Boon', { tone: 'beneficial' });
+    await put('Test Aid', { tone: 'beneficial' });
+    expect(await put('Whispered Hex', { tone: 'harmful' }, { hidden: true })).toMatchObject({ ok: true });
+    const asked = await touch() as Answer & { spells: Array<{ id: string; name: string }> };
+    expect(asked).toMatchObject({ ok: false, ask: 'spell', spells: [{ name: 'Test Boon' }, { name: 'Test Aid' }] });
+    // "Use anyway" answers another question: it picks no spell.
+    expect(await touch({ anyway: true })).toEqual(asked);
+    const [hidden] = await rowsOn({ targetCharacterId: heroId, hidden: true });
+    const gone = await touch({ spell: randomUUID() });
+    expect(await touch({ spell: hidden.id })).toEqual(gone);
+    expect([await names(), await used()]).toEqual([['Test Aid', 'Test Boon', 'Whispered Hex'], 0]);
+    expect(await touch({ spell: asked.spells[1].id })).toMatchObject({ ok: true });
+    expect([await names(), await used()]).toEqual([['Test Boon', 'Whispered Hex'], 1]);
+    expect(seenByPlayer.join()).not.toMatch(/Whispered Hex/);
+  });
+
+  it('asks for a single helpful spell too: it never ends by itself', async () => {
+    await put('Test Boon', { tone: 'beneficial' });
+    expect(await touch()).toMatchObject({ ok: false, ask: 'spell', spells: [{ name: 'Test Boon' }] });
+    expect(await used()).toBe(0);
   });
 
   it('is asked back where no spell is to be seen, the same for a hidden one, and is refused with no use left', async () => {
     const nothing = await touch();
     expect(nothing).toEqual({ ok: false, ask: 'cures', error: 'There is no spell to be seen on the target' });
-    await put('Whispered Hex', { tone: 'harmful' }, { hidden: true });
-    if ((await names()).length > 0) expect(await touch()).toEqual(nothing);
+    expect(await put('Whispered Hex', { tone: 'harmful' }, { hidden: true })).toMatchObject({ ok: true });
+    expect(await put('Whispered Boon', { tone: 'beneficial' }, { hidden: true })).toMatchObject({ ok: true });
+    expect(await names()).toEqual(['Whispered Boon', 'Whispered Hex']);
+    expect(await touch()).toEqual(nothing);
     expect(await used()).toBe(0);
+    // Gone on all the same: the harmful one ends, the helpful one never, and the answer says neither.
+    expect(await touch({ anyway: true })).toEqual({ ok: true, total: 0, healed: expect.anything() });
+    expect([await names(), await used()]).toEqual([['Whispered Boon'], 1]);
+    expect(await touch({ anyway: true })).toEqual({ ok: true, total: 0, healed: expect.anything() });
+    expect([await names(), await used()]).toEqual([['Whispered Boon'], 2]);
     await store(paladin(4));
     expect(await touch({ anyway: true })).toEqual({ ok: false, error: 'No uses of Cleansing Touch left' });
-    expect(seenByPlayer.join()).not.toMatch(/Whispered Hex/);
+    expect(seenByPlayer.join()).not.toMatch(/Whispered/);
   });
 });
 

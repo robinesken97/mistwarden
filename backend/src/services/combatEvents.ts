@@ -156,7 +156,7 @@ import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { coveredFrame, frameOf } from './areaZones';
-import { creatureTypeOf } from './areaTriggers';
+import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
@@ -718,9 +718,6 @@ interface Asked {
   /** Words that tell who the actor is (its weapon, its spell and the options it is cast with): its rolls take them out where they take out the actor's name (dice.ts alsoNames). */
   alsoNames?: string[];
 }
-
-/** The target's type as the damage question knows it: a sheet names no type, so only a player character's (`pcSheet`) is taken for humanoid, an NPC's is not known. */
-const knownTypeOf = (token: Token, pcSheet: boolean): string | null => (token.characterId && !pcSheet ? null : creatureTypeOf(token));
 
 /** What an event's own roll needs of who asks: a waiting hit's damage is rolled long after its request was checked. */
 type EventRoller = Omit<Asked, 'seen'>;
@@ -1476,10 +1473,18 @@ const OTHERWORLDLY: ReadonlySet<string> = new Set(['aberration', 'celestial', 'e
  * type is theirs to know. A player's own attack counts no effect they are not sent, so that its d20s tell them of none.
  */
 async function wardedAgainst({ actor, member: { campaignId }, seen }: Asked, target: Token): Promise<boolean> {
-  if (!actor || !OTHERWORLDLY.has(creatureTypeOf(actor) ?? '')) return false;
+  if (!actor) return false;
+  const by = await sheetOf(campaignId, actor);
+  const type = knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by)));
+  // An NPC sheet names no type: whether it counts is the DM's to say, and only the DM is told.
+  if (type === null ? !by : !OTHERWORLDLY.has(type)) return false;
   const sheet = (await sheetOf(campaignId, target))?.data;
-  return collectModifiers({ sheet, applied: (await heldOn(campaignId, target)).filter((h) => !seen || !h.hidden).map((h) => h.effect), mind: formOf(sheet)?.mind })
-    .some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'dis' && m.when?.includes('byOtherworldly') === true);
+  const ward = collectModifiers({ sheet, applied: (await heldOn(campaignId, target)).filter((h) => !seen || !h.hidden).map((h) => h.effect), mind: formOf(sheet)?.mind })
+    .find(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'dis' && m.when?.includes('byOtherworldly') === true);
+  if (!ward) return false;
+  if (type !== null) return true;
+  await tellGms(campaignId, ward.source.name, `${ward.source.name}: ${tokenDisplayName(actor)} attacks ${tokenDisplayName(target)}. Its creature type is not known: if it is an aberration, celestial, elemental, fey, fiend or undead, the attack has disadvantage.`, target.id);
+  return false;
 }
 
 /** Whether the attack is made with a lance at a target within 5 feet (SRD 5.1, Special Weapons), where heavyForSmall would count too. */

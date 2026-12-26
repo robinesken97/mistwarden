@@ -221,8 +221,8 @@ function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) 
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
 }
 
-/** The server's question before the use is spent ("nothing to cure in sight"), with what was asked. */
-interface Question { text: string; targets?: FeatureHealTarget[] }
+/** The server's question before the use is spent ("nothing to cure in sight", which spell ends), with what was asked. */
+interface Question { text: string; targets?: FeatureHealTarget[]; /** Which spell ends, asked with what was answered before it. */ spells?: Array<{ id: string; name: string }>; anyway?: true }
 
 function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UseProps & { heal: FeatureHeal; off: boolean }) {
   const { busy, once, refused, told } = useAsked();
@@ -235,11 +235,11 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
   const [listed, setListed] = useState(false);
   const onMap = heal.to === 'one' && !!place && !listed;
   const close = () => { setChoosing(false); setQuestion(null); setProblem(null); setListed(false); };
-  const heals = async (targets?: FeatureHealTarget[], anyway?: true) => {
+  const heals = async (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => {
     // Sent again after no answer came, the same use has the same id: the server gives its first answer.
-    const kept = sending(JSON.stringify(['feature.heal', table.characterId, index, feature.name]), [targets, anyway]);
+    const kept = sending(JSON.stringify(['feature.heal', table.characterId, index, feature.name]), [targets, anyway, spell]);
     const answer = await table.socket.healByFeature({
-      requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }),
+      requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }), ...(spell && { spell }),
     });
     const lost = !answer.ok && 'local' in answer && !!answer.local;
     kept.answered({ lost, taken: answer.ok });
@@ -255,7 +255,13 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
       need: { kind: 'one' }, self: true, reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
       without: () => { setListed(true); setChoosing(true); },
       send: async ([tokenId], _area, how) => {
-        const { answer, lost } = await heals([{ ...given, tokenId }], how?.anyway);
+        const targets = [{ ...given, tokenId }];
+        const { answer, lost } = await heals(targets, how?.anyway);
+        // The creature is chosen; which of its spells ends is asked in the window.
+        if (!answer.ok && answer.ask === 'spell') {
+          setQuestion({ text: sentence(answer.error), targets, spells: answer.spells, ...(how?.anyway && { anyway: true }) });
+          return { ok: true, eventIds: [] };
+        }
         if (!answer.ok) return { ok: false, error: sentence(answer.error), ...(lost && { lost: true }), ...(answer.ask && { anyway: true }) };
         if (answer.warning) told(answer.warning);
         return { ok: true, eventIds: [] };
@@ -263,13 +269,13 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
     // Other points for a choice that is open start it anew; pressed again from the row it ends.
     }, Object.keys(given).length > 0);
   };
-  const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
+  const send = (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => once(async () => {
     setProblem(null);
-    const { answer } = await heals(targets, anyway);
+    const { answer } = await heals(targets, anyway, spell);
     if (answer.ok) {
       close();
       if (answer.warning) told(answer.warning);
-    } else if (answer.ask) setQuestion({ text: sentence(answer.error), targets });
+    } else if (answer.ask) setQuestion({ text: sentence(answer.error), targets, ...(answer.ask === 'spell' && { spells: answer.spells }), ...(anyway && { anyway }) });
     else if (choosing || question) setProblem(sentence(answer.error));
     else refused(answer.error);
   });
@@ -278,7 +284,7 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
       <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => (plain ? void send() : onMap && heal.points === undefined && (heal.cure === undefined || heal.cure === 'spell') ? chooseOnMap([{}]) : setChoosing(true))}>Use</SheetRowButton>
       {(choosing || question) && (
         <HealWindow table={table} sheet={sheet} feature={feature} heal={heal} icon={icon} busy={busy} choosing={choosing} question={question} problem={problem}
-          onMap={onMap} onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway) => (onMap && !question ? chooseOnMap(targets!) : void send(targets, anyway))} />
+          onMap={onMap} onBack={() => setQuestion(null)} onClose={close} onSend={(targets, anyway, spell) => (onMap && !question ? chooseOnMap(targets!) : void send(targets, anyway, spell))} />
       )}
     </>
   );
@@ -299,7 +305,7 @@ interface HealWindowProps extends Pick<UseProps, 'table' | 'sheet' | 'feature' |
   onMap: boolean;
   onBack: () => void;
   onClose: () => void;
-  onSend: (targets?: FeatureHealTarget[], anyway?: true) => void;
+  onSend: (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => void;
 }
 
 /**
@@ -324,6 +330,8 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
   const [picked, setPicked] = useState<string | null>(null);
   // The creature selected on the map is most likely the one meant.
   const chosen = choices.find((c) => c.id === picked) ?? choices.find((c) => c.target.tokenId === selected?.tokenId || c.id === selected?.characterId) ?? choices[0];
+  const [spell, setSpell] = useState<string | null>(null);
+  const ending = question?.spells?.find((s) => s.id === spell) ?? question?.spells?.[0];
   const [points, setPoints] = useState<Record<string, string>>({});
   const [cure, setCure] = useState(false);
 
@@ -352,7 +360,8 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       footer={question ? (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={choosing ? onBack : onClose}>{choosing ? 'Back' : 'Cancel'}</Button>
-          <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, true)}>Use anyway</Button>
+          {ending ? <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, question.anyway, ending.id)}>End spell</Button>
+            : <Button type="button" variant="soft-accent" disabled={busy} onClick={() => onSend(question.targets, true)}>Use anyway</Button>}
         </>
       ) : (
         <>
@@ -362,6 +371,13 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       )}>
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
       {question && <Hint role="alert" className="text-ink">{question.text}</Hint>}
+      {ending && (
+        <EditorField label="Spell">
+          <Select aria-label="Spell" className={SELECT_BOX} value={ending.id} onChange={(e) => setSpell(e.target.value)}>
+            {question!.spells!.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </Select>
+        </EditorField>
+      )}
       {/* Stays under a question, so that Back finds what was chosen. */}
       {choosing && (
         <form id={formId} hidden={!!question} onSubmit={(e) => { e.preventDefault(); submit(); }}>

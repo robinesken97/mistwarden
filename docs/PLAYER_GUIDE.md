@@ -695,7 +695,7 @@ In a campaign, **Use** on a feature's row does what the feature says, and the us
 - **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
 - **Action Surge** gives you your action back while a fight counts actions.
 - **Divine Intervention** rolls the percentile dice against your cleric level, and the roll in the log says whether your deity answers. After a success it rests for seven days of the campaign's time.
-- **Cleansing Touch** ends one spell on you or on a creature you touch, a harmful one first.
+- **Cleansing Touch** ends one spell on you or on a creature you touch. A harmful one ends by itself; where you see only others, you choose which one.
 - **Holy Nimbus** is on for a minute: enemies that start their turn within 30 feet of you take 10 radiant damage.
 
 Some features need no press:
@@ -707,7 +707,7 @@ Some features need no press:
 - **Retaliation**: a creature within 5 feet damages you, and a card offers your reaction. After **Use**, roll the melee attack from your sheet.
 - **Whirlwind Attack** and **Volley**: a switch on the attack. While it is on, each creature you attack counts as one attack of the same action, each creature once.
 - **Purity of Spirit**: aberrations, celestials, elementals, fey, fiends and undead attack you with disadvantage, as with the spell Protection from Evil and Good.
-- **Hurl Through Hell**: a card offers it when you hit in a fight. The target is gone until the end of your next turn, then takes 10d10 psychic damage unless it is a fiend.
+- **Hurl Through Hell**: a card offers it when you hit in a fight. The target is gone until the end of your next turn, then takes 10d10 psychic damage unless it is a fiend. The DM rolls that by hand for a creature whose type is not known, and decides whether its concentration and the grapples it holds end.
 - **Fiendish Resilience**: choose the damage type on the sheet as you choose other options; take the old one back first.
 - **Use Magic Device**: you can read a Spell Scroll of any class.
 

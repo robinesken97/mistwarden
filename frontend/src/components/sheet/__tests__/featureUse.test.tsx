@@ -152,6 +152,24 @@ describe('healing by a feature', () => {
     expect(button('Use Cleansing Touch')).toBeDisabled();
   });
 
+  it('Cleansing Touch: which spell ends is picked by name where the server asks, with the answer given before it', async () => {
+    const spells = [{ id: 'e1', name: 'Bless' }, { id: 'e2', name: 'Longstrider' }];
+    show(of('Paladin', 14, [{ name: 'Cleansing Touch', ...uses(4, 1) }]));
+    await openWindow('Use Cleansing Touch');
+    socket.healByFeature.mockResolvedValueOnce({ ok: false, ask: 'range', error: 'It may be out of reach' })
+      .mockResolvedValueOnce({ ok: false, ask: 'spell', error: 'No spell to be seen harms the target: choose the one to end', spells });
+    await userEvent.click(button('Use'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Use anyway' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('choose the one to end.');
+    expect(screen.queryByRole('button', { name: 'Use anyway' })).toBeNull();
+    const [asked] = socket.healByFeature.mock.lastCall!;
+    await userEvent.click(screen.getByRole('combobox', { name: 'Spell' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Longstrider' }));
+    await userEvent.click(button('End spell'));
+    expect(socket.healByFeature).toHaveBeenLastCalledWith({ ...asked, anyway: true, spell: 'e2', requestId: expect.any(String) });
+    expect(socket.healByFeature.mock.lastCall![0].requestId).not.toBe(asked.requestId);
+  });
+
   it('says a refusal, and sends the same id again where no answer came', async () => {
     socket.healByFeature.mockResolvedValue({ ok: false, error: 'No answer from the server.', local: true });
     show(fighter);

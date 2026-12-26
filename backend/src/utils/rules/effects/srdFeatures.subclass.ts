@@ -219,7 +219,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{
       name: 'Hurl Through Hell', source: { kind: 'feature', name: 'Hurl Through Hell' }, modifiers: [],
       trigger: {
-        on: 'hit', cost: { from: 'Hurl Through Hell' }, action: { modifiers: [{ kind: 'condition', condition: 'incapacitated' }] }, duration: { rounds: 2 },
+        on: 'hit', cost: { from: 'Hurl Through Hell' }, action: { modifiers: [{ kind: 'condition', condition: 'incapacitated', gone: true }] }, duration: { rounds: 2 },
         hooks: [
           { at: 'turnEnd', of: 'source', last: true, notOn: ['fiend'], action: { damage: { count: 10, sides: 10 }, type: 'psychic' } },
           { at: 'turnEnd', of: 'source', last: true, action: { prompt: 'it is gone until now: it returns to the space it left, or the nearest free one' } },

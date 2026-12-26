@@ -12,7 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Holy Nimbus** has **Use**: for a minute, enemies that start their turn within 30 feet take 10 radiant damage.
 - **Purity of Spirit**, and the spell **Protection from Evil and Good**: aberrations, celestials, elementals, fey, fiends and undead attack with disadvantage.
 - **Hurl Through Hell** is offered on a hit in a fight, with its damage at the end of the warlock's next turn. **Fiendish Resilience** is resistance to the type chosen on the sheet.
-- **Cleansing Touch** has **Use** and ends one spell. A thief with **Use Magic Device** reads scrolls of any class.
+- **Cleansing Touch** has **Use** and ends one spell, a harmful one or the one you choose. A thief with **Use Magic Device** reads scrolls of any class.
 - **Archdruid**: druid spells need no spoken words and no material component without a price, in beast shape too.
 
 ### Added (features of your own books)

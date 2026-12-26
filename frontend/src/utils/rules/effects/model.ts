@@ -173,7 +173,8 @@ export type Modifier =
    * (services/effectConditions.ts).
    */
   /** `sleep`: it is magical sleep, which a creature immune to MAGICAL_SLEEP does not fall into (Sleep). */
-  | { kind: 'condition'; condition: EffectCondition; sleep?: true }
+  /** `gone`: the creature is away, not unable (Hurl Through Hell): its concentration and the grapples it holds do not end by themselves, the DM is told (services/bindingConditions.ts). */
+  | { kind: 'condition'; condition: EffectCondition; sleep?: true; gone?: true }
   /**
    * A proficiency the feature gives. A `skill` key is a skill ("stealth"), an ability ("dex": its skills and its
    * plain checks, initiative with Dexterity) or `*` (all); a `save` key is an ability or `*`. `half` rounds down

@@ -7676,6 +7676,46 @@ describe('companions that grow, a natural 1 and a feature that works once, by a 
   });
 });
 
+/** Cleansing Touch by a player (services/featureHeal.ts): the spells it can pick from are those of the target they are sent, and what they are not sent answers as nothing does. */
+describe('the spells a feature can end, asked by a player', () => {
+  const WHISPER = `Whispered Ember ${runId}`;
+  let sheetBefore: unknown;
+  let boon = '';
+  const touch = (targets: object[], more: object = {}) => ask('alice', 'feature.heal', { requestId: randomUUID(), characterId: wizardId, featureIndex: 0, featureName: 'Cleansing Touch', targets, anyway: true, ...more });
+  const row = (target: object, name: string, hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, ...target, hidden, effect: toJson({ name, source: { kind: 'spell', name }, modifiers: [], tone: 'beneficial' }) } });
+  const usedUp = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    sheetBefore = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...sheet('Aldra'), classes: [{ name: 'Paladin', level: 14 }], featuresAndTraits: [{ name: 'Cleansing Touch', description: '', uses: { max: 5, used: 0, recharge: 'long' } }] }) } });
+    boon = (await row({ targetCharacterId: wizardId }, 'Open Boon', false)).id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheetBefore) } });
+  });
+
+  it('names those in sight alone, and refuses a hidden one as one that is not there', async () => {
+    const alone = await touch([{ characterId: wizardId }]);
+    expect(alone).toEqual({ ok: false, ask: 'spell', error: expect.any(String), spells: [{ id: boon, name: 'Open Boon' }] });
+    const hidden = (await row({ targetCharacterId: wizardId }, WHISPER, true)).id;
+    expect(await touch([{ characterId: wizardId }])).toEqual(alone);
+    expect(await touch([{ characterId: wizardId }], { spell: hidden })).toEqual(await touch([{ characterId: wizardId }], { spell: randomUUID() }));
+    expect(await usedUp()).toBe(0);
+  });
+
+  it('answers for a creature she does not see as for one that does not exist', async () => {
+    await row({ targetTokenId: HIDDEN_TOKEN }, WHISPER, false);
+    expect(await touch([{ tokenId: HIDDEN_TOKEN }])).toEqual(await touch([{ tokenId: randomUUID() }]));
+    await barrier();
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(WHISPER);
+    expect(await usedUp()).toBe(0);
+  });
+});
+
 /**
  * Exhaustion 4 halves what is read of the maximum (evaluate.ts hpMaxTerms), the hidden part of it as well; and a dead
  * character's refused healing is told to who asked alone.

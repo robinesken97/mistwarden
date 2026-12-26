@@ -15,7 +15,9 @@
  *   and only the GM is told.
  * - A feature that heals nothing and ends a condition (Stillness of Mind: `cure` as a list) goes the same way: one effect that
  *   charms or frightens ends, with no roll and nothing spent but its action.
- * - One that ends a spell (Cleansing Touch: `cure` 'spell') goes that way too, for one of its uses.
+ * - One that ends a spell (Cleansing Touch: `cure` 'spell') goes that way too, for one of its uses. A harmful spell the user sees
+ *   ends by itself; else the user is asked which of those they see (`ask` 'spell') and names it, so that no helpful one ends unasked.
+ *   Where they see none and go on, a harmful one only the GM knows of ends, and only the GM is told.
  * - Out of range, or nothing to cure in sight: a player is asked back (`ask`) and sends `anyway`; the GM is warned.
  * - A request sent again with its `requestId` gets the first one's answer.
  *   shortcut: the answers are kept in memory, so one sent again after a restart heals again.
@@ -46,7 +48,7 @@ import type { Token } from '../websocket/shared';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { slotClaim, takeClaim } from './combatCosts';
-import { hitPointsOf } from './combatEvents';
+import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
@@ -63,14 +65,16 @@ export interface HealMember { campaignId: string; userId: string; role: string |
 export interface HealedTarget { tokenId?: string; characterId?: string; gained?: number }
 export type HealAnswer =
   | { ok: true; total: number; points?: { spent: number; left: number }; healed: HealedTarget[]; warning?: string }
-  | { ok: false; error: string; ask?: 'range' | 'cures' };
+  | { ok: false; error: string; ask?: 'range' | 'cures' }
+  /** Which spell ends is the user's to pick, of those they see: answered with `spell`. */
+  | { ok: false; error: string; ask: 'spell'; spells: Array<{ id: string; name: string }> };
 
 const refuse = (error: string, ask?: 'range' | 'cures') => ({ ok: false as const, error, ...(ask && { ask }) });
 
 /** One creature healed: its token where one was named, its character where it has one. */
 type PlacedToken = { token: Token; mapId: string };
 /** `at`: the tokens it is measured to: those named, else the character's that the asker is sent. */
-interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; at: PlacedToken[]; characterId: string | null; points: number; cures: number }
+interface Patient { named: Array<{ tokenId?: string; characterId?: string }>; token: Token | null; at: PlacedToken[]; characterId: string | null; points: number; cures: number; /** The spell it ends, settled before anything is spent (`spellToEnd`); null for none. */ spell?: string | null }
 /** Every token of the campaign's maps, those of the map shown first. */
 async function placedTokens(campaignId: string): Promise<PlacedToken[]> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, maps: { select: { id: true, tokens: true } } } });
@@ -159,6 +163,16 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     else onceNote.push(`${nameOf(patient)} had it before, named another way, and ${usedOnceText(entry.name, feature.oncePerTarget!)}`);
   }
 
+  if (feature.cure === 'spell') {
+    const [patient] = patients;
+    const pick = await spellToEnd(member, feature, patient, data.spell);
+    if ('ok' in pick) {
+      // The pick is asked for whatever else was answered with `anyway`; that nothing is there to end, as for any cure.
+      if (pick.ask !== 'cures' || (!gm && !data.anyway)) return pick;
+      if (gm) warnings.push(pick.error);
+      patient.spell = (await hiddenHarm(member, feature, patient)) ?? null;
+    } else patient.spell = pick.id;
+  }
   const asked = await questions(member, feature, patients, own);
   if (asked && !gm && !data.anyway) return asked;
   if (asked && gm) warnings.push(asked.error);
@@ -299,12 +313,37 @@ async function questions(member: HealMember, feature: FeatureHeal, patients: rea
     const feet = Math.min(...here.map((p) => tokenDistanceFt(own!.token, p.token, map!)));
     if (feet > feature.feet!) return refuse(`${reach}, and a target is ${feet} feet away`, 'range');
   }
-  for (const patient of patients.filter((p) => p.cures > 0)) {
+  for (const patient of patients.filter((p) => p.cures > 0 && p.spell === undefined)) {
     const seen = (await ailmentsOf(prisma, member.campaignId, feature, patient)).filter((a) => a.seen).length;
-    if (seen < patient.cures) return refuse(feature.cure === 'spell' ? 'There is no spell to be seen on the target' : Array.isArray(feature.cure) ? `Nothing to be seen makes the character ${feature.cure.join(' or ')}` : 'There is no such number of diseases and poisons to be seen on the target', 'cures');
+    if (seen < patient.cures) return refuse(Array.isArray(feature.cure) ? `Nothing to be seen makes the character ${feature.cure.join(' or ')}` : 'There is no such number of diseases and poisons to be seen on the target', 'cures');
   }
   return null;
 }
+
+/** The spells on a creature as its user reads them: a player none that is hidden, nor any on a creature whose effects they are not sent (effects.ts projectEffects). */
+async function spellsSeen(member: HealMember, feature: FeatureHeal, patient: Patient): Promise<Ailment[]> {
+  const spells = await ailmentsOf(prisma, member.campaignId, feature, patient);
+  if (member.role === 'GM') return spells;
+  const seen = (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId);
+  const { characterId } = patient;
+  const reads = characterId ? seen?.characterIds.has(characterId) === true || !!(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))
+    : !!patient.token && seen?.tokenIds.has(patient.token.id) === true;
+  return reads ? spells.filter((s) => s.seen) : [];
+}
+
+/** The spell a use ends: the one named, else the first harmful one its user sees; asked back where that is not settled. */
+async function spellToEnd(member: HealMember, feature: FeatureHeal, patient: Patient, named: string | undefined): Promise<{ id: string } | (HealAnswer & { ok: false })> {
+  const seen = await spellsSeen(member, feature, patient);
+  if (named !== undefined) return seen.some((s) => s.row!.id === named) ? { id: named } : refuse('That spell is not on the target any more');
+  const harmful = seen.find((s) => s.harms);
+  if (harmful) return { id: harmful.row!.id };
+  if (seen.length === 0) return refuse('There is no spell to be seen on the target', 'cures');
+  return { ok: false, ask: 'spell', error: 'No spell to be seen harms the target: choose the one to end', spells: seen.map((s) => ({ id: s.row!.id, name: s.name })) };
+}
+
+/** A harmful spell its user does not see, for a use that goes on all the same. */
+const hiddenHarm = async (member: HealMember, feature: FeatureHeal, patient: Patient): Promise<string | undefined> =>
+  (await ailmentsOf(prisma, member.campaignId, feature, patient)).find((s) => s.harms)?.row?.id;
 
 /** Whether the feature works on this creature: not on the types it names. The type is the GM's to know. */
 const works = (feature: FeatureHeal, { token, characterId }: Patient): boolean => {
@@ -352,7 +391,7 @@ async function giveTemporary(io: Server, campaignId: string, healer: Character, 
 // ── Diseases and poisons ──
 
 /** `row` null: the `condition` ticked by hand. */
-interface Ailment { row: ActiveEffect | null; name: string; seen: boolean; condition: string }
+interface Ailment { row: ActiveEffect | null; name: string; seen: boolean; condition: string; /** A spell that harms who it is on. */ harms?: boolean }
 
 const POISONED = 'poisoned';
 
@@ -367,11 +406,9 @@ async function ailmentsOf(tx: Prisma.TransactionClient | typeof prisma, campaign
   const rows = (await tx.activeEffect.findMany({
     where: { ...inForce(campaignId), ...(characterId ? { targetCharacterId: characterId } : { targetTokenId: token!.id }) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })).flatMap((row) => { const effect = readEffects([row.effect])?.[0]; return effect ? [{ row, effect, hidden: row.hidden }] : []; });
-  // Cleansing Touch: any spell's effect, but one a zone or an aura keeps putting on; of those seen, one that harms the creature first.
+  // Cleansing Touch: any spell's effect, but one a zone or an aura keeps putting on.
   if (feature.cure === 'spell') {
-    const harms = ({ effect }: { effect: Effect }) => Number(effect.tone === 'harmful' || (effect.tone === undefined && effectConditions(effect).length > 0));
-    return rows.filter(({ effect }) => effect.source.kind === 'spell').sort((a, b) => Number(a.hidden) - Number(b.hidden) || harms(b) - harms(a))
-      .map(({ row, effect }) => ({ row, name: effect.name, condition: '', seen: !row.hidden }));
+    return rows.filter(({ effect }) => effect.source.kind === 'spell').map(({ row, effect }) => ({ row, name: effect.name, condition: '', seen: !row.hidden, harms: harmsItsTarget(effect) }));
   }
   const given = (effect: Effect) => effectConditions(effect).filter((c) => conditions.includes(c));
   const found: Ailment[] = rows.filter(({ effect }) => given(effect).length > 0 || (!Array.isArray(feature.cure) && isPoisonOrDisease(effect)))
@@ -388,7 +425,9 @@ async function ailmentsOf(tx: Prisma.TransactionClient | typeof prisma, campaign
 
 /** End as many of them as were asked for: the rows in this transaction, the condition ticked by hand after it (`takeOffCondition`). Those ended, for the GM. */
 async function endAilments(tx: Prisma.TransactionClient, campaignId: string, feature: FeatureHeal, patient: Patient, ended: EndedRow[]): Promise<Ailment[]> {
-  const over = (await ailmentsOf(tx, campaignId, feature, patient)).slice(0, patient.cures);
+  const all = await ailmentsOf(tx, campaignId, feature, patient);
+  const over = patient.spell === undefined ? all.slice(0, patient.cures) : all.filter((a) => a.row?.id === patient.spell);
+  if (patient.spell && over.length === 0) throw new NotSpent('That spell is not on the target any more');
   const ids = over.flatMap((a) => a.row?.id ?? []);
   if (ids.length > 0) await endRows(tx, { campaignId, id: { in: ids } }, ended);
   return over;

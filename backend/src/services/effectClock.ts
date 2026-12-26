@@ -196,8 +196,16 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   // Only for a creature at 0 hit points (a generic aura's `zeroHpRegain`, effects/aura.ts): nothing above it.
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   if (hook.last && (row.remainingRounds ?? 0) > 1) return;
-  if (hook.notOn && await isOfType(campaignId, row, hook.notOn)) return;
   const a = hook.action;
+  if (hook.notOn) {
+    const spared = await isOfType(campaignId, row, hook.notOn);
+    if (spared) return;
+    // Not known: nothing is rolled, and the DM alone is told what it would be.
+    if (spared === null && 'damage' in a) {
+      const what = isDice(a.damage) ? `${formulaValue(a.damage.count, character?.data)}d${a.damage.sides}` : String(formulaValue(a.damage, character?.data));
+      return tell(io, campaignId, row, effect, `${effect.name}: its creature type is not known. Unless it is a ${hook.notOn.join(' or ')}, it takes ${what} ${a.type} damage: roll and apply it by hand.`, null);
+    }
+  }
   if ('prompt' in a) return tellIt(a.prompt);
   if ('end' in a) return endHook(io, campaignId, row);
   if ('endApart' in a) return apartHook(io, campaignId, row, a.endApart, tellIt);
@@ -211,8 +219,8 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
-  // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it.
-  const traits = { magical: await sourceIsMagical(campaignId, effect.source), ...(effect.source.kind === 'spell' && { spell: true }), ...(effect.source.kind === 'area' && { attack: false }) };
+  // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it. An item's own effect is no weapon's hit (Fiendish Resilience).
+  const traits = { magical: await sourceIsMagical(campaignId, effect.source), ...(effect.source.kind === 'spell' && { spell: true }), ...((effect.source.kind === 'area' || effect.source.kind === 'item') && { attack: false }) };
   // An aura's damage is its holder's: a kill is theirs, as a zone's is (services/areaZones.ts).
   const by = row.sourceCharacterId ?? await auraHolderCharacter(campaignId, effect);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
@@ -240,11 +248,15 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
 }
 
-/** Whether the creature an effect is on is of one of these types; a character is a humanoid (services/areaTriggers.ts creatureTypeOf). */
-async function isOfType(campaignId: string, row: HookRow, types: readonly string[]): Promise<boolean> {
-  const token = row.targetTokenId && !row.targetCharacterId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
-  const type = row.targetCharacterId ? 'humanoid' : token ? creatureTypeOf(token) : null;
-  return type !== null && types.includes(type);
+/** Whether the creature an effect is on is of one of these types; null where that is not known, as an NPC sheet names no type (services/areaTriggers.ts knownTypeOf). */
+async function isOfType(campaignId: string, row: HookRow, types: readonly string[]): Promise<boolean | null> {
+  if (row.targetCharacterId) {
+    const sheet = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, npc: true } });
+    return sheet && (await sheetReadByAll(campaignId, sheet)) ? types.includes('humanoid') : null;
+  }
+  const token = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
+  const type = token ? creatureTypeOf(token) : null;
+  return type === null ? null : types.includes(type);
 }
 
 /** The map of the campaign a token stands on, and the token. */
