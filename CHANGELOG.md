@@ -10,6 +10,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
 - A creature's stat block has a "Place area" button in a row that has an area, and so has a spell on the sheet, where it was behind "..." before.
 - The DM marks a character as a player character or an NPC from its menu in the Party tab.
+- The MCP server also sets traps and triggers, paints difficult terrain, fits a map's grid to its picture, keeps playlists and moods, gives the campaign's own and imported creatures a picture, and reports what players are sent of a map.
 
 ### Changed
 

@@ -113,6 +113,74 @@ export function gridForPicture(
   return { width, height, gridSize, exact: width * gridSize === imageWidth && height * gridSize === imageHeight };
 }
 
+// Fitting the grid to a picture that has its own printed grid, as the app's
+// alignment does: the twin of frontend/src/utils/gridCalibration.ts
+// (`calibrate`), which explains the lattice. test/coords.test.ts holds the two
+// to the same numbers.
+
+export type GridType = 'square' | 'hexPointy' | 'hexFlat';
+export interface Point { x: number; y: number }
+export interface CalibrationInput {
+  gridType: GridType;
+  /** The picture's size in the pixels the points are in. */
+  imageWidth: number;
+  imageHeight: number;
+  /** The centre of one cell, and of another `cells` cells away along a line of cells. */
+  first: Point;
+  second: Point;
+  cells: number;
+}
+
+/** The degrees between the line a-b and the nearest line of cells. */
+function offAxisDegrees(gridType: GridType, a: Point, b: Point): number {
+  const lines = { square: [0, 90], hexPointy: [0, 60, 120], hexFlat: [90, 30, 150] }[gridType];
+  const angle = ((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 180) % 180;
+  return Math.min(...lines.map((d) => Math.min(Math.abs(angle - d), 180 - Math.abs(angle - d))));
+}
+
+/** The map's grid fields for a picture, or null when the two points give no pitch. */
+export function calibrate({ gridType, imageWidth, imageHeight, first, second, cells }: CalibrationInput) {
+  const pitch = cells > 0 ? Math.hypot(second.x - first.x, second.y - first.y) / cells : 0;
+  if (!(pitch > 0) || !(imageWidth > 0) || !(imageHeight > 0)) return null;
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+  const withinHalf = (v: number, period: number) => v - period * Math.round(v / period);
+  const gridSize = round2(clamp(pitch, LIMITS.minGrid, LIMITS.maxGrid));
+  // Picture pixels to map pixels.
+  const s = gridSize / pitch;
+  const cx = first.x * s;
+  const cy = first.y * s;
+  const r = gridSize / Math.sqrt(3);
+  const row = (gridSize * Math.sqrt(3)) / 2;
+  // How far every odd row (or column) of hexes stands aside.
+  const aside = (m: number) => (Math.abs(m) % 2 === 1 ? gridSize / 2 : 0);
+  let ox: number;
+  let oy: number;
+  if (gridType === 'square') {
+    ox = withinHalf(cx - gridSize / 2, gridSize);
+    oy = withinHalf(cy - gridSize / 2, gridSize);
+  } else if (gridType === 'hexPointy') {
+    const m = Math.floor((cy - r) / row);
+    oy = cy - r - m * row;
+    ox = withinHalf(cx - gridSize / 2 + aside(m), gridSize);
+  } else {
+    const m = Math.floor((cx - r) / row);
+    ox = cx - r - m * row;
+    oy = withinHalf(cy - gridSize / 2 + aside(m), gridSize);
+  }
+  return {
+    pitch,
+    gridSize,
+    gridOffsetX: round2(ox),
+    gridOffsetY: round2(oy),
+    width: clamp(Math.ceil(imageWidth / pitch - 1e-6), LIMITS.minSide, LIMITS.maxSide),
+    height: clamp(Math.ceil(imageHeight / pitch - 1e-6), LIMITS.minSide, LIMITS.maxSide),
+    pictureWidth: round2(imageWidth * s),
+    pictureHeight: round2(imageHeight * s),
+    offAxis: offAxisDegrees(gridType, first, second),
+  };
+}
+
 /**
  * Fog cell indexes (row-major from the top-left, row * width + col) of every
  * square a map-pixel rectangle overlaps.

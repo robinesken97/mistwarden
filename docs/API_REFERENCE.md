@@ -1181,6 +1181,12 @@ The GM's list comes in the Scenes panel's order (scenes, then templates; the top
 
 ---
 
+### `GET /api/campaigns/:id/maps/:mapId/player-view`
+
+GM only. What one player or spectator (`?userId=`) is sent of any map of the campaign, one not shown yet too: `{ map, spiritVisible, areas, drawings, globalLight }`, built by the same filters as the map, areas and drawings requests answer them with. Without `userId`, a player with no token and no character. `404` for an id that is no player or spectator of the campaign.
+
+---
+
 ### `POST /api/campaigns/:id/maps`
 
 Create a new map (GM only).
