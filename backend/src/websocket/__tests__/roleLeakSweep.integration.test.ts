@@ -9324,12 +9324,22 @@ describe('what the bonus of a roll is made of', () => {
   const history = {} as Record<Who, { rolls: Roll[]; text: string }>;
   /** Alice's rolls while an effect she is not told the caster of counts. */
   const veiled = {} as Record<Who, Roll[]>;
+  /** The damage of hits whose attack one member made and another rolls the damage of, by "<asker> <roller>". */
+  const handed: Record<string, Record<Who, Roll[]>> = {};
+  let blessed: Roll;
   let fight: ReturnType<typeof getState>;
   const rolled = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rolled') && !(p as { label?: string }).label?.startsWith('barrier')).map(([, p]) => p as Roll);
   const count = (who: Who) => rolled(who).length;
   const down = () => toJson({ ...wizard(), hp: { maximum: 300, current: 0, temporary: 0 }, hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }], concentration: { spell: 'Bless', pendingSaves: [{ dc: 17, damage: 34 }] } });
   const hurtSheet = () => toJson({ ...(down() as object), hp: { maximum: 300, current: 5, temporary: 0 } });
   const put = (data: ReturnType<typeof toJson>) => prisma.character.update({ where: { id: wizardId }, data: { data } });
+  /** Asked again while the rolls before it fill the member's allowance. */
+  const patient = async (who: Who, event: string, payload: object): Promise<Reply> => {
+    const reply = await ask(who, event, payload);
+    if (!/^(Rate limit|Too many)/.test(reply.error ?? '')) return reply;
+    await new Promise((done) => setTimeout(done, 1000));
+    return patient(who, event, payload);
+  };
   const emitted = async (who: Who, event: string, payload: object) => {
     const before = count('gm');
     sockets[who].emit(event, payload);
@@ -9343,6 +9353,28 @@ describe('what the bonus of a roll is made of', () => {
     await put(hurtSheet());
     clearState(campaignId);
     setState(campaignId, { ...getState(campaignId), active: false, combatants: ['pc', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: null, hp: null, type: 'npc' as const, disposition: null, characterId: null })) });
+    // The die of an effect the page put into the attack itself: the server takes it out and adds its own, the term with it.
+    await put(toJson(wizard()));
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }], sourceTokenId: 'pc', effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }] } })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const swing = attack('pc', 'orc', 110);
+    expect(await patient('alice', 'combat.request', { ...swing, roll: { expression: '1d1+109+1d4', terms: [...terms(109), { label: 'Bless', amount: 0, kind: 'effect', dice: '1d4' }] } })).toMatchObject({ ok: true });
+    await barrier();
+    [blessed] = rolled('alice');
+
+    // A hit that waits for its damage: what the asker's sheet gave stays with the asker and the GMs.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const damage = { ...attack('pc', 'orc', 110).damage, terms: [{ label: AURA, amount: 4, kind: 'effect' }] };
+    for (const [asker, roller] of [['gm', 'alice'], ['alice', 'alice'], ['gm', 'gm'], ['alice', 'gm']] as const) {
+      for (const who of WHO) heard[who] = [];
+      const { eventId } = await patient(asker, 'combat.request', attack('pc', 'orc', 110, { damage, stopAfterHit: true }));
+      const additions = asker === 'alice' && roller === 'alice' ? [{ name: 'Divine Smite', expression: '1d1+2', type: 'radiant' }] : [];
+      expect(await patient(roller, 'combat.damage', { eventId, additions })).toEqual({ ok: true });
+      await barrier();
+      handed[`${asker} ${roller}`] = Object.fromEntries(WHO.map((who) => [who, rolled(who)])) as Record<Who, Roll[]>;
+    }
+    await put(hurtSheet());
     expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }], sourceTokenId: 'pc', effect: effect(WARD) })).toMatchObject({ ok: true });
     await barrier();
     const from = new Date();
@@ -9450,6 +9482,23 @@ describe('what the bonus of a roll is made of', () => {
     for (const who of WHO) {
       expect(JSON.stringify(veiled[who])).not.toContain('"terms"');
       expect(JSON.stringify(veiled[who])).not.toContain(AURA);
+    }
+  });
+
+  it('names an effect\'s die once where the page and the server both add it', () => {
+    expect(blessed.expression).toBe('1d1+109+1d4');
+    expect(blessed.terms).toEqual([...terms(109), { label: 'Bless', amount: 0, kind: 'effect', dice: '1d4' }]);
+  });
+
+  it('tells Alice nothing of what the GM\'s attack from her sheet was asked with when she rolls its damage', () => {
+    const damageOf = (key: string, who: Who) => handed[key][who].filter((r) => r.purpose?.includes('damage'));
+    expect(damageOf('gm alice', 'alice').map((r) => r.userId)).toEqual([ids.alice]);
+    for (const who of ['alice', 'bob', 'carl', 'spec'] as const) expect(JSON.stringify(handed['gm alice'][who])).not.toContain(AURA);
+    // Her own attack's stay hers, those of the GM's the GM's.
+    expect(damageOf('alice alice', 'alice')[0].terms).toEqual([{ label: AURA, amount: 4, kind: 'effect' }, expect.objectContaining({ label: 'Divine Smite', amount: 2 })]);
+    for (const key of ['gm gm', 'alice gm']) {
+      expect(damageOf(key, 'gm')[0].terms).toHaveLength(1);
+      expect(damageOf(key, 'alice')[0].terms).toBeUndefined();
     }
   });
 });

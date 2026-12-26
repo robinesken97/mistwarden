@@ -23,6 +23,13 @@ describe('soundRollTerms', () => {
   });
 
   it.each([
+    ['ability', 'charisma'], ['skill', 'sleightOfHand'], ['damage', 'fire'], ['die', '8'], ['die', 'fire'], ['speed', 'burrow'], ['condition', 'exhaustion'],
+    ['item', 'wondrous'], ['feature', 'class:rogue'], ['feature', 'class:blood warden'], ['feature', 'subclass'], ['feature', 'species'],
+  ])('keeps the key of a term of kind %s: %s', (kind, key) => {
+    expect(soundRollTerms([{ label: 'Known', amount: 3, kind, key }], '1d20+3')).toHaveLength(1);
+  });
+
+  it.each([
     ['a sum that is not the bonus', [wis], '1d20+3'],
     ['a typed total', [wis, proficiency], '3'],
     ['no list', 'Wisdom', '1d20+3'],
@@ -32,6 +39,12 @@ describe('soundRollTerms', () => {
     ['an amount beside dice', [{ ...bless, amount: 3 }], '1d20+1d4+3'],
     ['a long label', [{ ...wis, label: 'x'.repeat(61), amount: 3 }], '1d20+3'],
     ['an empty label', [{ ...wis, label: ' ', amount: 3 }], '1d20+3'],
+    ['a key that would be read as a pattern', [{ ...wis, key: '(', amount: 3 }], '1d20+3'],
+    ['an item symbol that is none', [{ label: 'Ring', kind: 'item', key: 'zzz', amount: 3 }], '1d20+3'],
+    ['a skill that is none', [{ label: 'Luck', kind: 'skill', key: 'constructor', amount: 3 }], '1d20+3'],
+    ['a source that is none', [{ label: 'Rage', kind: 'feature', key: 'toString', amount: 3 }], '1d20+3'],
+    ['a key on a kind that has none', [{ ...proficiency, key: 'x', amount: 3 }], '1d20+3'],
+    ['a key without a kind', [{ label: 'Ring', key: 'ring', amount: 3 }], '1d20+3'],
     ['too many', Array.from({ length: MAX_ROLL_TERMS + 1 }, () => ({ label: 'Ring', amount: 0 })), '1d20'],
     ['an expression that cannot be read', [wis], '1d20+@foo'],
   ])('drops all of %s', (_what, terms, expression) => {

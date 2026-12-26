@@ -17,7 +17,7 @@ import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { eventEntry, type LogViewer } from '../eventEntry';
 import { logBlocks } from '../logBlocks';
 import type { LogBlock, LogGroup, LogRow, LogSaid } from '../model';
-import { rollEntry, savedRollSymbol } from '../rollEntry';
+import { namedIn, rollEntry, savedRollSymbol } from '../rollEntry';
 
 const token = (id: string) => ({ id }) as Token;
 const DM: LogViewer = { isGm: true, lookup: token, controls: () => false };
@@ -717,5 +717,14 @@ describe('what a roll is made of', () => {
     expect(parts('Wisdom Check', 'Wisdom', [wisdom])).toBeUndefined();
     expect(parts('Perception Check', 'Perception', [{ label: 'Other', amount: 3 }])).toBeUndefined();
     expect(parts('Perception Check', 'Perception', undefined)).toBeUndefined();
+  });
+
+  it('reads a stored roll whose key or effect name would be a broken pattern', () => {
+    const odd = { ...wisdom, key: '(' };
+    expect(parts('Wisdom Check', 'Wisdom', [odd])).toEqual([odd]);
+    const { details } = plain(roll('t', '1d8+4', [[8, 5]], { kind: 'heal', purpose: 'Cure Wounds healing (WIS +3, +1 Banner +1)', label: 'Cure Wounds (WIS +3, +1 Banner +1)', terms: [wisdom, { label: '+1 Banner', amount: 1, kind: 'item', key: 'wondrous' }] }));
+    expect(details).toMatchObject({ roll: { parts: [wisdom, { label: '+1 Banner' }] } });
+    expect(namedIn([wisdom], '+1 Banner +1')).toBe(false);
+    expect(namedIn([wisdom], 'WIS +3')).toBe(true);
   });
 });

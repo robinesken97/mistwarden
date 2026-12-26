@@ -329,6 +329,8 @@ export interface CombatOnSuccess {
  * the outcome and the critical stay the hit's; the target's defenses, form and hit points are read when the damage is rolled.
  */
 export interface CombatHit {
+  /** The member who asked for the attack: its damage's `terms` are for them and the GMs alone, whoever rolls it. Absent on an older hit: the GMs alone. */
+  by?: string;
   /** The attack's own damage, as the request sent it. */
   damage: { expression: string; parts?: DamageRollPart[]; weapon?: boolean; terms?: RollTerm[] };
   /** As the hit was made: with the effects on the actor then (Magic Weapon). */

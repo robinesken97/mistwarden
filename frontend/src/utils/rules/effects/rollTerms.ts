@@ -6,10 +6,13 @@
  * creature's items, features and effects, so the server sends them to the roller and the GMs only (utils/logVisibility.ts).
  */
 
-import type { BreakdownTerm, TermKind } from '../fifthEdition';
+import { ITEM_KIND_SYMBOLS } from '../../termElement';
+import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, type BreakdownTerm, type TermKind } from '../fifthEdition';
 import { signedTerms } from './damageParts';
 import { rollDiceTerms, sourceTerm, type SourcedModifier } from './evaluate';
 import type { StatTarget } from './model';
+import { readDamageType } from './res';
+import { FEATURE_KINDS } from './srdFeatures';
 
 /** A term of a roll; `dice` where it adds dice and no number (Bless "1d4", Bane "-1d4"): its amount is then 0. */
 export type RollTerm = BreakdownTerm & { dice?: string };
@@ -23,6 +26,24 @@ const KINDS: Record<TermKind, true> = {
   speed: true, distance: true, spell: true, item: true, feature: true, effect: true, condition: true,
 };
 
+const among = (list: readonly string[], key: string) => list.includes(key);
+
+/** Whether `key` is one the makers of terms give a term of this kind: its symbol is looked up by it, on the page of everyone the roll is sent to. */
+function keyFits(kind: unknown, key: string): boolean {
+  switch (kind) {
+    case 'ability': return among(FIFTH_EDITION_ABILITY_NAMES, key);
+    case 'skill': return FIFTH_EDITION_SKILLS.some((s) => s.key === key);
+    case 'damage': return readDamageType(key) !== null;
+    // A die's key is its size or its damage type.
+    case 'die': return /^\d+$/.test(key) || readDamageType(key) !== null;
+    case 'item': return among(ITEM_KIND_SYMBOLS, key);
+    case 'feature': return /^class:./.test(key) || among(FEATURE_KINDS, key);
+    case 'speed': return among(['fly', 'swim', 'climb', 'burrow'], key);
+    case 'condition': return key === 'exhaustion';
+    default: return false;
+  }
+}
+
 /** One term with the known fields alone, or null where it is none. */
 function readTerm(raw: unknown): RollTerm | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -31,7 +52,7 @@ function readTerm(raw: unknown): RollTerm | null {
   if (!name || name.length > MAX_LABEL) return null;
   if (typeof amount !== 'number' || !Number.isInteger(amount) || Math.abs(amount) > MAX_AMOUNT) return null;
   if (kind !== undefined && (typeof kind !== 'string' || !Object.keys(KINDS).includes(kind))) return null;
-  if (key !== undefined && (typeof key !== 'string' || key.length > MAX_KEY)) return null;
+  if (key !== undefined && (typeof key !== 'string' || key.length > MAX_KEY || !keyFits(kind, key))) return null;
   if (base !== undefined && base !== true) return null;
   if (dice !== undefined && (typeof dice !== 'string' || amount !== 0)) return null;
   return {

@@ -92,14 +92,16 @@ const typedNote = (purpose: string | null | undefined): string | null => / \((ty
 function partsOf(roll: DiceRolledEvent, what: string): BonusTerm[] | undefined {
   const parts = (roll.terms ?? []).filter((t) => t.dice || t.amount !== 0);
   const [only] = parts;
-  if (!only || (parts.length === 1 && (NO_SYMBOL.includes(only.label) || (only.kind === 'ability' && !!only.key && new RegExp(`^${only.key}[a-z]*(?: \\(|$)`, 'i').test(what))))) return undefined;
+  const key = only?.kind === 'ability' ? only.key?.toLowerCase() : undefined;
+  const said = what.toLowerCase();
+  if (!only || (parts.length === 1 && (NO_SYMBOL.includes(only.label) || (!!key && (said === key || said.startsWith(`${key} (`)))))) return undefined;
   return parts;
 }
 
 /** Whether `text` ("Disciple of Life +4") says a term the bracket shows. */
 export const namedIn = (parts: readonly BonusTerm[] | undefined, text: string): boolean => {
   const name = /^(.+) [+-]\d+$/.exec(text)?.[1];
-  return !!name && !!parts?.some((t) => t.label === name || (t.kind === 'ability' && !!t.key && new RegExp(`^${name}`, 'i').test(t.key)));
+  return !!name && !!parts?.some((t) => t.label === name || (t.kind === 'ability' && !!t.key?.toLowerCase().startsWith(name.toLowerCase())));
 };
 
 /** A roll as its own equation. `state`: the d20's, where something else than its face decided (a critical range, a condition). */

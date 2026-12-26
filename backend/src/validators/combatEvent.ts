@@ -301,6 +301,7 @@ const target = z.object({
 }).strict();
 
 const combatHit = z.object({
+  by: id.optional(),
   damage: attackDamage,
   traits,
   weaponAttack: weaponAttack.optional(),

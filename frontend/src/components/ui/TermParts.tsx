@@ -31,6 +31,7 @@ import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { readDamageType } from '@/utils/rules/effects/res';
 import { knownStateIcon } from '@/utils/tokenStates';
 import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { ITEM_KIND_SYMBOLS } from '@/utils/termElement';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import ActionIcon from './ActionIcon';
@@ -103,11 +104,11 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   if (!kind) return null;
   if (kind === 'ability') return key && ABILITIES.includes(key) ? { ability: key } : null;
   if (kind === 'skill') {
-    const Icon = key ? SKILL_ICONS[key] : undefined;
+    const Icon = key && Object.prototype.hasOwnProperty.call(SKILL_ICONS, key) ? SKILL_ICONS[key] : undefined;
     return Icon ? { lucide: Icon } : null;
   }
   if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? { damage: key as DamageType } : null;
-  if (kind === 'item') return { item: (key as ItemKindSymbol | undefined) ?? 'wondrous' };
+  if (kind === 'item') return { item: ITEM_KIND_SYMBOLS.find((k) => k === key) ?? 'wondrous' };
   // Another way to move has its own symbol; a burrow speed keeps the footprints.
   if (kind === 'speed' && (key === 'fly' || key === 'swim' || key === 'climb')) return { action: key };
   const state = knownStateIcon(label);
