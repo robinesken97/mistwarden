@@ -13,6 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A spell cast against the bonus action spell rule says **Cast anyway**, so the warning no longer reads as a refusal.
 - A proficiency list such as "Longsword, shortsword, shortbow, and longbow" no longer shows an "and longbow" entry.
 - **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
+- A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
