@@ -3623,7 +3623,9 @@ describe('saves a player\'s feature asks for, a disguised fiend and a hidden cre
   };
   const CRY = 'Sombre Cry';
   const GAZE = 'Sombre Gaze';
+  const SHOVE = 'Sombre Shove';
   const own = (name: string, attack: object) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'saveAttack', action: 'action', atWill: true, ability: 'wis', dc: 15, ...attack }] }] });
+  const shoved = {} as Record<Who, CombatEventSent[]>;
   const got = {} as Record<Who, Array<[string, unknown]>>;
   const answers: Record<string, Reply> = {};
   let before: { tokens: unknown; sheet: unknown; hidden: unknown; automation: unknown };
@@ -3649,6 +3651,7 @@ describe('saves a player\'s feature asks for, a disguised fiend and a hidden cre
         own(CRY, { area: { shape: 'sphere', feet: 30 }, damage: { dice: { count: 2, sides: 6 }, type: 'thunder' }, half: true, notOn: ['fiend'] }),
         own(GAZE, { area: { shape: 'one', feet: 30 }, condition: { gives: 'frightened', rounds: 1, untilTurnEnd: true }, immuneRounds: 14400 }),
         { name: 'Channel Divinity', description: '', uses: { max: 1, used: 0, recharge: 'short' } },
+        own(SHOVE, { area: { shape: 'one', feet: 30 }, dc: 99, move: 5 }),
       ],
     })) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
@@ -3668,6 +3671,10 @@ describe('saves a player\'s feature asks for, a disguised fiend and a hidden cre
     answers.nobody = await use(1, GAZE, ['no-such-token']);
     expect(await ask('alice', 'undead.turn', { mapId, tokenId: 'pc', feature: 'Turn the Unholy' })).toEqual({ ok: true });
     await until(() => of('gm', 'undead.turned').length === 1, 'what came of the turning');
+    answers.shove = await use(3, SHOVE, ['orc']);
+    await barrier();
+    for (const who of WHO) shoved[who] = combatEvents(heard[who], answers.shove.eventId!);
+    for (const who of WHO) heard[who] = heard[who].filter(([, p]) => !JSON.stringify(p).includes(answers.shove.eventId!));
     await place(hidden);
     answers.hidden = await use(0, CRY);
     await place();
@@ -3709,6 +3716,11 @@ describe('saves a player\'s feature asks for, a disguised fiend and a hidden cre
     }
     expect(combatEvents(got[who], answers.hidden.eventId!)).toEqual([]);
     expect(got[who].filter(([e]) => e === 'undead.turned' || e === 'effect.hook')).toEqual([]);
+  });
+
+  it('how far a failed save lets the creature be moved is told to its user and the GM alone', () => {
+    for (const who of ['gm', 'alice'] as const) expect(shoved[who].at(-1)!.feature).toMatchObject({ name: SHOVE, move: 5 });
+    for (const who of ['bob', 'carl', 'spec'] as const) expect(shoved[who].at(-1)!.feature).toEqual({ name: SHOVE });
   });
 
   it('Bob\'s prompt names the feature of the creature he sees', () => {

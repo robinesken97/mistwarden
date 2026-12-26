@@ -307,7 +307,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     ...(!actorMasked && {
       ...(weapon && { weapon }),
       ...(action && actionNamed && { action: { name: action.name } }),
-      ...(feature && { feature: { name: feature.name, ...(feature.move && { move: feature.move }) } }),
+      ...(feature && { feature: { name: feature.name, ...(feature.move && viewer.controlsActor && { move: feature.move }) } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
       ...(shape && { area: shape }),
