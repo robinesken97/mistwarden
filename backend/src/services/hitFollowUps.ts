@@ -88,10 +88,12 @@ export async function attackerModifiers(campaignId: string, actor: Pick<Token, '
   return collectModifiers({ sheet, applied: await heldBy(campaignId, actor), mind: formOf(sheet)?.mind });
 }
 
-/** Whether damage this character deals gives disadvantage on the save that keeps a concentration (model.ts `concentrationHinder`). */
-export async function hindersConcentration(campaignId: string, characterId: string | null | undefined): Promise<boolean> {
-  return !!characterId && (await attackerModifiers(campaignId, { id: '', characterId })).some((m) => m.modifier.kind === 'concentrationHinder');
-}
+/** The same of a character named without its token; none for no character. */
+export const characterModifiers = (campaignId: string, characterId: string | null | undefined): Promise<SourcedModifier[]> =>
+  attackerModifiers(campaignId, characterId ? { id: '', characterId } : undefined);
+
+/** Whether damage dealt with these modifiers gives disadvantage on the save that keeps a concentration (model.ts `concentrationHinder`). */
+export const hindersConcentration = (attacker: readonly SourcedModifier[]): boolean => attacker.some((m) => m.modifier.kind === 'concentrationHinder');
 
 /** A net's own trigger (srdFeatures.ts), for an attack named after one that no equipped row of the sheet answers to: thrown and put down, "+1 Net", a creature without a sheet. */
 const NET_TRIGGERS: SourcedTrigger[] = SRD_FEATURES['item:*:net'].effects!.map((e) => ({ source: e.source, effectName: e.name, trigger: e.trigger! }));

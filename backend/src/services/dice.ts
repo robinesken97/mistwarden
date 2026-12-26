@@ -378,6 +378,8 @@ export async function rollForMember(
   nameSentTo?: NamedTo,
   /** Called back by services/combatEvents.ts missToHit, which holds the attack's event: spend the use and log it, and change nothing else. */
   turned = false,
+  /** The modifiers of who cast what a zone deals (services/areaZones.ts): what its features do to those dice. The roll is not theirs, so it never says by which. */
+  zoneOf?: readonly SourcedModifier[],
 ): Promise<DiceOutcome> {
   // The labels are stored with the roll and sent to every member, so
   // they are bounded here (validators/dice.ts).
@@ -538,7 +540,7 @@ export async function rollForMember(
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The damage of a spell the sheet told it casts: what its features do to those dice.
-  const casts = combat?.spellOf ?? (ruled && kind === 'damage' && parsed.data.castEventId ? await attackerModifiers(roller.campaignId, { id: token?.id ?? '', characterId: ruled }) : undefined);
+  const casts = combat?.spellOf ?? zoneOf ?? (ruled && kind === 'damage' && parsed.data.castEventId ? await attackerModifiers(roller.campaignId, { id: token?.id ?? '', characterId: ruled }) : undefined);
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
   // where the roll names no character), keeps it.
   const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor || !!casts?.length || !!combat?.twice) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
@@ -549,7 +551,7 @@ export async function rollForMember(
   const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;
   // A rule for one damage type keeps to the dice the roll says are of it.
   const types = rerolls.some((r) => r.damageType) ? typesOfDice(parsed.data.damageParts, parsed.data.expression) : [];
-  const leastOf = casts?.length ? typesOfDice(parsed.data.damageParts, parsed.data.expression).map((type) => leastDamageDie(casts, type)).map((l) => l && (plainReason ? { ...l, reason: 'Minimum' } : l)) : [];
+  const leastOf = casts?.length ? typesOfDice(parsed.data.damageParts, parsed.data.expression).map((type) => leastDamageDie(casts, type)).map((l) => l && (plainReason || zoneOf ? { ...l, reason: 'Minimum' } : l)) : [];
   const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value, types[at.term]) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice));

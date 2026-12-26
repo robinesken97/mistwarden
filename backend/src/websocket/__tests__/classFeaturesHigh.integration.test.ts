@@ -23,7 +23,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
@@ -35,7 +35,7 @@ import { settleIncapacitated } from '../../services/bindingConditions';
 import * as wards from '../../services/wards';
 import { syncStandIns } from '../../services/standIn';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
-import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+import type { CombatEvent, CombatSavePrompt } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
 import type { Token } from '../shared';
 
@@ -884,6 +884,20 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     expect(await save({}, { spell: { name: bolt.name } }) - plain).toBe(3);
     expect(await save({}, { spell: { name: burst.name } }) - plain).toBe(0);
     expect(await save({}, { ability: 'con' })).toBe(await save({ inventory: [] }, { ability: 'con' }));
+
+    // Real dice: the player adds it to what they type, so the prompt says it, and where it does not count it says nothing.
+    const asked = async (targetTokenIds: string[]) => {
+      const told = waitForEvent<CombatSavePrompt>(player, 'combat.save.prompt', 5000);
+      const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds, ability: 'dex', dc: 15 });
+      return { eventId, prompt: await told };
+    };
+    await store(sheet('Fighter', 5, { inventory: [shield], viewOptions: { realDice: true }, featuresAndTraits: [{ name: 'Test Cover', description: '', effects: [{ name: 'Test Cover', source: { kind: 'feature', name: 'Test Cover' }, modifiers: [{ kind: 'shieldSave' }] }] }] }));
+    expect((await asked(['hero', 'orc'])).prompt.d20?.dex?.plus).toBeUndefined();
+    const { eventId, prompt } = await asked(['hero']);
+    expect(prompt.d20).toEqual({ dex: { plus: { label: 'Test Cover', amount: 3 } } });
+    await call(player, 'combat.save', { eventId, tokenId: 'hero', choice: 'typed', total: 15 });
+    const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0]?.roll))!;
+    expect(targets[0]).toMatchObject({ outcome: 'success', roll: { total: 15 } });
   });
 
   it('where the type is not known the DM alone is told', async () => {

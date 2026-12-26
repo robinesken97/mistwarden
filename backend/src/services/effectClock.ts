@@ -475,6 +475,7 @@ export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceChara
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
 interface SaveRoller {
   bonus: number; /** What the bonus and the dice are made of, as the server knows it: told through effects.ts termsReadBy alone. */ terms: RollTerm[]; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
+  /** Of the bonus, what only the server can tell counts here: a shield on a save that is this creature's alone. */ plus?: D20Ruling['plus'];
   /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** The stat block traits among the mode's reasons (creatureTraits.ts), the token's own or its form's: names for the GMs alone. */ traits: string[];
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
@@ -553,8 +554,9 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
       || mods.some(({ modifier: m }) => m.kind === 'condition' && INCAPACITATED.includes(m.condition));
     const shielding = ability === 'dex' && tags.onlyTarget && !inForm && !helpless ? mods.find(({ modifier: m }) => m.kind === 'shieldSave') : undefined;
     const shield = shielding ? fifthEditionShieldBonus(sheet) : 0;
+    const plus = shield ? { label: shielding!.source.name, amount: shield } : undefined;
     return {
-      bonus: ('value' in worked ? worked.value : worked.total) + shield, terms: [...worked.terms, ...(shield ? [{ label: shielding!.source.name, amount: shield, kind: 'ac' as const }] : []), ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
+      bonus: ('value' in worked ? worked.value : worked.total) + shield, terms: [...worked.terms, ...(plus ? [{ ...plus, kind: 'ac' as const }] : []), ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id, ...(plus && { plus }),
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -653,8 +655,8 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled, terms: [...ruledTerms(ruled), ...diceTerms] };
 }
 
-/** What changes a d20 its roller throws by hand: kept high or low, and a flat number. No reason: one could tell of something hidden. */
-export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number }
+/** What changes a d20 its roller throws by hand: kept high or low, and a flat number. No reason: one could tell of something hidden. `plus`: a bonus of the roller's own feature, which the sheet alone cannot tell counts, with its name. */
+export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number; plus?: { label: string; amount: number } }
 /** Absent for a plain d20. */
 export const d20Ruling = (ruled?: Pick<RollModeResult, 'mode' | 'modifier'>): D20Ruling | undefined =>
   (ruled && (ruled.mode !== 'normal' || ruled.modifier)

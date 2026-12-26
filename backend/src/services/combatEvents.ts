@@ -1983,8 +1983,9 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
     const tags = await saveTagsFor(campaignId, event, token, false);
     const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
-      const ruled = d20Ruling((await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags))?.mode);
-      if (ruled) d20[ability] = ruled;
+      const roller = await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags);
+      const ruled = d20Ruling(roller?.mode);
+      if (ruled || roller?.plus) d20[ability] = { ...ruled, ...(roller?.plus && { plus: roller.plus }) };
     }
   }
   return (role) => ({

@@ -6660,6 +6660,7 @@ describe('spells readied and cast over turns by a hidden creature, a visible one
 describe('a member who stands in for the wizard\'s player, before, meanwhile and after', () => {
   const SPELL = `Lent Ward ${runId}`;
   const TRIGGER = `The gate opens ${runId}`;
+  const WEAPON = `Lent Pike ${runId}`;
   const STAGES = ['before', 'meanwhile', 'after'] as const;
   type Stage = (typeof STAGES)[number];
   type Order = { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> };
@@ -6676,7 +6677,7 @@ describe('a member who stands in for the wizard\'s player, before, meanwhile and
     setState(campaignId, { ...before.fight, active: true, round: 6, currentTokenId: 'pc', combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
     expect(await ask('alice', 'economy.use', { tokenId: 'pc', action: 'ready', trigger: TRIGGER, spell: { name: SPELL, slotLevel: 1 }, endsConcentration: true })).toMatchObject({ ok: true });
     const card = await offerReaction(getSocketInstance(), campaignId, { characterId: wizardId, controlledBy: ids.alice }, {
-      kind: 'opportunityAttack', reactorTokenId: 'pc', mapId, reactorName: 'Aldra', triggerTokenId: null, triggerName: null, text: 'A creature leaves your reach.', mode: 'auto',
+      kind: 'opportunityAttack', reactorTokenId: 'pc', mapId, reactorName: 'Aldra', triggerTokenId: null, triggerName: null, text: 'A creature leaves your reach.', mode: 'auto', options: [{ key: 'attack', name: `Attack with ${WEAPON}`, weapons: [WEAPON] }],
     }, null, undefined, undefined, { triggerTokenId: HIDDEN_TOKEN, triggerName: HIDDEN_NAME, text: `${HIDDEN_NAME} leaves its reach.` });
     opened[at] = card!.id;
     for (const who of WHO) await loadPage(who);
@@ -6721,12 +6722,13 @@ describe('a member who stands in for the wizard\'s player, before, meanwhile and
     return {
       readied: 'readied' in (order?.combatants.find((c) => c.tokenId === 'pc')?.economy ?? {}),
       trigger: JSON.stringify(list).includes(TRIGGER),
+      weapon: list.some(([e, p]) => e.startsWith('reaction.') && JSON.stringify(p).includes(WEAPON)),
       card: list.some(([e, p]) => e === 'reaction.offer' && (p as { id: string }).id === opened[at]),
       deathSaves: list.some(([e, p]) => e === 'deathSave.proposals' && (p as { characterId: string }).characterId === wizardId),
     };
   };
-  const all = { readied: true, trigger: true, card: true, deathSaves: true };
-  const none = { readied: false, trigger: false, card: false, deathSaves: false };
+  const all = { readied: true, trigger: true, weapon: true, card: true, deathSaves: true };
+  const none = { readied: false, trigger: false, weapon: false, card: false, deathSaves: false };
 
   it.each(STAGES)('%s: the player reads it all', (at) => expect(own(at, 'alice')).toEqual(all));
   it.each(STAGES)('%s: the stand-in reads it only while standing in', (at) => expect(own(at, 'carl')).toEqual(at === 'meanwhile' ? all : none));
@@ -10248,6 +10250,19 @@ describe('an effect hidden from the players that raises a character\'s hit point
       expect(await stored()).toMatchObject({ current: 0 });
       for (const who of WHO) expect(savesSent(who) ?? []).toEqual([]);
       for (const who of MEMBERS) expect(found(JSON.stringify([heard[who], await sheet(who)]), REAL_FORMS)).toEqual([]);
+    });
+
+    it('one that whoever dealt the damage hinders: a member reads neither its numbers nor that', async () => {
+      const hold = { name: 'Test Hinder', source: { kind: 'manual', name: 'Test Hinder' }, modifiers: [{ kind: 'concentrationHinder' }] };
+      const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: bobPcId, appliedById: ids.gm, hidden: true, effect: toJson(hold) } });
+      await after(() => changeCharacterHitPoints(getSocketInstance(), campaignId, wizardId, -607, undefined, bobPcId));
+      await prisma.activeEffect.delete({ where: { id: row.id } });
+      expect(await owed()).toEqual([{ dc: 303, damage: 607, hidden: true, disadvantage: true }]);
+      expect(savesSent('gm')).toEqual(await owed());
+      for (const who of MEMBERS) {
+        expect(savesSent(who)).toEqual(HIDDEN);
+        expect(JSON.stringify([heard[who], await sheet(who)])).not.toMatch(/Test Hinder|"disadvantage"/);
+      }
     });
 
     it('damage the temporary hit points take is told as it is', async () => {

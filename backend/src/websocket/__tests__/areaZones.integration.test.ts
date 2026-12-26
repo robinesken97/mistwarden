@@ -482,6 +482,35 @@ describe('a passed save on a zone', () => {
   });
 });
 
+describe('a caster whose spells ignore a resistance', () => {
+  it('does so with a zone it concentrates on, whose dice then count as at least so much', async () => {
+    await setMode('auto');
+    const spell = await prisma.spellTemplate.create({ data: { name: `Embers ${runId}`, campaignId, level: 2, saveAbility: 'dexterity', saveEffect: 'half' } });
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: paladinChar } });
+    const pierce = { name: 'Test Pierce', description: '', effects: [{ name: 'Test Pierce', source: { kind: 'feature', name: 'Test Pierce' }, modifiers: [{ kind: 'defensePierce', damage: ['fire'], pierce: 'ignoreResistance', spell: true, leastDie: 4 }] }] };
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson({ ...(data as object), concentration: { spell: spell.name, startedAt: new Date().toISOString() }, featuresAndTraits: [pierce] }) } });
+    const { x, y } = centre(10, 10);
+    const burn = async (held: string | null) => {
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(goblin, 15, 15, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { dex: 10 }, damageResistances: 'fire' } })]) } });
+      const answer = await place(gm, { effect: 'damage', label: spell.name, spellId: spell.id, damage: '5d4', damageType: 'fire', anchorX: x, anchorY: y, concentrationOf: held });
+      expect(answer).toMatchObject({ ok: true });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 10, 10);
+      const event = await told;
+      return { rolled: event.rolled!, lost: 60 - (await eventually(goblinHp, (hp) => hp !== 60))! };
+    };
+    try {
+      expect(await burn(paladinChar)).toEqual({ rolled: 20, lost: 20 });
+      const plain = await burn(null);
+      expect(plain.lost).toBe(Math.floor(plain.rolled / 2));
+    } finally {
+      await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(data) } });
+    }
+  });
+});
+
 describe('Evasion in a zone', () => {
   it('takes nothing on a passed Dexterity save and half on a failed one', async () => {
     await setMode('auto');

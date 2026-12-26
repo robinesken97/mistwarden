@@ -64,7 +64,7 @@ import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
-import { hindersConcentration } from '../../services/hitFollowUps';
+import { characterModifiers, hindersConcentration } from '../../services/hitFollowUps';
 import { say } from '../../services/featureTurn';
 import { tableRulesOf } from '../../utils/rules/tableRules';
 import { enduresFall, killsOutright, RELENTLESS_ENDURANCE, zeroHpSaveCounted, zeroHpSaveOf, type ZeroHpSave } from '../../utils/rules/effects/relentless';
@@ -544,6 +544,7 @@ export interface HitDefense {
  * setting is manual) the damage stays as sent and `defense` only says what the
  * rules would give. Null `defense` where nothing applies to the type; `secret`
  * where a hidden effect is among its sources, so `defense` is not for the room.
+ * `attacker`: the modifiers of who deals it, one may ignore a resistance.
  * A hit of several parts is counted as the automatic mode counts it (services/transform.ts sheetHitAfterDefenses).
  */
 async function defendHit(
@@ -554,6 +555,7 @@ async function defendHit(
   amount: number,
   hit: TypedHit | PartedHit,
   acts: boolean,
+  attacker: readonly SourcedModifier[],
 ): Promise<{ amount: number; defense: HitDefense | null; secret: boolean }> {
   const rows = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: characterId }, select: { effect: true, hidden: true } });
   const types = 'parts' in hit ? hit.parts.map((p) => p.type) : [hit.type];
@@ -564,7 +566,7 @@ async function defendHit(
     return sources.some((name) => hidden.has(name));
   };
   if ('parts' in hit) {
-    const whole = await sheetHitAfterDefenses(sheet, live, hit.parts, hit.traits, [], tx);
+    const whole = await sheetHitAfterDefenses(sheet, live, hit.parts, hit.traits, attacker, tx);
     const met = whole.parts.filter((p) => p.level && p.type);
     if (met.length === 0) return { amount, defense: null, secret: false };
     const sources = [...new Set(met.flatMap((p) => p.sources))];
@@ -574,7 +576,7 @@ async function defendHit(
     };
     return { amount: acts ? whole.amount : amount, defense, secret: secretAmong(sources) };
   }
-  const result = defendedDamage(sheet, live, amount, hit.type, hit);
+  const result = defendedDamage(sheet, live, amount, hit.type, hit, attacker);
   if (!result.level) return { amount, defense: null, secret: false };
   const secret = secretAmong(result.sources);
   const defense: HitDefense = {
@@ -656,13 +658,14 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (!character) return false;
   const { mode, instantDeath } = await zeroRules(campaignId, character.gameSystem);
   const buffers = delta < 0 && (await campaignBuffersMode(campaignId, character.gameSystem));
-  const hindered = delta < 0 && (await hindersConcentration(campaignId, attackerCharacterId));
+  const attacker = delta < 0 ? await characterModifiers(campaignId, attackerCharacterId) : [];
+  const hindered = hindersConcentration(attacker);
   const outcome = await withZeroHpSave(io, campaignId, characterId, (rolled) => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     if (!fresh) return { gone: true as const };
     const { read, bonus } = await sheetWithinMaximum(tx, campaignId, characterId, character.gameSystem, fresh.data);
-    const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers) : null;
+    const hitBy = hit && delta < 0 && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, campaignId, characterId, read, -delta, hit, buffers, attacker) : null;
     // Healing gives a dead character nothing (sheetIsDead); reviving it is the GM's, by the hit points themselves.
     const dead = delta > 0 && character.gameSystem === 'FIFTH_EDITION' && sheetIsDead(read);
     const change = hitBy ? 0 - hitBy.amount : dead ? 0 : delta;
@@ -929,7 +932,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const { mode, instantDeath } = await zeroRules(socket.campaignId, character.gameSystem);
       const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
-      const hindered = await hindersConcentration(socket.campaignId, attackerCharacterId);
+      const attacker = await characterModifiers(socket.campaignId, attackerCharacterId);
+      const hindered = hindersConcentration(attacker);
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -941,7 +945,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // A Horror d100 sheet still in the shape before 1.7.0 is converted,
         // and stored converted with its hit points changed.
         const { read, bonus } = await sheetWithinMaximum(tx, socket.campaignId!, characterId, character.gameSystem, fresh.data);
-        const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers) : null;
+        const hitBy = hit && character.gameSystem === 'FIFTH_EDITION' ? await defendHit(tx, socket.campaignId!, characterId, read, -delta, hit, buffers, attacker) : null;
         const change = hitBy ? 0 - hitBy.amount : delta;
         // Adamantine armor turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
         // shortcut: the attacker's roll has doubled the dice already (it does not know the target's armor); the doubled amount stands. Read the target's armor in the roll popup's target context to undo it.
