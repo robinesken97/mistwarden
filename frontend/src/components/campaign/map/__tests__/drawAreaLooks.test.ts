@@ -188,15 +188,80 @@ describe('a player\'s fog over one area and not the next', () => {
     return { order, calls };
   };
 
-  it('punches the fog out of the ground of its areas alone, once, and lays that on top', () => {
+  /** One order over both contexts: what is drawn into the buffer, punched out of it, and laid from it onto the map. */
+  const layers = (list: ReturnType<typeof area>[], lies: (a: MapArea) => boolean) => {
+    const { ctx } = recordingContext(document.createElement('canvas'));
     const buffer = recordingContext(document.createElement('canvas'));
     const made = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(buffer.ctx as never);
-    const { order, calls } = draw();
+    const order: string[] = [];
+    const note = (what: string) => { if (order[order.length - 1] !== what) order.push(what); };
+    Object.assign(buffer.ctx, { fill: () => note('draw'), clearRect: () => note('clear') });
+    Object.assign(ctx, { drawImage: () => note('lay') });
+    drawAreas(ctx, {
+      areas: list, frame, showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
+      fog: { lies, punch: (g) => note(g === ctx ? 'punch map' : 'punch buffer'), clip: (g) => g.clip() },
+      tokenLayer: document.createElement('canvas'),
+    }, viewport);
     made.mockRestore();
-    // Once for their ground; their name plate is clipped on the map.
-    expect(order).toEqual(['punch buffer', 'clip map']);
-    // The viewer's own ground is laid down first, then the punched one.
-    expect(calls.filter((c) => c.method === 'drawImage')).toHaveLength(2);
+    return order;
+  };
+
+  it('punches the fog out of the ground of its areas alone, before that is laid on the map', () => {
+    // The buffer is cleared when it is made, and again after each run.
+    expect(layers(areas, (a) => a.id === 'theirs')).toEqual(['clear', 'draw', 'punch buffer', 'lay', 'clear', 'draw', 'lay']);
+  });
+
+  it('keeps the oldest first where their areas and others lie between each other', () => {
+    const mixed = [area({ id: 'a' }), area({ id: 'mine' }), area({ id: 'b' })];
+    expect(layers(mixed, (a) => a.id !== 'mine')).toEqual(
+      ['clear', 'draw', 'punch buffer', 'lay', 'clear', 'draw', 'lay', 'clear', 'draw', 'punch buffer', 'lay'],
+    );
+    // Apart from each other their order shows nowhere: one run of each kind, however they take turns.
+    const apart = [area({ id: 'a' }), area({ id: 'mine', anchorX: 500 }), area({ id: 'b', anchorX: 900 })];
+    expect(layers(apart, (a) => a.id !== 'mine')).toEqual(['clear', 'draw', 'punch buffer', 'lay', 'clear', 'draw', 'lay']);
+    // One over an own area between stays above it, though an older run of its kind lies elsewhere.
+    const over = [area({ id: 'a', anchorX: 900 }), area({ id: 'mine' }), area({ id: 'b' })];
+    expect(layers(over, (a) => a.id !== 'mine')).toEqual(
+      ['clear', 'draw', 'punch buffer', 'lay', 'clear', 'draw', 'lay', 'clear', 'draw', 'punch buffer', 'lay'],
+    );
+    // Neighbours of one kind share a run.
+    expect(layers([area({ id: 'a' }), area({ id: 'b' })], () => true)).toEqual(['clear', 'draw', 'punch buffer', 'lay']);
+  });
+
+  it('counts the punch in what a moving frame costs, so the budget sees it', () => {
+    const buffer = recordingContext(document.createElement('canvas'));
+    const made = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(buffer.ctx as never);
+    let clock = 0;
+    const time = vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const cache = createAreaFxCache();
+    const spent = vi.spyOn(cache.budget, 'record');
+    const { ctx } = recordingContext(document.createElement('canvas'));
+    const state = {
+      areas, frame, showGmOnly: false, now: 1000, selectedId: null, highlighted: [], visible: null, cache,
+      fog: { lies: () => true, punch: () => { clock += 5; }, clip: (g: CanvasRenderingContext2D) => g.clip() },
+      tokenLayer: document.createElement('canvas'),
+    };
+    // The first frame builds the effects and is not counted.
+    drawAreas(ctx, state, viewport);
+    drawAreas(ctx, state, viewport);
+    made.mockRestore();
+    time.mockRestore();
+    expect(spent).toHaveBeenLastCalledWith(5);
+  });
+
+  it('clips a trigger of theirs near its square and name only', () => {
+    const near: unknown[] = [];
+    drawAreas(recordingContext(document.createElement('canvas')).ctx, {
+      areas: [area({ kind: 'trigger', shape: 'cube', anchorX: 500, anchorY: 500, sizeFt: 5, label: 'Glyph' })],
+      frame, showGmOnly: true, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
+      fog: { lies: () => true, punch: () => undefined, clip: (_g, box) => { near.push(box); } },
+    }, viewport);
+    expect(near).toHaveLength(1);
+    const box = near[0] as { minX: number; minY: number; maxX: number; maxY: number };
+    expect(box.minX).toBeLessThan(500);
+    expect(box.maxX).toBeGreaterThan(500);
+    expect(box.maxX - box.minX).toBeLessThan(300);
+    expect(box.maxY - box.minY).toBeLessThan(200);
   });
 
   it('clips each of their draws where there is no buffer, and no clip outlives its draw', () => {

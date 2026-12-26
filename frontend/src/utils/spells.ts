@@ -131,6 +131,8 @@ export interface SpellAoE {
   fromItem?: { name: string; parts: string[]; symbol: { src: string; ring: string }; hint: string };
   /** A light the spell puts on each token in its area (Faerie Fire, utils/spellAreaPresets.ts), placed by the DM (map/spellLights.ts). */
   tokenLight?: TokenLight;
+  /** Whose cast this is (a character id): their concentration holds the area (the target bar's Place area). */
+  casterId?: string;
 }
 
 /**

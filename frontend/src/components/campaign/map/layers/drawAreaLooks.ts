@@ -257,51 +257,72 @@ function vines(d: LookDraw) {
   }
 }
 
-/** Where the thorn twigs of an area grow: none closer to another than half a square, most near the edge. */
-export function thornSpots(outline: AreaOutline, cell: number, seed: string): { x: number; y: number; depth: number; turn: number }[] {
+type ThornSpot = { x: number; y: number; depth: number; turn: number };
+const spotsKept = new Map<string, ThornSpot[]>();
+
+/**
+ * Where the thorn twigs of an area grow: none closer to another than about a cane's length, most near the edge. The last few are
+ * kept by outline, square and seed: they are asked for every frame.
+ */
+export function thornSpots(outline: AreaOutline, cell: number, seed: string): ThornSpot[] {
+  const key = `${JSON.stringify(outline)}|${cell}|${seed}`;
+  const had = spotsKept.get(key);
+  if (had) return had;
   const r = rng(hashId(seed));
   const n = Math.min(160, Math.round((sizeOf(outline) / cell) ** 2 * 4));
-  const spots: { x: number; y: number; depth: number; turn: number }[] = [];
+  const spots: ThornSpot[] = [];
   for (let i = 0; i < n * 2 && spots.length < n; i++) {
-    const depth = 0.08 + r() ** 3 * 0.5, p = inward(outline, r(), depth), turn = r() * TAU;
-    if (spots.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= cell / 2)) spots.push({ x: p.x, y: p.y, depth, turn });
+    const depth = 0.08 + r() ** 3 * 0.45, p = inward(outline, r(), depth), turn = r() * TAU;
+    if (spots.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= cell * 0.56)) spots.push({ x: p.x, y: p.y, depth, turn });
   }
+  spotsKept.set(key, spots);
+  if (spotsKept.size > 8) spotsKept.delete(spotsKept.keys().next().value!);
   return spots;
 }
 
 /** Thorn twigs: a bent stem with three hooked spikes, turned each its own way. */
 function thorns(d: LookDraw) {
   const { ctx, outline, cell } = d;
+  ctx.save();
+  traceArea(ctx, outline);
+  ctx.clip();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const { x, y, depth, turn } of thornSpots(outline, cell, d.seed)) {
-    const ux = Math.cos(turn), uy = Math.sin(turn), s = cell * 0.2, a = 1 - depth * 0.5;
-    // `along` the stem and `off` to its side, in map pixels.
+    const ux = Math.cos(turn), uy = Math.sin(turn), s = cell * 0.3, a = 1 - depth * 0.5;
+    // `along` the cane and `off` to its side, in map pixels.
     const at = (along: number, off: number) => [x + ux * along - uy * off, y + uy * along + ux * off] as const;
+    // An S-shaped cane with small hooks on alternate sides: a bramble, not a footprint.
     ctx.beginPath();
     ctx.moveTo(...at(-s, 0));
-    ctx.quadraticCurveTo(...at(0, s * 0.45), ...at(s, 0));
-    ctx.lineWidth = cell * 0.075;
+    ctx.bezierCurveTo(...at(-s * 0.35, s * 0.7), ...at(s * 0.35, -s * 0.7), ...at(s, 0));
+    ctx.lineWidth = cell * 0.065;
     ctx.strokeStyle = withAlpha('20 18 10', 0.85 * a);
     ctx.stroke();
-    ctx.lineWidth = cell * 0.035;
+    ctx.lineWidth = cell * 0.028;
     ctx.strokeStyle = withAlpha(LOOK_RGB.spikeGrowth, 0.95 * a);
     ctx.stroke();
     ctx.beginPath();
-    for (const [along, side] of [[-0.55, 1], [0, -1], [0.45, 1]]) {
-      // The stem's own height there, so a spike grows out of it.
-      const off = s * 0.225 * (1 - along * along);
-      ctx.moveTo(...at(s * (along - 0.2), off));
-      ctx.lineTo(...at(s * (along + 0.5), off + side * s * 0.7));
-      ctx.lineTo(...at(s * (along + 0.2), off));
+    for (const [k, side] of [[0.12, 1], [0.3, -1], [0.5, 1], [0.7, -1], [0.88, 1]]) {
+      // The point of the cane at `k` and its direction there; the thorn leans along it and tapers from there.
+      const q = 1 - k;
+      const along = s * (-q * q * q - 3 * q * q * k * 0.35 + 3 * q * k * k * 0.35 + k * k * k);
+      const off = s * 0.7 * (3 * q * q * k - 3 * q * k * k);
+      const da = s * (3 * q * q * 0.65 + 6 * q * k * 0.7 + 3 * k * k * 0.65);
+      const dn = s * 0.7 * (3 * q * q - 12 * q * k + 3 * k * k);
+      const len = Math.hypot(da, dn), ta = da / len, tn = dn / len, w = cell * 0.022, out = cell * 0.12;
+      ctx.moveTo(...at(along - ta * w, off - tn * w));
+      ctx.lineTo(...at(along + (-tn * side + ta * 0.6) * out, off + (ta * side + tn * 0.6) * out));
+      ctx.lineTo(...at(along + ta * w, off + tn * w));
       ctx.closePath();
     }
-    ctx.lineWidth = cell * 0.035;
+    ctx.lineWidth = cell * 0.022;
     ctx.strokeStyle = withAlpha('20 18 10', 0.85 * a);
     ctx.stroke();
     ctx.fillStyle = withAlpha(LOOK_RGB.spikeGrowth, 0.95 * a);
     ctx.fill();
   }
+  ctx.restore();
 }
 
 function puddles(d: LookDraw) {

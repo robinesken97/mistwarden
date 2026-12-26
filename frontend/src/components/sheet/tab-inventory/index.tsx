@@ -771,7 +771,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     ...menuActsOf(menuIndex),
   ] : [];
   const area = sameRow ? areaOf(menuIndex) : null;
-  const placeArea: MenuItem[] = area ? [{ kind: 'command', id: 'place-area', label: 'Place area', note: `${area.hint}.`, run: () => requestSpellArea(area.aoe) }] : [];
+  const placeArea: MenuItem[] = area ? [{ kind: 'command', id: 'place-area', label: 'Place area', note: area.hint, run: () => requestSpellArea(area.aoe) }] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
   // A reader who cannot change the sheet has the menu for the area alone.
   const menuItems: MenuItem[] = !menu || !menuRow ? [] : !canChange ? placeArea : [

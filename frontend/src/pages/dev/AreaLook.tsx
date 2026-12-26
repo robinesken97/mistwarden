@@ -365,8 +365,11 @@ function Film() {
 /** Thirty named creatures spread over the map, for the frame time with a full table. */
 const thirty = () => Array.from({ length: 30 }, (_, i) => token(`Bandit Captain ${i + 1}`, (i * 7) % COLS, (i * 5 + Math.floor(i / 6)) % ROWS, NPC, 11, 11));
 
-/** Frame time of the areas alone: six of them on 1180 x 820 at a device pixel ratio of 2. `fog`: a player's, over a 40 x 30 map with half of it hidden. */
-function bench({ full = false, fog = false }: { full?: boolean; fog?: boolean } = {}) {
+/**
+ * Frame time of the areas alone: six of them on 1180 x 820 at a device pixel ratio of 2. `fog`: a player's, over a 40 x 30 map
+ * with half of it hidden. `mixed`: the player's own and others' areas take turns, the most runs through the ground buffer.
+ */
+function bench({ full = false, fog = false, mixed = false }: { full?: boolean; fog?: boolean; mixed?: boolean } = {}) {
   const six = [FIREBALL, ...LASTING, OTHERS[1], OTHERS[6]];
   const canvas = document.createElement('canvas');
   canvas.width = 2360;
@@ -412,7 +415,7 @@ function bench({ full = false, fog = false }: { full?: boolean; fog?: boolean } 
   const revealed = new Set(Array.from({ length: 40 * 30 }, (_, i) => i).filter((i) => i % 40 < COLS / 2 + Math.floor(i / 40) % 3));
   const big = { ...viewport(zoom), mapWidth: 40, mapHeight: 30 };
   const under = fog ? {
-    lies: (a: MapArea) => a.id !== six[0].area.id,
+    lies: (a: MapArea) => { const i = six.findIndex((x) => x.area.id === a.id); return mixed ? i % 2 === 1 : i > 0; },
     punch: (c: CanvasRenderingContext2D) => punchOutFog(c, revealed, undefined, big),
     clip: (c: CanvasRenderingContext2D, near?: Parameters<typeof clipOutFog>[4]) => clipOutFog(c, revealed, undefined, big, near),
   } : undefined;
@@ -486,8 +489,8 @@ function Shapes({ dark, hex, hits }: { dark: boolean; hex?: boolean; hits?: bool
     const state = { frame, showGmOnly: true, now: 1000, selectedId: null, highlighted: [], visible: null, cache, lightMap: !dark, dotTokens: dots(tokens), tokenLayer };
     const show = { auras: true, zones: true, names: true, dots: true, hits: !!hits };
     // The sector first: it needs a call of its own (another cone rule), and only one call's names lie over all its lit squares.
-    if (!hex) drawAreas(over, { ...state, show, cache: createAreaFxCache(), frame: { ...frame, coneRule: 'quarter-circle' }, areas: [SECTOR] }, vp);
-    drawAreas(over, { ...state, show, areas: hex ? SHAPES.slice(0, 5) : SHAPES }, vp);
+    drawAreas(over, { ...state, show, cache: createAreaFxCache(), frame: { ...frame, coneRule: 'quarter-circle' }, areas: [SECTOR] }, vp);
+    drawAreas(over, { ...state, show, areas: SHAPES }, vp);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(tokenLayer, 0, 0);
     ctx.drawImage(over.canvas, 0, 0);

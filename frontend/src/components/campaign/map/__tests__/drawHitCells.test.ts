@@ -125,6 +125,20 @@ describe('the lit squares of an area', () => {
     expect(loops.length).toBeGreaterThan(0);
     expect(loops.every((l) => l.length >= 6)).toBe(true);
   });
+
+  it('tint a line on hexes without an outline, which would read as a second one beside its own', () => {
+    const outline = { kind: 'polygon' as const, points: [{ x: 0, y: 75 }, { x: 250, y: 75 }, { x: 250, y: 125 }, { x: 0, y: 125 }] };
+    const strokes = (grid: AreaFrame['gridType'], shape: string) => {
+      const { ctx, calls } = recordingContext(document.createElement('canvas'));
+      const loops = hitLoops(outline, frame({ gridType: grid }), shape, 'centre');
+      drawHitLoops(ctx, loops, 'rgb(250, 204, 21)', 1);
+      return [calls.filter((c) => c.method === 'fill').length, calls.filter((c) => c.method === 'stroke').length];
+    };
+    expect(strokes('hexPointy', 'line')).toEqual([1, 0]);
+    // A square grid's line and a hex grid's other shapes keep the one outline.
+    expect(strokes('square', 'line')).toEqual([1, 2]);
+    expect(strokes('hexPointy', 'cube')).toEqual([1, 2]);
+  });
 });
 
 describe('the switch', () => {

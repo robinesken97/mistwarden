@@ -99,7 +99,9 @@ function litLoops(outline: AreaOutline, frame: AreaFrame, shape: string, setting
   if (!isHexGrid(frame)) return boundaryLoops(hitCells(outline, frame, shape, setting), frame);
   const w = frame.width * frame.gridSize, h = frame.height * frame.gridSize;
   const reaches = (cell: Pt) => corners(cell, frame).some(([x, y]) => x > 0.01 && x < w - 0.01 && y > 0.01 && y < h - 0.01);
-  return boundaryLoops(hitCells(outline, frame, shape, setting, reaches), frame).map((loop) => cutTo(loop, w, h));
+  const loops = boundaryLoops(hitCells(outline, frame, shape, setting, reaches), frame).map((loop) => cutTo(loop, w, h));
+  // A line's hexes zigzag across both of its edges: an outline there reads as a second one, so they are tinted alone.
+  return shape === 'line' && isHexGrid(frame) ? Object.assign(loops, { bare: true }) : loops;
 }
 
 /** What the last few shapes lit, so a repaint of the same aim or the same move target (a new object each time) works nothing out again. */
@@ -198,6 +200,10 @@ export function drawHitLoops(ctx: CanvasRenderingContext2D, loops: readonly Loop
   ctx.lineJoin = 'round';
   ctx.fillStyle = light ? `rgba(${darkLine(stroke).join(', ')}, 0.3)` : lighten(stroke, 0.6, 0.26);
   ctx.fill('nonzero');
+  if ((loops as { bare?: boolean }).bare) {
+    ctx.restore();
+    return;
+  }
   ctx.strokeStyle = light ? 'rgba(255, 255, 255, 0.55)' : mapRgb('bg-base', '20 20 19', 0.6);
   ctx.lineWidth = 4.5 / zoom;
   ctx.stroke();

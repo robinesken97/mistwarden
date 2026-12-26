@@ -87,7 +87,7 @@ function useOpenHit(id: string): CombatEventSent | undefined {
  * mounted only for what is its own (CreatureBar) and stands at the foot of its block.
  */
 const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }) => {
-  const shown = useTargets((t) => !!(t.choice || t.result || t.refusal));
+  const shown = useTargets((t) => !!(t.choice || t.result || t.offer || t.refusal));
   const owner = useTargets(barOf);
   const creatureFoot = useTableChrome((s) => s.creatureFoot);
   const tableFoot = useTableChrome((s) => s.targetFootSlot);
@@ -99,7 +99,7 @@ const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }
     const at = barOf(useTargets.getState());
     if (at !== undefined && at !== id) return;
     cancelTargets();
-    useTargets.setState({ result: null, refusal: null });
+    useTargets.setState({ result: null, offer: null, refusal: null });
   }, [id]);
   // A hit nobody has rolled the damage of asks again, whatever took it out of the bar.
   useEffect(() => { if (openHit && !shown) askAgain(openHit, id); }, [openHit, shown, id]);
@@ -111,7 +111,7 @@ const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }
 };
 
 const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, core, id, openHit }) => {
-  const { choice, result, refusal, sending, picked, marks } = useTargets();
+  const { choice, result, offer, refusal, sending, picked, marks } = useTargets();
   const tokens = useGameStore((s) => s.tokens);
   const ringOf = (tokenId: string) => <LogRing ring={{ kind: 'creature', token: tokens[tokenId] ?? null }} name={nameOf(tokenId)} />;
   const smallRing = (tokenId: string) => <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(tokenId)}</span>;
@@ -186,6 +186,13 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
         </div>
       </Ask>
     </>;
+  } else if (offer) {
+    // A lasting area cast with nobody in it, or without a target: it still has to get onto the map.
+    body = (
+      <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet." onClose={closeTargetResult} closeLabel="Close">
+        <PlaceOffer />
+      </Ask>
+    );
   } else if (refusal) {
     body = (
       <div role="status" className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
@@ -207,9 +214,14 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const isGm = campaign?.userRole === 'GM';
   const viewer: LogViewer = { isGm, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, user?.id, campaign?.userRole ?? undefined) };
   const mine = result.eventIds.flatMap((id) => (events[id] ? [events[id]] : []));
+  const offered = useTargets((s) => !!s.offer);
 
   if (!mine.length) {
-    return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close" />;
+    return (
+      <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close">
+        {offered && <PlaceOffer />}
+      </Ask>
+    );
   }
   // Several lines scroll under one Close, as the list of rays does under its Cancel; a single one keeps its own at its end.
   const several = mine.length > 1 || linesOf(eventEntry(mine[0].id, mine[0], [], viewer)).rows.length > 1;
@@ -223,9 +235,19 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
         </div>
       ) : lines}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
+      {offered && <PlaceOffer />}
     </div>
   );
 };
+
+/** The area of the spell just cast, onto the map (the AoE tool, filled with its caster's DC and concentration). */
+const PlaceOffer: FC = () => (
+  <Button variant="soft-accent" onClick={() => {
+    const { offer } = useTargets.getState();
+    useTargets.setState({ offer: null });
+    offer?.place();
+  }}>Place area</Button>
+);
 
 const RESULT_CLOSE = <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>;
 

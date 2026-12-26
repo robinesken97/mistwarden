@@ -9,19 +9,24 @@
 import { useContext } from 'react';
 import { Target } from 'lucide-react';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
-import { SpellAreaCampaign, requestSpellArea, resolveSpellByName, spellAoE, withFallbackArea } from '@/utils/spells';
+import { SpellAreaCampaign, requestSpellArea, resolveSpellByName, spellAoE, withFallbackArea, type SpellAoE } from '@/utils/spells';
 import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
 import type { SpellSummary } from '@/types/spells';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 
-/** Opens the map's AoE tool filled from this spell; null where there is no map or the spell has no area. */
-export function useSpellAreaPlacement(name: string, spellId?: string, resolved?: SpellSummary | null): (() => void) | null {
+/** The AoE tool's template of this spell; null where there is no map or the spell has no area. */
+export function useSpellAoE(name: string, spellId?: string, resolved?: SpellSummary | null): SpellAoE | null {
   const campaignId = useContext(SpellAreaCampaign);
   const spells = useCampaignSpellsQuery(campaignId);
   const linked = spellId ? spells.data?.find((s) => s.id === spellId) ?? resolved ?? undefined : undefined;
   const spell = !spells.data ? null : linked ? withFallbackArea(linked, spells.data) : resolveSpellByName(spells.data, name);
-  const aoe = spell ? spellAoE(spell) : null;
+  return spell ? spellAoE(spell) : null;
+}
+
+/** Opens the map's AoE tool filled from this spell; null where there is no map or the spell has no area. */
+export function useSpellAreaPlacement(name: string, spellId?: string, resolved?: SpellSummary | null): (() => void) | null {
+  const aoe = useSpellAoE(name, spellId, resolved);
   return aoe ? () => requestSpellArea(aoe) : null;
 }
 

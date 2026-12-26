@@ -4,7 +4,7 @@
 import { cloneElement, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
-import { useSpellAreaPlacement } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
+import { useSpellAoE } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import {
@@ -43,7 +43,7 @@ import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 import { spellKind } from '@/utils/spellKinds';
-import { higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
+import { durationInBrief, higherLevelLine, higherLevelsText, requestSpellArea, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
 import { concentratesOnRow, markOf, type SpellsRow } from './model';
 import AbilityWord, { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
@@ -110,13 +110,18 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const spellcasting = sheet.spellcasting ?? {};
   const tone = ringOf({ ...linked, name: spell.name });
   const aiming = useTargets((t) => t.choice?.source.key === rowKey);
+  const area = useSpellAoE(spell.name, spell.librarySpellId, linked);
+  const place = area ? () => requestSpellArea(area) : null;
+  const duration = linked?.duration ?? spell.duration;
   const { button, panel, preview, offReason, castSheet = sheet } = useSpellCast({
     spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
-    aim: aim && { source: { key: rowKey, name: spell.name, symbol: <SpellSymbol row={row} />, ...(tone && { ring: RING_TONE[tone] }) }, to: aim },
+    aim: aim && {
+      source: { key: rowKey, name: spell.name, symbol: <SpellSymbol row={row} />, ...(tone && { ring: RING_TONE[tone] }) }, to: aim,
+      area: durationInBrief(duration) === 'Instant' ? null : area,
+    },
   });
   // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
   const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name, spell.librarySpellId)));
-  const place = useSpellAreaPlacement(spell.name, spell.librarySpellId, linked);
   const menu = rows.menu?.key === rowKey ? rows.menu : null;
   const full = useQuery({
     queryKey: ['campaign-spell', campaignId, linked?.id],
@@ -126,7 +131,6 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   const time = castingTimeOf(row);
   const range = linked?.range ?? spell.range;
-  const duration = linked?.duration ?? spell.duration;
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
   const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]

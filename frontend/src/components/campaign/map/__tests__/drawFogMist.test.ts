@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { clipOutFog, drawFog, mistTileBoost } from '../layers/drawFog';
+import { clipOutFog, drawFog, mistTileBoost, punchOutFog } from '../layers/drawFog';
 import type { Viewport } from '../layers/types';
 
 function recordingContext() {
@@ -42,6 +42,22 @@ describe('the mist tile on screen', () => {
 
   it.each([[0.8], [1], [3]])('keeps its map size at zoom %s', (zoom) => {
     expect(mistTileBoost(zoom)).toBe(1);
+  });
+});
+
+describe('punchOutFog', () => {
+  const viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 2, mapHeight: 1 } as never;
+
+  it('rubs out the hidden squares only, and leaves the context as it found it', () => {
+    const done: unknown[] = [];
+    const ctx = {
+      globalCompositeOperation: 'source-over',
+      save: () => done.push('save'), restore: () => done.push('restore'), beginPath: () => done.push('begin'),
+      rect: (x: number, y: number, w: number, h: number) => done.push([x, y, w, h]),
+      fill() { done.push(`fill ${this.globalCompositeOperation}`); },
+    };
+    punchOutFog(ctx as unknown as CanvasRenderingContext2D, new Set([0]), undefined, viewport);
+    expect(done).toEqual(['save', 'begin', [50, 0, 50, 50], 'fill destination-out', 'restore']);
   });
 });
 

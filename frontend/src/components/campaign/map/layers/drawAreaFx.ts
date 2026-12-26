@@ -253,12 +253,15 @@ function edgeAt(e: Entry, x: number, y: number): number {
 /** A point inside, no deeper than `maxE` if given, picked by `rand`. */
 function randIn(e: Entry, rand: () => number, maxE = 1, minE = 0): Pt {
   const g = e.full;
-  for (let n = 0; n < 12; n++) {
+  if (!g.idx.length) return { ...e.origin };
+  // The first pixel in the band; where 24 tries miss it (a thin band), the closest to it, never the middle.
+  let best = 0, off = Infinity;
+  for (let n = 0; n < 24 && off > 0; n++) {
     const i = g.idx[Math.floor(rand() * g.idx.length)];
-    if (g.E[i] > maxE || g.E[i] < minE) continue;
-    return toMap(e, g, (i % g.w) + rand(), ((i / g.w) | 0) + rand());
+    const miss = Math.max(0, g.E[i] - maxE, minE - g.E[i]);
+    if (miss < off) { off = miss; best = i; }
   }
-  return { ...e.origin };
+  return toMap(e, g, (best % g.w) + rand(), ((best / g.w) | 0) + rand());
 }
 
 function dirAt(e: Entry, p: Pt): Pt {
@@ -543,24 +546,29 @@ function fire(ctx: Ctx, e: Entry, a: FxArgs): void {
 function cold(ctx: Ctx, e: Entry, a: FxArgs): void {
   const c = e.gs;
   // Glints on the crust: a few small four-point stars that twinkle in turn, near the edge only.
-  ctx.lineCap = 'round';
   const glints = Math.min(10, Math.max(2, Math.round(e.squares / 5)));
   for (let j = 0; j < glints; j++) {
     const tw = Math.max(0, Math.sin(a.t * 1.3 + j * 2.4)) ** 14;
-    if (tw < 0.05) continue;
+    // A faint one reads as a stray plus sign.
+    if (tw < 0.35) continue;
     // A whole star: never so close to the edge that the outline cuts an arm off (it then reads as an "L").
-    const p = randIn(e, rngFor(e.seed, 20, j), 0.5, 0.2), r = c * 0.11 * tw;
-    ctx.strokeStyle = `rgba(255,255,255,${tw})`;
-    ctx.lineWidth = Math.max(a.px, c * 0.025);
+    const { x, y } = randIn(e, rngFor(e.seed, 20, j), 0.3, 0.1), r = c * 0.16 * tw;
+    ctx.fillStyle = `rgba(255,255,255,${tw})`;
+    ctx.strokeStyle = 'rgba(12,74,110,.45)';
+    ctx.lineWidth = a.px;
+    // Arms that taper to a point, so it is a sparkle and no plus.
     ctx.beginPath();
-    ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x + r, p.y); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x, p.y + r);
-    duo(ctx, 'rgba(12,74,110,.45)');
-    blob(ctx, '224,242,254', p.x, p.y, r * 0.8, tw * 0.7, true);
+    ctx.moveTo(x, y - r);
+    for (const [dx, dy] of [[r, 0], [0, r], [-r, 0], [0, -r]]) ctx.quadraticCurveTo(x, y, x + dx, y + dy);
+    ctx.stroke();
+    ctx.fill();
+    blob(ctx, '224,242,254', x, y, r * 0.55, tw * 0.6, true);
   }
   // Snow drifting with the wind.
   ctx.lineWidth = a.px;
   slots(e, a, 3, 6, 2.5, 4.5, (s, fade) => {
-    const p = randIn(e, s.rand, 0.7), r = rnd(s.rand, 0.03, 0.06) * c;
+    // Out of the middle, which is nearly clear: what little is left of a flake there reads as a grey dot.
+    const p = randIn(e, s.rand, 0.35), r = rnd(s.rand, 0.03, 0.06) * c;
     const x = p.x + c * rnd(s.rand, 0.15, 0.3) * s.age + Math.sin(a.t * 2 + p.y / c) * c * 0.06, y = p.y + c * rnd(s.rand, 0.05, 0.12) * s.age;
     const al = Math.sin(s.k * Math.PI) * fade;
     ctx.fillStyle = `rgba(255,255,255,${al * 0.95})`;

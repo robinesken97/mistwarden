@@ -8,6 +8,7 @@ import { render, screen, fireEvent, act, waitFor, within } from '@testing-librar
 import type { CampaignMap } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { contact } from '@/test/pointer';
+import { recordDrawing, nextFrame, pictures } from '@/test/recordingCanvas';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -126,6 +127,12 @@ vi.mock('@/contexts/WebSocketContext', async () => {
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'me', displayName: 'Me' } }),
 }));
+
+const punched = vi.hoisted(() => [] as CanvasRenderingContext2D[]);
+vi.mock('../map/layers/drawFog', async (original) => {
+  const real = await original<typeof import('../map/layers/drawFog')>();
+  return { ...real, punchOutFog: (...args: Parameters<typeof real.punchOutFog>) => { punched.push(args[0]); real.punchOutFog(...args); } };
+});
 
 vi.mock('@/services/map.service', () => ({
   default: { updateMap: vi.fn().mockResolvedValue({}), getMaps: vi.fn().mockResolvedValue([]), getMap: vi.fn() },
@@ -416,5 +423,30 @@ describe('the Spell area tool for a player with no token and no sheet here', () 
     const pen = contact('pen', 1);
     await act(async () => { pen.down(surface(), { clientX: 300, clientY: 300 }); pen.up(surface(), { clientX: 300, clientY: 300 }); });
     expect(h.sent.find(([event]) => event === 'area:add')?.[1]).toMatchObject({ mapId: 'map-a', area: { audience: 'ALL', shape: 'sphere', effect: 'damage', damage: '2d6' } });
+  });
+});
+
+describe('the areas a player\'s fog lies over, on the map', () => {
+  recordDrawing();
+  // jsdom measures nothing: a canvas of no size draws nothing.
+  const sized = () => {
+    const rect = () => ({ x: 0, y: 0, top: 0, left: 0, width: 1000, height: 1000, right: 1000, bottom: 1000, toJSON: () => ({}) });
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(rect);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(rect);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('are punched clear of it in a buffer of their own, not on the map', async () => {
+    sized();
+    punched.length = 0;
+    h.set({ userRole: 'PLAYER', currentMap: { ...mapWith(), fogEnabled: true }, status: 'ACTIVE', memberships: [], characters: [] });
+    render(<MapCanvas />);
+    fire('areas:state', { mapId: 'map-a', areas: [area('someone-else')] });
+    // Nothing is drawn over a map whose picture is still on its way.
+    act(() => { pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load(); });
+    await nextFrame();
+    expect(punched.length).toBeGreaterThan(0);
+    // The buffer is no canvas of the page.
+    expect(punched.every((ctx) => !ctx.canvas.isConnected)).toBe(true);
   });
 });

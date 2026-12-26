@@ -69,6 +69,8 @@ describe('Inventory tab', () => {
     open('Ball bearings (bag of 1000)');
     fireEvent.click(await screen.findByRole('button', { name: 'More for Ball bearings (bag of 1000)' }));
     expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    // The hint ends with its own period: none is added.
+    expect(screen.getByRole('menuitem', { name: /^Place area/ }).textContent).toMatch(/filled in\.$/);
     fireEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
     window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
     expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ label: 'Ball bearings' });

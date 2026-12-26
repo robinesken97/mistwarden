@@ -215,6 +215,16 @@ function drawTrigger(ctx: CanvasRenderingContext2D, area: MapArea, path: ReturnT
   ctx.restore();
 }
 
+/** All a trigger draws lies in this box, which keeps a player's fog clip small: its square and, under it, its name tip. */
+function triggerBox(area: MapArea, box: Box, zoom: number): Box {
+  const fontSize = Math.max(10, 12 / zoom);
+  // Generous: a letter is under one font size wide.
+  const reach = fontSize * (`${area.label ?? 'Trigger'}, DM only`.length / 2 + 3);
+  const x = (box.minX + box.maxX) / 2;
+  const edge = 4 / zoom;
+  return { minX: Math.min(box.minX - edge, x - reach), maxX: Math.max(box.maxX + edge, x + reach), minY: box.minY - edge, maxY: box.maxY + fontSize * 3 };
+}
+
 /** The dots' dark rim, so a dot stays apart from a token's ring of a like colour. */
 const dotRim = (): string => mapRgb('bg-base', '9 9 8');
 
@@ -337,19 +347,32 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
 
   const fogged = (area: MapArea) => !!state.fog?.lies(area);
   const clipFog = (g: CanvasRenderingContext2D, area: MapArea, near?: Box) => { if (fogged(area)) state.fog!.clip(g, near); };
-  // The ground, in two groups where a player's fog lies over some areas and not others: those last, the fog punched out of them.
-  // Without a buffer each is clipped by itself instead.
+  // The ground, in runs: what a player's fog lies over is punched clear of it before it is laid down, so each run of such
+  // areas has the buffer to itself. Oldest first where areas come near each other; a run costs a layer, so an area that
+  // touches nothing in between joins an earlier one. Without a buffer each is clipped by itself instead.
   let laid = false;
-  const onBuffer = <E extends { area: MapArea }>(list: E[], draw: (group: E[]) => void, ownOnly = false) => {
-    [list.filter((e) => !fogged(e.area)), list.filter((e) => fogged(e.area))].forEach((group, under) => {
-      if (!group.length) return;
-      if (buffer && laid) groundBuffer(ctx, kept); // cleared for the next group
+  const onBuffer = <E extends { area: MapArea; now: number | null; box: Box }>(list: E[], draw: (group: E[]) => void, ownOnly = false) => {
+    const runs: E[][] = [];
+    for (const e of list) {
+      // The last run with an area near this one: it may join that one or a later one of its kind, no earlier one.
+      const near = grown(e.box, state.frame.gridSize);
+      let from = runs.length - 1;
+      while (from > 0 && !runs[from].some((o) => overlaps(o.box, near))) from--;
+      const run = runs.slice(Math.max(from, 0)).find((r) => fogged(r[0].area) === fogged(e.area));
+      if (run) run.push(e);
+      else runs.push([e]);
+    }
+    for (const group of runs) {
+      if (buffer && laid) groundBuffer(ctx, kept); // cleared for the next run
       draw(group);
-      if (!buffer) return;
-      if (under) state.fog!.punch(buffer);
+      if (!buffer) continue;
+      const started = performance.now();
+      if (fogged(group[0].area)) state.fog!.punch(buffer);
       layDown(ctx, buffer, state, zoom, ownOnly);
+      // Part of what a moving frame costs, so the budget sees it.
+      if (group.some((e) => e.now !== null)) movingMs += performance.now() - started;
       laid = true;
-    });
+    }
   };
 
   // The element effects first, alone in the buffer, so calming their middles touches nothing else.
@@ -465,7 +488,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   for (const { area, path } of shown) {
     if (area.kind !== 'trigger') continue;
     ctx.save();
-    clipFog(ctx, area);
+    clipFog(ctx, area, triggerBox(area, areaBounds(path.outline), zoom));
     drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
     ctx.restore();
   }

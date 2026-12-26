@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /** "First the spell, then the target" on the sheet's Spells tab: what each kind of spell sends, and what the sheet spends for it. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import { MAY_BE_CAST, WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, u
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Character, Token } from '@/types';
 import type { SpellSummary } from '@/types/spells';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import Sheet from '../../Sheet';
 
 const socket = vi.hoisted(() => ({
@@ -54,6 +55,9 @@ const spells = [
   // Its library row has no dice: they are the weapon's, which the cast puts on the caster.
   spell('Spiritual Weapon', 2, '60 feet', { attackType: 'melee', higherLevel: null }),
 ];
+// Lasting areas, for the Place area offer: not in the caster's usual list.
+const web = spell('Web', 2, '60 feet', { saveAbility: 'dexterity', area: { shape: 'cube', sizeFt: 20 } as never, duration: 'Concentration, up to 1 hour', concentration: true });
+const grease = spell('Grease', 1, '60 feet', { saveAbility: 'dexterity', area: { shape: 'cube', sizeFt: 10 } as never, duration: '1 minute' });
 queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
@@ -102,7 +106,7 @@ beforeEach(() => {
   Object.assign(campaign, { campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 3000, height: 3000 } });
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 5), wolf: token('wolf', 6), ally: token('ally', 3) }, tokenOrder: ['pc', 'orc', 'wolf', 'ally'] });
-  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, offer: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
   useTableChrome.setState({ targetFootSlot: null });
 });
 
@@ -638,4 +642,52 @@ it('a creature gone from the viewer\'s map loses its mark, and is not in the cas
   act(() => tableSeen({ mapId: 'm', there: new Set(['pc', 'ally', 'orc']), drawn: new Set(['pc', 'ally']) }));
   await answer('Cast on 1');
   await waitFor(() => expect(sent()[0]?.targetTokenIds).toEqual(['ally']));
+});
+
+describe('a lasting area just cast is offered to be placed', () => {
+  const placed: SpellAoE[] = [];
+  const keep = (e: Event) => placed.push((e as CustomEvent<SpellAoE>).detail);
+  beforeEach(() => { placed.length = 0; window.addEventListener(PLACE_SPELL_AREA_EVENT, keep); });
+  afterEach(() => window.removeEventListener(PLACE_SPELL_AREA_EVENT, keep));
+  // One slot level each, so no level menu comes first.
+  const lasting = (level: 1 | 2) => caster({ [level]: { total: 4, expended: 0 } }, {}, { spells: [level === 1 ? grease : web] });
+  // The campaign page's: without it the sheet knows of no map to place on.
+  const openOnMap = async (character: Character) => {
+    render(<SpellAreaCampaign.Provider value={CAMPAIGN}><QueryClientProvider client={queryClient}><ToastProvider><Sheet character={character} live={live()} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider></SpellAreaCampaign.Provider>);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+  };
+
+  it('Web, cast without a target: the bar offers it, with its caster\'s concentration and save DC', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    expect(cast).toHaveBeenCalledOnce();
+    await userEvent.click(await waitFor(() => button('Place area')));
+    expect(placed).toEqual([expect.objectContaining({ label: 'Web', casterId: 'c1', concentration: true, zone: expect.objectContaining({ saveDc: 15 }) })]);
+    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+  });
+
+  it('after an aimed one (Grease), under the result; X puts it away; also after "Without target"', async () => {
+    await openOnMap(lasting(1));
+    await press('Grease');
+    await bar();
+    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+    await place();
+    await waitFor(() => button('Place area'));
+    expect(screen.getByText('Waiting for the result.')).toBeTruthy();
+    await answer('Close');
+    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+    await press('Grease');
+    await answer('Without target');
+    await waitFor(() => screen.getByText('Its area is not on the map yet.'));
+    button('Place area');
+  });
+
+  it('not for an instant area (Fireball)', async () => {
+    await openOnMap(caster({ '3': { total: 2, expended: 0 } }));
+    await press('Fireball');
+    await bar();
+    await place();
+    expect(cast).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: 'Place area' })).toBeNull();
+  });
 });

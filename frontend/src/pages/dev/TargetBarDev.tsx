@@ -2,6 +2,7 @@
 // /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
 // Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|area|open &w=382&h=724
 // save|bless|blessed|scorch: the Spells tab's own Cast pressed on Disintegrate, Bless with two marks and with none, Scorching Ray.
+// offer: a lasting area just cast, not on the map yet (&offer adds the Place area button to another state).
 
 import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
@@ -105,7 +106,8 @@ export default function TargetBarDev() {
     useTargets.setState({ choice: null, marks: [], refusal: null, result: null, last: null, sending: false, picked: null });
     useCombatEvents.setState({ events: {} });
     const timers = [later(() => {
-      if (STATE === 'idle') return;
+      if (STATE === 'offer' || Q.has('offer')) later(() => useTargets.setState({ offer: { key: 'Web', name: 'Web', symbol: <SymbolGlyph src={spellSymbol({ name: 'Web' }).src!} />, sheet: SHOWN.id, place: () => {} } }), 700);
+      if (STATE === 'idle' || STATE === 'offer') return;
       if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
       if (STATE === 'open') useCombatEvents.setState({ events: { e1: EVENT } });
       if (CASTING) {
