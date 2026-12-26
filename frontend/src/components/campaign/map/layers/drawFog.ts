@@ -187,12 +187,17 @@ function fillCells(ctx: CanvasRenderingContext2D, cells: readonly number[], fog:
  */
 export function clipOutFog(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number> | null, exempt: ReadonlySet<number> | undefined, viewport: Viewport): void {
   if (!revealed) return;
-  const cells: FogCells = { fogCols: viewport.mapWidth, fogRows: viewport.mapHeight, cellPx: viewport.gridSize, ...fogOrigin(viewportFrame(viewport)) };
+  const origin = fogOrigin(viewportFrame(viewport));
+  const cells: FogCells = { fogCols: viewport.mapWidth, fogRows: viewport.mapHeight, cellPx: viewport.gridSize, ...origin };
+  const { fogCols: cols, fogRows: rows } = cells;
+  const hidden = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < rows && !revealed.has(r * cols + c) && !exempt?.has(r * cols + c);
   ctx.beginPath();
   ctx.rect(-1e6, -1e6, 2e6, 2e6);
-  for (let idx = 0; idx < cells.fogCols * cells.fogRows; idx++) {
-    if (!revealed.has(idx) && !exempt?.has(idx)) cellRect(ctx, idx, cells);
+  for (let idx = 0; idx < cols * rows; idx++) {
+    if (hidden(idx % cols, Math.floor(idx / cols))) cellRect(ctx, idx, cells);
   }
+  // The fog's rounded corners reach into clear cells (addFogFillets): cut out as well.
+  addFogFillets(ctx, hidden, cols, rows, cells.cellPx, exempt, origin);
   // Even-odd: a hidden cell lies in two rectangles, so it is cut out.
   ctx.clip('evenodd');
 }

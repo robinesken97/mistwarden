@@ -7,9 +7,9 @@
 // GM's own view only.
 //
 // Two passes (drawAreaLooks.ts has the looks): the ground (filling, marks,
-// burst, edge, hit squares) goes to a buffer out of which the token layer is
-// cut, so it reads as lying under the tokens; wisps, names, dots and rings go
-// over everything.
+// wisps, burst, edge, hit squares) goes to a buffer out of which the token
+// layer is cut, so it reads as lying under the tokens; a faint second burst,
+// names, dots and rings go over everything.
 //
 // Three kinds: an instant spell bursts and leaves its outline until its damage
 // is dealt (castAreas.ts); a lasting one moves quietly; one that blocks
@@ -138,11 +138,11 @@ export interface DotToken {
   mine?: boolean;
   /** Where it is drawn while it glides to its place. */
   drawn?: { x: number; y: number };
-  /** As this viewer is sent it: nothing drawn over the tokens crosses its plate. */
-  name?: string;
 }
 
 export interface AreasLayerState {
+  /** A player's hand-painted fog: cuts its hidden ground out of what is drawn next for an area it lies over (castAreas.ts liesUnderFog). */
+  clipFog?: (g: CanvasRenderingContext2D, area: MapArea) => void;
   /** Where the names go, to be drawn after what is aimed over the areas; drawn at once without it. */
   plates?: Array<() => void>;
   areas: readonly MapArea[];
@@ -251,21 +251,6 @@ function groundBuffer(ctx: CanvasRenderingContext2D, kept: Kept): CanvasRenderin
 
 const drawnAt = (t: DotToken) => t.drawn ?? t;
 
-/** Clip the name plates under the tokens out of what comes next, so no streak or sparkle crosses a name. */
-export function clipOutNames(ctx: CanvasRenderingContext2D, tokens: readonly DotToken[], zoom: number) {
-  ctx.font = plateFont(12);
-  for (const t of tokens) {
-    if (!t.name) continue;
-    const at = drawnAt(t);
-    // The plate's text and padding (namePlates.ts, at most 120 px of text), with room for its marks; one clip each, as two plates may overlap.
-    const w = (Math.min(ctx.measureText(t.name).width, 120) + 36) / zoom;
-    ctx.beginPath();
-    ctx.rect(-1e6, -1e6, 2e6, 2e6);
-    ctx.rect(at.x - w / 2, at.y + t.r - 2 / zoom, w, (NAME_PLATE_HEIGHT + 8) / zoom);
-    ctx.clip('evenodd');
-  }
-}
-
 /**
  * Cut the tokens out of the ground buffer: all of the token layer, or only around the tokens `which` lets through. Beside one it
  * does not, a token's cut keeps to its own width: its name may lose its ends, the other token does not show.
@@ -372,6 +357,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     const started = performance.now();
     const style = areaStyle(e.area.element);
     ground.save();
+    state.clipFog?.(ground, e.area);
     if (drawAreaFx(ground, fx, e.area, e.path, e.box, state.frame, style.fill, zoom, e.now, level)) {
       if (buffer) clearMiddle(ground, e.path.outline);
     } else {
@@ -391,7 +377,14 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     const started = performance.now();
     const d: LookDraw = { ctx: ground, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id };
     ground.save();
-    if (look) drawGround(d);
+    state.clipFog?.(ground, area);
+    // The wisps lie under the tokens with the rest of the ground, so a name plate covers them.
+    if (look) {
+      drawGround(d);
+      ground.save();
+      drawWisps(d);
+      ground.restore();
+    }
     drawHatch(ground, area, path, box);
     // An instant spell just cast (the server's clock and this one may differ a little) bursts out from where it was cast.
     if (spell?.instant) {
@@ -404,7 +397,10 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const age = began === undefined ? BURST : (performance.now() - began) / 1000;
       if (age < BURST) {
         drawBurst(d, path.origin, age, 1, area.element);
-        over.push(() => drawBurst({ ...d, ctx }, path.origin, age, 0.18, area.element));
+        over.push(() => {
+          state.clipFog?.(ctx, area);
+          drawBurst({ ...d, ctx }, path.origin, age, 0.18, area.element);
+        });
         state.again?.();
       } else kept.bursts.delete(area.id);
     }
@@ -415,10 +411,6 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     // "Squares that are hit": the squares the area counts, above its filling and its edge (the label stands the same on and off).
     if (state.show?.hits) drawHitLoops(ground, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap, path.outline);
     ground.restore();
-    if (look) over.push(() => {
-      clipOutNames(ctx, state.dotTokens ?? [], zoom);
-      drawWisps({ ...d, ctx });
-    });
     if (look && now !== null) {
       movingMs += performance.now() - started;
       moved = true;
@@ -440,6 +432,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     for (const { area, path, box, look, rgb, now, onScreen } of blinds) {
       if (!onScreen) continue;
       g.save();
+      state.clipFog?.(g, area);
       drawBlind({ ctx: g, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id }, look === 'darkness' || area.effect === 'magicalDarkness');
       drawHatch(g, area, path, box);
       drawEdge(g, path.outline, rgb, zoom, { selected: area.id === state.selectedId });
@@ -451,7 +444,11 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const covered = (p: { x: number; y: number }) => blinds.some((e) => pointInArea(e.path.outline, p));
 
   for (const { area, path } of shown) {
-    if (area.kind === 'trigger') drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
+    if (area.kind !== 'trigger') continue;
+    ctx.save();
+    state.clipFog?.(ctx, area);
+    drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
+    ctx.restore();
   }
 
   // The label, or the size: a map tip edged in the area's colour (mapTip.ts), on the top edge of a circle or square (mock 1),
@@ -486,6 +483,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const start = path.outline.kind === 'sector' ? sectorPlate(path.outline) : { x: ox, y: oy - fontSize * 1.5 };
       const plate = () => {
         ctx.save();
+        state.clipFog?.(ctx, area);
         drawMapTip(ctx, text, round ? cx : start.x, round ? tipY : start.y, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
         ctx.restore();
       };

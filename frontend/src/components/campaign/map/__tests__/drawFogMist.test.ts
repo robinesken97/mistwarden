@@ -58,6 +58,13 @@ describe('clipOutFog', () => {
     expect(clip).toHaveBeenCalledWith('evenodd');
   });
 
+  it('cuts the fog\'s rounded corner out of a clear cell as well', () => {
+    const moveTo = vi.fn();
+    clipOutFog({ beginPath: vi.fn(), rect: vi.fn(), moveTo, lineTo: vi.fn(), closePath: vi.fn(), clip: vi.fn() } as unknown as CanvasRenderingContext2D, new Set([0]), undefined, viewport);
+    // Cell 0 is clear with fog below and to its right: one triangle in that corner.
+    expect(moveTo.mock.calls).toEqual([[50, 50]]);
+  });
+
   it('clips nothing where there is no fog', () => {
     const clip = vi.fn();
     clipOutFog({ clip } as unknown as CanvasRenderingContext2D, null, undefined, viewport);

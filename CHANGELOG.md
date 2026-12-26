@@ -70,6 +70,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
 - While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
 - The weather lies on the ground, under the tokens with their names and rings.
+- On a player's screen the painted fog now also covers spell areas placed by the DM or another player; their own stay visible, and a covered one does not open on a tap.
 - A drawing's text stands on the map's label plate, the ruler has a dark hem, and the DM's light rings are visible on dark maps.
 
 ### Changed (the spell area tool)

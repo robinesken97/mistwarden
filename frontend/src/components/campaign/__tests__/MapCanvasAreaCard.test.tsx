@@ -215,6 +215,20 @@ describe('the tapped area card on the map', () => {
     expect(screen.getByRole('button', { name: 'Delete area' })).toBeTruthy();
   });
 
+  it('opens no card for another\'s area that a player\'s fog covers, and theirs for their own', () => {
+    const fogged = (authorId: string) => {
+      h.set({ userRole: 'PLAYER', currentMap: { ...mapWith(), fogEnabled: true }, status: 'ACTIVE', memberships: [], characters: [] });
+      const view = render(<MapCanvas />);
+      fire('areas:state', { mapId: 'map-a', areas: [area(authorId)] });
+      tapArea();
+      const open = screen.queryByRole('dialog', { name: 'Spell area' }) !== null;
+      view.unmount();
+      return open;
+    };
+    expect(fogged('someone-else')).toBe(false);
+    expect(fogged('me')).toBe(true);
+  });
+
   it('gives a player no Delete area for another one', () => {
     tapped('PLAYER', 'someone-else');
     expect(screen.getByRole('dialog', { name: 'Spell area' })).toBeTruthy();

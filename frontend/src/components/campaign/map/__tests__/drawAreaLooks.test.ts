@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createAreaFxCache } from '../layers/drawAreaFx';
-import { areaLook, areasAnimate, areasInView, clipOutNames, drawAreas, onGround, plateSides } from '../layers/drawAreas';
+import { areaLook, areasAnimate, areasInView, drawAreas, onGround, plateSides } from '../layers/drawAreas';
 import { recordingContext } from '@/test/recordingCanvas';
 import { hidesSight, inset, lookOf, LOOK_RGB } from '../layers/drawAreaLooks';
 import { areaPlateY, drawAoEOverlay, plateOnEdge, sectorPlate } from '../layers/drawOverlays';
@@ -175,16 +175,27 @@ describe('the burst of an instant spell', () => {
   });
 });
 
-describe('what is drawn over the tokens', () => {
-  it('cuts each name plate out, under its token, one clip each so two that overlap both stay out', () => {
-    const rect = vi.fn();
-    const clip = vi.fn();
-    const ctx = { beginPath: vi.fn(), rect, clip, measureText: (t: string) => ({ width: t.length * 6 }), font: '' } as unknown as CanvasRenderingContext2D;
-    clipOutNames(ctx, [{ x: 100, y: 100, r: 25, name: 'Ghoul' }, { x: 150, y: 100, r: 25 }], 1);
-
-    // Only the named one: the whole plane, then its plate from just above the token's lower edge.
-    expect(rect.mock.calls).toEqual([[-1e6, -1e6, 2e6, 2e6], [67, 123, 66, 30]]);
-    expect(clip.mock.calls).toEqual([['evenodd']]);
+describe('a player\'s fog over one area and not the next', () => {
+  it('asks for the cut inside a save of its own for every draw of each area', () => {
+    const { ctx, calls } = recordingContext(document.createElement('canvas'));
+    const cut: string[] = [];
+    drawAreas(ctx, {
+      areas: [area({ id: 'theirs', label: 'Moonbeam' }), area({ id: 'mine' })], frame, showGmOnly: false, now: null,
+      selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
+      clipFog: (g, a) => { if (a.id === 'theirs') { cut.push(a.id); g.clip(); } },
+    }, viewport);
+    // The ground with its wisps, and the name plate.
+    expect(cut).toHaveLength(2);
+    // No cut outlives its draw: every clip stands between a save and its restore.
+    let depth = 0;
+    const depths: number[] = [];
+    for (const c of calls) {
+      if (c.method === 'save') depth++;
+      if (c.method === 'restore') depth--;
+      if (c.method === 'clip') depths.push(depth);
+    }
+    expect(depth).toBe(0);
+    expect(Math.min(...depths)).toBeGreaterThan(0);
   });
 });
 
