@@ -45,7 +45,7 @@ import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 import { srdCurse } from './srdCurses';
-import { withStoredForm } from './transform';
+import { withStoredForm } from './storedForm';
 
 /** The most one gift adds, and the most a row it adds to may hold. */
 export const MAX_GIVE_QUANTITY = 10_000;
