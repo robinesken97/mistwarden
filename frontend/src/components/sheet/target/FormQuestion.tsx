@@ -17,13 +17,17 @@ import { transformSpell } from '@/utils/rules/transform';
 /** "Choose a beast", or "a creature" where the spell takes any kind. */
 export const formWord = (event: CombatEventSent): string => `Choose a ${transformSpell(event.spell?.name)?.types[0] ?? 'creature'}`;
 
-export default function FormQuestion({ event, symbol, nameOf }: { event: CombatEventSent; symbol: ReactElement | null; nameOf: (tokenId: string) => string }) {
+/** Whose turn it is where several wait: they are chosen one after the other, as the server still has them open. */
+export function FormOrder({ event, nameOf }: { event: CombatEventSent; nameOf: (tokenId: string) => string }) {
+  const [first, ...rest] = event.awaitsForm ?? [];
+  if (!rest.length) return null;
+  return <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Choose a form for {nameOf(first)}, then for {rest.length === 1 ? nameOf(rest[0]) : `${rest.length} more`}.</p>;
+}
+
+export default function FormQuestion({ event, tokenId, name, symbol }: { event: CombatEventSent; tokenId: string; name: string; symbol: ReactElement | null }) {
   const socket = useOptionalWebSocket()?.socket;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  // One after the other, as the server still has them open.
-  const waiting = event.awaitsForm ?? [];
-  const tokenId = waiting[0];
   const eventId = event.id;
   const shape = useMemo(() => ({
     options: () => socket!.castFormOptions({ eventId, tokenId }),
@@ -32,13 +36,11 @@ export default function FormQuestion({ event, symbol, nameOf }: { event: CombatE
       void socket!.startCastForm({ eventId, tokenId }, creatureId).then((done) => { if (!done.ok) warnResult(`${done.error.replace(/\.$/, '')}.`); }).finally(() => setBusy(false));
     },
   }), [socket, eventId, tokenId]);
-  if (!socket || !tokenId) return null;
-  const more = waiting.length - 1;
+  if (!socket) return null;
   return (
     <>
-      {more > 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">For {nameOf(tokenId)} first, {more} more {more === 1 ? 'waits' : 'wait'}.</p>}
       <Button variant="soft-accent" className="w-full" disabled={busy} onClick={() => setOpen(true)}>{formWord(event)}</Button>
-      {open && <FormPicker title={event.spell!.name} subtitle={nameOf(tokenId)} icon={symbol ?? Sparkles} shape={shape} onClose={() => setOpen(false)} />}
+      {open && <FormPicker title={event.spell!.name} subtitle={name} icon={symbol ?? Sparkles} shape={shape} onClose={() => setOpen(false)} />}
     </>
   );
 }

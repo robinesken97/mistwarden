@@ -440,7 +440,7 @@ describe('the form a cast leaves to choose', () => {
     draw();
     act(() => useTargets.setState({ result: { source: { key: 's', name: 'Polymorph', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: ['e1'] } }));
     arrives(cast({ stage: 'resolved' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Waits for the DM.');
+    expect(screen.getByRole('status')).toHaveTextContent('The DM applies the result, then you choose the form.');
     expect(screen.queryByRole('button', { name: 'Choose a beast' })).toBeNull();
     // The bar was put away in between, as by a reload.
     act(() => useTargets.setState({ result: null, sent: {}, aside: [] }));
@@ -460,12 +460,34 @@ describe('the form a cast leaves to choose', () => {
     draw();
     socket.startCastForm.mockResolvedValueOnce({ ok: false, error: 'The spell has ended' } as never);
     arrives(cast({ spell: { name: 'True Polymorph', slotLevel: 9 }, awaitsForm: ['orc', 'pc'] }));
-    expect(screen.getByRole('status')).toHaveTextContent('For Orc first, 1 more waits.');
+    expect(screen.getByRole('status')).toHaveTextContent('Choose a form for Orc, then for Aldric.');
     await userEvent.click(button('Choose a creature'));
     await screen.findByRole('dialog');
     await act(() => new Promise((done) => setTimeout(done, 450)));
     await userEvent.click(button(/Ape/));
     expect(await screen.findByText('The spell has ended.')).toBeInTheDocument();
+  });
+
+  it('gives each creature that waits its own row with its ring, the button under the one in question', () => {
+    draw();
+    const targets = ['pc', 'orc', 'wolf'].map((tokenId) => ({ creature: { tokenId, mapId: 'm', name: { pc: 'Aldric', orc: 'Orc', wolf: 'Wolf' }[tokenId] } }));
+    const animal = (awaitsForm: string[]) => cast({ kind: 'effect', against: null, spell: { name: 'Animal Shapes', slotLevel: 8 }, targets, awaitsForm });
+    const order = () => screen.getByRole('status').textContent!.replace(/Animal Shapes/g, '');
+    arrives(animal(['orc', 'pc']));
+    // The wolf has its form already.
+    expect(order()).toMatch(/Orc.*Choose a beast.*Aldric.*Choose a form for Orc, then for Aldric\.$/);
+    expect(order()).not.toContain('Wolf');
+    arrives(animal(['orc', 'pc', 'wolf']));
+    expect(order()).toContain('Choose a form for Orc, then for 2 more.');
+    arrives(animal(['pc']));
+    expect(order()).toMatch(/Aldric.*Choose a beast/);
+    expect(order()).not.toMatch(/Orc|for Aldric/);
+  });
+
+  it.each([['Polymorph', 'beast'], ['Animal Shapes', 'beast'], ['True Polymorph', 'creature'], ['Shapechange', 'creature']])('%s lets you choose a %s', (name, word) => {
+    draw();
+    arrives(cast({ spell: { name, slotLevel: 9 }, awaitsForm: ['orc'] }));
+    expect(button(`Choose a ${word}`)).toBeEnabled();
   });
 });
 

@@ -55,9 +55,10 @@ const SOCKET = {
   socket: {
     on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }), answerDamage: async () => ({ ok: true }),
     castFormOptions: async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [
-      beast('Ape', '1/2', 'Medium', '30 ft., climb 30 ft.'), beast('Black Bear', '1/2', 'Medium', '40 ft., climb 30 ft.'), beast('Cat', '0', 'Tiny', '40 ft., climb 30 ft.'),
-      beast('Crocodile', '1/2', 'Large', '20 ft., swim 30 ft.'), beast('Frog', '0', 'Tiny', '20 ft., swim 20 ft.'), beast('Giant Eagle', '1', 'Large', '10 ft., fly 80 ft.'),
-      beast('Giant Goat', '1/2', 'Large', '40 ft.'), beast('Rat', '0', 'Tiny', '20 ft.'), beast('Wolf', '1/4', 'Medium', '40 ft.'),
+      // Beasts up to the Bandit's CR 1/8, whose limit a player is not told.
+      beast('Blood Hawk', '1/8', 'Small', '10 ft., fly 60 ft.'), beast('Cat', '0', 'Tiny', '40 ft., climb 30 ft.'), beast('Frog', '0', 'Tiny', '20 ft., swim 20 ft.'),
+      beast('Giant Rat', '1/8', 'Small', '30 ft.'), beast('Giant Weasel', '1/8', 'Medium', '40 ft.'), beast('Mastiff', '1/8', 'Medium', '40 ft.'),
+      beast('Poisonous Snake', '1/8', 'Tiny', '30 ft., swim 30 ft.'), beast('Pony', '1/8', 'Medium', '40 ft.'), beast('Rat', '0', 'Tiny', '20 ft.'),
     ] }),
     startCastForm: async () => ({ ok: true }),
     requestCombat: () => (STATE === 'sent' ? new Promise(() => {}) : Promise.resolve({ ok: true, eventId: 'e1' })),
