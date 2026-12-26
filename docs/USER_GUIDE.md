@@ -379,6 +379,12 @@ While a sheet has changes you haven't saved, you stay signed in however long you
 
 You can also click **Export** in the editor header at any time to download a JSON backup copy.
 
+### Levelling up and printing (5E)
+
+**Level up** in a sheet's **...** menu (for a character in a campaign) walks through the new level step by step: class, hit points, features, ability scores or a feat, spells and a summary. **Undo level-up** takes the last one back. With **DM approves level-ups** on, the DM allows each level from **Party overview** in the **Party** tab.
+
+**Print** in the same menu makes a paper sheet, a spellbook, both, or a blank sheet, on A4 or Letter. The inventory is printed in one place with empty rows, coin lines and magic item cards to write on, unless **Room to write** is off.
+
 ### Character Templates
 
 A template is a starter sheet somebody has already filled in and shared. If you're new to a system — or your DM has prepared something for you — starting from one saves you a blank page.

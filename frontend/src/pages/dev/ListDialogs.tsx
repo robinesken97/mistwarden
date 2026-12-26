@@ -36,7 +36,7 @@ const TOKENS = [
   token('aria', 'Aria', TokenType.PLAYER, TokenDisposition.FRIENDLY),
   token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY),
   token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE),
-  token('goblin', 'Goblin Boss', TokenType.NPC, TokenDisposition.HOSTILE),
+  token('goblin', 'Hobgoblin', TokenType.NPC, TokenDisposition.HOSTILE),
   token('wisp', 'Cultist Archer of the Frozen Lantern Order', TokenType.NPC, TokenDisposition.NEUTRAL),
   token('crate', 'Supply crate', TokenType.OBJECT, TokenDisposition.NEUTRAL),
 ];
@@ -45,7 +45,7 @@ const USAGE: AssetUse[] = [
   { kind: 'map', name: 'Lantern Road', campaignId: 'dev', campaignName: 'The Lantern Road', count: 1 },
   { kind: 'token', name: 'Ambush at the ford', campaignId: 'dev', campaignName: 'The Lantern Road', count: 3 },
   { kind: 'character', name: 'Aria Moonshadow', campaignId: 'dev', campaignName: 'The Lantern Road', count: 1 },
-  { kind: 'creature', name: 'Goblin Boss', campaignId: null, campaignName: null, count: 1 },
+  { kind: 'creature', name: 'Hobgoblin', campaignId: null, campaignName: null, count: 1 },
   { kind: 'vibePeriod', name: 'Dusk', campaignId: 'dev', campaignName: 'The Lantern Road', count: 1 },
   { kind: 'map', name: null, campaignId: null, campaignName: null, count: 2 },
 ];
@@ -58,7 +58,7 @@ stub.importAssetZip = async () => ({
   job: {
     id: 'j1', status: 'done', total: 9, processed: 9, imported: [{ id: 'a', name: 'Wolf' }],
     skipped: [{ file: 'maps/readme.txt', reason: 'Not an image.' }, { file: 'maps/the-long-watchtower-above-the-three-rivers.psd', reason: 'The file type is not supported.' }], skippedCount: 4,
-    duplicates: ['Goblin Boss', 'Supply crate'], duplicateCount: 2,
+    duplicates: ['Hobgoblin', 'Supply crate'], duplicateCount: 2,
   },
 });
 stub.getAssetZipImport = stub.importAssetZip;
@@ -73,7 +73,7 @@ stub.previewCampaignImport = async () => ({ formatVersion: 1, exportedAt: '2026-
 stub.importCampaign = async () => ({
   campaignId: 'dev', campaignName: 'The Lantern Road', mapCount: 2, tokenCount: 11, creatureCount: 4, tokenTemplateCount: 2,
   warnings: ['One scene came without its night picture.'],
-  skipped: [{ kind: 'map', name: 'Old road', reason: 'Its picture is missing from the archive.' }, { kind: 'token', name: 'Goblin Boss', reason: 'Its map was left out.' }, { kind: 'asset', name: 'rain-loop.ogg', reason: 'The file type is not supported.' }],
+  skipped: [{ kind: 'map', name: 'Old road', reason: 'Its picture is missing from the archive.' }, { kind: 'token', name: 'Hobgoblin', reason: 'Its map was left out.' }, { kind: 'asset', name: 'rain-loop.ogg', reason: 'The file type is not supported.' }],
 });
 
 /** The import's last step, what it left out under it. */
@@ -167,12 +167,14 @@ stub.importSpellMarkdown = async () => report(18, ['Ashen Ward|A word looks spli
 stub.importItemMarkdown = async () => report(7);
 stub.importOptionMarkdown = async () => report(0);
 stub.listOrphanedFiles = async () => ({
-  files: ['maps/3f2a9c-ford.webp', 'audio/77b0d1-rain-loop.ogg', 'tokens/c9e4aa-goblin-boss-with-a-very-long-file-name.png'].map((path, i) => ({ path, size: [2_400_000, 910_000, 84_000][i], modifiedAt: '2026-12-20T10:00:00Z' })),
+  files: ['maps/3f2a9c-ford.webp', 'audio/77b0d1-rain-loop.ogg', 'tokens/c9e4aa-hobgoblin-captain-with-a-very-long-file-name.png'].map((path, i) => ({ path, size: [2_400_000, 910_000, 84_000][i], modifiedAt: '2026-12-20T10:00:00Z' })),
   total: 3, totalBytes: 3_394_000, recent: 1, minimumAgeMinutes: 10,
 });
 
 function BookImport() {
-  useSteps([{ file: 'lantern-tales.md' }, { type: ['import-book-name', 'Lantern Tales'] }, { type: ['import-book-tag', 'lantern-tales'] }, { press: '2014' }, { press: 'Check import' }]);
+  // ?form: the filled form stays, for the README's picture.
+  const check = new URLSearchParams(window.location.search).has('form') ? [] : [{ press: 'Check import' }];
+  useSteps([{ file: 'lantern-tales.md' }, { type: ['import-book-name', 'Lantern Tales'] }, { type: ['import-book-tag', 'lantern-tales'] }, { press: '2014' }, ...check]);
   return <ImportBookDialog open onClose={noop} onImported={noop} />;
 }
 

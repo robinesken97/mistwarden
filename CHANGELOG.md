@@ -61,6 +61,9 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The practice campaign shows a running spell held by concentration and a Grease zone, and its Wolf and Skeleton have a stat block on every instance. Reset the practice campaign to get all of this.
 - A reset of the practice campaign now also removes attacks and casts, and ends effects and held spells as the table does, so their conditions and changed forms go with them. Before, an attack not yet applied still waited after the reset.
 
+### Changed (README)
+- A shorter README with new pictures, one for each core feature; the pictures are taken from the app's development pages by `scripts/readme-pictures.mjs`.
+
 ### Changed (creatures under the fog of war)
 - A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.
 - On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.

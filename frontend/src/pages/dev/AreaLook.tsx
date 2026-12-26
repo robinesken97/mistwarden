@@ -2,6 +2,7 @@
 // (areaLook/proposal.ts), on the practice courtyard. Nothing here is used by the app. Names are SRD 5.1 or invented.
 // ?view=bild (three panels) | film (one canvas, window.areaFrame(seconds)) | licht (light map) | bench (window.areaBench()) | rest (the older map drawings).
 // ?view=built | builtLight | bolt | builtFilm: the same scenes through the app's own layers, as MapCanvas stacks them. formen: every shape.
+// ?view=readmeFilm: the README's film, its cast on its own map (themes/readmeScenes.ts).
 import { useEffect, useRef } from 'react';
 import courtyard from '../../../../backend/assets/practice/courtyard.png';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
@@ -10,6 +11,8 @@ import { drawGrid } from '@/components/campaign/map/layers/drawGrid';
 import { clipOutFog, punchOutFog } from '@/components/campaign/map/layers/drawFog';
 import { areaHitLoops, drawHitLoops } from '@/components/campaign/map/layers/drawHitCells';
 import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
+import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
+import type { TokenIcon } from '@/utils/tokenIcons';
 import { areaPlateY, drawAoEOverlay } from '@/components/campaign/map/layers/drawOverlays';
 import { drawMapTip } from '@/components/campaign/map/mapTip';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '@/components/campaign/map/namePlates';
@@ -19,12 +22,20 @@ import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { COLOUR, drawBurst, drawGround, drawOver, edge, type Look } from './areaLook/proposal';
 import Rest from './areaLook/rest';
+import { INN, spellArea, stand } from './themes/readmeScenes';
 
 const CELL = 70; // the practice map's own square
-const COLS = 12;
-const ROWS = 13;
-const CSS_W = 540;
 const view = new URLSearchParams(window.location.search).get('view') ?? 'bild';
+const README = view === 'readmeFilm';
+const COLS = README ? INN.width : 12;
+const ROWS = README ? INN.height : 13;
+/** The part of the map a canvas shows, in squares. */
+const SEEN = README ? { x: 1, y: 3, w: 18, h: 11 } : { x: 0, y: 0, w: COLS, h: ROWS };
+const CSS_W = README ? 600 : 540;
+const CSS_H = (CSS_W * SEEN.h) / SEEN.w;
+const ZOOM = CSS_W / (SEEN.w * CELL);
+const fitCanvas = (ctx: CanvasRenderingContext2D, scale: number) =>
+  ctx.setTransform(scale * ZOOM, 0, 0, scale * ZOOM, -SEEN.x * CELL * scale * ZOOM, -SEEN.y * CELL * scale * ZOOM);
 
 const FRAME: AreaFrame = {
   width: COLS, height: ROWS, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0,
@@ -45,13 +56,21 @@ const spell = (look: Look, label: string, element: string, shape: string, col: n
 
 const FIREBALL = spell('fire', 'Fireball', 'fire', 'sphere', 4, 4, 20);
 const BOLT = spell('lightning', 'Lightning Bolt', 'lightning', 'line', 1.5, 8.5, 45, { widthFt: 5, angle: -Math.PI / 4 });
-const INSTANT = [FIREBALL, BOLT];
+// The README's film: a Cone of Cold from Tamsin's square, over a Web she holds and a Drow's Darkness.
+// The top corner of her square, a hair above: the cone's plate then stands clear of her hit point bar.
+const CASTER = { x: 13 * CELL, y: 9.85 * CELL };
+const CONE: Spell = { look: 'fire', area: spellArea('Cone of Cold', 'cold', 'cone', 13, 9.85, 60, { animated: true, angle: Math.atan2(-0.5, -6) }) };
+const CAST = README ? CONE : FIREBALL;
+const INSTANT = README ? [CONE] : [FIREBALL, BOLT];
 const LASTING = [
   spell('web', 'Web', 'none', 'cube', 2, 11, 20),
   spell('darkness', 'Darkness', 'none', 'sphere', 8.5, 9, 15),
   spell('moonbeam', 'Moonbeam', 'radiant', 'cylinder', 10, 2, 5),
 ];
-const MAIN = [...LASTING, FIREBALL];
+const MAIN = README
+  ? [{ look: 'web' as const, area: spellArea('Web', 'none', 'cube', 4, 12, 20, { animated: true }) },
+    { look: 'darkness' as const, area: spellArea('Darkness', 'none', 'sphere', 17, 12, 15, { animated: true }) }, CONE]
+  : [...LASTING, FIREBALL];
 // The other spells with a look of their own, for the coordinator's sheet.
 const OTHERS = [
   spell('fogCloud', 'Fog Cloud', 'none', 'sphere', 2.5, 2.5, 10),
@@ -69,7 +88,13 @@ const token = (name: string, col: number, row: number, type: TokenType, hp: numb
   conditions: [], rotation: 0, controlledBy: null, characterId: null, metadata: {}, hp: { current: hp, max, temp: 0 }, showHpBar: true,
 }) as unknown as Token;
 const NPC = TokenType.NPC, PC = TokenType.PLAYER;
-const tokensFor = (hurt: boolean): Token[] => [
+const readmeTokens = (hurt: boolean): Token[] => [
+  // Ogre and Skeleton as hurt as in the table's picture; then the log's 39 damage off each foe in the cone.
+  stand('Ogre', 7, 7, hurt ? 0 : 28), stand('Wight', 5, 9, hurt ? 6 : 45), stand('Skeleton', 9, 10, hurt ? 0 : 4),
+  stand('Bandit', 4, 12, hurt ? 0 : 11, ['Restrained']), stand('Drow', 15, 11),
+  stand('Tamsin', 13, 10), stand('Maren', 13, 7), stand('Aldric', 10, 12), stand('Odo', 11, 4),
+];
+const tokensFor = (hurt: boolean): Token[] => README ? readmeTokens(hurt) : [
   token('Goblin', 1, 2, NPC, hurt ? 2 : 7, 7),
   token('Bandit', 5, 3, NPC, hurt ? 0 : 11, 11),
   token('Hobgoblin', 3, 5, NPC, hurt ? 4 : 11, 11),
@@ -82,7 +107,7 @@ const tokensFor = (hurt: boolean): Token[] => [
 ];
 
 /** The centre of a token in map pixels (y from the top). */
-const middle = (t: Token) => ({ x: (t.position.x + 0.5) * CELL, y: (ROWS - 1 - t.position.y + 0.5) * CELL });
+const middle = (t: Token) => ({ x: (t.position.x + t.size.width / 2) * CELL, y: (ROWS - t.position.y - t.size.height / 2) * CELL });
 
 const viewport = (zoom: number): Viewport => ({ zoom, panOffset: { x: 0, y: 0 }, gridSize: CELL, mapWidth: COLS, mapHeight: ROWS });
 
@@ -102,6 +127,7 @@ interface Scene {
   hurt?: boolean;
   /** 1 to 0: the instant spell's outline leaving after the damage. */
   left?: number;
+  sprites?: ReadonlyMap<TokenIcon, HTMLCanvasElement>;
 }
 
 function tokenDraw(tokens: Token[], s: Scene, targets: TokenDrawState['targets']): TokenDrawState {
@@ -110,18 +136,19 @@ function tokenDraw(tokens: Token[], s: Scene, targets: TokenDrawState['targets']
     hoverTokenId: null, revealedCells: null, isGM: !s.player, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
     characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: null, pulsePhase: 0.5, peekTokenId: null,
     selectedTokenId: null, selectedTokenIds: null, targets,
-    symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
+    symbolSprites: s.sprites ?? new Map(), classIcons: {}, nameMode: 'always', hpNumbers: README,
   };
 }
 
 /** The map, darkened or not, and its grid. */
 function base(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number) {
-  const zoom = CSS_W / (COLS * CELL);
+  const zoom = ZOOM;
   const vp = viewport(zoom);
   const w = COLS * CELL, h = ROWS * CELL;
-  const fit = () => ctx.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
+  const fit = () => fitCanvas(ctx, scale);
   fit();
-  ctx.drawImage(map, 2 * CELL, CELL, w, h, 0, 0, w, h);
+  if (README) ctx.drawImage(map, 0, 0, w, h);
+  else ctx.drawImage(map, 2 * CELL, CELL, w, h, 0, 0, w, h);
   if (s.dark) {
     ctx.fillStyle = 'rgba(6, 9, 20, 0.66)';
     ctx.fillRect(0, 0, w, h);
@@ -179,7 +206,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
     over.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
     drawAreas(over, {
       areas: s.spells.map((x) => x.area), frame: FRAME, showGmOnly: true, now: s.t * 1000, selectedId: null, highlighted: [], visible: null,
-      cache: createAreaFxCache(), lightMap: !s.dark, dotTokens: tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size })),
+      cache: createAreaFxCache(), lightMap: !s.dark, dotTokens: tokens.map((t) => ({ ...middle(t), r: (t.size.width * CELL) / 2, position: t.position, size: t.size })),
     }, vp);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(layer, 0, 0);
@@ -221,7 +248,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
 
 const tokenCanvas = document.createElement('canvas');
 const overCanvas = document.createElement('canvas');
-const dots = (tokens: Token[]) => tokens.map((t) => ({ id: t.id, ...middle(t), r: CELL / 2, position: t.position, size: t.size, mine: t.id === 'tamsin', name: t.name }));
+const dots = (tokens: Token[]) => tokens.map((t) => ({ id: t.id, ...middle(t), r: (t.size.width * CELL) / 2, position: t.position, size: t.size, mine: t.id === 'tamsin', name: t.name }));
 
 /** The built look: the app's token layer and its overlay on canvases of their own, as MapCanvas stacks them. */
 function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number, cache: ReturnType<typeof createAreaFxCache>, castAt: string) {
@@ -231,13 +258,15 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
     canvas.width = ctx.canvas.width;
     canvas.height = ctx.canvas.height;
     const c = canvas.getContext('2d')!;
-    c.setTransform(scale * zoom, 0, 0, scale * zoom, 0, 0);
+    fitCanvas(c, scale);
     return c;
   };
   const aim = s.aim ? {
-    config: { shape: 'sphere' as const, sizeFt: 20 }, anchor: null, hoverMapPx: s.aim, aimMapPx: null, hoverExact: true,
-    feetPerSquare: 5, coneRule: 'width-equals-distance' as const, hits: FRAME, lightMap: !s.dark,
-    rgb: areaLook(FIREBALL.area).rgb, targets: dots(tokens),
+    ...(README
+      ? { config: { shape: 'cone' as const, sizeFt: 60 }, anchor: { point: CASTER, exact: true }, hoverMapPx: s.aim, aimMapPx: s.aim }
+      : { config: { shape: 'sphere' as const, sizeFt: 20 }, anchor: null, hoverMapPx: s.aim, aimMapPx: null }),
+    hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance' as const, hits: FRAME, lightMap: !s.dark,
+    rgb: areaLook(CAST.area).rgb, targets: dots(tokens),
   } : null;
   // The ringed tokens' bar and name make room, as in the app: a first pass says which they are.
   const aimed = aim ? drawAoEOverlay(prepare(overCanvas), aim, vp) : [];
@@ -283,8 +312,9 @@ const paintBuiltStill: typeof paint = (ctx, map, s, scale) => {
 function film(t: number): Scene {
   const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
   const k = ease((t - 0.8) / 2.3);
-  const from = { x: 7.6 * CELL, y: 8.4 * CELL };
-  const to = { x: 4 * CELL, y: 4 * CELL };
+  // The README's cone swings from the south west to the west.
+  const from = README ? { x: 9 * CELL, y: 13 * CELL } : { x: 7.6 * CELL, y: 8.4 * CELL };
+  const to = README ? { x: 7 * CELL, y: 9.35 * CELL } : { x: 4 * CELL, y: 4 * CELL };
   const aim = t >= 0.1 && t < 3.5 ? { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k } : null;
   const cast = t < 3.5 || t >= 7.4 ? null : t - 3.5;
   return { t, dark: true, spells: MAIN, aim, cast, hurt: t >= 6.8, left: 1 - ease((t - 6.9) / 0.5) };
@@ -315,7 +345,7 @@ function useMap(then: (map: HTMLImageElement) => void) {
   useEffect(() => {
     const map = new Image();
     map.onload = () => void document.fonts.ready.then(() => then(map));
-    map.src = courtyard;
+    map.src = README ? INN.imageUrl : courtyard;
     // Once on mount: the pictures are fixed by the address.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -327,18 +357,21 @@ function Panel({ scene, draw = paint }: { scene: Scene; draw?: typeof paint }) {
     const canvas = ref.current!;
     const scale = window.devicePixelRatio || 1;
     canvas.width = CSS_W * scale;
-    canvas.height = ((CSS_W * ROWS) / COLS) * scale;
+    canvas.height = CSS_H * scale;
     draw(canvas.getContext('2d')!, map, scene, scale);
   });
-  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
+  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: CSS_H }} />;
 }
 
 function BuiltFilm() {
   const ref = useRef<HTMLCanvasElement>(null);
+  // The frames are drawn outside React: the sprites reach them through a ref, as they arrive.
+  const sprites = useRef<ReadonlyMap<TokenIcon, HTMLCanvasElement>>(new Map());
+  sprites.current = useTokenSymbolSprites(tokensFor(false).map((t) => tokenIcon(t, {})));
   useMap((map) => {
     const canvas = ref.current!;
     canvas.width = CSS_W * 2;
-    canvas.height = ((CSS_W * ROWS) / COLS) * 2;
+    canvas.height = CSS_H * 2;
     const ctx = canvas.getContext('2d')!;
     // The frames are asked for by their time: the clocks the area layer reads run on it.
     const start = Date.now();
@@ -346,11 +379,11 @@ function BuiltFilm() {
     let at = 0;
     performance.now = () => at * 1000;
     Date.now = () => start + at * 1000;
-    const frame = (t: number) => { at = t; paintBuilt(ctx, map, film(t), 2, cache, new Date(start + 3500).toISOString()); return canvas.toDataURL('image/png'); };
+    const frame = (t: number) => { at = t; paintBuilt(ctx, map, { ...film(t), sprites: sprites.current }, 2, cache, new Date(start + 3500).toISOString()); return canvas.toDataURL('image/png'); };
     Object.assign(window, { areaFrame: frame });
     frame(2);
   });
-  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
+  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: CSS_H }} />;
 }
 
 function Film() {
@@ -358,12 +391,12 @@ function Film() {
   useMap((map) => {
     const canvas = ref.current!;
     canvas.width = CSS_W * 2;
-    canvas.height = ((CSS_W * ROWS) / COLS) * 2;
+    canvas.height = CSS_H * 2;
     const ctx = canvas.getContext('2d')!;
     Object.assign(window, { areaFrame: (t: number) => { paint(ctx, map, film(t), 2); return canvas.toDataURL('image/png'); } });
     paint(ctx, map, film(2), 2);
   });
-  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
+  return <canvas ref={ref} className="block" style={{ width: CSS_W, height: CSS_H }} />;
 }
 
 /** Thirty named creatures spread over the map, for the frame time with a full table. */
@@ -464,7 +497,7 @@ function Shapes({ dark, hex, hits }: { dark: boolean; hex?: boolean; hits?: bool
     const canvas = ref.current!;
     const scale = window.devicePixelRatio || 1;
     canvas.width = CSS_W * scale;
-    canvas.height = ((CSS_W * ROWS) / COLS) * scale;
+    canvas.height = CSS_H * scale;
     const ctx = canvas.getContext('2d')!;
     const zoom = CSS_W / (COLS * CELL);
     const grid = hex ? { gridType: 'hexPointy' as const } : {};
@@ -499,7 +532,7 @@ function Shapes({ dark, hex, hits }: { dark: boolean; hex?: boolean; hits?: bool
     ctx.drawImage(tokenLayer, 0, 0);
     ctx.drawImage(over.canvas, 0, 0);
   });
-  return <canvas ref={ref} style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
+  return <canvas ref={ref} style={{ width: CSS_W, height: CSS_H }} />;
 }
 
 export default function AreaLook() {
@@ -521,7 +554,7 @@ export default function AreaLook() {
     );
   }
   if (view === 'film') return <main className="bg-canvas"><Film /></main>;
-  if (view === 'builtFilm') return <main className="bg-canvas"><BuiltFilm /></main>;
+  if (view === 'builtFilm' || README) return <main className="bg-canvas"><BuiltFilm /></main>;
   if (view === 'built' || view === 'builtLight' || view === 'bolt' || view === 'mine') {
     return (
       <main className="bg-canvas text-ink" style={{ width: CSS_W }}>

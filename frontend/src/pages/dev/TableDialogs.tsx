@@ -84,7 +84,7 @@ const tokensOf = (long: boolean): Token[] => long
     token('aria', 'Aria', TokenType.PLAYER, TokenDisposition.FRIENDLY),
     token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY),
     token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE),
-    token('goblin', 'Goblin Boss', TokenType.NPC, TokenDisposition.HOSTILE),
+    token('goblin', 'Hobgoblin', TokenType.NPC, TokenDisposition.HOSTILE),
     token('wisp', 'Wisp', TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT }),
     token('crate', 'Supply crate', TokenType.OBJECT, TokenDisposition.NEUTRAL),
   ];
@@ -153,7 +153,7 @@ const BLOCK = (name: string) => ({
 function Cards() {
   const wide = useWide();
   useState(() => {
-    const a = token('goblin', 'Goblin Boss', TokenType.NPC, TokenDisposition.HOSTILE, { statBlock: BLOCK('Goblin Boss') });
+    const a = token('goblin', 'Hobgoblin', TokenType.NPC, TokenDisposition.HOSTILE, { statBlock: BLOCK('Hobgoblin') });
     const b = token('cultist', 'Cultist Archer of the Frozen Lantern Order', TokenType.NPC, TokenDisposition.HOSTILE, { statBlock: BLOCK('Cultist') });
     useGameStore.setState({ tokens: { [a.id]: a, [b.id]: b } });
     const pinned = STATE === 'pinned';
