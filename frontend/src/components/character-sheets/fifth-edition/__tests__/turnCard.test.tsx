@@ -22,6 +22,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { activeUntil, checkExpression, contestBonus } from '@/utils/turnActions';
 import { api } from '@/services/api';
 import { formView } from '@/utils/rules/transform';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 
 const ok = vi.fn(async () => ({ ok: true }));
 const socket = {
@@ -239,6 +240,13 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(within(choice).getByRole('radio', { name: 'Dagger' }));
     await userEvent.click(screen.getByRole('button', { name: 'Attack' }));
     expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ weapon: { name: 'Dagger' }, targetTokenId: 'fanatic' }), true);
+  });
+
+  it('offers no spell attack: a running Spiritual Weapon strikes with the bonus action alone', async () => {
+    useGameStore.setState({ effects: [{ id: 'sw', targetCharacterId: 'char-brann', pending: false, effect: srdSpellEffect('Spiritual Weapon')! }] as never });
+    wrap(<ReactionCard offer={passing} isGm={false} />, { ...SHEET, spellcasting: { ability: 'wisdom' }, attacks: [...SHEET.attacks!, { name: 'Dagger', attackBonus: 4, range: 5, damageRoll: '1d4+2', damageType: 'piercing' }] } as unknown as FifthEditionCharacterData);
+    const choice = await screen.findByRole('radiogroup', { name: 'Weapon' });
+    expect(within(choice).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Longsword', 'Dagger']);
   });
 
   it.each([

@@ -58,7 +58,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
   const worked = sheet && !held ? sheetDerivedAttacks({ ...sheet, attacks: stored.filter((attack) => able.has(attack.name)) }, linked, { applied, target }) : [];
   const rows: { attack: Omit<FifthEditionAttack, 'mode'>; derived?: DerivedAttack }[] = [
     ...stored.filter((attack) => able.has(attack.name)).map((attack) => ({ attack })),
-    ...worked.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => ({ attack: d, derived: d })),
+    ...worked.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND && !d.spellAttack).map((d) => ({ attack: d, derived: d })),
   ];
   // A bare fist (no damage die) is no choice beside a weapon; a monk's or a brawler's strike is.
   const armed = rows.filter(({ attack }) => attack.name !== UNARMED_STRIKE || /d/.test(attack.damageRoll ?? ''));

@@ -55,8 +55,8 @@ describe('Escape on the turn', () => {
 
   it('stands for a hold whose DC the server keeps (a spell\'s save DC), each named for its area', () => {
     const held = (name: string) => ({ ...effect(name, { name, source: { kind: 'area', name }, modifiers: [{ kind: 'condition', condition: 'restrained' }] }), canEscape: true as const });
-    show([held('Web'), held('Entangle'), held('Unknown')]);
-    for (const name of ['Escape the web', 'Escape the entangle', 'Escape']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    show([held('Web'), held('Entangle'), held('The Pit'), held('Unknown')]);
+    for (const name of ['Escape the web', 'Escape the entangle', 'Escape the pit', 'Escape']) expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 
   it('is off once the action is used', () => {

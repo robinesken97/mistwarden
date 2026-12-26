@@ -58,7 +58,7 @@ export function escapeWords(view: EffectView): string {
   if (isGrapple(view)) return 'Escape the grapple';
   // A viewer who does not know the source is sent the name 'Unknown'.
   const named = ['item', 'spell', 'area'].includes(source.kind) && source.name !== 'Unknown';
-  return named ? `Escape the ${source.name.toLowerCase()}` : 'Escape';
+  return named ? `Escape the ${source.name.toLowerCase().replace(/^(the|an?) /, '')}` : 'Escape';
 }
 
 /** The symbol of what holds the creature: a spell's own, else the state it leaves. */

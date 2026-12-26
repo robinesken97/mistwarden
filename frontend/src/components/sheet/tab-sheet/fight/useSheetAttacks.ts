@@ -14,7 +14,7 @@ export function useSheetAttacks({ core, props }: Pick<TabProps, 'core' | 'props'
   const target = useAttackTarget(props.character.id);
   // A form's stat block lists the creature's attacks; what the character's own gear and features work out is on its own sheet.
   // With a mind of its own the attack of a spell already cast goes on (SRD 5.1, Wild Shape).
-  const worked = form && form.mind !== 'own' ? [] : sheetDerivedAttacks(data, linked, { applied: core.mods.applied, target });
+  const worked = form && form.mind !== 'own' ? [] : sheetDerivedAttacks(form ? { ...data, inventory } : data, linked, { applied: core.mods.applied, target });
   const derived = form ? worked.filter((a) => a.spellAttack) : worked;
   return { list: data.attacks ?? [], derived, inventory, linked, target };
 }
