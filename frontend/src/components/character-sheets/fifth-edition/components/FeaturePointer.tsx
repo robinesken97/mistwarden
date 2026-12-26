@@ -83,6 +83,26 @@ export function usePointerTexts(campaignId: string | null, features: ReadonlyArr
   return { found, loading: results.some((result) => result.isLoading) };
 }
 
+/**
+ * The library's text of each feature `wanted` picks that a class or subclass gave, to tell the rules' own words from a player's:
+ * the text the level-up and the builder write onto the sheet. Undefined for every other, and where it cannot be read.
+ */
+export function useOriginTexts(
+  campaignId: string | null, features: ReadonlyArray<{ name: string; origin?: { kind?: string; owner?: string } }>, wanted: (name: string) => boolean,
+): { texts: Array<string | null | undefined>; loading: boolean } {
+  const readable = useLibraryReadable(campaignId);
+  const asked = features.flatMap((feature, at) => {
+    const { kind, owner } = feature.origin ?? {};
+    return owner && (kind === 'class' || kind === 'subclass') && wanted(feature.name) ? [{ at, owner, feature: feature.name }] : [];
+  });
+  const results = useQueries({
+    queries: asked.map(({ owner, feature }) => ({ queryKey: ['feature-pointer', campaignId, 'class library', owner, feature], queryFn: () => readText(campaignId, 'class library', owner, feature), enabled: readable, staleTime: 5 * 60_000, retry: false })),
+  });
+  const texts: Array<string | null | undefined> = features.map(() => undefined);
+  asked.forEach(({ at }, i) => { texts[at] = results[i]!.data?.text; });
+  return { texts, loading: results.some((result) => result.isLoading) };
+}
+
 /** The library's text of the feature (or of the origin), under its row; the stored sentence where the sheet cannot read the library. */
 export function PointerText({ sentence, ...pointer }: Pointer & { sentence: string }) {
   const { readable, found } = usePointerText(pointer, true);

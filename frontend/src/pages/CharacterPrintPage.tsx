@@ -28,8 +28,9 @@ import { useLinkedItems } from '@/components/character-sheets/fifth-edition/comp
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
-import { usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
+import { useOriginTexts, usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
 import { collectSheetFeatures } from '@/utils/featureEntries';
+import { toldBySpellcasting } from '@/utils/printFeatures';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -91,7 +92,9 @@ function PrintView({ character }: { character: Character }) {
   const derived = sheetDerivedAttacks(data, linked);
   // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
   const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
-  const ready = spellsReady && !itemsLoading && !textsLoading;
+  // The rules' own Spellcasting text is left to the Spellcasting block; one the player wrote over it is printed.
+  const { texts: rulesTexts, loading: rulesLoading } = useOriginTexts(character.campaignId ?? null, collectSheetFeatures(data), (name) => toldBySpellcasting(data, name));
+  const ready = spellsReady && !itemsLoading && !textsLoading && !rulesLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -165,7 +168,7 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
             {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

@@ -4,7 +4,7 @@
  * (worn and held, potions and scrolls, gear, treasure), the treasure text under Treasure (styles/print.css).
  */
 
-import { isValidElement, type ReactNode } from 'react';
+import { isValidElement, type ReactNode, Fragment } from 'react';
 import { FlameKindling } from 'lucide-react';
 import { UnitCoin } from '@/components/ui/Price';
 import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
@@ -36,9 +36,16 @@ function groupOf(entry: Entry): Group {
 const EQUIPPED = <i className="pp-equipped" role="img" aria-label="Equipped" />;
 const ATTUNED = <span role="img" aria-label="Attuned"><Ico><FlameKindling /></Ico></span>;
 
-/** A wand's charges to tick off, as a feature's uses: circles, a box to write in for many. */
-function Charges({ max }: { max: number }) {
-  return max > 10 ? <span className="pp-one"><i className="pp-write" />of {max}</span> : <Circles count={max} label="charges" />;
+/**
+ * A wand's charges to tick off, as a feature's uses: circles, a box to write in for many. Each piece of the row has its own (as a
+ * healer's kit's uses are counted, rules/itemUse.ts gearLeft): a set each, and past a few pieces one box for all of them.
+ */
+function Charges({ max, pieces }: { max: number; pieces: number }) {
+  const sets = pieces <= 4 ? Math.max(1, pieces) : 1;
+  const each = sets === pieces || pieces < 1 ? max : max * pieces;
+  return <>{Array.from({ length: sets }, (_, i) => (
+    <Fragment key={i}>{i > 0 && ' '}{each > 10 ? <span className="pp-one"><i className="pp-write" />of {each}</span> : <Circles count={each} label="charges" />}</Fragment>
+  ))}</>;
 }
 
 function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boolean }) {
@@ -50,7 +57,7 @@ function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boole
         {itemDisplayName(item.name)}
         {item.equipped && EQUIPPED}
         {item.attuned && ATTUNED}
-        {!!item.charges?.max && <> <Charges max={item.charges.max} /></>}
+        {!!item.charges?.max && <> <Charges max={item.charges.max} pieces={item.quantity ?? 1} /></>}
         {item.notes && <div className="pp-muted pp-small"><Flow text={item.notes} /></div>}
       </span>
       {weighs && <span className="pp-item-weight">{item.weight != null ? `${item.weight} lb` : ''}</span>}
