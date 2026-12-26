@@ -356,6 +356,20 @@ describe('a spell cast with Ready', () => {
     expect(economy('mira')?.reaction).toBe(false);
   });
 
+  it('of a creature without a sheet begins its concentration as it is let go, not before', async () => {
+    const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: { spell: string } } }).creatureState?.concentration?.spell;
+    await settings({}, { concentration: 'auto' });
+    await start();
+    await next();
+    expect((await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'ready', trigger: 'The door opens', spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+    expect(await held()).toBeUndefined();
+    const offered = new Promise<ReactionOffer>((resolve) => gm.once('reaction.offer', resolve));
+    await call(gm, 'ready.fire', { tokenId: 'ghoul' });
+    expect((await call(gm, 'reaction.resolve', { id: (await offered).id, choice: 'use' })).ok).toBe(true);
+    expect((await call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'ghoul', mapId, targetTokenIds: [], spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+    expect(await held()).toBe('Bless');
+  });
+
   it('is taken once however often it is pressed', async () => {
     await start();
     const answers = await Promise.all([1, 2, 3].map(() => ready({ name: 'Rare Burst', slotLevel: 3 })));
