@@ -371,6 +371,8 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   const refusal = toggles?.problem ?? (typeof said === 'object' ? said.refused : '');
   // A list without a single symbol has no ring column.
   const symbols = shownRows.some((r) => r.symbol);
+  // Without a search field or filters nothing can shrink the list, so it stands at its own height under the head.
+  const headless = noSearch && filterList.length === 0;
   // As tall as the whole list needs (a choice of three is no sheet of 90 % of the screen), never shorter than HEIGHT_MIN, at most the screen's share. Taken
   // while the list is whole and no row is open, and it never shrinks: a search or a filter leaves the dialog where it stands. Until a list is read, and where
   // it opens filtered (a level first, weapons first), the full height.
@@ -382,13 +384,13 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
     const list = listRef.current;
     if (!whole || !list) return;
     // offsetHeight: the dialog opens scaled. 1 for the pixel's fraction offsetHeight drops, so a list that fits has no scrollbar.
-    const measure = () => setHeight((h) => Math.max(h ?? HEIGHT_MIN, headRef.current!.offsetHeight + list.offsetHeight + 1));
+    const measure = () => setHeight((h) => Math.max(h ?? (headless ? 0 : HEIGHT_MIN), headRef.current!.offsetHeight + list.offsetHeight + 1));
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [whole]);
+  }, [whole, headless]);
   // More under the fold fades out (sketch bibliothek, .scroll.more).
   const scrollRef = useRef<HTMLDivElement>(null);
   const { ref: scroller, more } = useScrollMore(scrollRef, 'y');
@@ -445,7 +447,8 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
         )}
       </div>
       <div ref={scroller} className={cn('relative -mx-u16 min-h-0 flex-1 overflow-y-auto px-u16', (more === 'end' || more === 'both') && '[mask-image:linear-gradient(#000_calc(100%-2rem),transparent)]')}>
-      <div ref={listRef} className="flow-root">
+      {/* Under such a list the footer's 16 px stand from the last row's ink: that row gives its own air back. */}
+      <div ref={listRef} className={cn('flow-root', headless && '[&>section:last-child>ul>li:last-child>[data-row-item]:not([data-open])>.row]:pb-0!')}>
         {/* What the whole list is, and a question a pick needs ("Name the humanoids to finish."). */}
         {summary && <div className="pt-3 empty:hidden">{summary}</div>}
         {/* The count of matches, for a screen reader: each group head says its own on screen. */}
@@ -464,7 +467,8 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
               <BlockHeader tone="sub" as="h3" count={headed.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />}
                 // "Replace one" stands in the first group's head, after a short hairline.
                 end={g === 0 && toggles?.beside ? <><span aria-hidden="true" className="h-3.5 w-px bg-hairline" />{toggles.beside}</> : undefined}
-                className={cn(g > 0 && '[--sub-air:var(--row-air)]', note ? '[--sub-gap:var(--row-note)]' : '[--sub-has:var(--row-air)]')}>{group}</BlockHeader>
+                // With no head block the modal head's own 16 px are part of the first group head's 28.
+                className={cn(g > 0 && '[--sub-air:var(--row-air)]', g === 0 && headless && !toggles?.beside && '[--sub-above:1rem]', note ? '[--sub-gap:var(--row-note)]' : '[--sub-has:var(--row-air)]')}>{group}</BlockHeader>
             )}
             {/* A note on the whole group: under the sub-header's words, centred with them. */}
             {note && <Hint id={toggles!.groupNote!.id} className="mb-[calc(1.5rem-var(--row-air))] text-center lining-nums">{note}</Hint>}
