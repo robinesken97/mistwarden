@@ -1632,7 +1632,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `breath.out` | GM only | the GM marks the creature on a token as out of breath: an effect that counts its last rounds. |
 | `character.die.grant` | Any member | CHARACTER.DIE.GRANT: a 5E character's feature grants its die (Bardic Inspiration) to a character of the same campaign. |
 | `character.form.options` | Any member | CHARACTER.FORM.OPTIONS: the creatures the character's transforming feature allows now; the character's owner or the GM, never a spectator. |
-| `character.form.revert` | Any member | CHARACTER.FORM.REVERT: back to the character's own shape; the character's owner or the GM, never a spectator. |
+| `character.form.revert` | Any member | CHARACTER.FORM.REVERT: back to the character's own shape; of a feature the character's owner or the GM, of a spell the GM or whoever runs its caster, never a spectator. |
 | `character.form.start` | Any member | CHARACTER.FORM.START: the character takes a creature's shape from the Creature Library, by a feature use or a spell; the character's owner or the GM, never a spectator. |
 | `character.form.view` | Any member | CHARACTER.FORM.VIEW: the form and its values over the sheet; whoever reads the sheet whole (services/sheetHp.ts sheetReadRule). |
 | `character.hitdice.spend` | GM, or the character's owner, never a spectator | spend one 5E hit die. |
