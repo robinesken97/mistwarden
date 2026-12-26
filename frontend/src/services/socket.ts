@@ -649,7 +649,7 @@ class SocketClient {
     return this.offering(this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again."));
   }
 
-  /** Suggest mode: an attack's answer offers the piece its weapon fires, told as `ammo.offer` (hooks/useAmmoOffers.ts). */
+  /** An attack's answer offers the piece its weapon fires, told as `ammo.offer` (hooks/useAmmoOffers.ts). */
   private offering<T extends { ok: boolean; ammo?: AmmoOffer; repeated?: true }>(asked: Promise<T>): Promise<T> {
     return asked.then((answer) => {
       if (answer.ammo && !answer.repeated) for (const callback of this.listeners.get('ammo.offer') ?? []) (callback as (offer: AmmoOffer) => void)(answer.ammo);

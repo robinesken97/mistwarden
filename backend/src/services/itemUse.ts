@@ -62,7 +62,7 @@ import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
-  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook,
+  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -146,7 +146,7 @@ export async function takeThrown(actor: ItemActor, characterId: string, name: st
 
 /**
  * The piece an attack roll of the sheet's `attack` fires, by the ammunition rule: auto takes it (`piece`), suggest offers it
- * (`offer`), manual does neither. None left is said, never refused. Null where nothing is fired: no 5E character, a form,
+ * (`offer`), manual does neither. Magic ammunition is never taken unasked: auto offers it too. None left is said, never refused. Null where nothing is fired: no 5E character, a form,
  * a weapon without ammunition. Who may is the caller's to check (the attack's own path).
  */
 export async function fireShot(actor: ItemActor, characterId: string, attack: string, properties?: readonly string[]): Promise<Outcome<ThrownPiece> | null> {
@@ -161,7 +161,7 @@ export async function fireShot(actor: ItemActor, characterId: string, attack: st
     if (!shot?.ok) return { ok: true, inventory: null };
     if (shot.index === null) return { ok: true, inventory: null, warning: shot.warning };
     const row = inventory[shot.index]!;
-    if (mode === 'suggest') return { ok: true, inventory: null, offer: { characterId, attack, ammoName: row.name, left: shot.left + 1 } };
+    if (mode === 'suggest' || isMagic(row)) return { ok: true, inventory: null, offer: { characterId, attack, ammoName: row.name, left: shot.left + 1 } };
     return { ok: true, inventory: shot.inventory, piece: { characterId, row, ammo: true }, ...(shot.warning && { warning: shot.warning }) };
   });
 }

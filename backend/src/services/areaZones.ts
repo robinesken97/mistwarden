@@ -1045,21 +1045,22 @@ export async function endAreas(io: Server, campaignId: string, rows: ReadonlyArr
  * With the round clock by hand they stay at 0, and the GMs are told of those in `ran`, whose clock ran out just now.
  */
 async function expire(io: Server, campaignId: string, rows: readonly MapArea[], ran: ReadonlySet<string>): Promise<void> {
-  if (rows.length && !(await clockWritesSheets(campaignId))) {
-    await prisma.mapArea.updateMany({ where: { id: { in: rows.map((r) => r.id) }, remainingRounds: { lt: 0 } }, data: { remainingRounds: 0 } });
-    for (const row of rows.filter((r) => ran.has(r.id))) {
-      await resendAreas(campaignId, row.mapId);
-      const name = row.label ?? EFFECT_NAMES[row.effect] ?? 'Area';
-      await gmLine(io, campaignId, { effect: name, text: `${name}: its time is over. Remove the area to end it.` });
-    }
-    return;
-  }
   const stays = await permanentAtClockEnd(rows);
   if (stays.size) {
     await prisma.mapArea.updateMany({ where: { id: { in: [...stays] } }, data: { remainingRounds: null, concentrationOf: null } });
     for (const mapId of new Set(rows.filter((r) => stays.has(r.id)).map((r) => r.mapId))) await resendAreas(campaignId, mapId);
   }
   const ended = rows.filter((r) => !stays.has(r.id));
+  const nameOf = (row: MapArea) => row.label ?? EFFECT_NAMES[row.effect] ?? 'Area';
+  if (rows.length && !(await clockWritesSheets(campaignId))) {
+    await prisma.mapArea.updateMany({ where: { id: { in: ended.map((r) => r.id) }, remainingRounds: { lt: 0 } }, data: { remainingRounds: 0 } });
+    for (const row of rows.filter((r) => stays.has(r.id))) await gmLine(io, campaignId, { effect: nameOf(row), text: `${nameOf(row)}: it is permanent now.` });
+    for (const row of ended.filter((r) => ran.has(r.id))) {
+      await resendAreas(campaignId, row.mapId);
+      await gmLine(io, campaignId, { effect: nameOf(row), text: `${nameOf(row)}: its time is over. Remove the area to end it.` });
+    }
+    return;
+  }
   await endAreas(io, campaignId, ended);
   // The spell's duration is over, and so is the concentration on it.
   await endConcentrationOfAreas(campaignId, ended);

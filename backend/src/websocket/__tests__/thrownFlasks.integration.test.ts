@@ -451,6 +451,50 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     expect(await arrows()).toMatchObject({ quantity: 1 });
   });
 
+  it('never takes magic ammunition unasked: it is offered, and taken by Spend', async () => {
+    await setSheet({ inventory: [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 0 }, { name: '+1 Arrows', quantity: 4, bonus: 1 }] });
+    const answer = await shoot();
+    expect(answer).toMatchObject({ ok: true, ammo: { characterId: charId, attack: 'Shortbow', ammoName: '+1 Arrows', left: 4 } });
+    expect(await inventory()).toMatchObject({ '+1 Arrows': 4 });
+    expect(await call(player, 'dice.roll', { expression: '17', kind: 'attack', purpose: 'Shortbow Attack (typed)', characterId: charId, shot: { characterId: charId, attack: 'Shortbow' } })).toMatchObject({ ok: true, ammo: { ammoName: '+1 Arrows' } });
+    expect(await inventory()).toMatchObject({ '+1 Arrows': 4 });
+    expect(await call(player, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' })).toMatchObject({ ok: true, spent: true, ammoName: '+1 Arrows', left: 3 });
+  });
+
+  it('tells another who controls the token nothing of the ammunition', async () => {
+    const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
+    fight();
+    const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Nils', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Nils', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
+    await place({ brann: { controlledBy: otherId }, mira: { characterId: guard.id, hp: null, statBlock: null, controlledBy: null, disposition: 'hostile' } });
+    // Answered before anything is rolled, as a card waits: the last arrow goes, and the other is not told of it.
+    await setSheet({ inventory: [{ name: 'Shortbow', equipped: true }, { name: 'Arrows', quantity: 1 }] });
+    // Each card is skipped and its attack waited out, so nothing of it reaches the next test.
+    const skipped = async () => {
+      const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
+      const shot = await shoot({}, other);
+      expect(shot).toMatchObject({ ok: true });
+      await call(gm, 'reaction.resolve', { id: (await card).id, choice: 'skip' });
+      for (let i = 0; i < 60 && (await stored(shot.eventId!)).stage !== 'applied'; i++) await new Promise((r) => setTimeout(r, 50));
+      return shot;
+    };
+    expect(JSON.stringify(await skipped())).not.toMatch(/arrow/i);
+    for (let i = 0; i < 60 && (await arrows())!.quantity !== 1; i++) await new Promise((r) => setTimeout(r, 50));
+    await automation('auto', { ammoCharges: 'suggest' });
+    await setSheet({ inventory: QUIVER });
+    fight();
+    expect(await skipped()).not.toHaveProperty('ammo');
+    await place({ brann: { controlledBy: otherId } });
+    fight();
+    expect(await shoot({}, gm)).toHaveProperty('ammo');
+  });
+
+  it('gives the arrow back where an attack is refused at its roll', async () => {
+    // Another player's sheet cannot be rolled for: the attack is refused after the arrow left the quiver.
+    await place({ brann: { controlledBy: otherId } });
+    expect(await shoot({}, other)).toEqual({ ok: false, error: 'The attack could not be rolled' });
+    expect(await arrows()).toEqual({ name: 'Arrows', quantity: 2 });
+  });
+
   it('gives the arrow back where the attack waited on a reaction card and could not be rolled then', async () => {
     const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
     const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });

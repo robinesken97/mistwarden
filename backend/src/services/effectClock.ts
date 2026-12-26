@@ -806,7 +806,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       const rows = all.filter((r) => !suspended.has(r.id) && (r.remainingRounds === null || r.remainingRounds > 0));
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
-      if (ticking.length === 0) return { rows, ticked: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
+      // A row at 0 was counted by hand: back on auto it ends now, though nothing ticks.
+      if (ticking.length === 0 && (byHand || !all.some((r) => r.remainingRounds !== null && r.remainingRounds <= 0))) return { rows, ticked: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
       // Counted down in the database, not from what was read, so two turn changes at once cannot count one round twice.
       await tx.activeEffect.updateMany({ where: { id: { in: ticking.map((r) => r.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
       if (byHand) return { rows, ticked: ticking, expired: ticking.filter((r) => r.remainingRounds === 1).map((r) => r.id), ended: [] as EndedRow[] };
@@ -818,7 +819,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await clearEffectConditions(ended);
     await runHooks(io, campaignId, hooksAt(rows, 'turnEnd', change.prev, combatants));
     await runHooks(io, campaignId, hooksAt(rows.filter((r) => !gone.has(r.id)), 'turnStart', change.next, combatants));
-    if (ticked.length > 0) await sendEffectsState(io, campaignId);
+    if (ticked.length > 0 || ended.length > 0) await sendEffectsState(io, campaignId);
     if (byHand) await sayTimeOver(io, campaignId, rows.filter((r) => gone.has(r.id)));
     await tickControl(campaignId, change);
     await onFeatureTurn(io, campaignId, change);

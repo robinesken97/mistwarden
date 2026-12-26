@@ -933,9 +933,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ? throwOf(request, actorSheet.data, { actor, target: targets[0].token, map: { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }, seen: checked.seen }) : null;
   if (typeof thrown === 'string') return refuse(thrown);
   if (thrown) request = thrown.request;
-  // A raging caster is told, never refused; whoever does not read the sheet learns no rage from the answer. Before the empty
-  // area's answer, which must read as any other.
-  const raging = request.spell && actorSheet && (member.role === 'GM' || actorSheet.userId === member.userId) ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
+  // Whoever does not read the sheet (another who controls the token) learns neither rage nor ammunition from the answer.
+  const readsSheet = member.role === 'GM' || actorSheet?.userId === member.userId;
+  // A raging caster is told, never refused. Before the empty area's answer, which must read as any other.
+  const raging = request.spell && actorSheet && readsSheet ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
   const empty = targets.length === 0 && request.kind === 'save';
   // shortcut: an area over more than EFFECT_TARGETS_MAX creatures resolves the first ones only (named first); split the cast if a table ever needs more.
@@ -1091,8 +1092,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
-  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(piece?.offer && { ammo: piece.offer }) };
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
+  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   const pay = ask?.pay ?? materials?.pay;

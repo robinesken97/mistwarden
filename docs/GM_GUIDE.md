@@ -700,7 +700,7 @@ Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the 
 
 ### SRD Creature Seeding
 
-The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD creatures** in the empty list, or **+** beside the search and then **Import 5E SRD**, to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
+The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD creatures** in the empty list, or **+** beside the search and then **Import SRD creatures**, to fetch the full 5E SRD bestiary from Open5e. This populates the library with hundreds of ready-to-use creatures, for every campaign on the server. Once they are in, the same menu offers **Update SRD creatures**.
 
 **Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a DM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
 
@@ -708,7 +708,7 @@ The first time you open the Creature Library on a new server, it may be empty. A
 - Seeding takes a few seconds, and the button says so while it runs. If Open5e cannot be reached, or takes more than 15 seconds over a page, the import stops, says why, and adds nothing; try again later
 - SRD creatures are **global** (shared across all campaigns on the instance) and **read-only**
 - You can duplicate any SRD creature to create an editable custom version
-- The button is offered only while no SRD creatures have been imported, so it disappears once they are in. An import that runs again adds no creature twice, and on a library seeded before CozyVTT 1.1.1 it fills in each SRD creature's hit points; custom creatures are never modified
+- **Update SRD creatures** rewrites the SRD entries from Open5e. Pictures, favourites and links from tokens stay, and custom creatures and imported books are never modified. Creatures already on maps, and your own copies, keep their old stat block: place them again
 
 ### Importing Stat Blocks from Markdown
 

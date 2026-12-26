@@ -367,6 +367,16 @@ describe('the round clock by hand', () => {
     expect(await prisma.activeEffect.findUnique({ where: { id: rest } })).not.toBeNull();
   });
 
+  it('ends what ran out by hand at the next turn once it is back on auto, though nothing else ticks', async () => {
+    await byHand();
+    const id = await apply({ effect: effect('Longstrider', { duration: { rounds: 1 } }), sourceCharacterId: charA });
+    await start(); // Aria's turn starts: the last round is over
+    expect(await until(() => rounds(id), 0)).toBe(0);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+    await next(); // the goblin's turn: no clock of this row, no wrap
+    expect(await until(() => prisma.activeEffect.count({ where: { id } }), 0)).toBe(0);
+  });
+
   it('an effect that ends with its creature\'s turn stays, at 0 rounds', async () => {
     await byHand();
     await start(); await next(); // the goblin's turn

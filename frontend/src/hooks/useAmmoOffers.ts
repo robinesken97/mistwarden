@@ -3,7 +3,7 @@ import type socketClient from '@/services/socket';
 import type { useToast } from '@/contexts/ToastContext';
 import type { AmmoOffer } from '@/types';
 
-/** Suggest mode: the server rolled an attack and spent no ammunition. Each offer is a message with the button that takes the piece. */
+/** The server rolled an attack and spent no ammunition (suggest mode, or only magic ammunition left). Each offer is a message with the button that takes the piece. */
 export function useAmmoOffers(
   socket: typeof socketClient | null | undefined,
   showToast: ReturnType<typeof useToast>['showToast'],
