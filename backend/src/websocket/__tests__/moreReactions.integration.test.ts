@@ -566,6 +566,21 @@ describe('Counterspell', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
   });
 
+  it('closes an open card as Skip when the fight ends, and puts on what waited for it', async () => {
+    await setSheet(aliceId, counterMage());
+    await setSheet(bobId, casts('Wizard', 'False Life', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
+    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect: spellEffectFor('False Life', [], 1)!, castEventId: eventId })).toMatchObject({ ok: true });
+    sockets.gm.emit('initiative.end');
+    await until(() => resolvedTo('alice').length === 1, 'the card closed');
+    expect(resolvedTo('alice')[0]).toMatchObject({ choice: 'skip' });
+    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+    await quiet();
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
+  });
+
   it('ends the concentration on the countered spell', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Hold Person' } });

@@ -2540,6 +2540,17 @@ export const TURN_ATTACK_OPEN = 'An attack of this turn is not resolved yet';
 export { TURN_CARDS_OPEN };
 
 /**
+ * Close the event cards `open` names as Skip and wait for their events to go on: at a turn's end and at the end of a fight.
+ * An event that waited before its roll may open its next window once this one is closed: skipped too. An event opens each
+ * moment's window once at most, and one for each follow-up its attacker may pay for.
+ */
+export async function skipCardsOpen(campaignId: string, open: () => ReactionOffer[]): Promise<void> {
+  for (let cards = open(), left = REACTION_MOMENTS.length + FOLLOW_UPS_MAX; cards.length > 0 && left > 0; cards = open(), left--) {
+    await Promise.all([...new Set(cards.map((c) => c.reactorTokenId))].map((reactor) => skipEventCardsOf(campaignId, reactor)));
+  }
+}
+
+/**
  * Why the turn now may not pass yet: a reaction card of an event of this turn is open (its reaction would land in the next
  * turn, or the next round: Shield set on the wizard's own turn lasts a round too long). A player is refused only where
  * their own copy of the event still says `awaitingReaction`: services/combatEventView.ts masks it as `rolled` where it
@@ -2556,11 +2567,7 @@ export async function turnPassRefusal(member: CombatMember, skipCards: boolean):
   if (cards.length === 0) return null;
   if (member.role === 'GM') {
     if (!skipCards) return TURN_CARDS_OPEN;
-    // An event that waited before its roll may open its next window once this one is closed: skipped too. An event
-    // opens each moment's window once at most, and one for each follow-up its attacker may pay for.
-    for (let open = cards, left = REACTION_MOMENTS.length + FOLLOW_UPS_MAX; open.length > 0 && left > 0; open = cardsOfTurn(member.campaignId, state.turnId), left--) {
-      await Promise.all([...new Set(open.map((c) => c.reactorTokenId))].map((reactor) => skipEventCardsOf(member.campaignId, reactor)));
-    }
+    await skipCardsOpen(member.campaignId, () => cardsOfTurn(member.campaignId, state.turnId));
     return null;
   }
   for (const eventId of new Set(cards.flatMap((c) => (c.eventId ? [c.eventId] : [])))) {

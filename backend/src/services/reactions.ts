@@ -263,9 +263,9 @@ export const offerLate = (id: string): boolean => cardLate(offers.get(id));
 export const eventOffers = (campaignId: string, eventId: string): ReactionOffer[] =>
   [...offers.values()].filter((h) => h.campaignId === campaignId && h.offer.eventId === eventId).map((h) => h.offer);
 
-/** The open combat event cards whose window opened in the turn `turnId`. Synchronous: read in the same step as a turn pass checks its turn. */
-export const cardsOfTurn = (campaignId: string, turnId: string): ReactionOffer[] =>
-  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && h.turnId === turnId).map((h) => h.offer);
+/** The open combat event cards whose window opened in the turn `turnId` (without one: all of the campaign's). Synchronous: read in the same step as a turn pass checks its turn. */
+export const cardsOfTurn = (campaignId: string, turnId?: string): ReactionOffer[] =>
+  [...offers.values()].filter((h) => h.campaignId === campaignId && !!h.close && (turnId === undefined || h.turnId === turnId)).map((h) => h.offer);
 
 /**
  * A creature's reaction is spent: its open combat event cards go on as Skip, so no event waits for a reaction it can no
