@@ -20,6 +20,10 @@ import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from '@/constants/assetLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
+import type { HandoutRow } from '@/utils/handouts';
+
+/** Who sees a handout, as its row in Handouts names it. */
+type HandoutSeen = HandoutRow['seen'];
 
 /** A file name's extension, lower case and with its dot, or '' for none. */
 function extensionOf(fileName: string): string {
@@ -30,7 +34,8 @@ function extensionOf(fileName: string): string {
 interface AssetUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (asset: Asset) => void;
+  /** `sees`: who it was uploaded for, with `askAudience`. */
+  onSuccess: (asset: Asset, sees: HandoutSeen) => void;
   /** When set, locks the asset type and hides the type selector */
   defaultType?: AssetType;
   /** When set, locks the scope and hides the scope selector */
@@ -43,7 +48,17 @@ interface AssetUploadModalProps {
    * picture the GM may be preparing in secret, as Create Map's is.
    */
   campaignOption?: string;
+  /** A handout: the choice who sees it, the one its row in Handouts has. */
+  askAudience?: boolean;
 }
+
+/** Who sees a handout from its upload on, and what the line under the choice says. */
+const AUDIENCES: ReadonlyArray<readonly [HandoutSeen, string]> = [['everyone', 'Everyone'], ['players', 'Players'], ['hidden', 'Hidden']];
+const AUDIENCE_LINE: Record<HandoutSeen, string> = {
+  everyone: 'Everyone in the campaign sees it at once.',
+  players: 'You choose the players right after the upload.',
+  hidden: 'Only DMs see it until you show it.',
+};
 
 /** What each choice means, under it, when the dialog offers `campaignOption`. */
 const CAMPAIGN_OPTION_CHOICES = [
@@ -58,7 +73,7 @@ const TYPE_OPTIONS = [[AssetType.MAP, 'Map'], [AssetType.TOKEN, 'Token'], [Asset
  * Upload modal scope selector refactored for three-scope model
  */
 export default function AssetUploadModal({
-  isOpen, onClose, onSuccess, defaultType, defaultScope, defaultCampaignId, campaignOption,
+  isOpen, onClose, onSuccess, defaultType, defaultScope, defaultCampaignId, campaignOption, askAudience,
 }: AssetUploadModalProps) {
   const { user } = useAuth();
   const { data: serverConfig } = useServerConfigQuery();
@@ -100,6 +115,7 @@ export default function AssetUploadModal({
   const [tagInput, setTagInput] = useState('');
   /** The last tag refused for being Paint's own. */
   const [tagKept, setTagKept] = useState(false);
+  const [sees, setSees] = useState<HandoutSeen>('everyone');
 
   // Campaign selection state
   const [allCampaigns, setAllCampaigns] = useState<Campaign[] | null>(null);
@@ -161,6 +177,7 @@ export default function AssetUploadModal({
     setDescription('');
     setTags([]);
     setTagInput('');
+    setSees('everyone');
     setSelectedCampaignId(defaultCampaignId ?? campaignOption ?? '');
     setError(null);
     setUploadProgress(0);
@@ -297,6 +314,8 @@ export default function AssetUploadModal({
       if (assetScope === AssetScope.CAMPAIGN && selectedCampaignId) {
         formData.append('campaignId', selectedCampaignId);
       }
+      // For chosen players it goes up hidden, and the list of players follows: at no moment does anyone else see it.
+      if (askAudience && sees !== 'everyone') formData.append('hidden', 'true');
       formData.append('file', selectedFile);
 
       // How much has been sent, held under 100 until the server has answered:
@@ -307,7 +326,7 @@ export default function AssetUploadModal({
       // Held until the window closes, so that a second press does not upload twice.
       setTimeout(() => {
         setUploading(false);
-        onSuccess(response.asset);
+        onSuccess(response.asset, sees);
         resetForm();
         onClose();
       }, 500);
@@ -395,7 +414,14 @@ export default function AssetUploadModal({
         )}
 
         {/* Locked context banner */}
-        {lockedLabel && <Hint>{lockedLabel}.</Hint>}
+        {lockedLabel && !askAudience && <Hint>{lockedLabel}.</Hint>}
+
+        {askAudience && (
+          <div className="flex flex-col gap-3">
+            <ChoiceSegments label="Who sees it" value={sees} options={AUDIENCES} onChange={setSees} disabled={uploading} describedBy={`${id}-sees`} />
+            <Hint id={`${id}-sees`} className="text-center">{AUDIENCE_LINE[sees]}</Hint>
+          </div>
+        )}
 
         {/* Asset Type Selection: hidden when type is pre-locked */}
         {!defaultType && (

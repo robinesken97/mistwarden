@@ -18,15 +18,16 @@ const client = {
   ...Object.fromEntries(Object.entries({
     onCharacterDied: 'character.died', onCurseNotice: 'item.curse.notice', onCurseRevealed: 'item.curse.revealed', onIdentifyAsked: 'item.identify.asked', onItemSecretsChanged: 'item.secrets.changed',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
-  emitEffectEnd: vi.fn(async (_id: string) => ({ ok: true })),
+  emitEffectEnd: vi.fn(async (_id: string): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   updateCreature: vi.fn(async () => ({ ok: true })),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitEffectsRequestState: vi.fn(() => { client.requests += 1; }),
 };
 let joinedEpoch = 1;
 const showToast = vi.fn();
+const dismissToast = vi.fn();
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: client, joinedEpoch }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast, dismissToast }) }));
 const table = vi.hoisted(() => ({ userRole: 'GM' as string, automation: {} as Record<string, string> }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ userRole: table.userRole, campaign: { automation: table.automation } }) }));
 const mocks = vi.hoisted(() => ({ dealFall: vi.fn(async (..._: unknown[]) => 14), getCharacter: vi.fn(), updateCharacter: vi.fn(async (..._: unknown[]) => ({})) }));
@@ -46,6 +47,7 @@ beforeEach(() => {
   client.requests = 0;
   client.off.mockClear();
   showToast.mockClear();
+  dismissToast.mockClear();
   joinedEpoch = 1;
   table.userRole = 'GM';
   table.automation = {};
@@ -153,8 +155,30 @@ describe('the button on a notice', () => {
     const button = action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId: 'c1', ends: 'row1' })!;
     expect(button.label).toBe('End rage');
     button.onClick();
-    expect(client.emitEffectEnd).toHaveBeenCalledExactlyOnceWith('row1');
+    expect(client.emitEffectEnd).toHaveBeenCalledExactlyOnceWith('row1', undefined, true);
     expect(action({ effect: 'Rage', text: 'Rage: is over', characterId: 'c1' })).toBeUndefined();
+  });
+
+  it('takes the notice away once its effect is over, whoever ended it, and leaves it while it holds', () => {
+    renderHook(() => useEffectsSync());
+    action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId: 'c1', ends: 'e1' });
+    act(() => handlers.get('effects.state')!({ effects: [view] } as never));
+    expect(dismissToast).not.toHaveBeenCalled();
+    act(() => handlers.get('effects.state')!({ effects: [] } as never));
+    act(() => handlers.get('effects.state')!({ effects: [] } as never));
+    expect(dismissToast).toHaveBeenCalledExactlyOnceWith('ends:e1');
+  });
+
+  it('says nothing where the effect was over when it was pressed, and any other refusal', async () => {
+    renderHook(() => useEffectsSync());
+    const button = action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId: 'c1', ends: 'row1' })!;
+    showToast.mockClear();
+    client.emitEffectEnd.mockResolvedValueOnce({ ok: false, error: 'Effect not found' });
+    await act(async () => button.onClick());
+    expect(showToast).not.toHaveBeenCalled();
+    client.emitEffectEnd.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
+    await act(async () => button.onClick());
+    expect(showToast).toHaveBeenCalledExactlyOnceWith('No answer from the server.', 'error');
   });
 
   it('ends a character\'s concentration on its sheet, and a creature\'s by the effects it holds', async () => {
