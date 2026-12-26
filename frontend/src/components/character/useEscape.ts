@@ -11,6 +11,7 @@ import { AuthContext } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
+import { LOST_MS } from '@/stores/targetStore';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey, type FifthEditionAbilityName } from '@/utils/rules/fifthEdition';
 import { usePending } from '@/hooks/usePending';
 import type { EffectView } from '@/types/effects';
@@ -70,16 +71,16 @@ export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, v
   const socket = useOptionalWebSocket()?.socket;
   const inFlight = usePending();
   // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
-  const open = useRef<{ effectId: string; turn: string; requestId: string; typed?: TypedRoll } | null>(null);
+  const open = useRef<{ effectId: string; turn: string; at: number; requestId: string; typed?: TypedRoll } | null>(null);
   const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
   const byHand = useSheetView(useTokenCharacter(tokenId) ?? '').realDice;
   const asked = useAskRoll();
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
     void inFlight.run('escape', async () => {
-      const same = open.current?.effectId === view.id && open.current.turn === turn ? open.current : null;
+      const same = open.current?.effectId === view.id && open.current.turn === turn && Date.now() - open.current.at < LOST_MS ? open.current : null;
       const requestId = same?.requestId ?? randomId();
-      const held = (open.current = { effectId: view.id, turn, requestId, typed: same?.typed });
+      const held = (open.current = { effectId: view.id, turn, at: same?.at ?? Date.now(), requestId, typed: same?.typed });
       const data = { effectId: view.id, tokenId, requestId };
       // With real dice the number is asked first, then the same try goes with it.
       // A number typed for a try whose answer never came goes again as it is: it is not rolled twice.

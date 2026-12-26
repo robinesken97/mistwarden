@@ -67,9 +67,9 @@ export function diceToType(expression: string) {
   return { flat, low, high, note: flat ? `${roll} ${Math.abs(flat)} is ${flat > 0 ? 'added' : 'subtracted'}.` : roll };
 }
 
-/** A window's title says an ability short, "Escape (STR)"; null where it names none. */
-const shortAbilities = (title: string) => {
-  const short = ABILITY_KEYS.reduce((t, key) => t.replace(ABILITY_LABELS[key], key.toUpperCase()), title);
+/** A window's title says the roll's ability short, "Escape (STR)", "DEX Save"; null where it names none (an attack called "Strength Drain" does not). */
+export const shortAbilities = (title: string) => {
+  const short = ABILITY_KEYS.reduce((t, key) => t.replace(new RegExp(`^${ABILITY_LABELS[key]}(?= (Sav|Check)|$)|(?<=\\()${ABILITY_LABELS[key]}(?=\\))`), key.toUpperCase()), title);
   return short === title ? null : short;
 };
 

@@ -92,6 +92,20 @@ describe('with real dice', () => {
     expect(socket.escapeEffect.mock.calls[1]).toEqual(socket.escapeEffect.mock.calls[0]);
   });
 
+  it('asks again once the server has forgotten that try', async () => {
+    realDice();
+    socket.escapeEffect.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
+    show([NET]);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    await typeAndDone('5');
+    const later = Date.now() + 11 * 60_000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the net' }));
+    expect(await screen.findByRole('dialog', { name: 'Escape (STR)' })).toBeTruthy();
+    clock.mockRestore();
+    expect(socket.askThrow).toHaveBeenCalledTimes(2);
+  });
+
   it('gives the action of Hide back where the question itself was lost', async () => {
     realDice();
     socket.askThrow.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.', local: true });
