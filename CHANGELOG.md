@@ -4,6 +4,18 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (turns, the sheet, level-up, print and darkness)
+- A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
+- A creature standing in magical darkness sees nothing out of it either: an attacker in it, and a target in it, is judged as unable to see, so an unseen target and an unseen attacker cancel out. Truesight, blindsight and sight that pierces magical darkness still see. A creature in magical darkness notices nothing by sight outside it.
+- The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
+- An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
+- A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
+- The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
+- On the play page, a Prone character stands up for its movement where the movement rule counts it.
+- **Attune** and **Unattune** say what they cost in a fight before they are pressed.
+- The printed sheet keeps a Spellcasting text you wrote yourself, and gives each wand of a row its own charges to tick.
+- Two items that differ only in their effects keep them when an older open page saves.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 
