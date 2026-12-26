@@ -11,6 +11,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A death save typed in by hand stands in the log like a rolled one, marked **typed**.
 - A dead character reads **Dead** in Party and the token list and wears a skull in the initiative order, where a dying one stays **Down**, and the death save card that said so goes when the character is back.
 - A spell cast against the bonus action spell rule says **Cast anyway**, so the warning no longer reads as a refusal.
+- A proficiency list such as "Longsword, shortsword, shortbow, and longbow" no longer shows an "and longbow" entry.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.

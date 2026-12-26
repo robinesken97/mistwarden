@@ -29,6 +29,7 @@ import {
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { gearRows, type GearRow, type WeaponKind } from '@/utils/startingGear';
+import { listEntry } from '@/utils/proficiencies';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
@@ -378,7 +379,7 @@ export function withClassFields<T extends LibraryClass & { description: string |
 }
 
 /** "Light armor, medium armor, shields" as entries. */
-const entries = (text: string | undefined) => (text ?? '').split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+const entries = (text: string | undefined) => (text ?? '').split(',').map(listEntry).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
 
 export interface BuildContext {
   species?: SpeciesRow;
