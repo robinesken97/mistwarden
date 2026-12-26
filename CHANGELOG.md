@@ -16,6 +16,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed
 
 - The symbol of a smite spell covered the Spells list of the library.
+- A browser that had kept the old browser icon (the dark square) now loads the new one: the icon links have a new address.
 - Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, readable field names when saving over newer changes, and a symbol of its own for Truesight and True Seeing.
 
 ## [2.0.0] - 2026-12-27
