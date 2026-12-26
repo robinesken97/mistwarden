@@ -1010,7 +1010,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <RestWindow
           kind={rest}
           // A short rest leaves hit points to the Hit Dice.
-          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length ? '' : ' Nothing on the sheet changes.'}${restedAgo === null ? '' : ` One long rest in 24 hours: ${longRestSince(restedAgo)}. Fine if your DM allows it.`}`}
+          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length || restSlots.length ? '' : ' Nothing on the sheet changes.'}${restedAgo === null ? '' : ` One long rest in 24 hours: ${longRestSince(restedAgo)}. Fine if your DM allows it.`}`}
           rows={restRows(preview.before, preview.after, rest, restForm)}
           notes={restNotes(preview.lines)}
           sheet={preview.before}
