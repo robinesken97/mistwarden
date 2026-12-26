@@ -136,11 +136,14 @@ function TurnedForm({ token, turned, onOwnPage, onPage }: { token: Token; turned
 export default function CreatureSheet({ token, statBlock: current, gameSystem, onRoll, buttons, square, onApply, grip }: Props) {
   const [tab, setTab] = useState<Tab>('block');
   // A creature a spell turned: its own block is a view beside the form's, to read (the GM alone is sent what it was).
-  const [ownPage, setOwnPage] = useState(false);
+  const [ownPage, setOwnPage] = useState<string | null>(null);
   const turned = token.turned;
-  const onOwnPage = !!turned?.was.statBlock && ownPage;
+  const onOwnPage = !!turned?.was.statBlock && ownPage === turned.effectId;
   const statBlock = (onOwnPage && turned.was.statBlock) || current;
-  const shownToken = onOwnPage ? { ...token, ...turned.was, statBlock } : token;
+  // Temporary hit points stay with the creature in either block.
+  const shownToken = onOwnPage ? { ...token, ...turned.was, statBlock, hp: turned.was.hp && { ...turned.was.hp, temp: token.hp?.temp ?? turned.was.hp.temp } } : token;
+  /** Only the block it has now is rolled from. */
+  const pressed = <T,>(props: T): T | undefined => (onOwnPage ? undefined : props);
   const counted = useCreatureParts(token, gameSystem);
   // What is counted belongs to the creature as it is now.
   const creature = onOwnPage ? undefined : counted;
@@ -160,7 +163,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
   const rolled = combatant?.initiative;
   facts.push({
     id: 'init', figure: rolled ?? shown(formatModifier(bonus)), word: facts.length > 2 ? 'Init.' : 'Initiative', icon: <Zap className={ICON} aria-hidden="true" />,
-    buttonProps: { onClick: () => onRoll(`1d20${formatModifier(bonus)}`, 'Initiative') },
+    buttonProps: pressed({ onClick: () => onRoll(`1d20${formatModifier(bonus)}`, 'Initiative') }),
   });
 
   const scores = statBlock.abilities;
@@ -168,18 +171,18 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
     const modifier = formatModifier(abilityModifier(scores[key] ?? 10));
     return {
       ability: ABILITY_OF[key], modifier: shown(modifier), score: scores[key] ?? 10,
-      buttonProps: { 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) },
+      buttonProps: pressed({ 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) }),
     };
   });
   const saves = scores && rolledRows(statBlock, 'saves').map((row) => {
     const figure = formatModifier(row.bonus);
     return {
       ability: ABILITY_OF[row.ability!], bonus: shown(figure), proficient: row.level !== 'none',
-      buttonProps: {
+      buttonProps: pressed({
         'aria-label': `${row.key.toUpperCase()} save ${figure}`, title: undefined,
         'data-roll-parts': workingsAttribute(proficiencyWorkings(statBlock, 'saves', row)),
         onClick: () => onRoll(`1d20${figure}`, `${ABILITY_LABELS[row.ability!]} Saving Throw`),
-      },
+      }),
     };
   });
 
@@ -208,7 +211,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
           leading={<TokenSymbolAvatar token={shownToken} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>:empty]:size-5!" />}
           buttons={buttons}
         />
-        {turned && <TurnedForm token={token} turned={turned} onOwnPage={onOwnPage} onPage={setOwnPage} />}
+        {turned && <TurnedForm token={token} turned={turned} onOwnPage={onOwnPage} onPage={(own) => setOwnPage(own ? turned.effectId : null)} />}
         {max != null && (
           <HeadHitPoints
             current={hp?.current ?? max}
@@ -232,7 +235,7 @@ export default function CreatureSheet({ token, statBlock: current, gameSystem, o
           <BlockTab statBlock={statBlock} creature={creature} onRoll={onOwnPage ? undefined : onRoll} aim={onOwnPage ? null : aim}
             spells={!!(creature?.casting.length || creature?.unread) && <SpellGroups tokenId={token.id} statBlock={statBlock} creature={creature} onRoll={onRoll} />}
             // As the character sheet: buttons in a fight, else the one line to read.
-            standard={combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
+            standard={!onOwnPage && combatant && socket ? <TurnActions characterId={token.characterId ?? ''} combatant={combatant} socket={socket} /> : <StandardActionParts />} />
         )}
         {tab === 'info' && <InfoTab token={shownToken} statBlock={statBlock} />}
         {tab === 'effects' && (

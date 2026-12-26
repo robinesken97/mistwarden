@@ -278,15 +278,21 @@ describe('a creature a spell has turned', () => {
   it('has the switch and the state line, and shows its own block to read', () => {
     useGameStore.setState({ effects: [{ id: 'fx', targetTokenId: 'mage', remainingRounds: 180, pending: false, concentration: true,
       effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true } }] as never });
-    const card = open({ statBlock: snake as never, hp: { current: 2, max: 2, temp: 0 }, turned });
+    fight(17);
+    const card = open({ statBlock: snake as never, hp: { current: 2, max: 2, temp: 4 }, turned });
     expect(card).toHaveTextContent('Polymorph, 18 min left. Ends when the beast has 0 hit points, after 1 hour or with the caster\'s concentration.');
     const pages = within(within(card).getByRole('group', { name: 'Which sheet' }));
     expect(pages.getByRole('button', { name: /Poisonous Snake/ })).toHaveAttribute('aria-pressed', 'true');
     expect(card).not.toHaveTextContent('CR 14');
     // The fixed piercing damage has its own button beside the poison die.
     expect(within(card).getByRole('button', { name: 'Damage 1' }).querySelector('svg')).not.toBeNull();
+    const rolls = () => within(card).queryAllByRole('button', { name: /Init|^Strength|save|Dash/ }).length;
+    expect(rolls()).toBeGreaterThan(8);
     fireEvent.click(pages.getByRole('button', { name: /Mage/ }));
     expect(card).toHaveTextContent('CR 14');
+    // To read: nothing is rolled or spent from a block it does not have now, and its temporary hit points are today's.
+    expect(rolls()).toBe(0);
+    expect(card).toHaveTextContent(/99\s*\+4\s*\/\s*99/);
     useGameStore.setState({ effects: [] });
   });
 });
