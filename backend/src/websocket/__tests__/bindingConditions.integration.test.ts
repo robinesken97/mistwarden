@@ -25,6 +25,7 @@ import { changeCharacterHitPoints } from '../handlers/characters';
 import { getSocketInstance } from '../utils';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { clearContests, incapacitatedRefusal } from '../../services/turnEconomy';
+import { openProposals } from '../../services/deathSaveProposals';
 
 jest.setTimeout(40000);
 
@@ -179,8 +180,9 @@ describe('a character at 0 hit points', () => {
     }],
     ['a natural 20 accepted from its proposal', async () => { await automation({ effects: 'auto', deathSaves: 'suggest' }); await damage(cleric, 20); }, async () => {
       player.emit('deathSave.roll', { characterId: cleric, result: 20 });
-      await until('the proposal', async () => (await prisma.deathSaveProposal.count({ where: { characterId: cleric } })) > 0);
-      const { id } = await prisma.deathSaveProposal.findFirstOrThrow({ where: { characterId: cleric } });
+      // Open once the d20 is in it: the row is there before, held for the roll.
+      await until('the proposal', async () => (await openProposals(campaignId, cleric)).length > 0);
+      const [{ id }] = await openProposals(campaignId, cleric);
       player.emit('deathSave.accept', { characterId: cleric, proposalId: id });
       await until('1 hit point', async () => (await stored()).hp.current === 1);
       await quiet();
