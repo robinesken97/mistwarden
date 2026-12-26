@@ -115,7 +115,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
   const roll = () => (realDice ? void byHand() : onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility }));
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
-    : prompt.action ? <><What>{prompt.action}</What> asks for a <What>saving throw</What></>
+    : prompt.action ? <><What>{actionWords(prompt.action)}</What> asks for a <What>saving throw</What></>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
       : prompt.spell ? <>{cast} strikes you</> : <>You are asked for a <What>saving throw</What></>;
   return (
@@ -159,8 +159,11 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
 
 // ---- the GM's cards ----
 
+/** A creature action as the cards call it: without its stat block's note on recharge, uses or cost. */
+const actionWords = (name: string) => name.replace(/\s*\((?=[^)]*(?:Recharge|\/\s*Day|\bCosts?\b))[^)]*\)/gi, '').trim();
+
 /** What the GM's cards call an event: its spell or creature action, else what it is. */
-export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? event.action?.name ?? eventWord(event);
+export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? (event.action ? actionWords(event.action.name) : eventWord(event));
 const eventIcon = (event: CombatEventSent) => (event.spell ? WandSparkles : event.against?.kind === 'ac' ? Sword : Dices);
 
 /** Who does what, with the DC once (Robin 18.12., 05: no row repeats it). An attack's Armor Class stands in the note. */
@@ -169,7 +172,7 @@ function EventLead({ event }: { event: CombatEventSent }) {
   const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
   const save = against?.kind === 'dc';
   const words = event.spell ? <>{who}{who && ' casts '}{WAND}<What>{event.spell.name}</What></>
-    : save && event.action ? <><What>{event.action.name}</What> asks for a <What>saving throw</What></>
+    : save && event.action ? <><What>{actionWords(event.action.name)}</What> asks for a <What>saving throw</What></>
       : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
       : event.kind === 'heal' ? <>{who ? <>{who} heals </> : 'Healing for '}<What>{listed(event.targets.map((t) => gmName(t.creature)))}</What></>
       : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>{weapon && <>{' with '}<What>{weapon.name}</What></>}</>;
