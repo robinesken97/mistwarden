@@ -15,7 +15,7 @@ import { Dices, X } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
-import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL, AFTER_MODE, ROLL_ROWS, rollRow } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, usePickerScroll, AFTER_MODE, ROLL_ROWS, rollRow } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -95,6 +95,7 @@ export default function NpcRollPicker({
 }: NpcRollPickerProps) {
   const compact = useCompactLayout();
   const pickerRef = useRef<HTMLDivElement>(null);
+  const picker = usePickerScroll();
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   const [mode, setMode] = useState<RollMode>('normal');
@@ -182,7 +183,7 @@ export default function NpcRollPicker({
       )}
 
       {/* Content */}
-      <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain', hasAdvantage && AFTER_MODE)}>
+      <div ref={picker.ref} className={cn(picker.className, compact && 'overscroll-contain', hasAdvantage && AFTER_MODE)}>
         {!hasAnyRolls && (
           <div className="px-4 py-4 text-sm text-ink-muted text-center">
             No stat block on this token.

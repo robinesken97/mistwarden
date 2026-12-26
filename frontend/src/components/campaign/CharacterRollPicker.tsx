@@ -52,7 +52,7 @@ import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks, useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
-import CustomRollFooter, { MODE_SELECT, PICKER_SCROLL, AFTER_MODE, ROLL_ROWS, rollRow } from './CustomRollFooter';
+import CustomRollFooter, { MODE_SELECT, usePickerScroll, AFTER_MODE, ROLL_ROWS, rollRow } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -278,6 +278,7 @@ export default function CharacterRollPicker({
 
   // The character's conditions, its tokens' too, and the campaign's rules on them (rollModes.ts).
   const campaign = useOptionalCampaign()?.campaign;
+  const picker = usePickerScroll();
   const tokenConditions = useTokenConditions(character?.id);
   const rulesMode = character?.gameSystem === 'FIFTH_EDITION' ? conditionsOnRollsMode(campaign?.automation) : 'manual';
   const rulesChoice = rulesMode === 'auto';
@@ -374,7 +375,7 @@ export default function CharacterRollPicker({
       )}
 
       {/* Content */}
-      <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain', hasAdvantage && AFTER_MODE)}>
+      <div ref={picker.ref} className={cn(picker.className, compact && 'overscroll-contain', hasAdvantage && AFTER_MODE)}>
         {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
         {rulesCount && !loading && (frightened || attacks || sunlight) && (

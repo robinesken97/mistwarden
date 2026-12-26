@@ -1,4 +1,6 @@
 import { useState, KeyboardEvent } from 'react';
+import { cn } from '@/utils/cn';
+import { useScrollMore } from '@/components/ui/ScrollCue';
 import { Plus } from 'lucide-react';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import Button from '@/components/ui/Button';
@@ -30,8 +32,17 @@ export const ROLL_ROWS = '[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:befor
 
 /** Under the Roll mode select, whose 44 px leave their own air: the first group head stands 28 px of ink under its words. */
 export const AFTER_MODE = '[&>:first-child]:[--sub-above:1.125rem] [&>:first-child>:not(:first-child)]:[--sub-above:0rem]';
-/** The sections over the footer, cut by its line: no fade, which left a half-faded row between two lines. */
+/** The sections over the footer. */
 export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4';
+
+/**
+ * The list's ref and classes: it fades out at the footer's line while there is more to scroll, and not at its end.
+ * The 16 px of air under the last row are no more to show.
+ */
+export function usePickerScroll() {
+  const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 16);
+  return { ref, className: cn(PICKER_SCROLL, (more === 'end' || more === 'both') && '[mask-image:linear-gradient(#000_calc(100%_-_2rem),transparent)]') };
+}
 
 /**
  * A free-form roll, pinned below whatever list a picker is showing.
