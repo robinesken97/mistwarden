@@ -57,6 +57,10 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { attackReach, statTerms } from '@/utils/rules/effects';
 import { carriedFlask, type DerivedAttack } from '@/utils/rules/effects/attacks';
 import { bonusActions } from '@/utils/bonusMoves';
+import { useCharacterChoices } from '@/hooks/useCharacterChoices';
+import { choiceDisc } from '@/components/campaign/OptionIcon';
+import { readImbued } from '@/utils/rules/effects/imbue';
+import { apiErrorText } from '@/utils/errors';
 import { isNet } from '@/utils/rules/worldRules';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -73,12 +77,13 @@ import { useTabFoot } from '../SheetFrame';
 import type { TabProps } from '../types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { useToast } from '@/contexts/ToastContext';
+import { useOptionalToast, useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import { CampaignRole, type Campaign } from '@/types';
 import type { CurseRef, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { GearPanel, useTableItems } from './gear';
+import { GearPanel, sentence, useTableItems } from './gear';
+import ImbueWindow from './ImbueWindow';
 import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
 import { armorClassOf, attackNamed, chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponFacts, type GroupId, type Spot } from './model';
@@ -113,6 +118,13 @@ function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
   return metaNodes(parts).map((node, i) => (row.heals && parts[i].text === row.useRoll
     ? <span className="whitespace-nowrap">{node}<Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></span>
     : node));
+}
+
+/** The option a feature put into the item (imbue.ts), with its symbol, first on the second line. */
+function imbuedPart(row: InventoryItem): ReactNode[] {
+  const held = readImbued(row);
+  if (!held) return [];
+  return [<span key="imbued" className="whitespace-nowrap"><SymbolGlyph src={choiceDisc(/^class:([^:]+):/.exec(held.feature)?.[1], held.feature, held.option).src} className="mr-1.5 inline-block size-4.5 align-middle" />{held.name}</span>];
 }
 
 /** An item's charges as the sketch's dots, the ones left first: pressed, a dot spends it and those after it, or gives it back. */
@@ -230,12 +242,17 @@ interface TableKit {
 }
 
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
+  const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
   const showWeight = props.trackEncumbrance ?? true;
   const previewing = useTableChrome((s) => s.playerPreview);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
   const standardActions = useOptionalCampaign()?.campaign?.automation?.standardActions ?? 'suggest';
   const fastHands = !!combatant && !core.form && bonusActions(data).some((a) => a.does.includes('useObject'));
+  const choices = useCharacterChoices(props.character.id, props.character.updatedAt, props.onChoicesChanged);
+  const [imbuing, setImbuing] = useState<{ index: number; name: string } | null>(null);
+  /** The choices whose picks go into items. */
+  const givers = (choices?.list ?? []).filter((c) => c.imbue && c.picked.length > 0);
   const areaCampaign = useContext(SpellAreaCampaign);
   const sources = useLibrarySources(campaignId);
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does. `was` is the row as it
@@ -656,7 +673,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
-        parts={partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))}
+        parts={[...imbuedPart(row), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
         dim={core.onOwnPage && group !== 'carried'}
         trailing={trailing || undefined}
         open={open}
@@ -687,12 +704,26 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return acts;
   };
 
+  /** A change to the option in an item, said when it is done or refused. */
+  const run = (work: Promise<unknown>, said: string) => void work.then(() => toast?.(said, 'success'), (error: unknown) => toast?.(sentence(apiErrorText(error) ?? 'It could not be saved.'), 'error'));
+  /** The option in an item (artificer infusions and the like): put in, or taken out again. */
+  const imbueActsOf = (index: number): MenuItem[] => {
+    const { name } = inventory[index];
+    const held = readImbued(inventory[index]);
+    const off = { disabled: previewing, ...(previewing && { note: PREVIEW_OFF }) };
+    return [
+      ...(givers.length > 0 ? [{ id: 'imbue', kind: 'command' as const, label: 'Put an option in', ...off, run: () => setImbuing({ index, name }) }] : []),
+      ...(held && choices ? [{ id: 'imbue-out', kind: 'command' as const, label: `Take ${held.name} out`, ...off, run: () => run(choices.imbue({ feature: held.feature, option: held.option }), `${held.name} is out of ${itemDisplayName(name)}.`) }] : []),
+    ];
+  };
+
   const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
   const menuRow = menuList.rows[menuIndex];
   // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
   const menuActs = menu && menuRow && inventory[menuIndex]?.name === menuRow.name ? [
     ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
     ...bonusActsOf(menuIndex),
+    ...imbueActsOf(menuIndex),
     ...menuActsOf(menuIndex),
   ] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
@@ -706,6 +737,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   /** The library's picker, the window over one row and the question before a row goes. */
   const windows = (): ReactNode => (
     <>
+      {choices && imbuing && inventory[imbuing.index]?.name === imbuing.name && (
+        <ImbueWindow choices={givers} item={itemDisplayName(imbuing.name)} onClose={() => setImbuing(null)}
+          onPick={(feature, option) => run(choices.imbue({ feature, option, item: { index: imbuing.index, name: imbuing.name } }), `Put into ${itemDisplayName(imbuing.name)}.`)} />
+      )}
       {menu && menuRow && (
         <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${itemDisplayName(menuRow.name)}`} sheetTitle={itemDisplayName(menuRow.name)} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
       )}

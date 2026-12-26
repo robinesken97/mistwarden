@@ -131,7 +131,7 @@ function Section({ id }: { id: string }) {
   const [server] = useState(() => choiceServer(sample(id)));
   const [sheet, setSheet] = useState(server.sheet());
   const [list, setList] = useState(server.list());
-  const choices: SheetChoices = { list, change: async (c) => { const r = server.change(c); setSheet(r.sheet); setList(server.list()); return r.choice; } };
+  const choices: SheetChoices = { list, change: async (c) => { const r = server.change(c); setSheet(r.sheet); setList(server.list()); return r.choice; }, imbue: async () => undefined };
   const data = sheet as unknown as FifthEditionCharacterData;
   return withClient(<FeaturesSection groups={groupFeatures(data, collectSheetFeatures(data), undefined)} campaignId={null} foretoldValues={[]} choices={choices} />);
 }
