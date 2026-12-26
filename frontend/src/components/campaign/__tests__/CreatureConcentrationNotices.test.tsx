@@ -59,6 +59,16 @@ describe('a creature that owes a save', () => {
     expect(sent()).toEqual([]);
   });
 
+  it('drops the card of an old concentration once the same spell is cast anew', () => {
+    put({ spell: 'Bless', startedAt: 'a' });
+    result();
+    expect(screen.getByRole('button', { name: 'End concentration' })).toBeInTheDocument();
+    put({ spell: 'Bless', startedAt: 'b' });
+    expect(card()).toBeNull();
+    put();
+    expect(card()).toBeNull();
+  });
+
   it('takes no notice of a character\'s result', () => {
     result({ tokenId: undefined, characterId: 'c1' });
     expect(card()).toBeNull();

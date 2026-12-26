@@ -23,18 +23,26 @@ export default function CreatureConcentrationNotices() {
   const mode = concentrationMode(useOptionalCampaign()?.campaign?.automation as Parameters<typeof concentrationMode>[0]);
   const tokens = useGameStore((s) => s.tokens);
   const mapId = useGameStore((s) => s.tokensMapId);
-  /** The last save's result of each creature, until it is closed. */
-  const [results, setResults] = useState<Record<string, ConcentrationCheck>>({});
+  /** The last save's result of each creature, until it is closed or it concentrates anew. `of`: when the one it was for began. */
+  const [results, setResults] = useState<Record<string, ConcentrationCheck & { of?: string }>>({});
 
   useEffect(() => {
     const said = (event: ConcentrationResultEvent | CreatureConcentrationResultEvent) => {
       if (event.characterId !== undefined) return;
       const { tokenId, spell, dc, damage, total, passed } = event;
-      setResults((now) => ({ ...now, [tokenId]: { spell, dc, damage, result: { total, passed } } }));
+      const of = useGameStore.getState().tokens[tokenId]?.creatureState?.concentration?.startedAt;
+      setResults((now) => ({ ...now, [tokenId]: { spell, dc, damage, result: { total, passed }, of } }));
     };
     socket.on('concentration.result', said);
     return () => { socket.off('concentration.result', said); };
   }, [socket]);
+
+  // A result whose End would end a later spell goes for good.
+  const stale = Object.keys(results).filter((id) => {
+    const held = tokens[id]?.creatureState?.concentration;
+    return held && held.startedAt !== results[id].of;
+  });
+  if (stale.length > 0) setResults((now) => Object.fromEntries(Object.entries(now).filter(([id]) => !stale.includes(id))));
 
   if (!mapId) return null;
   return (
