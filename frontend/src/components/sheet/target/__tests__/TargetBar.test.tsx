@@ -22,6 +22,7 @@ import { sheetCore } from '../../model/core';
 import Attacks from '../../tab-sheet/Attacks';
 import type { TabProps } from '../../types';
 import TargetBar from '../TargetBar';
+import WholeSheet from '../../Sheet';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
@@ -171,6 +172,19 @@ describe('the bar at the sheet\'s foot', () => {
     await act(async () => useGameStore.getState().selectToken('orc'));
     expect(socket.requestCombat).not.toHaveBeenCalled();
     expect(useTargets.getState().choice).not.toBeNull();
+  });
+
+  it('Fast Hands: a flask thrown from its row\'s menu is sent as the bonus action', async () => {
+    const thief = { ...paladin, classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: "Alchemist's fire (flask)", quantity: 2 }], featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] } as unknown as FifthEditionCharacterData;
+    useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 'pc', turnId: 'r1', combatants: [{ tokenId: 'pc', mapId: 'm', name: 'Aldric', characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0 } }] } as never });
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><ToastProvider><WholeSheet character={character(thief, { campaignId: 'k1' })} live={{ pickEquipment: vi.fn(), ammoCharges: 'auto', changeItem: vi.fn(), removeItem: vi.fn(), addItems: vi.fn(), setItemQuantity: vi.fn(), changeCoins: vi.fn() } as unknown as SheetLive} onRoll={roll.damage} /></ToastProvider></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    await userEvent.click(screen.getAllByRole('button', { name: "Alchemist's fire (flask)" })[0]);
+    await userEvent.click(button("More for Alchemist's fire (flask)"));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Throw as a bonus action' }));
+    await act(async () => pressTarget('orc'));
+    expect(asked()).toMatchObject({ kind: 'attack', targetTokenId: 'orc', bonus: 'feature' });
   });
 
   it('Flurry of Blows: the unarmed strike as the bonus action, 1 ki for its two strikes; none left says so', async () => {

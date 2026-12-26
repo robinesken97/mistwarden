@@ -56,6 +56,7 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { attackReach, statTerms } from '@/utils/rules/effects';
 import { carriedFlask, type DerivedAttack } from '@/utils/rules/effects/attacks';
+import { bonusActions } from '@/utils/bonusMoves';
 import { isNet } from '@/utils/rules/worldRules';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -232,6 +233,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const campaignId = props.character.campaignId ?? null;
   const showWeight = props.trackEncumbrance ?? true;
   const previewing = useTableChrome((s) => s.playerPreview);
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
+  const standardActions = useOptionalCampaign()?.campaign?.automation?.standardActions ?? 'suggest';
+  const fastHands = !!combatant && !core.form && bonusActions(data).some((a) => a.does.includes('useObject'));
   const areaCampaign = useContext(SpellAreaCampaign);
   const sources = useLibrarySources(campaignId);
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does. `was` is the row as it
@@ -241,7 +245,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [askingPlace, setAskingPlace] = useState<{ index: number; spot: Spot } | null>(null);
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
-  const [askingGear, setAskingGear] = useState<{ index: number; was: string } | null>(null);
+  const [askingGear, setAskingGear] = useState<{ index: number; was: string; /** Put on as the bonus action (Fast Hands). */ bonus?: true } | null>(null);
   const placeBar = useRef<HTMLDivElement>(null);
   const dm = kit?.isDm ? kit : undefined;
   const [identifying, setIdentifying] = useState<{ entry: ItemSecretEntry; row: RowRef | null } | null>(null);
@@ -295,12 +299,12 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (core.form || !(carriedFlask(data, name)?.index === index || (equipped && isNet(name)))) return undefined;
     return sheetDerivedAttacks(data, linked.map((l) => l ?? null), { applied: core.mods.applied }).find((a) => a.derivedFrom.inventoryIndex === index);
   };
-  const throwIt = (index: number, thrown: DerivedAttack, today: () => void) => {
+  const throwIt = (index: number, thrown: DerivedAttack, today: () => void, bonus?: true) => {
     const { name } = inventory[index];
     if (!aim) return today();
     aim({ key: `item:${index}`, name, symbol: <SymbolGlyph src={carriedGlyph(inventory[index], linked[index] ?? null)} /> }, attackReach(thrown), () => ({
       attack: { name: thrown.name, attackBonus: thrown.attackBonus, range: thrown.range ?? undefined, riders: [], properties: thrown.properties, ability: thrown.ability, ...(thrown.damageRoll && { damageRoll: thrown.damageRoll, damageType: thrown.damageType ?? undefined }) },
-      once: [], hit: () => {},
+      once: [], hit: () => {}, ...(bonus && { turn: { bonus: 'feature' as const } }),
     }), today);
   };
   const proficiencies = readProficiencyGroups(data);
@@ -558,7 +562,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       gearAsk && (
         <GearPanel key="ask-gear" row={row} inventory={inventory} character={props.character} busy={kit.gear.busy} own={kit.own} suggest={chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask'}
           onBack={() => { answered(name); setAskingGear(null); }}
-          onUse={(how, onWhom) => void kit.gear.use(index, name, how, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
+          onUse={(how, onWhom) => void kit.gear.use(index, name, { ...how, ...(askingGear.bonus && { slot: 'bonus' as const }) }, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
       ),
       // Over the quantity's tap area, which reaches up to it on touch.
       buttons.length > 0 && !usesAsk && !gearAsk && <div key="buttons" className="relative z-10 flex flex-wrap gap-2">{buttons}</div>,
@@ -667,11 +671,28 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     );
   };
 
+  /** Fast Hands (SRD 5.1): the same use as the bonus action, before the action is gone (after that the server moves it there by itself). */
+  const bonusActsOf = (index: number): MenuItem[] => {
+    if (!fastHands || !combatant) return [];
+    const { name, quantity = 1 } = inventory[index];
+    const spent = !!combatant.economy?.bonus && standardActions !== 'manual';
+    const off = { disabled: spent || previewing, ...((spent || previewing) && { note: previewing ? PREVIEW_OFF : 'The bonus action is used this turn.' }) };
+    const acts: MenuItem[] = [];
+    if (kit && quantity >= 1 && usedGearOf(inventory[index]) === 'basicPoison') acts.push({ id: 'coat-bonus', kind: 'command', label: 'Coat as a bonus action', ...off, run: () => {
+      setAskingGear({ index, was: JSON.stringify(inventory[index]), bonus: true });
+      if (openRow.key !== menu!.key) openRow.toggle(menu!.key);
+    } });
+    const thrown = place && onAttack && carriedFlask(data, name)?.index === index ? thrownOf(index) : undefined;
+    if (thrown) acts.push({ id: 'throw-bonus', kind: 'command', label: 'Throw as a bonus action', ...off, run: () => throwIt(index, thrown, () => onAttack!(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name)), true) });
+    return acts;
+  };
+
   const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
   const menuRow = menuList.rows[menuIndex];
   // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
   const menuActs = menu && menuRow && inventory[menuIndex]?.name === menuRow.name ? [
     ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
+    ...bonusActsOf(menuIndex),
     ...menuActsOf(menuIndex),
   ] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
