@@ -44,7 +44,8 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
+import { INCAPACITATED } from '../utils/rules/effects/states';
+import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionShieldBonus, fifthEditionSpellSaveDC, formatModifier, rollModeFor, rollModeInSituation, ruledTerms, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
@@ -548,8 +549,12 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const form = inForm ? await formViewOf(sheet) : null;
     if (inForm && !form) return null;
     const worked = form ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)! : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods);
+    const helpless = (Array.isArray(sheet?.conditions) ? sheet.conditions : []).some((c) => typeof c === 'string' && INCAPACITATED.includes(c.trim().toLowerCase()))
+      || mods.some(({ modifier: m }) => m.kind === 'condition' && INCAPACITATED.includes(m.condition));
+    const shielding = ability === 'dex' && tags.onlyTarget && !inForm && !helpless ? mods.find(({ modifier: m }) => m.kind === 'shieldSave') : undefined;
+    const shield = shielding ? fifthEditionShieldBonus(sheet) : 0;
     return {
-      bonus: 'value' in worked ? worked.value : worked.total, terms: [...worked.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
+      bonus: ('value' in worked ? worked.value : worked.total) + shield, terms: [...worked.terms, ...(shield ? [{ label: shielding!.source.name, amount: shield, kind: 'ac' as const }] : []), ...diceTerms], dice: rollDiceExpression(diceTerms), mode, traits: byTrait.map((r) => r.label), characterName: character.name, characterId: character.id,
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }

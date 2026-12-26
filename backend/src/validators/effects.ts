@@ -142,7 +142,7 @@ const stateKey = z.string().regex(STATE_KEY, 'A state key is a lower case letter
 const when = z.array(z.string().refine((tag) => ([...SHEET_TAGS, ...CONTEXT_TAGS] as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'Not a condition a modifier can wait for' })).min(1).max(3);
 /** The `when` of a modifier that can wait for states alone: no reader asks it anything else. */
 const stateWhen = z.array(z.string().refine(isStateWhen, { message: 'This modifier can only wait for a state (state:<key>)' })).min(1).max(3).optional();
-/** The `when` of a resistance: states, or what the sheet itself says (rules/effects/evaluate.ts settles both). */
+/** The `when` of a resistance or a bonus attack: states, or what the sheet itself says (rules/effects/evaluate.ts settles both). */
 const sheetOrStateWhen = z.array(z.string().refine((tag) => (SHEET_TAGS as readonly string[]).includes(tag) || isStateWhen(tag), { message: 'This modifier can only wait for the sheet or a state (state:<key>)' })).min(1).max(3).optional();
 const rollSelector = z.object({ kind: z.enum(ROLL_SELECTOR_KINDS), ability: abilityKey.optional(), skill: shortText.max(40).optional() });
 
@@ -350,7 +350,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
   z.object({ kind: z.literal('attackIgnore'), on: z.enum([...ATTACK_ONS, 'spell']), ignore: z.enum(ATTACK_IGNORES) }).strict(),
   // A bonus action attack, shove or grapple opened by something done this turn, and Dash, Disengage or Hide as a bonus action: effects/bonusAttacks.ts.
-  z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook }).strict(),
+  z.object({ kind: z.literal('bonusAttack'), hook: bonusAttackHook, when: sheetOrStateWhen }).strict(),
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length) }).strict(),
   // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
   z.object({ kind: z.literal('zeroHpSave'), ability: abilityKey, dc: whole(1, 30), dcStep: whole(1, 10).optional(), when: stateWhen }).strict(),
@@ -359,6 +359,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
+  z.object({ kind: z.literal('shieldSave') }).strict(),
   z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), when: stateWhen }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({

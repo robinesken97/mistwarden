@@ -1854,6 +1854,12 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
   if (atOnce || !(await openSavedWindow(io, campaignId, event))) await settle(io, campaignId, event);
 }
 
+/** What the event's save is against, for this creature; `tell`: the GMs are told what its player may not know (casterTags). */
+const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token, tell: boolean): Promise<SaveTags> => ({
+  ...(await eventSaveTags(event)),
+  ...(event.targets.length === 1 && !event.area && !(event.spell && (await spellRowOf(campaignId, { name: event.spell.name, ...(event.spell.id && { id: event.spell.id }) }))?.area) && { onlyTarget: true }),
+  ...(event.spell && (await casterTags(campaignId, event, token, tell))),
+});
 const eventSaveTags = async (event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
 
 /** Roll one target's save (the server, or its player as `asked` says) and fill its outcome and damage. */
@@ -1861,7 +1867,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
-  const tags = { ...(await eventSaveTags(event)), ...(event.spell && (await casterTags(campaignId, event, token))) };
+  const tags = await saveTagsFor(campaignId, event, token, true);
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
   const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;
@@ -1893,7 +1899,7 @@ const CASTER_TAGS = ['vsFiendUndeadSpell', 'vsSpellWithin5ft'] as const;
  * on the creature waits for it. A type is the DM's to know: where it is not known, or the creature's player is not sent the
  * caster, the DM alone is told.
  */
-async function casterTags(campaignId: string, event: CombatEvent, token: Token): Promise<SaveTags> {
+async function casterTags(campaignId: string, event: CombatEvent, token: Token, tell: boolean): Promise<SaveTags> {
   const sheet = (await sheetOf(campaignId, token))?.data;
   const mods = collectModifiers({ sheet, applied: (await heldOn(campaignId, token)).map((h) => h.effect), mind: formOf(sheet)?.mind });
   const waiting = CASTER_TAGS.flatMap((tag) => {
@@ -1911,8 +1917,8 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token):
     const unsure = tag === 'vsFiendUndeadSpell' && type === null;
     if (tag === 'vsFiendUndeadSpell' ? type !== null && type !== 'fiend' && type !== 'undead'
       : tokenDistanceFt(caster, token, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }) > 5) continue;
-    if (!unsure && (known || event.secret)) tags[tag] = true;
-    else await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has advantage on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
+    if (!unsure && (known || (tell && event.secret))) tags[tag] = true;
+    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has advantage on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   }
   return tags;
 }
@@ -1958,7 +1964,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   // Real dice: the d20 as rollSave would make it for its player, nothing only the GMs know of. Only a sheet has that switch.
   const d20: NonNullable<CombatSavePrompt['d20']> = {};
   if (token.characterId) {
-    const tags = await eventSaveTags(event);
+    const tags = await saveTagsFor(campaignId, event, token, false);
     const more = target.disadvantage ? [{ label: target.disadvantage, effect: 'dis' as const }] : [];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
       const ruled = d20Ruling((await saveRoller(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, ability, more, false, tags))?.mode);

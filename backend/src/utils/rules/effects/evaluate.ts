@@ -33,6 +33,7 @@ import { type FeatureCost,
   type ExhaustionRule,
   type RollModeReason,
   handsFilled,
+  isInEachHand,
 } from '../fifthEdition';
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
@@ -271,12 +272,13 @@ const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
   return applied.filter((e) => !(down && endsUnconscious(e)));
 };
 
-/** The modifiers without the resistances whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts) ask none. */
-function settledResists(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
+/** The modifiers without the resistances and bonus attacks whose sheet tags do not hold on `data`; one whose tags hold goes on without them, as its readers (res.ts, bonusAttacks.ts) ask none. */
+function settledWhens(mods: readonly SourcedModifier[], data: unknown): SourcedModifier[] {
   let tags: Record<SheetTag, boolean> | undefined;
   return mods.flatMap((sourced) => {
-    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.when) return [sourced];
-    const { when, ...modifier } = sourced.modifier;
+    const m = sourced.modifier;
+    if ((m.kind !== 'resist' && m.kind !== 'bonusAttack') || !m.when) return [sourced];
+    const { when, ...modifier } = m;
     tags ??= sheetTags(data);
     return holds(when, tags) ? [{ ...sourced, modifier }] : [];
   });
@@ -323,7 +325,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
   const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
-  return settledHearing(settledPicks(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), entries), data);
+  return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), entries), data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
@@ -378,8 +380,8 @@ export function defendedNpcHit(
 export const sheetModifiers = (data: unknown): SourcedModifier[] => collectModifiers({ sheet: data });
 
 /**
- * The sheet tags that hold on this sheet: no body armor, no heavy armor, no shield, body armor worn, and one
- * melee weapon in use and no other weapon. A weapon is a row in use that the SRD weapon table names.
+ * The sheet tags that hold on this sheet: body armor and a shield worn or not, one
+ * melee weapon in use and no other weapon, and one in each hand. A weapon is a row in use that the SRD weapon table names.
  */
 // shortcut: a library weapon the SRD table does not name is not counted for `oneMeleeWeaponOnly`; pass the library links here once sheetTags takes them.
 export function sheetTags(data: unknown): Record<SheetTag, boolean> {
@@ -387,11 +389,15 @@ export function sheetTags(data: unknown): Record<SheetTag, boolean> {
   const weapons = rowsInUse(data).flatMap((row) => {
     const stats = rowWeaponStats(row) ?? (typeof row.name === 'string' && typeof row.kind !== 'string' ? srdWeaponByName(row.name) : undefined);
     // The Two-handed switch (`hands`) wins over the property: a versatile weapon held in both hands is no Dueling weapon, nor is one of the row in each hand.
-    return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')) }] : [];
+    return stats ? [{ ranged: stats.ranged, twoHands: handsFilled(row) === 2 || (row.hands !== 1 && stats.properties.includes('two-handed')), each: isInEachHand(row) }] : [];
   });
   const oneMeleeWeaponOnly = weapons.length === 1 && !weapons[0].ranged && !weapons[0].twoHands;
   const hears = !(Array.isArray(rec(data).conditions) && (rec(data).conditions as unknown[]).some(isDeafened));
-  return { hears, noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly };
+  const meleeWeaponEachHand = weapons.filter((w) => !w.ranged && !w.twoHands).length === 2 || weapons.some((w) => !w.ranged && w.each);
+  return {
+    hears, noBodyArmor: body === null, noHeavyArmor: body !== 'heavy', noShield: !shield, wearingArmor: body !== null, oneMeleeWeaponOnly,
+    holdingShield: shield, wearingHeavyArmor: body === 'heavy', meleeWeaponEachHand,
+  };
 }
 
 const isDeafened = (c: unknown): boolean => typeof c === 'string' && c.trim().toLowerCase() === 'deafened';
@@ -561,6 +567,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
   vsFiendUndeadSpell: 'against the spells of fiends and undead',
   vsSpellWithin5ft: 'against the spells of a caster within 5 feet',
+  onlyTarget: 'against what targets you alone',
   toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
 };

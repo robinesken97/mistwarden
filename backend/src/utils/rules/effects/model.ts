@@ -77,10 +77,10 @@ export type RollSelector = { kind: (typeof ROLL_SELECTOR_KINDS)[number]; ability
 /**
  * Sheet state the evaluator reads off the sheet itself (worn armor, shield, weapons in use).
  * `wearingArmor`: body armor worn (a shield alone is no armor). `oneMeleeWeaponOnly`: exactly one weapon in use,
- * a melee weapon without the two-handed property (Dueling). Weapons are known by the SRD table's names. `hears`: not deafened
+ * a melee weapon without the two-handed property (Dueling); `meleeWeaponEachHand`: one held in each hand, two of a row too. Weapons are known by the SRD table's names. `hears`: not deafened
  * (Countercharm), settled where the modifiers are collected, for a creature without a sheet by the effects on it.
  */
-export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly', 'hears'] as const;
+export const SHEET_TAGS = ['noBodyArmor', 'noHeavyArmor', 'noShield', 'wearingArmor', 'oneMeleeWeaponOnly', 'hears', 'holdingShield', 'wearingHeavyArmor', 'meleeWeaponEachHand'] as const;
 export type SheetTag = (typeof SHEET_TAGS)[number];
 /** Roll context the evaluator cannot always know; an unknown one makes a roll reason `conditional`. */
 export const CONTEXT_TAGS = [
@@ -97,6 +97,8 @@ export const CONTEXT_TAGS = [
   'vsFiendUndeadSpell',
   // A save against a spell whose caster is within 5 feet: the server's to find as well (the same place).
   'vsSpellWithin5ft',
+  // A save against something that targets the creature alone, no area: the server's to say (services/combatEvents.ts saveTagsFor).
+  'onlyTarget',
   // The Constitution save that keeps a concentration (websocket/handlers/characters.ts concentration.roll, services/creatureConcentration.ts rollSave).
   'toConcentrate',
   // The creature an effect on the attacker names (`markTargetId`) as the one its attacks have advantage against (FeatureState `foeWithin`; targetContext.ts).
@@ -268,7 +270,7 @@ export type Modifier =
    */
   | { kind: 'attackIgnore'; on: AttackOn | 'spell'; ignore: (typeof ATTACK_IGNORES)[number] }
   /** A bonus action attack, shove or grapple that something its holder did this turn opens, once a turn (bonusAttacks.ts; the server counts it, services/turnCosts.ts). */
-  | { kind: 'bonusAttack'; hook: BonusAttackHook }
+  | { kind: 'bonusAttack'; hook: BonusAttackHook; when?: Array<SheetTag | StateTag> }
   /** What the holder may do as a bonus action (Dash, Disengage, Hide; Use an Object, a Sleight of Hand check, thieves' tools), at no other cost. */
   | { kind: 'bonusAction'; does: BonusActionMove[] }
   /**
@@ -286,7 +288,9 @@ export type Modifier =
    */
   | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; when?: StateTag[] }
   /** A creature this holder damages has disadvantage on the save that keeps its concentration (utils/concentrationSaves.ts). */
-  | { kind: 'concentrationHinder' };
+  | { kind: 'concentrationHinder' }
+  /** The Armor Class of the shield its holder carries adds to a Dexterity save against what targets it alone, unless it is incapacitated (services/effectClock.ts saveRoller). */
+  | { kind: 'shieldSave' };
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
  * Sacred Weapon. A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
@@ -357,7 +361,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'zeroHpSave', 'ward'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward'];
 
 /**
  * A spell modifier, by what it does:

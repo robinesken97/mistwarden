@@ -1446,6 +1446,17 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
   return { body: bestWorn(worn, 'body')?.kind ?? null, shield: bestWorn(worn, 'shield') !== null };
 }
 
+/** What the worn shield adds to the Armor Class, its magic with it; 0 without one. */
+export const fifthEditionShieldBonus = (data: unknown): number => {
+  const inventory = recOf(data).inventory;
+  const shields = (Array.isArray(inventory) ? inventory : []).flatMap((raw) => {
+    const [worn] = wornArmor({ inventory: [raw] });
+    const own = recOf(raw).acBonus;
+    return worn?.kind === 'shield' ? [worn.value + worn.magic + (typeof own === 'number' ? own : 0)] : [];
+  });
+  return Math.max(0, ...shields);
+};
+
 /** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
 export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
 /** A proficiency box's text as its words: "Light armor, medium armor and shields". A note in brackets (the SRD druid's shields) is not part of one. */
@@ -1599,6 +1610,8 @@ function inEachHand(raw: unknown, use: EquipSlotUse): boolean {
   const row = recOf(raw);
   return row.hand === 'each' && use.hands === 1 && typeof row.quantity === 'number' && row.quantity >= 2;
 }
+
+export const isInEachHand = (raw: unknown): boolean => inEachHand(raw, equipSlotUse(raw));
 
 /** The hands an equipped row fills: its item's, or both where one is in each (equipSlotUse's 2 also means two-handed, so that is not said there). */
 export const handsFilled = (raw: unknown, use = equipSlotUse(raw)): number => (inEachHand(raw, use) ? 2 : use.hands);

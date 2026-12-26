@@ -862,6 +862,30 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
+  it('with the shield on a Dexterity save against what targets its holder alone, where a feature says so', async () => {
+    const shield = { name: 'Shield +1', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } };
+    await place(hero(), foe('orc', 9));
+    const save = async (data: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+      await store(sheet('Fighter', 5, { inventory: [shield], featuresAndTraits: [{ name: 'Test Cover', description: '', effects: [{ name: 'Test Cover', source: { kind: 'feature', name: 'Test Cover' }, modifiers: [{ kind: 'shieldSave' }] }] }], ...data }));
+      const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['hero'], ability: 'dex', dc: 15, ...more });
+      await call(gm, 'combat.save', { eventId, tokenId: 'hero', choice: 'roll' });
+      const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets.find((t) => t.creature.tokenId === 'hero')?.roll))!;
+      const hit = targets.find((t) => t.creature.tokenId === 'hero')!;
+      const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: hit.roll!.rollId! } });
+      return Number(/([+-]\d+)$/.exec(roll.expression.replace(/\s/g, ''))?.[1] ?? 0);
+    };
+    const plain = await save({ inventory: [] });
+    expect(await save({}) - plain).toBe(3);
+    expect(await save({ conditions: ['incapacitated'] }) - plain).toBe(0);
+    expect(await save({}, { targetTokenIds: ['hero', 'orc'] }) - plain).toBe(0);
+    const [bolt, burst] = await Promise.all([null, { shape: 'circle', sizeFt: 20 }].map((area) => prisma.spellTemplate.create({
+      data: { campaignId, name: area ? 'Test Burst' : 'Test Bolt', level: 1, school: 'evocation', castingTime: '1 action', range: '60 feet', components: 'V', duration: 'Instantaneous', description: '', ...(area && { area }) },
+    })));
+    expect(await save({}, { spell: { name: bolt.name } }) - plain).toBe(3);
+    expect(await save({}, { spell: { name: burst.name } }) - plain).toBe(0);
+    expect(await save({}, { ability: 'con' })).toBe(await save({ inventory: [] }, { ability: 'con' }));
+  });
+
   it('where the type is not known the DM alone is told', async () => {
     await switchOn(nimbus, 'holy-nimbus');
     expect(await cast('odd')).toBe('1d20');
