@@ -28,7 +28,8 @@ export type SurpriseSuggestAck = { ok: true; surprised: string[]; unknown: strin
 export interface XpSkipped { characterId: string; name?: string; reason: string }
 /** `POST .../xp/preview`. `points` null: unknown. `share`: an equal part for each character that takes XP, rounded down. */
 export interface XpPreview {
-  creatures: Array<{ tokenId: string; name: string; points: number | null }>;
+  /** `paid`: XP was awarded for this creature already. */
+  creatures: Array<{ tokenId: string; name: string; points: number | null; paid?: boolean }>;
   unknownTokenIds: string[];
   sum: number;
   unknown: number;
@@ -36,7 +37,7 @@ export interface XpPreview {
   skipped: XpSkipped[];
 }
 /** `POST .../xp/award`: a `requestId` sent again within the hour gets the first answer with `repeated`, and nothing is added. */
-export interface XpAwardRequest { requestId: string; characterIds: string[]; pointsEach: number }
+export interface XpAwardRequest { requestId: string; characterIds: string[]; pointsEach: number; tokenIds?: string[] }
 export interface XpAwarded {
   each: number;
   rest: number;

@@ -56,7 +56,7 @@ it('lists what each is worth, who takes no part and why, and awards the parts sh
   expect(screen.getByRole('switch', { name: 'Smith shares' })).toBeDisabled();
   expect(screen.queryByText('Villain')).toBeNull();
   await award();
-  expect(api.awardXp).toHaveBeenCalledWith('c1', { requestId: awardId(['ogre']), characterIds: ['aria', 'borin'], pointsEach: 225 });
+  expect(api.awardXp).toHaveBeenCalledWith('c1', { requestId: awardId(['ogre']), characterIds: ['aria', 'borin'], pointsEach: 225, tokenIds: ['ogre'] });
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(showToast).toHaveBeenCalledWith('Awarded 225 XP each. Aria has enough for level 3.', 'success');
 });
@@ -70,7 +70,23 @@ it('works the parts out again for other creatures and characters', async () => {
   expect(await screen.findByText('Gets 500 XP')).toBeInTheDocument();
   expect(screen.getByText('Takes no part.')).toBeInTheDocument();
   await award();
-  expect(api.awardXp).toHaveBeenCalledWith('c1', { requestId: awardId(['wolf', 'ogre']), characterIds: ['aria'], pointsEach: 500 });
+  expect(api.awardXp).toHaveBeenCalledWith('c1', { requestId: awardId(['wolf', 'ogre']), characterIds: ['aria'], pointsEach: 500, tokenIds: ['ogre', 'wolf'] });
+});
+
+it('shows a creature awarded already as marked and off, and leaves it out of the next award', async () => {
+  api.previewXp.mockImplementation(async (c: string, tokenIds: string[], characterIds: string[]) => {
+    const sent = await preview(c, tokenIds, characterIds);
+    return { ...sent, creatures: sent.creatures.map((t) => (t.tokenId === 'ogre' ? { ...t, paid: true } : t)) };
+  });
+  show();
+  const ogre = await screen.findByRole('switch', { name: 'Ogre counts' });
+  expect(ogre).not.toBeChecked();
+  expect(ogre).toBeDisabled();
+  expect(screen.getByText('450 XP, awarded already.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Award' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('switch', { name: 'Wolf counts' }));
+  await award();
+  expect(api.awardXp).toHaveBeenCalledWith('c1', { requestId: awardId(['wolf']), characterIds: ['aria', 'borin'], pointsEach: 25, tokenIds: ['wolf'] });
 });
 
 it('sends one request for a double press, and names the same creatures alike wherever they are awarded', async () => {

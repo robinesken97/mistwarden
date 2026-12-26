@@ -6629,7 +6629,8 @@ paths:
         `skipped`. All sheets are written in one transaction, then sent as
         `character.updated`. Nobody is levelled up. The same `requestId` sent
         again within an hour answers as the first time, with `repeated`, and
-        adds nothing (kept in memory).
+        adds nothing (kept in memory). The creature tokens of `tokenIds` are
+        marked as paid for, and a preview names them with `paid`.
       operationId: awardExperiencePoints
       security:
         - cookieAuth: []
@@ -6645,6 +6646,7 @@ paths:
                 characterIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
                 pointsEach: { type: integer, minimum: 1, maximum: 10000000 }
                 total: { type: integer, minimum: 1, maximum: 10000000 }
+                tokenIds: { type: array, maxItems: 200, items: { type: string } }
       responses:
         '200':
           description: "`each`, `rest`, `awarded` (`characterId`, `name`, `experiencePoints`, `reachesLevel`) and `skipped`, and `repeated: true` where this requestId was awarded before and nothing was added"
@@ -6655,7 +6657,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: That requestId was used for another award
+          description: That requestId was used for another award, or XP was awarded for one of `tokenIds` already
 
   /api/campaigns/{campaignId}/travel/preview:
     parameters:
