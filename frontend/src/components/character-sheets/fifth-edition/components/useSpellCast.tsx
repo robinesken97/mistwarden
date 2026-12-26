@@ -488,7 +488,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
 
   // Casting options (castingOptions.ts): the sheet's Metamagic that fits the spell at this level, and Overchannel; only fitting ones are offered.
   // A ritual takes 10 minutes more, so it is no casting time of 1 action (nothing for Quickened Spell).
-  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area });
+  // Where the cast rolls no damage there is none to reroll or maximise, and the server refuses such an option at a target.
+  const rollsDamage = !!linked?.damage && !noDamageOnCast(linked.name, linked.noCastDamage);
+  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: rollsDamage, area: !!linked?.area });
   /** Why the sorcery points do not pay for these options; null where they do. */
   const pointsShort = (options: readonly Metamagic[], level: number) => {
     const cost = metamagicTotal(options, level);
@@ -502,7 +504,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const need = !unaimed && known.some((o) => NEEDS_TARGETS.has(o)) ? needAt(choice) : null;
     // Twinned Spell only where the spell takes one creature at this level, Careful Spell only where it may take more.
     const fitting = known.filter((o) => !NEEDS_TARGETS.has(o) || (need && (o === 'Twinned Spell' ? need.kind === 'one' : o !== 'Careful Spell' || need.kind !== 'one')));
-    const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { name: spell.name, level, damage: !!linked?.damage, classes: linked?.classes });
+    const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { name: spell.name, level, damage: rollsDamage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };
   // The menu wherever there is a choice (a level, a Metamagic option), and where one press must not cast: only a higher slot is free, or the

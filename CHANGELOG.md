@@ -9,6 +9,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - After a cast on several targets the result strip names all of them, or how many when the names do not fit, and keeps no empty die column.
 - A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
 - With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
+- A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
 
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.

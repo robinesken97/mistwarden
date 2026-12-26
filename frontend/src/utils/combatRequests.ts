@@ -27,7 +27,7 @@ import {
   collectModifiers, deriveAttacks, optionRider, itemHit, readDamageType, withSpellDamageMods,
   type AttackOptionOffer, type AttackRider, type DamageRollPart, type HitItem, type SourcedModifier,
 } from '@/utils/rules/effects';
-import { spellDamage, damageAddsUp, ADDITIVE_SPELLS } from '@/utils/spellDice';
+import { spellDamage, damageAddsUp, noDamageOnCast, ADDITIVE_SPELLS } from '@/utils/spellDice';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
@@ -497,7 +497,8 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const level = i.slotLevel ?? i.spell.level;
   // `later`: a further attack of the same cast, which a modifier that counts once a cast leaves alone.
   const partsOf = (later: boolean) => withSpellDamageMods(
-    spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
+    // What the cast itself rolls: none of the row's dice where they are no part of casting it, at a target as without one.
+    noDamageOnCast(linked.name, linked.noCastDamage) ? [] : spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
     i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name }, later,
   );
   const parts = partsOf(false);
