@@ -64,7 +64,7 @@ describe('the Effects group', () => {
 
   it('shows the damage symbol beside the dice of a damage row, named for a screen reader', () => {
     show({ effects: [{ ...effect(AC), modifiers: [], trigger: { on: 'natural1', action: { damage: { count: 1, sides: 6 }, type: 'necrotic' } } }] });
-    const row = button(/On a natural 1/);
+    const row = button(/On a Natural 1/);
     expect(within(row).getByRole('img', { name: 'Necrotic' })).toBeInTheDocument();
     expect(row.textContent).toContain('1d6');
     expect(row.textContent).not.toContain('necrotic damage');
@@ -73,10 +73,10 @@ describe('the Effects group', () => {
   it('adds what a natural 1 does: damage, a condition or a text', async () => {
     const { onSave } = show();
     const add = () => fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
-    const open = () => { fireEvent.click(button(/^Add effect/)); pick('What', 'On a natural 1'); };
+    const open = () => { fireEvent.click(button(/^Add effect/)); pick('What', 'On a Natural 1'); };
     open();
     expect(screen.getByText('Choose the die.')).toBeInTheDocument();
-    expect(screen.getByText('It happens to the holder on a natural 1. A weapon counts its own attacks, a worn item any weapon attack.')).toBeInTheDocument();
+    expect(screen.getByText('It happens to the holder on a Natural 1. A weapon counts its own attacks, a worn item any weapon attack.')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'When' })).toBeNull();
     pick('Die', 'd6');
     pick('Damage type', 'Necrotic');
@@ -92,7 +92,7 @@ describe('the Effects group', () => {
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'The blade stays stuck.' } });
     add();
     const one = (action: object) => ({ name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger: { on: 'natural1', action } });
-    expect(button(/^1d6\s*Necrotic/).textContent).toContain('On a natural 1');
+    expect(button(/^1d6\s*Necrotic/).textContent).toContain('On a Natural 1');
     expect(await save(onSave)).toEqual([
       one({ damage: { count: 1, sides: 6 }, type: 'necrotic' }),
       one({ modifiers: [{ kind: 'condition', condition: 'poisoned' }] }),

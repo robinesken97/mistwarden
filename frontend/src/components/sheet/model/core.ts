@@ -73,7 +73,7 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
   const beastSpells = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
   const castRefused = onOwnPage && !castInForm && !beastSpells;
   const castOutOfUse = held && onOwnPage && !castInForm
-    ? { off: castRefused, note: castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.` }
+    ? { off: castRefused, note: castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast Druid spells that need no material component.` }
     : undefined;
   const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
   const tableRules = tableRulesOf(rollRules?.rules);

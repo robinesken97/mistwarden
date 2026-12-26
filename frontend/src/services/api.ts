@@ -2030,6 +2030,17 @@ class ApiClient {
     return response.data;
   }
 
+  /** `canSeed`: whether the caller may run the SRD import, which only an administrator may. */
+  async getItemSeedStatus(): Promise<{ srdCount: number; seedInProgress: boolean; canSeed: boolean }> {
+    const response = await this.client.get('/api/items/seed/status');
+    return response.data;
+  }
+
+  async seedSrdItems(): Promise<{ message: string; fetched: number; created: number; updated: number; unchanged: number; rejected: number; skipped: number }> {
+    const response = await this.client.post('/api/items/seed');
+    return response.data;
+  }
+
   /** A campaign's class library: numbers and feature names, no texts (backend routes/campaignClasses.ts). */
   async listCampaignClasses(campaignId: string | null, all = false): Promise<{ classes: ClassListRow[]; subclasses: SubclassListRow[] }> {
     const params = all ? { params: { all: 1 } } : undefined;

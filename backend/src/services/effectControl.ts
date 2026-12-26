@@ -43,7 +43,8 @@ import { canHoldTokens } from './permissions';
 import { zonesAfterSides } from './areaZones';
 import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
-import { runHook, type TurnChange } from './effectClock';
+import { runHook, tell, type TurnChange } from './effectClock';
+import { clockWritesSheets } from './featureTurn';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
 // A cycle (turnUndead.ts deals damage), used at call time only.
 import { endTurnedOnDamage } from './turnUndead';
@@ -249,7 +250,20 @@ export async function passControlTime(campaignId: string, minutes: number): Prom
 
 /** Counted down in the database, so two turn changes at once cannot count one round twice; those at 0 end. */
 async function countDown(campaignId: string, ids: string[], by: number): Promise<void> {
+  const byHand = !(await clockWritesSheets(campaignId));
+  // Read before the count: by hand the DM is told once, as the control runs out.
+  const ran = byHand ? await prisma.activeEffect.findMany({ where: { id: { in: ids }, controlRounds: { gt: 0, lte: by } } }) : [];
   await prisma.activeEffect.updateMany({ where: { id: { in: ids }, controlRounds: { gt: 0 } }, data: { controlRounds: { decrement: by } } });
+  // The round clock by hand: counted to 0 and left, for the DM to end or the controller to give back.
+  if (byHand) {
+    await prisma.activeEffect.updateMany({ where: { id: { in: ids }, controlRounds: { lt: 0 } }, data: { controlRounds: 0 } });
+    for (const row of ran) {
+      const effect = readEffects([row.effect])?.[0];
+      // No end button: it would end the whole effect, of which only the control's time is over.
+      if (effect) await tell(getSocketInstance(), campaignId, row, effect, `${effect.name}: its control's time is over. Give back on the creature's card ends the control.`, null);
+    }
+    return;
+  }
   const over = await prisma.activeEffect.findMany({ where: { id: { in: ids }, controlRounds: { lte: 0 } }, select: { id: true } });
   for (const { id } of over) await endControl(campaignId, id);
 }

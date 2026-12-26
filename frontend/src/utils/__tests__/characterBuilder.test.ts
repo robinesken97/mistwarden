@@ -458,6 +458,14 @@ describe('a spell lesson of the species or a feat', () => {
     expect(fifthEditionSpellSaveDC(sheet)).toBe(13);
   });
 
+  it("writes a domain's spells as the campaign's library holds them: its link and concentration", () => {
+    const cls: LibraryClass = { ...CLERIC, progression: { ...CLERIC.progression, levels: levels({ 1: ['Domain Spells'] }) } };
+    const mappings = [{ kind: 'class', owner: 'Cleric', name: 'domain spells', mapping: { alwaysSpells: [{ level: 1, spells: ['Bless'] }] } }];
+    const spellLibrary = [{ id: 'bless-id', name: 'Bless', level: 1, concentration: true }];
+    const sheet = buildCharacter(STARTER, cleric({}), { cls, library: [cls], mappings, spellLibrary });
+    expect(sheet.spellcasting!.spells!.find((r) => r.name === 'Bless')).toMatchObject({ alwaysPrepared: true, librarySpellId: 'bless-id', concentration: true });
+  });
+
   it('teaches twice for a feat taken twice', () => {
     const mappings = [{ kind: 'feat', owner: '*', name: 'test spark', mapping: { learn: { pick: { count: 1, level: 0, list: 'wizard' } } } }];
     const s = cleric({ extraFeats: [{ name: 'Test Spark' }, { name: 'Test Spark' }], lessons: { 'Test Spark:Test Spark': { spells: [fireBolt] }, 'Test Spark:Test Spark:2': { spells: [{ name: 'Mage Hand', level: 0 }] } } });

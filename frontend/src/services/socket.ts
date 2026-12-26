@@ -31,7 +31,7 @@ import type {
   DiceRolledSecretEvent,
   ChatMessageEvent,
   ChatMessageAck,
-  DiceRollAck,
+  AmmoOffer, DiceRollAck,
   GrantDieAck,
   DoneAck,
   ChatMessageBroadcast,
@@ -103,7 +103,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true; /** Suggest mode: the piece the attack's weapon fires, not taken. */ ammo?: AmmoOffer } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -150,7 +150,7 @@ export interface CreatureUpdateRequest {
   /** A form its Shapechanger trait names; null for its true one. */
   form?: string | null;
   /** Its concentration, sent alone: begun or ended by hand (with all it holds up), or the oldest save it owes rolled by the server or taken off. */
-  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss' };
+  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss'; offer?: true };
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 
@@ -646,7 +646,15 @@ class SocketClient {
    * ROLL_ANSWER_TIMEOUT_MS, it counts as not made.
    */
   rollDice(data: DiceRollEvent): Promise<DiceRollAck> {
-    return this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+    return this.offering(this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again."));
+  }
+
+  /** An attack's answer offers the piece its weapon fires, told as `ammo.offer` (hooks/useAmmoOffers.ts). */
+  private offering<T extends { ok: boolean; ammo?: AmmoOffer; repeated?: true }>(asked: Promise<T>): Promise<T> {
+    return asked.then((answer) => {
+      if (answer.ammo && !answer.repeated) for (const callback of this.listeners.get('ammo.offer') ?? []) (callback as (offer: AmmoOffer) => void)(answer.ammo);
+      return answer;
+    });
   }
 
   onDiceRolled(callback: EventCallback<DiceRolledEvent>) {
@@ -667,7 +675,7 @@ class SocketClient {
   }
 
   // The item events (item.*): the row is named too, so a list that moved meanwhile is refused.
-  spendAmmo(data: { characterId: string; weaponIndex: number; weaponName?: string; ammoIndex?: number; spend?: boolean }): Promise<AmmoSpentAck> {
+  spendAmmo(data: { characterId: string; weaponIndex?: number; attack?: string; weaponName?: string; ammoIndex?: number; spend?: boolean }): Promise<AmmoSpentAck> {
     return this.askFor<AmmoSpentAck>('item.ammo.spend', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -980,8 +988,8 @@ class SocketClient {
     this.socket?.emit('concentration.roll', data);
   }
 
-  /** Takes the oldest concentration save owed off unrolled. */
-  emitConcentrationDismiss(data: { characterId: string }) {
+  /** Takes the oldest concentration save owed off unrolled; `offer`: the failed one offered, and no other. */
+  emitConcentrationDismiss(data: { characterId: string; offer?: true }) {
     this.socket?.emit('concentration.dismiss', data);
   }
 
@@ -1399,7 +1407,7 @@ class SocketClient {
 
   /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. `quiet`: a refusal is only answered, for a caller that says it itself. */
   requestCombat(request: CombatRequest & CombatTurnFields, quiet = false): Promise<CombatRequestAck> {
-    return this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet);
+    return this.offering<CombatRequestAck>(this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet));
   }
 
   /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 or a whole total rolled at the table, or let it fail. */

@@ -145,12 +145,12 @@ export function EffectWindow({ itemName, was, wasNatural1, start, onSave, onRemo
   return (
     <EditorWindow icon={Sparkles} title={was || wasNatural1 ? 'Edit effect' : 'New effect'} subtitle={itemName.trim() || undefined} verb={was || wasNatural1 ? 'Save' : 'Add'} values={draft} canSubmit={!missing} busy={false}
       onSubmit={() => { if (typeof made !== 'string') onSave(made); }} onClose={onClose}>
-      <EditorHead>{wasNatural1 ? 'On a natural 1' : 'Effect'}</EditorHead>
+      <EditorHead>{wasNatural1 ? 'On a Natural 1' : 'Effect'}</EditorHead>
       {!wasNatural1 && <Pick label="What" list={was ? EFFECT_KINDS.filter(([kind]) => kind !== 'natural1') : EFFECT_KINDS} value={draft.what} onChange={(v) => set({ what: v as EffectKind })} />}
       {draft.what === 'natural1' && (<>
         <Block>
           <ChoiceSegments label="Does" value={draft.does} onChange={(does) => set({ does })} className={SCENE_SEG} options={[['damage', 'Damage'], ['condition', 'Condition'], ['text', 'Text']]} />
-          <Hint>It happens to the holder on a natural 1. A weapon counts its own attacks, a worn item any weapon attack.</Hint>
+          <Hint>It happens to the holder on a Natural 1. A weapon counts its own attacks, a worn item any weapon attack.</Hint>
         </Block>
         {draft.does === 'damage' && (
           <DiceFields value={`${draft.dice}${draft.die}`} onChange={(v) => { const [, dice, die = ''] = /^(\d*)(d\d+)?$/.exec(v)!; set({ dice, die }); }}

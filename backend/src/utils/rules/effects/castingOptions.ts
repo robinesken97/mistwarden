@@ -162,7 +162,7 @@ export function overchannelProblem(sheet: unknown, spell: { name?: string; level
   if (!hasFeature(sheet, OVERCHANNEL)) return `${OVERCHANNEL} is not on the sheet`;
   if (spell.level < 1 || spell.level > 5) return `${OVERCHANNEL} needs a spell of 1st to 5th level`;
   if (!spell.damage) return `${OVERCHANNEL} needs a spell that deals damage`;
-  if (spell.classes?.length && !spellLists(sheet, { name: spell.name ?? '', classes: spell.classes }).some((c) => c.trim().toLowerCase() === 'wizard')) return `${OVERCHANNEL} needs a wizard spell`;
+  if (spell.classes?.length && !spellLists(sheet, { name: spell.name ?? '', classes: spell.classes }).some((c) => c.trim().toLowerCase() === 'wizard')) return `${OVERCHANNEL} needs a Wizard spell`;
   return null;
 }
 

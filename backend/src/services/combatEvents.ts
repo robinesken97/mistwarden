@@ -141,7 +141,6 @@ import { formOfToken } from '../utils/creatureState';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
-import { dieChoices } from '../utils/rules/effects/dice';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
 import { featuresOf, slotsOnCastMode, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
@@ -180,7 +179,7 @@ import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
 import { attackMade } from './idleTurn';
-import { giveThrownBack, takeThrown } from './itemUse';
+import { fireShot, giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
@@ -933,9 +932,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ? throwOf(request, actorSheet.data, { actor, target: targets[0].token, map: { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }, seen: checked.seen }) : null;
   if (typeof thrown === 'string') return refuse(thrown);
   if (thrown) request = thrown.request;
-  // A raging caster is told, never refused; whoever does not read the sheet learns no rage from the answer. Before the empty
-  // area's answer, which must read as any other.
-  const raging = request.spell && actorSheet && (member.role === 'GM' || actorSheet.userId === member.userId) ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
+  // Whoever does not read the sheet (another who controls the token) learns neither rage nor ammunition from the answer.
+  const readsSheet = member.role === 'GM' || actorSheet?.userId === member.userId;
+  // A raging caster is told, never refused. Before the empty area's answer, which must read as any other.
+  const raging = request.spell && actorSheet && readsSheet ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
   const empty = targets.length === 0 && request.kind === 'save';
   // shortcut: an area over more than EFFECT_TARGETS_MAX creatures resolves the first ones only (named first); split the cast if a table ever needs more.
@@ -1053,7 +1053,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The last checks: a refusal above spends no reaction and nothing of the turn.
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
-  const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend) : null;
+  // A weapon's attack fires its ammunition (SRD 5.1); a thrown weapon keeps its own piece.
+  const shot = request.kind === 'attack' && !request.spell && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
+  const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend)
+    : shot && actorSheet ? await fireShot(member, actorSheet.id, shot.attack, shot.properties) : null;
   if (piece && !piece.ok) {
     counted.undo?.();
     return piece;
@@ -1088,8 +1091,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
-  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }) };
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
+  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   const pay = ask?.pay ?? materials?.pay;
@@ -1458,8 +1461,8 @@ async function resolveAttack(
   if (result.critical && !attackResult(event.roll, ac, critMin).critical) target.automatic = byState;
   // Asked for and not found, on a hit that is no critical: the GMs are told, for theirs to grant by hand.
   else if (request.autoCrit && result.outcome === 'hit' && !result.critical) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
-  // A miss its attacker can still turn into a hit keeps what it would deal (missToHit).
-  const mayHit = target.outcome === 'miss' && !!actorSheet && dieChoices(actorSheet.data, 'attack').some((c) => c.action.do === 'hit' && !c.problem);
+  // A miss its attacker may still turn into a hit keeps what it would deal (missToHit; dieOnAttack, whose die may be given after this).
+  const mayHit = target.outcome === 'miss' && !!actorSheet;
   if (request.damage && mode !== 'manual' && (target.outcome !== 'miss' || mayHit)) {
     // What the hit deals besides, where the request left it out (services/hitFollowUps.ts).
     const damage = await withPlainDamage(campaignId, asked.actor, request, await campaignEffectsMode(campaignId), event.opportunity === true);
@@ -3157,23 +3160,56 @@ export async function missToHit<T extends { ok: boolean }>(io: Server, member: C
     if (event.targets[0]?.outcome !== 'miss' || (event.stage !== 'resolved' && event.stage !== 'applied')) return refuse(NOT_MISSED);
     const spent = await spend();
     if (!spent.ok) return spent;
-    const { missed, missedDown } = event;
-    const [target] = event.targets;
-    target.outcome = 'hit';
-    delete event.missed;
-    delete event.missedDown;
-    if (member.role !== 'GM') event.byPlayer = true;
-    if (missed) {
-      event.hit = missed;
-      const problem = await damageWaitingHit(io, member, event);
-      if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId, problem });
-      if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'damage'))) return spent;
-    } else if (event.damage) {
-      const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
-      if (token) await redamage(campaignId, event, target, token, partsAfterReactions(event.damage.parts, target.reactions), missedDown === true);
-    }
-    await settleHit(io, campaignId, event);
+    await turnToHit(io, member, event);
     return spent;
+  });
+}
+
+/** A missed attack made a hit, under oneAtATime(event.id): what waited on it goes on as after any hit. */
+async function turnToHit(io: Server, member: CombatMember, event: CombatEvent): Promise<void> {
+  const { campaignId } = member;
+  const { missed, missedDown } = event;
+  const [target] = event.targets;
+  target.outcome = 'hit';
+  delete event.missed;
+  delete event.missedDown;
+  if (member.role !== 'GM') event.byPlayer = true;
+  if (missed) {
+    event.hit = missed;
+    const problem = await damageWaitingHit(io, member, event);
+    if (problem) logger.warn('a miss turned into a hit without damage', { campaignId, eventId: event.id, problem });
+    if (!problem && (await openReactionWindow(io, campaignId, event, { turnId: missed.turnId, turnsBegun: missed.turnsBegun }, 'damage'))) return;
+  } else if (event.damage) {
+    const token = (await eventTokens(campaignId, event)).find((t) => t.id === target.creature.tokenId);
+    if (token) await redamage(campaignId, event, target, token, partsAfterReactions(event.damage.parts, target.reactions), missedDown === true);
+  }
+  await settleHit(io, campaignId, event);
+}
+
+/**
+ * A die a sheet was given, rolled alone for this attack (Bardic Inspiration; services/dice.ts): it counts on the attack's card,
+ * and turns a miss it lifts to the Armor Class into a hit. A natural 1 stays a miss. A secret die adds nothing to a public card,
+ * whose total would show it. In a running fight only an attack of the current turn counts.
+ */
+export async function dieOnAttack(io: Server, member: CombatMember, eventId: string, characterId: string, die: Omit<CombatRollDice, 'from'>, secret: boolean): Promise<void> {
+  const { campaignId } = member;
+  await oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    const actor = event ? (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId) : undefined;
+    if (!event?.roll || actor?.characterId !== characterId || event.kind !== 'attack' || (secret && !event.secret)) return;
+    const now = getCombatState(campaignId);
+    // A miss kept its turn's id; else the round and whose turn it was tell (no turn creature: it was on another map).
+    if (now.active && !(event.missed ? event.missed.turnId === now.turnId : event.round === now.round && (!event.turn || event.turn.tokenId === now.currentTokenId))) return;
+    const [target] = event.targets;
+    const missed = target?.outcome === 'miss';
+    // shortcut: a miss that still waits on a reaction keeps its total; hold the die on the event once that happens at a table.
+    if (missed && event.stage !== 'resolved' && event.stage !== 'applied') return;
+    event.roll.total += die.total;
+    // Past the validator's limit the event would no longer read: the die counts, unlisted.
+    event.roll.dice = [...(event.roll.dice ?? []), { ...die, from: 'sheet' as const }].slice(0, EFFECT_DICE_MAX);
+    if (missed && event.roll.face !== 1 && typeof target.ac === 'number' && event.roll.total >= target.ac) return turnToHit(io, member, event);
+    await storeEvent(campaignId, event);
+    await sendCombatEvent(io, campaignId, event);
   });
 }
 export const NOT_MISSED = 'That attack did not miss';

@@ -487,7 +487,7 @@ describe('Turn the Unholy', () => {
     expect(await unholy('gm')).toMatchObject({ ok: true, warning: expect.any(String) });
     for (const classes of [[{ name: 'Paladin', level: 2, subclass: 'Oath of Devotion' }], [{ name: 'Paladin', level: 6 }], [{ name: 'Cleric', level: 6 }]]) {
       await setSheet(paladin({ classes }));
-      expect((await unholy()).error).toMatch(/needs a paladin/);
+      expect((await unholy()).error).toMatch(/needs a Paladin/);
     }
   });
 });

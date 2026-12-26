@@ -128,3 +128,28 @@ describe('what a player is sent of a feature aura\'s row', () => {
     expect(zoneEffect(area, 0, area.grant, false, true)).toMatchObject({ name: 'Warding Ring', source: { name: 'Aura' } });
   });
 });
+
+describe('one area on a creature is one effect', () => {
+  const row = (id: string, sourceId: string, over: Partial<ActiveEffect> = {}, modifiers: Effect['modifiers'] = []) => ({
+    id, campaignId: 'c', targetTokenId: 'near', targetCharacterId: null, sourceTokenId: null, sourceCharacterId: null, appliedById: null, hidden: false, pending: false,
+    concentrationOf: null, clockTokenId: null, remainingRounds: null, control: null, controlRounds: null, setConditions: [], createdAt: new Date(0),
+    effect: { name: 'Web', source: { kind: 'area', name: 'Web', id: sourceId }, modifiers, tone: 'harmful' }, ...over,
+  }) as unknown as ActiveEffect;
+  const restrained: Effect['modifiers'] = [{ kind: 'condition', condition: 'restrained' }];
+  const gm = { isGm: true, userId: 'gm', role: 'GM' };
+  const player = { isGm: false, userId: 'u1', role: 'PLAYER' };
+  const seen: Seen = { tokenIds: new Set(['near']), sent: new Set(['near']), characterIds: new Set(), controlled: new Set(), raw: new Map() };
+  const ids = (rows: ActiveEffect[], viewer: typeof gm) => projectEffects(rows, viewer, viewer.isGm ? null : seen, new Map()).map((v) => v.id);
+
+  it('leaves out the mark of the area whose condition the creature holds', () => {
+    const rows = [row('mark', 'a1'), row('held', 'cond:bound:a1', {}, restrained)];
+    expect(ids(rows, gm)).toEqual(['held']);
+    expect(ids(rows, player)).toEqual(['held']);
+  });
+
+  it('keeps it beside another area\'s condition, a proposal, and a condition the viewer is not sent', () => {
+    expect(ids([row('mark', 'a1'), row('held', 'cond:bound:a2', {}, restrained)], gm)).toEqual(['mark', 'held']);
+    expect(ids([row('mark', 'a1'), row('held', 'cond:bound:a1', { pending: true }, restrained)], gm)).toEqual(['mark', 'held']);
+    expect(ids([row('mark', 'a1'), row('held', 'cond:bound:a1', { hidden: true }, restrained)], player)).toEqual(['mark']);
+  });
+});

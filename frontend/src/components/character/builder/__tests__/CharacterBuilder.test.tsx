@@ -20,11 +20,11 @@ const api = vi.hoisted(() => ({
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
   listFeatureMappings: vi.fn().mockResolvedValue([]),
-  listCampaignItems: vi.fn().mockResolvedValue({ items: [] }),
-  listCampaignSpells: vi.fn().mockResolvedValue({ spells: [] }),
+  listCampaignItems: vi.fn().mockResolvedValue([]),
+  listCampaignSpells: vi.fn().mockResolvedValue([]),
   getAiHelpStatus: vi.fn().mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 }),
 }));
-vi.mock('@/services/api', () => ({ default: api }));
+vi.mock('@/services/api', () => ({ default: api, api }));
 // The library pickers are tested beside them.
 vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', async (original) => ({ ...(await original<object>()), ItemPicker: () => null, SpellPicker: () => null }));
 

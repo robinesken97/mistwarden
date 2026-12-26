@@ -92,7 +92,7 @@ function storedConcentration(value: unknown): CreatureConcentration | undefined 
   const { spell, librarySpellId, startedAt, holding, round, pendingSaves } = rec(value);
   if (!text(spell) || !text(startedAt)) return undefined;
   const owed = (Array.isArray(pendingSaves) ? pendingSaves : []).map(rec)
-    .flatMap(({ dc, damage }) => (whole(dc) && whole(damage) ? [{ dc, damage }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
+    .flatMap(({ dc, damage, total }) => (whole(dc) && whole(damage) ? [{ dc, damage, ...((total === null || Number.isInteger(total)) && { total: total as number | null }) }] : [])).slice(-MAX_PENDING_CONCENTRATION_SAVES);
   return { spell, ...(text(librarySpellId) && { librarySpellId }), startedAt, ...((holding === 'readied' || holding === 'casting') && { holding }), ...(whole(round) && { round }), ...(owed.length > 0 && { pendingSaves: owed }) };
 }
 

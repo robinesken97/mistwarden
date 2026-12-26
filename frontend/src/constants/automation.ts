@@ -48,8 +48,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
   ] },
   { title: 'Bookkeeping', rules: [
     { key: 'slotsOnCast', label: 'Spell slots on cast', note: 'Spends the slot when a spell is cast.' },
-    // shortcut: the sheet's attack does not count ammunition down yet: the rules (utils/rules/itemUse.ts) and the server's item.ammo.spend do, under this rule, once the attack roll on the server calls it; till then the note names charges and uses.
-    { key: 'ammoCharges', label: 'Ammunition and charges', note: 'Counts down wand charges and uses.' },
+    { key: 'ammoCharges', label: 'Ammunition and charges', note: 'Counts down ammunition, wand charges and uses.' },
     { key: 'equipSlots', label: 'Equipment slots', note: 'One armor and two hands: takes off what no longer fits.' },
     { key: 'effectClock', label: 'Durations and round clock', note: 'Ends timed effects by turns, rests and passed time.' },
     { key: 'concentration', label: 'Concentration saves', note: 'Asks for the save when a concentrating caster takes damage.' },

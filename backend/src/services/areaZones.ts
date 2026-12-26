@@ -132,6 +132,7 @@ import { areaSpellName, conditionBond, conditionHeld, giveAreaCondition, readCon
 import { movedInto, proposeCrossing } from './areaTriggers';
 import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
+import { clockWritesSheets } from './featureTurn';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
@@ -643,12 +644,16 @@ function forgetEndedTurn(campaignId: string): void {
   if (savedThisTurn.get(campaignId)?.turn !== turnKey(getCombatState(campaignId))) savedThisTurn.delete(campaignId);
 }
 
-/** What the DMs read of a save against a condition, as the line of a turn hook (`effect.hook`, a toast). */
-async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token: Token, name: string, text: string): Promise<void> {
-  const payload = { effect: name, text: `${name}: ${token.name}, ${text}`, ...(row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: token.id }) };
+/** A line for the DMs alone, as a turn hook says one (`effect.hook`, a toast). */
+async function gmLine(io: Server, campaignId: string, payload: { effect: string; text: string; characterId?: string; tokenId?: string }): Promise<void> {
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('effect.hook', payload);
   }
+}
+
+/** What the DMs read of a save against a condition. */
+async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token: Token, name: string, text: string): Promise<void> {
+  await gmLine(io, campaignId, { effect: name, text: `${name}: ${token.name}, ${text}`, ...(row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: token.id }) });
 }
 
 /**
@@ -1035,14 +1040,27 @@ export async function endAreas(io: Server, campaignId: string, rows: ReadonlyArr
   }
 }
 
-/** These areas' clocks ran out: each ends, but a Wall of Stone held to the end stays, its clock and caster let go (areaConcentration.ts). */
-async function expire(io: Server, campaignId: string, rows: readonly MapArea[]): Promise<void> {
+/**
+ * These areas' clocks ran out: each ends, but a Wall of Stone held to the end stays, its clock and caster let go (areaConcentration.ts).
+ * With the round clock by hand they stay at 0, and the GMs are told of those in `ran`, whose clock ran out just now.
+ */
+async function expire(io: Server, campaignId: string, rows: readonly MapArea[], ran: ReadonlySet<string>): Promise<void> {
   const stays = await permanentAtClockEnd(rows);
   if (stays.size) {
     await prisma.mapArea.updateMany({ where: { id: { in: [...stays] } }, data: { remainingRounds: null, concentrationOf: null } });
     for (const mapId of new Set(rows.filter((r) => stays.has(r.id)).map((r) => r.mapId))) await resendAreas(campaignId, mapId);
   }
   const ended = rows.filter((r) => !stays.has(r.id));
+  const nameOf = (row: MapArea) => row.label ?? EFFECT_NAMES[row.effect] ?? 'Area';
+  if (rows.length && !(await clockWritesSheets(campaignId))) {
+    await prisma.mapArea.updateMany({ where: { id: { in: ended.map((r) => r.id) }, remainingRounds: { lt: 0 } }, data: { remainingRounds: 0 } });
+    for (const row of rows.filter((r) => stays.has(r.id))) await gmLine(io, campaignId, { effect: nameOf(row), text: `${nameOf(row)}: it is permanent now.` });
+    for (const row of ended.filter((r) => ran.has(r.id))) {
+      await resendAreas(campaignId, row.mapId);
+      await gmLine(io, campaignId, { effect: nameOf(row), text: `${nameOf(row)}: its time is over. Remove the area to end it.` });
+    }
+    return;
+  }
   await endAreas(io, campaignId, ended);
   // The spell's duration is over, and so is the concentration on it.
   await endConcentrationOfAreas(campaignId, ended);
@@ -1056,11 +1074,12 @@ async function expire(io: Server, campaignId: string, rows: readonly MapArea[]):
 export async function onAreaTurn(io: Server, campaignId: string, change: TurnChange): Promise<void> {
   await bestEffort('areas.clock', async () => {
     const inOrder = new Set(getCombatState(campaignId).combatants.map((c) => c.tokenId));
-    const clocked = await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { not: null } }, select: { id: true, followTokenId: true } });
+    const clocked = await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { not: null } }, select: { id: true, followTokenId: true, remainingRounds: true } });
     const ticking = clocked.filter((a) => (change.next !== null && a.followTokenId === change.next) || (change.roundWrapped && !(a.followTokenId && inOrder.has(a.followTokenId))));
     if (ticking.length) {
       await prisma.mapArea.updateMany({ where: { id: { in: ticking.map((a) => a.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
-      await expire(io, campaignId, await prisma.mapArea.findMany({ where: { id: { in: ticking.map((a) => a.id) }, remainingRounds: { lte: 0 } } }));
+      const ran = new Set(ticking.filter((a) => a.remainingRounds === 1).map((a) => a.id));
+      await expire(io, campaignId, await prisma.mapArea.findMany({ where: { id: { in: ticking.map((a) => a.id) }, remainingRounds: { lte: 0 } } }), ran);
     }
     if (!change.prev && !change.next) return;
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
@@ -1080,8 +1099,9 @@ export async function onAreaTurn(io: Server, campaignId: string, change: TurnCha
 /** Time passes outside a fight: ten rounds a minute off every area's clock, and what ran out ends. */
 export async function passAreaTime(io: Server, campaignId: string, minutes: number): Promise<void> {
   await bestEffort('areas.time', async () => {
+    const running = await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { gt: 0, lte: minutes * 10 } }, select: { id: true } });
     await prisma.mapArea.updateMany({ where: { map: { campaignId }, remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
-    await expire(io, campaignId, await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { lte: 0 } } }));
+    await expire(io, campaignId, await prisma.mapArea.findMany({ where: { map: { campaignId }, remainingRounds: { lte: 0 } } }), new Set(running.map((a) => a.id)));
   });
 }
 
