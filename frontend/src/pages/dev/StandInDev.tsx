@@ -61,7 +61,7 @@ const saves: HeadSave[] = ABILITIES.map((ability, i) => ({ ability, bonus: ['+2'
 function Head({ note }: { note: string }) {
   return (
     <div data-sheet-head="" className="w-full max-w-96 rounded-2xl border border-float-edge bg-surface px-4 pt-3 pb-4">
-      <HeadName name="Cael" type={['Human', 'Cleric 3']} note={note} buttons={<IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />} />
+      <HeadName name="Cael" identity={{ species: 'Human', classes: [{ name: 'Cleric', level: 3 }] } as never} note={note} buttons={<IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />} />
       <HeadHitPoints current={19} max={24} />
       <HeadFacts facts={[
         { id: 'ac', figure: 16, word: 'AC', icon: <Shield className="size-3.5 shrink-0" aria-hidden="true" /> },

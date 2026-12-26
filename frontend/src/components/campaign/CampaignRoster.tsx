@@ -338,7 +338,7 @@ export default function CampaignRoster({ onLeft, standIn }: {
     const played = roster.flatMap((member) => member.characters).find((c) => c.id === menu.characterId)?.standIn;
     if (standIn && membership.role === 'GM' && campaign?.memberships?.find((m) => m.userId === menu.characterUserId)?.role === CampaignRole.PLAYER) {
       items.push({ kind: 'command', id: 'stand-in', icon: Gamepad2, label: 'Stand-in', run: () => { standIn.choose(menu.characterId); handleCloseContextMenu(); } });
-      if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'Take back', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
+      if (played) items.push({ kind: 'command', id: 'take-back', icon: Undo2, label: 'End stand-in', run: () => { standIn.takeBack(menu.characterId); handleCloseContextMenu(); } });
     }
     // "Reassign to Player" used to sit here. It never did anything —
     // it popped "not yet available" — and there is no endpoint behind
