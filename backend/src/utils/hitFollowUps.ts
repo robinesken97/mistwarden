@@ -223,7 +223,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     const save = t.save && dc !== null ? { save: { ability: t.save.ability, dc, half: t.save.half === true } } : {};
     const a = t.action;
     if ('damage' in a) {
-      const parts = [{ expression: diceText(a.damage, sheet), type: a.type }];
+      const parts = [{ expression: diceText(a.damage, sheet), type: a.type ?? facts.dealt?.[0] ?? null }];
       const plan = { ...base, ...save, damage: t.save || t.cost ? parts : [], plain: t.save || t.cost ? [] : parts };
       return { ...plan, does: wordsOf(plan), notes: [] };
     }

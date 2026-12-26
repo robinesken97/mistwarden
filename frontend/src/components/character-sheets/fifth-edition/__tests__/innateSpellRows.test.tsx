@@ -29,8 +29,8 @@ const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => {
 
 describe('a spell the player picks for a feature', () => {
   const pick = { kind: 'spell', pick: { id: 'first', level: 1, list: 'wizard' }, noSlot: true, uses: { max: 1, recharge: 'long' } };
-  const data = (innate?: unknown[]) => ({
-    ...tiefling(1), race: 'Human', featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [pick] }] }],
+  const data = (innate?: unknown[], more: object = {}) => ({
+    ...tiefling(1), race: 'Human', featuresAndTraits: [{ name: 'Test Gift', effects: [{ name: 'Test Gift', source: { kind: 'feature', name: 'Test Gift' }, modifiers: [{ ...pick, pick: { ...pick.pick, ...more } }] }] }],
     spellcasting: { ...tiefling(1).spellcasting, ...(innate && { innate }) },
   }) as unknown as ReturnType<typeof tiefling>;
   const choose = (button: string) => {
@@ -53,6 +53,17 @@ describe('a spell the player picks for a feature', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Sleep/ }));
     choose('Change Sleep');
     expect(changeSpells.mock.calls[0][0](data([{ key: 'test gift|first', spell: 'Sleep' }]))).toMatchObject({ spellcasting: { innate: [{ key: 'test gift|first', spell: 'Shield' }] } });
+  });
+  it('takes one of the names the feature gives, where it names them', () => {
+    const changeSpells = vi.fn();
+    show(data(undefined, { names: ['Sleep', 'Shield'] }), { changeSpells });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a 1st-level spell' }));
+    const name = screen.getByLabelText('Name');
+    expect(name).toHaveAccessibleDescription('One of Sleep, Shield.');
+    fireEvent.change(name, { target: { value: 'Fog Cloud' } });
+    expect(screen.getByRole('button', { name: 'Choose' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'sleep' } });
+    expect(screen.getByRole('button', { name: 'Choose' })).toBeEnabled();
   });
   it('is no row for a reader', () => {
     show(data());

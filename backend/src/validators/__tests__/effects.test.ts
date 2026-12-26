@@ -220,4 +220,9 @@ describe('effect schemas', () => {
     expect(parsed.inventory[0]).toMatchObject({ effectsOff: true });
     expect(fifthEditionCharacterDataSchema.safeParse({ ...blank, activeEffects: [{ id: 'a', name: 'X', modifiers: [{ kind: 'bonus', target: 'nope', amount: 1 }] }] }).success).toBe(false);
   });
+
+  it('damage of the hit\'s own type follows a hit alone, behind a save or a cost', () => {
+    const fits = (more: object) => effectSchema.safeParse({ name: 'X', source: { kind: 'feature', name: 'X' }, modifiers: [], trigger: { on: 'hit', action: { damage: { count: 1, sides: 6 } }, ...more } }).success;
+    expect([fits({ cost: { from: 'Test Dice', amount: 1 } }), fits({ save: { ability: 'str', dc: 12 } }), fits({}), fits({ on: 'natural1', cost: { from: 'Test Dice', amount: 1 } })]).toEqual([true, true, false, false]);
+  });
 });

@@ -183,7 +183,7 @@ export function natural1Draft({ modifiers, trigger, hooks }: Effect): EffectDraf
     const { damage } = action;
     if (typeof damage !== 'object' || !('sides' in damage)) return null;
     const { count, sides } = damage;
-    return whole(count) && count <= 99 && DICE.includes(`d${sides}`) ? { ...d, dice: String(count), die: `d${sides}`, type: action.type } : null;
+    return whole(count) && count <= 99 && DICE.includes(`d${sides}`) && action.type ? { ...d, dice: String(count), die: `d${sides}`, type: action.type } : null;
   }
   if (!('modifiers' in action)) return null;
   const conditions = action.modifiers.flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : []));

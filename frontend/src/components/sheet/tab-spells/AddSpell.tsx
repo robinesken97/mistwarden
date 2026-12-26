@@ -76,7 +76,8 @@ export function SpellPickWindow({ sheet, pickKey, campaignId, changeSpells, onCl
   const found = innateSpells(sheet).filter(isPick);
   const of = found.find((s) => s.key === pickKey);
   if (!of) return null;
-  const { level, list, schools } = of.pick;
+  const { level, list, lists = list ? [list] : undefined, schools, names } = of.pick;
+  const typed = name.trim() && (!names || names.some((n) => n.toLowerCase() === name.trim().toLowerCase()));
   const title = `Choose a ${pickName(of.pick)}`;
   const take = (spell: string) => {
     changeSpells((stored) => setInnatePick(stored, pickKey, spell));
@@ -86,7 +87,7 @@ export function SpellPickWindow({ sheet, pickKey, campaignId, changeSpells, onCl
     return (
       <SpellPicker
         campaignId={campaignId} title={title} subtitle={of.source} action="Choose" onClose={onClose}
-        minLevel={level} maxLevel={level} classLists={list ? [list] : undefined} schools={schools}
+        minLevel={level} maxLevel={level} classLists={lists} schools={schools} names={names}
         onPick={(spell) => {
           if (found.some((s) => s.source === of.source && s.spell?.toLowerCase() === spell.name.toLowerCase())) return { refused: `${spell.name} is chosen already.` };
           take(spell.name);
@@ -100,11 +101,11 @@ export function SpellPickWindow({ sheet, pickKey, campaignId, changeSpells, onCl
       footer={(
         <>
           <Button variant="soft" onClick={onClose}>Cancel</Button>
-          <Button variant="soft-accent" disabled={!name.trim()} onClick={() => take(name)}>Choose</Button>
+          <Button variant="soft-accent" disabled={!typed} onClick={() => take(name)}>Choose</Button>
         </>
       )}>
-      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) take(name); }}>
-        <Field label="Name">
+      <form onSubmit={(e) => { e.preventDefault(); if (typed) take(name); }}>
+        <Field label="Name" hint={names && `One of ${names.join(', ')}.`}>
           {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} autoComplete="off" data-autofocus />}
         </Field>
       </form>
