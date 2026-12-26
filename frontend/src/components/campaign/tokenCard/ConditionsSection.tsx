@@ -11,13 +11,13 @@
 // has that in its movement block.
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { conditionKey } from '@/utils/conditions';
 import { conditionState } from '@/utils/tokenStates';
 import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow from '@/components/ui/EffectRow';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import StatusPill from '@/components/ui/StatusPill';
 import { KIND_RING } from '@/utils/spellKinds';
 import { StateDisc } from './stateTone';
 import ConditionSource, { sourcedCondition } from './ConditionSource';
@@ -44,7 +44,7 @@ export default function ConditionsSection({ token, gmView, interactive, stands }
           const ring = state.ring;
           const summary = SUMMARIES.get(conditionKey(condition));
           const sourced = gmView && interactive ? sourcedCondition(conditionKey(condition)) : null;
-          const pill = state.dmOnly && <StatusPill size="md" tone="warn">Hidden</StatusPill>;
+          const pill = state.dmOnly && <HiddenMark />;
           const up = stands && interactive && conditionKey(condition) === 'prone' ? standUp : null;
           const stand = up && (up.refused ?? up.refusal ?? (up.cost && `${up.cost} to stand up`));
           return (

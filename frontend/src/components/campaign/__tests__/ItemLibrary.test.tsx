@@ -78,13 +78,19 @@ describe('Library › Items', () => {
     const lantern = await rowOf('Ferry Lantern');
     // Open, the line drops what the facts repeat.
     expect(lantern.querySelector('.library-row-parts')).toHaveTextContent(/^Gear$/);
-    expect(lantern).toHaveTextContent('Weight2 lbCost5 gp');
+    expect(lantern).toHaveTextContent('Weight2 lbCost5GP');
     expect(lantern).toHaveTextContent('Source: This campaign');
     await open('Moon Charm');
     expect(charm).toHaveTextContent('RarityUncommonAttunementRequired');
     expect(charm).toHaveTextContent('Source: The Vault Of Odds');
     await open('Sealed Letter');
     expect(letter).toHaveTextContent('Hidden from playersYes');
+  });
+
+  it('names a mixed price as its coins, not as one sum of the smallest', async () => {
+    renderLibrary([item({ id: 'c3', name: 'Lamp Oil', campaignId: 'campaign-1', costCp: 1550, weightLb: 1 })]);
+    await open('Lamp Oil');
+    expect(await rowOf('Lamp Oil')).toHaveTextContent('Cost15GP5SP');
   });
 
   it('opens a row with nothing to read on its facts and actions alone: no placeholder', async () => {
@@ -112,7 +118,7 @@ describe('Library › Items', () => {
     expect(within(row).getByText('AC 16')).toBeInTheDocument();
     await open('Chain Mail');
     expect(within(row).queryByText('AC 16')).toBeNull();
-    expect(row).toHaveTextContent('Armor Class16RequirementSTR 13StealthDisadvantageWeight55 lbCost75 gp');
+    expect(row).toHaveTextContent('Armor Class16RequirementSTR 13StealthDisadvantageWeight55 lbCost75GP');
   });
 
   it('opens the menu of a closed row by right click', async () => {

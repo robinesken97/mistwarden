@@ -8,6 +8,8 @@ import { addableRiders } from '@/components/character-sheets/fifth-edition/compo
 import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
 import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
+import { getCharacterRolls } from '@/utils/characterRolls';
+import type { EffectView } from '@/types/effects';
 import { addFeaturesWithUses, knownFeatureUses, takeRest } from '@/utils/featureUses';
 import { deriveAttacks, sheetModifiers, stateEffect, type Effect } from '@/utils/rules/effects';
 import { addEffect } from '@/utils/sheetMechanics';
@@ -32,6 +34,23 @@ describe('damage riders', () => {
     const offered = (inventory: object[]) => damageRiderOptions(sheet('Barbarian', 9, { ...features({ name: 'Rage', rider: { bonus: 3 } }), inventory })).map((o) => o.name);
     expect(offered([])).toEqual(['Rage']);
     expect(offered([plate])).toEqual([]);
+  });
+
+  it('Rage damage is on by itself while the rage is, by the table or by hand, and a switch that is off otherwise', () => {
+    // As sheets have it stored, from before the block said so.
+    const barbarian = (more: object = {}) => sheet('Barbarian', 9, { ...features({ name: 'Rage', rider: { bonus: 3, when: ['noHeavyArmor'] } }), ...more });
+    const table = [{ name: 'Rage', source: { kind: 'feature' as const, name: 'Rage' }, modifiers: [], inState: { key: 'rage' } }];
+    const on = (data: ReturnType<typeof barbarian>, applied: typeof table = []) => alwaysPicks<{ name: string; id: string }>([], damageRiderOptions(data, { applied })).map((p) => p.name);
+    expect(on(barbarian())).toEqual([]);
+    expect(damageRiderOptions(barbarian()).map((o) => o.name)).toEqual(['Rage']);
+    expect(on(barbarian(), table)).toEqual(['Rage']);
+    expect(on(barbarian({ activeEffects: [{ id: 'r', name: 'Rage' }] }))).toEqual(['Rage']);
+    expect(on(barbarian({ inventory: [plate] }), table)).toEqual([]);
+    // The DM's roll picker, with the table's effects as they are sent.
+    const axe = barbarian({ stats: { strength: { score: 16, modifier: 3 } }, inventory: [{ name: 'Greataxe', equipped: true, quantity: 1 }] });
+    const damage = (applied: EffectView[]) => getCharacterRolls('FIFTH_EDITION', axe, deriveAttacks(axe, sheetModifiers(axe)), applied).combat.find((r) => r.label.startsWith('Greataxe (Damage'))?.expression;
+    expect(damage([])).toBe('1d12+3');
+    expect(damage([{ id: 'e', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false, effect: table[0] }])).toBe('1d12+3+3');
   });
 
   it('a paladin 11 has Improved Divine Smite on for a longsword, not for a longbow; every other rider is off', () => {

@@ -175,8 +175,9 @@ describe('Sacred Weapon', () => {
     ['gone from the inventory', { ...paladin(true), inventory: [{ name: 'Longsword', quantity: 1, equipped: true }] }],
     ['given up for another', { ...paladin(true), inventory: [{ name: 'Mace', quantity: 1, equipped: true }, { name: 'Longsword', quantity: 1, equipped: true, sacredWeapon: true }] }],
   ])('ends as the marked weapon is %s, on the table and by name on the sheet', async (_name, after) => {
-    await store(paladin(true, true, byName));
+    await store(paladin(true));
     await switchOn(paladin(true), 'sacred-weapon');
+    await store(paladin(true, true, byName));
     await save({ ...after, ...byName });
     expect(await stateRows('sacred-weapon')).toEqual([]);
     expect((await stored()).activeEffects).toEqual([expect.objectContaining({ name: 'Bless' })]);
@@ -187,8 +188,9 @@ describe('Sacred Weapon', () => {
     ['was never in hand', false, paladin(true, false, { notes: 'x' })],
     ['is renamed', true, { ...paladin(true), inventory: [{ name: 'Dawn Mace', quantity: 1, equipped: true, sacredWeapon: true }, { name: 'Longsword', quantity: 1, equipped: false }] }],
   ])('goes on as the marked weapon %s: the paladin still carries it', async (_name, equipped, after) => {
-    await store(paladin(true, equipped, byName));
+    await store(paladin(true, equipped));
     await switchOn(paladin(true, equipped), 'sacred-weapon');
+    await store(paladin(true, equipped, byName));
     await save({ ...after, ...byName });
     expect(await stateRows('sacred-weapon')).toHaveLength(1);
     expect((await stored()).activeEffects).toHaveLength(2);

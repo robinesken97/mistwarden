@@ -70,6 +70,9 @@ async function stopConcentrating(socket: typeof socketClient, { characterId, tok
   }
 }
 
+/** The button on a line about an effect that may be over ("End rage"), for the DM and its player. A refusal is said by the socket (services/socket.ts emitEffectEnd). */
+export const endAction = (socket: Pick<typeof socketClient, 'emitEffectEnd'>, name: string, id: string): ToastAction => ({ label: `End ${name.toLowerCase()}`, onClick: () => { void socket.emitEffectEnd(id); } });
+
 /**
  * The DM's button on a turn hook's line, or undefined: the damage of a fall, unless the campaign keeps effects by hand, and the end of
  * a concentration, unless it keeps concentration by hand. `refused` says why it did not work.

@@ -437,7 +437,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'turns?: BegunTurn[];', 'lairRound?: number;']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", 'turns?: BegunTurn[];', 'lairRound?: number;']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
@@ -670,6 +670,20 @@ describe('the token centre', () => {
 describe('the name a token goes under in front of the table', () => {
   it('is the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/tokenDisplayName.ts')).toBe(read('backend/src/utils/tokenDisplayName.ts'));
+  });
+});
+
+// A number as text: the server's importers read it, and the creature editor reads the same words.
+describe('a number as a book writes it', () => {
+  it('is read by the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/formulaText.ts')).toBe(read('backend/src/utils/formulaText.ts'));
+  });
+});
+
+// A companion's stat block before it grew: the browser's editors open what the server grows from.
+describe('a companion as printed', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/companionPrinted.ts')).toBe(read('backend/src/utils/companionPrinted.ts'));
   });
 });
 

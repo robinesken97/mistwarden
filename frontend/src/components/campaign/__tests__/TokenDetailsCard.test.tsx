@@ -16,7 +16,7 @@ const wolf = {
 
 describe('TokenDetailsCard', () => {
   it('has no close button unless it is given something to close', () => {
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove />);
+    render(<TokenDetailsCard token={wolf} hp={null} mayMove />);
 
     expect(screen.getByText('Dire Wolf')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close details' })).toBeNull();
@@ -24,7 +24,7 @@ describe('TokenDetailsCard', () => {
 
   it('closes on its close button', () => {
     const onClose = vi.fn();
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={onClose} />);
+    render(<TokenDetailsCard token={wolf} hp={null} mayMove onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
 
@@ -36,14 +36,14 @@ describe('TokenDetailsCard', () => {
   // what is checked: the modal's ghost X, a 44 px box at every pointer, the
   // cross in the middle.
   it('has the modal’s ghost X, big enough for a finger, with its cross in the middle', () => {
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} />);
+    render(<TokenDetailsCard token={wolf} hp={null} mayMove onClose={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Close details' }).className.split(/\s+/))
       .toEqual(expect.arrayContaining(['pointer-events-auto', 'size-11', 'grid', 'items-center', 'hover:[&>svg]:bg-fill']));
   });
 
   it('gives the docked card the same X', () => {
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove onClose={vi.fn()} docked />);
+    render(<TokenDetailsCard token={wolf} hp={null} mayMove onClose={vi.fn()} docked />);
 
     expect(screen.getByRole('button', { name: 'Close details' }).className.split(/\s+/))
       .toEqual(expect.arrayContaining(['pointer-events-auto', 'size-11', 'grid', 'items-center', 'hover:[&>svg]:bg-fill']));
@@ -52,11 +52,11 @@ describe('TokenDetailsCard', () => {
   // The compact layout's dock places it; elsewhere it is one row in the map's
   // bottom left corner, as wide as it needs.
   it('keeps the map’s bottom left corner unless docked, and the dock’s width when docked', () => {
-    const { rerender } = render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove />);
+    const { rerender } = render(<TokenDetailsCard token={wolf} hp={null} mayMove />);
     const corner = () => screen.getByText('Dire Wolf').closest('.absolute')!.className.split(/\s+/);
     expect(corner()).toEqual(expect.arrayContaining(['absolute', 'bottom-2', 'left-2', 'w-max', 'max-w-[calc(100%-1rem)]']));
 
-    rerender(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove docked />);
+    rerender(<TokenDetailsCard token={wolf} hp={null} mayMove docked />);
     const card = screen.getByText('Dire Wolf').closest('.rounded-2xl')!.className.split(/\s+/);
     expect(card).toEqual(expect.arrayContaining(['relative', 'w-full', 'sm:w-88']));
     expect(card).not.toEqual(expect.arrayContaining(['absolute']));
@@ -66,7 +66,7 @@ describe('TokenDetailsCard', () => {
     render(
       <TokenDetailsCard
         token={wolf}
-        square={wolf.position}
+       
         hp={{ current: 7, max: 12, temp: 0 }}
         mayMove
         above={<span>Carried 10 ft</span>}
@@ -78,18 +78,27 @@ describe('TokenDetailsCard', () => {
     expect(line).toContainElement(screen.getByText('Carried 10 ft'));
     expect(screen.queryByText('(4, 19)')).toBeNull();
 
-    // Docked, the square is shown under the name.
+    // Docked, the same head: the name over its hit points, and no map coordinates either.
     cleanup();
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove docked />);
-    expect(screen.getByText('(4, 19)')).toBeInTheDocument();
+    render(<TokenDetailsCard token={wolf} hp={{ current: 7, max: 12, temp: 0 }} mayMove docked />);
+    expect(screen.getByText('HP').closest('div')).toHaveTextContent('HP 7 / 12');
+    expect(screen.queryByText('(4, 19)')).toBeNull();
   });
+});
+
+it('says the own hit points with their maximum while a form is worn, in both layouts', () => {
+  for (const docked of [false, true]) {
+    render(<TokenDetailsCard token={wolf} hp={{ current: 24, max: 31, temp: 0, form: { current: 9, max: 11 } }} mayMove docked={docked} />);
+    expect(screen.getByText('Own')).toHaveTextContent('Own 24 / 31');
+    cleanup();
+  }
 });
 
 // Without CSS capitals, so a typed condition reads as typed, as in the roster.
 it('names each condition as the token carries it, in both layouts', () => {
   const marked = { ...wolf, conditions: ['Poisoned', 'marked by the hag'] } as Token;
   for (const docked of [false, true]) {
-    render(<TokenDetailsCard token={marked} square={marked.position} hp={null} mayMove docked={docked} />);
+    render(<TokenDetailsCard token={marked} hp={null} mayMove docked={docked} />);
     expect(screen.getByText('Poisoned')).toBeInTheDocument();
     expect(screen.getByText('marked by the hag').className.split(/\s+/)).not.toContain('capitalize');
     cleanup();

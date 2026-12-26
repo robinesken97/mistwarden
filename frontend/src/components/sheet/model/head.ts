@@ -26,10 +26,10 @@ import { abilityTermOf,
   fifthEditionOtherSpeeds,
   fifthEditionSaveBreakdown,
   fifthEditionSpeed,
-  loadedSpeed,
   formatModifier,
   rollModeFor,
   speedZeroCondition,
+  typedSpeed,
   type BreakdownTerm,
   type EffectiveStat,
   type OtherSpeedKind,
@@ -234,15 +234,12 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     out.push({ id: 'ac', figure: String(ac), word: 'AC', ...told });
   }
   const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
-  const speed = form ? formView?.speeds.walk
-    : worked.value === undefined ? undefined
-    : worked.mode === 'manual' ? loadedSpeed(worked.value, load) : worked.value;
+  // The load and exhaustion count on a typed speed too.
+  const typed = !form && worked.mode === 'manual' && worked.value !== undefined ? typedSpeed(worked.value, data, exhaustionRule, load) : null;
+  const speed = form ? formView?.speeds.walk : typed?.total ?? worked.value;
   if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) {
-    // The load takes its feet off a typed speed too.
-    const loaded = load.over ? 'Over the carrying capacity' : load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered';
-    const typed = worked.value ?? speed;
     const told = form ? { parts: parts([{ label: form.name, amount: speed, base: true }]) }
-      : statParts(worked, 'speed', [{ label: 'Set by hand', amount: typed, base: true }, ...(speed !== typed ? [{ label: loaded, amount: speed - typed }] : [])]);
+      : statParts(worked, 'speed', typed?.terms ?? []);
     // A typed or a form's speed does not know the conditions, nor does the sum one that only the token carries.
     const left = conditionSpeed(speed, mods.conditions);
     if (stop && speed > left && told.parts) told.parts = { ...told.parts, terms: [...told.parts.terms, { label: stop, amount: left - speed, kind: 'condition' }] };

@@ -9,6 +9,8 @@
 // checks the path (validators/folders.ts) and its refusal shows here.
 // ============================================
 
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { cn } from '@/utils/cn';
 import { useState } from 'react';
 import { Check, Folder, FolderInput, Loader2 } from 'lucide-react';
 import { Button, Field, Input, Modal } from '@/components/ui';
@@ -39,6 +41,8 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
   const [pickedNone, setPickedNone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The folder list scrolls on its own; its lower edge fades while more folders stand below.
+  const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const chosen = path.split('/').map((p) => p.trim()).filter(Boolean).join('/');
 
   const submit = async () => {
@@ -87,7 +91,7 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
         </>
       }
     >
-      <div role="group" aria-label="Folders" className="row-list row-list-ruled mt-1! mb-3! max-h-60 overflow-y-auto">
+      <div ref={listRef} role="group" aria-label="Folders" className={cn('row-list row-list-ruled mt-1! mb-3! max-h-60 overflow-y-auto', scrollFade(more, { axis: 'y' }))}>
         {row('', noneLabel)}
         {folders.map((f) => row(f, f))}
       </div>

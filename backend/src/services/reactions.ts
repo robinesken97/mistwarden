@@ -42,6 +42,8 @@
  *   creature sees (whoNotices), and a spell being cast by neither its name nor its level.
  * - An event card may also offer the attacker what a feature does on its hit for a cost (services/hitFollowUps.ts, Stunning
  *   Strike). It costs no reaction, so a reaction spent meanwhile leaves it open (`free`).
+ * - An opportunity attack's card goes as soon as either creature has 0 hit points or its token is gone from the map
+ *   (dropMootOpportunities). It closes as one the DM let pass, so a player is not told which it was.
  * - The holder's controller or the DM answers with `reaction.resolve`: `use`
  *   spends the reaction (the attack itself is rolled from the card as any
  *   attack), `skip` lets it pass. With `automation.reactionTimeout` 30s or
@@ -81,8 +83,10 @@ import { collectSheetFeatures } from '../utils/featureEntries';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, seenBy, sendEffectsState } from './effects';
 import { sheetConditions } from '../utils/sheetConditions';
+// A cycle (bindingConditions.ts calls dropMootOpportunities), used at call time only.
+import { sheetAtZero } from './bindingConditions';
 import { economyOf, getState } from '../websocket/initiativeState';
-import { getSocketInstance } from '../websocket/utils';
+import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { Token } from '../websocket/shared';
 
 /** A reaction card, as `reaction.offer` sends it. */
@@ -510,6 +514,26 @@ async function hasFlyby(campaignId: string, token: Token): Promise<boolean> {
   return named(collectSheetFeatures(sheet));
 }
 
+// ── Cards whose cause is gone ──
+
+/** Whether a creature is at 0 hit points: its sheet's in play, else its token's. */
+async function isDown(campaignId: string, token: Token): Promise<boolean> {
+  const sheet = await tokenSheet(campaignId, token);
+  return sheet ? sheetAtZero(sheet) : !!token.hp && token.hp.max > 0 && token.hp.current <= 0;
+}
+
+/** Close the open opportunity attack cards whose mover or reactor is at 0 hit points or no longer on the map (the head of this file). Called wherever a creature may have come to that. */
+export async function dropMootOpportunities(campaignId: string): Promise<void> {
+  await bestEffort('reactions.moot', async () => {
+    for (const { offer } of campaignOffers(campaignId).filter((h) => h.offer.kind === 'opportunityAttack')) {
+      const tokens = (await mapTokens(campaignId, offer.mapId))?.tokens ?? [];
+      const both = [offer.reactorTokenId, offer.triggerTokenId].map((id) => tokens.find((t) => t.id === id));
+      const moot = (await Promise.all(both.map(async (t) => !t || (await isDown(campaignId, t))))).includes(true);
+      if (moot) await endOffer(getSocketInstance(), offer.id, 'skip', 'dm');
+    }
+  });
+}
+
 // ── The move hook ──
 
 /** Offer the opportunity attacks a move sets off. */
@@ -530,7 +554,7 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const mover = map?.tokens.find((t) => t.id === event.tokenId);
   // A hidden mover is not named on any card: the DM handles it by hand.
   // An object is dragged, it does not move; nor does one react.
-  if (!map || !mover || mover.visible === false || mover.type === 'object') return 0;
+  if (!map || !mover || mover.visible === false || mover.type === 'object' || (await isDown(event.campaignId, mover))) return 0;
   if (!isProne(mover) && (await hasFlyby(event.campaignId, mover))) return 0;
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));

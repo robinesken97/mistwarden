@@ -350,6 +350,23 @@ describe('a companion whose numbers grow with its owner', () => {
     expect((await read(lost)).ac).toBe(11);
   });
 
+  it('is saved as printed while the GM types, its hit points left alone, and grows from there', async () => {
+    const growth = { ac: { add: { proficiency: true } }, hpMax: { atLeast: { totalLevel: true, times: 6 } }, attack: { add: { proficiency: true } } };
+    const id = await add({ statBlock: { ...MOTH, growth } });
+    expect(await read(id)).toEqual({ ac: 14, hp: [30, 30], hit: '+5 to hit' });
+    const save = async (description: string) => {
+      const res = await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send({ statBlock: { ...MOTH, growth, actions: [{ name: 'Bite', description }] } });
+      expect(res.status).toBe(200);
+    };
+    const { description } = MOTH.actions[0];
+    await gmAgent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send({ hp: { current: 12, max: 40, temp: 0 } });
+    await save(description.replace('to hit', 'to hi'));
+    await save(description);
+    expect(await read(id)).toEqual({ ac: 14, hp: [12, 40], hit: '+5 to hit' });
+    await levelled(9, 4);
+    await eventually(id, { ac: 15, hp: [26, 54], hit: '+6 to hit' });
+  });
+
   it('that is hidden grows without a word to the players', async () => {
     const id = await add({ visible: false, controlledBy: null, statBlock: { ...MOTH, growth: { ...MOTH.growth, owner: heroId } } });
     await quiet();

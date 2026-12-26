@@ -29,13 +29,13 @@ beforeEach(() => {
 
 describe('the senses on the token card', () => {
   it('names each sense the token has in feet, and leaves out the ones it lacks', () => {
-    render(<TokenDetailsCard token={token({ sightRadius: 12, blindsightRadius: 2, truesightRadius: 0 })} square={{ x: 4, y: 19 }} hp={null} mayMove gmView />);
+    render(<TokenDetailsCard token={token({ sightRadius: 12, blindsightRadius: 2, truesightRadius: 0 })} hp={null} mayMove gmView />);
     expect(chips()).toEqual(['Darkvision 60 ft', 'Blindsight 10 ft']);
   });
 
   it('takes the farther sight an effect gives, as the accent chip', () => {
     useGameStore.setState({ effects: [darkvisionSpell] });
-    render(<TokenDetailsCard token={token({ sightRadius: 0 })} square={{ x: 4, y: 19 }} hp={null} mayMove gmView />);
+    render(<TokenDetailsCard token={token({ sightRadius: 0 })} hp={null} mayMove gmView />);
     const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft').closest('span[class*="rounded-full"]')!;
     expect(chip.className).toContain('text-brand-ink');
     // A clockless effect: the round clock does not end it, so no Automation line.
@@ -44,20 +44,20 @@ describe('the senses on the token card', () => {
 
   it('marks the effect\'s sight for the controller too, who is sent it folded into the token\'s own', () => {
     useGameStore.setState({ effects: [darkvisionSpell] });
-    render(<TokenDetailsCard token={token({ sightRadius: 12 })} square={{ x: 4, y: 19 }} hp={null} mayMove />);
+    render(<TokenDetailsCard token={token({ sightRadius: 12 })} hp={null} mayMove />);
     const chip = within(screen.getByRole('list', { name: 'Senses' })).getByText('Darkvision 60 ft').closest('span[class*="rounded-full"]')!;
     expect(chip.className).toContain('text-brand-ink');
   });
 
   it('names the Automation tile that ends a timed effect giving the sense', () => {
     useGameStore.setState({ effects: [{ ...darkvisionSpell, remainingRounds: 4800 }] });
-    render(<TokenDetailsCard token={token({ sightRadius: 0 })} square={{ x: 4, y: 19 }} hp={null} mayMove gmView />);
+    render(<TokenDetailsCard token={token({ sightRadius: 0 })} hp={null} mayMove gmView />);
     expect(screen.getByText(/Durations and round clock/)).toBeTruthy();
   });
 
   it('shows no senses for a token sent without them, not even from an effect the viewer sees', () => {
     useGameStore.setState({ effects: [darkvisionSpell] });
-    render(<TokenDetailsCard token={token()} square={{ x: 4, y: 19 }} hp={null} mayMove />);
+    render(<TokenDetailsCard token={token()} hp={null} mayMove />);
     expect(screen.queryByRole('list', { name: 'Senses' })).toBeNull();
   });
 });

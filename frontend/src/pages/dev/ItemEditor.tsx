@@ -39,7 +39,7 @@ const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary
 
 const GROWS = {
   id: 'wolf', name: 'Wolf Companion', source: 'custom', challengeRating: '1/4', imageUrl: null, gameSystem: GameSystem.FIFTH_EDITION, size: { width: 1, height: 1 }, disposition: 'friendly', displayMode: 'pog', campaignId: 'dev',
-  statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', challengeRating: '1/4', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, growth: { ac: { proficiency: true }, hpMax: { class: 'ranger', times: 4 }, attack: { proficiency: true }, damage: { proficiency: true }, owner: 'hero' } },
+  statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', challengeRating: '1/4', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, growth: { ac: { add: { proficiency: true } }, hpMax: { atLeast: { class: 'ranger', times: 4 } }, attack: { add: { proficiency: true } }, damage: { add: { proficiency: true } }, owner: 'hero' } },
 } as unknown as CreatureTemplate;
 
 const STATES: Record<string, { item: ItemSummary; description: string; isNew?: boolean }> = {

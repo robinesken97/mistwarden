@@ -20,7 +20,7 @@ it('names the step and the adjusted XP, and who has none', async () => {
   api.rateEncounter.mockResolvedValue({ ...RATING, withoutXp: [{ name: 'Thing' }] });
   show();
   expect(await screen.findByText('Rough')).toBeInTheDocument();
-  expect(screen.getByText('1,200 adjusted XP. 1 without XP.')).toBeInTheDocument();
+  expect(screen.getByText('1200 adjusted XP. 1 without XP.')).toBeInTheDocument();
   expect(api.rateEncounter).toHaveBeenCalledWith('c1', ['g', 'h']);
 });
 

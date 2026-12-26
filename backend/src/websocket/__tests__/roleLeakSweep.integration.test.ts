@@ -46,6 +46,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState as putState } from '../initiativeState';
+import { diceSaid } from '../../services/idleTurn';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
@@ -7116,7 +7117,7 @@ describe('high class features of a hidden creature, and a disadvantage for a cre
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     const change: Record<string, object> = { bob: { position: { x: 5, y: 4 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 4 } }, orc: { position: { x: 4, y: 5 }, statBlock: { ...block, creatureType: 'Medium fiend (demon), chaotic evil' } } };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...change[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
-    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', deathSaves: 'auto', reactions: 'auto' } } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', deathSaves: 'auto', reactions: 'auto', effectClock: 'suggest' } } });
     const terror = {
       ...sheet(HIDDEN_SHEET_NAME), classes: [{ name: 'Barbarian', level: 14, subclass: 'Path of the Berserker' }, { name: 'Warlock', level: 6 }], level: 20, hp: { maximum: 200, current: 30, temporary: 0 },
       activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }], featuresAndTraits: [{ name: 'Retaliation', description: '' }, { name: 'Hurl Through Hell', description: '', uses: { max: 1, used: 0, recharge: 'long' } }],
@@ -7275,6 +7276,74 @@ describe('an invisible villain with a sheet', () => {
 
   it('a character whose player is away stays with those who look at it', () => {
     for (const who of ['alice', 'bob'] as const) expect(sent.away[who]).toMatchObject({ told: true, rest: true });
+  });
+});
+
+/**
+ * States of features (services/featureStates.ts): a hidden creature's rage from its start to its idle end, one the DM starts hidden on
+ * Bob's character, and the marks of who attacked (services/idleTurn.ts).
+ */
+describe('the states of features', () => {
+  const STATE_FORMS: Forms = { rage: /\brage\b/i, server: /stirred|switched|"dice":\{|"ends"/ };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const kept: Array<[string, object]> = [];
+  let before: ReturnType<typeof getState>;
+  let refused: unknown;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const raging = (name: string) => ({ ...sheet(name), classes: [{ name: 'Barbarian', level: 5 }], hp: { maximum: 90, current: 90, temporary: 0 }, featuresAndTraits: [{ name: 'Rage', description: '', uses: { max: 3, used: 0, recharge: 'long' } }] });
+    for (const [id, data] of [[hiddenSheetId, raging(HIDDEN_SHEET_NAME)], [bobPcId, raging('Brannoc')]] as const) {
+      kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
+      await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    setState(campaignId, {
+      ...before, active: true, round: 9, currentTokenId: HIDDEN_TOKEN, turnId: randomUUID(), stirred: undefined, dice: undefined,
+      combatants: [HIDDEN_TOKEN, 'orc', 'bob'].map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : hiddenSheetId, economy: undefined })),
+    });
+    const { effect } = switchableStates(raging('x')).find((s) => s.key === 'rage')!;
+    const rage = (characterId: string, more: object = {}) => ask('gm', 'effect.apply', { targets: [{ characterId }], effect, sourceCharacterId: characterId, ...more }) as Promise<{ ok: boolean; applied?: string[] }>;
+    const own = await rage(hiddenSheetId);
+    expect(own).toMatchObject({ ok: true });
+    refused = await ask('bob', 'effect.end', { id: own.applied![0], undo: true });
+    expect(await rage(bobPcId, { hidden: true })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'bob', -300, {}))).toMatchObject({ ok: true });
+    // The hidden creature's turn after an attack, Bob's with a rage he does not know of, and one of the hidden creature's known to be idle.
+    for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) {
+      if (prev !== 'bob') diceSaid(campaignId, { tokenId: prev }, 'screen');
+      await onTurnChange(server.io, campaignId, { prev, next, roundWrapped, by: 'player' });
+    }
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of kept) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    const text = JSON.stringify(acted.gm);
+    expect(text).toContain('Rage: is over: no attack on an enemy');
+    // Bob's, which only the DM can end by one press.
+    expect(text).toMatch(/Rage: ends now unless[^{}]*"ends":/);
+    expect(text).toContain('"canUndo":true');
+    expect(text).not.toMatch(/stirred|switched|"dice":\{/);
+  });
+
+  it.each(MEMBERS)('%s reads none of it, and a player\'s Undo is answered as for an effect that is not there', (who) => {
+    // Bob's own sheet lists the feature: that is his to read, not that it is on.
+    const text = JSON.stringify(acted[who].filter(([e]) => e !== 'character.updated'));
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(found(text, STATE_FORMS)).toEqual([]);
+    expect(refused).toEqual({ ok: false, error: 'Effect not found' });
   });
 });
 

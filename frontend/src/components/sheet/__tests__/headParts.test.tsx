@@ -159,6 +159,17 @@ describe('what the head tells of its figures', () => {
     expect(hover('Speed')).toMatch(/Set by hand 30Heavily encumbered -20/);
   });
 
+  it('counts exhaustion on a typed speed and a typed maximum, and says so', () => {
+    const tired = (exhaustionLevel: number) => ({ ...aldric, speed: 30, speedMode: 'manual' as const, exhaustionLevel, hp: { ...aldric.hp!, maximum: 41, current: 20 } });
+    const view = render(<Sheet character={character(tired(4))} />);
+    expect(figures().Speed).toBe('15');
+    expect(hover('Speed')).toMatch(/Set by hand 30Exhaustion 4 -15/);
+    expect(document.body.textContent).toContain('max 20 while exhausted');
+    view.unmount();
+    render(<Sheet character={character(tired(5))} />);
+    expect(figures().Speed).toBe('0');
+  });
+
   it('shows a speed of 0 as a figure with its parts', () => {
     render(<Sheet character={character({ ...aldric, speed: 0 })} />);
     expect(figures().Speed).toBe('0');

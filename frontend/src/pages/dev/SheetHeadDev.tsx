@@ -284,7 +284,7 @@ export default function SheetHeadDev() {
         <Case id="unknown" title="Unknown speed" name={fighter} tabs={noSpells} head={maren({ ...FRESH, movement: { left: null, label: 'Moved 15 ft' } })} />
         <Case id="no-movement" title="No movement rule" name={fighter} tabs={noSpells} head={maren({ action: one, bonus: one, reaction: one })} />
 
-        <Case id="bandit" title="Bandit" tabs={BLOCK_TABS} name={<HeadName creature name="Bandit" type={['Medium humanoid', 'CR 1/8', 'non-lawful']} buttons={creatureButtons} />} head={(
+        <Case id="bandit" title="Bandit" tabs={BLOCK_TABS} name={<HeadName creature name="Bandit" type={['Medium humanoid', 'CR 1/8']} buttons={creatureButtons} />} head={(
           <>
             <HeadHitPoints current={11} max={11} onPress={noop} />
             <HeadFacts facts={[ac(12), speed(30), init('+1')]} />
@@ -292,7 +292,7 @@ export default function SheetHeadDev() {
             <HeadTurn turn={FRESH} menu={turnMenu} creature />
           </>
         )} />
-        <Case id="dragon" title="Adult dragon" tabs={BLOCK_TABS} name={<HeadName creature name="Adult Black Dragon" type={['Huge dragon', 'CR 14', 'chaotic evil']} buttons={creatureButtons} />} head={(
+        <Case id="dragon" title="Adult dragon" tabs={BLOCK_TABS} name={<HeadName creature name="Adult Black Dragon" type={['Huge dragon', 'CR 14']} buttons={creatureButtons} />} head={(
           <>
             <HeadHitPoints current={119} max={195} onPress={noop} right={(
               <>
@@ -305,7 +305,7 @@ export default function SheetHeadDev() {
             <HeadTurn turn={{ ...FRESH, movement: { left: 40 } }} menu={turnMenu} creature />
           </>
         )} />
-        <Case id="mage" title="Mage" tabs={MAGE_TABS} name={<HeadName creature name="Mage" type={['Medium humanoid', 'CR 6', 'any alignment']} rings={<HeadState label="Concentrating on Greater Invisibility" tone="concentration" onClick={noop}><StateIcon name="concentrating" size={18} /></HeadState>} buttons={creatureButtons} />} head={(
+        <Case id="mage" title="Mage" tabs={MAGE_TABS} name={<HeadName creature name="Mage" type={['Medium humanoid', 'CR 6']} rings={<HeadState label="Concentrating on Greater Invisibility" tone="concentration" onClick={noop}><StateIcon name="concentrating" size={18} /></HeadState>} buttons={creatureButtons} />} head={(
           <>
             <HeadHitPoints current={40} max={40} onPress={noop} />
             <HeadFacts facts={[ac(12), speed(30), init('+2')]} />

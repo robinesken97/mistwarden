@@ -19,6 +19,7 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
+import { dropMootOpportunities } from '../services/reactions';
 import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -1732,6 +1733,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
 
     // Combatants that stood on it leave the order with it.
     const { lairRound } = getCombatState(campaignId);
+    await dropMootOpportunities(campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
@@ -2822,7 +2824,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
-      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t) : t)));
+      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined) : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
       const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
@@ -2996,6 +2998,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
 
     // What left this map has left its zones (a condition held only while inside).
     await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
+    await dropMootOpportunities(campaignId);
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
     const state = getCombatState(campaignId);
@@ -3101,6 +3104,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
     const { lairRound } = getCombatState(campaignId);
+    await dropMootOpportunities(campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));

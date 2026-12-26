@@ -147,6 +147,16 @@ describe('the button on a notice', () => {
     expect(action(FALL)).toBeUndefined();
   });
 
+  it.each(['GM', 'PLAYER'])('ends a rage that may be over, by its id (%s)', (role) => {
+    table.userRole = role;
+    renderHook(() => useEffectsSync());
+    const button = action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId: 'c1', ends: 'row1' })!;
+    expect(button.label).toBe('End rage');
+    button.onClick();
+    expect(client.emitEffectEnd).toHaveBeenCalledExactlyOnceWith('row1');
+    expect(action({ effect: 'Rage', text: 'Rage: is over', characterId: 'c1' })).toBeUndefined();
+  });
+
   it('ends a character\'s concentration on its sheet, and a creature\'s by the effects it holds', async () => {
     renderHook(() => useEffectsSync());
     mocks.getCharacter.mockResolvedValue({ character: { updatedAt: '7', data: { characterName: 'Aldra', concentration: { spell: 'Bless' } } } });

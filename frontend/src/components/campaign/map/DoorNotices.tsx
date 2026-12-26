@@ -38,7 +38,7 @@ function NoticerRow({ character: c }: { character: DoorNoticer }) {
     <Row
       as="li"
       lead={token && <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative />}
-      title={<span className="text-brand-ink">{c.name}</span>}
+      title={c.name}
       line={<span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
       trailing={<span className={`text-sm font-bold ${ink}`}>{word}</span>}
     />

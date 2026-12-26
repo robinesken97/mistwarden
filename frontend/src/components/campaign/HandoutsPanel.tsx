@@ -12,7 +12,7 @@
 
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Eye, EyeOff, FileText, Folder, List, Loader2, Plus, ScrollText, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, FileText, FileUp, Folder, FolderInput, ImagePlus, Library, List, Loader2, Pencil, Plus, ScrollText, Trash2, Users } from 'lucide-react';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import DocumentReader from '@/components/documents/DocumentReader';
 import Button from '@/components/ui/Button';
@@ -88,22 +88,22 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   // ---- menus ----
 
   const addItems: MenuItem[] = [
-    { kind: 'command', id: 'pictures', label: 'Upload pictures', run: () => pickFiles('') },
-    { kind: 'command', id: 'document', label: 'Upload document', run: () => setUploadDoc(true) },
-    { kind: 'command', id: 'library', label: 'Add from library', run: () => { void h.loadLibrary(); setDialog({ type: 'add' }); } },
-    { kind: 'command', id: 'lore', label: 'New lore note', run: () => { void newLore(); }, busy: h.busyKey === 'new-lore' ? { active: true, label: 'New lore note' } : undefined },
+    { kind: 'command', id: 'pictures', icon: ImagePlus, label: 'Upload pictures', run: () => pickFiles('') },
+    { kind: 'command', id: 'document', icon: FileUp, label: 'Upload document', run: () => setUploadDoc(true) },
+    { kind: 'command', id: 'library', icon: Library, label: 'Add from library', run: () => { void h.loadLibrary(); setDialog({ type: 'add' }); } },
+    { kind: 'command', id: 'lore', icon: ScrollText, label: 'New lore note', run: () => { void newLore(); }, busy: h.busyKey === 'new-lore' ? { active: true, label: 'New lore note' } : undefined },
   ];
 
   const rowItems = (row: HandoutRow): MenuItem[] => {
-    const items: MenuItem[] = [{ kind: 'command', id: 'open', label: 'Open', run: () => openRow(row) }];
+    const items: MenuItem[] = [{ kind: 'command', id: 'open', icon: Eye, label: 'Open', run: () => openRow(row) }];
     if (!row.mine) return items;
-    if (row.kind === 'lore') items.push({ kind: 'command', id: 'edit', label: 'Edit', run: () => openRow(row, true) });
-    if (row.kind === 'picture') items.push({ kind: 'command', id: 'rename', label: 'Rename', run: () => setDialog({ type: 'rename', key: row.key }) });
+    if (row.kind === 'lore') items.push({ kind: 'command', id: 'edit', icon: Pencil, label: 'Edit', run: () => openRow(row, true) });
+    if (row.kind === 'picture') items.push({ kind: 'command', id: 'rename', icon: Pencil, label: 'Rename', run: () => setDialog({ type: 'rename', key: row.key }) });
     const remove = row.kind === 'picture' ? 'Remove' : row.kind === 'document' && row.doc.shared ? 'Remove from campaign' : 'Delete';
     items.push(
-      { kind: 'command', id: 'move', label: 'Move to folder', run: () => setDialog({ type: 'move', keys: [row.key] }) },
+      { kind: 'command', id: 'move', icon: FolderInput, label: 'Move to folder', run: () => setDialog({ type: 'move', keys: [row.key] }) },
       { kind: 'separator', id: 'end' },
-      { kind: 'command', id: 'remove', label: remove, tone: 'danger', run: () => setDialog({ type: 'remove', key: row.key }) },
+      { kind: 'command', id: 'remove', icon: Trash2, label: remove, tone: 'danger', run: () => setDialog({ type: 'remove', key: row.key }) },
     );
     return items;
   };
@@ -111,15 +111,15 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   const folderItems = (name: string): MenuItem[] => {
     const folder = h.folders.find((f) => f.name === name);
     if (!folder) return [];
-    const items: MenuItem[] = [{ kind: 'command', id: 'add', label: 'Add pictures here', run: () => pickFiles(name), busy: h.uploading ? { active: true, label: 'Adding pictures.' } : undefined }];
+    const items: MenuItem[] = [{ kind: 'command', id: 'add', icon: ImagePlus, label: 'Add pictures here', run: () => pickFiles(name), busy: h.uploading ? { active: true, label: 'Adding pictures.' } : undefined }];
     // Rules is the rulebooks' own top folder: renamed, its documents would only move one level down, under Rules again.
-    if (folder.order || name !== 'Rules') items.push({ kind: 'command', id: 'rename', label: 'Rename', run: () => setDialog({ type: 'renameFolder', name }) });
+    if (folder.order || name !== 'Rules') items.push({ kind: 'command', id: 'rename', icon: Pencil, label: 'Rename', run: () => setDialog({ type: 'renameFolder', name }) });
     const { order } = folder;
     if (order) {
       items.push(
         { kind: 'separator', id: 'order' },
-        { kind: 'command', id: 'up', label: 'Move up', disabled: !order.up, run: () => { void h.moveFolder(name, -1); } },
-        { kind: 'command', id: 'down', label: 'Move down', disabled: !order.down, run: () => { void h.moveFolder(name, 1); } },
+        { kind: 'command', id: 'up', icon: ArrowUp, label: 'Move up', disabled: !order.up, run: () => { void h.moveFolder(name, -1); } },
+        { kind: 'command', id: 'down', icon: ArrowDown, label: 'Move down', disabled: !order.down, run: () => { void h.moveFolder(name, 1); } },
       );
     }
     return items;
