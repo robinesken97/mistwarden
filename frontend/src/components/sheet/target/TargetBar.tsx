@@ -223,29 +223,42 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const isGm = campaign?.userRole === 'GM';
   const viewer: LogViewer = { isGm, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, user?.id, campaign?.userRole ?? undefined) };
   const mine = result.eventIds.flatMap((id) => (events[id] ? [events[id]] : []));
-  const offered = useTargets((s) => !!s.offer);
+  const offer = useTargets((s) => s.offer);
+  // The spell just cast is named by its result; under another attack's or spell's, its offer says which spell it is.
+  const own = offer?.key === result.source.key;
+  const other = offer && !own && (
+    <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet.">
+      <PlaceOffer core={core} />
+    </Ask>
+  );
 
   if (!mine.length) {
     return (
-      <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close">
-        {offered && <PlaceOffer core={core} />}
-      </Ask>
+      <>
+        <Ask ring={result.source.ring ?? PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close">
+          {own && <PlaceOffer core={core} />}
+        </Ask>
+        {other}
+      </>
     );
   }
   // Several lines scroll under one Close, as the list of rays does under its Cancel; a single one keeps its own at its end.
   const several = mine.length > 1 || linesOf(eventEntry(mine[0].id, mine[0], [], viewer)).rows.length > 1;
   const lines = mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} closes={!several} />);
   return (
-    <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
-      {several ? (
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div role="group" aria-label="Results" tabIndex={0} className="flex max-h-44 min-w-0 flex-1 flex-col gap-4 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{lines}</div>
-          {RESULT_CLOSE}
-        </div>
-      ) : lines}
-      {result.warning && <p className={QUIET}>{result.warning}</p>}
-      {offered && <PlaceOffer core={core} />}
-    </div>
+    <>
+      <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
+        {several ? (
+          <div className="flex items-center gap-2 sm:gap-3">
+            <div role="group" aria-label="Results" tabIndex={0} className="flex max-h-44 min-w-0 flex-1 flex-col gap-4 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{lines}</div>
+            {RESULT_CLOSE}
+          </div>
+        ) : lines}
+        {result.warning && <p className={QUIET}>{result.warning}</p>}
+        {own && <PlaceOffer core={core} />}
+      </div>
+      {other}
+    </>
   );
 };
 

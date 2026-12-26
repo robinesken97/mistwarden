@@ -84,7 +84,7 @@ export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'D
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
       <div className="flex items-center gap-3">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px]', ring)}>{symbol}</span>
+        <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', ring)}>{symbol}</span>
         {/* Two lines 12 px of ink apart, the block centred on the ring. */}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className={cn('text-base font-semibold text-ink', INK)}>{title}</p>

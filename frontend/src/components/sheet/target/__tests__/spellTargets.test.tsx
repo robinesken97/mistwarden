@@ -741,6 +741,20 @@ describe('a lasting area just cast is offered to be placed', () => {
     button('Place area');
   });
 
+  it('under another result it names its spell, in a row of its own', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    // Its own result names the spell already: no second row.
+    act(() => useTargets.setState({ result: { source: useTargets.getState().offer!, actorTokenId: 'pc', targets: [], eventIds: [] } }));
+    expect(screen.queryByText('Its area is not on the map yet.')).toBeNull();
+    act(() => useTargets.setState({ result: { source: { key: 'attack', name: 'Dagger', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: [] } }));
+    const row = screen.getByText('Its area is not on the map yet.').closest('[role="status"]') as HTMLElement;
+    expect(within(row).getByText('Web')).toBeTruthy();
+    expect(within(row).getByRole('button', { name: 'Place area' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Place area' })).toHaveLength(1);
+  });
+
   it('not for an instant area (Fireball)', async () => {
     await openOnMap(caster({ '3': { total: 2, expended: 0 } }));
     await press('Fireball');
