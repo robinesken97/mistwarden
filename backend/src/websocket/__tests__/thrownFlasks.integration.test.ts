@@ -511,7 +511,7 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     heard.forEach((off) => off());
     return offers.sort(([a], [b]) => a.localeCompare(b));
   };
-  const OFFER = () => ({ characterId: charId, attack: 'Shortbow', ammoName: 'Arrows', left: 2 });
+  const OFFER = () => ({ id: expect.any(String), characterId: charId, characterName: expect.any(String), ownerId: expect.any(String), attack: 'Shortbow', ammoName: 'Arrows', left: 2 });
 
   it('offers the arrow of an attack by another who controls the token to its player and the DM, who alone may take it', async () => {
     const spend = (socket = other) => call(socket, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow' });
@@ -530,6 +530,21 @@ describe('a shot (SRD 5.1, Ammunition)', () => {
     // Its own player's attack is answered with the offer, and nobody is sent another.
     await place();
     expect(await offersIn(async () => { expect(await shoot()).toHaveProperty('ammo'); })).toEqual([]);
+  });
+
+  it('takes one piece for one offer, whoever presses it and however often', async () => {
+    await automation('auto', { ammoCharges: 'suggest' });
+    const { ammo } = (await shoot()) as unknown as { ammo: { id: string; ownerId: string; characterName: string } };
+    expect(ammo).toMatchObject({ id: expect.any(String), ownerId: (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).userId, characterName: expect.any(String) });
+    const press = (socket: typeof gm) => call(socket, 'item.ammo.spend', { characterId: charId, attack: 'Shortbow', offerId: ammo.id });
+    const both = await Promise.all([press(player), press(gm)]);
+    expect(both).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
+    expect(both.filter((a) => (a as { repeated?: boolean }).repeated)).toHaveLength(1);
+    expect(await press(player)).toMatchObject({ ok: true, repeated: true });
+    expect(await arrows()).toMatchObject({ quantity: 1, ammoSpent: 1 });
+    // The next shot's offer is its own.
+    const next = (await shoot()) as unknown as { ammo: { id: string } };
+    expect(next.ammo.id).not.toBe(ammo.id);
   });
 
   it('gives the arrow back where an attack is refused at its roll', async () => {

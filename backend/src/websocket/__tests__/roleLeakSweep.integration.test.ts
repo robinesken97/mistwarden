@@ -6807,7 +6807,7 @@ describe('an arrow offered for the shot of a character another player controls',
   });
 
   it.each(['gm', 'alice'] as Who[])('%s is offered it, for the attack and for the plain roll', (who) => {
-    const offer = { characterId: wizardId, attack: 'Shortbow', ammoName: 'Arrows', left: 7 };
+    const offer = { id: expect.any(String), characterId: wizardId, characterName: expect.any(String), ownerId: ids.alice, attack: 'Shortbow', ammoName: 'Arrows', left: 7 };
     expect(live[who].filter(([e]) => e === 'ammo.offer').map(([, p]) => p)).toEqual([offer, offer]);
   });
 
