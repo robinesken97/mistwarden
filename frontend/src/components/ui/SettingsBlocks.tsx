@@ -158,7 +158,7 @@ export function FieldLabel({ children, icon, value, slider, as: Tag = 'label', h
 }) {
   return (
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('field-label text-sm', slider && 'field-label-slider', className)}>
-      <span>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{children}</span>
+      <span>{icon && <span aria-hidden="true" data-ink-gap="" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{children}</span>
       {value !== undefined && value !== null && <b aria-hidden={Tag === 'label' || undefined}>{value}</b>}
     </Tag>
   );

@@ -14,6 +14,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - The DM can give a 5E character a lasting change (a lower hit point maximum or ability score, a resistance or immunity, a curse) from the **Effects** tab or the token's menu. Casting Greater Restoration or Remove Curse at such a character lets the DM choose what it ends.
 
+### Fixed
+
+- Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, readable field names when saving over newer changes, and a symbol of its own for Truesight and True Seeing.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
