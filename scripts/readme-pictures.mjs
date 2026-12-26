@@ -104,28 +104,81 @@ async function film(webp) {
   const page = await open('/dev/area-look?view=readmeFilm', 700, 500);
   const frames = [];
   for (let i = 0; 0.4 + i / 12 <= 8.2; i++) {
-    const png = await page.evaluate(async (t) => {
-      const image = new Image();
-      image.src = window.areaFrame(t);
-      await image.decode();
-      const width = 1000;
-      const canvas = Object.assign(document.createElement('canvas'), { width, height: Math.round((width * image.height) / image.width) });
-      const ctx = canvas.getContext('2d');
-      ctx.beginPath();
-      ctx.roundRect(1, 1, canvas.width - 2, canvas.height - 2, 32);
-      ctx.save();
-      ctx.clip();
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      ctx.restore();
-      ctx.strokeStyle = 'rgba(236,235,232,0.22)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      return canvas.toDataURL('image/png').split(',')[1];
-    }, 0.4 + i / 12);
-    frames.push(join(tmp, `frame-${String(i).padStart(3, '0')}.png`));
-    writeFileSync(frames[i], Buffer.from(png, 'base64'));
+    const url = await page.evaluate((t) => window.areaFrame(t), 0.4 + i / 12);
+    frames.push([await framed(page, `aim-${i}`, url), 83]);
   }
-  execFileSync('img2webp', ['-loop', '0', '-d', '83', '-lossy', '-q', '60', '-m', '4', ...frames, '-o', webp]);
+  animate(webp, frames, 60);
+}
+
+/** A film's picture, 1000 px wide with its rounded corner and edge, written as `name`.png; `over`, or the dark ground, lies on it at `mix`. */
+async function framed(page, name, url, over = null, mix = 0) {
+  const png = await page.evaluate(async ([url, over, mix]) => {
+    const [image, top] = await Promise.all([url, over ?? url].map(async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      return i;
+    }));
+    const width = 1000;
+    const canvas = Object.assign(document.createElement('canvas'), { width, height: Math.round((width * image.height) / image.width) });
+    const ctx = canvas.getContext('2d');
+    // The edge lies on the picture: half over nothing, it would add up from frame to frame into a white line.
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(0, 0, canvas.width, canvas.height, 33);
+    ctx.clip();
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = mix;
+    ctx.fillStyle = '#090908';
+    if (over) ctx.drawImage(top, 0, 0, canvas.width, canvas.height);
+    else ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.roundRect(1, 1, canvas.width - 2, canvas.height - 2, 32);
+    ctx.strokeStyle = 'rgba(236,235,232,0.22)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    return canvas.toDataURL('image/png').split(',')[1];
+  }, [url, over, mix]);
+  const file = join(tmp, `${name}.png`);
+  writeFileSync(file, Buffer.from(png, 'base64'));
+  return file;
+}
+
+/** `frames`: [png, milliseconds it stays]. */
+const animate = (webp, frames, quality) => execFileSync('img2webp',
+  ['-loop', '0', '-lossy', '-q', String(quality), '-m', '6', ...frames.flatMap(([png, ms]) => ['-d', String(ms), png]), '-o', webp]);
+
+/**
+ * A player's night (scene `night`): Corvin walks with his torch from the campfire to the tavern, the door opens, a dip
+ * to the dark and back. The app draws every picture. The whole map and nothing else: a window wide enough that no card lies on it.
+ */
+async function walk(webp) {
+  const page = await scene('night', { tab: 'party', width: 1400, height: 1000, zoom: 0, at: [120, 90], player: true, fold: true });
+  const shot = async () => `data:image/png;base64,${(await page.screenshot({ clip: { x: 120, y: 90, width: 1160, height: 773 } })).toString('base64')}`;
+  // Squares from the map's top left: by the fire, the bend, before the door.
+  const [from, bend, to] = [[8, 9], [10, 6], [13, 6]];
+  const walked = [await shot()];
+  for (let i = 1; i <= 36; i++) {
+    const u = (1 - Math.cos((Math.PI * i) / 36)) / 2; // eased
+    const at = from.map((v, axis) => (1 - u) ** 2 * v + 2 * u * (1 - u) * bend[axis] + u ** 2 * to[axis]);
+    await page.evaluate(([column, row]) => window.readmeWalk(column, row), at);
+    await page.waitForTimeout(350); // the explored memory is reported at most every 300 ms
+    walked.push(await shot());
+  }
+  await page.evaluate(() => window.readmeDoor());
+  await page.waitForTimeout(600);
+  const open = await shot();
+  const closed = walked.at(-1);
+  // The open door comes first: it is the still picture, and the loop's end walks into it. Then out to the dark ground
+  // and in again at the fire, so that Corvin is never seen twice.
+  const frames = [[await framed(page, 'open', open), 1400]];
+  for (let i = 1; i <= 4; i++) frames.push([await framed(page, `out-${i}`, open, null, i / 4), 83]);
+  for (let i = 3; i >= 1; i--) frames.push([await framed(page, `in-${i}`, walked[0], null, i / 4), 83]);
+  for (const [i, url] of walked.entries()) frames.push([await framed(page, `walk-${i}`, url), i === 36 ? 450 : 83]);
+  // The light behind the door comes up; Corvin stands in both pictures.
+  for (let i = 1; i <= 3; i++) frames.push([await framed(page, `door-${i}`, closed, open, i / 4), 83]);
+  animate(webp, frames, 75);
 }
 
 /** Sets pictures side by side on the app's page colour, all at one height unless `height` is null. */
@@ -159,9 +212,7 @@ const PICTURES = {
   'lantern-dark': [null, lantern('#0d1117')], // GitHub's two page colours
   'lantern-light': [null, lantern('#ffffff')],
   table: [1920, async () => (await scene('fight', { tab: 'initiative', width: 1280, height: 880, zoom: 7, at: [0, -30] })).screenshot()],
-  // The player's night, the whole map and nothing else: a window wide enough that no card lies on it.
-  map: [1600, async () => (await scene('night', { tab: 'party', width: 1400, height: 1000, zoom: 0, at: [120, 90], player: true, fold: true }))
-    .screenshot({ clip: { x: 120, y: 90, width: 1160, height: 773 } })],
+  map: [null, walk],
   aim: [null, film],
   log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 465 } })],
   // Taller than the picture, so that no card fades out inside it; 876 ends every column between two rows.
