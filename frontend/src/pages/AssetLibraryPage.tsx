@@ -244,7 +244,8 @@ export default function AssetLibraryPage() {
               <p role="alert" className="text-sm text-danger-ink">Failed to load assets. Check your connection and try again.</p>
               <Button type="button" variant="soft" icon={RefreshCw} className="w-full max-w-105" onClick={() => assetsQuery.refetch()}>Try again</Button>
             </div>
-          ) : filteredAssets.length === 0 ? (
+          ) : filteredAssets.length === 0 && assetsQuery.isPlaceholderData ? null : filteredAssets.length === 0 ? (
+            // A kept empty answer says nothing about what is asked now.
             <EmptyState title={filtered ? 'No assets match your filters.' : managed ? 'Administrators have not added any global assets yet.' : 'No assets yet.'} />
           ) : (
             <>

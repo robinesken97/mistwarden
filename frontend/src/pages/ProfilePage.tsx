@@ -831,7 +831,7 @@ export default function ProfilePage() {
           {prefsError && <p role="alert" className="pt-7 text-sm text-danger-ink">{prefsError}</p>}
           {!prefsLoaded ? (
             <RowGroup title="Color theme" headAs="h2">
-              <p data-page-loading="" className="text-sm text-ink-muted">Loading your preferences</p>
+              <p className="text-sm text-ink-muted">Loading your preferences</p>
             </RowGroup>
           ) : (
             <ThemePicker

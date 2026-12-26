@@ -867,6 +867,15 @@ select:not([multiple], [size]) {
   }
 }
 
+/* A loading page's board (ui/PageFrame): held back by the animation's delay, which
+   reduced motion keeps (nothing moves). Without a `to` each ends at the element's own look. */
+@keyframes page-wait-card {
+  from { border-color: transparent; background-color: transparent; box-shadow: none; }
+}
+@keyframes page-wait-body {
+  from { visibility: hidden; }
+}
+
 /* A stat pressed on a character sheet gives a short pulse as its roll goes
    (hooks/useRollFeedback.ts). With reduced motion the animation above is
    collapsed to nothing, and the stat is highlighted while the class stays. */

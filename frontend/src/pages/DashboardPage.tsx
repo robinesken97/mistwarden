@@ -246,7 +246,7 @@ export default function DashboardPage() {
           )}
 
           <RowGroup title="Your campaigns" icon={MapIcon} headAs="h2" {...handlers}>
-            {loading && <span role="status" data-page-loading="" className="sr-only">Loading campaigns</span>}
+            {(campaignsQuery.isPending || charactersQuery.isPending) && <span role="status" data-page-loading="" className="sr-only">Loading campaigns</span>}
             {error && !loading && (
               <>
                 <p role="alert" className="text-sm text-danger-ink">{error}</p>

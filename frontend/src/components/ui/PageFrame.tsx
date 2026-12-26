@@ -79,7 +79,7 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
   }
   return (
     // No canvas of its own: the night scene behind the page (App.tsx) shows round a board and under a short page.
-    <div data-page-frame="" className="flex min-h-0 flex-1 flex-col">
+    <div data-page-frame="" className="flex min-h-0 flex-1 flex-col [&:has([data-page-loading])_.page-foot]:hidden">
       <div className="md:contents max-md:bg-canvas">
         <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />
       </div>
@@ -92,8 +92,11 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
           'mx-auto mb-2 flex min-h-0 w-[calc(100%_-_1rem)] max-w-[65rem] flex-1 flex-col md:overflow-hidden',
           // The board ends with its content; with tabs it keeps the height, so it never jumps.
           !tabs && 'md:flex-[0_1_auto]',
-          // While the page loads only the head shows: the board appears once, at its own height.
-          !tabs && 'md:has-[[data-page-loading]]:border-transparent md:has-[[data-page-loading]]:bg-transparent md:has-[[data-page-loading]]:shadow-none md:[&:has([data-page-loading])_div[data-page-scroll]]:invisible',
+          // A loading page's board waits about 400 ms with only its head (index.css, page-wait): a quick
+          // load shows it once, at its own height; a slow one then shows it full height with what it has.
+          !tabs && 'md:has-[[data-page-loading]]:flex-1 md:has-[[data-page-loading]]:animate-[page-wait-card_1ms_400ms_backwards] md:[&:has([data-page-loading])_div[data-page-scroll]]:animate-[page-wait-body_1ms_400ms_backwards]',
+          // Read out while the rest waits.
+          '[&_[data-page-loading]]:visible',
           'max-md:mb-0 max-md:w-full max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none',
           scrollFade(board.more, { axis: 'y' }),
         )}
