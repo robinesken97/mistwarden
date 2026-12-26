@@ -1192,7 +1192,8 @@ select:not([multiple], [size]) {
 [data-sheet-wide] [data-spells-tab]:has(> .grid) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); column-gap: 1.5rem; }
 [data-sheet-wide] [data-spells-tab]:has(> .grid) > * { grid-column: 1 / -1; }
 [data-sheet-wide] [data-spells-tab] > .grid { grid-area: 1 / 1; align-self: end; max-width: 32rem; }
-[data-sheet-wide] [data-spells-tab]:has(> .grid) > [data-spells-filter] { grid-area: 1 / 2; align-self: end; margin-top: 0; }
+/* The filter's middle on the figures' ink: both start at the figures' own margin. */
+[data-sheet-wide] [data-spells-tab]:has(> .grid) > [data-spells-filter] { grid-area: 1 / 2; align-self: start; margin-top: 1.625rem; }
 /* The numbers from the content's left line with equal gaps, the "..." as high as the segments beside it. */
 [data-sheet-wide] [data-spells-tab] > .grid { grid-auto-columns: max-content; justify-content: space-between; }
 [data-sheet-wide] [data-spells-filter] { align-items: stretch; }
@@ -1203,6 +1204,8 @@ select:not([multiple], [size]) {
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] > [data-row-item] > .row { --row-tall: 2.5rem; }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-ring { margin-top: calc((var(--row-tall) - 2.5rem) / 2); }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-text:has(> .row-line) { margin-top: calc((var(--row-tall) - 2.0625rem) / 2); }
+/* Every column's first row of the Sheet tab as high as one with a button (12 + 44 + 12): their rings start on one line. */
+[data-sheet-wide] :is([data-sheet-col] > .row-group:first-child, [data-sheet-col].grid-cols-2 > .row-group:nth-child(2), [data-sheet-col].grid-cols-3 > .row-group:nth-child(-n+3)) > .group-head + * .row:has(> .row-ring) { min-height: 4.25rem; }
 /* Columns side by side stand on one grid, 48 px apart: the hairline in the middle of the gap, 24 px under the tabs
    (tab-sheet/index.tsx draws the same for the Sheet tab). */
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] { column-gap: 3rem; }
@@ -1212,14 +1215,19 @@ select:not([multiple], [size]) {
 /* Narrower, the purse's five coins need more than a third: with both groups before it the top row has columns of its own. */
 @media (max-width: 1149px) { [data-sheet-wide] [data-inventory-tab]:has(> [data-inventory-group='worn'] ~ [data-inventory-group='attuned']) { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(23rem, 1fr); } }
 [data-sheet-wide] [data-inventory-tab] > * { grid-column: 1 / -1; }
+/* What is carried stands under the top row's rows, not under the purse before it in the document: their air counts. */
+[data-sheet-wide] [data-inventory-tab]:has(> :is([data-inventory-group='worn'], [data-inventory-group='attuned'])) > [data-inventory-group='carried'] > .group-head:first-child { --sub-air: var(--row-air); }
 [data-sheet-wide] [data-inventory-tab] > p:empty { position: absolute; }
-[data-sheet-wide] [data-inventory-tab] > :is([data-inventory-group='worn'], [data-inventory-group='attuned']) { grid-area: 1 / 1; }
-[data-sheet-wide] [data-inventory-tab] > [data-inventory-group='worn'] ~ [data-inventory-group='attuned'] { grid-area: 1 / 2; }
+/* Columns only, no rows: the hint of a changed shape keeps its line above, and the document's order places the rest. */
+[data-sheet-wide] [data-inventory-tab] > p:first-child:not(:empty) { margin-top: 1.5rem; }
+[data-sheet-wide] [data-inventory-tab] > :is([data-inventory-group='worn'], [data-inventory-group='attuned']) { grid-column: 1; }
+[data-sheet-wide] [data-inventory-tab] > [data-inventory-group='worn'] ~ [data-inventory-group='attuned'] { grid-column: 2; }
 /* The purse takes what the row has left: all of it where nothing is worn or attuned, so no column stays empty. */
-[data-sheet-wide] [data-inventory-tab] > [data-inventory-group='purse'] { grid-area: 1 / 1 / auto / -1; }
 [data-sheet-wide] [data-inventory-tab] > :is([data-inventory-group='worn'], [data-inventory-group='attuned']) ~ [data-inventory-group='purse'] { grid-column: 2 / -1; }
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='worn'] ~ [data-inventory-group='attuned'] ~ [data-inventory-group='purse'] { grid-column: 3 / -1; }
-[data-sheet-wide] [data-inventory-group='purse'] > :not(.group-head) { width: 100%; max-width: 36rem; margin-inline: auto; }
+[data-sheet-wide] [data-inventory-group='purse'] > :not(.group-head) { width: 100%; max-width: 36rem; margin-inline: auto; container-type: inline-size; }
+/* A tile with room for five figures beside its coin keeps them beside it. */
+@container (min-width: 28rem) { [data-sheet-wide] [data-purse='stacked'] > * { flex-direction: row; height: 2.75rem; } }
 /* The effects' groups beside each other: two columns, three for exactly three. */
 [data-sheet-wide] [data-sheet-tab='effects'] { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; column-gap: 3rem; }
 [data-sheet-wide] [data-sheet-tab='effects']:has(> .row-group ~ .row-group) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

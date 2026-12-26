@@ -397,11 +397,15 @@ describe('a wide window', () => {
     const line = () => page.firstElementChild!;
     const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
 
-    // Wide, the reaction stands above the action list (the fold takes the list first); in the panel's form below it.
-    const order = () => [...document.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions');
-    expect(order()).toEqual(['Reactions', 'Actions']);
+    // 1440 px, four columns: the reaction has room at the top of the second. 1180 px, three: above the action list in
+    // the first (the fold takes the list first). 820 px, the panel's form: below it.
+    const columns = () => [...document.querySelectorAll('[data-sheet-col]')]
+      .map((c) => [...c.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions'));
+    expect(columns()).toEqual([['Actions'], ['Reactions'], []]);
+    turn(1180);
+    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
     turn(820);
-    expect(order()).toEqual(['Actions', 'Reactions']);
+    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
     turn(1440);
     scroll(40);
     expect(line()).toBeEmptyDOMElement();
@@ -416,6 +420,25 @@ describe('a wide window', () => {
     turn(820);
     turn(1440);
     expect(line()).toBeEmptyDOMElement();
+
+    // The reaction changes its place in the column between the two forms: the same button, still focused.
+    turn(1180);
+    const attack = screen.getByRole('button', { name: /^Opportunity Attack with/ });
+    attack.focus();
+    for (const width of [820, 1180]) {
+      turn(width);
+      expect(attack).toBeInTheDocument();
+      expect(attack).toHaveFocus();
+    }
+
+    // Wide, the purse is drawn over what is carried and stands before it in the tab order; in the panel's form after it.
+    await user.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    const groups = () => [...document.querySelectorAll('[data-inventory-group]')].map((g) => g.getAttribute('data-inventory-group'));
+    const purse = document.querySelector('[data-inventory-group="purse"]');
+    expect(groups().slice(-2)).toEqual(['purse', 'carried']);
+    turn(820);
+    expect(groups().slice(-2)).toEqual(['carried', 'purse']);
+    expect(document.querySelector('[data-inventory-group="purse"]')).toBe(purse);
     vi.unstubAllGlobals();
   });
 });

@@ -5,7 +5,7 @@
  * same boxes as `contents`, so that a turned screen keeps every group as it was.
  */
 
-import type { FC, ReactNode } from 'react';
+import { Fragment, type FC, type ReactNode } from 'react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
 import { NotesContent } from '../SheetWindows';
@@ -30,24 +30,24 @@ const SheetTab: FC<TabProps> = (props) => {
   // Several classes mean as many Hit Dice and feature groups, which would make one column run far past the others.
   const many = wide && (props.data.classes?.length ?? 0) > 2;
   const restInKnows = wide && !four && !many;
-  // With Rest off their column, the reactions begin the second one: the attacks alone make the first the longest.
-  const reactions = <><Reactions {...props} /><FormTraits {...props} /></>;
-  const reactionsNext = four && !many;
+  // On four columns the reactions begin the second one: the attacks alone make the first the longest.
+  // Keyed: where it changes its place in a column, React moves it and the focus stays.
+  const reactions = <Fragment key="reactions"><Reactions {...props} /><FormTraits {...props} /></Fragment>;
   const box = (children: ReactNode, className?: string) => (
     <div data-sheet-col={wide ? 'wide' : 'flat'} className={wide ? cn(COLUMN, className) : 'contents'}>{children}</div>
   );
   return (
     // Equal columns 48 px apart, the line in the middle of the gap; 24 px under the tabs, the first heads' ink 28.
-    <div className={wide ? cn('mt-6 grid gap-x-12 [&>*>.row-group:first-child>.group-head]:[--sub-air:1.5rem]!', many ? 'grid-cols-2' : four ? 'grid-cols-4' : 'grid-cols-3') : 'contents'}>
+    <div className={wide ? cn('mt-6 grid gap-x-12 [&>*>.row-group:first-child>.group-head]:[--sub-air:1.5rem]!', four ? 'grid-cols-4' : many ? 'grid-cols-2' : 'grid-cols-3') : 'contents'}>
       {box(<>
         <Attacks {...props} />
         {/* On the wide page above the Actions: what runs under the fold there is that list, not the reaction. */}
-        {wide && !reactionsNext && reactions}
+        {wide && !four && reactions}
         <Actions {...props} />
         {!wide && reactions}
       </>)}
       {box(<>
-        {reactionsNext && reactions}
+        {four && reactions}
         {/* One column (brief): the features with their uses before the skills. */}
         {column && <Features {...props} />}
         <Skills {...props} />
@@ -62,8 +62,8 @@ const SheetTab: FC<TabProps> = (props) => {
         {!column && !props.props.onRoll && !props.props.live && <NotesContent props={props.props} core={props.core} title="Notes" />}
       </>, cn(
         // Its groups run across: each of the first line is a column's top, as the first of the others.
-        many && 'col-span-full! ml-0! grid grid-cols-3 [&>[data-rest]]:col-start-3 items-start gap-x-12 border-l-0! pl-0! [&>.row-group:nth-child(-n+3)>.group-head]:[--sub-air:0rem]!',
-        !many && four && 'col-span-2 grid grid-cols-2 [&>[data-rest]]:col-start-2 items-start content-start gap-x-12 [&>.row-group:nth-child(2)>.group-head]:[--sub-air:1.5rem]!',
+        four && 'col-span-2 grid grid-cols-2 [&>[data-rest]]:col-start-2 items-start content-start gap-x-12 [&>.row-group:nth-child(2)>.group-head]:[--sub-air:1.5rem]!',
+        many && !four && 'col-span-full! ml-0! grid grid-cols-3 [&>[data-rest]]:col-start-3 items-start gap-x-12 border-l-0! pl-0! [&>.row-group:nth-child(-n+3)>.group-head]:[--sub-air:0rem]!',
       ))}
     </div>
   );
